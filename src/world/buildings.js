@@ -98,6 +98,8 @@ export function planBuilding(lot, city, rng) {
     nearStation,
   };
   PLAN[type](b, lot, rng, city);
+  // small buildings in the back yard (own random stream)
+  if (INFILL[type]) planAnnex(b, lot, new RNG(b.seed ^ 0xa11e));
   // rounded corners + roof kit use their own random streams so the city layout stays stable
   assignCorners(b, new RNG(b.seed ^ 0x51ab));
   planRoofKit(b);
@@ -108,12 +110,96 @@ export function planBuilding(lot, city, rng) {
   return b;
 }
 
+// ------------------------------------------------------------ back-yard infill
+// Tokyo lots rarely stay empty behind the main building: a second little house, a
+// storage shed, a workshop or a tiny apartment block fills the yard, leaving a narrow
+// gap to walk through.
+const INFILL = { house: 0.85, apaato: 0.55, apartment: 0.45, pencil: 0.5, izakaya: 0.55, machiya: 0.6, commercial: 0.35, hotel: 0.3 };
+function planAnnex(b, lot, rng) {
+  if (b.dt === 'upscale' || b.dt === 'towers' || b.dt === 'office' && b.type !== 'pencil') return;
+  if (!rng.chance(INFILL[b.type])) return;
+  const Fl = Frame.forRect(lot, lot.front);
+  const toLocal = (X, Z) => { const dx = X - Fl.ox, dz = Z - Fl.oz; return [dx * Fl.c - dz * Fl.s, dx * Fl.s + dz * Fl.c]; };
+  let back = 0, xl = Infinity, xr = -Infinity;
+  const rects = [b.fp, ...b.shells];
+  for (const r of rects) for (const [X, Z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]]) {
+    const [x, z] = toLocal(X, Z);
+    back = Math.min(back, z); xl = Math.min(xl, x); xr = Math.max(xr, x);
+  }
+  const W = Fl.W, D = Fl.D;
+  const free = D + back;            // depth left behind the building
+  const gap = rng.range(0.9, 1.5);
+  const margin = b.type === 'house' ? 0.55 : 0.35;
+  // houses: a single-storey extension or a shed in a wide side yard
+  if (b.type === 'house') planSideAnnex(b, lot, rng, Fl, toLocal, margin);
+  const depth = Math.min(12, free - gap - margin);
+  if (depth < 2.6) return;
+  const quiet = b.dt === 'residential' || b.dt === 'oldtown';
+  // houses keep their garden tree in the back-left corner
+  const minX = b.type === 'house' ? Math.max(2.4, W * 0.3) : margin;
+  const maxW = W - minX - margin;
+  if (maxW < 3) return;
+  const w = Math.min(maxW, Math.max(3, maxW * rng.range(0.55, 1)), 11);
+  const x0 = b.type === 'house' ? W - margin - w : rng.chance(0.5) ? minX : W - margin - w;
+  const z0 = -D + margin, z1 = z0 + depth;
+  const r = Fl.rect(x0, z0, x0 + w, z1);
+  const roll = rng.next();
+  let kind;
+  if (depth >= 5 && w >= 6 && roll < (quiet ? 0.2 : 0.4)) kind = 'mini';
+  else if (roll < (quiet ? 0.7 : 0.55)) kind = 'back';
+  else kind = 'shed';
+  const blank = (Lr) => ({ L: Lr, g: -1, gh: 0, bay: 3, fh: 2.8 });
+  const street = (k) => (lot.touch && lot.touch[k]) || lot.pside === k;
+  const wf = (front, other) => {
+    const f = worldFaces(lot.front, front, other, other, other);
+    for (const k of ['n', 'e', 's', 'w']) if (street(k) && f[k] === other) f[k] = front;
+    return f;
+  };
+  if (kind === 'back') {
+    const fac = L[rng.pick(['F_HOUSE_WHITE', 'F_HOUSE_BEIGE', 'F_HOUSE_DARK', 'F_HOUSE_BEIGE'])];
+    const floors = depth > 4 && rng.chance(0.65) ? 2 : 1;
+    const roof = L[rng.pick(['ROOF_TILE_GREY', 'ROOF_TILE_BROWN', 'ROOF_METAL', 'ROOF_TILE_BLUE'])];
+    addShell(b, r, 0, 2.8 * floors, wf(blank(fac), blank(fac)), roof, { pitched: rng.chance(0.7) ? 'gable' : 'hip', roofH: rng.range(1.2, 2.0), tint: rng.pick(['#ffffff', '#f4ece0', '#e8e4dc', '#eef0f2']), annex: true });
+  } else if (kind === 'mini') {
+    const floors = quiet ? rng.int(2, 3) : rng.int(2, 4);
+    const fac = L[rng.pick(['F_APT_PLAIN', 'F_TILE_GREY', 'F_TILE_BROWN', 'F_APT_PLAIN'])];
+    addShell(b, r, 0, 3 * floors, wf({ L: fac, g: -1, gh: 0, bay: 3, fh: 3 }, { L: L.F_BLANK, g: -1, gh: 0, bay: 3, fh: 3 }), L.ROOF_CONCRETE, { tint: rng.pick(['#ffffff', '#ece6dc', '#e2e2e6']), annex: true });
+  } else {
+    const h = rng.range(2.3, 2.9);
+    const fac = rng.chance(0.5) ? L.CORRUGATED : L.F_BLANK;
+    addShell(b, r, 0, h, { n: blank(fac), e: blank(fac), s: blank(fac), w: blank(fac) }, L.ROOF_METAL, { tint: rng.pick(['#c8d0d4', '#d8d0c0', '#b8c4b8', '#d0c8c0', '#e0e0dc']), annex: true, shed: true });
+  }
+}
+
+function planSideAnnex(b, lot, rng, Fl, toLocal, margin) {
+  const s0 = b.shells[0];
+  let xl = Infinity, xr = -Infinity, zf = -Infinity, zb = Infinity;
+  for (const [X, Z] of [[s0.x0, s0.z0], [s0.x1, s0.z0], [s0.x0, s0.z1], [s0.x1, s0.z1]]) {
+    const [x, z] = toLocal(X, Z);
+    xl = Math.min(xl, x); xr = Math.max(xr, x); zf = Math.max(zf, z); zb = Math.min(zb, z);
+  }
+  const gapL = xl - margin, gapR = Fl.W - margin - xr;
+  const right = gapR >= gapL;
+  const room = (right ? gapR : gapL) - 0.8;
+  if (room < 2.4 || !rng.chance(0.75)) return;
+  const w = Math.min(room, rng.range(2.4, 5));
+  const x0 = right ? xr + 0.8 : xl - 0.8 - w;
+  // stay out of the garden tree in the back-left corner
+  const z0 = Math.max(zb + rng.range(0, 1.5), right ? -Fl.D + margin : -Fl.D + 2.8), z1 = zf - rng.range(0.6, 2);
+  if (z1 - z0 < 2.4) return;
+  const r = Fl.rect(x0, z0, x0 + w, z1);
+  const two = z1 - z0 > 4 && rng.chance(0.35);
+  const fac = two ? s0.f.n.L : (rng.chance(0.5) ? L.CORRUGATED : L.F_BLANK);
+  const f = { L: fac, g: -1, gh: 0, bay: 3, fh: 2.8 };
+  addShell(b, r, 0, two ? 5.4 : rng.range(2.3, 2.8), { n: f, e: f, s: f, w: f }, L.ROOF_METAL, { tint: two ? s0.tint : rng.pick(['#c8d0d4', '#d8d0c0', '#b8c4b8', '#e0e0dc']), annex: true, shed: !two });
+}
+
 // faces helper: front gets main facade + ground, sides blank unless street-facing
 function faces(b, front, L1, opt = {}) {
   const lot = b.lot;
   const f = {};
   for (const k of ['n', 'e', 's', 'w']) {
-    const street = lot.touch && lot.touch[k];
+    const street = (lot.touch && lot.touch[k]) || lot.pside === k;
     const isFront = k === front;
     let layer = isFront ? L1 : street ? (opt.side ?? L1) : opt.blank ?? (opt.allSides ? L1 : L.F_BLANK);
     if (k === opp[front] && !street) layer = opt.back ?? (opt.allSides ? L1 : L.F_BLANK);
@@ -395,16 +481,46 @@ function planSigns(b, rng, h, big = false, small = false) {
   const s = b.signage || 0;
   const F = Frame.forRect(b.fp, b.front);
   b.F = F;
+  // digital signage uses its own random stream so the rest of the plan stays as it was
+  const lrng = new RNG(b.seed ^ 0x1ed5);
+  const modern = b.dt === 'neon' || b.dt === 'entertainment' || b.dt === 'upscale' || b.dt === 'office' || b.dt === 'towers';
   // vertical blade sign projecting from the front corner
+  let bladeSide = -1;
   if (!small && rng.chance(0.75 * s) && h > 9) {
     const top = Math.min(h - 0.5, 4.5 + rng.range(6, 18));
     const side = rng.chance(0.5) ? 0.6 : F.W - 0.6;
-    b.farSigns.push({ kind: 'vsign', x: side, z: 0, y0: 4.4, y1: top, w: big ? 2.2 : rng.range(1.1, 1.6), out: big ? 1.8 : 1.3, e: rng.next(), col: rng.pick(NEON) });
+    const vs = { kind: 'vsign', x: side, z: 0, y0: 4.4, y1: top, w: big ? 2.2 : rng.range(1.1, 1.6), out: big ? 1.8 : 1.3, e: rng.next(), col: rng.pick(NEON) };
+    b.farSigns.push(vs);
+    bladeSide = side;
+    // some blades are LED panels cycling through messages
+    if (modern && lrng.chance(0.32)) {
+      vs.led = true;
+      b.screens.push({ F, kind: 'vled', blade: true, x: side, z0: 0.15, z1: 0.15 + vs.out, y0: vs.y0, h: top - vs.y0 });
+    }
   }
   // rooftop billboard
   if (!small && rng.chance((big ? 0.7 : 0.35) * s) && F.W > 6) {
     const bw = Math.min(F.W - 1, big ? 16 : rng.range(6, 11));
-    b.farSigns.push({ kind: 'roof', x: F.W / 2, z: -1.5, y0: h + 1.2, w: bw, hgt: bw * 0.5, e: rng.next() });
+    const rs = { kind: 'roof', x: F.W / 2, z: -1.5, y0: h + 1.2, w: bw, hgt: bw * 0.5, e: rng.next() };
+    b.farSigns.push(rs);
+    if (lrng.chance(modern ? 0.45 : 0.2)) {
+      rs.led = true;
+      b.screens.push({ F, kind: 'video', x: rs.x, z: rs.z + 0.02, y0: rs.y0, w: rs.w, h: rs.hgt });
+    }
+  }
+  // flush vertical LED strip on the facade (the other corner from the blade)
+  if (!small && modern && h > 12 && lrng.chance(0.3 * s)) {
+    const sw = lrng.range(1.0, 1.8);
+    const x = bladeSide > F.W / 2 || bladeSide < 0 && lrng.chance(0.5) ? sw / 2 + 0.4 : F.W - sw / 2 - 0.4;
+    if (F.W > 5) b.screens.push({ F, kind: 'vled', x, z: 0.18, y0: 5, w: sw, h: Math.min(h - 6, lrng.range(6, 15)) });
+  }
+  // scrolling ticker band above the ground floor
+  if (!small && (modern || b.dt === 'mixed') && F.W > 6 && h > 8 && lrng.chance(0.22 * Math.max(0.4, s))) {
+    b.screens.push({ F, kind: 'ticker', x: F.W / 2, z: 0.2, y0: (b.type === 'dept' ? 5.5 : 4.2) + 0.25, w: Math.min(F.W - 1, lrng.range(4, 12)), h: 0.55 });
+  }
+  // portrait digital poster by the shop entrance
+  if ((modern || b.dt === 'mixed') && lrng.chance(0.3 * Math.max(0.5, s))) {
+    b.screens.push({ F, kind: 'small', x: 0.75, z: 0.22, y0: 0.75, w: 0.62, h: 1.1 });
   }
   // stacked horizontal signs on the front of each floor
   if (rng.chance(0.85 * s)) {
@@ -420,20 +536,26 @@ function planSigns(b, rng, h, big = false, small = false) {
     // big LED screen on the facade
     const sw = Math.min(F.W - 2, rng.range(10, 18));
     b.screens.push({ F, x: F.W / 2, y0: Math.max(6, h * 0.45), w: sw, h: sw * 0.56 });
+  } else if (!small && modern && b.nearStation && F.W > 11 && h > 18 && lrng.chance(0.3)) {
+    const sw = Math.min(F.W - 2, lrng.range(7, 12));
+    b.screens.push({ F, x: F.W / 2, y0: Math.max(7, h * lrng.range(0.4, 0.6)), w: sw, h: sw * 0.56 });
   }
 }
 
 // ============================================================== shells
 export function buildShell(b, mb) {
-  for (const s of b.shells) {
+  // whole-tile uv offsets make every window cell of the city unique (for the light schedule)
+  const ou = 1 + (b.seed % 389), ov = 1 + ((b.seed >>> 9) % 47);
+  b.shells.forEach((s, si) => {
     const tint = s.tint || '#ffffff';
     mb.reset().hex(tint);
     const occ = b.occ;
-    if (s.rc && !s.pitched) { drawRoundedShell(mb, s, occ); continue; }
-    drawFace(mb, s.x1, s.z0, s.x0, s.z0, s, s.f.n, occ);
-    drawFace(mb, s.x1, s.z1, s.x1, s.z0, s, s.f.e, occ);
-    drawFace(mb, s.x0, s.z1, s.x1, s.z1, s, s.f.s, occ);
-    drawFace(mb, s.x0, s.z0, s.x0, s.z1, s, s.f.w, occ);
+    const fo = [0, 1, 2, 3].map((k) => [ou + k * 97 + si * 13, ov + si * 7]);
+    if (s.rc && !s.pitched) { drawRoundedShell(mb, s, occ, fo); return; }
+    drawFace(mb, s.x1, s.z0, s.x0, s.z0, s, s.f.n, occ, fo[0]);
+    drawFace(mb, s.x1, s.z1, s.x1, s.z0, s, s.f.e, occ, fo[3]);
+    drawFace(mb, s.x0, s.z1, s.x1, s.z1, s, s.f.s, occ, fo[2]);
+    drawFace(mb, s.x0, s.z0, s.x0, s.z1, s, s.f.w, occ, fo[1]);
     // roof
     if (s.pitched) {
       mb.mat(s.roof).hex('#ffffff');
@@ -444,11 +566,11 @@ export function buildShell(b, mb) {
     } else {
       mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
     }
-  }
+  });
   roofStatic(b, mb);
 }
 
-function drawFace(mb, x0, z0, x1, z1, s, f, occ) {
+function drawFace(mb, x0, z0, x1, z1, s, f, occ, fo = [0, 0]) {
   if (!f) return;
   const len = Math.hypot(x1 - x0, z1 - z0);
   if (len < 0.05) return;
@@ -464,13 +586,14 @@ function drawFace(mb, x0, z0, x1, z1, s, f, occ) {
   }
   const m = LAYER_META[f.L];
   mb.mat(f.L, 0, 0, occ);
+  const [fu, fv] = fo;
   if (m.bays) {
     const nb = Math.max(1, Math.round(len / f.bay));
     const vf = (y1 - y0) / (f.fh * m.floors);
-    mb.wall(x0, z0, x1, z1, y0, y1, 0, 0, nb / m.bays, vf);
+    mb.wall(x0, z0, x1, z1, y0, y1, fu, fv, fu + nb / m.bays, fv + vf);
   } else {
     const t = m.tile || 4;
-    mb.wall(x0, z0, x1, z1, y0, y1, 0, y0 / t, len / t, y1 / t);
+    mb.wall(x0, z0, x1, z1, y0, y1, fu, fv + y0 / t, fu + len / t, fv + y1 / t);
   }
 }
 
@@ -487,8 +610,9 @@ export function buildFarSigns(b, sb, mb) {
       const hgt = s.y1 - s.y0;
       const w = Math.min(s.w, hgt / 4.2);
       F.use(sb).mat(0, 3.0, 0, thr).white();
-      // blade perpendicular to the facade, double sided
-      sb.sign(s.x, s.y0, s.out / 2 + 0.15, s.out, hgt, PI / 2, e, true, false);
+      // blade perpendicular to the facade, double sided (LED blades are drawn by the screens)
+      if (!s.led) sb.sign(s.x, s.y0, s.out / 2 + 0.15, s.out, hgt, PI / 2, e, true, false);
+      else { F.use(mb).mat(L.METAL).hex('#151518'); mb.box(s.x - 0.025, s.y0, 0.15, s.x + 0.025, s.y1, 0.15 + s.out); }
       F.use(mb).mat(L.METAL).hex('#2a2a2e');
       mb.box(s.x - 0.08, s.y0 - 0.1, 0, s.x + 0.08, s.y1 + 0.1, 0.2);
       mb.box(s.x - 0.12, s.y0 - 0.25, 0.1, s.x + 0.12, s.y0, s.out + 0.25);
@@ -497,7 +621,7 @@ export function buildFarSigns(b, sb, mb) {
     } else if (s.kind === 'roof') {
       const e = SIGNS.billboard[Math.floor(s.e * SIGNS.billboard.length)];
       F.use(sb).mat(0, 1.6, 0, thr).white();
-      sb.sign(s.x, s.y0, s.z, s.w, s.hgt, 0, e, false);
+      if (!s.led) sb.sign(s.x, s.y0, s.z, s.w, s.hgt, 0, e, false);
       F.use(mb).mat(L.METAL).hex('#4a4c50');
       mb.box(s.x - s.w / 2 - 0.1, s.y0 - 0.2, s.z - 0.25, s.x + s.w / 2 + 0.1, s.y0 + s.hgt + 0.2, s.z - 0.02);
       for (let k = 0; k <= 3; k++) {
@@ -1203,7 +1327,9 @@ function houseDetail(b, ctx, rng) {
   if (rng.chance(0.35)) bicycle(mb, Fw.wx(gx0 + 0.8, -0.8), Fw.wz(gx0 + 0.8, -0.8), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3a6ab0']));
   // car port: a kei car or small sedan nosed in behind the open gap in the wall
   const freeD = Fw.D - F.D;
-  if (carport && freeD > 3.7 && gx1 + 2.6 < Fw.W) {
+  const carX = Fw.wx(gx1 + 1.3, -freeD / 2), carZ = Fw.wz(gx1 + 1.3, -freeD / 2);
+  const carFree = !b.shells.some((t) => t.annex && carX > t.x0 - 2.6 && carX < t.x1 + 2.6 && carZ > t.z0 - 2.6 && carZ < t.z1 + 2.6);
+  if (carport && carFree && freeD > 3.7 && gx1 + 2.6 < Fw.W) {
     const crng = new RNG(b.seed ^ 0xca7);
     const kind = freeD > 4.9 && crng.chance(0.4) ? 'sedan' : 'kei';
     vehicle(ctx, Fw.wx(gx1 + 1.3, -freeD / 2), Fw.wz(gx1 + 1.3, -freeD / 2), F.yaw + PI, kind, crng);

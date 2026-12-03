@@ -138,10 +138,13 @@ export function generateLayout(seed = 1337) {
 
   // carve rail corridor, river promenade, station plazas
   carveLots(city);
+  // narrow walk-through passages between shop buildings (yokocho style)
+  for (const lot of city.lots) { lot.sx = lot.x0; lot.sz = lot.z0; }
+  carvePassages(city, new RNG(seed ^ 0x9a55));
 
   // ------------------------------------------------------------ buildings
   for (const lot of city.lots) {
-    const b = planBuilding(lot, city, new RNG(hashInt3(lot.x0, lot.z0, seed)));
+    const b = planBuilding(lot, city, new RNG(hashInt3(lot.sx, lot.sz, seed)));
     if (b) { lot.b = b; b.lot = lot; city.buildings.push(b); }
   }
 
@@ -330,6 +333,43 @@ function carveLots(city) {
   }
   city.lots = keep;
   keep.forEach((l, i) => (l.id = i));
+}
+
+// Pull two neighbouring street-front lots apart to open a 2-3 m pedestrian passage
+// between their buildings. Recorded on the block for dressing (lanterns, signs, clutter).
+const PASSAGE_DT = { neon: 0.35, entertainment: 0.5, oldtown: 0.4, mixed: 0.22, residential: 0.08 };
+function carvePassages(city, rng) {
+  for (const blk of city.blocks) {
+    const pch = PASSAGE_DT[blk.dtype];
+    if (!pch || blk.type !== 'urban' || blk.lots.length < 3) continue;
+    let made = 0;
+    const lots = blk.lots.slice().sort((a, b) => a.x0 - b.x0 || a.z0 - b.z0);
+    for (const A of lots) {
+      if (made >= 2 || !rng.chance(pch * 0.5)) continue;
+      for (const B of blk.lots) {
+        if (A === B || A.front !== B.front || A.interior || B.interior) continue;
+        const alongX = A.front === 'n' || A.front === 's';
+        const touching = alongX ? Math.abs(A.x1 - B.x0) < 0.01 && Math.min(A.z1, B.z1) - Math.max(A.z0, B.z0) > 6
+          : Math.abs(A.z1 - B.z0) < 0.01 && Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0) > 6;
+        if (!touching) continue;
+        const wA = alongX ? A.x1 - A.x0 : A.z1 - A.z0, wB = alongX ? B.x1 - B.x0 : B.z1 - B.z0;
+        const half = rng.range(1.0, 1.4);
+        if (wA < 7 + half || wB < 7 + half) continue;
+        if (A.passage || B.passage) continue;
+        const p = alongX
+          ? { x0: A.x1 - half, x1: B.x0 + half, z0: Math.max(A.z0, B.z0), z1: Math.min(A.z1, B.z1) }
+          : { z0: A.z1 - half, z1: B.z0 + half, x0: Math.max(A.x0, B.x0), x1: Math.min(A.x1, B.x1) };
+        if (alongX) { A.x1 -= half; B.x0 += half; } else { A.z1 -= half; B.z0 += half; }
+        A.passage = B.passage = true;
+        A.pside = alongX ? 'e' : 's'; B.pside = alongX ? 'w' : 'n';
+        A.touch = { ...A.touch }; B.touch = { ...B.touch };
+        p.front = A.front; p.alongX = alongX; p.seed = Math.floor(rng.next() * 1e9);
+        (blk.passages = blk.passages || []).push(p);
+        made++;
+        break;
+      }
+    }
+  }
 }
 
 function samplePts(r) {

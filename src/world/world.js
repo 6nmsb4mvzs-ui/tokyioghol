@@ -9,15 +9,18 @@ import { WORLD, DTYPES } from './data.js';
 import { RIVER, RAIL, SCRAMBLE, riverSD, riverDist } from './layout.js';
 import { buildShell, buildFarSigns, buildDetail, torii, stoneLantern } from './buildings.js';
 import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
-import { streetLamp, utilityPole, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
+import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
 import { buildSpecialStatic, buildSpecialDetail } from './specials.js';
 import { buildRailStatic, buildRailDetail } from './rail.js';
 import { dressChunk } from './dress.js';
 import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks } from './props2.js';
 import { vehicle, scooter } from './vehicles.js';
+import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
 
 const CURB = 0.14;
 export const LAYER_REFLECT = 1;
+
+const POLE_DT = { residential: 1, mixed: 1, oldtown: 1, neon: 1, entertainment: 1, harbor: 1 };
 
 export class World {
   constructor(city, scene, collision, signTex, decalTex) {
@@ -560,6 +563,7 @@ export class World {
     const occ = [];
     const take = (x, z, r = 0.6) => occ.push(x, z, r);
     const free = (x, z, r = 0.6) => { for (let i = 0; i < occ.length; i += 3) if (Math.hypot(occ[i] - x, occ[i + 1] - z) < r + occ[i + 2]) return false; return true; };
+    if (blk.passages) for (const p of blk.passages) this.passageDetail(blk, p, ctx);
     for (const sd of sides) {
       const e = blk.edges[sd.k];
       const sw = blk.sw[sd.k];
@@ -619,25 +623,45 @@ export class World {
             take(x, z, 0.5);
           }
         }
+        // overhead lines also run along ordinary streets outside the tower / upscale districts
+        if (e.kind === 'street' && POLE_DT[blk.dtype] && hashF(Math.round(sd.edge), 78) < 0.5 === (sd.k === 'n' || sd.k === 'w')) {
+          const crng = new RNG(blk.seed ^ 0x5be1 ^ (sd.k.charCodeAt(0) * 131));
+          const poles = [];
+          const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
+          for (let a = sd.a0 + 5 + crng.range(0, 6); a < sd.a1 - 4; a += crng.range(24, 32)) {
+            let [x, z] = pos(a, 0.3);
+            if (!free(x, z, 0.7)) { a += 2.5; [x, z] = pos(a, 0.3); if (!free(x, z, 0.7)) continue; }
+            if (riverDist(city, x, z) < RIVER.half + 2 || this.onBridgeXZ(x, z)) continue;
+            const P = pole(ctx, x, z, yawAlong, crng, { transformer: crng.chance(0.25) });
+            P.a = a;
+            poles.push(P);
+            take(x, z, 0.5);
+            ctx.box(x - 0.2, 0, z - 0.2, x + 0.2, 9, z + 0.2);
+          }
+          this.poleLine(blk, sd, e, poles, pos, ctx, crng);
+        }
       } else if (e.kind === 'lane' || (e.kind === 'street' && sw === 0)) {
         // utility poles and wires along one side; lamps on poles
         const poleSide = hashF(Math.round(sd.edge), 77) < 0.5;
         if ((sd.k === 'n' || sd.k === 'w') === poleSide) {
+          const crng = new RNG(blk.seed ^ 0xca81 ^ (sd.k.charCodeAt(0) * 131));
           const poles = [];
           for (let a = sd.a0 + 4 + rng.range(0, 4); a < sd.a1 - 3; a += rng.range(22, 30)) {
             const [x, z] = pos(a, 0.35);
             if (riverDist(city, x, z) < RIVER.half + 1.5) continue;
             const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
-            poles.push(utilityPole(ctx, x, z, yawAlong, rng.chance(0.3)));
+            const P = pole(ctx, x, z, yawAlong, crng, { transformer: rng.chance(0.3) });
+            P.a = a;
+            poles.push(P);
             take(x, z, 0.5);
             ctx.box(x - 0.2, 0, z - 0.2, x + 0.2, 9, z + 0.2);
             if (blk.dtype === 'oldtown' && rng.chance(0.5)) {
               chochin(ctx, x + (sd.ax === 'z' ? sd.inward * 0.3 : 0), 3.2, z + (sd.ax === 'x' ? sd.inward * 0.3 : 0), thr(), 0.9);
             } else streetLamp(ctx, x, z, yawOut, 'pole', thr());
           }
-          for (let i = 0; i < poles.length - 1; i++) for (let w = 0; w < 4; w++) wire(ctx.mb, poles[i][w], poles[i + 1][w], 0.45 + w * 0.05);
-          // wires across to the far side houses occasionally
+          this.poleLine(blk, sd, e, poles, pos, ctx, crng);
         }
+        if ((sd.k === 'n' || sd.k === 'w') && blk.dtype !== 'towers' && blk.dtype !== 'upscale') this.acrossCables(blk, sd, e, pos, ctx, 1 + Math.floor(len / 30));
         if (blk.dtype === 'oldtown' && lampStyle === 'lantern' && rng.chance(0.6)) {
           for (let a = sd.a0 + 10; a < sd.a1 - 6; a += 18) { const [x, z] = pos(a, 0.4); streetLamp(ctx, x, z, yawOut, 'lantern', thr()); }
         }
@@ -651,6 +675,7 @@ export class World {
           const [xa, za] = pos(sd.a0 + 2, -e.w / 2), [xb, zb] = pos(sd.a1 - 2, -e.w / 2);
           wire(ctx.mb, { x: xa, y: 4.1, z: za }, { x: xb, y: 4.1, z: zb }, 0.3, 0.02);
         }
+        if (sd.k === 'n' || sd.k === 'w') this.acrossCables(blk, sd, e, pos, ctx, blk.dtype === 'towers' || blk.dtype === 'upscale' ? 0 : 2 + Math.floor(len / 14));
       }
       // vending machines against lot fronts (everywhere, very Tokyo)
       if (rng.chance(blk.dtype === 'residential' ? 0.45 : 0.3) && len > 14) {
@@ -665,6 +690,116 @@ export class World {
       }
       this.streetFurniture(blk, sd, e, sw, len, pos, yawOut, ctx, take, free);
     }
+  }
+
+  // Walk-through passage between two buildings: a lit sign over the mouth, lanterns or
+  // bare bulbs on a wire, crates, plants, a bicycle, cables overhead.
+  passageDetail(blk, p, ctx) {
+    const rng = new RNG(p.seed);
+    const F = Frame.forRect(p, p.front);
+    const mb = ctx.mb;
+    const W = F.W, D = Math.min(F.D, 26);
+    const night = blk.dtype === 'entertainment' || blk.dtype === 'neon' || blk.dtype === 'oldtown';
+    // gate sign spanning the mouth
+    if (night && rng.chance(0.75)) {
+      const e = SIGNS.hsign[Math.floor(rng.next() * SIGNS.hsign.length)];
+      const sw = Math.min(W + 0.6, 3.2), sh = sw / e.aspect;
+      F.use(mb).mat(L.METAL).hex('#2a2a2e').box(-0.3, 3.4, -0.1, W + 0.3, 3.5, 0.05);
+      F.use(ctx.sb).mat(0, 2.2, 0, rng.range(0.02, 0.2)).white().sign(W / 2, 3.5, 0.06, sw, Math.min(0.9, sh), 0, e, false);
+      ctx.sb.reset();
+      F.light(ctx, W / 2, 3.4, 0.8, lin(rng.pick(['#ffb070', '#ff8ab0', '#fff0d0'])), 1.6, 7, 0.1, { pool: 2.6, halo: 0.3, poolI: 0.5 });
+    }
+    // light string down the passage
+    const lanterns = night || rng.chance(0.4);
+    const yW = rng.range(3.0, 3.6);
+    const xs = rng.range(0.3, 0.7) * W;
+    if (lanterns) {
+      wire(mb, { x: F.wx(xs, -0.5), y: yW + 0.2, z: F.wz(xs, -0.5) }, { x: F.wx(xs, -D + 1), y: yW + 0.2, z: F.wz(xs, -D + 1) }, 0.25, 0.015);
+      const red = blk.dtype === 'entertainment' || blk.dtype === 'oldtown';
+      for (let z = -1.2; z > -D + 1; z -= rng.range(2.2, 3.4)) {
+        if (red) chochin(ctx, F.wx(xs, z), yW - 0.15, F.wz(xs, z), rng.range(0, 0.25), 0.7);
+        else {
+          F.use(mb).mat(L.WHITE, 3, 0, rng.range(0, 0.3)).hex('#ffe2b0').box(xs - 0.06, yW - 0.1, z - 0.06, xs + 0.06, yW + 0.02, z + 0.06);
+          mb.reset();
+        }
+        if (Math.abs(z + 1.2) < 0.01 || rng.chance(0.35)) F.light(ctx, xs, yW - 0.3, z, lin(red ? '#ff9a5a' : '#ffd8a0'), 1.1, 5.5, 0.1, { pool: 2.2, halo: red ? 0 : 0.25, poolI: 0.45 });
+      }
+    }
+    // clutter along the walls
+    const n = rng.int(2, 6);
+    for (let i = 0; i < n; i++) {
+      const left = rng.chance(0.5);
+      const x = left ? 0.35 : W - 0.35, z = -rng.range(1.5, D - 1);
+      const k = rng.next();
+      if (k < 0.3) plantPot(mb, F.wx(x, z), F.wz(x, z), rng.range(0.7, 1.1), rng);
+      else if (k < 0.55) {
+        F.use(mb).mat(L.PAINT).hex(rng.pick(['#d8262e', '#f2c21a', '#1d5fbf', '#2aa060']));
+        const st = rng.int(1, 4);
+        for (let j = 0; j < st; j++) mb.box(x - 0.22, j * 0.3, z - 0.18, x + 0.22, j * 0.3 + 0.28, z + 0.18);
+        mb.reset();
+      } else if (k < 0.7 && W > 2.2) bicycle(mb, F.wx(x, z), F.wz(x, z), F.yaw + Math.PI / 2 + rng.range(-0.1, 0.1), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030']));
+      else if (k < 0.85) {
+        // blue plastic drum / bucket
+        F.use(mb).mat(L.PAINT).hex(rng.pick(['#2a5ab8', '#3a7a3a', '#c8c8c0'])).cyl(x, 0, z, 0.25, 0.22, 0.7, 8, 1);
+        mb.reset();
+      } else {
+        F.use(mb).mat(L.PAINT).hex('#b08a5a').box(x - 0.3, 0, z - 0.25, x + 0.3, rng.range(0.3, 0.6), z + 0.25);
+        mb.reset();
+      }
+    }
+    // a standing sign at the mouth
+    if (night && rng.chance(0.6)) {
+      const e = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
+      F.use(ctx.sb).mat(0, 2.2, 0, 0.1).white().sign(W - 0.35, 0.1, -0.4, 0.32, 1.2, 0, e, true, false);
+      ctx.sb.reset();
+    }
+  }
+
+  // Wires between the poles of one side, plus service drops to the facades on both
+  // sides of the street.
+  poleLine(blk, sd, e, poles, pos, ctx, crng) {
+    for (let i = 0; i < poles.length - 1; i++) span(ctx, poles[i], poles[i + 1], crng);
+    const opp = { n: 's', s: 'n', w: 'e', e: 'w' }[sd.k];
+    const [ox, oz] = pos((sd.a0 + sd.a1) / 2, -e.w - 2);
+    const oblk = blockAt(this.city, ox, oz);
+    for (const P of poles) {
+      const nd = crng.int(0, 3);
+      for (let k = 0; k < nd; k++) {
+        const across = oblk && oblk.type === 'urban' && crng.chance(0.45);
+        const w = across ? facadePoint(oblk, opp, P.a, crng, 7) : facadePoint(blk, sd.k, P.a, crng, 7);
+        if (!w) continue;
+        const a = crng.chance(0.5) ? P.lv[crng.int(0, 2)] : P.tel[crng.int(0, 2)];
+        const d = Math.hypot(w.x - a.x, w.z - a.z);
+        if (d < 1.5 || d > 18 || w.y > a.y + 0.5) continue;
+        drop(ctx, a, w, crng, crng.chance(0.6));
+      }
+    }
+  }
+
+  // Loose cables strung across a lane or alley from facade to facade.
+  acrossCables(blk, sd, e, pos, ctx, n) {
+    if (n <= 0) return;
+    const crng = new RNG(blk.seed ^ 0xac05 ^ (sd.k.charCodeAt(0) * 7));
+    const opp = { n: 's', s: 'n', w: 'e', e: 'w' }[sd.k];
+    const [ox, oz] = pos((sd.a0 + sd.a1) / 2, -e.w - 2);
+    const oblk = blockAt(this.city, ox, oz);
+    if (!oblk || oblk.type !== 'urban') return;
+    const mb = ctx.mb;
+    for (let i = 0; i < n; i++) {
+      if (!crng.chance(0.7)) continue;
+      const a = sd.a0 + crng.range(3, sd.a1 - sd.a0 - 3);
+      const p = facadePoint(blk, sd.k, a, crng, 2), q = facadePoint(oblk, opp, a + crng.range(-4, 4), crng, 2);
+      if (!p || !q) continue;
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < 2 || d > 22) continue;
+      const m = crng.int(1, 3);
+      for (let j = 0; j < m; j++) {
+        mb.reset().mat(L.WHITE).hex('#141517');
+        catenary(mb, { x: p.x + p.tx * j * 0.15, y: p.y - j * 0.12, z: p.z + p.tz * j * 0.15 }, { x: q.x + q.tx * j * 0.15, y: q.y - j * 0.1, z: q.z + q.tz * j * 0.15 }, crng.range(0.2, 0.55) + d * 0.02, crng.range(0.01, 0.018));
+      }
+      mb.mat(L.METAL).hex('#4a4c4e').pipe(p.x - p.nx * 0.1, p.y, p.z - p.nz * 0.1, p.x, p.y, p.z, 0.02, 4).pipe(q.x - q.nx * 0.1, q.y, q.z - q.nz * 0.1, q.x, q.y, q.z, 0.02, 4);
+    }
+    mb.reset();
   }
 
   // Hydrants, cabinets, planters, bike racks, garbage points, notice boards, jizo,

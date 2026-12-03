@@ -450,6 +450,43 @@ export class MeshBuilder {
     }
     return this;
   }
+  // Thin continuous tube along a polyline of [x,y,z] points (cables, wires, vines).
+  // Shares ring vertices between segments, so a sagging wire costs 2*sides tris per segment.
+  cable(pts, r, sides = 3) {
+    const n = pts.length;
+    if (n < 2) return this;
+    this.grow(n * (sides + 1), (n - 1) * sides * 6);
+    const base = this.n;
+    let px = 0, py = 1, pz = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      // u = t x up (horizontal), v = u x t
+      let ux = -tz, uy = 0, uz = tx;
+      let ul = Math.hypot(ux, uz);
+      if (ul < 1e-3) { ux = 1; uz = 0; ul = 1; }
+      ux /= ul; uz /= ul;
+      const vx = uy * tz - uz * ty, vy = uz * tx - ux * tz, vz = ux * ty - uy * tx;
+      const [x, y, z] = pts[i];
+      for (let k = 0; k <= sides; k++) {
+        const ang = (k / sides) * Math.PI * 2, c = Math.cos(ang), s = Math.sin(ang);
+        const nx = ux * c + vx * s, ny = uy * c + vy * s, nz = uz * c + vz * s;
+        this.vert(x + nx * r, y + ny * r, z + nz * r, nx, ny, nz, k / sides, i);
+      }
+      void px; void py; void pz;
+    }
+    const st = sides + 1;
+    for (let i = 0; i < n - 1; i++) {
+      for (let k = 0; k < sides; k++) {
+        const p = base + i * st + k;
+        this.tri(p, p + st, p + 1);
+        this.tri(p + 1, p + st, p + st + 1);
+      }
+    }
+    return this;
+  }
+
   // Pipe along a polyline with small rounded joints (drainpipes, conduits, railings)
   pipeLine(pts, r, seg = 6) {
     for (let i = 0; i < pts.length - 1; i++) {

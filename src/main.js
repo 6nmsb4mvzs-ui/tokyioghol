@@ -177,6 +177,8 @@ class Game {
       this.player.umbrellaOpen = this.player.char.umb.visible;
       this.signalTime += dt;
     }
+    // free camera for screenshots / debugging: game.debugCam = { x, y, z, yaw, pitch }
+    if (this.debugCam) { const c = this.debugCam; this.camera.position.set(c.x, c.y, c.z); this.camera.rotation.set(c.pitch, c.yaw, 0, 'YXZ'); }
     this.world.update(this.camera.position.x, this.camera.position.z, warm ? 1e9 : 4);
     this.lighting.update(this.tod, this.weather, this.sky, this.scene, this.player.pos, this.rnd.r);
     // lightning flash

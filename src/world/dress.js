@@ -9,6 +9,8 @@ import { RNG, clamp, hashF } from '../core/rng.js';
 import { faceSegments, forEachWindow } from './facade.js';
 import { DTYPES } from './data.js';
 import { riverDist, RIVER } from './layout.js';
+import { Frame } from './kit.js';
+import { ivyPatch, vines, weed, potPlant, planterBox, card } from './green.js';
 
 const CURB = 0.14;
 const OLD = {
@@ -21,6 +23,9 @@ const BOX_B = { sides: 14, bottom: true };
 const BOX_T = { sides: 14 };
 const BAR = { sides: 14, top: false };
 const SILL = { sides: 4, bottom: true };
+// how green each district is (ivy, weeds, vines, plants)
+const GREEN = { residential: 1, oldtown: 1, mixed: 0.75, upscale: 0.55, neon: 0.35, entertainment: 0.3, office: 0.3, towers: 0.15, harbor: 0.45 };
+const NO_IVY = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR]);
 
 // ------------------------------------------------------------ decal helpers
 function pickDec(rng, kind) { const a = DEC[kind]; return a && a.length ? a[Math.floor(rng.next() * a.length)] : null; }
@@ -65,6 +70,12 @@ function dressBuilding(b, d, city) {
   ctx.hoods = (b.type === 'house' || b.type === 'apaato' || b.type === 'izakaya') && rng.chance(0.5);
   ctx.louvres = (b.type === 'office' || b.type === 'hotel') && rng.chance(0.35);
   ctx.pipeCol = rng.pick(['#8a8a86', '#c8c4b8', '#5a5048', '#9aa0a0', '#d8d4c8']);
+  // greenery has its own random stream so the rest of the dressing stays as it was
+  const grng = new RNG(b.seed ^ 0x9ee1);
+  ctx.grng = grng;
+  ctx.G = GREEN[b.dt] ?? 0.5;
+  ctx.overgrown = small && old > 0.6 && grng.chance(0.05 * ctx.G + 0.008);
+  if (ctx.overgrown) ctx.mossy = true;
   // shells of neighbouring buildings, to skip walls that face another wall a few cm away
   const fp = b.fp;
   ctx.nbr = [];
@@ -90,9 +101,176 @@ function dressBuilding(b, d, city) {
       else if (meta.wins && !NO_WIN.has(q.f.L)) windows(ctx, s, q);
       if (ground && q.hidden < 0.5) wallUtilities(ctx, s, q);
       grime(ctx, s, q, ground);
+      greenery(ctx, s, q, ground);
     }
     ctx.nbr.length -= b.shells.length - 1;
     if (!s.pitched) shellBands(ctx, s, ground);
+    else gutters(ctx, s);
+    if (s.annex && !s.pitched && !s.shed && grng.chance(0.4)) roofGarden(ctx, s);
+  }
+  if (b.type === 'office' && b.shells.length > 1 && grng.chance(0.5 * ctx.G + 0.2)) roofGarden(ctx, b.shells[0], b.shells[1]);
+  if (b.type === 'apartment' && b.local) apartmentBalconies(ctx);
+}
+
+// --------------------------------------------------- greenery on walls
+function greenery(ctx, s, q, ground) {
+  const { d, b } = ctx;
+  const g = ctx.grng, G = ctx.G;
+  const W = { ax: q.ax, az: q.az, dx: q.dx, dz: q.dz, nx: q.nx, nz: q.nz };
+  const H = s.y1;
+  const meta = q.M.meta;
+  const blank = !meta.wins;
+  if (ground && q.hidden < 0.6 && !NO_IVY.has(q.f.L)) {
+    let chance = ctx.overgrown ? 1 : (blank ? 0.32 : 0.08) * G * (0.4 + ctx.old);
+    if (q.front && !ctx.overgrown) chance *= 0.45;
+    const patches = ctx.overgrown ? Math.max(1, Math.round(q.len / 4)) : 1;
+    for (let k = 0; k < patches; k++) {
+      if (!g.chance(chance)) continue;
+      const w = ctx.overgrown ? g.range(2.2, 5) : g.range(0.9, Math.min(4.5, q.len));
+      const xa = g.range(0, Math.max(0, q.len - w));
+      const top = ctx.overgrown ? Math.min(H - 0.1, s.y0 + (H - s.y0) * g.range(0.65, 1)) : Math.min(H - 0.3, s.y0 + g.range(1.6, blank ? 7 : 3));
+      ivyPatch(d, g, W, xa, xa + w, s.y0 + 0.05, top, ctx.overgrown ? 2.1 : 1.5);
+    }
+    // weeds and moss along the foot of the wall
+    const nW = Math.round(q.len / 3.5 * G * (0.25 + ctx.old) * (ctx.overgrown ? 3 : 1));
+    for (let i = 0; i < nW; i++) {
+      const x = g.range(0.2, Math.max(0.3, q.len - 0.2));
+      if (q.front && b.lot.touch && b.lot.touch[q.k] && !ctx.overgrown && g.chance(0.6)) continue;
+      weed(d, g, W.ax + W.dx * x + W.nx * 0.1, CURB, W.az + W.dz * x + W.nz * 0.1, g.range(0.6, 1.2));
+    }
+  }
+  // vines spilling over the roof edge of small old buildings
+  if (!s.pitched && q.hidden < 0.5 && H < 26 && (ctx.overgrown || g.chance(0.1 * G * ctx.old))) {
+    const w = g.range(0.8, Math.min(4, q.len));
+    const xa = g.range(0, Math.max(0, q.len - w));
+    const par = s.hasParapet;
+    vines(d, g, W, xa, xa + w, H + (par ? 0.95 : 0.05), g.range(1.0, ctx.overgrown ? 4.5 : 2.6), par ? 0.24 : 0.08);
+  }
+}
+
+// --------------------------------------------------- eaves gutters + downpipes on pitched roofs
+function gutters(ctx, s) {
+  const { d, b, grng } = ctx;
+  const mb = d.mb;
+  const ov = s.pitched === 'gableFront' ? 0.6 : 0.5;
+  const w = s.x1 - s.x0, dd = s.z1 - s.z0;
+  const alongX = s.pitched === 'gableFront' ? (b.front === 'n' || b.front === 's') : w > dd;
+  const both = s.pitched === 'hip';
+  const y = s.y1 - 0.05;
+  const col = grng.pick(['#8a8a86', '#c8c4b8', '#5a5048', '#3a3a3a', '#a8a090']);
+  mb.reset().mat(L.PAINT).hex(col);
+  const lines = [];
+  if (both || alongX) lines.push({ ax: s.x0 - ov, az: s.z0 - ov + 0.05, bx: s.x1 + ov, bz: s.z0 - ov + 0.05, wall: s.z0, k: 'n' }, { ax: s.x0 - ov, az: s.z1 + ov - 0.05, bx: s.x1 + ov, bz: s.z1 + ov - 0.05, wall: s.z1, k: 's' });
+  if (both || !alongX) lines.push({ ax: s.x0 - ov + 0.05, az: s.z0 - ov, bx: s.x0 - ov + 0.05, bz: s.z1 + ov, wall: s.x0, k: 'w' }, { ax: s.x1 + ov - 0.05, az: s.z0 - ov, bx: s.x1 + ov - 0.05, bz: s.z1 + ov, wall: s.x1, k: 'e' });
+  for (const L0 of lines) {
+    mb.pipe(L0.ax, y, L0.az, L0.bx, y, L0.bz, 0.055, 5);
+    // downpipe near one end, bending back to the wall
+    const t = grng.chance(0.5) ? 0.12 : 0.88;
+    const gx = L0.ax + (L0.bx - L0.ax) * t, gz = L0.az + (L0.bz - L0.az) * t;
+    const nx = L0.k === 'w' ? -1 : L0.k === 'e' ? 1 : 0, nz = L0.k === 'n' ? -1 : L0.k === 's' ? 1 : 0;
+    const wx = nx ? L0.wall + nx * 0.09 : clamp(gx, s.x0 + 0.2, s.x1 - 0.2), wz = nz ? L0.wall + nz * 0.09 : clamp(gz, s.z0 + 0.2, s.z1 - 0.2);
+    mb.pipeLine([[gx, y, gz], [wx, y - 0.45, wz], [wx, CURB + 0.25, wz], [wx + nx * 0.14, CURB + 0.08, wz + nz * 0.14]], 0.04, 5);
+  }
+  mb.reset();
+}
+
+// --------------------------------------------------- roof garden / terrace planters
+function roofGarden(ctx, s, upper = null) {
+  const { d, grng } = ctx;
+  const mb = d.mb;
+  const y = s.y1, m = 0.3;
+  const free = (x0, z0, x1, z1) => !upper || x1 < upper.x0 - 0.3 || x0 > upper.x1 + 0.3 || z1 < upper.z0 - 0.3 || z0 > upper.z1 + 0.3;
+  const edges = [
+    [s.x0 + m, s.z0 + m, s.x1 - m, s.z0 + m + 0.6], [s.x0 + m, s.z1 - m - 0.6, s.x1 - m, s.z1 - m],
+    [s.x0 + m, s.z0 + m + 0.8, s.x0 + m + 0.6, s.z1 - m - 0.8], [s.x1 - m - 0.6, s.z0 + m + 0.8, s.x1 - m, s.z1 - m - 0.8],
+  ];
+  for (const [x0, z0, x1, z1] of edges) {
+    if (x1 - x0 < 0.5 || z1 - z0 < 0.5 || !grng.chance(upper ? 0.8 : 0.55)) continue;
+    // split long edges into a few boxes with gaps
+    const lx = x1 - x0 > z1 - z0;
+    const len = lx ? x1 - x0 : z1 - z0;
+    for (let a = 0; a < len - 0.8; a += grng.range(2.2, 3.6)) {
+      const l = Math.min(grng.range(1.2, 2.4), len - a);
+      const r = lx ? [x0 + a, z0, x0 + a + l, z1] : [x0, z0 + a, x1, z0 + a + l];
+      if (free(...r)) planterBox(mb, grng, r[0], r[1], r[2], r[3], y);
+    }
+  }
+  for (let i = 0; i < grng.int(1, 5); i++) {
+    const x = grng.range(s.x0 + 0.6, s.x1 - 0.6), z = grng.range(s.z0 + 0.6, s.z1 - 0.6);
+    if (free(x - 0.3, z - 0.3, x + 0.3, z + 0.3)) potPlant(mb, grng, x, y, z, grng.range(1.2, 2));
+  }
+  mb.reset();
+}
+
+// --------------------------------------------------- apartment balconies: plants, futons, blinds, dishes
+function apartmentBalconies(ctx) {
+  const { b, d } = ctx;
+  const g = new RNG(b.seed ^ 0xba1c);
+  const mb = d.mb;
+  const F = Frame.forRect(b.fp, b.front);
+  const W = F.W, D = F.D, fh = b.fh, floors = b.floors;
+  const cf = b.corrFront, stair = b.stairW;
+  const span = stair && cf ? W - stair : W;
+  const units = Math.max(1, Math.round(span / 5.5));
+  const uw = span / units;
+  const zOut = cf ? -D : 0, sg = cf ? -1 : 1;
+  const ox = F.wx(0, zOut), oz = F.wz(0, zOut);
+  const Wd = { ax: ox, az: oz, dx: F.c, dz: -F.s, nx: sg * F.s, nz: sg * F.c };
+  const P = (x, zl, y) => [F.wx(x, zl), y, F.wz(x, zl)];
+  const futons = ['#f4d8e0', '#d8e8f4', '#f4ecd0', '#e0f0d8', '#f0f0f0', '#e8d0f0', '#ffd8b0'];
+  for (let f = 1; f < floors; f++) {
+    const y = f * fh, top = y + 1.05;
+    for (let u = 0; u < units; u++) {
+      const ux0 = u * uw + 0.3, ux1 = (u + 1) * uw - 0.3;
+      if (ux1 - ux0 < 1) continue;
+      // plants spilling over the parapet
+      if (g.chance(0.12 + 0.12 * ctx.G)) {
+        const a = g.range(ux0, ux1 - 0.8);
+        vines(d, g, Wd, a, Math.min(ux1, a + g.range(0.8, 2)), top + 0.05, g.range(0.6, 1.8), 0.04);
+      }
+      // pots standing on the parapet
+      if (g.chance(0.22 + 0.1 * ctx.G)) {
+        const n = g.int(1, 4);
+        const a = g.range(ux0, Math.max(ux0 + 0.01, ux1 - n * 0.35));
+        for (let i = 0; i < n; i++) { const [x, yy, z] = P(a + i * g.range(0.28, 0.4), zOut - sg * 0.06, top); potPlant(mb, g, x, yy, z, g.range(0.7, 1)); }
+      }
+      // a futon airing over the parapet
+      if (g.chance(0.07)) {
+        const a = g.range(ux0, Math.max(ux0 + 0.01, ux1 - 1.3)), fw = g.range(0.9, 1.3);
+        F.use(mb).mat(L.WHITE).hex(g.pick(futons));
+        const zo = zOut + sg * 0.04;
+        if (cf) { mb.box(a, top - 0.75, zo - 0.05, a + fw, top + 0.06, zo); mb.box(a, top, zo, a + fw, top + 0.07, zo + 0.2); }
+        else { mb.box(a, top - 0.75, zo, a + fw, top + 0.06, zo + 0.05); mb.box(a, top, zo - 0.2, a + fw, top + 0.07, zo); }
+        mb.reset();
+      }
+      // bamboo blind hanging behind the parapet line
+      if (g.chance(0.12)) {
+        const a = g.range(ux0, Math.max(ux0 + 0.01, ux1 - 1.4)), bw = g.range(1.0, Math.min(2.4, ux1 - a));
+        const zl = zOut - sg * 0.25;
+        F.use(mb).mat(L.WOOD).hex(g.pick(['#b89a64', '#a8885a', '#c4a874']));
+        mb.box(a, y + g.range(1.4, 2.0), Math.min(zl, zl + 0.02 * sg), a + bw, y + fh - 0.25, Math.max(zl, zl + 0.02 * sg));
+        mb.reset();
+      }
+      // striped awning over the balcony opening
+      if (g.chance(0.05)) {
+        const a = ux0, bw = ux1 - ux0;
+        const y1 = y + fh - 0.25, y2 = y + fh - 0.75;
+        F.use(mb).mat(L.PAINT).hex(g.pick(['#2a7a4a', '#d8642a', '#2a5ab8', '#c83a3a', '#e8e0d0']));
+        const za = zOut - sg * 0.1, zb = zOut + sg * 0.55;
+        mb.quad(a, y1, za, a + bw, y1, za, a + bw, y2, zb, a, y2, zb);
+        mb.quad(a + bw, y1, za, a, y1, za, a, y2, zb, a + bw, y2, zb);
+        mb.reset();
+      }
+      // small satellite dish clamped to the parapet
+      if (g.chance(0.06)) {
+        const x = g.range(ux0 + 0.3, ux1 - 0.3);
+        const [px, py, pz] = P(x, zOut + sg * 0.1, top + 0.25);
+        mb.reset().mat(L.WHITE).hex('#e8e8e4');
+        mb.at(px, py, pz, Math.atan2(Wd.nx, Wd.nz) + g.range(-0.5, 0.5)).cyl(0, -0.18, 0.12, 0.2, 0.26, 0.06, 9, 1);
+        mb.mat(L.METAL).hex('#6a6a6a').box(-0.02, -0.3, -0.12, 0.02, 0.0, 0.1);
+        mb.reset();
+      }
+    }
   }
 }
 
@@ -180,6 +358,15 @@ function windows(ctx, s, q) {
         acBox(mb, ax, ay, 0.0);
         // rust streak under the bracket
         wallDecal(d.gm, pickDec(rng, 'rust'), q.ax + q.dx * ax, ay - 0.9, q.az + q.dz * ax, q.nx, q.nz, 0.6, 1.8, 0.5 * ctx.old);
+      }
+      // a few pots on the sill
+      if (h > 0.6 && h < 0.6 + 0.05 + 0.08 * ctx.G && y0 < 16) {
+        const n = Math.min(3, Math.max(1, Math.floor(ww / 0.35)));
+        for (let i = 0; i < n; i++) {
+          const lx = n === 1 ? (x0 + x1) / 2 : x0 + 0.15 + i * (ww - 0.3) / (n - 1);
+          potPlant(mb, ctx.grng, q.ax + q.dx * lx + q.nx * 0.06, y0 - 0.02, q.az + q.dz * lx + q.nz * 0.06, 0.6);
+        }
+        mb.at(q.ax, 0, q.az, q.yaw);
       }
       // window box with plants
       if (h > 0.05 && h < 0.1 && low) {
@@ -301,6 +488,11 @@ function wallUtilities(ctx, s, q) {
     mb.reset();
     // a stain where the pipe meets the ground
     groundDecal(d.gm, pickDec(rng, 'stain'), q.ax + q.dx * x + q.nx * 0.35, CURB + 0.008, q.az + q.dz * x + q.nz * 0.35, 0.9, 0.9, rng.next() * 6, 0.35);
+    // ivy climbing the pipe
+    if (ctx.G * (0.3 + ctx.old) > 0.4 && ctx.grng.chance(0.28)) {
+      const W = { ax: q.ax, az: q.az, dx: q.dx, dz: q.dz, nx: q.nx, nz: q.nz };
+      ivyPatch(d, ctx.grng, W, x - 0.3, x + 0.3, CURB, Math.min(top - 0.3, ctx.grng.range(2, 6.5)), 2.2);
+    }
   }
   if (q.front && !small) return;
   // gas + electricity meters near the base of small buildings

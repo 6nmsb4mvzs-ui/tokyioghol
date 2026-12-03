@@ -1,6 +1,16 @@
 // Shared materials: the whole city renders with a handful of programs that all
 // read the same global uniforms (time of day, wetness, reflections ...).
 import * as THREE from 'three';
+import { LAYER_META } from './textures.js';
+
+// Window grid of every facade layer (cells per texture repeat) so that each window can
+// decide on its own when its light is on.
+const NL = Math.max(1, LAYER_META.length);
+const GRID = LAYER_META.map((m) => {
+  if (!m.bays || m.name.startsWith('G_') || (m.bays === 1 && m.floors === 1)) return new THREE.Vector2(0, 0);
+  const g = m.lgrid || [m.bays, m.floors];
+  return new THREE.Vector2(g[0], g[1]);
+});
 
 export const U = {
   uAlbedoArr: { value: null },
@@ -8,6 +18,7 @@ export const U = {
   uNight: { value: 0 },        // 0 day .. 1 full night (window light visibility)
   uLamps: { value: 0 },        // 0..1 progression of street lamps switching on
   uOcc: { value: 0.8 },        // global window occupancy multiplier (time of night)
+  uOffice: { value: 1 },       // share of office floors still working
   uWet: { value: 0 },          // ground wetness
   uRain: { value: 0 },         // rain intensity
   uTime: { value: 0 },
@@ -23,6 +34,7 @@ export const U = {
   uFogDensity: { value: 0.0012 },
   uFogColor: { value: new THREE.Color() },
   uSignBoost: { value: 1 },
+  uGrid: { value: GRID },
 };
 
 const GLSL_UTIL = /* glsl */`
@@ -57,8 +69,41 @@ function cityCompile(shader, material) {
       uniform sampler2DArray uAlbedoArr; uniform sampler2DArray uEmissiveArr;
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
       uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uRiverSdf; uniform vec4 uRiverRect; uniform float uFadeFar; uniform float uFadeClose;
+      uniform vec2 uGrid[${NL}]; uniform float uOffice;
       varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord;
-      ${GLSL_UTIL}`)
+      ${GLSL_UTIL}
+      // Lived-in windows: every window cell (unique per building through its uv offset)
+      // switches on and off on its own slow random schedule, with its own colour,
+      // brightness and curtains or blinds.
+      vec3 windowLight(vec4 tE, float occ, int layer) {
+        vec3 e = tE.rgb * tE.rgb;
+        vec2 grid = uGrid[layer];
+        if (grid.x < 0.5 || tE.a < 0.05) return e * step(tE.a, occ);
+        vec2 cf = vTUv * grid;
+        vec2 cell = floor(cf);
+        vec2 loc = cf - cell;
+        float h1 = h12(cell * vec2(1.13, 7.71) + 0.5);
+        float h2 = h12(cell.yx * vec2(3.7, 1.9) + 11.3);
+        // switching period between ~1.5 and ~8 minutes; a third of the windows never change
+        float per = mix(90.0, 480.0, h1);
+        float k = h2 < 0.33 ? 0.0 : floor(uTime / per + h2 * 13.0);
+        bool cool = e.b > e.r * 1.02;
+        float hs = h12(cell + vec2(k * 17.31, k * 3.17) + 0.7);
+        if (hs > occ * (cool ? uOffice * 0.85 : 0.72)) return vec3(0.0);
+        float hc = h12(cell + 37.7);
+        float lum = dot(e, vec3(0.3, 0.55, 0.15));
+        vec3 tint = cool
+          ? (hc < 0.7 ? vec3(0.86, 0.93, 1.0) : hc < 0.9 ? vec3(1.0, 0.97, 0.9) : vec3(1.0, 0.85, 0.62))
+          : (hc < 0.4 ? vec3(1.0, 0.76, 0.48) : hc < 0.72 ? vec3(1.0, 0.86, 0.66) : hc < 0.9 ? vec3(1.0, 0.95, 0.86) : vec3(0.84, 0.92, 1.0));
+        e = mix(e, lum * tint * 1.3, 0.7);
+        e *= mix(0.45, 1.25, h12(cell + 71.1));
+        float hb = h12(cell + 5.5);
+        if (hb < 0.16) e *= 0.5 + 0.5 * step(0.42, fract(loc.y * 26.0));               // blinds
+        else if (hb < 0.34) e *= mix(0.3, 1.0, smoothstep(0.08, 0.2, abs(loc.x - (hb < 0.25 ? 0.2 : 0.8)) - 0.12)); // curtain
+        else if (hb < 0.4) e *= mix(0.45, 1.0, smoothstep(0.55, 0.7, loc.y));        // half drawn
+        if (hc > 0.965) e = lum * vec3(0.5, 0.68, 1.25) * (0.55 + 0.45 * vnoise(vec2(uTime * 2.3, cell.x * 7.0 + cell.y))); // TV glow
+        return e;
+      }`)
     .replace('#include <map_fragment>', `
       int fl = int(vData.z + 0.5);
       ${detail ? `{
@@ -94,8 +139,7 @@ function cityCompile(shader, material) {
           totalEmissiveRadiance = diffuseColor.rgb * selfE * on * dim;
         } else {
           vec4 tE = texture(uEmissiveArr, vec3(vTUv, vData.x));
-          float lit = step(tE.a, vData.w * uOcc);
-          totalEmissiveRadiance = tE.rgb * tE.rgb * lit * uNight * 2.2;
+          totalEmissiveRadiance = windowLight(tE, vData.w * uOcc, int(vData.x + 0.5)) * uNight * 2.2;
         }
       }`)
     .replace('#include <opaque_fragment>', `
@@ -272,7 +316,14 @@ export function makeDecalMaterial(atlas) {
     for (const k in U) shader.uniforms[k] = U[k];
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aData; varying vec4 vData; varying vec3 vWPos;`)
+        attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if ((int(aData.z + 0.5) & 16) != 0) {
+          // hanging vines and weeds move in the wind
+          float sw = sin(uTime * 1.7 + position.x * 0.6 + position.z * 0.45) + 0.5 * sin(uTime * 2.9 + position.z * 0.9);
+          transformed.x += sw * 0.05 * (0.4 + uWind);
+          transformed.z += cos(uTime * 1.4 + position.x * 0.5) * 0.035 * (0.4 + uWind);
+        }`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vData = aData; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader

@@ -167,6 +167,13 @@ export class TimeOfDay {
     else if (h < 4.5) occ = lerp(0.95, 0.42, smoothstep(0.5, 3.0, h));
     else occ = lerp(0.42, 0.75, smoothstep(4.5, 6.5, h));
     this.occ = occ;
+    // offices empty out through the evening; a few floors work late
+    let off;
+    if (h >= 7 && h < 18.5) off = 1;
+    else if (h >= 18.5) off = lerp(1, 0.32, smoothstep(18.5, 23.5, h));
+    else if (h < 4) off = lerp(0.32, 0.14, smoothstep(0, 3, h));
+    else off = lerp(0.14, 1, smoothstep(5, 7.5, h));
+    this.office = off;
   }
   label() {
     const h = Math.floor(this.hours), m = Math.floor((this.hours - h) * 60);
@@ -236,6 +243,7 @@ export class Lighting {
     U.uNight.value = Math.max(tod.night, ov * 0.35 * day + 0.0);
     U.uLamps.value = Math.min(1, tod.lamps + ov * 0.45);
     U.uOcc.value = tod.occ;
+    U.uOffice.value = tod.office;
     renderer.toneMappingExposure = lerp(1.05, 0.95, day) * (1 + ov * 0.15 * day);
   }
 }

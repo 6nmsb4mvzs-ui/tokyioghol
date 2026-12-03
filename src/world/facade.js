@@ -96,7 +96,7 @@ export function faceSegments(s) {
   return F;
 }
 
-function strip(mb, ax, az, bx, bz, nax, naz, nbx, nbz, s, M, occ, ug0, ug1, uu0, uu1) {
+function strip(mb, ax, az, bx, bz, nax, naz, nbx, nbz, s, M, occ, ug0, ug1, uu0, uu1, fo = [0, 0]) {
   const f = M.f;
   let y0 = s.y0;
   const y1 = s.y1;
@@ -107,15 +107,16 @@ function strip(mb, ax, az, bx, bz, nax, naz, nbx, nbz, s, M, occ, ug0, ug1, uu0,
     if (y0 >= y1 - 0.01) return;
   }
   mb.mat(f.L, 0, 0, occ);
-  if (M.bays) mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, uu0, 0, uu1, (y1 - y0) * M.vs);
-  else mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, uu0, y0 / M.t, uu1, y1 / M.t);
+  const [fu, fv] = fo;
+  if (M.bays) mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, fu + uu0, fv, fu + uu1, fv + (y1 - y0) * M.vs);
+  else mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, fu + uu0, fv + y0 / M.t, fu + uu1, fv + y1 / M.t);
 }
 
 // Draw a shell with rounded corners (walls + flat roof)
-export function drawRoundedShell(mb, s, occ) {
+export function drawRoundedShell(mb, s, occ, fo = [[0, 0], [0, 0], [0, 0], [0, 0]]) {
   const seg = s.seg || 2;
   const F = faceSegments(s);
-  for (const q of F) if (q.M) strip(mb, q.ax, q.az, q.bx, q.bz, q.nx, q.nz, q.nx, q.nz, s, q.M, occ, 0, q.M.g ? q.M.ug1 : 0, 0, q.M.uu1);
+  F.forEach((q, k) => { if (q.M) strip(mb, q.ax, q.az, q.bx, q.bz, q.nx, q.nz, q.nx, q.nz, s, q.M, occ, 0, q.M.g ? q.M.ug1 : 0, 0, q.M.uu1, fo[k]); });
   // corners: k=0 NW (n->w), 1 SW (w->s), 2 SE (s->e), 3 NE (e->n)
   const C = [[s.x0, s.z0, 1, 1, -Math.PI / 2], [s.x0, s.z1, 1, -1, -Math.PI], [s.x1, s.z1, -1, -1, -1.5 * Math.PI], [s.x1, s.z0, -1, 1, -2 * Math.PI]];
   for (let k = 0; k < 4; k++) {
@@ -138,11 +139,11 @@ export function drawRoundedShell(mb, s, occ) {
         const d0 = i * dl, d1 = (i + 1) * dl;
         const useP = M === P.M;
         const gb = useP ? ug : 0, ub = useP ? uu : 0;
-        strip(mb, ax, az, bx, bz, ca, sa, cb, sb, s, M, occ, gb + d0 * M.ugpm, gb + d1 * M.ugpm, ub + d0 * M.uupm, ub + d1 * M.uupm);
+        strip(mb, ax, az, bx, bz, ca, sa, cb, sb, s, M, occ, gb + d0 * M.ugpm, gb + d1 * M.ugpm, ub + d0 * M.uupm, ub + d1 * M.uupm, fo[useP ? k : (k + 1) % 4]);
       } else {
         const M = MN;
         const rem0 = (seg - i) * dl, rem1 = (seg - i - 1) * dl;
-        strip(mb, ax, az, bx, bz, ca, sa, cb, sb, s, M, occ, -rem0 * M.ugpm, -rem1 * M.ugpm, -rem0 * M.uupm, -rem1 * M.uupm);
+        strip(mb, ax, az, bx, bz, ca, sa, cb, sb, s, M, occ, -rem0 * M.ugpm, -rem1 * M.ugpm, -rem0 * M.uupm, -rem1 * M.uupm, fo[M === N.M ? (k + 1) % 4 : k]);
       }
     }
   }

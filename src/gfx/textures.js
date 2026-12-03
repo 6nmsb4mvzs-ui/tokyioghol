@@ -481,7 +481,7 @@ def('F_GLASS_TEAL', { bays: 4, floors: 4 }, (p) => curtainWall(p, { bays: 4, flo
 def('F_GLASS_DARK', { bays: 4, floors: 4 }, (p) => curtainWall(p, { bays: 4, floors: 4, glass: '#2f3540', spandrel: '#1b1f26', mullion: '#585f68', subMullion: true }));
 def('F_GLASS_SILVER', { bays: 4, floors: 4 }, (p) => curtainWall(p, { bays: 4, floors: 4, glass: '#7d8a96', spandrel: '#aab3bb', mullion: '#d7dde2' }));
 def('F_OFFICE_PUNCH', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#c9bfae', winW: 0.62, winH: 0.5, slab: 6, win: { kind: 'office', frame: '#8f959a', glass: '#43586a', blinds: true }, sill: true }));
-def('F_OFFICE_RIBBON', { bays: 2, floors: 4 }, (p) => {
+def('F_OFFICE_RIBBON', { bays: 2, floors: 4, lgrid: [8, 4] }, (p) => {
   const r = p.rng;
   p.rect(0, 0, S, S, '#e4e2dc', 30);
   p.noise(10, 0.5, 2);
