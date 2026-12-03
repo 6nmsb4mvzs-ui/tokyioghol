@@ -4,7 +4,7 @@
 // Nothing here collides: it is purely visual and streams in its own tier.
 import { L, LAYER_META } from '../gfx/textures.js';
 import { DEC } from '../gfx/decals.js';
-import { F_GROUND, F_GLASS, rrOutline, rrOffset } from '../gfx/builder.js';
+import { F_GROUND, rrOffset } from '../gfx/builder.js';
 import { RNG, clamp, hashF } from '../core/rng.js';
 import { faceSegments, forEachWindow } from './facade.js';
 import { DTYPES } from './data.js';
@@ -85,17 +85,14 @@ function dressBuilding(b, d, city) {
       q.hidden = hiddenSpan(ctx, s, q);
       if (q.hidden >= 0.99) continue;
       const meta = q.M.meta;
-      const T = d.stats ? () => d.mb.ni + d.gm.ni + d.dm.ni : null;
-      let t = T && T();
-      const mark = (k) => { if (T) { const n = T(); d.stats[k] = (d.stats[k] || 0) + (n - t) / 3; t = n; } };
-      if (meta.curtain) { curtainFins(ctx, s, q); mark('curtain'); }
-      else if (meta.ribbons) { ribbonLedges(ctx, s, q); mark('ribbon'); }
-      else if (meta.wins && !NO_WIN.has(q.f.L)) { windows(ctx, s, q); mark('windows'); }
-      if (ground && q.hidden < 0.5) { wallUtilities(ctx, s, q); mark('utilities'); }
-      grime(ctx, s, q, ground); mark('grime');
+      if (meta.curtain) curtainFins(ctx, s, q);
+      else if (meta.ribbons) ribbonLedges(ctx, s, q);
+      else if (meta.wins && !NO_WIN.has(q.f.L)) windows(ctx, s, q);
+      if (ground && q.hidden < 0.5) wallUtilities(ctx, s, q);
+      grime(ctx, s, q, ground);
     }
     ctx.nbr.length -= b.shells.length - 1;
-    if (!s.pitched) { const t0 = d.mb.ni; shellBands(ctx, s, ground); if (d.stats) d.stats.bands = (d.stats.bands || 0) + (d.mb.ni - t0) / 3; }
+    if (!s.pitched) shellBands(ctx, s, ground);
   }
 }
 
@@ -496,7 +493,7 @@ function dressRoad(e, d, city, ch) {
   if (r.kind === 'street' || r.kind === 'arterial') {
     for (const side of [-1, 1]) {
       const o0 = side * (r.w / 2), o1 = side * (r.w / 2 - 0.32);
-      mb.reset().mat(L.CONCRETE, 0, F_GROUND).hex('#9c9890');
+      mb.reset().mat(L.CONCRETE, 0, F_GROUND).hex('#c4c0b8');
       if (r.axis === 'x') mb.flat(e.s0, Math.min(r.c + o0, r.c + o1), e.s1, Math.max(r.c + o0, r.c + o1), 0.006, 2);
       else mb.flat(Math.min(r.c + o0, r.c + o1), e.s0, Math.max(r.c + o0, r.c + o1), e.s1, 0.006, 2);
       for (let s = e.s0 + rng.range(3, 8); s < e.s1 - 2; s += rng.range(9, 14)) {
@@ -547,4 +544,3 @@ function dressNode(n, d, city) {
   }
 }
 
-export { rrOutline };

@@ -11,6 +11,7 @@ const LED = lin('#f4f8ff');
 const SODIUM = lin('#ffb060');
 const PINK = lin('#ffb0c8');
 const LANTERN_RED = lin('#ff7a3c');
+const BOLT = { sides: 15 };
 
 export function streetLamp(ctx, x, z, yaw, style, thr) {
   const mb = ctx.mb;
@@ -59,6 +60,18 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
 export function utilityPole(ctx, x, z, yaw, transformer = false) {
   const mb = ctx.mb;
   mb.at(x, 0, z, yaw).mat(L.CONCRETE).hex('#bdbab2').cyl(0, 0, 0, 0.17, 0.12, 9.2, 7, 1);
+  // yellow/black hazard sleeve at the foot, step bolts, number tag
+  for (let i = 0; i < 4; i++) mb.mat(L.PAINT).hex(i % 2 ? '#1a1a1a' : '#f0c020').cyl(0, 0.3 + i * 0.35, 0, 0.176, 0.172, 0.35, 7, 0);
+  mb.mat(L.METAL).hex('#6a6c6e');
+  for (let y = 2.4, k = 0; y < 8.2; y += 0.45, k++) { const sg = k % 2 ? -1 : 1; mb.box(-0.02, y, sg < 0 ? -0.34 : 0.1, 0.02, y + 0.03, sg < 0 ? -0.1 : 0.34, BOLT); }
+  mb.mat(L.WHITE).hex('#e8e6dc').box(-0.12, 3.0, 0.16, 0.12, 3.35, 0.175, { sides: 4 });
+  // guy wire with its yellow guard down to an anchor in the pavement
+  if (ctx.rng.chance(0.35)) {
+    // runs along the street line so the anchor stays at the roadside
+    const gd = ctx.rng.chance(0.5) ? 2.4 : -2.4;
+    mb.mat(L.WHITE).hex('#2a2a2a').pipe(0, 7.2, 0, gd, 0.02, 0, 0.012, 3);
+    mb.mat(L.PAINT).hex('#f0c020').pipe(gd * (1 - 0.02 / 7.2), 0.02, 0, gd * (1 - 1.9 / 7.2), 1.9, 0, 0.05, 6);
+  }
   mb.mat(L.METAL).hex('#55585c');
   mb.cbox(0, 8.4, 0, 1.8, 0.1, 0.1);
   mb.cbox(0, 7.5, 0, 1.4, 0.1, 0.1);
@@ -99,7 +112,8 @@ export function vending(ctx, x, z, yaw, count = 1) {
     const ox = (k - (count - 1) / 2) * 1.05;
     const e = SIGNS.vending[Math.floor(rng.next() * SIGNS.vending.length)];
     const body = rng.pick(['#d8262e', '#1d5fbf', '#efefef', '#18a050', '#2a2a2a', '#f2a01a']);
-    mb.at(x, 0, z, yaw).mat(L.PAINT).hex(body).box(ox - 0.5, 0, -0.8, ox + 0.5, 1.83, 0);
+    mb.at(x, 0, z, yaw).mat(L.PAINT, 0, F_GLASS).hex(body).rbox(ox - 0.5, 0, -0.8, ox + 0.5, 1.83, 0.0, 0.05, 1, 0.04);
+    mb.mat(L.METAL).hex('#2a2a2a').box(ox - 0.47, 0, -0.78, ox + 0.47, 0.08, 0.02, { sides: 4 });
     mb.mat(L.WHITE, 2.4, F_ALWAYS).hex('#f4f8ff').box(ox - 0.42, 1.83, -0.6, ox + 0.42, 1.9, -0.05);
     sb.at(x, 0, z, yaw).mat(0, 1.6, F_ALWAYS, 0).white().sign(ox, 0.05, 0.004, 0.96, 1.76, 0, e, false);
   }

@@ -37,7 +37,6 @@ export class World {
     this.decalMat = decalTex ? makeDecalMaterial(decalTex) : null;
     this.close = new Map();
     this.closeRadius = 120;
-    this.MB = MeshBuilder; this.__dressChunk = dressChunk; // debugging hooks
     this.near = new Map(); // chunk id -> {meshes, cols, lights}
     this.queue = [];
     this.lights = [];       // active light candidates from near chunks

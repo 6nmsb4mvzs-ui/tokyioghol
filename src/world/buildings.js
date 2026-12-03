@@ -134,6 +134,25 @@ function addShell(b, r, y0, y1, f, roof = L.ROOF_CONCRETE, extra = {}) {
   return s;
 }
 
+// Corner buildings sometimes get an outdoor steel fire stair in a notch cut out of the
+// back corner on the street side (walkable, with a door at every floor).
+function addShellsWithStair(b, lot, r, h, gh, fh, floors, f) {
+  const srng = new RNG(b.seed ^ 0xf1e5);
+  const F = Frame.forRect(r, lot.front);
+  const t = lot.touch || {};
+  const LR = { s: ['w', 'e'], n: ['e', 'w'], e: ['s', 'n'], w: ['n', 's'] }[lot.front];
+  const side = t[LR[1]] ? 'r' : t[LR[0]] ? 'l' : null;
+  const sw = 2.5, sd = 4.8;
+  if (!side || !lot.corner || F.W < 7 || F.D < 11 || floors < 3 || !srng.chance(0.4)) {
+    addShell(b, r, 0, h, f);
+    return;
+  }
+  addShell(b, F.rect(0, -(F.D - sd), F.W, 0), 0, h, f);
+  const bx0 = side === 'r' ? 0 : sw, bx1 = side === 'r' ? F.W - sw : F.W;
+  addShell(b, F.rect(bx0, -F.D, bx1, -(F.D - sd)), 0, h, f);
+  b.fireStair = { side, sw, sd, gh, fh, floors, xa: side === 'r' ? F.W - sw : 0, xb: side === 'r' ? F.W : sw, col: srng.pick(['#4a5048', '#5a4a3a', '#6a6e72', '#3a4a5a', '#7a3a2a']) };
+}
+
 const PLAN = {
   pencil(b, lot, rng) {
     const ent = b.dt === 'entertainment' || b.dt === 'neon';
@@ -144,7 +163,7 @@ const PLAN = {
     const fac = ent ? pick(rng, FACADE_COMM) : pick(rng, FACADE_TILE.concat(FACADE_COMM));
     const g = ent ? L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_RESTAURANT', 'G_SHOP', 'G_SHUTTER'])] : L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_SHUTTER', 'G_APT_ENTRANCE'])];
     const h = gh + (floors - 1) * fh;
-    addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh, fh, bay: 3.2, groundSides: true }));
+    addShellsWithStair(b, lot, r, h, gh, fh, floors, faces(b, lot.front, fac, { g, gh, fh, bay: 3.2, groundSides: true }));
     b.signage = ent ? 1 : b.d.P.signs;
     planSigns(b, rng, h);
   },
@@ -162,7 +181,8 @@ const PLAN = {
     const fac = up ? pick(rng, ['F_GLASS_SILVER', 'F_GLASS_DARK', 'F_PANEL_GREEN', 'F_TILE_WHITE', 'F_OFFICE_RIBBON', 'F_GLASS_TEAL']) : pick(rng, FACADE_COMM);
     const g = up ? L.G_LOBBY : L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_SHOP'])];
     const h = gh + (floors - 1) * fh;
-    addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh, fh, bay: up ? 4 : 3.4, groundSides: true }));
+    if (up) addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh, fh, bay: 4, groundSides: true }));
+    else addShellsWithStair(b, lot, r, h, gh, fh, floors, faces(b, lot.front, fac, { g, gh, fh, bay: 3.4, groundSides: true }));
     b.signage = up ? 0.5 : 1;
     planSigns(b, rng, h);
   },
@@ -605,7 +625,8 @@ const DETAIL = {
     rooftop(ctx, s, rng);
     wallACs(ctx, b, s, rng, rng.int(1, 4));
     shopfront(ctx, b, F, rng, 4);
-    if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fp, sideFront(b)), rng, 4);
+    if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fireStair ? s : b.fp, sideFront(b)), rng, 4);
+    if (b.fireStair) fireStair(ctx, b);
     if (rng.chance(0.4)) nobori(ctx, F.wx(0.4, 1.2), F.wz(0.4, 1.2), F.yaw);
     if (rng.chance(0.25)) vending(ctx, F.wx(F.W - 0.6, 0.85), F.wz(F.W - 0.6, 0.85), F.yaw, rng.int(1, 2));
     // standing A-frame sign board lit
@@ -629,7 +650,8 @@ const DETAIL = {
     parapet(ctx, s);
     rooftop(ctx, s, rng);
     shopfront(ctx, b, F, rng, s.f[b.front].gh || 4.2);
-    if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fp, sideFront(b)), rng, 4.2);
+    if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fireStair ? s : b.fp, sideFront(b)), rng, 4.2);
+    if (b.fireStair) fireStair(ctx, b);
     if (b.dt === 'upscale') {
       // illuminated facade fins
       F.use(ctx.mb).mat(L.WHITE, 1.4, 0, 0.1).hex(rng.pick(['#fff4e0', '#e0f0ff', '#ffe0c0']));
@@ -973,6 +995,69 @@ function apartmentDetail(b, ctx, rng) {
 }
 
 // stair treads as a sequence of boxes from z0 to z1 rising y0->y1 (local frame already applied)
+// Outdoor steel switchback stair in the notch planned by addShellsWithStair
+function fireStair(ctx, b) {
+  const fs = b.fireStair;
+  const F = Frame.forRect(b.fp, b.front);
+  const mb = ctx.mb;
+  const rng = new RNG(b.seed ^ 0xf1e6);
+  const D = F.D, Ld = 1.1;
+  const zF = -D + fs.sd, zB = -D;
+  const inner = fs.side === 'r' ? [fs.xa, fs.xa + fs.sw / 2] : [fs.xa + fs.sw / 2, fs.xb];
+  const outer = fs.side === 'r' ? [fs.xa + fs.sw / 2, fs.xb] : [fs.xa, fs.xa + fs.sw / 2];
+  const xo = fs.side === 'r' ? fs.xb - 0.04 : fs.xa + 0.04; // street-side railing line
+  const xm = fs.xa + fs.sw / 2;
+  const level = (k) => (k === 0 ? 0 : fs.gh + (k - 1) * fs.fh);
+  const top = fs.floors - 1;
+  for (let k = 0; k < top; k++) {
+    const y = level(k), y2 = level(k + 1), ym = (y + y2) / 2;
+    F.use(mb).mat(L.METAL).hex(fs.col);
+    // flight 1 (inner lane) toward the back, landing, flight 2 (outer lane) back to the front
+    stairsMesh(mb, inner[0], inner[1], zF - Ld, zB + Ld, y, ym);
+    F.ramp(ctx, inner[0], zB + Ld, inner[1], zF - Ld, y, ym, '-z', 1);
+    mb.mat(L.GRATING).hex(fs.col).box(fs.xa, ym - 0.12, zB, fs.xb, ym, zB + Ld, { tile: 1, bottom: true });
+    F.box(ctx, fs.xa, ym - 0.12, zB, fs.xb, ym, zB + Ld);
+    F.use(mb).mat(L.METAL).hex(fs.col);
+    stairsMesh(mb, outer[0], outer[1], zB + Ld, zF - Ld, ym, y2);
+    F.ramp(ctx, outer[0], zB + Ld, outer[1], zF - Ld, ym, y2, '+z', 1);
+    mb.mat(L.GRATING).hex(fs.col).box(fs.xa, y2 - 0.12, zF - Ld, fs.xb, y2, zF, { tile: 1, bottom: true });
+    F.box(ctx, fs.xa, y2 - 0.12, zF - Ld, fs.xb, y2, zF);
+    // sloped stringers and handrails between the lanes (collider keeps the lanes apart)
+    F.use(mb).mat(L.METAL).hex(fs.col);
+    mb.beam(xm, y - 0.12, zF - Ld, xm, ym - 0.12, zB + Ld, 0.06, 0.28);
+    mb.beam(xm, ym - 0.12, zB + Ld, xm, y2 - 0.12, zF - Ld, 0.06, 0.28);
+    mb.pipe(xm, y + 0.95, zF - Ld, xm, ym + 0.95, zB + Ld, 0.022, 4);
+    mb.pipe(xm, ym + 0.95, zB + Ld, xm, y2 + 0.95, zF - Ld, 0.022, 4);
+    mb.pipe(xm, y, zF - Ld, xm, y + 0.95, zF - Ld, 0.02, 4).pipe(xm, ym, zB + Ld, xm, ym + 0.95, zB + Ld, 0.02, 4);
+    F.box(ctx, xm - 0.05, Math.max(y + 0.3, ym - 1.6), zB + Ld, xm + 0.05, y2 + 1.0, zF - Ld);
+    // railings: sloped along the outer flight, level along the landings
+    const rh = 1.0;
+    mb.pipe(xo, ym + rh, zB + Ld, xo, y2 + rh, zF - Ld, 0.025, 5);
+    mb.pipe(xo, ym + rh * 0.5, zB + Ld, xo, y2 + rh * 0.5, zF - Ld, 0.018, 4);
+    mb.pipe(fs.xa, ym + rh, zB + 0.03, fs.xb, ym + rh, zB + 0.03, 0.025, 5);
+    mb.pipe(xo, ym + rh, zB, xo, ym + rh, zB + Ld, 0.025, 5);
+    mb.pipe(xo, y2 + rh, zF - Ld, xo, y2 + rh, zF, 0.025, 5);
+    for (const [pz, py] of [[zB + 0.03, ym], [zB + Ld, ym], [zF - Ld, y2], [zF - 0.05, y2]]) mb.pipe(xo, py, pz, xo, py + rh, pz, 0.022, 4);
+    // door into the building at the landing, with a bulkhead lamp
+    const dx0 = fs.side === 'r' ? fs.xa + 0.2 : fs.xb - 1.1;
+    mb.mat(L.DOOR_STEEL).hex('#c8ccd0').box(dx0, y2, zF - 0.04, dx0 + 0.9, y2 + 2.05, zF, { sides: 1, top: false });
+    mb.mat(L.WHITE, 2.2, 0, 0.05 + rng.next() * 0.15).hex('#fff4e0').box(dx0 + 0.35, y2 + 2.25, zF - 0.12, dx0 + 0.55, y2 + 2.4, zF);
+    mb.reset();
+    F.light(ctx, dx0 + 0.45, y2 + 2.2, zF - 0.4, lin('#fff0d8'), 0.7, 4, 0.05, { pool: 1.2, groundY: y2 + 0.02, halo: 0.25 });
+    // emergency exit sign (green, always on)
+    F.use(mb).mat(L.WHITE, 2, F_ALWAYS).hex('#30c060').box(dx0 + 0.95, y2 + 1.9, zF - 0.06, dx0 + 1.25, y2 + 2.05, zF);
+    mb.reset();
+  }
+  // steel columns at the outer corners
+  F.use(mb).mat(L.METAL).hex(fs.col);
+  for (const pz of [zB + 0.06, zF - Ld]) mb.box(xo - 0.06, 0, pz - 0.06, xo + 0.06, level(top) + 1.0, pz + 0.06);
+  mb.reset();
+  // railing collider on the street side above head height of the ground passage
+  const cx = fs.side === 'r' ? fs.xb - 0.05 : fs.xa;
+  F.box(ctx, cx, level(1) * 0.5, zB, cx + 0.05, level(top) + 1.1, zF);
+  F.box(ctx, fs.xa, level(1) * 0.5, zB - 0.02, fs.xb, level(top) + 1.1, zB + 0.05);
+}
+
 function stairsMesh(mb, x0, x1, z0, z1, y0, y1) {
   const n = Math.max(3, Math.round(Math.abs(y1 - y0) / 0.18));
   for (let i = 0; i < n; i++) {
