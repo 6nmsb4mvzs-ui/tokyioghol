@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { RNG, hashF, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
-import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ALWAYS, F_GLASS } from '../gfx/builder.js';
+import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
-import { makeCityMaterial, makeSignMaterial, makeGlowMaterial, U } from '../gfx/materials.js';
+import { makeCityMaterial, makeSignMaterial, makeGlowMaterial, makeGrimeMaterial, makeDecalMaterial, U } from '../gfx/materials.js';
 import { WORLD, DTYPES } from './data.js';
 import { RIVER, RAIL, SCRAMBLE, riverSD, riverDist } from './layout.js';
 import { buildShell, buildFarSigns, buildDetail, torii, stoneLantern } from './buildings.js';
@@ -12,12 +12,15 @@ import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
 import { streetLamp, utilityPole, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
 import { buildSpecialStatic, buildSpecialDetail } from './specials.js';
 import { buildRailStatic, buildRailDetail } from './rail.js';
+import { dressChunk } from './dress.js';
+import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks } from './props2.js';
+import { vehicle, scooter } from './vehicles.js';
 
 const CURB = 0.14;
 export const LAYER_REFLECT = 1;
 
 export class World {
-  constructor(city, scene, collision, signTex) {
+  constructor(city, scene, collision, signTex, decalTex) {
     this.city = city;
     this.scene = scene;
     this.collision = collision;
@@ -28,6 +31,13 @@ export class World {
     this.signMatD = makeSignMaterial(signTex, true);
     this.glowMat = makeGlowMaterial(true);
     this.glowMatS = makeGlowMaterial(false);
+    // close tier: fine dressing + decals
+    this.matC = makeCityMaterial(true, { close: true });
+    this.grimeMat = decalTex ? makeGrimeMaterial(decalTex) : null;
+    this.decalMat = decalTex ? makeDecalMaterial(decalTex) : null;
+    this.close = new Map();
+    this.closeRadius = 120;
+    this.MB = MeshBuilder; this.__dressChunk = dressChunk; // debugging hooks
     this.near = new Map(); // chunk id -> {meshes, cols, lights}
     this.queue = [];
     this.lights = [];       // active light candidates from near chunks
@@ -274,27 +284,54 @@ export class World {
     mb.reset().white();
     const dt = blk.dtype;
     const nearSt = this.city.stations.some((s) => Math.hypot(s.x - (x0 + x1) / 2, s.z - (z0 + z1) / 2) < 160);
-    let inner = L.CONCRETE_DARK;
-    if (blk.type === 'park') inner = blk.special === 'asakusa' ? L.STONE_PATH : L.GRASS;
-    else if (blk.type === 'temple') inner = L.GRAVEL;
-    else if (blk.type === 'pocketpark') inner = L.DIRT;
-    else if (nearSt || dt === 'towers' || dt === 'upscale' || dt === 'office') inner = L.PLAZA;
-    else if (dt === 'residential' || dt === 'oldtown') inner = L.GRAVEL;
+    let innerL = L.CONCRETE_DARK;
+    if (blk.type === 'park') innerL = blk.special === 'asakusa' ? L.STONE_PATH : L.GRASS;
+    else if (blk.type === 'temple') innerL = L.GRAVEL;
+    else if (blk.type === 'pocketpark') innerL = L.DIRT;
+    else if (nearSt || dt === 'towers' || dt === 'upscale' || dt === 'office') innerL = L.PLAZA;
+    else if (dt === 'residential' || dt === 'oldtown') innerL = L.GRAVEL;
     const swL = dt === 'upscale' || nearSt ? L.SIDEWALK_RED : L.SIDEWALK;
-    // sidewalk bands
-    mb.mat(swL, 0, fl);
-    if (sw.n > 0) mb.flat(x0, z0, x1, z0 + sw.n, CURB, 3);
-    if (sw.s > 0) mb.flat(x0, z1 - sw.s, x1, z1, CURB, 3);
-    if (sw.w > 0) mb.flat(x0, z0 + sw.n, x0 + sw.w, z1 - sw.s, CURB, 3);
-    if (sw.e > 0) mb.flat(x1 - sw.e, z0 + sw.n, x1, z1 - sw.s, CURB, 3);
-    mb.mat(inner, 0, fl);
-    mb.flat(x0 + sw.w, z0 + sw.n, x1 - sw.e, z1 - sw.s, CURB, inner === L.GRASS ? 4 : 4);
-    // curbs
-    mb.mat(L.CONCRETE, 0, cut).hex('#b0aca4');
-    mb.wallT(x1, z0, x0, z0, 0, CURB, 2, 2);
-    mb.wallT(x1, z1, x1, z0, 0, CURB, 2, 2);
-    mb.wallT(x0, z1, x1, z1, 0, CURB, 2, 2);
-    mb.wallT(x0, z0, x0, z1, 0, CURB, 2, 2);
+    // rounded corners where two sidewalks meet at a street corner
+    const cr = (a, b) => (a > 0.5 && b > 0.5 ? clamp(Math.min(a, b) * 0.85, 1.0, 3.2) : 0);
+    const R = [cr(sw.n, sw.w), cr(sw.w, sw.s), cr(sw.s, sw.e), cr(sw.e, sw.n)];
+    blk.rc = R;
+    const SEG = 5;
+    const outer = rrOutline(x0, z0, x1, z1, R, SEG);
+    const bev = rrOffset(x0, z0, x1, z1, R, SEG, -0.05);
+    const stone = rrOffset(x0, z0, x1, z1, R, SEG, -0.2);
+    // inner rectangle points matched one-to-one to the outline (arc points share their corner)
+    const ix0 = x0 + Math.max(sw.w, 0.2), iz0 = z0 + Math.max(sw.n, 0.2), ix1 = x1 - Math.max(sw.e, 0.2), iz1 = z1 - Math.max(sw.s, 0.2);
+    const IC = [[ix0, iz0], [ix0, iz1], [ix1, iz1], [ix1, iz0]];
+    const inner = [];
+    for (let k = 0; k < 4; k++) {
+      const n = R[k] > 0.01 ? SEG + 1 : 1;
+      for (let i = 0; i < n; i++) inner.push({ x: IC[k][0], z: IC[k][1] });
+    }
+    // sidewalk ring, curbstone band, bevel and curb face
+    mb.mat(swL, 0, fl).white().outlineRing(stone, inner, CURB, 3);
+    mb.mat(L.CONCRETE, 0, fl).hex('#c4c0b8').outlineRing(bev, stone, CURB, 2);
+    mb.hex('#b8b4ac').outlineSlope(outer, bev, CURB - 0.04, CURB);
+    mb.mat(L.CONCRETE, 0, cut).hex('#a8a49c').outlineWalls(outer, 0, CURB - 0.04, 2);
+    mb.mat(innerL, 0, innerL === L.GRASS || innerL === L.DIRT ? cut : fl).white();
+    mb.flat(ix0, iz0, ix1, iz1, CURB, 4);
+    // asphalt fills the corner left outside the curve
+    mb.mat(L.ASPHALT, 0, fl).white();
+    const CC = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]];
+    let p = 0;
+    for (let k = 0; k < 4; k++) {
+      if (!(R[k] > 0.01)) { p++; continue; }
+      const arc = outer.slice(p, p + SEG + 1);
+      p += SEG + 1;
+      const [cx, cz] = CC[k];
+      mb.grow(arc.length + 1, arc.length * 3);
+      const c0 = mb.vert(cx, 0.002, cz, 0, 1, 0, cx / 8, -cz / 8);
+      for (const q of arc) mb.vert(q.x, 0.002, q.z, 0, 1, 0, q.x / 8, -q.z / 8);
+      for (let i = 0; i < arc.length - 1; i++) {
+        // keep the fan facing up whichever way the arc runs
+        const ax = arc[i].x - cx, az = arc[i].z - cz, bx = arc[i + 1].x - cx, bz = arc[i + 1].z - cz;
+        if (az * bx - ax * bz > 0) mb.tri(c0, c0 + 1 + i, c0 + 2 + i); else mb.tri(c0, c0 + 2 + i, c0 + 1 + i);
+      }
+    }
     mb.white();
   }
 
@@ -399,7 +436,55 @@ export class World {
       this.load(ch);
       built++;
     }
+    let left = cand.length - built;
+    // close tier (fine dressing) only once the collidable near tier has caught up
+    if (left === 0 && this.grimeMat) left += this.updateClose(px, pz, Math.max(0, budgetMs - (performance.now() - t0)), built === 0);
+    return left;
+  }
+
+  updateClose(px, pz, budgetMs, mayBuild) {
+    const city = this.city;
+    const g = city.chunkGrid;
+    const R = this.closeRadius;
+    const i0 = clamp(Math.floor((px - R - g.x0) / g.C), 0, g.nx - 1), i1 = clamp(Math.floor((px + R - g.x0) / g.C), 0, g.nx - 1);
+    const j0 = clamp(Math.floor((pz - R - g.z0) / g.C), 0, g.nz - 1), j1 = clamp(Math.floor((pz + R - g.z0) / g.C), 0, g.nz - 1);
+    const dist = (ch) => Math.hypot(Math.max(ch.x0, Math.min(px, ch.x1)) - px, Math.max(ch.z0, Math.min(pz, ch.z1)) - pz);
+    for (const [id, cc] of this.close) if (dist(city.chunks[id]) > R + 30) this.unloadClose(id, cc);
+    const cand = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const ch = city.chunks[j * g.nx + i];
+      if (this.close.has(ch.id)) continue;
+      const dd = dist(ch);
+      if (dd < R) cand.push([dd, ch]);
+    }
+    if (!cand.length) return 0;
+    cand.sort((a, b) => a[0] - b[0]);
+    const t0 = performance.now();
+    let built = 0;
+    for (const [, ch] of cand) {
+      if ((built > 0 || !mayBuild) && performance.now() - t0 > budgetMs) break;
+      this.loadClose(ch);
+      built++;
+    }
     return cand.length - built;
+  }
+
+  loadClose(ch) {
+    const d = { mb: new MeshBuilder(16384), gm: new MeshBuilder(4096), dm: new MeshBuilder(2048) };
+    dressChunk(ch, d, this.city);
+    const group = new THREE.Group();
+    const meshes = [];
+    const m1 = this.addMesh(d.mb, this.matC, true, false, group); if (m1) meshes.push(m1);
+    const m2 = this.addMesh(d.gm, this.grimeMat, false, false, group); if (m2) { m2.renderOrder = 1; meshes.push(m2); }
+    const m3 = this.addMesh(d.dm, this.decalMat, false, true, group); if (m3) meshes.push(m3);
+    this.group.add(group);
+    this.close.set(ch.id, { group, meshes });
+  }
+
+  unloadClose(id, cc) {
+    this.group.remove(cc.group);
+    for (const m of cc.meshes) m.geometry.dispose();
+    this.close.delete(id);
   }
 
   loadAround(px, pz) { while (this.update(px, pz, 1e9) > 0); }
@@ -472,6 +557,10 @@ export class World {
       { k: 'e', ax: 'z', a0: blk.z0, a1: blk.z1, edge: blk.x1, inward: -1 },
     ];
     const lampStyle = P.lamps;
+    // occupied spots on the pavement so new props don't land on lamps, trees or each other
+    const occ = [];
+    const take = (x, z, r = 0.6) => occ.push(x, z, r);
+    const free = (x, z, r = 0.6) => { for (let i = 0; i < occ.length; i += 3) if (Math.hypot(occ[i] - x, occ[i + 1] - z) < r + occ[i + 2]) return false; return true; };
     for (const sd of sides) {
       const e = blk.edges[sd.k];
       const sw = blk.sw[sd.k];
@@ -488,6 +577,7 @@ export class World {
           const [x, z] = pos(a, off);
           if (riverDist(city, x, z) < RIVER.half + 2) continue;
           streetLamp(ctx, x, z, yawOut, lampStyle === 'pole' || lampStyle === 'lantern' ? 'modern' : lampStyle, thr());
+          take(x, z, 0.5);
           ctx.box(x - 0.15, 0, z - 0.15, x + 0.15, 6, z + 0.15);
         }
         if (P.trees > 0.1 && sw >= 3) {
@@ -498,6 +588,7 @@ export class World {
             if (riverDist(city, x, z) < RIVER.half + 2) continue;
             ctx.mb.reset().mat(L.CONCRETE).hex('#8a8680').box(x - 0.7, CURB, z - 0.7, x + 0.7, CURB + 0.12, z + 0.7);
             tree(ctx, x, z, kind, rng.range(0.85, 1.1), CURB);
+            take(x, z, 0.9);
           }
         }
         if (e.kind === 'arterial' && sw >= 4) {
@@ -518,7 +609,7 @@ export class World {
         // bollards near corners
         for (const a of [sd.a0 + 3, sd.a1 - 3]) {
           if (rng.chance(0.5)) continue;
-          for (let k = 0; k < 3; k++) { const [x, z] = pos(a + (a < sd.a0 + 5 ? k : -k) * 1.2, 0.35); bollard(ctx.mb, x, z); }
+          for (let k = 0; k < 3; k++) { const [x, z] = pos(a + (a < sd.a0 + 5 ? k : -k) * 1.2, 0.35); bollard(ctx.mb, x, z); take(x, z, 0.3); }
         }
         // bicycles parked on wide sidewalks in dense areas
         if ((blk.dtype === 'neon' || blk.dtype === 'mixed') && sw >= 3 && rng.chance(0.4)) {
@@ -526,6 +617,7 @@ export class World {
           for (let k = 0; k < rng.int(3, 9); k++) {
             const [x, z] = pos(a0 + k * 0.65, sw - 0.9);
             bicycle(ctx.mb, x, z, yawOut + Math.PI / 2 + rng.range(-0.15, 0.15), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0', '#e8c020']));
+            take(x, z, 0.5);
           }
         }
       } else if (e.kind === 'lane' || (e.kind === 'street' && sw === 0)) {
@@ -538,6 +630,7 @@ export class World {
             if (riverDist(city, x, z) < RIVER.half + 1.5) continue;
             const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
             poles.push(utilityPole(ctx, x, z, yawAlong, rng.chance(0.3)));
+            take(x, z, 0.5);
             ctx.box(x - 0.2, 0, z - 0.2, x + 0.2, 9, z + 0.2);
             if (blk.dtype === 'oldtown' && rng.chance(0.5)) {
               chochin(ctx, x + (sd.ax === 'z' ? sd.inward * 0.3 : 0), 3.2, z + (sd.ax === 'x' ? sd.inward * 0.3 : 0), thr(), 0.9);
@@ -567,10 +660,99 @@ export class World {
         const [x, z] = pos(a, o);
         if (riverDist(city, x, z) > RIVER.half + 3 && !this.blockedByBuilding(x, z, blk)) {
           vending(ctx, x, z, yawOut, rng.int(1, 3));
+          take(x, z, 1.6);
           if (rng.chance(0.6)) { const [tx, tz] = pos(a + (rng.chance(0.5) ? 2 : -2), o - 0.3); trashBins(ctx.mb, tx, tz, yawOut); }
         }
       }
+      this.streetFurniture(blk, sd, e, sw, len, pos, yawOut, ctx, take, free);
     }
+  }
+
+  // Hydrants, cabinets, planters, bike racks, garbage points, notice boards, jizo,
+  // parked vans and kei trucks, taxi ranks and the odd roadworks (own random stream).
+  streetFurniture(blk, sd, e, sw, len, pos, yawOut, ctx, take, free) {
+    const city = this.city;
+    const prng = new RNG(blk.seed ^ (sd.k.charCodeAt(0) * 977 + 31));
+    const okAt = (x, z, r) => free(x, z, r) && riverDist(city, x, z) > RIVER.half + 2.5 && !this.onBridgeXZ(x, z);
+    const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
+    const drive = sd.ax === 'x' ? (sd.k === 'n' ? -Math.PI / 2 : Math.PI / 2) : (sd.k === 'w' ? 0 : Math.PI);
+    const cx = (blk.x0 + blk.x1) / 2, cz = (blk.z0 + blk.z1) / 2;
+    const nearSt = city.stations.some((s) => Math.hypot(s.x - cx, s.z - cz) < 220);
+    const dt = blk.dtype;
+    const quiet = dt === 'residential' || dt === 'oldtown' || dt === 'mixed';
+    const lane = e.kind === 'lane' || e.kind === 'alley';
+    if (sw >= 2) {
+      if (prng.chance(0.4)) {
+        const a = prng.chance(0.5) ? sd.a0 + prng.range(6, 10) : sd.a1 - prng.range(6, 10);
+        const [x, z] = pos(a, 0.55);
+        if (okAt(x, z, 0.8)) { hydrant(ctx, x, z, yawOut); take(x, z, 0.8); }
+      }
+      if (sw >= 3 && len > 20 && prng.chance(0.3)) {
+        const [x, z] = pos(sd.a0 + prng.range(8, len - 8), sw - 0.45);
+        if (okAt(x, z, 1.0)) { utilityCabinet(ctx, x, z, yawOut, prng); take(x, z, 1.0); }
+      }
+      if ((dt === 'upscale' || dt === 'office' || dt === 'towers') && sw >= 4) {
+        for (let a = sd.a0 + 10; a < sd.a1 - 10; a += prng.range(12, 20)) {
+          const [x, z] = pos(a, sw - 0.9);
+          if (okAt(x, z, 1.7)) { planter(ctx, x, z, yawAlong, prng.range(2, 3.2), prng); take(x, z, 1.7); }
+        }
+      }
+      if (nearSt && sw >= 3 && prng.chance(0.5)) {
+        const n = prng.int(5, 12);
+        const a = sd.a0 + prng.range(6, Math.max(6.1, len - 6 - n * 0.6));
+        const [x, z] = pos(a + n * 0.3, sw - 0.6);
+        if (okAt(x, z, n * 0.32)) { bikeRack(ctx, x, z, yawAlong, n, prng); take(x, z, n * 0.32); }
+      }
+      if ((dt === 'neon' || dt === 'entertainment' || dt === 'mixed') && prng.chance(0.35)) {
+        const a = sd.a0 + prng.range(4, len - 4);
+        for (let k = 0; k < prng.int(1, 4); k++) {
+          const [x, z] = pos(a + k * 0.9, sw - 0.7);
+          if (okAt(x, z, 0.5)) { scooter(ctx, x, z, yawOut + Math.PI + prng.range(-0.2, 0.2), prng); take(x, z, 0.5); }
+        }
+      }
+    }
+    if (quiet && len > 12) {
+      // garbage collection point at the lane edge
+      if (prng.chance(lane ? 0.35 : 0.15)) {
+        const a = sd.a0 + prng.range(5, len - 5);
+        const [x, z] = sw > 1.8 ? pos(a, sw - 0.6) : pos(a, -0.75);
+        if (okAt(x, z, 1.0)) { garbagePoint(ctx, x, z, yawOut + Math.PI, prng); take(x, z, 1.0); }
+      }
+      if (prng.chance(dt === 'oldtown' ? 0.3 : 0.15)) {
+        const a = sd.a0 + prng.range(5, len - 5);
+        const [x, z] = sw > 1.5 ? pos(a, sw - 0.3) : pos(a, -0.35);
+        if (okAt(x, z, 0.8)) { noticeBoard(ctx, x, z, yawOut, prng); take(x, z, 0.8); }
+      }
+      if (prng.chance(dt === 'oldtown' ? 0.14 : 0.05)) {
+        const a = sd.a0 + prng.range(3, 6);
+        const [x, z] = pos(a, sw + 0.7);
+        if (okAt(x, z, 0.9) && !this.blockedByBuilding(x, z, blk)) { jizo(ctx, x, z, yawOut, prng); take(x, z, 0.9); }
+      }
+    }
+    // vehicles parked against the kerb: delivery vans, kei trucks, a taxi rank by stations
+    if (e.kind !== 'alley' && e.w >= 6) {
+      if (nearSt && (e.kind === 'arterial' || e.kind === 'street') && prng.chance(0.45)) {
+        const n = prng.int(2, 5);
+        const a0 = sd.a0 + prng.range(10, Math.max(10.1, len - 10 - n * 5.4));
+        for (let k = 0; k < n; k++) {
+          const [x, z] = pos(a0 + k * 5.4, -1.15);
+          if (riverDist(city, x, z) > RIVER.half + 3 && !this.onBridgeXZ(x, z)) vehicle(ctx, x, z, drive, 'taxi', prng);
+        }
+      } else if (prng.chance(e.kind === 'arterial' ? 0.06 : quiet ? 0.18 : 0.1)) {
+        const [x, z] = pos(sd.a0 + prng.range(10, Math.max(10.1, len - 10)), lane ? -1.0 : -1.15);
+        const kind = dt === 'oldtown' || dt === 'residential' ? prng.pick(['truck', 'truck', 'kei', 'van']) : prng.pick(['van', 'van', 'truck', 'sedan']);
+        if (riverDist(city, x, z) > RIVER.half + 3 && !this.onBridgeXZ(x, z)) vehicle(ctx, x, z, drive, kind, prng);
+      }
+      if (e.kind === 'street' && e.w >= 7 && prng.chance(0.05)) {
+        const [x, z] = pos(sd.a0 + len * prng.range(0.3, 0.7), -0.45);
+        if (riverDist(city, x, z) > RIVER.half + 6 && !this.onBridgeXZ(x, z)) roadworks(ctx, x, z, yawOut, prng);
+      }
+    }
+  }
+
+  onBridgeXZ(x, z) {
+    for (const b of this.city.bridges) if (x > b.x0 - 2 && x < b.x1 + 2 && z > b.z0 - 2 && z < b.z1 + 2) return true;
+    return false;
   }
 
   blockedByBuilding(x, z, blk) {

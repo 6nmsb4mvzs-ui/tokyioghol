@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildTextureArrays } from './gfx/textures.js';
 import { buildSignAtlas } from './gfx/signs.js';
+import { buildDecalAtlas } from './gfx/decals.js';
 import { U } from './gfx/materials.js';
 import { generateLayout, riverDist } from './world/layout.js';
 import { Collision } from './world/collision.js';
@@ -18,6 +19,7 @@ import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 
 const $ = (id) => document.getElementById(id);
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const PRESETS = {
   low:    { scale: 0.6, shadows: false, reflections: false, bloom: true, lights: 4, draw: 170 },
   medium: { scale: 0.75, shadows: true, reflections: true, bloom: true, lights: 6, draw: 210 },
@@ -59,6 +61,7 @@ class Game {
     await this.progress(0.18, 'Writing signs…');
     const atlas = await buildSignAtlas(r, P(0.18, 0.3, 'Writing signs…'));
     this.atlas = atlas.texture;
+    this.decals = buildDecalAtlas(r);
     await this.progress(0.3, 'Planning streets…');
     this.city = generateLayout(1337);
     const f = this.city.river.field;
@@ -68,7 +71,7 @@ class Game {
     U.uRiverRect.value.set(f.x0, f.z0, f.w, f.h);
     await this.progress(0.36, 'Raising buildings…');
     this.collision = new Collision(this.city);
-    this.world = new World(this.city, this.scene, this.collision, this.atlas);
+    this.world = new World(this.city, this.scene, this.collision, this.atlas, this.decals);
     await this.world.buildStatic(P(0.36, 0.86, 'Raising buildings…'));
     await this.progress(0.87, 'Filling the river…');
     this.water = buildWater(this.city, this.scene);
@@ -145,6 +148,8 @@ class Game {
     this.input.invertY = S.invertY;
     this.world.nearRadius = S.draw;
     U.uFadeFar.value = S.draw;
+    this.world.closeRadius = Math.round(clampN(S.draw * 0.46, 80, 135));
+    U.uFadeClose.value = this.world.closeRadius;
     this.tod.speed = (1 / 60) * S.timeSpeed;
     if (this.audio) this.audio.setVolume(S.volume);
     $('fps').style.display = S.showFps ? 'block' : 'none';

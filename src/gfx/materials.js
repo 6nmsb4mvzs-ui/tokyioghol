@@ -18,6 +18,7 @@ export const U = {
   uRiverSdf: { value: null },
   uRiverRect: { value: new THREE.Vector4(-1200, -1200, 2400, 2400) },
   uFadeFar: { value: 260 },
+  uFadeClose: { value: 120 },   // fine dressing (window frames, pipes, decals) fades out here
   uGlowBoost: { value: 1 },
   uFogDensity: { value: 0.0012 },
   uFogColor: { value: new THREE.Color() },
@@ -33,6 +34,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
 function cityCompile(shader, material) {
   for (const k in U) shader.uniforms[k] = U[k];
   const detail = material.defines && material.defines.DETAIL;
+  const fadeU = material.defines && material.defines.CLOSE ? 'uFadeClose' : 'uFadeFar';
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
       attribute vec4 aData;
@@ -54,14 +56,14 @@ function cityCompile(shader, material) {
     .replace('#include <common>', `#include <common>
       uniform sampler2DArray uAlbedoArr; uniform sampler2DArray uEmissiveArr;
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
-      uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uRiverSdf; uniform vec4 uRiverRect; uniform float uFadeFar;
+      uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uRiverSdf; uniform vec4 uRiverRect; uniform float uFadeFar; uniform float uFadeClose;
       varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord;
       ${GLSL_UTIL}`)
     .replace('#include <map_fragment>', `
       int fl = int(vData.z + 0.5);
       ${detail ? `{
         float dd = distance(vWPos.xz, cameraPosition.xz);
-        float fade = smoothstep(uFadeFar - 40.0, uFadeFar, dd);
+        float fade = smoothstep(${fadeU} - 30.0, ${fadeU}, dd);
         if (fade > 0.0 && h12(gl_FragCoord.xy) < fade) discard;
       }` : ''}
       if ((fl & 2) != 0) {
@@ -119,8 +121,9 @@ export function makeCityMaterial(detail = false, opts = {}) {
     side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
   });
   m.defines = detail ? { DETAIL: 1 } : {};
+  if (opts.close) m.defines.CLOSE = 1;
   m.onBeforeCompile = (s) => cityCompile(s, m);
-  m.customProgramCacheKey = () => 'city' + (detail ? 'D' : 'S') + (opts.doubleSide ? '2' : '1');
+  m.customProgramCacheKey = () => 'city' + (detail ? 'D' : 'S') + (opts.doubleSide ? '2' : '1') + (opts.close ? 'C' : '');
   return m;
 }
 
@@ -217,4 +220,76 @@ export function makeGlowMaterial(detail = true) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
+}
+
+// Grime decals: multiplied onto whatever is behind them (streaks, stains, moss, cracks).
+// The atlas colour sets the tint of the dirt, its alpha (times aData.w) the strength.
+export function makeGrimeMaterial(atlas) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, uMap: { value: atlas } },
+    vertexShader: /* glsl */`
+      attribute vec4 aData; attribute vec4 color;
+      varying vec2 vUv; varying float vK; varying vec3 vWPos; varying vec3 vTint;
+      void main() {
+        vUv = uv; vK = aData.w; vTint = color.rgb;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform sampler2D uMap; uniform float uFadeClose; uniform float uFogDensity; uniform float uWet;
+      varying vec2 vUv; varying float vK; varying vec3 vWPos; varying vec3 vTint;
+      void main() {
+        vec4 t = texture2D(uMap, vUv);
+        float d = distance(vWPos, cameraPosition);
+        float fade = (1.0 - smoothstep(uFadeClose - 40.0, uFadeClose, d)) * exp(-uFogDensity * uFogDensity * d * d);
+        float a = t.a * vK * fade;
+        if (a < 0.004) discard;
+        vec3 dirt = min(vec3(1.0), t.rgb * 3.2 * vTint);
+        gl_FragColor = vec4(mix(vec3(1.0), dirt, a), 1.0);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -4,
+  });
+}
+
+// Cut-out decals: lit, alpha tested (posters, stickers, graffiti, manholes, litter, leaves)
+export function makeDecalMaterial(atlas) {
+  const m = new THREE.MeshStandardMaterial({
+    map: atlas, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+  });
+  m.onBeforeCompile = (shader) => {
+    for (const k in U) shader.uniforms[k] = U[k];
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 aData; varying vec4 vData; varying vec3 vWPos;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vData = aData; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uFadeClose; uniform float uWet;
+        varying vec4 vData; varying vec3 vWPos;
+        ${GLSL_UTIL}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          float dd = distance(vWPos.xz, cameraPosition.xz);
+          float fade = smoothstep(uFadeClose - 30.0, uFadeClose, dd);
+          if (fade > 0.0 && h12(gl_FragCoord.xy) < fade) discard;
+        }`)
+      .replace('#include <roughnessmap_fragment>', `
+        float roughnessFactor = roughness;
+        if ((int(vData.z + 0.5) & 1) != 0) { roughnessFactor = mix(roughness, 0.12, uWet); diffuseColor.rgb *= mix(1.0, 0.6, uWet); }`);
+  };
+  m.customProgramCacheKey = () => 'decal';
+  return m;
 }

@@ -327,6 +327,168 @@ export class MeshBuilder {
     return this;
   }
 
+  // ---------------------------------------------------------------- rounded shapes
+  // Smooth-shaded vertical quad from A to B with a normal per end.
+  wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, u0, v0, u1, v1) {
+    this.grow(4, 6);
+    const i = this.vert(ax, y0, az, nax, 0, naz, u0, v0);
+    this.vert(bx, y0, bz, nbx, 0, nbz, u1, v0);
+    this.vert(bx, y1, bz, nbx, 0, nbz, u1, v1);
+    this.vert(ax, y1, az, nax, 0, naz, u0, v1);
+    this.tri(i, i + 1, i + 2);
+    this.tri(i, i + 2, i + 3);
+    return this;
+  }
+  // Vertical walls along a closed outline (see rrOutline). inward = facing the inside.
+  outlineWalls(pts, y0, y1, tile = 4, inward = false, u0 = 0) {
+    let u = u0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+      if (len < 1e-4) continue;
+      const smooth = a.k >= 0 && a.k === b.k;
+      const fx = -dz / len, fz = dx / len;
+      const nax = smooth ? a.nx : fx, naz = smooth ? a.nz : fz, nbx = smooth ? b.nx : fx, nbz = smooth ? b.nz : fz;
+      if (!inward) this.wallN(a.x, a.z, b.x, b.z, y0, y1, nax, naz, nbx, nbz, u / tile, y0 / tile, (u + len) / tile, y1 / tile);
+      else this.wallN(b.x, b.z, a.x, a.z, y0, y1, -nbx, -nbz, -nax, -naz, u / tile, y0 / tile, (u + len) / tile, y1 / tile);
+      u += len;
+    }
+    return this;
+  }
+  // Flat convex polygon over a closed outline (fan from the centroid)
+  outlineCap(pts, y, tile = 4, down = false) {
+    const n = pts.length;
+    this.grow(n + 1, n * 3);
+    let cx = 0, cz = 0;
+    for (const p of pts) { cx += p.x; cz += p.z; }
+    cx /= n; cz /= n;
+    const ny = down ? -1 : 1;
+    const c = this.vert(cx, y, cz, 0, ny, 0, cx / tile, -cz / tile);
+    for (const p of pts) this.vert(p.x, y, p.z, 0, ny, 0, p.x / tile, -p.z / tile);
+    for (let i = 0; i < n; i++) {
+      const a = c + 1 + i, b = c + 1 + ((i + 1) % n);
+      if (down) this.tri(c, b, a); else this.tri(c, a, b);
+    }
+    return this;
+  }
+  // Horizontal ring between an outer and an inner outline with the same point count
+  outlineRing(outer, inner, y, tile = 4, down = false, yi = y) {
+    const n = outer.length;
+    const ny = down ? -1 : 1;
+    this.grow(n * 2, n * 6);
+    const b = this.n;
+    for (let i = 0; i < n; i++) {
+      this.vert(outer[i].x, y, outer[i].z, 0, ny, 0, outer[i].x / tile, -outer[i].z / tile);
+      this.vert(inner[i].x, yi, inner[i].z, 0, ny, 0, inner[i].x / tile, -inner[i].z / tile);
+    }
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const o0 = b + i * 2, i0 = o0 + 1, o1 = b + j * 2, i1 = o1 + 1;
+      if (!down) { this.tri(o0, o1, i0); this.tri(o1, i1, i0); } else { this.tri(o0, i0, o1); this.tri(o1, i0, i1); }
+    }
+    return this;
+  }
+  // Sloped band from an outer outline at ya up to an inner outline at yb (bevels, copings)
+  outlineSlope(outer, inner, ya, yb) {
+    const n = outer.length;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = outer[i], b = outer[j], c = inner[j], d = inner[i];
+      if (Math.hypot(b.x - a.x, b.z - a.z) < 1e-4 && Math.hypot(c.x - d.x, c.z - d.z) < 1e-4) continue;
+      this.quad(a.x, ya, a.z, b.x, ya, b.z, c.x, yb, c.z, d.x, yb, d.z, 0, 0, 1, 0.2);
+    }
+    return this;
+  }
+  // Solid band around a rounded rect: outer walls + top + bottom ring (ledges, cornices, skirting)
+  rrBand(x0, z0, x1, z1, r, seg, y0, y1, out, tile = 4, inset = 0) {
+    const inner = rrOffset(x0, z0, x1, z1, r, seg, -inset);
+    const outer = rrOffset(x0, z0, x1, z1, r, seg, out);
+    this.outlineWalls(outer, y0, y1, tile);
+    this.outlineRing(outer, inner, y1, tile);
+    this.outlineRing(outer, inner, y0, tile, true);
+    return this;
+  }
+  // Box with rounded vertical edges and a bevelled top edge
+  rbox(x0, y0, z0, x1, y1, z1, r = 0.08, seg = 2, bevel = -1, bottom = false) {
+    r = Math.max(0, Math.min(r, (x1 - x0) * 0.49, (z1 - z0) * 0.49));
+    if (bevel < 0) bevel = Math.min(r, (y1 - y0) * 0.4);
+    const tile = defaultTile(this.layer);
+    const R = [r, r, r, r];
+    const outer = rrOutline(x0, z0, x1, z1, R, seg);
+    const yb = y1 - bevel;
+    this.outlineWalls(outer, y0, yb, tile);
+    if (bevel > 0.002) {
+      const inner = rrOffset(x0, z0, x1, z1, R, seg, -bevel);
+      this.outlineSlope(outer, inner, yb, y1);
+      this.outlineCap(inner, y1, tile);
+    } else this.outlineCap(outer, y1, tile);
+    if (bottom) this.outlineCap(outer, y0, tile, true);
+    return this;
+  }
+  // Round pipe between two points (smooth shaded, open ends)
+  pipe(ax, ay, az, bx, by, bz, r, seg = 6) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const L = Math.hypot(dx, dy, dz) || 1e-6;
+    const tx = dx / L, ty = dy / L, tz = dz / L;
+    let ux, uy, uz;
+    if (Math.abs(ty) < 0.9) { ux = -tz; uy = 0; uz = tx; } else { ux = 1; uy = 0; uz = 0; }
+    const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+    const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
+    this.grow((seg + 1) * 2, seg * 6);
+    const b = this.n;
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      const nx = ux * c + vx * s, ny = uy * c + vy * s, nz = uz * c + vz * s;
+      this.vert(ax + nx * r, ay + ny * r, az + nz * r, nx, ny, nz, i / seg, 0);
+      this.vert(bx + nx * r, by + ny * r, bz + nz * r, nx, ny, nz, i / seg, L);
+    }
+    for (let i = 0; i < seg; i++) {
+      const p = b + i * 2;
+      this.tri(p, p + 2, p + 1);
+      this.tri(p + 1, p + 2, p + 3);
+    }
+    return this;
+  }
+  // Pipe along a polyline with small rounded joints (drainpipes, conduits, railings)
+  pipeLine(pts, r, seg = 6) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      this.pipe(a[0], a[1], a[2], b[0], b[1], b[2], r, seg);
+      if (i > 0) this.blob(a[0], a[1], a[2], r * 1.05, r * 1.05, r * 1.05, seg, 3, 0, 1);
+    }
+    return this;
+  }
+
+  // Cylinder lying along local x (wheels, rollers) with optional end caps
+  xcyl(x0, x1, cy, cz, r, seg = 8, caps = true) {
+    this.grow((seg + 1) * 2 + (caps ? (seg + 2) * 2 : 0), seg * 12);
+    const b = this.n;
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      this.vert(x0, cy + s * r, cz + c * r, 0, s, c, i / seg, 0);
+      this.vert(x1, cy + s * r, cz + c * r, 0, s, c, i / seg, 1);
+    }
+    for (let i = 0; i < seg; i++) {
+      const p = b + i * 2;
+      this.tri(p, p + 1, p + 2);
+      this.tri(p + 1, p + 3, p + 2);
+    }
+    if (caps) {
+      for (const [x, nx] of [[x0, -1], [x1, 1]]) {
+        const c0 = this.vert(x, cy, cz, nx, 0, 0, 0.5, 0.5);
+        for (let i = 0; i <= seg; i++) {
+          const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+          this.vert(x, cy + s * r, cz + c * r, nx, 0, 0, 0.5 + c * 0.5, 0.5 + s * 0.5);
+        }
+        for (let i = 0; i < seg; i++) {
+          if (nx < 0) this.tri(c0, c0 + 1 + i, c0 + 2 + i); else this.tri(c0, c0 + 2 + i, c0 + 1 + i);
+        }
+      }
+    }
+    return this;
+  }
+
   toGeometry() {
     const g = new THREE.BufferGeometry();
     const n = this.n;
@@ -341,6 +503,31 @@ export class MeshBuilder {
     return g;
   }
   clear() { this.n = 0; this.ni = 0; this.reset(); }
+}
+
+// Outline of a rounded rectangle walking north -> west -> south -> east edges, so
+// walls drawn from point i to i+1 face outward. r = corner radii [nw, sw, se, ne].
+// Each point: { x, z, nx, nz, k } with k = corner index (or -1 for a sharp corner).
+export function rrOutline(x0, z0, x1, z1, r, seg = 3) {
+  const out = [];
+  const C = [[x0, z0, 1, 1, -Math.PI / 2], [x0, z1, 1, -1, -Math.PI], [x1, z1, -1, -1, -1.5 * Math.PI], [x1, z0, -1, 1, -2 * Math.PI]];
+  for (let k = 0; k < 4; k++) {
+    const [cx, cz, sx, sz, a0] = C[k];
+    const rr = r[k];
+    if (!(rr > 0.01)) { out.push({ x: cx, z: cz, nx: 0, nz: 0, k: -1 }); continue; }
+    const ox = cx + sx * rr, oz = cz + sz * rr;
+    for (let i = 0; i <= seg; i++) {
+      const a = a0 - (i / seg) * Math.PI / 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      out.push({ x: ox + c * rr, z: oz + s * rr, nx: c, nz: s, k });
+    }
+  }
+  return out;
+}
+// Same outline grown (o > 0) or shrunk (o < 0); keeps the point count of rrOutline(r)
+export function rrOffset(x0, z0, x1, z1, r, seg, o) {
+  const rr = r.map((v) => (v > 0.01 ? Math.max(0.012, v + o) : 0));
+  return rrOutline(x0 - o, z0 - o, x1 + o, z1 + o, rr, seg);
 }
 
 const S2L = new Uint8Array(256);

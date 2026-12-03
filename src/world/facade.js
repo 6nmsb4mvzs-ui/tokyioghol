@@ -1,0 +1,178 @@
+// Building shells with rounded / bevelled corners. Facade textures wrap continuously
+// around the corners, and faceSegments() exposes the exact texture mapping so that
+// detail geometry (sills, frames, AC units ...) can line up with the painted windows.
+import { L, LAYER_META } from '../gfx/textures.js';
+import { rrOutline } from '../gfx/builder.js';
+import { clamp } from '../core/rng.js';
+
+// corner radius range + arc segments per building type
+const ROUND = {
+  tower: [0.5, 1.2, 4], office: [0.35, 0.9, 4], dept: [0.4, 0.9, 4], commercial: [0.2, 0.5, 2],
+  pencil: [0.12, 0.3, 2], hotel: [0.15, 0.35, 2], konbini: [0.25, 0.35, 2], apartment: [0.08, 0.14, 2],
+  apaato: [0.05, 0.09, 2], izakaya: [0.05, 0.1, 2], house: [0.05, 0.08, 2], warehouse: [0.03, 0.06, 2],
+};
+
+// Decide corner radii for every flat-roofed shell of a building (layout time).
+export function assignCorners(b, rng) {
+  const spec = ROUND[b.type];
+  if (!spec) return;
+  const touch = b.lot.touch || {};
+  const streetCorner = !b.lot.corner ? -1
+    : touch.n && touch.w ? 0 : touch.w && touch.s ? 1 : touch.s && touch.e ? 2 : touch.e && touch.n ? 3 : -1;
+  const big = streetCorner >= 0 && (((b.type === 'office' || b.type === 'dept') && rng.chance(0.6)) || (b.type === 'commercial' && rng.chance(0.4)));
+  for (const s of b.shells) {
+    if (s.pitched) continue;
+    const w = s.x1 - s.x0, d = s.z1 - s.z0;
+    let r0 = rng.range(spec[0], spec[1]);
+    let seg = spec[2];
+    if (b.type === 'tower' && s.y0 > 1 && rng.chance(0.45)) { r0 = Math.min(7, Math.min(w, d) * rng.range(0.12, 0.25)); seg = 8; }
+    const rc = [r0, r0, r0, r0];
+    if (big && s.y0 < 1) { rc[streetCorner] = clamp(Math.min(w, d) * 0.28, 2.2, 6); seg = 8; }
+    // corners that touch another part of the same building stay sharp
+    const P = [[s.x0, s.z0], [s.x0, s.z1], [s.x1, s.z1], [s.x1, s.z0]];
+    for (let k = 0; k < 4; k++) {
+      for (const t of b.shells) {
+        if (t === s || t.y0 >= s.y1 - 0.01 || t.y1 <= s.y0 + 0.01) continue;
+        if (P[k][0] > t.x0 - 0.06 && P[k][0] < t.x1 + 0.06 && P[k][1] > t.z0 - 0.06 && P[k][1] < t.z1 + 0.06) rc[k] = 0;
+      }
+    }
+    const lim = Math.min(w, d) * 0.45;
+    for (let k = 0; k < 4; k++) rc[k] = Math.min(rc[k], lim);
+    if (rc.every((v) => v < 0.01)) continue;
+    s.rc = rc;
+    s.seg = seg;
+  }
+  // keep projecting blade signs off rounded front corners
+  const s0 = b.shells[0];
+  if (s0 && s0.rc && b.F) {
+    const idx = { n: [0, 3], s: [1, 2], e: [2, 3], w: [0, 1] }[b.front];
+    const rmax = Math.max(s0.rc[idx[0]], s0.rc[idx[1]]);
+    for (const fs of b.farSigns) if (fs.kind === 'vsign') fs.x = clamp(fs.x, rmax + 0.5, b.F.W - rmax - 0.5);
+  }
+}
+
+// Texture mapping of one face (straight part only)
+function faceMap(f, len, s) {
+  if (!f || len < 0.05) return null;
+  const M = { f };
+  if (f.g >= 0 && f.gh > 0) {
+    const mg = LAYER_META[f.g];
+    const nb = Math.max(1, Math.round(len / 4));
+    M.g = true;
+    M.gTop = Math.min(s.y1, s.y0 + f.gh);
+    M.ug1 = nb / (mg.bays || 1);
+  }
+  const m = LAYER_META[f.L];
+  M.meta = m;
+  if (m.bays) {
+    const nb = Math.max(1, Math.round(len / f.bay));
+    M.bays = true;
+    M.nb = nb;
+    M.uu1 = nb / m.bays;
+    M.vs = 1 / (f.fh * m.floors);
+  } else {
+    M.t = m.tile || 4;
+    M.uu1 = len / M.t;
+  }
+  M.ugpm = M.g ? M.ug1 / len : 0;
+  M.uupm = M.uu1 / len;
+  return M;
+}
+
+// The four straight faces of a shell in outline order (n, w, s, e), with their texture mapping.
+export function faceSegments(s) {
+  const [rNW, rSW, rSE, rNE] = s.rc || [0, 0, 0, 0];
+  const { x0, z0, x1, z1 } = s;
+  const F = [
+    { k: 'n', f: s.f.n, ax: x1 - rNE, az: z0, bx: x0 + rNW, bz: z0, nx: 0, nz: -1 },
+    { k: 'w', f: s.f.w, ax: x0, az: z0 + rNW, bx: x0, bz: z1 - rSW, nx: -1, nz: 0 },
+    { k: 's', f: s.f.s, ax: x0 + rSW, az: z1, bx: x1 - rSE, bz: z1, nx: 0, nz: 1 },
+    { k: 'e', f: s.f.e, ax: x1, az: z1 - rSE, bx: x1, bz: z0 + rNE, nx: 1, nz: 0 },
+  ];
+  for (const q of F) {
+    q.len = Math.hypot(q.bx - q.ax, q.bz - q.az);
+    q.M = faceMap(q.f, q.len, s);
+  }
+  return F;
+}
+
+function strip(mb, ax, az, bx, bz, nax, naz, nbx, nbz, s, M, occ, ug0, ug1, uu0, uu1) {
+  const f = M.f;
+  let y0 = s.y0;
+  const y1 = s.y1;
+  if (M.g) {
+    mb.mat(f.g, 0, 0, 1.0);
+    mb.wallN(ax, az, bx, bz, y0, M.gTop, nax, naz, nbx, nbz, ug0, 0, ug1, 1);
+    y0 = M.gTop;
+    if (y0 >= y1 - 0.01) return;
+  }
+  mb.mat(f.L, 0, 0, occ);
+  if (M.bays) mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, uu0, 0, uu1, (y1 - y0) * M.vs);
+  else mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, uu0, y0 / M.t, uu1, y1 / M.t);
+}
+
+// Draw a shell with rounded corners (walls + flat roof)
+export function drawRoundedShell(mb, s, occ) {
+  const seg = s.seg || 2;
+  const F = faceSegments(s);
+  for (const q of F) if (q.M) strip(mb, q.ax, q.az, q.bx, q.bz, q.nx, q.nz, q.nx, q.nz, s, q.M, occ, 0, q.M.g ? q.M.ug1 : 0, 0, q.M.uu1);
+  // corners: k=0 NW (n->w), 1 SW (w->s), 2 SE (s->e), 3 NE (e->n)
+  const C = [[s.x0, s.z0, 1, 1, -Math.PI / 2], [s.x0, s.z1, 1, -1, -Math.PI], [s.x1, s.z1, -1, -1, -1.5 * Math.PI], [s.x1, s.z0, -1, 1, -2 * Math.PI]];
+  for (let k = 0; k < 4; k++) {
+    const r = s.rc[k];
+    if (!(r > 0.01)) continue;
+    const P = F[k], N = F[(k + 1) % 4];
+    const MP = P.M || N.M, MN = N.M || P.M;
+    if (!MP) continue;
+    const [cx, cz, sx, sz, a0] = C[k];
+    const ox = cx + sx * r, oz = cz + sz * r;
+    const dl = (r * Math.PI / 2) / seg;
+    const half = Math.ceil(seg / 2);
+    for (let i = 0; i < seg; i++) {
+      const ta = a0 - (i / seg) * Math.PI / 2, tb = a0 - ((i + 1) / seg) * Math.PI / 2;
+      const ca = Math.cos(ta), sa = Math.sin(ta), cb = Math.cos(tb), sb = Math.sin(tb);
+      const ax = ox + ca * r, az = oz + sa * r, bx = ox + cb * r, bz = oz + sb * r;
+      if (i < half) {
+        const M = MP;
+        const ug = M.g ? M.ug1 : 0, uu = M.uu1;
+        const d0 = i * dl, d1 = (i + 1) * dl;
+        const useP = M === P.M;
+        const gb = useP ? ug : 0, ub = useP ? uu : 0;
+        strip(mb, ax, az, bx, bz, ca, sa, cb, sb, s, M, occ, gb + d0 * M.ugpm, gb + d1 * M.ugpm, ub + d0 * M.uupm, ub + d1 * M.uupm);
+      } else {
+        const M = MN;
+        const rem0 = (seg - i) * dl, rem1 = (seg - i - 1) * dl;
+        strip(mb, ax, az, bx, bz, ca, sa, cb, sb, s, M, occ, -rem0 * M.ugpm, -rem1 * M.ugpm, -rem0 * M.uupm, -rem1 * M.uupm);
+      }
+    }
+  }
+  mb.mat(s.roof).hex('#ffffff').outlineCap(rrOutline(s.x0, s.z0, s.x1, s.z1, s.rc, seg), s.y1, 6);
+}
+
+// Windows of a face mapped into world space: calls fn(win, xa, za, xb, zb, y0, y1, floorIndex)
+// with the window span along the face (from a to b) and its vertical extent.
+export function forEachWindow(s, q, fn, maxY = Infinity) {
+  const M = q.M;
+  if (!M || !M.bays || !M.meta.wins) return;
+  const yS = M.g ? M.gTop : s.y0;
+  const tileH = 1 / M.vs;               // metres per texture repeat vertically
+  const nV = Math.ceil((Math.min(s.y1, maxY) - yS) / tileH);
+  const nU = Math.ceil(M.uu1);
+  const dx = (q.bx - q.ax) / q.len, dz = (q.bz - q.az) / q.len;
+  const floors = M.meta.floors;
+  for (let iv = 0; iv < nV; iv++) {
+    for (const w of M.meta.wins) {
+      const y0 = yS + (iv + w.v0) * tileH, y1 = yS + (iv + w.v1) * tileH;
+      if (y1 > s.y1 - 0.05 || y1 > maxY) continue;
+      const fl = iv * floors + Math.floor(w.v0 * floors);
+      for (let iu = 0; iu < nU; iu++) {
+        const u0 = iu + w.u0, u1 = iu + w.u1;
+        if (u1 > M.uu1 + 1e-4) continue;
+        const d0 = u0 / M.uupm, d1 = u1 / M.uupm;
+        fn(w, q.ax + dx * d0, q.az + dz * d0, q.ax + dx * d1, q.az + dz * d1, y0, y1, fl, iu);
+      }
+    }
+  }
+}
+
+export { L };

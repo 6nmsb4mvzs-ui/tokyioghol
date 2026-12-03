@@ -10,7 +10,7 @@ import {
 const W = 4096, H = 4096;
 export const GOTHIC = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif';
 export const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif';
-const LATIN = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
+export const LATIN = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
 
 const NEON_COLS = ['#ff3b6b', '#ff8a1f', '#ffd21f', '#3bff9a', '#29d8ff', '#4f7bff', '#c44fff', '#ff4fd8', '#ffffff', '#ff2a2a'];
 const BOX_BG = ['#ffffff', '#fff6d0', '#ffe14a', '#d8262e', '#1d4fbf', '#0f8f4f', '#1a1a1a', '#f27a1a', '#7a2ad8', '#e8457a'];
@@ -42,7 +42,7 @@ function add(kind, rect, key) {
   return e;
 }
 
-function vText(ctx, text, cx, top, size, maxH, font) {
+export function vText(ctx, text, cx, top, size, maxH, font) {
   const chars = [...text];
   const step = Math.min(size * 1.08, maxH / chars.length);
   const fs = Math.min(size, step / 1.02);
@@ -59,7 +59,7 @@ function vText(ctx, text, cx, top, size, maxH, font) {
   }
 }
 
-function hText(ctx, text, cx, cy, size, maxW, font, weight = 'bold') {
+export function hText(ctx, text, cx, cy, size, maxW, font, weight = 'bold') {
   ctx.font = `${weight} ${size}px ${font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -73,7 +73,7 @@ function hText(ctx, text, cx, cy, size, maxW, font, weight = 'bold') {
   } else ctx.fillText(text, cx, cy);
 }
 
-function roundRect(ctx, x, y, w, h, r) {
+export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);

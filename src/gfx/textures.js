@@ -139,6 +139,7 @@ function litColor(r, kind) {
 // A window with frame, glass, interior hint and its lit state.
 function windowCell(p, x, y, w, h, o = {}) {
   const r = p.rng;
+  if (p.wins) p.wins.push([x, y, w, h, o.kind ?? 'home']);
   const frame = o.frame ?? '#b9bdc2';
   const fw = o.frameW ?? 3;
   p.rect(x, y, w, h, frame, 120);
@@ -216,6 +217,7 @@ function facade(p, o) {
 
 function curtainWall(p, o) {
   const r = p.rng;
+  if (p.meta) p.meta.curtain = { bays: o.bays, floors: o.floors, sub: !!o.subMullion };
   const bays = o.bays, floors = o.floors;
   const bw = S / bays, fh = S / floors;
   // continuous glass
@@ -483,6 +485,7 @@ def('F_OFFICE_RIBBON', { bays: 2, floors: 4 }, (p) => {
   const r = p.rng;
   p.rect(0, 0, S, S, '#e4e2dc', 30);
   p.noise(10, 0.5, 2);
+  if (p.meta) p.meta.ribbons = [0, 1, 2, 3].map((f) => ({ v0: 1 - (f * 128 + 104) / S, v1: 1 - (f * 128 + 34) / S }));
   for (let f = 0; f < 4; f++) {
     const y = f * 128 + 34, h = 70;
     const gr = p.a.createLinearGradient(0, y, 0, y + h);
@@ -529,6 +532,7 @@ def('F_KARAOKE', { bays: 3, floors: 4 }, (p) => {
   p.rect(0, 0, S, S, '#3a3446', 40);
   for (let f = 0; f < 4; f++) for (let b = 0; b < 3; b++) {
     const x = b * 170 + 20, y = f * 128 + 24, w = 130, h = 80;
+    p.wins.push([x, y, w, h, 'karaoke']);
     const c = r.pick(['#ff4fa3', '#7a5cff', '#2ad1ff', '#ffcc33', '#ff6040']);
     p.rect(x, y, w, h, shade(c, 0.45), 200);
     p.light(x, y, w, h, c, r.next() * 0.7);
@@ -729,6 +733,72 @@ def('G_APT_ENTRANCE', { bays: 2, floors: 1 }, (p) => {
   for (let k = 0; k < 6; k++) p.rect(30 + (k % 2) * 50, 160 + Math.floor(k / 2) * 50, 44, 40, '#a8aaa8', 80);
 });
 
+// --- small hardware surfaces (rooftops, utilities, street furniture)
+def('PANEL_GRID', { tile: 1 }, (p) => {
+  // FRP water tank panels
+  p.rect(0, 0, S, S, '#e2e6e6', 70);
+  p.noise(8, 0.4, 2);
+  p.rect(0, 0, S, 10, '#9aa2a4', 60); p.rect(0, 0, 10, S, '#9aa2a4', 60);
+  p.a.globalAlpha = 0.35;
+  p.rect(S / 2 - 3, 0, 6, S, '#b8bebf'); p.rect(0, S / 2 - 3, S, 6, '#b8bebf');
+  p.a.globalAlpha = 1;
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (i === 0 || j === 0) p.rect(i * 64 + 2, j * 64 + 2, 5, 5, '#6a7072', 150);
+  p.streaks(10, 0.06);
+});
+def('SOLAR', { tile: 1 }, (p) => {
+  p.rect(0, 0, S, S, '#1b2948', 215);
+  for (let i = 0; i < S; i += 64) { p.rect(i, 0, 3, S, '#6f82a8', 230); p.rect(0, i, S, 3, '#6f82a8', 230); }
+  p.rect(0, 0, S, 8, '#c8ccd0', 160); p.rect(0, 0, 8, S, '#c8ccd0', 160);
+});
+def('LOUVER', { tile: 0.5 }, (p) => {
+  for (let y = 0; y < S; y += 32) {
+    const gr = p.a.createLinearGradient(0, y, 0, y + 32);
+    gr.addColorStop(0, '#d8d8d2'); gr.addColorStop(0.6, '#a8a8a2'); gr.addColorStop(1, '#4a4a48');
+    p.a.fillStyle = gr; p.a.fillRect(0, y, S, 32);
+  }
+  p.gloss(0, 0, S, S, 60);
+});
+def('DOOR_STEEL', { tile: 1 }, (p) => {
+  p.rect(0, 0, S, S, '#8a8f94', 110);
+  p.noise(10, 0.5, 2);
+  p.a.globalAlpha = 0.4; p.rect(20, 20, S - 40, S - 40, '#9da2a6'); p.a.globalAlpha = 1;
+  p.rect(S - 90, S / 2 - 10, 50, 16, '#d8d8d8', 200);
+  p.streaks(20, 0.08, '90,60,40');
+});
+def('BRICK_RED', { tile: 1.2 }, (p) => {
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#8a8070', 10);
+  const bh = 32, bw = 96;
+  for (let y = 0; y < S; y += bh) for (let x = -bw; x < S; x += bw) {
+    const off = (y / bh) % 2 ? bw / 2 : 0;
+    p.rect(x + off + 3, y + 3, bw - 6, bh - 6, r.pick(['#8e4a36', '#7a3e2e', '#9a5640', '#84462f', '#a0604a']), 20);
+  }
+  p.noise(16, 0.6, 2);
+});
+def('TILE_SMALL', { tile: 0.6 }, (p) => {
+  // small mosaic tiles (entrances, baseboards)
+  const r = p.rng;
+  for (let y = 0; y < S; y += 32) for (let x = 0; x < S; x += 32) p.rect(x + 2, y + 2, 28, 28, r.pick(['#d8d4cc', '#cfcac0', '#e0dcd4', '#c4c0b6']), 150);
+  p.a.globalAlpha = 0.6;
+  for (let y = 0; y < S; y += 32) p.rect(0, y, S, 2, '#7a7670');
+  for (let x = 0; x < S; x += 32) p.rect(x, 0, 2, S, '#7a7670');
+  p.a.globalAlpha = 1;
+});
+def('CHAINLINK', { tile: 1 }, (p) => {
+  p.rect(0, 0, S, S, '#3a4038', 30);
+  p.a.strokeStyle = '#b8bcb6'; p.a.lineWidth = 4;
+  for (let i = -S; i < S * 2; i += 40) { p.a.beginPath(); p.a.moveTo(i, 0); p.a.lineTo(i + S, S); p.a.stroke(); p.a.beginPath(); p.a.moveTo(i, S); p.a.lineTo(i + S, 0); p.a.stroke(); }
+  p.gloss(0, 0, S, S, 100);
+});
+def('NETTING', { tile: 2 }, (p) => {
+  // construction safety netting (blue/grey mesh)
+  p.rect(0, 0, S, S, '#4a6a8c', 30);
+  p.a.globalAlpha = 0.35;
+  for (let i = 0; i < S; i += 8) { p.rect(i, 0, 2, S, '#1e2e40'); p.rect(0, i, S, 2, '#1e2e40'); }
+  p.a.globalAlpha = 1;
+  p.streaks(30, 0.12);
+});
+
 // ---------------------------------------------------------------- build
 export async function buildTextureArrays(renderer, onProgress) {
   const n = defs.length;
@@ -737,7 +807,14 @@ export async function buildTextureArrays(renderer, onProgress) {
   const p = new Painter();
   for (let i = 0; i < n; i++) {
     p.reset(1000 + i * 77);
+    p.wins = [];
+    p.meta = LAYER_META[i];
     defs[i].draw(p);
+    // remember where the painted windows are so geometry (sills, frames, AC units ...) can line up
+    if (p.wins.length && !defs[i].name.startsWith('G_')) {
+      LAYER_META[i].wins = p.wins.map(([x, y, w, h, kind]) => ({ u0: x / S, u1: (x + w) / S, v0: 1 - (y + h) / S, v1: 1 - y / S, kind }));
+    }
+    p.wins = null; p.meta = null;
     p.toLayers(albedo, emissive, i, defs[i].name.startsWith('G_'));
     if (onProgress) onProgress((i + 1) / n);
     if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));

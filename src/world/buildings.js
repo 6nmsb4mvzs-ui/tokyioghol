@@ -6,6 +6,10 @@ import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
 import { KONBINI } from './data.js';
 import { Frame, lin } from './kit.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
+import { vehicle, randomCarKind, scooter } from './vehicles.js';
+import { constructionSite } from './props2.js';
+import { assignCorners, drawRoundedShell } from './facade.js';
+import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
 const PI = Math.PI;
 const FACADE_TILE = ['F_TILE_WHITE', 'F_TILE_BEIGE', 'F_TILE_GREY', 'F_TILE_BROWN', 'F_TILE_PINK', 'F_PANEL_GREEN'];
@@ -94,6 +98,9 @@ export function planBuilding(lot, city, rng) {
     nearStation,
   };
   PLAN[type](b, lot, rng, city);
+  // rounded corners + roof kit use their own random streams so the city layout stays stable
+  assignCorners(b, new RNG(b.seed ^ 0x51ab));
+  planRoofKit(b);
   // shell colliders
   for (const s of b.shells) if (!s.noCol) b.cols.push({ t: 0, x0: s.x0, y0: s.y0, z0: s.z0, x1: s.x1, y1: s.y1 + (s.roofH || 0) * 0.6, z1: s.z1, m: 0 });
   b.h = b.shells.reduce((m, s) => Math.max(m, s.y1 + (s.roofH || 0)), 0);
@@ -402,6 +409,7 @@ export function buildShell(b, mb) {
     const tint = s.tint || '#ffffff';
     mb.reset().hex(tint);
     const occ = b.occ;
+    if (s.rc && !s.pitched) { drawRoundedShell(mb, s, occ); continue; }
     drawFace(mb, s.x1, s.z0, s.x0, s.z0, s, s.f.n, occ);
     drawFace(mb, s.x1, s.z1, s.x1, s.z0, s, s.f.e, occ);
     drawFace(mb, s.x0, s.z1, s.x1, s.z1, s, s.f.s, occ);
@@ -417,6 +425,7 @@ export function buildShell(b, mb) {
       mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
     }
   }
+  roofStatic(b, mb);
 }
 
 function drawFace(mb, x0, z0, x1, z1, s, f, occ) {
@@ -493,6 +502,7 @@ export function buildFarSigns(b, sb, mb) {
 export function buildDetail(b, ctx) {
   const rng = new RNG(b.seed);
   ctx.rng = rng;
+  ctx.curB = b;
   const fn = DETAIL[b.type];
   if (fn) fn(b, ctx, rng);
   // lights of far signs
@@ -517,72 +527,35 @@ export function buildDetail(b, ctx) {
 }
 
 // --------------------------------------------------- shared detail helpers
-function parapet(ctx, s, h = 1.0, color = '#c8c4bc', walk = false) {
-  const mb = ctx.mb;
-  mb.reset().mat(L.CONCRETE).hex(color);
-  const t = 0.22, y = s.y1;
-  mb.box(s.x0, y, s.z0, s.x1, y + h, s.z0 + t);
-  mb.box(s.x0, y, s.z1 - t, s.x1, y + h, s.z1);
-  mb.box(s.x0, y, s.z0 + t, s.x0 + t, y + h, s.z1 - t);
-  mb.box(s.x1 - t, y, s.z0 + t, s.x1, y + h, s.z1 - t);
-  // coping
-  mb.hex('#dcd8d0');
-  if (walk || true) {
-    ctx.box(s.x0, y, s.z0, s.x1, y + h, s.z0 + t);
-    ctx.box(s.x0, y, s.z1 - t, s.x1, y + h, s.z1);
-    ctx.box(s.x0, y, s.z0, s.x0 + t, y + h, s.z1);
-    ctx.box(s.x1 - t, y, s.z0, s.x1, y + h, s.z1);
-  }
+function parapet(ctx, s, h = 1.0, color = '#c8c4bc') {
+  parapetR(ctx, s, h, color);
+  s.hasParapet = true;
 }
 
 function rooftop(ctx, s, rng, dense = 1) {
-  const mb = ctx.mb;
-  const w = s.x1 - s.x0, d = s.z1 - s.z0, y = s.y1;
-  if (w < 4 || d < 4) return;
-  const n = Math.min(8, Math.floor((w * d) / 30 * dense) + 1);
-  for (let i = 0; i < n; i++) {
-    const x = rng.range(s.x0 + 1, s.x1 - 1), z = rng.range(s.z0 + 1, s.z1 - 1);
-    const k = rng.next();
-    if (k < 0.45) {
-      // AC condenser cluster
-      acUnit(mb, x, y, z, rng.pick([0, PI / 2, PI, -PI / 2]));
-    } else if (k < 0.6 && w > 6) {
-      // water tank on legs
-      mb.reset().mat(L.METAL).hex('#7a8088');
-      for (const [ax, az] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) mb.box(x + ax - 0.06, y, z + az - 0.06, x + ax + 0.06, y + 1.2, z + az + 0.06);
-      mb.mat(L.PAINT).hex(rng.pick(['#d8dcd8', '#c8d0d8', '#e0d8c8'])).cyl(x, y + 1.2, z, 0.9, 0.9, 1.5, 10, 1);
-      ctx.box(x - 0.9, y, z - 0.9, x + 0.9, y + 2.7, z + 0.9);
-    } else if (k < 0.75) {
-      // stair penthouse / elevator room
-      const pw = rng.range(2.5, 4), pd = rng.range(2.5, 4);
-      const x0 = clamp(x - pw / 2, s.x0 + 0.4, s.x1 - pw - 0.4), z0 = clamp(z - pd / 2, s.z0 + 0.4, s.z1 - pd - 0.4);
-      if (pw > w - 1 || pd > d - 1) continue;
-      mb.reset().mat(L.F_BLANK).hex('#d0ccc4').box(x0, y, z0, x0 + pw, y + 2.8, z0 + pd, { tile: 4, topLayer: L.ROOF_CONCRETE });
-      ctx.box(x0, y, z0, x0 + pw, y + 2.8, z0 + pd);
-    } else if (k < 0.88) {
-      // antenna mast
-      mb.reset().mat(L.METAL).hex('#9aa0a6').cyl(x, y, z, 0.04, 0.03, rng.range(2.5, 5), 4, 1);
-      mb.beam(x - 0.6, y + 2.2, z, x + 0.6, y + 2.2, z, 0.03, 0.03);
-      mb.beam(x - 0.4, y + 2.6, z, x + 0.4, y + 2.6, z, 0.03, 0.03);
-    } else {
-      // satellite dish
-      mb.reset().mat(L.PAINT).hex('#e8e8e8').cyl(x, y, z, 0.05, 0.05, 1, 4, 1);
-      mb.at(x, y + 1, z, rng.next() * 6).cyl(0, 0, 0.1, 0.02, 0.5, 0.25, 8, 1);
-    }
-  }
-  mb.reset();
+  rooftopNear(ctx, ctx.curB, s, rng, dense);
 }
 
 function wallACs(ctx, b, s, rng, count) {
-  // AC units + pipes on blank side walls
+  // outdoor AC units on brackets against the side walls, with their pipe duct running down
   const F = Frame.forRect(s, b.front);
+  const mb = ctx.mb;
   for (let i = 0; i < count; i++) {
     const side = rng.chance(0.5);
-    const z = -rng.range(1, F.D - 1);
+    const z = -rng.range(1.2, Math.max(1.3, F.D - 1.2));
     const y = rng.range(3.5, Math.max(4, s.y1 - 2));
-    const x = side ? -0.0 : F.W;
+    const x = side ? 0 : F.W;
     const yaw = F.yaw + (side ? -PI / 2 : PI / 2);
-    acUnit(ctx.mb, F.wx(x, z), y, F.wz(x, z), yaw);
+    const wx = F.wx(x, z), wz = F.wz(x, z);
+    acUnit2(mb, wx, y, wz, yaw);
+    // bracket arms
+    mb.at(wx, y, wz, yaw).mat(L.METAL).hex('#6a6e72');
+    mb.box(-0.36, -0.06, 0, -0.3, 0, 0.34).box(0.3, -0.06, 0, 0.36, 0, 0.34);
+    mb.beam(-0.33, -0.45, 0.01, -0.33, -0.04, 0.32, 0.04, 0.04).beam(0.33, -0.45, 0.01, 0.33, -0.04, 0.32, 0.04, 0.04);
+    // insulated pipe duct down to the ground
+    mb.mat(L.PAINT).hex('#ddd6c4');
+    mb.box(0.46, 0.1, 0, 0.58, 0.3, 0.1).box(0.48, 0.3 - y, 0, 0.58, 0.3, 0.09);
+    mb.reset();
   }
 }
 
@@ -995,6 +968,7 @@ function apartmentDetail(b, ctx, rng) {
   const nb = rng.int(2, 6);
   const zBike = cf ? 0.9 : 0.9;
   for (let i = 0; i < nb; i++) bicycle(mb, F.wx(1 + i * 0.7, zBike), F.wz(1 + i * 0.7, zBike), F.yaw + PI / 2 + rng.range(-0.1, 0.1), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
+  { const srng = new RNG(b.seed ^ 0x5c0); const ns = srng.int(0, 2); for (let i = 0; i < ns; i++) scooter(ctx, F.wx(1.3 + (nb + i) * 0.85, zBike), F.wz(1.3 + (nb + i) * 0.85, zBike), F.yaw + PI / 2 + srng.range(-0.15, 0.15), srng); }
   if (rng.chance(0.4)) vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1);
 }
 
@@ -1105,7 +1079,8 @@ function houseDetail(b, ctx, rng) {
   const segs = [];
   const Fw = Frame.forRect(wr, b.front);
   const gx0 = Fw.W * gate.a, gx1 = gx0 + gate.w;
-  segs.push([0, 0, gx0, 0], [gx1 + (rng.chance(0.4) ? 2.6 : 0), 0, Fw.W, 0], [0, 0, 0, -Fw.D], [Fw.W, 0, Fw.W, -Fw.D], [0, -Fw.D, Fw.W, -Fw.D]);
+  const carport = rng.chance(0.4);
+  segs.push([0, 0, gx0, 0], [gx1 + (carport ? 2.6 : 0), 0, Fw.W, 0], [0, 0, 0, -Fw.D], [Fw.W, 0, Fw.W, -Fw.D], [0, -Fw.D, Fw.W, -Fw.D]);
   for (const [ax, az, bx, bz] of segs) {
     if (Math.abs(bx - ax) + Math.abs(bz - az) < 0.2) continue;
     const x0 = Math.min(ax, bx) - (ax === bx ? 0.08 : 0), x1 = Math.max(ax, bx) + (ax === bx ? 0.08 : 0);
@@ -1141,6 +1116,13 @@ function houseDetail(b, ctx, rng) {
   for (let i = 0; i < rng.int(1, 4); i++) plantPot(mb, Fw.wx(gx1 + 0.4 + i * 0.5, -0.4), Fw.wz(gx1 + 0.4 + i * 0.5, -0.4), rng.range(0.6, 1), rng);
   acUnit(mb, F.wx(F.W + 0.02, -1.5), 0, F.wz(F.W + 0.02, -1.5), F.yaw + PI / 2);
   if (rng.chance(0.35)) bicycle(mb, Fw.wx(gx0 + 0.8, -0.8), Fw.wz(gx0 + 0.8, -0.8), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3a6ab0']));
+  // car port: a kei car or small sedan nosed in behind the open gap in the wall
+  const freeD = Fw.D - F.D;
+  if (carport && freeD > 3.7 && gx1 + 2.6 < Fw.W) {
+    const crng = new RNG(b.seed ^ 0xca7);
+    const kind = freeD > 4.9 && crng.chance(0.4) ? 'sedan' : 'kei';
+    vehicle(ctx, Fw.wx(gx1 + 1.3, -freeD / 2), Fw.wz(gx1 + 1.3, -freeD / 2), F.yaw + PI, kind, crng);
+  }
   void fz; void s;
 }
 
@@ -1170,6 +1152,13 @@ function konbiniDetail(b, ctx, rng) {
     Fl.use(mb).mat(L.WHITE).hex('#e8e8e8');
     for (let x = 1; x < Fl.W - 1; x += 2.6) mb.box(x, 0.02, -free + 0.5, x + 0.12, 0.03, -0.5);
     mb.reset();
+    // a couple of customers' cars and a scooter
+    const crng = new RNG(b.seed ^ 0xc0b);
+    for (let x = 1; x + 2.6 < Fl.W - 1; x += 2.6) {
+      if (!crng.chance(0.35) || free < 5.2) continue;
+      vehicle(ctx, Fl.wx(x + 1.36, -free / 2), Fl.wz(x + 1.36, -free / 2), Fl.yaw + PI + crng.range(-0.03, 0.03), crng.chance(0.5) ? 'kei' : randomCarKind(crng, b.dt), crng);
+    }
+    if (crng.chance(0.5)) scooter(ctx, F.wx(F.W - 0.6, 1.4), F.wz(F.W - 0.6, 1.4), F.yaw + PI / 2 + crng.range(-0.2, 0.2), crng);
   }
   // tall pole sign
   const px = rng.chance(0.5) ? 0.4 : Fl.W - 0.4;
@@ -1186,8 +1175,10 @@ function konbiniDetail(b, ctx, rng) {
 // ------------------------------------------------ coin parking
 function parkingDetail(b, ctx, rng) {
   const r = b.fp, mb = ctx.mb;
-  mb.reset().mat(L.ASPHALT_LIGHT, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.04, 8);
   const F = Frame.forRect(r, b.front);
+  // some lots in busy districts are building sites instead
+  if (F.W > 7 && F.D > 8 && b.dt !== 'residential' && new RNG(b.seed ^ 0x51e).chance(0.3)) return constructionSite(ctx, r, F, rng);
+  mb.reset().mat(L.ASPHALT_LIGHT, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.04, 8);
   mb.mat(L.WHITE).hex('#e8e8e8');
   const slots = Math.max(1, Math.floor((F.W - 1) / 2.6));
   for (let i = 0; i <= slots; i++) {
@@ -1215,18 +1206,10 @@ function parkingDetail(b, ctx, rng) {
   F.light(ctx, F.W / 2, 4, -F.D / 2, lin('#e8f0ff'), 1.4, 12, 0.1, { pool: Math.min(F.W, F.D) * 0.45, halo: 0 });
 }
 
-export function parkedCar(ctx, F, x, z, rng) {
-  const mb = ctx.mb;
-  const col = rng.pick(['#f2f2f2', '#1a1a1a', '#9aa0a6', '#c8c8c8', '#2a3a5a', '#8a1a1a', '#e8e0d0', '#3a5a3a']);
-  F.use(mb).mat(L.PAINT, 0, F_GLASS).hex(col);
-  mb.box(x - 0.85, 0.3, z - 2.2, x + 0.85, 0.95, z + 2.2);
-  mb.box(x - 0.78, 0.95, z - 1.2, x + 0.78, 1.45, z + 1.0);
-  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#1e2830').box(x - 0.8, 1.0, z - 1.1, x + 0.8, 1.4, z + 0.9, { top: false });
-  mb.mat(L.WHITE).hex('#151515');
-  for (const [wx, wz] of [[-0.8, -1.4], [0.8, -1.4], [-0.8, 1.4], [0.8, 1.4]]) mb.box(x + wx - 0.12, 0, z + wz - 0.33, x + wx + 0.12, 0.62, z + wz + 0.33);
-  mb.reset();
-  const r = F.rect(x - 0.9, z - 2.25, x + 0.9, z + 2.25);
-  ctx.box(r.x0, 0, r.z0, r.x1, 1.45, r.z1);
+export function parkedCar(ctx, F, x, z, rng, kind) {
+  // nose-in or reversed in, slightly off-centre like real parking
+  const yaw = F.yaw + (rng.chance(0.6) ? PI : 0) + rng.range(-0.04, 0.04);
+  vehicle(ctx, F.wx(x + rng.range(-0.1, 0.1), z), F.wz(x, z), yaw, kind || randomCarKind(rng, ctx.curB ? ctx.curB.dt : ''), rng);
 }
 
 // ------------------------------------------------ small neighbourhood shrine

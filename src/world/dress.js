@@ -1,0 +1,550 @@
+// Close-range dressing: the fine detail that only matters within ~120 m of the camera.
+// Window sills, frames, grilles and shutters lined up with the painted windows, ledges
+// and fins, drainpipes, meters, vents, grime, posters, graffiti, manholes, road wear ...
+// Nothing here collides: it is purely visual and streams in its own tier.
+import { L, LAYER_META } from '../gfx/textures.js';
+import { DEC } from '../gfx/decals.js';
+import { F_GROUND, F_GLASS, rrOutline, rrOffset } from '../gfx/builder.js';
+import { RNG, clamp, hashF } from '../core/rng.js';
+import { faceSegments, forEachWindow } from './facade.js';
+import { DTYPES } from './data.js';
+import { riverDist, RIVER } from './layout.js';
+
+const CURB = 0.14;
+const OLD = {
+  house: 0.75, apaato: 0.9, izakaya: 0.85, machiya: 0.8, pencil: 0.6, commercial: 0.55, warehouse: 0.9,
+  apartment: 0.55, konbini: 0.25, hotel: 0.4, office: 0.3, dept: 0.25, tower: 0.12,
+};
+const SMALL = new Set(['house', 'apaato', 'izakaya', 'machiya', 'pencil', 'commercial', 'warehouse']);
+const NO_WIN = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR, L.F_WOOD_MACHIYA]);
+const BOX_B = { sides: 14, bottom: true };
+const BOX_T = { sides: 14 };
+const BAR = { sides: 14, top: false };
+const SILL = { sides: 4, bottom: true };
+
+// ------------------------------------------------------------ decal helpers
+function pickDec(rng, kind) { const a = DEC[kind]; return a && a.length ? a[Math.floor(rng.next() * a.length)] : null; }
+
+// Decal on a wall with outward normal (nx, nz); (cx, cy, cz) is the centre on the wall plane.
+function wallDecal(b, e, cx, cy, cz, nx, nz, w, h, k = 1, off = 0.012) {
+  if (!e) return;
+  const rx = nz * w / 2, rz = -nx * w / 2;
+  const px = cx + nx * off, pz = cz + nz * off;
+  b.mat(0, 0, 0, k);
+  b.quad(px - rx, cy - h / 2, pz - rz, px + rx, cy - h / 2, pz + rz, px + rx, cy + h / 2, pz + rz, px - rx, cy + h / 2, pz - rz, e.u0, e.v0, e.u1, e.v1);
+}
+// Decal lying on the ground, rotated by ang
+function groundDecal(b, e, cx, y, cz, w, h, ang, k = 1, flags = 0) {
+  if (!e) return;
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const ax = c * w / 2, az = s * w / 2, bx = s * h / 2, bz = -c * h / 2;
+  b.mat(0, 0, flags, k);
+  b.quad(cx - ax - bx, y, cz - az - bz, cx + ax - bx, y, cz + az - bz, cx + ax + bx, y, cz + az + bz, cx - ax + bx, y, cz - az + bz, e.u0, e.v0, e.u1, e.v1);
+}
+
+// ------------------------------------------------------------ entry point
+export function dressChunk(ch, d, city) {
+  for (const lot of ch.lots) if (lot.b) dressBuilding(lot.b, d, city);
+  for (const blk of ch.blocks) dressBlock(blk, d, city);
+  for (const e of ch.edges) dressRoad(e, d, city, ch);
+  for (const n of ch.nodes) dressNode(n, d, city);
+}
+
+// ============================================================ buildings
+function dressBuilding(b, d, city) {
+  if (!b.shells.length) return;
+  const rng = new RNG(b.seed ^ 0x6d2b);
+  const old = clamp((OLD[b.type] ?? 0.5) + rng.range(-0.15, 0.15), 0, 1);
+  const small = SMALL.has(b.type);
+  const ctx = { b, d, rng, old, small, city, mossy: (b.dt === 'oldtown' || b.dt === 'residential') && old > 0.5 };
+  // per-building style choices
+  ctx.sillCol = rng.pick(['#d8d4cc', '#c8c4bc', '#b8b4ac', '#e2ded6']);
+  ctx.frameCol = rng.pick(['#c0c4c8', '#a8acb0', '#8a8e92', '#d0d0cc', '#5a5650']);
+  ctx.grilles = small && rng.chance(0.55);
+  ctx.shutters = (b.type === 'house' || b.type === 'apaato') && rng.chance(0.75);
+  ctx.hoods = (b.type === 'house' || b.type === 'apaato' || b.type === 'izakaya') && rng.chance(0.5);
+  ctx.louvres = (b.type === 'office' || b.type === 'hotel') && rng.chance(0.35);
+  ctx.pipeCol = rng.pick(['#8a8a86', '#c8c4b8', '#5a5048', '#9aa0a0', '#d8d4c8']);
+  // shells of neighbouring buildings, to skip walls that face another wall a few cm away
+  const fp = b.fp;
+  ctx.nbr = [];
+  for (const lot of b.lot.block.lots) {
+    const o = lot.b;
+    if (!o || o === b) continue;
+    for (const t of o.shells) if (t.x1 > fp.x0 - 3 && t.x0 < fp.x1 + 3 && t.z1 > fp.z0 - 3 && t.z0 < fp.z1 + 3) ctx.nbr.push(t);
+  }
+  for (const s of b.shells) {
+    const F = faceSegments(s);
+    const ground = s.y0 < 0.5;
+    for (const t of b.shells) if (t !== s) ctx.nbr.push(t);
+    for (const q of F) {
+      if (!q.M || q.len < 0.8) continue;
+      q.yaw = Math.atan2(q.nx, q.nz);
+      q.dx = q.nz; q.dz = -q.nx;
+      q.front = q.k === b.front;
+      q.hidden = hiddenSpan(ctx, s, q);
+      if (q.hidden >= 0.99) continue;
+      const meta = q.M.meta;
+      const T = d.stats ? () => d.mb.ni + d.gm.ni + d.dm.ni : null;
+      let t = T && T();
+      const mark = (k) => { if (T) { const n = T(); d.stats[k] = (d.stats[k] || 0) + (n - t) / 3; t = n; } };
+      if (meta.curtain) { curtainFins(ctx, s, q); mark('curtain'); }
+      else if (meta.ribbons) { ribbonLedges(ctx, s, q); mark('ribbon'); }
+      else if (meta.wins && !NO_WIN.has(q.f.L)) { windows(ctx, s, q); mark('windows'); }
+      if (ground && q.hidden < 0.5) { wallUtilities(ctx, s, q); mark('utilities'); }
+      grime(ctx, s, q, ground); mark('grime');
+    }
+    ctx.nbr.length -= b.shells.length - 1;
+    if (!s.pitched) { const t0 = d.mb.ni; shellBands(ctx, s, ground); if (d.stats) d.stats.bands = (d.stats.bands || 0) + (d.mb.ni - t0) / 3; }
+  }
+}
+
+// Fraction of a face (0..1) that looks straight onto another shell less than ~1.2 m away
+function hiddenSpan(ctx, s, q) {
+  let hid = 0;
+  const N = 5;
+  const yl = s.y0 + 1.5;
+  for (let i = 0; i < N; i++) {
+    const a = (i + 0.5) / N * q.len;
+    const px = q.ax + q.dx * a + q.nx * 1.2, pz = q.az + q.dz * a + q.nz * 1.2;
+    for (const t of ctx.nbr) {
+      if (yl < t.y0 || yl > t.y1) continue;
+      if (px > t.x0 && px < t.x1 && pz > t.z0 && pz < t.z1) { hid++; break; }
+    }
+  }
+  return hid / N;
+}
+
+function isHidden(ctx, q, a, y) {
+  const px = q.ax + q.dx * a + q.nx * 1.2, pz = q.az + q.dz * a + q.nz * 1.2;
+  for (const t of ctx.nbr) if (y >= t.y0 && y <= t.y1 && px > t.x0 && px < t.x1 && pz > t.z0 && pz < t.z1) return true;
+  return false;
+}
+
+// --------------------------------------------------- windows
+function windows(ctx, s, q) {
+  const { d, rng, b } = ctx;
+  const mb = d.mb;
+  const kindHome = b.type === 'house' || b.type === 'apaato' || b.type === 'apartment' || b.type === 'izakaya';
+  const sillCol = ctx.sillCol, frameCol = ctx.frameCol;
+  const maxY = 42;
+  let n = 0;
+  forEachWindow(s, q, (w, xa, za, xb, zb, y0, y1) => {
+    if (n++ > 600) return;
+    const x0 = (xa - q.ax) * q.dx + (za - q.az) * q.dz;
+    const x1 = (xb - q.ax) * q.dx + (zb - q.az) * q.dz;
+    if (q.hidden > 0 && y0 < 12 && isHidden(ctx, q, (x0 + x1) / 2, y0)) return;
+    const ww = x1 - x0, hh = y1 - y0;
+    if (ww < 0.3 || hh < 0.3) return;
+    const h = hashF(Math.round(xa * 10), Math.round(za * 10), Math.round(y0 * 10));
+    mb.at(q.ax, 0, q.az, q.yaw);
+    // sill: a concrete or metal ledge under the window (top, front, underside)
+    if (w.kind === 'office' || w.kind === 'shop' || w.kind === 'karaoke') mb.mat(L.METAL).hex(frameCol).box(x0 - 0.04, y0 - 0.06, 0, x1 + 0.04, y0 - 0.005, 0.07, SILL);
+    else mb.mat(L.CONCRETE).hex(sillCol).box(x0 - 0.08, y0 - 0.09, 0, x1 + 0.08, y0 - 0.02, 0.11, SILL);
+    // frame reveal: the window sits in a slightly proud frame (front faces + inner reveals only)
+    mb.mat(L.METAL).hex(frameCol);
+    const f = 0.035;
+    mb.quad(x0 - f, y1, f, x1 + f, y1, f, x1 + f, y1 + f, f, x0 - f, y1 + f, f);
+    mb.quad(x0, y1, 0, x1, y1, 0, x1, y1, f, x0, y1, f);
+    mb.quad(x0 - f, y0 - 0.02, f, x0, y0 - 0.02, f, x0, y1, f, x0 - f, y1, f);
+    mb.quad(x0, y0, f, x0, y0, 0, x0, y1, 0, x0, y1, f);
+    mb.quad(x1, y0 - 0.02, f, x1 + f, y0 - 0.02, f, x1 + f, y1, f, x1, y1, f);
+    mb.quad(x1, y0, 0, x1, y0, f, x1, y1, f, x1, y1, 0);
+    const low = y0 < 9;
+    if (w.kind === 'home') {
+      // shutter box (amado) over the window with a side pocket on houses
+      if (ctx.shutters && hh > 0.7) {
+        mb.mat(L.METAL).hex('#b8b8b0').rbox(x0 - 0.06, y1 + 0.04, 0, x1 + 0.06, y1 + 0.3, 0.17, 0.03, 1, 0.02);
+        if (h < 0.5) mb.box(x1 + 0.04, y0 - 0.02, 0, x1 + Math.min(0.5, ww * 0.35), y1 + 0.04, 0.12, BOX_T);
+        if (h > 0.82) mb.hex('#a8a8a0').box(x0, y0, 0.03, x1, y1, 0.06, BOX_T); // closed shutter
+      } else if (ctx.hoods && hh > 0.5) {
+        // small slanted sunshade over the window
+        mb.mat(L.METAL).hex('#9a9a94');
+        mb.quad(x0 - 0.1, y1 + 0.3, 0, x1 + 0.1, y1 + 0.3, 0, x1 + 0.1, y1 + 0.18, 0.38, x0 - 0.1, y1 + 0.18, 0.38);
+        mb.quad(x0 - 0.1, y1 + 0.18, 0.38, x1 + 0.1, y1 + 0.18, 0.38, x1 + 0.1, y1 + 0.3, 0, x0 - 0.1, y1 + 0.3, 0);
+        mb.box(x0 - 0.1, y1 + 0.13, 0.36, x1 + 0.1, y1 + 0.18, 0.39, BOX_B);
+      }
+      // security grille on low windows (menkoushi)
+      if (ctx.grilles && low && ww < 2.2 && h > 0.3) {
+        mb.mat(L.METAL).hex('#d0d0cc');
+        const bars = Math.max(3, Math.round(ww / 0.12));
+        for (let i = 0; i <= bars; i++) {
+          const x = x0 + (ww * i) / bars;
+          mb.box(x - 0.012, y0 - 0.02, 0.1, x + 0.012, y1 + 0.02, 0.124, i === 0 || i === bars ? BOX_T : BAR);
+        }
+        mb.box(x0 - 0.02, y1 - 0.03, 0.04, x1 + 0.02, y1 + 0.02, 0.13, BOX_B);
+        mb.box(x0 - 0.02, y0 - 0.03, 0.04, x1 + 0.02, y0 + 0.02, 0.13, BOX_B);
+      }
+      // AC unit on a bracket under some windows (side and back walls mostly)
+      if (kindHome && !q.front && h > 0.86 && y0 > 3) {
+        const ax = x0 + ww / 2;
+        const ay = y0 - 0.75;
+        mb.mat(L.METAL).hex('#6a6e72').box(ax - 0.38, ay - 0.05, 0, ax + 0.38, ay, 0.34, BOX_B);
+        acBox(mb, ax, ay, 0.0);
+        // rust streak under the bracket
+        wallDecal(d.gm, pickDec(rng, 'rust'), q.ax + q.dx * ax, ay - 0.9, q.az + q.dz * ax, q.nx, q.nz, 0.6, 1.8, 0.5 * ctx.old);
+      }
+      // window box with plants
+      if (h > 0.05 && h < 0.1 && low) {
+        mb.mat(L.WOOD).hex('#6a4a30').box(x0 + 0.05, y0 - 0.32, 0.1, x1 - 0.05, y0 - 0.1, 0.36, BOX_B);
+        mb.reset().mat(L.FOLIAGE, 0, 16).hex(rng.pick(['#4a7a3a', '#5a8a3a', '#3a6a2a']));
+        for (let i = 0; i < Math.max(2, Math.round(ww / 0.35)); i++) {
+          const lx = x0 + 0.2 + i * 0.35;
+          if (lx > x1 - 0.15) break;
+          const px = q.ax + q.dx * lx + q.nx * 0.23, pz = q.az + q.dz * lx + q.nz * 0.23;
+          mb.blob(px, y0 - 0.02, pz, 0.18, 0.16, 0.14, 5, 3, 0.25, i + 1);
+          if (rng.chance(0.4)) mb.hex(rng.pick(['#e8506a', '#f0d040', '#f4f0f0', '#d070c0'])).blob(px + 0.05, y0 + 0.08, pz, 0.06, 0.06, 0.06, 4, 2, 0.2, i);
+          mb.hex('#4a7a3a');
+        }
+      }
+    } else if (w.kind === 'office' && ctx.louvres) {
+      // horizontal sunshade louvre above office windows
+      mb.mat(L.METAL).hex('#c8ccd0').box(x0 - 0.15, y1 + 0.12, 0, x1 + 0.15, y1 + 0.17, 0.55, BOX_B);
+    }
+    // grime streak under the sill of older buildings
+    if (h < ctx.old * 0.35) {
+      wallDecal(d.gm, pickDec(rng, 'streak'), q.ax + q.dx * (x0 + ww / 2), y0 - 0.95, q.az + q.dz * (x0 + ww / 2), q.nx, q.nz, ww * 0.9, 1.7, 0.35 + 0.4 * ctx.old);
+    }
+  }, maxY);
+  mb.reset();
+}
+
+function acBox(mb, x, y, z) {
+  mb.mat(L.WHITE).hex('#e4e2dc').rbox(x - 0.36, y, z + 0.02, x + 0.36, y + 0.55, z + 0.3, 0.04, 1, 0.03);
+  mb.mat(L.GRATING).hex('#9a9a96').box(x - 0.3, y + 0.06, z + 0.3, x + 0.06, y + 0.48, z + 0.305, { sides: 4, top: false });
+}
+
+// --------------------------------------------------- curtain walls: mullion fins + floor transoms
+function curtainFins(ctx, s, q) {
+  const { d, b } = ctx;
+  const mb = d.mb;
+  const M = q.M, cw = M.meta.curtain;
+  const yS = M.g ? M.gTop : s.y0;
+  const yTop = Math.min(s.y1 - 0.2, 180);
+  const nb = Math.round(M.uu1 * cw.bays);
+  if (nb < 1) return;
+  const bw = q.len / nb;
+  const fh = q.f.fh || 3.6;
+  mb.at(q.ax, 0, q.az, q.yaw).mat(L.METAL).hex(ctx.frameCol === '#5a5650' ? '#7a8088' : '#aab2ba');
+  const deep = b.type === 'tower' ? 0.22 : 0.12;
+  for (let i = 1; i < nb; i++) {
+    const x = i * bw;
+    mb.box(x - 0.04, yS, 0, x + 0.04, yTop, deep, BOX_T);
+  }
+  // floor transoms as continuous ledges (straight part only, arcs keep the glass smooth)
+  for (let y = yS + fh; y < yTop - 0.5; y += fh) mb.box(0, y - 0.06, 0, q.len, y, 0.06, BOX_B);
+  mb.reset();
+}
+
+// --------------------------------------------------- ribbon windows: continuous sill + sunshade per floor
+function ribbonLedges(ctx, s, q) {
+  const { d } = ctx;
+  const mb = d.mb;
+  const M = q.M;
+  const yS = M.g ? M.gTop : s.y0;
+  const tileH = 1 / M.vs;
+  const rib = M.meta.ribbons;
+  mb.at(q.ax, 0, q.az, q.yaw).mat(L.CONCRETE).hex('#e8e6e0');
+  for (let iv = 0; iv * tileH < s.y1 - yS; iv++) {
+    for (const r of rib) {
+      const y0 = yS + (iv + r.v0) * tileH, y1 = yS + (iv + r.v1) * tileH;
+      if (y1 > s.y1 - 0.1 || y1 > 120) continue;
+      mb.box(0, y0 - 0.12, 0, q.len, y0 - 0.02, 0.16, BOX_B);
+      mb.box(0, y1 + 0.08, 0, q.len, y1 + 0.14, 0.45, BOX_B);
+    }
+  }
+  mb.reset();
+}
+
+// --------------------------------------------------- bands: plinth + cornice following the rounded outline
+function shellBands(ctx, s, ground) {
+  const { d, b, rng } = ctx;
+  const mb = d.mb;
+  const rc = s.rc || [0, 0, 0, 0];
+  const seg = s.seg || 2;
+  const grand = b.type === 'office' || b.type === 'dept' || b.type === 'tower' || b.type === 'hotel';
+  if (ground && (grand || b.type === 'commercial' || b.type === 'apartment' || b.type === 'konbini')) {
+    mb.reset().mat(grand ? L.STONE_PATH : L.CONCRETE).hex(grand ? '#6a6662' : '#a8a49c');
+    ledge(mb, s, rc, seg, 0, grand ? 0.6 : 0.35, grand ? 0.06 : 0.04, false);
+  }
+  if (!s.hasParapet && b.type !== 'apartment' && b.type !== 'warehouse' && s.y1 - s.y0 > 3) {
+    // cornice / coping at the roof edge
+    mb.reset().mat(L.CONCRETE).hex(rng.pick(['#d0ccc4', '#bcb8b0', '#e0dcd4']));
+    ledge(mb, s, rc, seg, s.y1 - 0.32, s.y1 + 0.02, grand ? 0.14 : 0.08, true);
+  }
+}
+
+// Ledge around a shell outline: outer walls + top (+ underside when it hangs above eye level)
+function ledge(mb, s, rc, seg, y0, y1, out, under) {
+  const outer = rrOffset(s.x0, s.z0, s.x1, s.z1, rc, seg, out);
+  const inner = rrOffset(s.x0, s.z0, s.x1, s.z1, rc, seg, -0.01);
+  mb.outlineWalls(outer, y0, y1, 2);
+  mb.outlineRing(outer, inner, y1, 2);
+  if (under) mb.outlineRing(outer, inner, y0, 2, true);
+}
+
+// --------------------------------------------------- pipes, meters, vents, AC units
+function wallUtilities(ctx, s, q) {
+  const { d, b, rng, small } = ctx;
+  const mb = d.mb;
+  const H = s.y1;
+  if (H < 3) return;
+  const pc = ctx.pipeCol;
+  // drainpipe at one or both ends of most faces
+  const ends = q.front ? (rng.chance(0.35) ? [q.len - 0.35] : []) : rng.chance(0.6) ? [0.3, q.len - 0.3] : [rng.chance(0.5) ? 0.3 : q.len - 0.3];
+  for (const x of ends) {
+    if (x < 0.2 || x > q.len - 0.2) continue;
+    mb.at(q.ax, 0, q.az, q.yaw).mat(L.PAINT).hex(pc);
+    const top = H - 0.15;
+    // funnel head at the roof edge, offset elbow, straight down, shoe at the bottom
+    mb.box(x - 0.11, top - 0.28, 0.02, x + 0.11, top, 0.26, BOX_B);
+    mb.pipe(x, 0.35, 0.14, x, top - 0.28, 0.14, 0.05, 5);
+    mb.pipe(x, 0.35, 0.14, x, 0.18, 0.3, 0.05, 5);
+    for (let y = 1.6; y < Math.min(top - 0.6, 14); y += 3) mb.hex('#6a6a66').box(x - 0.07, y, 0.02, x + 0.07, y + 0.05, 0.2, BOX_T).hex(pc);
+    mb.reset();
+    // a stain where the pipe meets the ground
+    groundDecal(d.gm, pickDec(rng, 'stain'), q.ax + q.dx * x + q.nx * 0.35, CURB + 0.008, q.az + q.dz * x + q.nz * 0.35, 0.9, 0.9, rng.next() * 6, 0.35);
+  }
+  if (q.front && !small) return;
+  // gas + electricity meters near the base of small buildings
+  if (small && rng.chance(q.front ? 0.35 : 0.7)) {
+    const x = clamp(rng.range(0.8, q.len - 0.8), 0.5, q.len - 0.5);
+    mb.at(q.ax, 0, q.az, q.yaw);
+    // gas meter: grey box with yellow pipe into the ground
+    mb.mat(L.METAL).hex('#b8bcbe').box(x - 0.16, 1.0, 0.02, x + 0.16, 1.38, 0.2, BOX_B);
+    mb.mat(L.PAINT).hex('#d8b02a');
+    mb.pipe(x - 0.08, 0.02, 0.12, x - 0.08, 1.0, 0.12, 0.022, 5);
+    mb.pipe(x + 0.08, 1.38, 0.12, x + 0.08, 1.7, 0.12, 0.022, 5);
+    mb.pipe(x + 0.08, 1.7, 0.12, x + 0.6, 1.7, 0.12, 0.022, 5);
+    // electricity meter with a conduit running up to the eaves
+    const ex = x + 0.65;
+    if (ex < q.len - 0.3) {
+      mb.mat(L.WHITE).hex('#d8dad6').rbox(ex - 0.13, 1.5, 0.02, ex + 0.13, 1.85, 0.15, 0.04, 1, 0.03);
+      mb.mat(L.PAINT).hex('#c8c8c0').pipe(ex, 1.85, 0.06, ex, H - 0.3, 0.06, 0.018, 4);
+    }
+    mb.reset();
+  }
+  // kitchen / bath vent hoods, one per floor on side walls
+  if (!q.front && (small || b.type === 'apartment') && q.len > 3 && rng.chance(0.6)) {
+    const x = clamp(q.len * rng.range(0.3, 0.7), 0.4, q.len - 0.4);
+    const fh = q.f.fh || 3;
+    mb.at(q.ax, 0, q.az, q.yaw).mat(L.METAL).hex('#c8c8c4');
+    for (let y = 2.0; y < Math.min(H - 0.6, 30); y += fh) {
+      mb.box(x - 0.14, y, 0.0, x + 0.14, y + 0.22, 0.16, BOX_B);
+      wallDecal(d.gm, pickDec(rng, 'streak'), q.ax + q.dx * x, y - 0.45, q.az + q.dz * x, q.nx, q.nz, 0.35, 0.9, 0.5 * ctx.old + 0.2);
+    }
+    mb.reset();
+  }
+  // ground standing AC condensers along side walls
+  if (!q.front && small && q.len > 3 && rng.chance(0.45)) {
+    const x = clamp(rng.range(1, q.len - 1), 0.5, q.len - 0.5);
+    mb.at(q.ax, 0, q.az, q.yaw);
+    mb.mat(L.CONCRETE).hex('#a8a49c').box(x - 0.45, 0, 0.05, x + 0.45, 0.1, 0.45, BOX_T);
+    acBox(mb, x, 0.1, 0.06);
+    mb.mat(L.PAINT).hex('#e0dccc').box(x + 0.4, 0.3, 0.0, x + 0.5, 1.6, 0.08, BOX_T);
+    mb.reset();
+  }
+  // cable conduit with junction box running up a side
+  if (!q.front && rng.chance(0.4) && q.len > 2) {
+    const x = clamp(rng.range(0.4, q.len - 0.4), 0.3, q.len - 0.3);
+    mb.at(q.ax, 0, q.az, q.yaw).mat(L.METAL).hex('#9a9c9a');
+    mb.pipe(x, 0.0, 0.04, x, Math.min(H - 0.4, 9), 0.04, 0.016, 4);
+    mb.box(x - 0.1, 2.2, 0.0, x + 0.1, 2.45, 0.08, BOX_B);
+    mb.reset();
+  }
+}
+
+// --------------------------------------------------- weathering decals
+function grime(ctx, s, q, ground) {
+  const { d, rng, old, b } = ctx;
+  const gm = d.gm;
+  const H = s.y1, y0 = s.y0;
+  const at = (x, y, w, h, kind, k) => wallDecal(gm, pickDec(rng, kind), q.ax + q.dx * x, y, q.az + q.dz * x, q.nx, q.nz, w, h, k);
+  // dirt band at the foot of the wall
+  if (ground) {
+    for (let x = 0; x < q.len - 0.5; x += 4) {
+      const w = Math.min(4.2, q.len - x);
+      at(x + w / 2, 0.38, w, 0.75, 'base', 0.35 + 0.45 * old);
+    }
+    if (ctx.mossy && rng.chance(0.6)) {
+      const w = rng.range(1.5, 3.5);
+      at(rng.range(w / 2, Math.max(w / 2, q.len - w / 2)), 0.3, w, 0.6, 'moss', 0.7);
+    }
+  }
+  // streaks running down from the roof edge
+  const nS = Math.floor(q.len / 3 * old * rng.range(0.4, 1));
+  for (let i = 0; i < nS; i++) {
+    const w = rng.range(0.8, 2.4), h = Math.min(H - y0, rng.range(2.5, 7));
+    at(rng.range(w / 2, Math.max(w / 2, q.len - w / 2)), H - h / 2 - 0.05, w, h, 'streak', 0.3 + 0.4 * old);
+  }
+  // stains and patches
+  if (old > 0.4 && rng.chance(old)) {
+    const w = rng.range(1, 2.5);
+    at(rng.range(w / 2, Math.max(w / 2, q.len - w / 2)), rng.range(y0 + 1, Math.max(y0 + 1.2, Math.min(H - 1, 12))), w, w, 'stain', 0.3);
+  }
+  // cut-out decals at street level: posters, graffiti, peeling paint, notices
+  if (!ground) return;
+  const dm = d.dm;
+  const street = b.lot.touch && b.lot.touch[q.k];
+  if (!q.front && street && old > 0.45 && q.len > 2 && rng.chance(0.55)) {
+    // a cluster of posters, slightly overlapping, some torn
+    const n = rng.int(1, 4);
+    const cx = rng.range(1, Math.max(1.01, q.len - 1 - n * 0.55));
+    for (let i = 0; i < n; i++) {
+      const x = cx + i * rng.range(0.5, 0.62);
+      const e = pickDec(rng, 'poster');
+      dm.hex(rng.chance(0.4) ? '#d8d4cc' : '#ffffff');
+      wallDecal(dm, e, q.ax + q.dx * x, rng.range(1.35, 1.6), q.az + q.dz * x, q.nx, q.nz, 0.52, 0.74, 1, 0.014 + i * 0.002);
+    }
+  }
+  if ((b.type === 'warehouse' || (b.dt === 'neon' || b.dt === 'entertainment' || b.dt === 'harbor')) && !q.front && q.len > 4 && rng.chance(0.3)) {
+    const w = rng.range(2.4, Math.min(5, q.len - 1));
+    const x = rng.range(w / 2 + 0.3, q.len - w / 2 - 0.3);
+    dm.white();
+    wallDecal(dm, pickDec(rng, 'graffiti'), q.ax + q.dx * x, rng.range(1.0, 1.4), q.az + q.dz * x, q.nx, q.nz, w, w * 0.375, 1, 0.016);
+  }
+  if (old > 0.55 && rng.chance(0.35) && q.len > 1.5) {
+    dm.white();
+    const w = rng.range(0.5, 1.2);
+    const x = rng.range(w, Math.max(w, q.len - w));
+    wallDecal(dm, pickDec(rng, rng.chance(0.25) ? 'brick' : rng.chance(0.5) ? 'cpatch' : 'peel'), q.ax + q.dx * x, rng.range(0.6, 2.6), q.az + q.dz * x, q.nx, q.nz, w, w * 0.8, 1, 0.013);
+  }
+  if ((b.type === 'apartment' || b.type === 'apaato') && q.front && rng.chance(0.6)) {
+    dm.white();
+    const x = rng.range(0.6, Math.max(0.7, q.len - 0.6));
+    wallDecal(dm, pickDec(rng, 'notice'), q.ax + q.dx * x, 1.5, q.az + q.dz * x, q.nx, q.nz, 0.36, 0.5, 1, 0.015);
+  }
+}
+
+// ============================================================ streets
+function dressBlock(blk, d, city) {
+  if (blk.type !== 'urban' && blk.type !== 'pocketpark') return;
+  const rng = new RNG(blk.seed ^ 0x3c7);
+  const P = DTYPES[blk.dtype] || DTYPES.residential;
+  const sw = blk.sw;
+  const busy = blk.dtype === 'neon' || blk.dtype === 'entertainment' || blk.dtype === 'mixed';
+  const sides = [
+    { k: 'n', a0: blk.x0, a1: blk.x1, edge: blk.z0, inward: 1, ax: 'x' },
+    { k: 's', a0: blk.x0, a1: blk.x1, edge: blk.z1, inward: -1, ax: 'x' },
+    { k: 'w', a0: blk.z0, a1: blk.z1, edge: blk.x0, inward: 1, ax: 'z' },
+    { k: 'e', a0: blk.z0, a1: blk.z1, edge: blk.x1, inward: -1, ax: 'z' },
+  ];
+  for (const sd of sides) {
+    const w = sw[sd.k];
+    if (!(w > 0.5)) continue;
+    const pos = (a, o) => (sd.ax === 'x' ? [a, sd.edge + sd.inward * o] : [sd.edge + sd.inward * o, a]);
+    const ang = sd.ax === 'x' ? 0 : Math.PI / 2;
+    const len = sd.a1 - sd.a0;
+    const Y = CURB + 0.006;
+    // valve / meter hatches set into the pavement
+    for (let a = sd.a0 + rng.range(4, 10); a < sd.a1 - 4; a += rng.range(10, 22)) {
+      const [x, z] = pos(a, rng.range(0.6, w - 0.4));
+      d.dm.white();
+      groundDecal(d.dm, pickDec(rng, 'hatch'), x, Y, z, 0.42, 0.42, ang, 1, F_GROUND);
+    }
+    // chewing gum, stains, litter (more in nightlife areas)
+    const nG = Math.floor(len / (busy ? 6 : 14));
+    for (let i = 0; i < nG; i++) {
+      const [x, z] = pos(sd.a0 + rng.range(1, len - 1), rng.range(0.3, w - 0.3));
+      const kind = rng.chance(0.5) ? 'gum' : rng.chance(0.7) ? 'stain' : 'oil';
+      groundDecal(d.gm, pickDec(rng, kind), x, Y + 0.001, z, rng.range(1, 2.4), rng.range(1, 2.4), rng.next() * 6, kind === 'gum' ? 0.5 : 0.25);
+    }
+    if (busy || rng.chance(0.3)) {
+      const nL = busy ? Math.floor(len / 9) : 1;
+      for (let i = 0; i < nL; i++) {
+        const [x, z] = pos(sd.a0 + rng.range(1, len - 1), rng.range(0.2, w - 0.2));
+        d.dm.white();
+        groundDecal(d.dm, pickDec(rng, 'litter'), x, Y + 0.002, z, 0.32, 0.32, rng.next() * 6, 1, F_GROUND);
+      }
+    }
+    // fallen leaves under street trees, cherry petals near the river
+    if (P.trees > 0.1 && w >= 3) {
+      const nearRiver = riverDist(city, (blk.x0 + blk.x1) / 2, (blk.z0 + blk.z1) / 2) < RIVER.half + 90;
+      for (let a = sd.a0 + 10; a < sd.a1 - 6; a += rng.range(5, 9)) {
+        const [x, z] = pos(a, rng.range(0.6, Math.min(2.4, w - 0.3)));
+        d.dm.white();
+        const kind = nearRiver && rng.chance(0.6) ? 'petals' : 'leaves';
+        groundDecal(d.dm, pickDec(rng, kind), x, Y + 0.003, z, rng.range(1.2, 2.2), rng.range(1.2, 2.2), rng.next() * 6, 1, F_GROUND);
+      }
+    }
+    // cracked slabs
+    if (rng.chance(0.5)) {
+      const [x, z] = pos(sd.a0 + rng.range(2, len - 2), rng.range(0.5, w - 0.5));
+      groundDecal(d.gm, pickDec(rng, 'crack'), x, Y + 0.001, z, 1.6, 1.6, rng.next() * 6, 0.45);
+    }
+    // chalk marks / survey arrows on the kerb line, rarely
+    if (rng.chance(0.08)) {
+      const [x, z] = pos(sd.a0 + rng.range(2, len - 2), 0.45);
+      d.dm.white();
+      groundDecal(d.dm, pickDec(rng, 'chalk'), x, Y + 0.002, z, 0.8, 0.4, ang + (rng.chance(0.5) ? 0 : Math.PI), 1, F_GROUND);
+    }
+  }
+}
+
+function dressRoad(e, d, city, ch) {
+  const r = e.road;
+  if (e.s0 === undefined || e.s1 - e.s0 < 4) return;
+  const rng = new RNG((r.id * 7919) ^ Math.round(e.s0 * 13));
+  const mb = d.mb;
+  const along = (s, o) => (r.axis === 'x' ? [s, r.c + o] : [r.c + o, s]);
+  const ang = r.axis === 'x' ? 0 : Math.PI / 2;
+  const len = e.s1 - e.s0;
+  const inCh = (x, z) => x >= ch.x0 && x < ch.x1 && z >= ch.z0 && z < ch.z1;
+  const isRiver = (x, z) => riverDist(city, x, z) < RIVER.half + 1;
+  const Y = 0.016;
+  // L-shaped concrete gutter strips along both kerbs, with drain grates
+  if (r.kind === 'street' || r.kind === 'arterial') {
+    for (const side of [-1, 1]) {
+      const o0 = side * (r.w / 2), o1 = side * (r.w / 2 - 0.32);
+      mb.reset().mat(L.CONCRETE, 0, F_GROUND).hex('#9c9890');
+      if (r.axis === 'x') mb.flat(e.s0, Math.min(r.c + o0, r.c + o1), e.s1, Math.max(r.c + o0, r.c + o1), 0.006, 2);
+      else mb.flat(Math.min(r.c + o0, r.c + o1), e.s0, Math.max(r.c + o0, r.c + o1), e.s1, 0.006, 2);
+      for (let s = e.s0 + rng.range(3, 8); s < e.s1 - 2; s += rng.range(9, 14)) {
+        const [x, z] = along(s, side * (r.w / 2 - 0.17));
+        if (!inCh(x, z) || isRiver(x, z)) continue;
+        d.dm.white();
+        groundDecal(d.dm, pickDec(rng, 'drain'), x, 0.012, z, 0.8, 0.28, ang, 1, F_GROUND);
+      }
+    }
+  }
+  if (r.kind === 'alley') return;
+  // manholes on the carriageway
+  const step = r.kind === 'lane' ? 22 : 28;
+  for (let s = e.s0 + rng.range(4, step * 0.6); s < e.s1 - 4; s += rng.range(step * 0.7, step * 1.3)) {
+    const off = r.kind === 'arterial' ? rng.pick([-6.3, -2.8, 2.8, 6.3]) * Math.min(1, r.w / 20) : rng.range(-0.8, 0.8);
+    const [x, z] = along(s, off);
+    if (!inCh(x, z) || isRiver(x, z)) continue;
+    const big = r.kind !== 'lane' || rng.chance(0.4);
+    d.dm.white();
+    groundDecal(d.dm, pickDec(rng, 'manhole'), x, Y, z, big ? 1.1 : 0.8, big ? 1.1 : 0.8, rng.next() * 6, 1, F_GROUND);
+  }
+  // road wear: patched asphalt, cracks, oil drips in the lanes
+  const nW = Math.max(1, Math.floor(len / 18));
+  for (let i = 0; i < nW; i++) {
+    const s = e.s0 + rng.range(2, len - 2);
+    const [x, z] = along(s, rng.range(-r.w / 2 + 1, r.w / 2 - 1));
+    if (!inCh(x, z) || isRiver(x, z)) continue;
+    const kind = rng.pick(['apatch', 'apatch', 'crack', 'oil', 'oil', 'puddle']);
+    const w = kind === 'apatch' ? rng.range(1.5, 4) : rng.range(1.2, 2.6);
+    groundDecal(d.gm, pickDec(rng, kind), x, 0.004 + i * 0.0002, z, w, kind === 'apatch' ? w * rng.range(0.5, 1) : w, kind === 'apatch' ? ang : rng.next() * 6, kind === 'apatch' ? 0.8 : 0.45);
+  }
+}
+
+function dressNode(n, d, city) {
+  if (n.wx <= 0 || n.wz <= 0) return;
+  const rng = new RNG(n.id * 131 + 7);
+  if (riverDist(city, n.x, n.z) < RIVER.half + 2) return;
+  // tyre marks and oil where traffic brakes and turns
+  if (n.signal || n.roads.some((r) => r.kind !== 'alley' && r.kind !== 'lane')) {
+    for (let i = 0; i < 2; i++) {
+      groundDecal(d.gm, pickDec(rng, 'tire'), n.x + rng.range(-n.wx / 4, n.wx / 4), 0.005, n.z + rng.range(-n.wz / 4, n.wz / 4), Math.min(n.wx, 9), 2.2, rng.next() * 6, 0.4);
+    }
+    groundDecal(d.gm, pickDec(rng, 'oil'), n.x + rng.range(-2, 2), 0.0055, n.z + rng.range(-2, 2), 2.5, 2.5, rng.next() * 6, 0.3);
+  }
+  if (rng.chance(0.4)) {
+    d.dm.white();
+    groundDecal(d.dm, pickDec(rng, 'manhole'), n.x + rng.range(-1.5, 1.5), 0.016, n.z + rng.range(-1.5, 1.5), 1.1, 1.1, rng.next() * 6, 1, F_GROUND);
+  }
+}
+
+export { rrOutline };
