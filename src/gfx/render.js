@@ -1,0 +1,188 @@
+// Renderer, planar ground reflections, pooled point lights and post-processing.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { U } from './materials.js';
+import { LAYER_REFLECT } from '../world/world.js';
+
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uVignette: { value: 0.32 },
+    uGrain: { value: 0.035 },
+    uSat: { value: 1.08 },
+    uCA: { value: 0.0012 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uWetLens: { value: 0 },
+  },
+  vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; uniform float uSat; uniform float uCA; uniform vec3 uTint;
+    varying vec2 vUv;
+    float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+    void main() {
+      vec2 c = vUv - 0.5;
+      float r2 = dot(c, c);
+      vec2 off = c * uCA * (1.0 + r2 * 4.0);
+      vec3 col;
+      col.r = texture2D(tDiffuse, vUv + off).r;
+      col.g = texture2D(tDiffuse, vUv).g;
+      col.b = texture2D(tDiffuse, vUv - off).b;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l), col, uSat);
+      col *= uTint;
+      // gentle split toning: cool shadows, warm highlights
+      col += (vec3(-0.004, 0.0, 0.012)) * (1.0 - smoothstep(0.0, 0.25, l));
+      col *= 1.0 - uVignette * smoothstep(0.08, 0.7, r2 * 1.6);
+      col += (h12(vUv * 1931.0 + fract(uTime) * 91.0) - 0.5) * uGrain * (0.4 + 0.6 * (1.0 - smoothstep(0.0, 0.5, l)));
+      gl_FragColor = vec4(max(col, 0.0), 1.0);
+    }`,
+};
+
+export class Renderer {
+  constructor(canvas) {
+    const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setSize(window.innerWidth, window.innerHeight, false);
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.localClippingEnabled = false;
+    this.r = r;
+    this.quality = { scale: 1, reflections: true, shadows: true, bloom: true, lights: 10, reflScale: 0.5 };
+    this.reflPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.18);
+    this.reflCam = new THREE.PerspectiveCamera();
+    this.reflCam.layers.set(LAYER_REFLECT);
+    this.reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 0 });
+    this.reflRT.texture.generateMipmaps = false;
+    this.dummyRefl = new THREE.DataTexture(new Uint8Array([10, 12, 18, 255]), 1, 1);
+    this.dummyRefl.needsUpdate = true;
+    U.uRefl.value = this.dummyRefl;
+    this.lights = [];
+    this.lightScale = 1.5;
+  }
+
+  init(scene, camera) {
+    this.scene = scene; this.camera = camera;
+    const size = this.r.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.r, rt);
+    this.renderPass = new RenderPass(scene, camera);
+    this.composer.addPass(this.renderPass);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.45, 0.38, 0.9);
+    this.composer.addPass(this.bloom);
+    this.grade = new ShaderPass(GradeShader);
+    this.composer.addPass(this.grade);
+    this.composer.addPass(new OutputPass());
+    // pooled point lights (fixed count keeps shader programs stable)
+    for (let i = 0; i < 12; i++) {
+      const l = new THREE.PointLight(0xffffff, 0, 10, 2);
+      l.castShadow = false;
+      scene.add(l);
+      this.lights.push(l);
+    }
+    this.resize();
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * this.quality.scale);
+    this.r.setSize(w, h, false);
+    const size = this.r.getDrawingBufferSize(new THREE.Vector2());
+    if (this.composer) {
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(size.x, size.y);
+      this.bloom.setSize(size.x / 2, size.y / 2);
+    }
+    this.reflRT.setSize(Math.max(16, Math.floor(size.x * this.quality.reflScale)), Math.max(16, Math.floor(size.y * this.quality.reflScale)));
+    if (this.camera) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  }
+
+  // choose the brightest nearby lamps for real point lights
+  updateLights(cands, cam, night, lamps) {
+    const n = this.quality.lights;
+    const px = cam.position.x, pz = cam.position.z;
+    const best = [];
+    if (night > 0.05 && n > 0) {
+      for (const L of cands) {
+        if (!L.always && L.thr > lamps) continue;
+        const dx = L.x - px, dz = L.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 90 * 90) continue;
+        const score = d2 / (L.i * L.range);
+        if (best.length < n) { best.push([score, L]); if (best.length === n) best.sort((a, b) => a[0] - b[0]); }
+        else if (score < best[n - 1][0]) {
+          let k = n - 1;
+          while (k > 0 && best[k - 1][0] > score) { best[k] = best[k - 1]; k--; }
+          best[k] = [score, L];
+        }
+      }
+    }
+    for (let i = 0; i < this.lights.length; i++) {
+      const pl = this.lights[i];
+      const e = best[i];
+      if (!e || i >= n) { pl.intensity = 0; pl.visible = false; continue; }
+      const L = e[1];
+      pl.visible = true;
+      pl.position.set(L.x, L.y - 0.15, L.z);
+      pl.color.setRGB(L.r, L.g, L.b);
+      const dim = L.always ? Math.max(0.35, night) : night;
+      pl.intensity = L.i * this.lightScale * dim;
+      pl.distance = L.range * 1.5;
+      pl.decay = 2;
+    }
+  }
+
+  renderReflection(world) {
+    if (!this.quality.reflections) { U.uReflOn.value = 0; return; }
+    const cam = this.camera, rc = this.reflCam;
+    rc.copy(cam, false);
+    rc.layers.set(LAYER_REFLECT);
+    const y0 = 0.0;
+    rc.position.set(cam.position.x, 2 * y0 - cam.position.y, cam.position.z);
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    const target = cam.position.clone().add(dir);
+    target.y = 2 * y0 - target.y;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    up.y = -up.y;
+    rc.up.copy(up);
+    rc.lookAt(target);
+    rc.far = 900;
+    rc.updateProjectionMatrix();
+    rc.updateMatrixWorld();
+    const m = U.uReflMat.value;
+    m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+    m.multiply(rc.projectionMatrix).multiply(rc.matrixWorldInverse);
+    const r = this.r;
+    U.uRefl.value = this.dummyRefl;
+    U.uReflOn.value = 0;
+    const fog = this.scene.fog;
+    r.clippingPlanes = [this.reflPlane];
+    const sm = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    r.setRenderTarget(this.reflRT);
+    r.clear();
+    r.render(this.scene, rc);
+    r.setRenderTarget(null);
+    r.shadowMap.autoUpdate = sm;
+    r.clippingPlanes = [];
+    this.scene.fog = fog;
+    U.uRefl.value = this.reflRT.texture;
+    U.uReflOn.value = 1;
+    void world;
+  }
+
+  render(dt) {
+    this.grade.uniforms.uTime.value += dt;
+    this.bloom.enabled = this.quality.bloom;
+    this.r.shadowMap.enabled = this.quality.shadows;
+    this.composer.render(dt);
+  }
+}

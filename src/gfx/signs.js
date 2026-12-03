@@ -1,0 +1,497 @@
+// Sign atlas: hundreds of unique Japanese signs, lanterns, billboards, labels.
+// One big canvas, used as both diffuse and emissive map so signs glow at night.
+import * as THREE from 'three';
+import { RNG } from '../core/rng.js';
+import {
+  SHOP_WORDS, NEON_WORDS, EN_WORDS, TENANTS, AD_LINES, BRANDS, LANTERN_WORDS, KANBAN_WORDS,
+  KONBINI, STATIONS, COMPANIES, DISTRICTS,
+} from '../world/data.js';
+
+const W = 4096, H = 4096;
+export const GOTHIC = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif';
+export const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif';
+const LATIN = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
+
+const NEON_COLS = ['#ff3b6b', '#ff8a1f', '#ffd21f', '#3bff9a', '#29d8ff', '#4f7bff', '#c44fff', '#ff4fd8', '#ffffff', '#ff2a2a'];
+const BOX_BG = ['#ffffff', '#fff6d0', '#ffe14a', '#d8262e', '#1d4fbf', '#0f8f4f', '#1a1a1a', '#f27a1a', '#7a2ad8', '#e8457a'];
+
+export const SIGNS = {};   // kind -> array of {u0,v0,u1,v1,aspect}
+export const SIGN_BY_KEY = {}; // unique key -> entry (station names etc.)
+
+class Packer {
+  constructor(w, h) { this.w = w; this.h = h; this.x = 0; this.y = 0; this.row = 0; }
+  alloc(w, h) {
+    if (this.x + w > this.w) { this.x = 0; this.y += this.row + 2; this.row = 0; }
+    if (this.y + h > this.h) return null;
+    const r = { x: this.x, y: this.y, w, h };
+    this.x += w + 2;
+    this.row = Math.max(this.row, h);
+    return r;
+  }
+}
+
+function add(kind, rect, key) {
+  // half-texel inset avoids bleeding between neighbours
+  const e = {
+    u0: (rect.x + 0.5) / W, v0: 1 - (rect.y + rect.h - 0.5) / H,
+    u1: (rect.x + rect.w - 0.5) / W, v1: 1 - (rect.y + 0.5) / H,
+    aspect: rect.w / rect.h, kind,
+  };
+  (SIGNS[kind] = SIGNS[kind] || []).push(e);
+  if (key) SIGN_BY_KEY[key] = e;
+  return e;
+}
+
+function vText(ctx, text, cx, top, size, maxH, font) {
+  const chars = [...text];
+  const step = Math.min(size * 1.08, maxH / chars.length);
+  const fs = Math.min(size, step / 1.02);
+  ctx.font = `bold ${fs}px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const total = step * chars.length;
+  let y = top + (maxH - total) / 2 + step / 2;
+  for (const ch of chars) {
+    if (ch === 'ー' || ch === '〜') {
+      ctx.save(); ctx.translate(cx, y); ctx.rotate(Math.PI / 2); ctx.fillText(ch, 0, 0); ctx.restore();
+    } else ctx.fillText(ch, cx, y);
+    y += step;
+  }
+}
+
+function hText(ctx, text, cx, cy, size, maxW, font, weight = 'bold') {
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const m = ctx.measureText(text).width;
+  if (m > maxW) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(maxW / m, 1);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  } else ctx.fillText(text, cx, cy);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+export async function buildSignAtlas(renderer, onProgress) {
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  const pk = new Packer(W, H);
+  const r = new RNG(4242);
+  const SC = 0.7;
+  const begin = (w, h, sc = SC) => {
+    const rc = pk.alloc(Math.ceil(w * sc), Math.ceil(h * sc));
+    if (!rc) throw new Error('sign atlas full');
+    ctx.save(); ctx.translate(rc.x, rc.y); ctx.scale(sc, sc);
+    return rc;
+  };
+  const tick = async (f) => { onProgress && onProgress(f); await new Promise((res) => setTimeout(res, 0)); };
+
+  // --- vertical neon / lightbox signs
+  for (let i = 0; i < 72; i++) {
+    const w = 96, h = 448;
+    const rc = begin(w, h);
+    const style = i % 3;
+    const word = i % 2 ? r.pick(NEON_WORDS) : r.pick(SHOP_WORDS);
+    if (style === 0) {
+      // neon tubes on dark panel
+      ctx.fillStyle = '#0b0b10'; ctx.fillRect(0, 0, w, h);
+      const c = r.pick(NEON_COLS);
+      ctx.strokeStyle = c; ctx.lineWidth = 5; ctx.shadowColor = c; ctx.shadowBlur = 14;
+      roundRect(ctx, 8, 8, w - 16, h - 16, 10); ctx.stroke();
+      ctx.fillStyle = r.pick(NEON_COLS);
+      ctx.shadowColor = ctx.fillStyle;
+      vText(ctx, word, w / 2, 20, 70, h - 40, GOTHIC);
+    } else if (style === 1) {
+      // backlit acrylic box
+      const bg = r.pick(BOX_BG);
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = bg === '#ffffff' || bg === '#fff6d0' || bg === '#ffe14a' ? r.pick(['#d8262e', '#1d4fbf', '#111', '#0f8f4f']) : '#ffffff';
+      vText(ctx, word, w / 2, 14, 74, h - 28, GOTHIC);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, w - 6, h - 6);
+    } else {
+      // gradient with outlined text and a little English line
+      const c1 = r.pick(NEON_COLS), c2 = r.pick(BOX_BG);
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, c1); g.addColorStop(1, c2);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+      vText(ctx, word, w / 2, 10, 70, h - 70, GOTHIC);
+      ctx.fillStyle = '#111'; ctx.fillRect(0, h - 56, w, 56);
+      ctx.fillStyle = '#fff';
+      hText(ctx, r.pick(EN_WORDS), w / 2, h - 28, 26, w - 10, LATIN);
+    }
+    ctx.restore();
+    add('vsign', rc);
+  }
+  await tick(0.15);
+
+  // --- horizontal lightboxes
+  for (let i = 0; i < 90; i++) {
+    const w = 384, h = 96;
+    const rc = begin(w, h);
+    const bg = r.pick(BOX_BG);
+    const dark = !(bg === '#ffffff' || bg === '#fff6d0' || bg === '#ffe14a');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    if (r.chance(0.3)) { ctx.fillStyle = r.pick(NEON_COLS); ctx.fillRect(0, h - 14, w, 14); }
+    ctx.fillStyle = dark ? '#ffffff' : r.pick(['#d8262e', '#1d4fbf', '#111', '#0f8f4f', '#e05a00']);
+    const word = r.pick(SHOP_WORDS);
+    const en = r.chance(0.4);
+    hText(ctx, word, en ? w * 0.42 : w / 2, h / 2 - (en ? 0 : 2), 64, en ? w * 0.7 : w - 30, GOTHIC);
+    if (en) { ctx.font = `bold 26px ${LATIN}`; hText(ctx, r.pick(EN_WORDS), w * 0.86, h / 2, 26, w * 0.24, LATIN); }
+    ctx.restore();
+    add('hsign', rc);
+  }
+  await tick(0.3);
+
+  // --- tenant directory boards (vertical stacks of floors)
+  for (let i = 0; i < 40; i++) {
+    const w = 128, h = 448;
+    const rc = begin(w, h);
+    ctx.fillStyle = '#202024'; ctx.fillRect(0, 0, w, h);
+    const rows = 7;
+    for (let k = 0; k < rows; k++) {
+      const y = k * (h / rows);
+      ctx.fillStyle = r.pick(BOX_BG.concat(['#ffffff', '#ffffff']));
+      ctx.fillRect(4, y + 3, w - 8, h / rows - 6);
+      const dark = ctx.fillStyle;
+      ctx.fillStyle = ['#ffffff', '#fff6d0', '#ffe14a'].includes(dark) ? '#111' : '#fff';
+      hText(ctx, `${rows + 1 - k}F`, 20, y + h / rows / 2, 20, 30, LATIN);
+      hText(ctx, r.pick(TENANTS), 76, y + h / rows / 2, 28, 84, GOTHIC);
+    }
+    ctx.restore();
+    add('tenant', rc);
+  }
+
+  // --- billboards / adverts
+  for (let i = 0; i < 40; i++) {
+    const w = 512, h = 256;
+    const rc = begin(w, h);
+    const c1 = r.pick(['#ff3b6b', '#2a6bff', '#00b894', '#ffb400', '#8e44ff', '#111', '#e84118', '#0fb9b1', '#ffffff']);
+    const c2 = r.pick(['#ffd32a', '#ff9ff3', '#48dbfb', '#1e272e', '#ffffff', '#5f27cd', '#ff6b6b']);
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // abstract product / person silhouette shapes
+    for (let k = 0; k < 4; k++) {
+      ctx.globalAlpha = 0.25 + r.next() * 0.3;
+      ctx.fillStyle = r.pick(['#fff', '#000', '#ffd32a', '#ff3b6b']);
+      ctx.beginPath(); ctx.arc(r.range(0, w), r.range(0, h), r.range(30, 140), 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (r.chance(0.5)) {
+      // stylised figure
+      ctx.fillStyle = 'rgba(20,20,30,0.85)';
+      const fx = r.range(w * 0.6, w * 0.85);
+      ctx.beginPath(); ctx.arc(fx, 80, 38, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(fx - 70, h); ctx.quadraticCurveTo(fx, 90, fx + 70, h); ctx.fill();
+    }
+    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 8;
+    hText(ctx, r.pick(AD_LINES), w * 0.36, h * 0.42, 72, w * 0.62, GOTHIC);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = r.pick(['#fff', '#111', '#ffd32a']);
+    hText(ctx, r.pick(BRANDS), w * 0.3, h * 0.78, 40, w * 0.5, LATIN, '800');
+    ctx.restore();
+    add('billboard', rc);
+  }
+  await tick(0.5);
+
+  // --- chochin lanterns (texture wraps around a cylinder)
+  for (let i = 0; i < 24; i++) {
+    const w = 192, h = 160;
+    const rc = begin(w, h);
+    const red = i % 4 !== 3;
+    const base = red ? (i % 5 === 0 ? '#f0f0e8' : '#e0261e') : '#f5ecd0';
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#1a1a1a'); g.addColorStop(0.1, base); g.addColorStop(0.9, base); g.addColorStop(1, '#1a1a1a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 0.18; ctx.fillStyle = '#000';
+    for (let y = 18; y < h - 14; y += 9) ctx.fillRect(0, y, w, 2);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = base === '#e0261e' ? '#111' : '#c81e1e';
+    const word = LANTERN_WORDS[i % LANTERN_WORDS.length];
+    if ([...word].length <= 2) vText(ctx, word, w / 4, 20, 58, h - 40, MINCHO), vText(ctx, word, (w * 3) / 4, 20, 58, h - 40, MINCHO);
+    else vText(ctx, word, w / 2, 16, 40, h - 32, MINCHO);
+    ctx.restore();
+    add('lantern', rc);
+  }
+  // pink/white bonbori for cherry blossom promenades
+  for (let i = 0; i < 4; i++) {
+    const w = 128, h = 128;
+    const rc = begin(w, h);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#7a2a40'); g.addColorStop(0.15, '#ffc2d4'); g.addColorStop(0.85, '#ffb0c8'); g.addColorStop(1, '#7a2a40');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#d0406a';
+    for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(20 + k * 22, 64 + Math.sin(k) * 20, 7, 0, 7); ctx.fill(); }
+    ctx.restore();
+    add('bonbori', rc);
+  }
+
+  // --- noren curtains
+  for (let i = 0; i < 16; i++) {
+    const w = 256, h = 128;
+    const rc = begin(w, h);
+    const c = r.pick(['#1d2d5c', '#7a1a1a', '#202020', '#5a3a12', '#2c4a2a', '#f0eadc']);
+    ctx.fillStyle = c; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = c === '#f0eadc' ? '#7a1a1a' : '#f2ede0';
+    const word = r.pick(['ラーメン', 'うどん', 'そば', '寿司', '天ぷら', 'やきとり', 'おでん', '酒', '甘味', '定食', '湯', '居酒屋']);
+    hText(ctx, word, w / 2, h * 0.55, 56, w - 30, MINCHO);
+    ctx.fillStyle = '#000';
+    for (let k = 1; k < 4; k++) ctx.fillRect((w * k) / 4 - 2, 26, 4, h - 26);
+    ctx.restore();
+    add('noren', rc);
+  }
+
+  // --- nobori flags
+  for (let i = 0; i < 24; i++) {
+    const w = 64, h = 256;
+    const rc = begin(w, h);
+    const c = r.pick(['#e8262e', '#1d4fbf', '#ffd21f', '#0f8f4f', '#ffffff', '#f27a1a', '#ff4fa3']);
+    ctx.fillStyle = c; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = c === '#ffffff' || c === '#ffd21f' ? '#d8262e' : '#ffffff';
+    vText(ctx, r.pick(['営業中', 'ラーメン', '大特価', '焼肉', '新発売', '生ビール', 'ランチ', '祭', 'セール', 'たこ焼']), w / 2, 10, 40, h - 20, GOTHIC);
+    ctx.restore();
+    add('nobori', rc);
+  }
+  await tick(0.65);
+
+  // --- convenience store sign bands
+  for (const k of KONBINI) {
+    const w = 768, h = 96;
+    const rc = begin(w, h);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+    const sh = h / 6;
+    k.stripes.forEach((c, j) => { ctx.fillStyle = c; ctx.fillRect(0, h - sh * (3 - j), w, sh); });
+    ctx.fillStyle = k.bg; ctx.fillRect(0, 0, 260, h - sh * 3);
+    ctx.fillStyle = k.text;
+    hText(ctx, k.name, 130, (h - sh * 3) / 2, 40, 240, LATIN, '900');
+    ctx.fillStyle = '#333';
+    hText(ctx, k.jp, 500, (h - sh * 3) / 2, 34, 400, GOTHIC);
+    ctx.restore();
+    add('konbini', rc, 'konbini_' + k.name);
+  }
+
+  // --- station name boards
+  for (const s of STATIONS) {
+    const w = 512, h = 128;
+    const rc = begin(w, h);
+    ctx.fillStyle = '#f8f8f6'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#2e9a3a'; ctx.fillRect(0, h - 26, w, 10);
+    ctx.fillStyle = '#111';
+    hText(ctx, s.jp, w / 2, 46, 64, w - 60, GOTHIC);
+    hText(ctx, s.name, w / 2, 98, 26, w - 60, LATIN, '600');
+    ctx.restore();
+    add('station', rc, 'station_' + s.id);
+  }
+  // big station building sign (green line, white text)
+  for (const s of STATIONS) {
+    const w = 512, h = 112;
+    const rc = begin(w, h);
+    ctx.fillStyle = '#163a24'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#3fbf5f'; ctx.fillRect(0, 0, 18, h);
+    ctx.fillStyle = '#fff';
+    hText(ctx, s.jp + '駅', w / 2 + 6, 46, 60, w - 70, GOTHIC);
+    hText(ctx, s.name.toUpperCase() + ' STA.', w / 2 + 6, 92, 22, w - 70, LATIN, '700');
+    ctx.restore();
+    add('stationbig', rc, 'stationbig_' + s.id);
+  }
+
+  // --- vending machine fronts
+  for (let i = 0; i < 8; i++) {
+    const w = 128, h = 256;
+    const rc = begin(w, h);
+    const body = r.pick(['#d8262e', '#1d5fbf', '#f2f2f2', '#18a050', '#202020', '#f2a01a']);
+    ctx.fillStyle = body; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#eef6ff'; ctx.fillRect(8, 10, w - 16, 150);
+    for (let row = 0; row < 4; row++) {
+      for (let k = 0; k < 7; k++) {
+        ctx.fillStyle = r.pick(['#d8262e', '#2a6bff', '#ffd21f', '#00a86b', '#8a5a2a', '#ffffff', '#ff7aa8', '#202020']);
+        ctx.fillRect(12 + k * 15, 18 + row * 36, 11, 24);
+        ctx.fillStyle = '#4a4a4a'; ctx.fillRect(12 + k * 15, 44 + row * 36, 11, 3);
+      }
+    }
+    ctx.fillStyle = '#222'; ctx.fillRect(14, 172, w - 28, 30);
+    ctx.fillStyle = '#ffcf3a'; ctx.fillRect(w - 40, 178, 16, 18);
+    ctx.fillStyle = '#111'; ctx.fillRect(18, 214, w - 36, 32);
+    ctx.restore();
+    add('vending', rc);
+  }
+
+  // --- road signs (round/triangle) on transparent
+  const roadSigns = [
+    (c) => { c.fillStyle = '#d0201e'; c.beginPath(); c.moveTo(8, 10); c.lineTo(120, 10); c.lineTo(64, 116); c.closePath(); c.fill(); c.fillStyle = '#fff'; c.font = `bold 26px ${GOTHIC}`; c.textAlign = 'center'; c.fillText('止まれ', 64, 48); },
+    (c) => { c.fillStyle = '#d0201e'; c.beginPath(); c.arc(64, 64, 58, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillRect(20, 54, 88, 20); },
+    (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 58, 0, 7); c.fill(); c.strokeStyle = '#d0201e'; c.lineWidth = 12; c.stroke(); c.fillStyle = '#1d3fbf'; c.font = `bold 56px ${LATIN}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(r.pick(['30', '40', '50', '20']), 64, 66); },
+    (c) => { c.fillStyle = '#1d4fbf'; c.beginPath(); c.arc(64, 64, 58, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(64, 20); c.lineTo(92, 60); c.lineTo(72, 60); c.lineTo(72, 106); c.lineTo(56, 106); c.lineTo(56, 60); c.lineTo(36, 60); c.closePath(); c.fill(); },
+    (c) => { c.fillStyle = '#1d4fbf'; c.fillRect(6, 6, 116, 116); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(20, 110); c.lineTo(64, 18); c.lineTo(108, 110); c.closePath(); c.fill(); c.fillStyle = '#1d4fbf'; c.fillRect(40, 70, 48, 10); },
+    (c) => { c.fillStyle = '#ffd21f'; c.beginPath(); c.moveTo(64, 4); c.lineTo(124, 64); c.lineTo(64, 124); c.lineTo(4, 64); c.closePath(); c.fill(); c.fillStyle = '#111'; c.font = `bold 40px ${LATIN}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', 64, 66); },
+  ];
+  for (const fn of roadSigns) {
+    const rc = begin(128, 128);
+    ctx.clearRect(0, 0, 128, 128);
+    fn(ctx);
+    ctx.restore();
+    add('roadsign', rc);
+  }
+
+  // --- painted road text (white on transparent)
+  for (const t of ['止まれ', '徐行', 'スクールゾーン', '通学路', 'バス', 'タクシー']) {
+    const w = 128, h = 384;
+    const rc = begin(w, h);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = t === 'スクールゾーン' || t === '通学路' ? '#f6d23a' : '#f2f2ee';
+    ctx.save(); ctx.scale(1, 1.0);
+    vText(ctx, t, w / 2, 8, 110, h - 16, GOTHIC);
+    ctx.restore();
+    ctx.restore();
+    add('roadtext', rc, 'roadtext_' + t);
+  }
+
+  // --- wooden kanban (old town shop boards)
+  for (let i = 0; i < 20; i++) {
+    const w = 320, h = 96;
+    const rc = begin(w, h);
+    ctx.fillStyle = r.pick(['#3a2414', '#5a3a1e', '#2a1a10', '#e8dcc0']);
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c9a050'; ctx.lineWidth = 4; ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = ctx.fillStyle === '#e8dcc0' ? '#2a1a10' : r.pick(['#f2e6c8', '#e8c060']);
+    hText(ctx, KANBAN_WORDS[i % KANBAN_WORDS.length], w / 2, h / 2 + 2, 60, w - 40, MINCHO);
+    ctx.restore();
+    add('kanban', rc);
+  }
+
+  // --- rooftop company signs (white/blue/red letters on transparent-ish dark)
+  for (const name of COMPANIES) {
+    const w = 512, h = 96;
+    const rc = begin(w, h);
+    ctx.fillStyle = '#0d0f14'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = r.pick(['#ffffff', '#ff3b3b', '#3bb0ff', '#ffd23b']);
+    hText(ctx, name, w / 2, h / 2, 70, w - 20, GOTHIC);
+    ctx.restore();
+    add('company', rc);
+  }
+
+  // --- gate signs (entertainment district arches)
+  for (const t of ['一番街', 'さくら通り', 'セントラルロード', 'ゴールデン街', '思い出横丁', '仲見世', 'センター街', '中央通り']) {
+    const w = 640, h = 112;
+    const rc = begin(w, h);
+    ctx.fillStyle = '#120808'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 6; ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 12;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.fillStyle = '#ff3a3a';
+    hText(ctx, t, w / 2, h / 2 + 4, 72, w - 60, GOTHIC);
+    ctx.restore();
+    add('gate', rc, 'gate_' + t);
+  }
+
+  // --- district plaques (for small area maps)
+  for (const d of DISTRICTS) {
+    const w = 256, h = 96;
+    const rc = begin(w, h);
+    ctx.fillStyle = '#1b3a6b'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    hText(ctx, d.jp, w / 2, 38, 44, w - 20, GOTHIC);
+    hText(ctx, d.name, w / 2, 78, 20, w - 20, LATIN, '600');
+    ctx.restore();
+    add('plaque', rc, 'plaque_' + d.id);
+  }
+
+  // --- small posters / stickers
+  for (let i = 0; i < 30; i++) {
+    const w = 96, h = 128;
+    const rc = begin(w, h);
+    const c = r.pick(['#ffd21f', '#ff3b6b', '#29d8ff', '#ffffff', '#3bff9a', '#ff8a1f']);
+    ctx.fillStyle = c; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#111';
+    hText(ctx, r.pick(AD_LINES), w / 2, 30, 22, w - 10, GOTHIC);
+    ctx.fillStyle = r.pick(['#111', '#d8262e', '#1d4fbf']);
+    ctx.fillRect(10, 50, w - 20, 50);
+    ctx.fillStyle = '#fff';
+    hText(ctx, r.pick(BRANDS), w / 2, 75, 20, w - 24, LATIN, '800');
+    ctx.restore();
+    add('poster', rc);
+  }
+
+  // --- clock face
+  {
+    const rc = begin(128, 128);
+    ctx.fillStyle = '#20242a'; ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#f4f0e4'; ctx.beginPath(); ctx.arc(64, 64, 58, 0, 7); ctx.fill();
+    ctx.fillStyle = '#222';
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; ctx.fillRect(64 + Math.sin(a) * 48 - 2, 64 - Math.cos(a) * 48 - 4, 4, 8); }
+    ctx.restore();
+    add('clock', rc);
+  }
+  // --- "P" parking sign and misc icons
+  {
+    const rc = begin(128, 128);
+    ctx.fillStyle = '#1d4fbf'; ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#fff'; ctx.font = `900 100px ${LATIN}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('P', 64, 70);
+    ctx.restore();
+    add('parking', rc);
+    const rc2 = begin(256, 128);
+    ctx.fillStyle = '#ffd21f'; ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = '#111'; hText(ctx, '空', 50, 64, 80, 80, GOTHIC);
+    hText(ctx, '24時間 ¥300', 160, 64, 34, 170, GOTHIC);
+    ctx.restore();
+    add('coinparking', rc2);
+    const rc3 = begin(128, 128);
+    ctx.fillStyle = '#d0201e'; ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#fff'; hText(ctx, '〒', 64, 64, 90, 100, GOTHIC);
+    ctx.restore();
+    add('post', rc3);
+    const rc4 = begin(256, 96);
+    ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 256, 96);
+    ctx.fillStyle = '#1d3f9f'; hText(ctx, '交番', 128, 40, 50, 200, GOTHIC);
+    hText(ctx, 'KOBAN', 128, 80, 22, 200, LATIN, '700');
+    ctx.restore();
+    add('koban', rc4);
+    const rc5 = begin(192, 64);
+    ctx.fillStyle = '#ffd21f'; ctx.fillRect(0, 0, 192, 64);
+    ctx.fillStyle = '#111'; hText(ctx, 'TAXI', 96, 34, 44, 170, LATIN, '900');
+    ctx.restore();
+    add('taxi', rc5);
+  }
+  // --- LED screen placeholder (actual content animated in shader)
+  {
+    const rc = begin(64, 64, 1);
+    ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, 64, 64);
+    ctx.restore();
+    add('screenbase', rc);
+  }
+  // --- shrine plaques / ema / omikuji
+  for (const t of ['神社', '稲荷', '八幡宮', '天満宮', '寺']) {
+    const rc = begin(96, 256);
+    ctx.fillStyle = '#1b1b1b'; ctx.fillRect(0, 0, 96, 256);
+    ctx.strokeStyle = '#c9a050'; ctx.lineWidth = 5; ctx.strokeRect(6, 6, 84, 244);
+    ctx.fillStyle = '#e8c868';
+    vText(ctx, t, 48, 16, 60, 224, MINCHO);
+    ctx.restore();
+    add('shrineplaque', rc);
+  }
+  await tick(0.9);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.needsUpdate = true;
+  onProgress && onProgress(1);
+  return { texture: tex, canvas };
+}

@@ -1,0 +1,14 @@
+{
+  "name": "tokyo-nights",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open-world low-poly Tokyo city to explore",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "watch": "node tools/build.mjs --watch"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

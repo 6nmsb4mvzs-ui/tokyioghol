@@ -1,0 +1,14 @@
+#!/bin/bash
+# Tokyo Nights app bootstrap: runs the newest launcher script available.
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$SELF_DIR/../.." && pwd)"
+ROOT="$(cd "$APP_DIR/.." && pwd)"
+case "$APP_DIR" in
+  */AppTranslocation/*) ROOT="" ;;   # Gatekeeper moved the app to a read-only spot: no repo next to it
+esac
+SUPPORT="$HOME/Library/Application Support/Tokyo Nights"
+for L in "$SUPPORT/current/macos/launcher.sh" "$ROOT/macos/launcher.sh" "$APP_DIR/Contents/Resources/launcher.sh"; do
+  if [ -n "$L" ] && [ -f "$L" ]; then exec /bin/bash "$L" "$ROOT"; fi
+done
+/usr/bin/osascript -e 'display alert "Tokyo Nights" message "The launcher script is missing. Please download the game again." as critical'
+exit 1

@@ -1,0 +1,146 @@
+// Weather: clear / cloudy / rain / misty states with smooth transitions,
+// rain streaks around the camera, ground wetness and drifting cherry petals.
+import * as THREE from 'three';
+import { U } from './materials.js';
+import { RNG, clamp, lerp } from '../core/rng.js';
+
+const STATES = {
+  clear:  { clouds: 0.15, overcast: 0.0, rain: 0, mist: 0.0 },
+  cloudy: { clouds: 0.75, overcast: 0.35, rain: 0, mist: 0.15 },
+  rain:   { clouds: 1.0, overcast: 0.85, rain: 0.75, mist: 0.35 },
+  storm:  { clouds: 1.0, overcast: 1.0, rain: 1.0, mist: 0.5 },
+  mist:   { clouds: 0.5, overcast: 0.5, rain: 0.0, mist: 1.0 },
+  drizzle:{ clouds: 0.9, overcast: 0.6, rain: 0.3, mist: 0.3 },
+};
+export const WEATHER_NAMES = Object.keys(STATES);
+
+export class Weather {
+  constructor(scene) {
+    this.rng = new RNG(Date.now() & 0xffff);
+    this.state = 'drizzle';
+    this.target = { ...STATES[this.state] };
+    Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist });
+    this.wet = 0.8;
+    this.timer = 240;
+    this.auto = true;
+    // rain streaks
+    const N = 9000;
+    const pos = new Float32Array(N * 2 * 3);
+    const seed = new Float32Array(N * 2);
+    const rng = new RNG(5);
+    for (let i = 0; i < N; i++) {
+      const x = rng.range(-30, 30), y = rng.range(0, 30), z = rng.range(-30, 30);
+      pos.set([x, y, z, x, y, z], i * 6);
+      seed[i * 2] = 0; seed[i * 2 + 1] = 1;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aEnd', new THREE.BufferAttribute(seed, 1));
+    this.rainMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: U.uTime, uCam: { value: new THREE.Vector3() }, uRainI: { value: 0 }, uNight: U.uNight, uWind: U.uWind, uCol: { value: new THREE.Color() } },
+      vertexShader: /* glsl */`
+        attribute float aEnd; uniform float uTime; uniform vec3 uCam; uniform float uWind; varying float vA; varying float vEnd;
+        void main() {
+          vec3 p = position;
+          float sp = 16.0 + fract(p.x * 13.1 + p.z * 7.7) * 6.0;
+          float y = mod(p.y - uTime * sp, 30.0);
+          vec3 w = vec3(p.x, y, p.z);
+          w.xz = mod(w.xz - uCam.xz + 30.0, 60.0) - 30.0;
+          w.y += uCam.y - 12.0;
+          vec3 drift = vec3(0.35 + uWind * 0.6, -1.0, 0.18) * 0.065 * sp * aEnd;
+          w += drift;
+          vec3 wp = vec3(w.x + uCam.x, w.y, w.z + uCam.z);
+          vA = (1.0 - smoothstep(10.0, 30.0, length(w.xz))) * (aEnd > 0.5 ? 0.0 : 1.0);
+          vEnd = aEnd;
+          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        }`,
+      fragmentShader: /* glsl */`
+        uniform float uRainI; uniform vec3 uCol; varying float vA; varying float vEnd;
+        void main(){ gl_FragColor = vec4(uCol * (vA * 0.65 + 0.04) * uRainI, 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.rainMesh = new THREE.LineSegments(g, this.rainMat);
+    this.rainMesh.frustumCulled = false;
+    this.rainMesh.renderOrder = 5;
+    scene.add(this.rainMesh);
+    // petals
+    const NP = 700;
+    const pp = new Float32Array(NP * 3);
+    for (let i = 0; i < NP; i++) pp.set([rng.range(-25, 25), rng.range(0, 14), rng.range(-25, 25)], i * 3);
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    this.petalMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: U.uTime, uCam: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uPx: { value: 1 } },
+      vertexShader: /* glsl */`
+        uniform float uTime; uniform vec3 uCam; uniform float uAmt; uniform float uPx; varying float vA; varying float vS;
+        void main(){
+          vec3 p = position;
+          float s = fract(sin(dot(p.xz, vec2(12.9, 78.2))) * 43758.5);
+          float t = uTime * (0.25 + s * 0.2);
+          vec3 w = vec3(p.x + uTime * 0.6 + sin(t * 3.0 + s * 9.0) * 1.2, mod(p.y - uTime * (0.45 + s * 0.3), 14.0), p.z + cos(t * 2.0 + s * 7.0) * 1.0);
+          w.xz = mod(w.xz - uCam.xz + 25.0, 50.0) - 25.0;
+          vec3 wp = vec3(w.x + uCam.x, w.y + uCam.y - 4.0, w.z + uCam.z);
+          vA = uAmt * (1.0 - smoothstep(12.0, 25.0, length(w.xz))) * step(s, uAmt + 0.05);
+          vS = s;
+          vec4 mv = viewMatrix * vec4(wp, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = uPx * (0.09 / -mv.z) * 900.0;
+        }`,
+      fragmentShader: /* glsl */`
+        varying float vA; varying float vS;
+        void main(){
+          vec2 c = gl_PointCoord - 0.5;
+          c = mat2(cos(vS * 6.0), -sin(vS * 6.0), sin(vS * 6.0), cos(vS * 6.0)) * c;
+          float d = length(c * vec2(1.0, 1.8));
+          if (d > 0.5 || vA < 0.01) discard;
+          gl_FragColor = vec4(mix(vec3(1.0, 0.78, 0.86), vec3(1.0, 0.92, 0.95), vS) * 0.9, 1.0);
+        }`,
+    });
+    this.petals = new THREE.Points(pg, this.petalMat);
+    this.petals.frustumCulled = false;
+    scene.add(this.petals);
+    this.lightning = 0;
+    this.flash = 0;
+  }
+
+  set(name, instant = false) {
+    if (!STATES[name]) return;
+    this.state = name;
+    this.target = { ...STATES[name] };
+    if (instant) Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist });
+    this.timer = this.rng.range(200, 520);
+  }
+
+  update(dt, cam, tod, petalAmt, pixelRatio) {
+    if (this.auto) {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        const next = this.rng.weighted ? null : null;
+        void next;
+        const opts = { clear: ['cloudy', 'clear', 'mist'], cloudy: ['rain', 'clear', 'drizzle', 'cloudy'], rain: ['drizzle', 'storm', 'cloudy'], storm: ['rain'], mist: ['clear', 'cloudy'], drizzle: ['rain', 'cloudy', 'clear'] }[this.state];
+        this.set(opts[Math.floor(this.rng.next() * opts.length)]);
+      }
+    }
+    const k = 1 - Math.exp(-dt / 25);
+    for (const key of ['clouds', 'overcast', 'rain', 'mist']) this[key] = lerp(this[key], this.target[key], k);
+    // ground wetness follows rain, dries slowly (faster by day)
+    if (this.rain > 0.05) this.wet = Math.min(1, this.wet + dt * this.rain * 0.05);
+    else this.wet = Math.max(0, this.wet - dt * (tod.night > 0.5 ? 0.0012 : 0.004));
+    U.uRain.value = this.rain;
+    U.uWet.value = clamp(this.wet, 0, 1);
+    U.uWind.value = 0.3 + this.overcast * 0.5 + (this.state === 'storm' ? 0.6 : 0);
+    // rain visuals
+    this.rainMat.uniforms.uCam.value.copy(cam.position);
+    this.rainMat.uniforms.uRainI.value = smoothstep01(this.rain);
+    this.rainMat.uniforms.uCol.value.setRGB(0.55, 0.6, 0.68).multiplyScalar(lerp(1.1, 0.45, tod.night));
+    this.rainMesh.visible = this.rain > 0.02;
+    this.petalMat.uniforms.uCam.value.copy(cam.position);
+    this.petalMat.uniforms.uAmt.value = petalAmt * (1 - this.rain * 0.7);
+    this.petalMat.uniforms.uPx.value = pixelRatio;
+    this.petals.visible = petalAmt > 0.02;
+    // lightning during storms
+    this.flash = Math.max(0, this.flash - dt * 4);
+    if (this.state === 'storm' && this.rain > 0.8 && this.rng.chance(dt * 0.05)) { this.flash = 1; this.thunderAt = 1.5 + this.rng.next() * 4; }
+  }
+}
+function smoothstep01(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }

@@ -1,0 +1,238 @@
+// Tokyo Nights — bootstrap, loading, game loop.
+import * as THREE from 'three';
+import { buildTextureArrays } from './gfx/textures.js';
+import { buildSignAtlas } from './gfx/signs.js';
+import { U } from './gfx/materials.js';
+import { generateLayout, riverDist } from './world/layout.js';
+import { Collision } from './world/collision.js';
+import { World } from './world/world.js';
+import { buildWater } from './gfx/water.js';
+import { buildScreens } from './gfx/screens.js';
+import { Sky, TimeOfDay, Lighting } from './gfx/sky.js';
+import { Weather } from './gfx/weather.js';
+import { Renderer } from './gfx/render.js';
+import { Player, Input } from './player/player.js';
+import { SignalLamps } from './world/signals.js';
+import { HUD } from './ui/hud.js';
+import { Updater } from './ui/updater.js';
+import { Audio } from './audio/audio.js';
+
+const $ = (id) => document.getElementById(id);
+const PRESETS = {
+  low:    { scale: 0.6, shadows: false, reflections: false, bloom: true, lights: 4, draw: 170 },
+  medium: { scale: 0.75, shadows: true, reflections: true, bloom: true, lights: 6, draw: 210 },
+  high:   { scale: 0.85, shadows: true, reflections: true, bloom: true, lights: 10, draw: 240 },
+  ultra:  { scale: 1.0, shadows: true, reflections: true, bloom: true, lights: 12, draw: 290 },
+};
+const DEFAULTS = { preset: 'high', ...PRESETS.high, fov: 62, sens: 1, invertY: false, volume: 0.8, timeSpeed: 1, showFps: false };
+
+class Game {
+  constructor() {
+    this.paused = false;
+    this.started = false;
+    this.settings = { ...DEFAULTS, ...this.loadJSON('tokyo.settings', {}) };
+  }
+  loadJSON(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  saveSettings() { try { localStorage.setItem('tokyo.settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ } }
+
+  progress(frac, text) {
+    $('load-bar').style.width = Math.round(frac * 100) + '%';
+    if (text) $('load-text').textContent = text;
+    return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  }
+
+  async init() {
+    const P = (a, b, t) => (f) => this.progress(a + (b - a) * f, t);
+    await this.progress(0.01, 'Waking up the city…');
+    const canvas = $('game');
+    this.rnd = new Renderer(canvas);
+    const r = this.rnd.r;
+    if (!r.capabilities.isWebGL2) throw new Error('WebGL 2 is required');
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x101420, 0.0015);
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.3, 5600);
+    this.camera.layers.enable(1);
+    await this.progress(0.03, 'Painting textures…');
+    const tex = await buildTextureArrays(r, P(0.03, 0.18, 'Painting textures…'));
+    U.uAlbedoArr.value = tex.albedo;
+    U.uEmissiveArr.value = tex.emissive;
+    await this.progress(0.18, 'Writing signs…');
+    const atlas = await buildSignAtlas(r, P(0.18, 0.3, 'Writing signs…'));
+    this.atlas = atlas.texture;
+    await this.progress(0.3, 'Planning streets…');
+    this.city = generateLayout(1337);
+    const f = this.city.river.field;
+    const rtex = new THREE.DataTexture(f.tex, f.TW, f.TH, THREE.RedFormat, THREE.UnsignedByteType);
+    rtex.magFilter = THREE.LinearFilter; rtex.minFilter = THREE.LinearFilter; rtex.needsUpdate = true;
+    U.uRiverSdf.value = rtex;
+    U.uRiverRect.value.set(f.x0, f.z0, f.w, f.h);
+    await this.progress(0.36, 'Raising buildings…');
+    this.collision = new Collision(this.city);
+    this.world = new World(this.city, this.scene, this.collision, this.atlas);
+    await this.world.buildStatic(P(0.36, 0.86, 'Raising buildings…'));
+    await this.progress(0.87, 'Filling the river…');
+    this.water = buildWater(this.city, this.scene);
+    this.screens = buildScreens(this.city, this.scene, this.atlas);
+    this.sky = new Sky(this.scene);
+    this.tod = new TimeOfDay();
+    this.lighting = new Lighting(this.scene);
+    this.weather = new Weather(this.scene);
+    this.input = new Input(canvas);
+    this.player = new Player(this.scene, this.collision, this.input);
+    this.signals = new SignalLamps(this.scene);
+    await this.progress(0.9, 'Switching on the signals…');
+    this.signalTime = 0;
+    this.rnd.init(this.scene, this.camera);
+    this.hud = new HUD(this);
+    this.hud.renderMap(this.city);
+    this.updater = new Updater(this.hud);
+    this.audio = new Audio();
+    this.pmrem = new THREE.PMREMGenerator(r);
+    this.envScene = new THREE.Scene();
+    this.envSky = new Sky(this.envScene);
+    this.envSky.mesh.material = this.sky.mesh.material;
+    // restore the last session
+    const st = this.loadJSON('tokyo.state', null);
+    if (st && isFinite(st.x)) { this.player.teleport(st.x, st.z); this.tod.hours = st.hours; if (st.weather) this.weather.set(st.weather, true); }
+    else { this.player.teleport(-592, 228); this.player.yaw = Math.PI * 0.25; this.player.pitch = -0.22; this.player.dist = 6; }
+    this.applySettings();
+    await this.progress(0.93, 'Lighting lanterns…');
+    this.world.loadAround(this.player.pos.x, this.player.pos.z);
+    this.player.teleport(this.player.pos.x, this.player.pos.z);
+    // warm up shaders
+    this.tick(0.016, true);
+    r.compile(this.scene, this.camera);
+    await this.progress(1, 'Ready');
+    addEventListener('resize', () => this.rnd.resize());
+    this.updater.start();
+    $('loading').classList.add('done');
+    $('start').classList.add('open');
+    const go = () => {
+      $('start').classList.remove('open');
+      this.started = true;
+      this.audio.start();
+      this.audio.setVolume(this.settings.volume);
+      canvas.requestPointerLock && canvas.requestPointerLock();
+    };
+    $('start').addEventListener('click', go, { once: true });
+    setInterval(() => this.saveState(), 8000);
+    addEventListener('beforeunload', () => this.saveState());
+    this.last = performance.now();
+    this.fpsAcc = 0; this.fpsN = 0; this.slowT = 0; this.lightT = 0; this.envT = 99;
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  saveState() {
+    if (!this.player) return;
+    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: this.player.pos.x, z: this.player.pos.z, hours: this.tod.hours, weather: this.weather.state })); } catch (e) { /* ignore */ }
+  }
+
+  applyPreset(name) {
+    if (PRESETS[name]) Object.assign(this.settings, PRESETS[name]);
+    this.settings.preset = name;
+    this.applySettings();
+    this.hud && this.hud.syncSettings();
+  }
+  applySettings() {
+    const S = this.settings, q = this.rnd.quality;
+    const scaleChanged = q.scale !== S.scale;
+    q.scale = S.scale; q.shadows = S.shadows; q.reflections = S.reflections; q.bloom = S.bloom; q.lights = Math.round(S.lights);
+    q.reflScale = S.preset === 'ultra' ? 0.6 : S.preset === 'high' ? 0.5 : 0.35;
+    this.lighting.shadowsEnabled = S.shadows;
+    if (scaleChanged) this.rnd.resize();
+    this.camera.fov = S.fov; this.camera.updateProjectionMatrix();
+    this.input.sens = 0.0022 * S.sens;
+    this.input.invertY = S.invertY;
+    this.world.nearRadius = S.draw;
+    U.uFadeFar.value = S.draw;
+    this.tod.speed = (1 / 60) * S.timeSpeed;
+    if (this.audio) this.audio.setVolume(S.volume);
+    $('fps').style.display = S.showFps ? 'block' : 'none';
+  }
+
+  travel(x, z) {
+    // snap to the nearest street corner
+    let best = null, bd = Infinity;
+    for (const n of this.city.nodes) { const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n; } }
+    if (best) { x = best.x + best.wx / 2 + 2.5; z = best.z + best.wz / 2 + 2.5; }
+    if (riverDist(this.city, x, z) < 12) z -= 20;
+    this.world.loadAround(x, z);
+    this.player.teleport(x, z);
+    this.hud.toast(this.city.districtAt(x, z).jp + ' — ' + this.city.districtAt(x, z).name);
+  }
+
+  tick(dt, warm = false) {
+    U.uTime.value += dt;
+    const S = this.settings;
+    if (!this.paused || warm) {
+      this.tod.update(dt);
+      const petal = Math.max(0, 1 - riverDist(this.city, this.player.pos.x, this.player.pos.z) / 60);
+      this.weather.update(dt, this.camera, this.tod, petal, this.rnd.r.getPixelRatio());
+      this.player.update(dt, this.camera, this.weather.rain);
+      this.player.umbrellaOpen = this.player.char.umb.visible;
+      this.signalTime += dt;
+    }
+    this.world.update(this.camera.position.x, this.camera.position.z, warm ? 1e9 : 4);
+    this.lighting.update(this.tod, this.weather, this.sky, this.scene, this.player.pos, this.rnd.r);
+    // lightning flash
+    if (this.weather.flash > 0) { this.lighting.hemi.intensity += this.weather.flash * 3; U.uNight.value *= 1 - this.weather.flash * 0.5; }
+    const wm = this.water.mat.uniforms;
+    wm.uSunDirW.value.copy(this.tod.sunDir.y > 0 ? this.tod.sunDir : this.tod.moonDir);
+    wm.uSunColW.value.copy(this.lighting.sun.color).multiplyScalar(this.lighting.sun.intensity * 0.5);
+    wm.uSkyCol.value.copy(this.lighting.fogColor);
+    this.sky.follow(this.camera);
+    this.lightT -= dt;
+    if (this.lightT <= 0 || warm) {
+      this.lightT = 0.15;
+      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value);
+    }
+    this.signals.update(this.world.signals, this.signalTime, this.camera.position);
+    // environment map for glossy surfaces, refreshed as the light changes
+    this.envT += dt;
+    if (this.envT > 4 || warm) {
+      this.envT = 0;
+      this.envSky.mesh.position.set(0, 0, 0);
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 1, 6000);
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = 0.6;
+    }
+    this.camera.updateMatrixWorld();
+    this.rnd.renderReflection(this.world);
+    this.rnd.render(dt);
+    this.hud.update(dt);
+    if (this.audio) this.audio.update(dt, this);
+    void S;
+  }
+
+  loop(t) {
+    requestAnimationFrame((tt) => this.loop(tt));
+    const dt = Math.min(0.05, Math.max(0.001, (t - this.last) / 1000));
+    this.last = t;
+    this.input.pollGamepad(dt);
+    this.tick(dt);
+    this.input.endFrame();
+    // fps + automatic quality fallback
+    this.fpsAcc += dt; this.fpsN++;
+    if (this.fpsAcc > 1) {
+      const fps = this.fpsN / this.fpsAcc;
+      this.fpsText = Math.round(fps) + ' fps';
+      this.fpsAcc = 0; this.fpsN = 0;
+      if (this.started && !this.paused && fps < 26) this.slowT++; else this.slowT = 0;
+      if (this.slowT >= 6 && !this.settings.manual) {
+        const order = ['ultra', 'high', 'medium', 'low'];
+        const i = order.indexOf(this.settings.preset);
+        if (i >= 0 && i < order.length - 1) { this.applyPreset(order[i + 1]); this.saveSettings(); this.hud.toast('Graphics lowered to ' + order[i + 1] + ' for smoother play'); }
+        this.slowT = 0;
+      }
+    }
+  }
+}
+
+const game = new Game();
+window.game = game;
+game.init().catch((e) => {
+  console.error(e);
+  $('load-text').textContent = 'Something went wrong: ' + (e && e.message ? e.message : e);
+  $('loading').classList.add('error');
+});

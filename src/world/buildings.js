@@ -1,0 +1,1289 @@
+// Building planning (layout time), shells (always visible), and near detail.
+import { RNG, clamp } from '../core/rng.js';
+import { L, LAYER_META } from '../gfx/textures.js';
+import { F_ALWAYS, F_GLASS, F_SWAY } from '../gfx/builder.js';
+import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
+import { KONBINI } from './data.js';
+import { Frame, lin } from './kit.js';
+import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
+
+const PI = Math.PI;
+const FACADE_TILE = ['F_TILE_WHITE', 'F_TILE_BEIGE', 'F_TILE_GREY', 'F_TILE_BROWN', 'F_TILE_PINK', 'F_PANEL_GREEN'];
+const FACADE_COMM = ['F_COMMERCIAL', 'F_COMMERCIAL', 'F_KARAOKE', 'F_TILE_WHITE', 'F_TILE_GREY', 'F_GLASS_DARK', 'F_TILE_BEIGE'];
+const FACADE_OFFICE = ['F_OFFICE_PUNCH', 'F_OFFICE_RIBBON', 'F_OFFICE_GRID', 'F_TILE_BEIGE', 'F_PANEL_GREEN', 'F_GLASS_SILVER'];
+const FACADE_TOWER = ['F_GLASS_BLUE', 'F_GLASS_TEAL', 'F_GLASS_DARK', 'F_GLASS_SILVER', 'F_OFFICE_GRID', 'F_OFFICE_RIBBON'];
+const NEON = ['#ff3b6b', '#ff8a1f', '#ffd21f', '#3bff9a', '#29d8ff', '#4f7bff', '#c44fff', '#ff4fd8', '#ffffff'];
+
+function pick(rng, arr) { return L[rng.pick(arr)]; }
+function inset(r, a, b = a, c = a, d = a) { return { x0: r.x0 + a, z0: r.z0 + b, x1: r.x1 - c, z1: r.z1 - d }; }
+function frontInset(lot, front, f, s, back) {
+  // inset front by f, sides by s, back by back
+  const r = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
+  if (front === 's') { r.z1 -= f; r.z0 += back; r.x0 += s; r.x1 -= s; }
+  else if (front === 'n') { r.z0 += f; r.z1 -= back; r.x0 += s; r.x1 -= s; }
+  else if (front === 'e') { r.x1 -= f; r.x0 += back; r.z0 += s; r.z1 -= s; }
+  else { r.x0 += f; r.x1 -= back; r.z0 += s; r.z1 -= s; }
+  return r;
+}
+const opp = { n: 's', s: 'n', e: 'w', w: 'e' };
+
+// ============================================================== planning
+export function planBuilding(lot, city, rng) {
+  const dt = lot.dtype;
+  const w = lot.x1 - lot.x0, d = lot.z1 - lot.z0;
+  const W = lot.front === 'n' || lot.front === 's' ? w : d;
+  const D = lot.front === 'n' || lot.front === 's' ? d : w;
+  const area = w * d;
+  const nearStation = city.stations.some((s) => Math.hypot(s.x - (lot.x0 + lot.x1) / 2, s.z - (lot.z0 + lot.z1) / 2) < 220);
+  const fronting = lot.block.edges[lot.front].kind;
+  let type;
+  const r = rng.next();
+  if (lot.interior && area < 140) type = rng.chance(0.5) ? 'parking' : 'garden';
+  else if (dt === 'towers') type = area > 1100 ? (r < 0.75 ? 'tower' : 'office') : area > 300 ? 'office' : 'pencil';
+  else if (dt === 'office') type = area > 1200 && r < 0.35 ? 'tower' : area > 280 ? 'office' : r < 0.7 ? 'pencil' : 'apartment';
+  else if (dt === 'neon' || dt === 'entertainment') {
+    if (lot.corner && r < 0.12 && area > 120) type = 'konbini';
+    else if (area > 900 && r < 0.5) type = 'dept';
+    else if (dt === 'entertainment' && r < 0.18) type = 'hotel';
+    else if (W < 7 && D < 14) type = 'izakaya';
+    else if (r < 0.06) type = 'parking';
+    else type = W > 13 ? 'commercial' : 'pencil';
+  } else if (dt === 'upscale') {
+    if (area > 700 && r < 0.45) type = 'dept';
+    else if (r < 0.15) type = 'office';
+    else type = 'commercial';
+  } else if (dt === 'mixed') {
+    if (lot.corner && r < 0.15 && area > 120) type = 'konbini';
+    else if (r < 0.3) type = 'pencil';
+    else if (r < 0.55) type = 'apartment';
+    else if (r < 0.66) type = area > 250 ? 'office' : 'pencil';
+    else if (r < 0.74) type = 'apaato';
+    else if (r < 0.82) type = 'izakaya';
+    else if (r < 0.88) type = 'parking';
+    else type = 'house';
+  } else if (dt === 'residential') {
+    if (lot.corner && r < 0.08 && area > 140 && fronting !== 'alley') type = 'konbini';
+    else if (r < 0.48) type = 'house';
+    else if (r < 0.66) type = 'apaato';
+    else if (r < 0.84) type = 'apartment';
+    else if (r < 0.9) type = 'parking';
+    else if (r < 0.93) type = 'shrine';
+    else if (r < 0.97) type = 'izakaya';
+    else type = 'garden';
+  } else if (dt === 'oldtown') {
+    if (r < 0.5) type = 'machiya';
+    else if (r < 0.68) type = 'izakaya';
+    else if (r < 0.84) type = 'house';
+    else if (r < 0.9) type = 'apaato';
+    else if (r < 0.94) type = 'shrine';
+    else type = 'apartment';
+  } else if (dt === 'harbor') {
+    type = r < 0.65 ? 'warehouse' : r < 0.85 ? 'office' : 'parking';
+  } else type = 'house';
+
+  // size sanity
+  if ((type === 'apartment' || type === 'apaato') && (W < 9 || D < 9)) type = W < 8 ? 'izakaya' : 'pencil';
+  if (type === 'house' && (W < 6 || D < 7)) type = 'izakaya';
+  if (type === 'konbini' && (W < 10 || D < 9)) type = 'pencil';
+  if (type === 'tower' && (W < 26 || D < 26)) type = 'office';
+  if ((type === 'pencil' || type === 'izakaya' || type === 'machiya') && (W < 4 || D < 5)) type = 'garden';
+
+  const b = {
+    type, lot, front: lot.front, d: lot.d, dt, seed: Math.floor(rng.next() * 1e9),
+    shells: [], cols: [], occ: rng.range(0.35, 1.0), screens: [], farSigns: [],
+    nearStation,
+  };
+  PLAN[type](b, lot, rng, city);
+  // shell colliders
+  for (const s of b.shells) if (!s.noCol) b.cols.push({ t: 0, x0: s.x0, y0: s.y0, z0: s.z0, x1: s.x1, y1: s.y1 + (s.roofH || 0) * 0.6, z1: s.z1, m: 0 });
+  b.h = b.shells.reduce((m, s) => Math.max(m, s.y1 + (s.roofH || 0)), 0);
+  b.fp = b.fp || { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
+  return b;
+}
+
+// faces helper: front gets main facade + ground, sides blank unless street-facing
+function faces(b, front, L1, opt = {}) {
+  const lot = b.lot;
+  const f = {};
+  for (const k of ['n', 'e', 's', 'w']) {
+    const street = lot.touch && lot.touch[k];
+    const isFront = k === front;
+    let layer = isFront ? L1 : street ? (opt.side ?? L1) : opt.blank ?? (opt.allSides ? L1 : L.F_BLANK);
+    if (k === opp[front] && !street) layer = opt.back ?? (opt.allSides ? L1 : L.F_BLANK);
+    f[k] = {
+      L: layer,
+      g: (isFront || (street && opt.groundSides)) && opt.g !== undefined ? opt.g : (opt.gAll !== undefined ? opt.gAll : -1),
+      gh: opt.gh || 4,
+      bay: opt.bay || 3.4,
+      fh: opt.fh || 3.3,
+    };
+  }
+  return f;
+}
+
+function addShell(b, r, y0, y1, f, roof = L.ROOF_CONCRETE, extra = {}) {
+  const s = { x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, y0, y1, f, roof, ...extra };
+  b.shells.push(s);
+  return s;
+}
+
+const PLAN = {
+  pencil(b, lot, rng) {
+    const ent = b.dt === 'entertainment' || b.dt === 'neon';
+    const floors = b.dt === 'mixed' ? rng.int(3, 7) : b.dt === 'office' || b.dt === 'towers' ? rng.int(5, 11) : rng.int(4, ent ? 10 : 8) + (b.nearStation ? rng.int(0, 3) : 0);
+    const fh = 3.3, gh = 4.0;
+    const r = frontInset(lot, lot.front, rng.range(0, 0.6), 0.25, 0.3);
+    b.fp = r; b.floors = floors; b.fh = fh;
+    const fac = ent ? pick(rng, FACADE_COMM) : pick(rng, FACADE_TILE.concat(FACADE_COMM));
+    const g = ent ? L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_RESTAURANT', 'G_SHOP', 'G_SHUTTER'])] : L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_SHUTTER', 'G_APT_ENTRANCE'])];
+    const h = gh + (floors - 1) * fh;
+    addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh, fh, bay: 3.2, groundSides: true }));
+    b.signage = ent ? 1 : b.d.P.signs;
+    planSigns(b, rng, h);
+  },
+  hotel(b, lot, rng) {
+    PLAN.pencil(b, lot, rng);
+    b.hotel = true;
+    b.shells[0].f[lot.front].L = L.F_KARAOKE;
+  },
+  commercial(b, lot, rng) {
+    const up = b.dt === 'upscale';
+    const floors = up ? rng.int(6, 11) : rng.int(5, 9) + (b.nearStation ? rng.int(0, 3) : 0);
+    const fh = up ? 3.8 : 3.4, gh = up ? 5 : 4.2;
+    const r = frontInset(lot, lot.front, up ? 0 : rng.range(0, 0.5), 0.3, 0.3);
+    b.fp = r; b.floors = floors; b.fh = fh;
+    const fac = up ? pick(rng, ['F_GLASS_SILVER', 'F_GLASS_DARK', 'F_PANEL_GREEN', 'F_TILE_WHITE', 'F_OFFICE_RIBBON', 'F_GLASS_TEAL']) : pick(rng, FACADE_COMM);
+    const g = up ? L.G_LOBBY : L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_SHOP'])];
+    const h = gh + (floors - 1) * fh;
+    addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh, fh, bay: up ? 4 : 3.4, groundSides: true }));
+    b.signage = up ? 0.5 : 1;
+    planSigns(b, rng, h);
+  },
+  dept(b, lot, rng) {
+    const floors = rng.int(7, 10);
+    const fh = 4.2, gh = 5.5;
+    const r = frontInset(lot, lot.front, 0.5, 0.5, 0.5);
+    b.fp = r; b.floors = floors; b.fh = fh;
+    const fac = pick(rng, ['F_BLANK', 'F_PANEL_GREEN', 'F_TILE_WHITE', 'F_GLASS_SILVER', 'F_TILE_BEIGE']);
+    const h = gh + (floors - 1) * fh;
+    addShell(b, r, 0, h, faces(b, lot.front, fac, { g: L.G_LOBBY, gh, fh, bay: 4.2, groundSides: true, side: fac }));
+    b.signage = 1;
+    planSigns(b, rng, h, true);
+  },
+  office(b, lot, rng) {
+    const floors = b.dt === 'towers' ? rng.int(10, 22) : b.dt === 'harbor' ? rng.int(4, 9) : rng.int(7, 16) + (b.nearStation ? rng.int(0, 5) : 0);
+    const fh = 3.8, gh = 5;
+    const r = frontInset(lot, lot.front, rng.range(1, 3), 0.8, 0.8);
+    b.fp = r; b.floors = floors; b.fh = fh;
+    const fac = pick(rng, FACADE_OFFICE);
+    const h = gh + (floors - 1) * fh;
+    const f = faces(b, lot.front, fac, { g: L.G_LOBBY, gh, fh, bay: 3.2, allSides: true });
+    if (rng.chance(0.35) && floors > 9) {
+      // setback crown
+      const cut = gh + (floors - rng.int(2, 4)) * fh;
+      addShell(b, r, 0, cut, f);
+      const r2 = inset(r, Math.min(3, (r.x1 - r.x0) * 0.12), Math.min(3, (r.z1 - r.z0) * 0.12));
+      addShell(b, r2, cut, h, faces(b, lot.front, fac, { gh: 0, fh, bay: 3.2, allSides: true }));
+    } else addShell(b, r, 0, h, f);
+    b.signage = 0.3;
+    b.company = rng.chance(0.55);
+    b.plaza = true;
+  },
+  tower(b, lot, rng) {
+    const floors = b.dt === 'towers' ? rng.int(28, 58) : rng.int(24, 42);
+    const fh = 4.0;
+    const r = frontInset(lot, lot.front, 3, 2, 2);
+    b.fp = r; b.floors = floors; b.fh = fh;
+    const fac = pick(rng, FACADE_TOWER);
+    const podF = rng.int(3, 5);
+    const podH = 5.5 + (podF - 1) * fh;
+    addShell(b, r, 0, podH, faces(b, lot.front, pick(rng, ['F_GLASS_DARK', 'F_OFFICE_GRID', 'F_TILE_BEIGE', 'F_GLASS_SILVER']), { g: L.G_LOBBY, gh: 5.5, fh, bay: 3.6, allSides: true, groundSides: true }));
+    const w = r.x1 - r.x0, d = r.z1 - r.z0;
+    const tw = Math.min(w - 6, rng.range(24, 42)), td = Math.min(d - 6, rng.range(24, 42));
+    const cx = (r.x0 + r.x1) / 2 + rng.range(-1, 1) * (w - tw) * 0.25, cz = (r.z0 + r.z1) / 2 + rng.range(-1, 1) * (d - td) * 0.25;
+    const t = { x0: cx - tw / 2, x1: cx + tw / 2, z0: cz - td / 2, z1: cz + td / 2 };
+    const top = podH + (floors - podF) * fh;
+    const tf = faces(b, lot.front, fac, { gh: 0, fh, bay: 3.2, allSides: true });
+    if (rng.chance(0.4)) {
+      const mid = podH + Math.floor((floors - podF) * rng.range(0.55, 0.75)) * fh;
+      addShell(b, t, podH, mid, tf);
+      const s2 = inset(t, tw * 0.12, td * 0.12);
+      addShell(b, s2, mid, top, faces(b, lot.front, fac, { gh: 0, fh, bay: 3.2, allSides: true }));
+      b.crown = s2;
+    } else {
+      addShell(b, t, podH, top, tf);
+      b.crown = t;
+    }
+    b.top = top;
+    b.helipad = rng.chance(0.4);
+    b.company = rng.chance(0.4);
+    b.plaza = true;
+    // aviation lights on corners
+    b.avLights = true;
+  },
+  apartment(b, lot, rng) {
+    const floors = b.dt === 'residential' ? rng.int(3, 6) : b.dt === 'oldtown' ? rng.int(3, 5) : rng.int(4, 10);
+    const fh = 3.0;
+    const r = frontInset(lot, lot.front, rng.range(0.8, 2), 0.6, 0.4);
+    b.fp = r; b.floors = floors; b.fh = fh;
+    const F = Frame.forRect(r, lot.front);
+    b.frame = { W: F.W, D: F.D };
+    b.corrFront = rng.chance(0.75);
+    const corr = 1.5, bal = 1.1;
+    const h = floors * fh;
+    // body in local coords: x 0..W, z -D..0 ; corridor zone z -corr..0 if corridors front
+    const W = F.W, D = F.D;
+    const stair = W > 12 ? 2.6 : 0;
+    b.stairW = stair;
+    const cf = b.corrFront;
+    const zf = cf ? -corr : -0.0;
+    const zb = cf ? -D + bal : -D + corr;
+    const zfB = cf ? zf : -bal;
+    const bodyFront = cf ? zf : zfB;
+    const bodyBack = cf ? zb : zb;
+    const facF = cf ? L.F_APT_CORRIDOR : L.F_APT_BALCONY;
+    const facB = cf ? L.F_APT_BALCONY : L.F_APT_CORRIDOR;
+    const tint = rng.pick(['#ffffff', '#f4ece0', '#e8e8ee', '#efe4dc', '#e0e4e0']);
+    b.tint = tint;
+    const mk = (x0, z0, x1, z1) => F.rect(x0, z0, x1, z1);
+    const sideF = { L: L.F_APT_PLAIN, g: -1, gh: 0, bay: 3, fh };
+    const fFront = { L: facF, g: -1, gh: 0, bay: 3, fh };
+    const fBack = { L: facB, g: -1, gh: 0, bay: 3, fh };
+    const fz = (frontFace) => worldFaces(lot.front, frontFace, fBack, sideF, sideF);
+    if (stair > 0 && cf) {
+      addShell(b, mk(0, bodyBack, W - stair, bodyFront), 0, h, fz(fFront), L.ROOF_CONCRETE, { tint });
+      addShell(b, mk(W - stair, bodyBack, W, -corr - 3.6), 0, h, fz(sideF), L.ROOF_CONCRETE, { tint });
+    } else {
+      addShell(b, mk(0, bodyBack, W, bodyFront), 0, h, fz(fFront), L.ROOF_CONCRETE, { tint });
+    }
+    b.local = { corr, bal, zf: bodyFront, zb: bodyBack };
+  },
+  apaato(b, lot, rng) {
+    const fh = 2.8;
+    const r = frontInset(lot, lot.front, rng.range(1.4, 2.2), 0.5, 0.6);
+    b.fp = r; b.floors = 2; b.fh = fh;
+    const F = Frame.forRect(r, lot.front);
+    const W = F.W, D = F.D;
+    b.frame = { W, D };
+    const tint = rng.pick(['#e8dcc8', '#f0ece4', '#d8cfc0', '#e6e0d0', '#c8b8a0', '#dfe4e8']);
+    b.tint = tint;
+    const fac = { L: L.F_APT_CORRIDOR, g: -1, gh: 0, bay: 3, fh };
+    const side = { L: L.F_HOUSE_BEIGE, g: -1, gh: 0, bay: 3, fh };
+    const back = { L: L.F_HOUSE_WHITE, g: -1, gh: 0, bay: 3, fh };
+    addShell(b, F.rect(0, -D, W, -1.3), 0, fh * 2, worldFaces(lot.front, fac, back, side, side), L.ROOF_METAL, { tint, roofH: 0 });
+    b.local = { corr: 1.3 };
+  },
+  house(b, lot, rng) {
+    const fh = 2.8;
+    const w = lot.x1 - lot.x0, d = lot.z1 - lot.z0;
+    const r = frontInset(lot, lot.front, rng.range(1.2, 2.5), Math.min(0.9, w * 0.08), Math.min(1.2, d * 0.1));
+    // limit house size
+    const F0 = Frame.forRect(r, lot.front);
+    const W = Math.min(F0.W, rng.range(7, 11)), D = Math.min(F0.D, rng.range(7, 11));
+    const ox = rng.range(0, F0.W - W);
+    const fr = F0.rect(ox, -D, ox + W, 0);
+    b.fp = fr; b.floors = 2; b.fh = fh;
+    const fac = L[rng.pick(['F_HOUSE_WHITE', 'F_HOUSE_BEIGE', 'F_HOUSE_WHITE', 'F_HOUSE_DARK', 'F_HOUSE_BEIGE'])];
+    const ff = { L: fac, g: -1, gh: 0, bay: 3.5, fh };
+    const roofL = L[rng.pick(['ROOF_TILE_GREY', 'ROOF_TILE_BLUE', 'ROOF_TILE_BROWN', 'ROOF_TILE_GREY', 'ROOF_METAL'])];
+    const tint = rng.pick(['#ffffff', '#f8f0e4', '#eef0f2', '#f4e8d8', '#e8eef0']);
+    const roofH = rng.range(1.6, 2.6);
+    addShell(b, fr, 0, fh * 2, { n: ff, e: ff, s: ff, w: ff }, roofL, { pitched: rng.chance(0.55) ? 'hip' : 'gable', roofH, tint });
+    b.wallRect = { x0: lot.x0 + 0.2, z0: lot.z0 + 0.2, x1: lot.x1 - 0.2, z1: lot.z1 - 0.2 };
+    b.yard = true;
+  },
+  machiya(b, lot, rng) {
+    const fh = 3.0;
+    const r = frontInset(lot, lot.front, rng.range(0.2, 0.8), 0.15, 0.5);
+    b.fp = r; b.floors = 2; b.fh = fh;
+    const ff = { L: L.F_WOOD_MACHIYA, g: L.G_WOODSHOP, gh: 3.2, bay: 3, fh };
+    const side = { L: L.F_HOUSE_BEIGE, g: -1, gh: 0, bay: 3, fh };
+    addShell(b, r, 0, 3.2 + fh, worldFaces(lot.front, ff, side, side, side), L.ROOF_TILE_GREY, { pitched: 'gableFront', roofH: rng.range(1.6, 2.2), tint: '#ffffff' });
+    b.lanterns = true;
+  },
+  izakaya(b, lot, rng) {
+    const fh = 3.0;
+    const r = frontInset(lot, lot.front, rng.range(0, 0.4), 0.15, 0.3);
+    b.fp = r; b.floors = rng.int(2, 3); b.fh = fh;
+    const fac = pick(rng, ['F_TILE_BROWN', 'F_TILE_GREY', 'F_HOUSE_DARK', 'F_WOOD_MACHIYA', 'F_TILE_WHITE', 'F_COMMERCIAL']);
+    const g = L[rng.pick(['G_RESTAURANT', 'G_WOODSHOP', 'G_RESTAURANT'])];
+    const h = 3.4 + (b.floors - 1) * fh;
+    addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh: 3.4, fh, bay: 3, groundSides: true }));
+    b.lanterns = true;
+    b.signage = 0.8;
+    planSigns(b, rng, h, false, true);
+  },
+  konbini(b, lot, rng) {
+    const F0 = Frame.forRect(lot, lot.front);
+    const W = Math.min(F0.W - 0.6, 20), D = Math.min(F0.D - 0.6, 15);
+    const park = F0.D - D > 7;
+    const fr = F0.rect((F0.W - W) / 2, -F0.D + 0.3, (F0.W + W) / 2, -F0.D + 0.3 + D);
+    b.fp = fr; b.floors = 1; b.fh = 4.5;
+    const k = rng.pick(KONBINI);
+    b.konbini = k;
+    const fac = { L: L.G_KONBINI, g: -1, gh: 0, bay: 4, fh: 4.5 };
+    const side = { L: L.PAINT, g: -1, gh: 0, bay: 4, fh: 4.5 };
+    addShell(b, fr, 0, 4.5, worldFaces(lot.front, fac, side, side, side), L.ROOF_CONCRETE, { tint: '#f4f4f4' });
+    b.park = park;
+  },
+  warehouse(b, lot, rng) {
+    const r = frontInset(lot, lot.front, rng.range(4, 10), 2, 2);
+    b.fp = r; b.floors = 1; b.fh = 10;
+    const h = rng.range(9, 15);
+    const ff = { L: L.CORRUGATED, g: L.G_GARAGE, gh: 5, bay: 6, fh: 5 };
+    const sf = { L: L.CORRUGATED, g: -1, gh: 0, bay: 6, fh: 5 };
+    const tint = rng.pick(['#d0d8dc', '#c8b8a0', '#a8b8c8', '#d8d0c0', '#b0c0b8']);
+    addShell(b, r, 0, h, worldFaces(lot.front, ff, sf, sf, sf), L.ROOF_METAL, { tint });
+    b.containers = rng.chance(0.6);
+  },
+  parking(b, lot, rng) {
+    b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
+    b.floors = 0;
+    b.parking = true;
+  },
+  garden(b, lot, rng) {
+    b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
+    b.floors = 0;
+    b.garden = true;
+  },
+  shrine(b, lot, rng) {
+    b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
+    b.floors = 0;
+    b.shrine = true;
+  },
+};
+
+// map local faces (front/back/left/right) to world n/e/s/w
+function worldFaces(front, f, back, left, right) {
+  // left/right as seen from the street
+  switch (front) {
+    case 's': return { s: f, n: back, w: left, e: right };
+    case 'n': return { n: f, s: back, e: left, w: right };
+    case 'e': return { e: f, w: back, s: left, n: right };
+    default: return { w: f, e: back, n: left, s: right };
+  }
+}
+
+function planSigns(b, rng, h, big = false, small = false) {
+  const s = b.signage || 0;
+  const F = Frame.forRect(b.fp, b.front);
+  b.F = F;
+  // vertical blade sign projecting from the front corner
+  if (!small && rng.chance(0.75 * s) && h > 9) {
+    const top = Math.min(h - 0.5, 4.5 + rng.range(6, 18));
+    const side = rng.chance(0.5) ? 0.6 : F.W - 0.6;
+    b.farSigns.push({ kind: 'vsign', x: side, z: 0, y0: 4.4, y1: top, w: big ? 2.2 : rng.range(1.1, 1.6), out: big ? 1.8 : 1.3, e: rng.next(), col: rng.pick(NEON) });
+  }
+  // rooftop billboard
+  if (!small && rng.chance((big ? 0.7 : 0.35) * s) && F.W > 6) {
+    const bw = Math.min(F.W - 1, big ? 16 : rng.range(6, 11));
+    b.farSigns.push({ kind: 'roof', x: F.W / 2, z: -1.5, y0: h + 1.2, w: bw, hgt: bw * 0.5, e: rng.next() });
+  }
+  // stacked horizontal signs on the front of each floor
+  if (rng.chance(0.85 * s)) {
+    const n = Math.min(b.floors - 1, rng.int(1, 6));
+    for (let i = 0; i < n; i++) {
+      if (rng.chance(0.3)) continue;
+      const y = 4.4 + i * (b.fh || 3.3) + 0.5;
+      if (y + 1 > h) break;
+      b.farSigns.push({ kind: 'hsign', x: F.W / 2, z: 0.12, y0: y, w: Math.min(F.W - 1, rng.range(3, 7)), hgt: rng.range(0.8, 1.2), e: rng.next() });
+    }
+  }
+  if (big && rng.chance(0.6)) {
+    // big LED screen on the facade
+    const sw = Math.min(F.W - 2, rng.range(10, 18));
+    b.screens.push({ F, x: F.W / 2, y0: Math.max(6, h * 0.45), w: sw, h: sw * 0.56 });
+  }
+}
+
+// ============================================================== shells
+export function buildShell(b, mb) {
+  for (const s of b.shells) {
+    const tint = s.tint || '#ffffff';
+    mb.reset().hex(tint);
+    const occ = b.occ;
+    drawFace(mb, s.x1, s.z0, s.x0, s.z0, s, s.f.n, occ);
+    drawFace(mb, s.x1, s.z1, s.x1, s.z0, s, s.f.e, occ);
+    drawFace(mb, s.x0, s.z1, s.x1, s.z1, s, s.f.s, occ);
+    drawFace(mb, s.x0, s.z0, s.x0, s.z1, s, s.f.w, occ);
+    // roof
+    if (s.pitched) {
+      mb.mat(s.roof).hex('#ffffff');
+      const w = s.x1 - s.x0, d = s.z1 - s.z0;
+      if (s.pitched === 'hip') mb.hipRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, 0.5, 2.5);
+      else if (s.pitched === 'gableFront') mb.gableRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, b.front === 'n' || b.front === 's', 0.6, 2.5, L.F_BLANK_DARK);
+      else mb.gableRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, w > d, 0.5, 2.5, s.f.n.L);
+    } else {
+      mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
+    }
+  }
+}
+
+function drawFace(mb, x0, z0, x1, z1, s, f, occ) {
+  if (!f) return;
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  if (len < 0.05) return;
+  let y0 = s.y0;
+  const y1 = s.y1;
+  if (f.g >= 0 && f.gh > 0) {
+    const mg = LAYER_META[f.g];
+    const nb = Math.max(1, Math.round(len / 4));
+    mb.mat(f.g, 0, 0, 1.0);
+    mb.wall(x0, z0, x1, z1, y0, Math.min(y1, y0 + f.gh), 0, 0, nb / (mg.bays || 1), 1);
+    y0 += f.gh;
+    if (y0 >= y1 - 0.01) return;
+  }
+  const m = LAYER_META[f.L];
+  mb.mat(f.L, 0, 0, occ);
+  if (m.bays) {
+    const nb = Math.max(1, Math.round(len / f.bay));
+    const vf = (y1 - y0) / (f.fh * m.floors);
+    mb.wall(x0, z0, x1, z1, y0, y1, 0, 0, nb / m.bays, vf);
+  } else {
+    const t = m.tile || 4;
+    mb.wall(x0, z0, x1, z1, y0, y1, 0, y0 / t, len / t, y1 / t);
+  }
+}
+
+// Far-visible signage (vertical blades, rooftop billboards, floor signs)
+export function buildFarSigns(b, sb, mb) {
+  if (!b.farSigns.length) return;
+  const F = b.F;
+  const rng = new RNG(b.seed + 77);
+  for (const s of b.farSigns) {
+    const thr = rng.range(0.05, 0.6);
+    if (s.kind === 'vsign') {
+      const list = SIGNS.vsign;
+      const e = list[Math.floor(s.e * list.length)];
+      const hgt = s.y1 - s.y0;
+      const w = Math.min(s.w, hgt / 4.2);
+      F.use(sb).mat(0, 3.0, 0, thr).white();
+      // blade perpendicular to the facade, double sided
+      sb.sign(s.x, s.y0, s.out / 2 + 0.15, s.out, hgt, PI / 2, e, true, false);
+      F.use(mb).mat(L.METAL).hex('#2a2a2e');
+      mb.box(s.x - 0.08, s.y0 - 0.1, 0, s.x + 0.08, s.y1 + 0.1, 0.2);
+      mb.box(s.x - 0.12, s.y0 - 0.25, 0.1, s.x + 0.12, s.y0, s.out + 0.25);
+      mb.box(s.x - 0.12, s.y1, 0.1, s.x + 0.12, s.y1 + 0.25, s.out + 0.25);
+      void w;
+    } else if (s.kind === 'roof') {
+      const e = SIGNS.billboard[Math.floor(s.e * SIGNS.billboard.length)];
+      F.use(sb).mat(0, 1.6, 0, thr).white();
+      sb.sign(s.x, s.y0, s.z, s.w, s.hgt, 0, e, false);
+      F.use(mb).mat(L.METAL).hex('#4a4c50');
+      mb.box(s.x - s.w / 2 - 0.1, s.y0 - 0.2, s.z - 0.25, s.x + s.w / 2 + 0.1, s.y0 + s.hgt + 0.2, s.z - 0.02);
+      for (let k = 0; k <= 3; k++) {
+        const px = s.x - s.w / 2 + (s.w * k) / 3;
+        mb.box(px - 0.1, s.y0 - 1.3, s.z - 1.6, px + 0.1, s.y0 + s.hgt, s.z - 1.4);
+        mb.beam(px, s.y0 - 1.2, s.z - 1.5, px, s.y0 + s.hgt * 0.8, s.z - 0.3, 0.08, 0.08);
+      }
+      mb.beam(s.x - s.w / 2, s.y0 - 0.4, s.z - 1.5, s.x + s.w / 2, s.y0 - 0.4, s.z - 1.5, 0.12, 0.12);
+    } else if (s.kind === 'hsign') {
+      const e = SIGNS.hsign[Math.floor(s.e * SIGNS.hsign.length)];
+      const w = Math.min(s.w, s.hgt * e.aspect);
+      F.use(sb).mat(0, 2.2, 0, thr).white();
+      sb.sign(s.x, s.y0, s.z, w, w / e.aspect, 0, e, false);
+      F.use(mb).mat(L.METAL).hex('#202024');
+      mb.box(s.x - w / 2 - 0.08, s.y0 - 0.08, 0, s.x + w / 2 + 0.08, s.y0 + w / e.aspect + 0.08, s.z - 0.01);
+    }
+  }
+  mb.reset(); sb.reset();
+}
+
+// ============================================================== near detail
+export function buildDetail(b, ctx) {
+  const rng = new RNG(b.seed);
+  ctx.rng = rng;
+  const fn = DETAIL[b.type];
+  if (fn) fn(b, ctx, rng);
+  // lights of far signs
+  if (b.farSigns.length && b.F) {
+    const F = b.F;
+    for (const s of b.farSigns) {
+      const c = lin(s.col || rng.pick(NEON));
+      if (s.kind === 'vsign') {
+        F.light(ctx, s.x, (s.y0 + s.y1) / 2, s.out / 2 + 0.2, c, 2.6, 12, 0.3, { pool: 3.5, halo: 0, poolI: 0.35, groundY: 0.18 });
+        ctx.gb.wallPool(F.wx(s.x, 0.02), (s.y0 + s.y1) / 2, F.wz(s.x, 0.02), Math.sin(F.yaw), Math.cos(F.yaw), 3.2, s.y1 - s.y0 + 2, c, 0.18, 0.3);
+      } else if (s.kind === 'roof') {
+        // spotlights pointing up at the billboard
+        for (let k = 0; k < 3; k++) {
+          const px = s.x - s.w / 2 + (s.w * (k + 0.5)) / 3;
+          F.use(ctx.mb).mat(L.WHITE, 2.5, 0, 0.3).hex('#fff2d0').box(px - 0.15, s.y0 - 0.9, s.z + 0.6, px + 0.15, s.y0 - 0.7, s.z + 0.9);
+        }
+        ctx.mb.reset();
+      }
+    }
+  }
+  // collect screen positions are handled globally
+}
+
+// --------------------------------------------------- shared detail helpers
+function parapet(ctx, s, h = 1.0, color = '#c8c4bc', walk = false) {
+  const mb = ctx.mb;
+  mb.reset().mat(L.CONCRETE).hex(color);
+  const t = 0.22, y = s.y1;
+  mb.box(s.x0, y, s.z0, s.x1, y + h, s.z0 + t);
+  mb.box(s.x0, y, s.z1 - t, s.x1, y + h, s.z1);
+  mb.box(s.x0, y, s.z0 + t, s.x0 + t, y + h, s.z1 - t);
+  mb.box(s.x1 - t, y, s.z0 + t, s.x1, y + h, s.z1 - t);
+  // coping
+  mb.hex('#dcd8d0');
+  if (walk || true) {
+    ctx.box(s.x0, y, s.z0, s.x1, y + h, s.z0 + t);
+    ctx.box(s.x0, y, s.z1 - t, s.x1, y + h, s.z1);
+    ctx.box(s.x0, y, s.z0, s.x0 + t, y + h, s.z1);
+    ctx.box(s.x1 - t, y, s.z0, s.x1, y + h, s.z1);
+  }
+}
+
+function rooftop(ctx, s, rng, dense = 1) {
+  const mb = ctx.mb;
+  const w = s.x1 - s.x0, d = s.z1 - s.z0, y = s.y1;
+  if (w < 4 || d < 4) return;
+  const n = Math.min(8, Math.floor((w * d) / 30 * dense) + 1);
+  for (let i = 0; i < n; i++) {
+    const x = rng.range(s.x0 + 1, s.x1 - 1), z = rng.range(s.z0 + 1, s.z1 - 1);
+    const k = rng.next();
+    if (k < 0.45) {
+      // AC condenser cluster
+      acUnit(mb, x, y, z, rng.pick([0, PI / 2, PI, -PI / 2]));
+    } else if (k < 0.6 && w > 6) {
+      // water tank on legs
+      mb.reset().mat(L.METAL).hex('#7a8088');
+      for (const [ax, az] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) mb.box(x + ax - 0.06, y, z + az - 0.06, x + ax + 0.06, y + 1.2, z + az + 0.06);
+      mb.mat(L.PAINT).hex(rng.pick(['#d8dcd8', '#c8d0d8', '#e0d8c8'])).cyl(x, y + 1.2, z, 0.9, 0.9, 1.5, 10, 1);
+      ctx.box(x - 0.9, y, z - 0.9, x + 0.9, y + 2.7, z + 0.9);
+    } else if (k < 0.75) {
+      // stair penthouse / elevator room
+      const pw = rng.range(2.5, 4), pd = rng.range(2.5, 4);
+      const x0 = clamp(x - pw / 2, s.x0 + 0.4, s.x1 - pw - 0.4), z0 = clamp(z - pd / 2, s.z0 + 0.4, s.z1 - pd - 0.4);
+      if (pw > w - 1 || pd > d - 1) continue;
+      mb.reset().mat(L.F_BLANK).hex('#d0ccc4').box(x0, y, z0, x0 + pw, y + 2.8, z0 + pd, { tile: 4, topLayer: L.ROOF_CONCRETE });
+      ctx.box(x0, y, z0, x0 + pw, y + 2.8, z0 + pd);
+    } else if (k < 0.88) {
+      // antenna mast
+      mb.reset().mat(L.METAL).hex('#9aa0a6').cyl(x, y, z, 0.04, 0.03, rng.range(2.5, 5), 4, 1);
+      mb.beam(x - 0.6, y + 2.2, z, x + 0.6, y + 2.2, z, 0.03, 0.03);
+      mb.beam(x - 0.4, y + 2.6, z, x + 0.4, y + 2.6, z, 0.03, 0.03);
+    } else {
+      // satellite dish
+      mb.reset().mat(L.PAINT).hex('#e8e8e8').cyl(x, y, z, 0.05, 0.05, 1, 4, 1);
+      mb.at(x, y + 1, z, rng.next() * 6).cyl(0, 0, 0.1, 0.02, 0.5, 0.25, 8, 1);
+    }
+  }
+  mb.reset();
+}
+
+function wallACs(ctx, b, s, rng, count) {
+  // AC units + pipes on blank side walls
+  const F = Frame.forRect(s, b.front);
+  for (let i = 0; i < count; i++) {
+    const side = rng.chance(0.5);
+    const z = -rng.range(1, F.D - 1);
+    const y = rng.range(3.5, Math.max(4, s.y1 - 2));
+    const x = side ? -0.0 : F.W;
+    const yaw = F.yaw + (side ? -PI / 2 : PI / 2);
+    acUnit(ctx.mb, F.wx(x, z), y, F.wz(x, z), yaw);
+  }
+}
+
+function awning(ctx, F, x0, x1, y, depth, color) {
+  const mb = ctx.mb;
+  F.use(mb).mat(L.PAINT).hex(color);
+  mb.quad(x0, y, 0, x1, y, 0, x1, y - 0.5, depth, x0, y - 0.5, depth, 0, 0, 1, 1);
+  mb.quad(x1, y, 0, x0, y, 0, x0, y - 0.5, depth, x1, y - 0.5, depth, 0, 0, 1, 1);
+  mb.box(x0, y - 0.8, depth - 0.02, x1, y - 0.5, depth, { top: false });
+  mb.reset();
+}
+
+function shopfront(ctx, b, F, rng, gh = 4) {
+  // sign band above the entrance + awning + lights
+  const W = F.W;
+  if (W < 3) return;
+  const e = SIGNS.hsign[Math.floor(rng.next() * SIGNS.hsign.length)];
+  const sw = Math.min(W - 0.4, (gh - 3.2) * e.aspect * 1.4, 8);
+  const sh = sw / e.aspect;
+  F.use(ctx.sb).mat(0, 2.0, 0, rng.range(0, 0.4)).white().sign(W / 2, gh - sh - 0.15, 0.06, sw, sh, 0, e, false);
+  ctx.sb.reset();
+  if (rng.chance(0.55)) awning(ctx, F, 0.2, W - 0.2, gh - sh - 0.25, 1.2, rng.pick(['#c8282a', '#1f5aa8', '#2a7a3a', '#e8e0d0', '#d8a020', '#3a3a3a', '#a0522d']));
+  // light spill
+  const c = lin(rng.pick(['#fff0dc', '#ffe8c0', '#ffffff']));
+  F.light(ctx, W / 2, 2.4, 0.8, c, 2.2, 8, 0.0, { pool: Math.min(5, W * 0.45), halo: 0, poolI: 0.55, pz: 0, sx: 1.3, sz: 0.8 });
+  // floor mat / doorstep
+  F.use(ctx.mb).mat(L.CONCRETE).hex('#9a9890').box(0.3, 0, 0, W - 0.3, 0.12, 0.6);
+  ctx.mb.reset();
+}
+
+function lanternRow(ctx, F, x0, x1, y, rng, thr) {
+  const n = Math.max(1, Math.floor((x1 - x0) / 1.6));
+  for (let i = 0; i < n; i++) {
+    const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
+    chochin(ctx, F.wx(x, 0.45), y, F.wz(x, 0.45), thr, rng.range(0.8, 1.1));
+  }
+  F.use(ctx.mb).mat(L.WOOD).hex('#3a2818').box(x0, y + 0.7, 0.4, x1, y + 0.78, 0.5);
+  ctx.mb.reset();
+}
+
+// --------------------------------------------------- per-type detail
+const DETAIL = {
+  pencil(b, ctx, rng) {
+    const s = b.shells[0];
+    const F = Frame.forRect(b.fp, b.front);
+    if (s.y1 > 9) parapet(ctx, s);
+    rooftop(ctx, s, rng);
+    wallACs(ctx, b, s, rng, rng.int(1, 4));
+    shopfront(ctx, b, F, rng, 4);
+    if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fp, sideFront(b)), rng, 4);
+    if (rng.chance(0.4)) nobori(ctx, F.wx(0.4, 1.2), F.wz(0.4, 1.2), F.yaw);
+    if (rng.chance(0.25)) vending(ctx, F.wx(F.W - 0.6, 0.85), F.wz(F.W - 0.6, 0.85), F.yaw, rng.int(1, 2));
+    // standing A-frame sign board lit
+    if (rng.chance(0.5)) {
+      const e = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
+      F.use(ctx.sb).mat(0, 2.2, 0, 0.2).white().sign(F.W * 0.75, 0.1, 1.0, 0.4, 1.3, 0, e, true, false);
+      ctx.sb.reset();
+    }
+    if (b.hotel) {
+      F.use(ctx.mb).mat(L.WHITE, 3, 0, 0.1).hex(rng.pick(['#ff4fd8', '#a04fff', '#ff6a8a']));
+      for (let y = 6; y < s.y1 - 1; y += 3.3) ctx.mb.box(0, y, 0.02, F.W, y + 0.12, 0.12);
+      ctx.mb.reset();
+    }
+    // stacked lanterns at izakaya-type ground floors in entertainment areas
+    if (b.dt === 'entertainment' && rng.chance(0.4)) lanternRow(ctx, F, 0.4, Math.min(F.W - 0.4, 4), 2.6, rng, 0.15);
+  },
+  hotel(b, ctx, rng) { DETAIL.pencil(b, ctx, rng); },
+  commercial(b, ctx, rng) {
+    const s = b.shells[0];
+    const F = Frame.forRect(b.fp, b.front);
+    parapet(ctx, s);
+    rooftop(ctx, s, rng);
+    shopfront(ctx, b, F, rng, s.f[b.front].gh || 4.2);
+    if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fp, sideFront(b)), rng, 4.2);
+    if (b.dt === 'upscale') {
+      // illuminated facade fins
+      F.use(ctx.mb).mat(L.WHITE, 1.4, 0, 0.1).hex(rng.pick(['#fff4e0', '#e0f0ff', '#ffe0c0']));
+      for (let x = 1; x < F.W - 0.5; x += rng.range(2.5, 4)) ctx.mb.box(x - 0.08, 5, 0, x + 0.08, s.y1 - 0.5, 0.25);
+      ctx.mb.reset();
+    }
+    wallACs(ctx, b, s, rng, rng.int(0, 3));
+  },
+  dept(b, ctx, rng) {
+    const s = b.shells[0];
+    const F = Frame.forRect(b.fp, b.front);
+    parapet(ctx, s, 1.2);
+    rooftop(ctx, s, rng, 0.5);
+    // vertical banners on the facade
+    const n = Math.floor(F.W / 7);
+    for (let i = 0; i < n; i++) {
+      const e = SIGNS.billboard[Math.floor(rng.next() * SIGNS.billboard.length)];
+      const x = ((i + 0.5) / n) * F.W;
+      F.use(ctx.sb).mat(0, 1.4, 0, 0.2).white();
+      const bh = Math.min(14, s.y1 - 9);
+      if (bh > 4) ctx.sb.sign(x, 7, 0.15, bh / 1.9, bh, 0, { u0: e.u0, v0: e.v0, u1: e.u0 + (e.u1 - e.u0) * 0.5, v1: e.v1 }, false);
+    }
+    ctx.sb.reset();
+    shopfront(ctx, b, F, rng, 5.5);
+    // entrance canopy
+    F.use(ctx.mb).mat(L.METAL).hex('#30343a').box(F.W * 0.3, 4.2, 0, F.W * 0.7, 4.5, 3);
+    ctx.mb.mat(L.WHITE, 2.5, 0, 0).hex('#fff4e0').box(F.W * 0.32, 4.18, 0.2, F.W * 0.68, 4.2, 2.8, { top: false, bottom: true });
+    ctx.mb.reset();
+    F.light(ctx, F.W / 2, 4, 1.8, WARM, 3, 12, 0, { pool: 5, halo: 0, poolI: 0.6 });
+  },
+  office(b, ctx, rng) {
+    const s = b.shells[b.shells.length - 1];
+    const F = Frame.forRect(b.fp, b.front);
+    parapet(ctx, s, 1.2, '#b8bcc0');
+    rooftop(ctx, s, rng, 0.6);
+    if (b.company && s.x1 - s.x0 > 12) {
+      const e = SIGNS.company[Math.floor(rng.next() * SIGNS.company.length)];
+      const Fs = Frame.forRect(s, b.front);
+      const w = Math.min(Fs.W - 2, 14);
+      Fs.use(ctx.sb).mat(0, 2.0, 0, 0.2).white().sign(Fs.W / 2, s.y1 + 1.4, 0, w, w / e.aspect, 0, e, false);
+      ctx.sb.reset();
+      Fs.use(ctx.mb).mat(L.METAL).hex('#3a3c40').box(Fs.W / 2 - w / 2, s.y1, -0.3, Fs.W / 2 + w / 2, s.y1 + 1.4, -0.1);
+      ctx.mb.reset();
+    }
+    // entrance canopy + planters
+    F.use(ctx.mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.35, 4.3, 0, F.W * 0.65, 4.55, 2.5);
+    ctx.mb.mat(L.WHITE, 2.2, 0, 0).hex('#fff8ec').box(F.W * 0.37, 4.28, 0.2, F.W * 0.63, 4.3, 2.3, { top: false, bottom: true });
+    ctx.mb.reset();
+    F.light(ctx, F.W / 2, 4.2, 1.5, WARM, 2.6, 10, 0, { pool: 4, halo: 0 });
+    const lot = b.lot;
+    const Fl = Frame.forRect(lot, b.front);
+    const off = Fl.D - F.D;
+    void off;
+    for (const x of [1.5, F.W - 1.5]) tree(ctx, F.wx(x, 1.6), F.wz(x, 1.6), 'zelkova', 0.8);
+  },
+  tower(b, ctx, rng) {
+    const pod = b.shells[0];
+    parapet(ctx, pod, 1.1, '#b8bcc0');
+    const top = b.shells[b.shells.length - 1];
+    parapet(ctx, top, 1.5, '#9aa0a8');
+    const c = b.crown;
+    const cx = (c.x0 + c.x1) / 2, cz = (c.z0 + c.z1) / 2;
+    const mb = ctx.mb;
+    if (b.helipad) {
+      mb.reset().mat(L.CONCRETE).hex('#5a5e62').cyl(cx, top.y1, cz, Math.min(c.x1 - c.x0, c.z1 - c.z0) * 0.38, Math.min(c.x1 - c.x0, c.z1 - c.z0) * 0.38, 0.15, 16, 1);
+      mb.mat(L.WHITE).hex('#e8e8e8').box(cx - 2.5, top.y1 + 0.16, cz - 0.4, cx + 2.5, top.y1 + 0.17, cz + 0.4);
+      mb.box(cx - 2.5, top.y1 + 0.16, cz - 3, cx - 1.7, top.y1 + 0.17, cz + 3);
+      mb.box(cx + 1.7, top.y1 + 0.16, cz - 3, cx + 2.5, top.y1 + 0.17, cz + 3);
+    } else {
+      mb.reset().mat(L.F_BLANK_DARK).hex('#9aa0a8').box(cx - 6, top.y1, cz - 5, cx + 6, top.y1 + 6, cz + 5, { tile: 4, topLayer: L.ROOF_CONCRETE });
+      mb.mat(L.METAL).hex('#b0b4b8').cyl(cx, top.y1 + 6, cz, 0.3, 0.08, 18, 6, 1);
+    }
+    mb.reset();
+    // podium plaza: planters, benches, trees
+    const F = Frame.forRect(pod, b.front);
+    for (let x = 2; x < F.W - 2; x += rng.range(6, 10)) tree(ctx, F.wx(x, 2), F.wz(x, 2), rng.chance(0.3) ? 'cherry' : 'zelkova', 0.9);
+    bench(mb, F.wx(F.W / 2 - 4, 1.5), F.wz(F.W / 2 - 4, 1.5), F.yaw);
+    bench(mb, F.wx(F.W / 2 + 4, 1.5), F.wz(F.W / 2 + 4, 1.5), F.yaw);
+    F.use(mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.4, 5.0, 0, F.W * 0.6, 5.3, 3);
+    mb.mat(L.WHITE, 2.4, 0, 0).hex('#fff8ec').box(F.W * 0.42, 4.98, 0.2, F.W * 0.58, 5.0, 2.8, { top: false, bottom: true });
+    mb.reset();
+    F.light(ctx, F.W / 2, 4.8, 1.5, WARM, 3, 12, 0, { pool: 5, halo: 0 });
+    rooftop(ctx, pod, rng, 0.3);
+  },
+  apartment(b, ctx, rng) { apartmentDetail(b, ctx, rng); },
+  apaato(b, ctx, rng) { apaatoDetail(b, ctx, rng); },
+  house(b, ctx, rng) { houseDetail(b, ctx, rng); },
+  machiya(b, ctx, rng) {
+    const s = b.shells[0];
+    const F = Frame.forRect(b.fp, b.front);
+    const mb = ctx.mb;
+    // small eave between floors (hisashi)
+    F.use(mb).mat(L.ROOF_TILE_GREY).hex('#ffffff');
+    mb.quad(-0.1, 3.5, 0, F.W + 0.1, 3.5, 0, F.W + 0.1, 3.1, 1.0, -0.1, 3.1, 1.0, 0, 0, F.W / 2.5, 0.4);
+    mb.mat(L.WOOD).hex('#3a2818').box(-0.1, 3.0, 0.9, F.W + 0.1, 3.12, 1.05);
+    mb.reset();
+    // kanban above the eave
+    const e = SIGNS.kanban[Math.floor(rng.next() * SIGNS.kanban.length)];
+    const kw = Math.min(F.W - 0.6, 3.2);
+    F.use(ctx.sb).mat(0, 0.9, 0, 0.3).white().sign(F.W / 2, 3.65, 0.08, kw, kw / e.aspect, 0, e, false);
+    ctx.sb.reset();
+    // lanterns
+    const n = rng.int(1, 2);
+    for (let i = 0; i < n; i++) {
+      const x = n === 1 ? (rng.chance(0.5) ? 0.6 : F.W - 0.6) : i ? F.W - 0.6 : 0.6;
+      chochin(ctx, F.wx(x, 0.6), 2.05, F.wz(x, 0.6), rng.range(0, 0.3), rng.range(0.9, 1.3));
+    }
+    if (rng.chance(0.4)) plantPot(mb, F.wx(F.W * 0.3, 0.5), F.wz(F.W * 0.3, 0.5), 1.1, rng);
+    if (rng.chance(0.3)) bench(mb, F.wx(F.W / 2, 0.6), F.wz(F.W / 2, 0.6), F.yaw);
+    if (rng.chance(0.35)) nobori(ctx, F.wx(F.W - 0.3, 1.1), F.wz(F.W - 0.3, 1.1), F.yaw);
+    F.light(ctx, F.W / 2, 2.2, 0.8, WARM, 1.6, 7, 0.1, { pool: 2.6, halo: 0, poolI: 0.5 });
+  },
+  izakaya(b, ctx, rng) {
+    const s = b.shells[0];
+    const F = Frame.forRect(b.fp, b.front);
+    if (s.y1 > 7) parapet(ctx, s, 0.8);
+    rooftop(ctx, s, rng, 0.5);
+    lanternRow(ctx, F, 0.3, F.W - 0.3, 2.55, rng, rng.range(0, 0.3));
+    const e = SIGNS.hsign[Math.floor(rng.next() * SIGNS.hsign.length)];
+    const sw = Math.min(F.W - 0.4, 4);
+    F.use(ctx.sb).mat(0, 2.0, 0, 0.15).white().sign(F.W / 2, 3.45, 0.06, sw, sw / e.aspect, 0, e, false);
+    ctx.sb.reset();
+    if (rng.chance(0.5)) {
+      // standing lit sign
+      const v = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
+      F.use(ctx.sb).mat(0, 2.4, 0, 0.1).white().sign(F.W - 0.5, 0.1, 0.9, 0.35, 1.4, 0, v, true, false);
+      ctx.sb.reset();
+    }
+    if (rng.chance(0.4)) {
+      // beer crates stacked
+      F.use(ctx.mb).mat(L.PAINT).hex(rng.pick(['#d8262e', '#f2c21a', '#1d5fbf']));
+      for (let k = 0; k < rng.int(1, 4); k++) ctx.mb.box(0.3, k * 0.32, 0.3, 0.75, k * 0.32 + 0.3, 0.65);
+      ctx.mb.reset();
+    }
+    F.light(ctx, F.W / 2, 2.4, 0.8, lin('#ffb070'), 1.8, 7, 0.1, { pool: 2.8, halo: 0, poolI: 0.55 });
+  },
+  konbini(b, ctx, rng) { konbiniDetail(b, ctx, rng); },
+  warehouse(b, ctx, rng) {
+    const s = b.shells[0];
+    const F = Frame.forRect(b.fp, b.front);
+    const mb = ctx.mb;
+    // sodium wall lamps
+    for (let x = 4; x < F.W - 2; x += 12) {
+      F.use(mb).mat(L.WHITE, 3, 0, 0.1).hex('#ffcf80').box(x - 0.3, 6.2, 0, x + 0.3, 6.5, 0.5);
+      mb.reset();
+      F.light(ctx, x, 6.0, 1.0, lin('#ffb060'), 2.4, 14, 0.1, { pool: 5, halo: 0.5 });
+    }
+    if (b.containers) {
+      const lot = b.lot;
+      const Fl = Frame.forRect(lot, b.front);
+      const cols = ['#b83a2a', '#2a5a9a', '#3a8a4a', '#d8a020', '#7a3a7a', '#5a6a7a', '#c86a2a'];
+      const depth = Fl.D - F.D;
+      if (depth > 6) {
+        for (let i = 0; i < Math.floor((Fl.W - 4) / 3); i++) {
+          if (rng.chance(0.3)) continue;
+          const stack = rng.int(1, 3);
+          for (let k = 0; k < stack; k++) {
+            Fl.use(mb).mat(L.CORRUGATED).hex(rng.pick(cols));
+            const x0 = 2 + i * 3, z0 = -2;
+            mb.box(x0, k * 2.6, z0 - 6.1, x0 + 2.45, k * 2.6 + 2.6, z0, { tile: 3 });
+            Fl.box(ctx, x0, k * 2.6, z0 - 6.1, x0 + 2.45, k * 2.6 + 2.6, z0, 2);
+          }
+        }
+      }
+      mb.reset();
+    }
+  },
+  parking(b, ctx, rng) { parkingDetail(b, ctx, rng); },
+  garden(b, ctx, rng) {
+    const r = b.fp;
+    const mb = ctx.mb;
+    mb.reset().mat(L.GRASS, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.05, 4);
+    const n = Math.max(1, Math.floor(((r.x1 - r.x0) * (r.z1 - r.z0)) / 40));
+    for (let i = 0; i < n; i++) {
+      const x = rng.range(r.x0 + 1, r.x1 - 1), z = rng.range(r.z0 + 1, r.z1 - 1);
+      if (rng.chance(0.5)) tree(ctx, x, z, rng.pick(['zelkova', 'cherry', 'maple', 'pine']), rng.range(0.6, 0.9));
+      else tree(ctx, x, z, 'bush', rng.range(0.8, 1.4));
+    }
+    fence(ctx, r, '#6a6e72');
+  },
+  shrine(b, ctx, rng) { smallShrine(b, ctx, rng); },
+};
+
+function sideFront(b) {
+  const t = b.lot.touch;
+  for (const k of ['e', 'w', 'n', 's']) if (t[k] && k !== b.front && k !== opp[b.front]) return k;
+  return b.front;
+}
+
+function fence(ctx, r, color) {
+  const mb = ctx.mb;
+  mb.reset().mat(L.METAL).hex(color);
+  const h = 1.1;
+  mb.box(r.x0, h - 0.06, r.z0, r.x1, h, r.z0 + 0.05).box(r.x0, h - 0.06, r.z1 - 0.05, r.x1, h, r.z1);
+  mb.box(r.x0, h - 0.06, r.z0, r.x0 + 0.05, h, r.z1).box(r.x1 - 0.05, h - 0.06, r.z0, r.x1, h, r.z1);
+  for (let x = r.x0; x <= r.x1; x += 2) { mb.box(x - 0.03, 0, r.z0, x + 0.03, h, r.z0 + 0.05); mb.box(x - 0.03, 0, r.z1 - 0.05, x + 0.03, h, r.z1); }
+  for (let z = r.z0; z <= r.z1; z += 2) { mb.box(r.x0, 0, z - 0.03, r.x0 + 0.05, h, z + 0.03); mb.box(r.x1 - 0.05, 0, z - 0.03, r.x1, h, z + 0.03); }
+  mb.mat(L.GRATING).hex('#8a8e92');
+  mb.box(r.x0, 0.1, r.z0, r.x1, h - 0.06, r.z0 + 0.02, { top: false });
+  mb.reset();
+}
+
+// ------------------------------------------------ apartment (walkable corridors + switchback stairs)
+function apartmentDetail(b, ctx, rng) {
+  const F = Frame.forRect(b.fp, b.front);
+  const W = F.W, D = F.D;
+  const mb = ctx.mb;
+  const fh = b.fh, floors = b.floors, H = floors * fh;
+  const { corr, bal } = b.local;
+  const stair = b.stairW;
+  const cf = b.corrFront;
+  const concrete = b.tint;
+  // ---- corridor side
+  const corrZ0 = cf ? -corr : -D, corrZ1 = cf ? 0 : -D + corr; // local z range of corridor zone
+  const outerZ = cf ? 0 : -D; // outside edge where parapet sits
+  const pz0 = cf ? -0.18 : -D, pz1 = cf ? 0 : -D + 0.18;
+  for (let f = 1; f <= floors; f++) {
+    const y = f * fh;
+    const top = f === floors;
+    // slab
+    F.use(mb).mat(L.CONCRETE).hex(concrete);
+    const xEnd = top && stair ? W - stair : W;
+    if (!top || true) {
+      mb.box(0, y - 0.22, corrZ0, W, y, corrZ1, { tile: 3 });
+      F.box(ctx, 0, y - 0.22, corrZ0, W, y, corrZ1);
+    }
+    // parapet wall along the outside edge (concrete, 1.1m)
+    mb.mat(L.CONCRETE).hex(concrete).box(0, y, pz0, W, y + 1.1, pz1, { tile: 3 });
+    F.box(ctx, 0, y, pz0, W, y + 1.1, pz1);
+    // end walls
+    mb.box(0, y, corrZ0, 0.18, y + 1.1, corrZ1);
+    F.box(ctx, 0, y, corrZ0, 0.18, y + 1.1, corrZ1);
+    if (!stair) { mb.box(W - 0.18, y, corrZ0, W, y + 1.1, corrZ1); F.box(ctx, W - 0.18, y, corrZ0, W, y + 1.1, corrZ1); }
+    // corridor ceiling lights (one per unit)
+    if (!top) {
+      for (let x = 3; x < xEnd - 1; x += 6) {
+        F.use(mb).mat(L.WHITE, 2.2, 0, 0.05 + rng.next() * 0.1).hex('#fff6e0').box(x - 0.2, y + fh - 0.3, (corrZ0 + corrZ1) / 2 - 0.1, x + 0.2, y + fh - 0.22, (corrZ0 + corrZ1) / 2 + 0.1);
+        F.light(ctx, x, y + fh - 0.4, (corrZ0 + corrZ1) / 2, lin('#fff0d0'), 0.9, 5, 0.08, { pool: 1.6, groundY: y + 0.02, halo: 0.3, haloI: 0.4 });
+      }
+    }
+    void xEnd;
+    // ground-floor corridor light
+  }
+  // ground floor lights along corridor side
+  for (let x = 3; x < W - 1; x += 6) {
+    F.use(mb).mat(L.WHITE, 2.2, 0, 0.1).hex('#fff6e0').box(x - 0.2, fh - 0.5, (corrZ0 + corrZ1) / 2 - 0.1, x + 0.2, fh - 0.42, (corrZ0 + corrZ1) / 2 + 0.1);
+    F.light(ctx, x, fh - 0.6, (corrZ0 + corrZ1) / 2, lin('#fff0d0'), 1, 5, 0.1, { pool: 1.8, halo: 0.3, haloI: 0.4 });
+  }
+  // ---- switchback stairs at the right end (only for corridor-front buildings)
+  if (stair && cf) {
+    const x0 = W - stair, xm = W - stair / 2, x1 = W;
+    const zA = -corr, zB = -corr - 2.4, zC = zB - 1.2; // flight from zA to zB, landing zB..zC
+    for (let f = 0; f < floors; f++) {
+      const y = f * fh, ym = y + fh / 2, y2 = y + fh;
+      F.use(mb).mat(L.CONCRETE).hex('#bdb9b0');
+      // flight 1 (left lane) going inward (-z), rising
+      stairsMesh(mb, x0, xm, zA, zB, y, ym);
+      F.ramp(ctx, x0, zB, xm, zA, y, ym, '-z', 1);
+      // mid landing
+      mb.box(x0, ym - 0.2, zC, x1, ym, zB, { tile: 3 });
+      F.box(ctx, x0, ym - 0.2, zC, x1, ym, zB);
+      // flight 2 (right lane) coming back outward (+z), rising
+      stairsMesh(mb, xm, x1, zB, zA, ym, y2);
+      F.ramp(ctx, xm, zB, x1, zA, ym, y2, '+z', 1);
+      // centre wall between flights
+      mb.mat(L.CONCRETE).hex(concrete).box(xm - 0.06, y, zB, xm + 0.06, y2, zA);
+      F.box(ctx, xm - 0.06, Math.max(y, ym - 1.6), zB, xm + 0.06, y2, zA);
+      // stair hall light
+      F.use(mb).mat(L.WHITE, 2, 0, 0.05).hex('#fff8e8').box(x1 - 0.25, ym + 2, zC + 0.3, x1 - 0.1, ym + 2.15, zC + 0.6);
+      F.light(ctx, x1 - 0.6, ym + 1.9, zC + 0.6, lin('#fff4e0'), 0.8, 4, 0.06, { pool: 1.3, groundY: ym + 0.02, halo: 0.25 });
+    }
+    // outer wall of the stair tower (with openings every half-floor)
+    F.use(mb).mat(L.CONCRETE).hex(concrete);
+    mb.box(x1 - 0.15, 0, zC, x1, H + 1.1, zA, { tile: 3 });
+    F.box(ctx, x1 - 0.15, 0, zC, x1, H + 1.1, zA);
+    // roof: railing around the stairwell opening
+    F.use(mb).mat(L.METAL).hex('#8a9096');
+    railing(mb, ctx, F, x0, zC, x0, zA, H, 1.1);
+    railing(mb, ctx, F, x0, zC, x1, zC, H, 1.1);
+    railing(mb, ctx, F, x0, zA, xm, zA, H, 1.1);
+  }
+  // ---- roof
+  const roofS = b.shells[0];
+  const Rw = { x0: b.fp.x0, z0: b.fp.z0, x1: b.fp.x1, z1: b.fp.z1, y1: H };
+  // roof slab over corridor zone (body shells already have a roof top)
+  F.use(mb).mat(L.ROOF_CONCRETE).hex('#ffffff');
+  if (cf) {
+    mb.box(0, H - 0.22, -corr, stair ? W - stair : W, H, 0, { tile: 6 });
+    F.box(ctx, 0, H - 0.22, -corr, stair ? W - stair : W, H, 0);
+    if (stair) { mb.box(W - stair, H - 0.22, -corr, W, H, 0, { tile: 6 }); F.box(ctx, W - stair, H - 0.22, -corr, W, H, 0); }
+  }
+  void roofS;
+  // perimeter parapet on roof
+  F.use(mb).mat(L.CONCRETE).hex(concrete);
+  mb.box(0, H, -0.2, W, H + 1.1, 0).box(0, H, -D, W, H + 1.1, -D + 0.2);
+  mb.box(0, H, -D, 0.2, H + 1.1, 0).box(W - 0.2, H, -D, W, H + 1.1, 0);
+  F.box(ctx, 0, H, -0.2, W, H + 1.1, 0); F.box(ctx, 0, H, -D, W, H + 1.1, -D + 0.2);
+  F.box(ctx, 0, H, -D, 0.2, H + 1.1, 0); F.box(ctx, W - 0.2, H, -D, W, H + 1.1, 0);
+  // rooftop clutter
+  rooftop(ctx, { x0: b.fp.x0 + 1, z0: b.fp.z0 + 1, x1: b.fp.x1 - 1, z1: b.fp.z1 - 1, y1: H }, rng, 0.5);
+  void Rw;
+  // ---- balconies on the other side
+  const bz0 = cf ? -D : -bal, bz1 = cf ? -D + bal : 0; // local z range of balcony zone
+  const units = Math.max(1, Math.round((stair && cf ? W - stair : W) / 5.5));
+  const uw = (stair && cf ? W - stair : W) / units;
+  const outer = cf ? -D : 0;
+  for (let f = 1; f < floors; f++) {
+    const y = f * fh;
+    F.use(mb).mat(L.CONCRETE).hex(concrete);
+    mb.box(0, y - 0.2, bz0, W, y, bz1, { tile: 3 });
+    F.box(ctx, 0, y - 0.2, bz0, W, y, bz1);
+    // front parapet: alternating solid / glass panels
+    const solid = rng.chance(0.6);
+    const zz0 = cf ? -D : -0.12, zz1 = cf ? -D + 0.12 : 0;
+    if (solid) mb.mat(L.CONCRETE).hex(concrete).box(0, y, zz0, W, y + 1.05, zz1, { tile: 3 });
+    else {
+      mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#8aa0b0').box(0, y + 0.1, zz0, W, y + 1.0, zz1);
+      mb.mat(L.METAL).hex('#d8dcdf').box(0, y + 1.0, zz0 - 0.02, W, y + 1.08, zz1 + 0.02);
+    }
+    F.box(ctx, 0, y, zz0, W, y + 1.05, zz1);
+    for (let u = 0; u <= units; u++) {
+      const x = u * uw;
+      mb.mat(L.CONCRETE).hex('#d8d4cc').box(x - 0.05, y, bz0, x + 0.05, y + fh - 0.2, bz1);
+    }
+    // per-unit stuff: AC unit, laundry, plants
+    for (let u = 0; u < units; u++) {
+      const ux = u * uw;
+      if (rng.chance(0.7)) acUnit(mb, F.wx(ux + 0.6, cf ? -D + 0.85 : -0.4), y, F.wz(ux + 0.6, cf ? -D + 0.85 : -0.4), F.yaw + (cf ? PI : 0));
+      if (rng.chance(0.45)) laundry(mb, F, ux + 1.4, ux + uw - 0.6, y + 1.9, cf ? -D + 0.6 : -0.55, rng);
+      if (rng.chance(0.3)) plantPot(mb, F.wx(ux + uw - 0.6, cf ? -D + 0.5 : -0.45), F.wz(ux + uw - 0.6, cf ? -D + 0.5 : -0.45), 0.8, rng);
+    }
+    void outer;
+  }
+  mb.reset();
+  // entrance light + mailboxes + bicycles at ground
+  const nb = rng.int(2, 6);
+  const zBike = cf ? 0.9 : 0.9;
+  for (let i = 0; i < nb; i++) bicycle(mb, F.wx(1 + i * 0.7, zBike), F.wz(1 + i * 0.7, zBike), F.yaw + PI / 2 + rng.range(-0.1, 0.1), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
+  if (rng.chance(0.4)) vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1);
+}
+
+// stair treads as a sequence of boxes from z0 to z1 rising y0->y1 (local frame already applied)
+function stairsMesh(mb, x0, x1, z0, z1, y0, y1) {
+  const n = Math.max(3, Math.round(Math.abs(y1 - y0) / 0.18));
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n;
+    const za = z0 + (z1 - z0) * t0, zb = z0 + (z1 - z0) * t1;
+    const y = y0 + (y1 - y0) * t1;
+    mb.box(x0, y - 0.2, Math.min(za, zb), x1, y, Math.max(za, zb), { tile: 2 });
+  }
+}
+
+function railing(mb, ctx, F, x0, z0, x1, z1, y, h) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const n = Math.max(1, Math.round(len / 1.2));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+    mb.box(x - 0.03, y, z - 0.03, x + 0.03, y + h, z + 0.03);
+  }
+  mb.beam(x0, y + h, z0, x1, y + h, z1, 0.06, 0.06);
+  mb.beam(x0, y + h * 0.5, z0, x1, y + h * 0.5, z1, 0.04, 0.04);
+  F.box(ctx, Math.min(x0, x1) - 0.05, y, Math.min(z0, z1) - 0.05, Math.max(x0, x1) + 0.05, y + h, Math.max(z0, z1) + 0.05);
+}
+
+function laundry(mb, F, x0, x1, y, z, rng) {
+  F.use(mb).mat(L.METAL).hex('#c8ccce').beam(x0, y, z, x1, y, z, 0.03, 0.03);
+  const cols = ['#ffffff', '#e8e0d0', '#7a9ac8', '#d86a6a', '#f0d070', '#5a5a5a', '#9ac89a', '#f4b8c8'];
+  for (let x = x0 + 0.2; x < x1 - 0.2; x += rng.range(0.35, 0.7)) {
+    const w = rng.range(0.25, 0.5), h = rng.range(0.4, 0.8);
+    mb.mat(L.WHITE, 0, F_SWAY).hex(rng.pick(cols)).box(x, y - h, z - 0.01, x + w, y - 0.02, z + 0.01);
+  }
+}
+
+// ------------------------------------------------ apaato (2 floors, front corridor + straight stair)
+function apaatoDetail(b, ctx, rng) {
+  const F = Frame.forRect(b.fp, b.front);
+  const W = F.W, mb = ctx.mb, fh = b.fh;
+  const corr = 1.3;
+  const steel = rng.pick(['#7a5a40', '#5a6a7a', '#8a8f94', '#6a4a3a', '#4a5a4a']);
+  // corridor slab at fh across width
+  F.use(mb).mat(L.METAL).hex(steel);
+  mb.box(0, fh - 0.18, -corr, W, fh, 0, { tile: 2 });
+  F.box(ctx, 0, fh - 0.18, -corr, W, fh, 0, 1);
+  // posts
+  for (let x = 0.1; x <= W; x += Math.max(2.5, W / 4)) mb.box(x - 0.06, 0, -0.12, x + 0.06, fh, 0);
+  // railing along corridor front except the stair landing
+  const landX = W - 1.1;
+  mb.mat(L.METAL).hex(steel);
+  for (let x = 0; x < landX; x += 0.15) mb.box(x, fh, -0.06, x + 0.03, fh + 1.0, -0.02);
+  mb.box(0, fh + 0.95, -0.1, landX, fh + 1.05, 0);
+  F.box(ctx, 0, fh, -0.12, landX, fh + 1.05, 0, 1);
+  mb.box(0, fh, -corr, 0.08, fh + 1.05, 0);
+  F.box(ctx, 0, fh, -corr, 0.08, fh + 1.05, 0, 1);
+  // straight stair running along the facade in front, rising toward +x
+  const sx0 = W - 1.1 - 4.6, sx1 = W - 1.1;
+  const sz0 = 0.05, sz1 = 1.05;
+  const n = 15;
+  for (let i = 0; i < n; i++) {
+    const xa = sx0 + ((sx1 - sx0) * i) / n, xb = sx0 + ((sx1 - sx0) * (i + 1)) / n;
+    const y = (fh * (i + 1)) / n;
+    mb.box(xa, y - 0.06, sz0, xb, y, sz1, { tile: 2 });
+  }
+  F.ramp(ctx, sx0, sz0, sx1, sz1, 0, fh, '+x', 1);
+  // stringers + handrail
+  mb.beam(sx0, 0.05, sz1, sx1, fh, sz1, 0.06, 0.25);
+  mb.beam(sx0, 0.95, sz1, sx1, fh + 0.95, sz1, 0.05, 0.05);
+  F.box(ctx, sx0, 0, sz1 - 0.05, sx1, fh + 1.0, sz1 + 0.08, 1);
+  // landing in front of the corridor end
+  mb.box(W - 1.1, fh - 0.18, 0, W, fh, sz1, { tile: 2 });
+  F.box(ctx, W - 1.1, fh - 0.18, 0, W, fh, sz1, 1);
+  mb.box(W - 0.06, fh, -corr, W, fh + 1.05, sz1);
+  F.box(ctx, W - 0.06, fh, -corr, W, fh + 1.05, sz1, 1);
+  mb.box(W - 1.1, fh, sz1 - 0.05, W, fh + 1.05, sz1);
+  F.box(ctx, W - 1.1, fh, sz1 - 0.05, W, fh + 1.05, sz1, 1);
+  // roof eave over corridor
+  mb.mat(L.ROOF_METAL).hex('#ffffff').box(-0.3, fh * 2, -corr - 0.2, W + 0.3, fh * 2 + 0.12, 0.4, { tile: 3 });
+  // corridor lights
+  for (let x = 1.5; x < W - 1; x += 3.5) {
+    F.use(mb).mat(L.WHITE, 2, 0, 0.05 + rng.next() * 0.15).hex('#fff2d0').box(x - 0.12, fh * 2 - 0.25, -0.8, x + 0.12, fh * 2 - 0.1, -0.6);
+    F.light(ctx, x, fh * 2 - 0.4, -0.7, lin('#ffe8c0'), 0.8, 5, 0.1, { pool: 1.5, groundY: fh + 0.02, halo: 0.3 });
+    F.use(mb).mat(L.WHITE, 2, 0, 0.05 + rng.next() * 0.15).hex('#fff2d0').box(x - 0.12, fh - 0.45, -0.8, x + 0.12, fh - 0.3, -0.6);
+    F.light(ctx, x, fh - 0.5, -0.7, lin('#ffe8c0'), 0.8, 5, 0.1, { pool: 1.5, halo: 0.3 });
+  }
+  // mailboxes, bikes
+  mb.reset();
+  F.use(mb).mat(L.METAL).hex('#b8b8b0').box(0.3, 0.8, -0.3, 1.5, 1.4, -0.05);
+  mb.reset();
+  for (let i = 0; i < rng.int(1, 3); i++) bicycle(mb, F.wx(2 + i * 0.7, 0.6), F.wz(2 + i * 0.7, 0.6), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#e8e8e0']));
+  // AC units on back
+  for (let i = 0; i < 3; i++) acUnit(mb, F.wx(1 + i * 3, -F.D - 0.05), i % 2 ? fh : 0, F.wz(1 + i * 3, -F.D - 0.05), F.yaw + PI);
+}
+
+// ------------------------------------------------ detached house
+function houseDetail(b, ctx, rng) {
+  const s = b.shells[0];
+  const F = Frame.forRect(b.fp, b.front);
+  const mb = ctx.mb;
+  const lot = b.lot;
+  const Fl = Frame.forRect(lot, b.front);
+  // block wall around the lot with a gate gap at the front
+  const wr = b.wallRect;
+  const wallH = rng.range(0.9, 1.5);
+  const gate = { a: rng.range(0.25, 0.55), w: 1.6 };
+  mb.reset().mat(L.BLOCKWALL).hex('#ffffff');
+  const segs = [];
+  const Fw = Frame.forRect(wr, b.front);
+  const gx0 = Fw.W * gate.a, gx1 = gx0 + gate.w;
+  segs.push([0, 0, gx0, 0], [gx1 + (rng.chance(0.4) ? 2.6 : 0), 0, Fw.W, 0], [0, 0, 0, -Fw.D], [Fw.W, 0, Fw.W, -Fw.D], [0, -Fw.D, Fw.W, -Fw.D]);
+  for (const [ax, az, bx, bz] of segs) {
+    if (Math.abs(bx - ax) + Math.abs(bz - az) < 0.2) continue;
+    const x0 = Math.min(ax, bx) - (ax === bx ? 0.08 : 0), x1 = Math.max(ax, bx) + (ax === bx ? 0.08 : 0);
+    const z0 = Math.min(az, bz) - (az === bz ? 0.08 : 0), z1 = Math.max(az, bz) + (az === bz ? 0.08 : 0);
+    Fw.use(mb).box(x0, 0, z0, x1, wallH, z1, { tile: 1.6 });
+    Fw.box(ctx, x0, 0, z0, x1, wallH, z1);
+  }
+  // gate posts + nameplate light
+  Fw.use(mb).mat(L.CONCRETE).hex('#9a968e').box(gx0 - 0.3, 0, -0.15, gx0, wallH + 0.2, 0.15);
+  mb.box(gx1, 0, -0.15, gx1 + 0.3, wallH + 0.2, 0.15);
+  mb.mat(L.WHITE, 1.6, 0, 0.02 + rng.next() * 0.1).hex('#fff0d0').box(gx0 - 0.25, wallH + 0.2, -0.1, gx0 - 0.05, wallH + 0.4, 0.1);
+  mb.reset();
+  Fw.light(ctx, gx0 - 0.15, wallH + 0.3, 0.3, lin('#ffe0b0'), 0.7, 4, 0.05, { pool: 1.4, halo: 0.25 });
+  // front door canopy + light
+  F.use(mb).mat(L.PAINT).hex('#5a5048').box(F.W * 0.3, 2.3, 0, F.W * 0.3 + 1.6, 2.4, 0.8);
+  mb.mat(L.WOOD).hex(rng.pick(['#6a4a32', '#3a3a3a', '#8a6a4a', '#5a3a2a'])).box(F.W * 0.3 + 0.3, 0, -0.02, F.W * 0.3 + 1.3, 2.1, 0.02);
+  mb.mat(L.WHITE, 1.8, 0, 0.05 + rng.next() * 0.2).hex('#fff0d0').box(F.W * 0.3 + 1.4, 1.8, 0, F.W * 0.3 + 1.55, 2.0, 0.12);
+  mb.reset();
+  F.light(ctx, F.W * 0.3 + 1.0, 2.0, 0.6, lin('#ffd8a0'), 0.8, 4.5, 0.1, { pool: 1.6, halo: 0.3 });
+  // 2nd floor balcony with laundry
+  if (rng.chance(0.6)) {
+    const bx0 = rng.range(0, F.W * 0.3), bx1 = Math.min(F.W, bx0 + rng.range(2.5, 4.5));
+    F.use(mb).mat(L.METAL).hex('#b8bcc0').box(bx0, 2.8, 0, bx1, 2.9, 0.9);
+    for (let x = bx0; x <= bx1; x += 0.12) mb.box(x, 2.9, 0.85, x + 0.02, 3.8, 0.88);
+    mb.box(bx0, 3.75, 0.82, bx1, 3.82, 0.9);
+    mb.reset();
+    if (rng.chance(0.6)) laundry(mb, F, bx0 + 0.2, bx1 - 0.2, 4.5, 0.55, rng);
+    mb.reset();
+  }
+  // garden: tree, bushes, pots, AC, bicycle, car
+  const fz = Fl.D - F.D; // free depth in front (approx)
+  if (rng.chance(0.6)) tree(ctx, Fw.wx(0.9, -Fw.D + 1), Fw.wz(0.9, -Fw.D + 1), rng.pick(['pine', 'maple', 'zelkova', 'cherry']), 0.6);
+  for (let i = 0; i < rng.int(1, 4); i++) plantPot(mb, Fw.wx(gx1 + 0.4 + i * 0.5, -0.4), Fw.wz(gx1 + 0.4 + i * 0.5, -0.4), rng.range(0.6, 1), rng);
+  acUnit(mb, F.wx(F.W + 0.02, -1.5), 0, F.wz(F.W + 0.02, -1.5), F.yaw + PI / 2);
+  if (rng.chance(0.35)) bicycle(mb, Fw.wx(gx0 + 0.8, -0.8), Fw.wz(gx0 + 0.8, -0.8), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3a6ab0']));
+  void fz; void s;
+}
+
+// ------------------------------------------------ konbini
+function konbiniDetail(b, ctx, rng) {
+  const F = Frame.forRect(b.fp, b.front);
+  const mb = ctx.mb;
+  const k = b.konbini;
+  const e = SIGN_BY_KEY['konbini_' + k.name];
+  // sign band across the top of the front + sides
+  F.use(ctx.sb).mat(0, 1.6, F_ALWAYS, 0).white();
+  ctx.sb.sign(F.W / 2, 3.6, 0.06, F.W, 0.9, 0, e, false);
+  ctx.sb.reset();
+  F.use(mb).mat(L.PAINT).hex('#f4f4f4').box(-0.1, 4.5, -0.3, F.W + 0.1, 4.8, 0.3);
+  // canopy + downlights
+  mb.box(0, 3.3, 0, F.W, 3.5, 1.4);
+  mb.mat(L.WHITE, 2.6, F_ALWAYS).hex('#ffffff').box(0.3, 3.28, 0.3, F.W - 0.3, 3.3, 1.2, { top: false, bottom: true });
+  mb.reset();
+  F.light(ctx, F.W / 2, 3.0, 1.0, lin('#f4f8ff'), 4, 14, 0, { always: true, pool: Math.min(9, F.W * 0.6), halo: 0, poolI: 0.9, sx: 1.4, sz: 0.9, pz: 0 });
+  // trash bins, bike rack, standing pole sign
+  trashBins(mb, F.wx(F.W - 1.6, 0.6), F.wz(F.W - 1.6, 0.6), F.yaw);
+  for (let i = 0; i < rng.int(2, 6); i++) bicycle(mb, F.wx(0.8 + i * 0.7, 2.2), F.wz(0.8 + i * 0.7, 2.2), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
+  const Fl = Frame.forRect(b.lot, b.front);
+  const free = Fl.D - F.D - 0.3;
+  if (free > 5) {
+    // parking lines in front
+    Fl.use(mb).mat(L.WHITE).hex('#e8e8e8');
+    for (let x = 1; x < Fl.W - 1; x += 2.6) mb.box(x, 0.02, -free + 0.5, x + 0.12, 0.03, -0.5);
+    mb.reset();
+  }
+  // tall pole sign
+  const px = rng.chance(0.5) ? 0.4 : Fl.W - 0.4;
+  Fl.use(mb).mat(L.METAL).hex('#d8d8d8').cyl(px, 0, -0.4, 0.12, 0.12, 6.5, 6, 1);
+  mb.mat(L.PAINT).hex(k.stripes[0]).box(px - 0.9, 6.0, -0.55, px + 0.9, 7.6, -0.25);
+  mb.reset();
+  Fl.use(ctx.sb).mat(0, 1.8, F_ALWAYS, 0).white();
+  ctx.sb.sign(px, 6.1, -0.24, 1.7, 1.4, 0, { u0: e.u0, v0: e.v0 + (e.v1 - e.v0) * 0.45, u1: e.u0 + (e.u1 - e.u0) * 0.34, v1: e.v1 }, false);
+  ctx.sb.sign(px, 6.1, -0.56, 1.7, 1.4, PI, { u0: e.u0, v0: e.v0 + (e.v1 - e.v0) * 0.45, u1: e.u0 + (e.u1 - e.u0) * 0.34, v1: e.v1 }, false);
+  ctx.sb.reset();
+  ctx.box(b.fp.x0, 0, b.fp.z0, b.fp.x1, 4.8, b.fp.z1);
+}
+
+// ------------------------------------------------ coin parking
+function parkingDetail(b, ctx, rng) {
+  const r = b.fp, mb = ctx.mb;
+  mb.reset().mat(L.ASPHALT_LIGHT, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.04, 8);
+  const F = Frame.forRect(r, b.front);
+  mb.mat(L.WHITE).hex('#e8e8e8');
+  const slots = Math.max(1, Math.floor((F.W - 1) / 2.6));
+  for (let i = 0; i <= slots; i++) {
+    const x = 0.5 + i * 2.6;
+    F.use(mb).box(x - 0.06, 0.045, -F.D + 0.5, x + 0.06, 0.05, -F.D + 5.5);
+  }
+  // parked cars (simple)
+  for (let i = 0; i < slots; i++) {
+    if (rng.chance(0.4)) continue;
+    const x = 0.5 + i * 2.6 + 1.3;
+    parkedCar(ctx, F, x, -F.D + 3, rng);
+    // lock plate
+    F.use(mb).mat(L.METAL).hex('#606468').box(x - 0.4, 0.04, -F.D + 2.6, x + 0.4, 0.12, -F.D + 3.2);
+  }
+  mb.reset();
+  // sign + pay machine
+  const e = SIGNS.coinparking[0];
+  F.use(mb).mat(L.METAL).hex('#cfd2d4').cyl(0.4, 0, -0.3, 0.06, 0.06, 3.2, 6, 1);
+  mb.reset();
+  F.use(ctx.sb).mat(0, 2.2, F_ALWAYS, 0).white().sign(0.4, 2.6, -0.24, 1.6, 0.8, 0, e, true, false);
+  ctx.sb.reset();
+  F.use(mb).mat(L.PAINT).hex('#e8c020').box(F.W - 1.2, 0, -0.6, F.W - 0.6, 1.5, -0.2);
+  mb.mat(L.WHITE, 1.6, F_ALWAYS).hex('#e0f0ff').box(F.W - 1.15, 1.0, -0.21, F.W - 0.65, 1.35, -0.19);
+  mb.reset();
+  F.light(ctx, F.W / 2, 4, -F.D / 2, lin('#e8f0ff'), 1.4, 12, 0.1, { pool: Math.min(F.W, F.D) * 0.45, halo: 0 });
+}
+
+export function parkedCar(ctx, F, x, z, rng) {
+  const mb = ctx.mb;
+  const col = rng.pick(['#f2f2f2', '#1a1a1a', '#9aa0a6', '#c8c8c8', '#2a3a5a', '#8a1a1a', '#e8e0d0', '#3a5a3a']);
+  F.use(mb).mat(L.PAINT, 0, F_GLASS).hex(col);
+  mb.box(x - 0.85, 0.3, z - 2.2, x + 0.85, 0.95, z + 2.2);
+  mb.box(x - 0.78, 0.95, z - 1.2, x + 0.78, 1.45, z + 1.0);
+  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#1e2830').box(x - 0.8, 1.0, z - 1.1, x + 0.8, 1.4, z + 0.9, { top: false });
+  mb.mat(L.WHITE).hex('#151515');
+  for (const [wx, wz] of [[-0.8, -1.4], [0.8, -1.4], [-0.8, 1.4], [0.8, 1.4]]) mb.box(x + wx - 0.12, 0, z + wz - 0.33, x + wx + 0.12, 0.62, z + wz + 0.33);
+  mb.reset();
+  const r = F.rect(x - 0.9, z - 2.25, x + 0.9, z + 2.25);
+  ctx.box(r.x0, 0, r.z0, r.x1, 1.45, r.z1);
+}
+
+// ------------------------------------------------ small neighbourhood shrine
+function smallShrine(b, ctx, rng) {
+  const r = b.fp, mb = ctx.mb;
+  const F = Frame.forRect(r, b.front);
+  mb.reset().mat(L.GRAVEL, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.04, 3);
+  // stone path
+  F.use(mb).mat(L.STONE_PATH).hex('#ffffff').box(F.W / 2 - 0.7, 0, -F.D + 2, F.W / 2 + 0.7, 0.08, 0);
+  // torii
+  torii(ctx, F.wx(F.W / 2, -1), F.wz(F.W / 2, -1), F.yaw, Math.min(3.2, F.W * 0.5), 3.4);
+  // small hall
+  const hw = Math.min(3.6, F.W - 1.5), hd = Math.min(3.2, F.D - 4);
+  if (hd > 1.5) {
+    F.use(mb).mat(L.WOOD).hex('#8a5a3a').box(F.W / 2 - hw / 2, 0.6, -F.D + 0.8, F.W / 2 + hw / 2, 2.4, -F.D + 0.8 + hd);
+    mb.mat(L.STONE_PATH).hex('#c8c0b0').box(F.W / 2 - hw / 2 - 0.2, 0, -F.D + 0.6, F.W / 2 + hw / 2 + 0.2, 0.6, -F.D + 1.0 + hd);
+    mb.mat(L.ROOF_TILE_GREEN).hex('#ffffff').gableRoof(F.W / 2 - hw / 2, -F.D + 0.8, F.W / 2 + hw / 2, -F.D + 0.8 + hd, 2.4, 1.3, true, 0.5, 2);
+    mb.reset();
+    F.box(ctx, F.W / 2 - hw / 2 - 0.2, 0, -F.D + 0.6, F.W / 2 + hw / 2 + 0.2, 3.5, -F.D + 1.0 + hd);
+    // offering lantern pair
+    for (const sx of [-1, 1]) stoneLantern(ctx, F.wx(F.W / 2 + sx * (hw / 2 + 0.6), -F.D + hd + 1.6), F.wz(F.W / 2 + sx * (hw / 2 + 0.6), -F.D + hd + 1.6), 0.7);
+  }
+  tree(ctx, F.wx(0.8, -F.D + 1), F.wz(0.8, -F.D + 1), 'pine', 0.8);
+  if (F.W > 6) tree(ctx, F.wx(F.W - 0.8, -F.D + 1.2), F.wz(F.W - 0.8, -F.D + 1.2), 'cherry', 0.8);
+}
+
+export function torii(ctx, x, z, yaw, w = 4, h = 4.2, color = '#d8401e') {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.PAINT).hex(color);
+  const t = w * 0.06 + 0.12;
+  mb.cyl(-w / 2, 0, 0, t, t * 0.9, h, 8, 0);
+  mb.cyl(w / 2, 0, 0, t, t * 0.9, h, 8, 0);
+  mb.box(-w / 2 - 0.3, h * 0.78, -t * 0.6, w / 2 + 0.3, h * 0.78 + 0.25, t * 0.6);
+  mb.hex('#1a1a1a').box(-w / 2 - 0.7, h, -t, w / 2 + 0.7, h + 0.32, t);
+  mb.quad(-w / 2 - 0.9, h + 0.32, -t, w / 2 + 0.9, h + 0.32, -t, w / 2 + 0.9, h + 0.32, t, -w / 2 - 0.9, h + 0.32, t);
+  mb.hex('#111').cyl(-w / 2, 0, 0, t * 1.1, t * 1.1, 0.4, 8, 1);
+  mb.cyl(w / 2, 0, 0, t * 1.1, t * 1.1, 0.4, 8, 1);
+  mb.reset();
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for (const sx of [-w / 2, w / 2]) {
+    const px = x + sx * c, pz = z - sx * s;
+    ctx.box(px - t, 0, pz - t, px + t, h, pz + t);
+  }
+}
+
+export function stoneLantern(ctx, x, z, s = 1, thr = 0.2) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, 0).mat(L.CONCRETE).hex('#9a968c');
+  mb.box(-0.35 * s, 0, -0.35 * s, 0.35 * s, 0.25 * s, 0.35 * s);
+  mb.cyl(0, 0.25 * s, 0, 0.14 * s, 0.12 * s, 0.9 * s, 6, 0);
+  mb.box(-0.32 * s, 1.15 * s, -0.32 * s, 0.32 * s, 1.25 * s, 0.32 * s);
+  mb.mat(L.SHOJI, 2.0, 0, thr).hex('#fff0d0').box(-0.22 * s, 1.25 * s, -0.22 * s, 0.22 * s, 1.6 * s, 0.22 * s);
+  mb.mat(L.CONCRETE).hex('#8a867c');
+  mb.hipRoof(-0.32 * s, -0.32 * s, 0.32 * s, 0.32 * s, 1.6 * s, 0.35 * s, 0.12 * s, 1);
+  mb.reset();
+  ctx.light(x, 1.4 * s, z, lin('#ffc880'), 0.7 * s, 4, thr, { pool: 1.4 * s, halo: 0.35 });
+  ctx.box(x - 0.36 * s, 0, z - 0.36 * s, x + 0.36 * s, 1.9 * s, z + 0.36 * s);
+}
+
+export { NEON };

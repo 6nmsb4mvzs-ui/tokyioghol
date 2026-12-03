@@ -1,0 +1,127 @@
+// Small helpers shared by the geometry generators: local frames, glow geometry, build context.
+import * as THREE from 'three';
+
+// Local frame: origin at a building's front-left corner, +x along the facade (to the
+// right seen from the street), +z out of the facade toward the street, interior at -z.
+export class Frame {
+  constructor(ox, oz, yaw, oy = 0) {
+    this.ox = ox; this.oz = oz; this.oy = oy; this.yaw = yaw;
+    this.c = Math.round(Math.cos(yaw) * 1e6) / 1e6;
+    this.s = Math.round(Math.sin(yaw) * 1e6) / 1e6;
+  }
+  static forRect(r, front) {
+    switch (front) {
+      case 's': return Object.assign(new Frame(r.x0, r.z1, 0), { W: r.x1 - r.x0, D: r.z1 - r.z0 });
+      case 'n': return Object.assign(new Frame(r.x1, r.z0, Math.PI), { W: r.x1 - r.x0, D: r.z1 - r.z0 });
+      case 'e': return Object.assign(new Frame(r.x1, r.z1, Math.PI / 2), { W: r.z1 - r.z0, D: r.x1 - r.x0 });
+      default: return Object.assign(new Frame(r.x0, r.z0, -Math.PI / 2), { W: r.z1 - r.z0, D: r.x1 - r.x0 });
+    }
+  }
+  wx(x, z) { return this.ox + x * this.c + z * this.s; }
+  wz(x, z) { return this.oz - x * this.s + z * this.c; }
+  use(mb, y = 0) { mb.at(this.ox, this.oy + y, this.oz, this.yaw); return mb; }
+  // world AABB of a local box
+  rect(x0, z0, x1, z1) {
+    const ax = this.wx(x0, z0), az = this.wz(x0, z0), bx = this.wx(x1, z1), bz = this.wz(x1, z1);
+    return { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) };
+  }
+  box(ctx, x0, y0, z0, x1, y1, z1, mat = 0) {
+    const r = this.rect(x0, z0, x1, z1);
+    ctx.box(r.x0, this.oy + y0, r.z0, r.x1, this.oy + y1, r.z1, mat);
+  }
+  // ramp rising toward local direction dir ('+x','-x','+z','-z')
+  ramp(ctx, x0, z0, x1, z1, y0, y1, dir, mat = 0) {
+    const r = this.rect(x0, z0, x1, z1);
+    let dx = dir === '+x' ? 1 : dir === '-x' ? -1 : 0, dz = dir === '+z' ? 1 : dir === '-z' ? -1 : 0;
+    const wdx = Math.round(dx * this.c + dz * this.s), wdz = Math.round(-dx * this.s + dz * this.c);
+    const wd = wdx === 1 ? 0 : wdx === -1 ? 1 : wdz === 1 ? 2 : 3;
+    ctx.ramp(r.x0, this.oy + y0, r.z0, r.x1, this.oy + y1, r.z1, wd, mat);
+  }
+  light(ctx, x, y, z, col, inten, range, thr, o) {
+    ctx.light(this.wx(x, z), this.oy + y, this.wz(x, z), col, inten, range, thr, o);
+  }
+}
+
+// Additive glow geometry (light pools on the ground + halos)
+export class GlowBuilder {
+  constructor() {
+    this.pos = []; this.uv = []; this.col = []; this.glow = []; this.idx = []; this.n = 0;
+  }
+  get empty() { return this.n === 0; }
+  _v(x, y, z, u, v, r, g, b, a0, a1, a2, a3) {
+    this.pos.push(x, y, z); this.uv.push(u, v); this.col.push(r, g, b); this.glow.push(a0, a1, a2, a3);
+    return this.n++;
+  }
+  // horizontal pool. kind: 0 night-gated, 2 always on
+  pool(x, y, z, rad, color, inten, thr, always = false, sx = 1, sz = 1) {
+    const k = always ? 2 : 0;
+    const rx = rad * sx, rz = rad * sz;
+    const a = this._v(x - rx, y, z + rz, 0, 0, color.r, color.g, color.b, inten, thr, k, 0);
+    this._v(x + rx, y, z + rz, 1, 0, color.r, color.g, color.b, inten, thr, k, 0);
+    this._v(x + rx, y, z - rz, 1, 1, color.r, color.g, color.b, inten, thr, k, 0);
+    this._v(x - rx, y, z - rz, 0, 1, color.r, color.g, color.b, inten, thr, k, 0);
+    this.idx.push(a, a + 1, a + 2, a, a + 2, a + 3);
+  }
+  // vertical pool on a wall (light spill), centred at x,y,z, facing normal (nx,nz)
+  wallPool(x, y, z, nx, nz, w, h, color, inten, thr, always = false) {
+    const k = always ? 2 : 0;
+    const rx = -nz * w / 2, rz = nx * w / 2;
+    const ox = nx * 0.03, oz = nz * 0.03;
+    const a = this._v(x - rx + ox, y - h / 2, z - rz + oz, 0, 0, color.r, color.g, color.b, inten, thr, k, 0);
+    this._v(x + rx + ox, y - h / 2, z + rz + oz, 1, 0, color.r, color.g, color.b, inten, thr, k, 0);
+    this._v(x + rx + ox, y + h / 2, z + rz + oz, 1, 1, color.r, color.g, color.b, inten, thr, k, 0);
+    this._v(x - rx + ox, y + h / 2, z - rz + oz, 0, 1, color.r, color.g, color.b, inten, thr, k, 0);
+    this.idx.push(a, a + 1, a + 2, a, a + 2, a + 3, a, a + 2, a + 1, a, a + 3, a + 2);
+  }
+  halo(x, y, z, size, color, inten, thr, always = false) {
+    const a = this._v(x, y, z, 0, 0, color.r, color.g, color.b, inten, thr, always ? 3 : 1, size);
+    this._v(x, y, z, 1, 0, color.r, color.g, color.b, inten, thr, always ? 3 : 1, size);
+    this._v(x, y, z, 1, 1, color.r, color.g, color.b, inten, thr, always ? 3 : 1, size);
+    this._v(x, y, z, 0, 1, color.r, color.g, color.b, inten, thr, always ? 3 : 1, size);
+    this.idx.push(a, a + 1, a + 2, a, a + 2, a + 3);
+  }
+  toGeometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 4));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+const _c = new THREE.Color();
+export function col(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
+export function lin(hex) { _c.set(hex).convertSRGBToLinear(); return { r: _c.r, g: _c.g, b: _c.b }; }
+
+// Build context handed to generators: geometry builders + colliders + lights.
+export class BuildCtx {
+  constructor(mb, sb, gb, rng) {
+    this.mb = mb; this.sb = sb; this.gb = gb; this.rng = rng;
+    this.cols = [];
+    this.lights = [];
+  }
+  box(x0, y0, z0, x1, y1, z1, mat = 0) {
+    if (x1 - x0 < 1e-3 || z1 - z0 < 1e-3) return;
+    this.cols.push({ t: 0, x0, y0, z0, x1, y1, z1, m: mat });
+  }
+  ramp(x0, y0, z0, x1, y1, z1, dir, mat = 0) {
+    this.cols.push({ t: 1, x0, y0, z0, x1, y1, z1, d: dir, m: mat });
+  }
+  seg(ax, az, bx, bz, y0, y1, r = 0.15, mat = 0) {
+    this.cols.push({ t: 2, ax, az, bx, bz, x0: Math.min(ax, bx) - r, x1: Math.max(ax, bx) + r, z0: Math.min(az, bz) - r, z1: Math.max(az, bz) + r, y0, y1, r, m: mat });
+  }
+  // A light source: shows as point light when near + ground pool + halo
+  light(x, y, z, color, inten, range, thr, o = {}) {
+    const c = typeof color === 'string' ? lin(color) : color;
+    this.lights.push({ x, y, z, r: c.r, g: c.g, b: c.b, i: inten, range, thr, always: !!o.always });
+    const groundY = o.groundY !== undefined ? o.groundY : 0.16;
+    if (o.pool !== 0) {
+      const rad = o.pool || range * 0.55;
+      this.gb.pool(x + (o.px || 0), groundY + 0.02, z + (o.pz || 0), rad, c, (o.poolI || 0.3) * Math.min(1.6, inten / 3), thr, !!o.always, o.sx || 1, o.sz || 1);
+    }
+    if (o.halo !== 0) this.gb.halo(x, y, z, o.halo || 0.6, c, o.haloI || 0.7, thr, !!o.always);
+  }
+}

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokyo Nights</title>
+<style>
+  :root { --pink: #ff4fa0; --cyan: #3ee6ff; --ink: #0a0d14; --glass: rgba(10, 13, 22, 0.72); --line: rgba(255, 255, 255, 0.12); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #eef; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", "Noto Sans JP", sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  .jp { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", sans-serif; }
+
+  /* loading */
+  #loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    background: radial-gradient(ellipse at 50% 120%, #3a1438 0%, #120a1e 45%, #05060a 80%); transition: opacity 0.9s ease; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading .logo { text-align: center; }
+  #loading .logo .k { font-size: 84px; font-weight: 800; letter-spacing: 0.08em; color: #fff; text-shadow: 0 0 18px var(--pink), 0 0 42px rgba(255, 79, 160, 0.6); }
+  #loading .logo .e { font-size: 15px; letter-spacing: 0.9em; color: var(--cyan); text-shadow: 0 0 12px rgba(62, 230, 255, 0.7); margin-top: 6px; padding-left: 0.9em; }
+  #load-track { width: min(420px, 70vw); height: 3px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden; }
+  #load-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--pink)); box-shadow: 0 0 12px var(--pink); transition: width 0.25s; }
+  #load-text { font-size: 13px; color: #aab; letter-spacing: 0.08em; min-height: 1.2em; }
+  #loading.error #load-text { color: #ff8a8a; max-width: 70vw; text-align: center; }
+  #loading .tip { position: absolute; bottom: 28px; font-size: 12px; color: #778; letter-spacing: 0.05em; }
+
+  /* click to start */
+  #start { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; cursor: pointer;
+    background: linear-gradient(180deg, rgba(5, 6, 10, 0.1), rgba(5, 6, 10, 0.55)); }
+  #start.open { display: flex; }
+  #start .t { font-size: 46px; font-weight: 800; letter-spacing: 0.06em; text-shadow: 0 0 20px rgba(255, 79, 160, 0.8); }
+  #start .s { font-size: 14px; letter-spacing: 0.3em; color: #cde; animation: pulse 2s infinite; }
+  #start .keys { margin-top: 26px; font-size: 12.5px; color: #bbc; line-height: 1.9; text-align: center; background: var(--glass); padding: 14px 22px; border-radius: 12px; border: 1px solid var(--line); }
+  kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font: 600 11px -apple-system, sans-serif; text-align: center; margin: 0 2px; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  body.photo #hud { display: none; }
+  #district { position: absolute; top: 9vh; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; }
+  #district.show { animation: dist 5.5s ease forwards; }
+  #dname-jp { font-size: 54px; font-weight: 800; letter-spacing: 0.12em; text-shadow: 0 0 16px rgba(255, 79, 160, 0.75), 0 2px 8px rgba(0, 0, 0, 0.8); }
+  #dname-en { font-size: 14px; letter-spacing: 0.6em; color: var(--cyan); text-transform: uppercase; text-shadow: 0 0 10px rgba(62, 230, 255, 0.7); margin-top: 2px; padding-left: 0.6em; }
+  @keyframes dist { 0% { opacity: 0; transform: translate(-50%, 10px); } 10% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; } }
+  #topright { position: absolute; top: 18px; right: 22px; text-align: right; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); }
+  #clock { font-size: 30px; font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+  #weather { font-size: 13px; color: #cde; letter-spacing: 0.12em; }
+  #fps { font-size: 11px; color: #9ab; margin-top: 4px; display: none; }
+  #minimap { position: absolute; left: 22px; bottom: 22px; width: 190px; height: 190px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08), 0 8px 30px rgba(0, 0, 0, 0.6); }
+  #help { position: absolute; right: 22px; bottom: 22px; font-size: 11.5px; color: #bcc; line-height: 1.8; text-align: right; background: var(--glass); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); }
+  #help.hidden { display: none; }
+  #toast { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); padding: 9px 18px; border-radius: 20px; font-size: 13px; opacity: 0; white-space: nowrap; }
+  #toast.show { animation: toast 3.2s ease forwards; }
+  @keyframes toast { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* update banner */
+  #update { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -150%); z-index: 30; width: min(460px, 90vw); background: rgba(14, 18, 30, 0.92); border: 1px solid rgba(62, 230, 255, 0.4);
+    border-radius: 14px; padding: 14px 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(62, 230, 255, 0.2); transition: transform 0.6s cubic-bezier(.2, .9, .3, 1.2); pointer-events: auto; }
+  #update.show { transform: translate(-50%, 0); }
+  #update h3 { margin: 0 0 4px; font-size: 15px; color: var(--cyan); }
+  #update p { margin: 0 0 6px; font-size: 12.5px; color: #cdd; }
+  #update ul { margin: 4px 0 8px 18px; padding: 0; font-size: 12px; color: #aab; }
+  #upd-close { position: absolute; top: 10px; right: 12px; background: none; border: none; color: #889; font-size: 18px; cursor: pointer; }
+
+  /* menus */
+  .panel { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(4, 5, 10, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .panel.open { display: flex; }
+  .card { background: rgba(12, 15, 26, 0.9); border: 1px solid var(--line); border-radius: 18px; padding: 28px 30px; min-width: 320px; max-height: 86vh; overflow: auto; box-shadow: 0 20px 70px rgba(0, 0, 0, 0.7); }
+  .card h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.06em; }
+  .card .sub { color: #889; font-size: 12px; margin-bottom: 18px; letter-spacing: 0.1em; }
+  .btn { display: block; width: 100%; margin: 8px 0; padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: #eef; font-size: 14px; text-align: left; cursor: pointer; letter-spacing: 0.04em; transition: 0.15s; }
+  .btn:hover { background: rgba(255, 79, 160, 0.18); border-color: rgba(255, 79, 160, 0.6); }
+  .row { display: grid; grid-template-columns: 170px 1fr 46px; align-items: center; gap: 10px; margin: 9px 0; font-size: 13px; color: #ccd; }
+  .row input[type=range] { width: 100%; accent-color: var(--pink); }
+  .row select { background: #1a1e2c; color: #eef; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  .row .v { color: #889; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .grp { margin-top: 16px; font-size: 11px; color: var(--cyan); letter-spacing: 0.25em; text-transform: uppercase; }
+  #map .card { width: 92vw; height: 88vh; padding: 14px; display: flex; flex-direction: column; }
+  #mapcanvas { flex: 1; width: 100%; border-radius: 10px; cursor: crosshair; background: #0b1220; }
+  #map .bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 10px; font-size: 12px; color: #99a; }
+  #map .bar b { color: #fff; font-size: 16px; letter-spacing: 0.08em; }
+  .ctl { display: grid; grid-template-columns: 150px 1fr; gap: 8px 16px; font-size: 13px; color: #ccd; }
+  #version { color: #667; font-size: 11px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="loading">
+  <div class="logo"><div class="k jp">東京ナイツ</div><div class="e">TOKYO NIGHTS</div></div>
+  <div id="load-track"><div id="load-bar"></div></div>
+  <div id="load-text">Starting…</div>
+  <div class="tip">Tip: press <b>M</b> for the map — click anywhere on it to travel there.</div>
+</div>
+
+<div id="start">
+  <div class="t jp">東京へようこそ</div>
+  <div class="s">CLICK TO EXPLORE</div>
+  <div class="keys">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Shift</kbd>+<kbd>Ctrl</kbd> sprint &nbsp; <kbd>Space</kbd> jump<br>
+    <kbd>Mouse</kbd> look &nbsp; <kbd>Wheel</kbd> zoom &nbsp; <kbd>V</kbd> first person &nbsp; <kbd>U</kbd> umbrella<br>
+    <kbd>M</kbd> map &amp; travel &nbsp; <kbd>T</kbd> +1 hour &nbsp; <kbd>R</kbd> weather &nbsp; <kbd>P</kbd> photo mode &nbsp; <kbd>Esc</kbd> menu
+  </div>
+</div>
+
+<div id="hud">
+  <div id="district"><div id="dname-jp" class="jp"></div><div id="dname-en"></div></div>
+  <div id="topright"><div id="clock">--:--</div><div id="weather"></div><div id="fps"></div></div>
+  <canvas id="minimap" width="380" height="380"></canvas>
+  <div id="help" class="hidden"><kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>R</kbd> weather · <kbd>V</kbd> camera · <kbd>P</kbd> photo · <kbd>H</kbd> hide</div>
+  <div id="toast"></div>
+</div>
+
+<div id="update">
+  <button id="upd-close" title="Dismiss">×</button>
+  <h3 id="upd-title">Update available</h3>
+  <p>A new version is on GitHub. Quit and reopen <b>Tokyo Nights</b> to install it automatically.</p>
+  <ul id="upd-notes"></ul>
+</div>
+
+<div id="pause" class="panel"><div class="card">
+  <h2 class="jp">一時停止</h2><div class="sub">PAUSED</div>
+  <button class="btn" id="btn-resume">▶︎ Resume</button>
+  <button class="btn" id="btn-map">🗺 Map &amp; fast travel</button>
+  <button class="btn" id="btn-settings">⚙︎ Settings</button>
+  <button class="btn" id="btn-controls">⌨︎ Controls</button>
+  <button class="btn" id="btn-update">⟳ Check for updates</button>
+  <div id="version"></div>
+</div></div>
+
+<div id="map" class="panel"><div class="card">
+  <div class="bar"><b class="jp">東京 — Map</b><span>drag to pan · scroll to zoom · click to travel · <kbd>M</kbd> close</span><button class="btn" id="map-close" style="width:auto;margin:0">Close</button></div>
+  <canvas id="mapcanvas"></canvas>
+</div></div>
+
+<div id="settings" class="panel"><div class="card" style="width:min(620px,92vw)">
+  <h2>Settings</h2><div class="sub">GRAPHICS · WORLD · CONTROLS</div>
+  <div class="grp">Graphics</div>
+  <div class="row"><span>Quality preset</span><select id="s-preset"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select><span></span></div>
+  <div class="row"><span>Render scale</span><input id="s-scale" type="range" min="0.4" max="1" step="0.05"><span class="v" id="s-scale-v"></span></div>
+  <div class="row"><span>Detail distance</span><input id="s-draw" type="range" min="140" max="320" step="10"><span class="v" id="s-draw-v"></span></div>
+  <div class="row"><span>Dynamic lights</span><input id="s-lights" type="range" min="0" max="12" step="1"><span class="v" id="s-lights-v"></span></div>
+  <div class="row"><span>Shadows</span><input id="s-shadows" type="checkbox"><span></span></div>
+  <div class="row"><span>Wet reflections</span><input id="s-refl" type="checkbox"><span></span></div>
+  <div class="row"><span>Bloom</span><input id="s-bloom" type="checkbox"><span></span></div>
+  <div class="row"><span>Field of view</span><input id="s-fov" type="range" min="45" max="90" step="1"><span class="v" id="s-fov-v"></span></div>
+  <div class="row"><span>Show FPS</span><input id="s-fps" type="checkbox"><span></span></div>
+  <div class="grp">World</div>
+  <div class="row"><span>Time of day</span><input id="s-time" type="range" min="0" max="23.99" step="0.05"><span></span></div>
+  <div class="row"><span>Time speed</span><input id="s-timespeed" type="range" min="0" max="10" step="0.25"><span class="v" id="s-timespeed-v"></span></div>
+  <div class="row"><span>Weather</span><select id="s-weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="drizzle">Drizzle</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="mist">Mist</option></select><span></span></div>
+  <div class="grp">Controls &amp; sound</div>
+  <div class="row"><span>Mouse sensitivity</span><input id="s-sens" type="range" min="0.2" max="3" step="0.05"><span class="v" id="s-sens-v"></span></div>
+  <div class="row"><span>Invert Y</span><input id="s-invert" type="checkbox"><span></span></div>
+  <div class="row"><span>Volume</span><input id="s-volume" type="range" min="0" max="1" step="0.05"><span class="v" id="s-volume-v"></span></div>
+  <button class="btn" data-back style="margin-top:18px">← Back</button>
+</div></div>
+
+<div id="controls" class="panel"><div class="card">
+  <h2>Controls</h2><div class="sub">KEYBOARD · MOUSE · GAMEPAD</div>
+  <div class="ctl">
+    <span><kbd>W A S D</kbd></span><span>Walk</span>
+    <span><kbd>Shift</kbd></span><span>Run (add <kbd>Ctrl</kbd> to sprint)</span>
+    <span><kbd>Space</kbd></span><span>Jump · climb out of the river</span>
+    <span><kbd>Mouse</kbd> / <kbd>Wheel</kbd></span><span>Look around / zoom camera</span>
+    <span><kbd>V</kbd></span><span>Toggle first person</span>
+    <span><kbd>U</kbd></span><span>Umbrella: auto / off / on</span>
+    <span><kbd>M</kbd></span><span>Map — click to travel</span>
+    <span><kbd>T</kbd></span><span>Skip one hour</span>
+    <span><kbd>R</kbd></span><span>Cycle weather</span>
+    <span><kbd>P</kbd></span><span>Photo mode (hide HUD)</span>
+    <span><kbd>H</kbd></span><span>Show key hints</span>
+    <span><kbd>Esc</kbd></span><span>Pause menu</span>
+    <span>Gamepad</span><span>Left stick move · right stick look · A jump · Y camera · RT run</span>
+  </div>
+  <button class="btn" data-back style="margin-top:18px">← Back</button>
+</div></div>
+
+<script src="version.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

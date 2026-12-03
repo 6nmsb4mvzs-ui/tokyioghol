@@ -1,0 +1,300 @@
+// Street furniture and small objects. All functions draw in world space via ctx.
+import { L } from '../gfx/textures.js';
+import { F_ALWAYS, F_SWAY, F_GLASS } from '../gfx/builder.js';
+import { SIGNS } from '../gfx/signs.js';
+import { lin } from './kit.js';
+
+const WARM = lin('#ffcf8f');
+const WARM2 = lin('#ffb870');
+const COOLW = lin('#e8f0ff');
+const LED = lin('#f4f8ff');
+const SODIUM = lin('#ffb060');
+const PINK = lin('#ffb0c8');
+const LANTERN_RED = lin('#ff7a3c');
+
+export function streetLamp(ctx, x, z, yaw, style, thr) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.METAL);
+  if (style === 'modern') {
+    mb.hex('#8a9096').cyl(0, 0, 0, 0.12, 0.08, 7.6, 6, 1);
+    mb.beam(0, 7.5, 0, 0, 7.75, 1.5, 0.1, 0.1);
+    mb.mat(L.WHITE, 3.5, 0, thr).hex('#f4f8ff').cbox(0, 7.55, 1.6, 0.35, 0.08, 0.7);
+    mb.mat(L.METAL).hex('#5a6066').cbox(0, 7.63, 1.6, 0.42, 0.1, 0.8);
+    const wx = x + Math.sin(yaw) * 1.6, wz = z + Math.cos(yaw) * 1.6;
+    ctx.light(wx, 7.4, wz, LED, 4, 16, thr, { pool: 6.5, halo: 0.9, haloI: 0.5 });
+  } else if (style === 'classic') {
+    mb.hex('#2c2f33').cyl(0, 0, 0, 0.14, 0.09, 4.6, 8, 1);
+    mb.cbox(0, 0, 0, 0.4, 0.5, 0.4);
+    mb.beam(-0.7, 4.5, 0, 0.7, 4.5, 0, 0.06, 0.06);
+    for (const sx of [-0.7, 0.7]) {
+      mb.mat(L.WHITE, 3, 0, thr).hex('#fff1d0').cyl(sx, 4.05, 0, 0.18, 0.22, 0.45, 6, 1);
+      mb.mat(L.METAL).hex('#2c2f33').cyl(sx, 4.5, 0, 0.26, 0.04, 0.18, 6, 0);
+      const wx = x + Math.cos(yaw) * sx, wz = z - Math.sin(yaw) * sx;
+      ctx.light(wx, 4.3, wz, WARM, 2.2, 10, thr, { pool: 4.2, halo: 0.7 });
+    }
+  } else if (style === 'shop') {
+    // shopping street lamp with banner flags
+    mb.hex('#9aa0a6').cyl(0, 0, 0, 0.1, 0.08, 5.5, 6, 1);
+    mb.mat(L.WHITE, 3.2, 0, thr).hex('#ffffff').blob(0, 5.7, 0, 0.32, 0.32, 0.32, 6, 4, 0, 3);
+    const e = SIGNS.nobori[(Math.abs(Math.round(x * 3 + z * 7))) % SIGNS.nobori.length];
+    ctx.sb.at(x, 0, z, yaw).mat(0, 1.2, 0, thr);
+    ctx.sb.white().sign(0.45, 2.8, 0, 0.6, 1.9, Math.PI / 2, e, true);
+    ctx.light(x, 5.6, z, COOLW, 2.6, 12, thr, { pool: 4.5, halo: 0.8 });
+  } else if (style === 'pole') {
+    // small lamp arm on a concrete utility pole (pole drawn separately)
+    mb.hex('#b9b6ae').beam(0, 5.2, 0, 0, 5.4, 1.0, 0.06, 0.06);
+    mb.mat(L.WHITE, 2.6, 0, thr).hex('#e8f0ff').cbox(0, 5.25, 1.05, 0.18, 0.08, 0.4);
+    const wx = x + Math.sin(yaw) * 1.05, wz = z + Math.cos(yaw) * 1.05;
+    ctx.light(wx, 5.2, wz, COOLW, 2.2, 10, thr, { pool: 4.5, halo: 0.55 });
+  } else if (style === 'lantern') {
+    // old town: wooden post with square paper lantern (andon)
+    mb.mat(L.WOOD).hex('#6a4a2e').cbox(0, 0, 0, 0.16, 2.6, 0.16);
+    mb.mat(L.SHOJI, 2.4, 0, thr).hex('#fff2d8').cbox(0, 2.6, 0, 0.42, 0.55, 0.42);
+    mb.mat(L.WOOD).hex('#3a2818').cbox(0, 3.15, 0, 0.55, 0.08, 0.55);
+    ctx.light(x, 2.85, z, WARM2, 1.6, 8, thr, { pool: 3.2, halo: 0.6 });
+  }
+  mb.reset();
+}
+
+export function utilityPole(ctx, x, z, yaw, transformer = false) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.CONCRETE).hex('#bdbab2').cyl(0, 0, 0, 0.17, 0.12, 9.2, 7, 1);
+  mb.mat(L.METAL).hex('#55585c');
+  mb.cbox(0, 8.4, 0, 1.8, 0.1, 0.1);
+  mb.cbox(0, 7.5, 0, 1.4, 0.1, 0.1);
+  for (const sx of [-0.8, -0.3, 0.3, 0.8]) mb.hex('#e8e8e0').cyl(sx, 8.5, 0, 0.04, 0.04, 0.12, 4, 1);
+  if (transformer) {
+    mb.hex('#8f9499').cyl(0.32, 6.0, 0, 0.26, 0.26, 0.9, 8, 3);
+    mb.hex('#8f9499').cyl(-0.32, 6.0, 0, 0.22, 0.22, 0.75, 8, 3);
+  }
+  // pole plate ad
+  if (ctx.rng.chance(0.5)) {
+    const e = SIGNS.hsign[Math.floor(ctx.rng.next() * SIGNS.hsign.length)];
+    ctx.sb.at(x, 0, z, yaw).mat(0, 0.6, 0, 0.5).white();
+    ctx.sb.sign(0, 2.2, 0.19, 0.38, 1.2, 0, { u0: e.u0, v0: e.v0, u1: e.u0 + (e.u1 - e.u0) * 0.3, v1: e.v1 }, false);
+  }
+  mb.reset();
+  // wire anchor points (world)
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return [-0.8, -0.3, 0.3, 0.8].map((sx, i) => ({ x: x + sx * c, y: i % 3 === 0 ? 8.5 : 8.55, z: z - sx * s }));
+}
+
+// Sagging cable between two points, drawn as thin dark beams
+export function wire(mb, a, b, sag = 0.5, thick = 0.035) {
+  mb.reset().mat(L.WHITE).hex('#1b1c1e');
+  const n = 6;
+  let px = a.x, py = a.y, pz = a.z;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+    const y = a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t);
+    mb.beam(px, py, pz, x, y, z, thick, thick);
+    px = x; py = y; pz = z;
+  }
+}
+
+export function vending(ctx, x, z, yaw, count = 1) {
+  const mb = ctx.mb, sb = ctx.sb, rng = ctx.rng;
+  for (let k = 0; k < count; k++) {
+    const ox = (k - (count - 1) / 2) * 1.05;
+    const e = SIGNS.vending[Math.floor(rng.next() * SIGNS.vending.length)];
+    const body = rng.pick(['#d8262e', '#1d5fbf', '#efefef', '#18a050', '#2a2a2a', '#f2a01a']);
+    mb.at(x, 0, z, yaw).mat(L.PAINT).hex(body).box(ox - 0.5, 0, -0.8, ox + 0.5, 1.83, 0);
+    mb.mat(L.WHITE, 2.4, F_ALWAYS).hex('#f4f8ff').box(ox - 0.42, 1.83, -0.6, ox + 0.42, 1.9, -0.05);
+    sb.at(x, 0, z, yaw).mat(0, 1.6, F_ALWAYS, 0).white().sign(ox, 0.05, 0.004, 0.96, 1.76, 0, e, false);
+  }
+  mb.reset();
+  ctx.light(x + Math.sin(yaw) * 0.6, 1.2, z + Math.cos(yaw) * 0.6, COOLW, 1.6 * Math.sqrt(count), 6, 0, { always: true, pool: 1.6 + count * 0.5, halo: 0, poolI: 0.8, px: Math.sin(yaw) * 0.5, pz: Math.cos(yaw) * 0.5 });
+  ctx.box(Math.min(x - 0.6 * count, x + 0.6 * count), 0, z - 0.6 * count, x + 0.6 * count, 1.9, z + 0.6 * count);
+}
+
+export function acUnit(mb, x, y, z, yaw) {
+  mb.at(x, y, z, yaw).mat(L.PAINT).hex('#e4e4de').box(-0.4, 0, -0.28, 0.4, 0.6, 0);
+  mb.mat(L.GRATING).hex('#9a9a96').cyl(0.08, 0.3, 0.005, 0.2, 0.2, 0.001, 8, 0);
+  mb.mat(L.METAL).hex('#4a4c4e').box(-0.36, 0.06, 0, 0.28, 0.54, 0.01, { sides: 4, top: false });
+  mb.reset();
+}
+
+// Trees. kind: cherry | zelkova | ginkgo | pine | bush | maple
+export function tree(ctx, x, z, kind, s = 1, y = 0) {
+  const mb = ctx.mb, rng = ctx.rng;
+  const seed = Math.abs(Math.round(x * 13 + z * 7)) + 1;
+  mb.at(x, y, z, rng.next() * 6.28);
+  if (kind === 'bush') {
+    mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#3f6b2e', '#4a7a34', '#365f28'])).blob(0, 0.45 * s, 0, 0.8 * s, 0.55 * s, 0.8 * s, 6, 4, 0.2, seed);
+    mb.reset();
+    return;
+  }
+  const h = (kind === 'pine' ? 5 : kind === 'cherry' ? 3.2 : 5.5) * s;
+  mb.mat(L.BARK).hex(kind === 'cherry' ? '#4a3430' : '#5a4636').cyl(0, 0, 0, 0.22 * s, 0.13 * s, h, 6, 0);
+  if (kind === 'cherry') {
+    // spreading branches with clouds of blossom
+    const n = 5;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rng.next();
+      const bx = Math.cos(a) * 1.8 * s, bz = Math.sin(a) * 1.8 * s;
+      mb.mat(L.BARK).hex('#4a3430').beam(0, h - 0.4, 0, bx, h + 0.9 * s, bz, 0.12 * s, 0.12 * s);
+    }
+    const pinks = ['#f6c6d3', '#f2b6c8', '#f9d6e0', '#eeaabf'];
+    mb.mat(L.BLOSSOM, 0, F_SWAY);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + rng.next() * 0.5;
+      const r = (i === 0 ? 0 : rng.range(1.3, 2.4)) * s;
+      mb.hex(rng.pick(pinks)).blob(Math.cos(a) * r, h + rng.range(0.6, 1.6) * s, Math.sin(a) * r, rng.range(1.3, 1.9) * s, rng.range(0.9, 1.3) * s, rng.range(1.3, 1.9) * s, 7, 5, 0.25, seed + i);
+    }
+  } else if (kind === 'pine') {
+    mb.mat(L.FOLIAGE, 0, F_SWAY);
+    for (let i = 0; i < 4; i++) {
+      const a = rng.next() * 6.28, r = rng.range(0.5, 1.6) * s;
+      mb.hex(rng.pick(['#2f4a2a', '#3a5530', '#29402a'])).blob(Math.cos(a) * r, h - 0.5 + i * 0.7 * s, Math.sin(a) * r, 1.4 * s, 0.45 * s, 1.2 * s, 7, 3, 0.2, seed + i);
+    }
+  } else {
+    const cols = kind === 'ginkgo' ? ['#9cb43c', '#a9be48', '#8aa634'] : kind === 'maple' ? ['#b8462a', '#c85a2a', '#a33a22'] : ['#4c7a34', '#58873c', '#41692c', '#5f8f42'];
+    mb.mat(L.FOLIAGE, 0, F_SWAY);
+    const tall = kind === 'ginkgo';
+    for (let i = 0; i < 4; i++) {
+      const a = rng.next() * 6.28, r = (i === 0 ? 0 : rng.range(0.7, 1.3)) * s;
+      mb.hex(rng.pick(cols)).blob(Math.cos(a) * r, h + (tall ? i * 0.9 : rng.range(-0.3, 0.8)) * s, Math.sin(a) * r, (tall ? 1.3 : 1.9) * s, (tall ? 1.6 : 1.5) * s, (tall ? 1.3 : 1.9) * s, 7, 5, 0.22, seed + i);
+    }
+  }
+  mb.reset();
+  ctx.box(x - 0.25 * s, y, z - 0.25 * s, x + 0.25 * s, y + h, z + 0.25 * s);
+}
+
+// Paper lantern (chochin) hanging at x,y,z
+export function chochin(ctx, x, y, z, thr, big = 1, kind = 'lantern') {
+  const list = SIGNS[kind] || SIGNS.lantern;
+  const e = list[Math.abs(Math.round(x * 7 + z * 3)) % list.length];
+  ctx.sb.at(x, y, z, 0).mat(0, 2.6, 0, thr).white();
+  ctx.sb.cylUV(0, 0, 0, 0.12 * big, 0.24 * big, 0.12 * big, 0.62 * big, 8, e.u0, e.v0, e.u1, e.v1);
+  ctx.sb.reset();
+  ctx.mb.at(x, y, z, 0).mat(L.WHITE).hex('#151515').cyl(0, -0.05 * big, 0, 0.13 * big, 0.13 * big, 0.06 * big, 6, 3);
+  ctx.mb.cyl(0, 0.6 * big, 0, 0.13 * big, 0.13 * big, 0.06 * big, 6, 3);
+  ctx.mb.reset();
+  const c = kind === 'bonbori' ? PINK : LANTERN_RED;
+  ctx.light(x, y + 0.3 * big, z, c, 1.2 * big, 5 * big, thr, { pool: 1.8 * big, halo: 0.55 * big, haloI: 0.9 });
+}
+
+export function bicycle(mb, x, z, yaw, color) {
+  mb.at(x, 0, z, yaw).mat(L.WHITE).hex('#1a1a1a');
+  mb.cyl(-0.55, 0.33, 0, 0.33, 0.33, 0.04, 8, 0);
+  mb.cyl(0.5, 0.33, 0, 0.33, 0.33, 0.04, 8, 0);
+  mb.hex(color);
+  mb.beam(-0.55, 0.35, 0, 0, 0.6, 0, 0.05, 0.05);
+  mb.beam(0, 0.6, 0, 0.5, 0.35, 0, 0.05, 0.05);
+  mb.beam(0, 0.6, 0, 0.45, 0.85, 0, 0.05, 0.05);
+  mb.beam(-0.55, 0.35, 0, -0.2, 0.85, 0, 0.05, 0.05);
+  mb.hex('#222').cbox(-0.2, 0.85, 0, 0.25, 0.06, 0.12);
+  mb.beam(0.45, 0.95, -0.25, 0.45, 0.95, 0.25, 0.04, 0.04);
+  mb.hex('#9a9a9a').cbox(0.62, 0.7, 0, 0.3, 0.2, 0.3); // basket
+  mb.reset();
+}
+
+export function bollard(mb, x, z) {
+  mb.at(x, 0, z, 0).mat(L.METAL, 0, F_GLASS).hex('#c4c8cc').cyl(0, 0, 0, 0.11, 0.11, 0.85, 8, 0);
+  mb.blob(0, 0.85, 0, 0.11, 0.08, 0.11, 8, 3, 0, 1);
+  mb.hex('#2a2a2a').cyl(0, 0.55, 0, 0.115, 0.115, 0.05, 8, 0);
+  mb.reset();
+}
+
+export function trafficMirror(ctx, x, z, yaw) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#e86a1a').cyl(0, 0, 0, 0.05, 0.05, 2.9, 6, 1);
+  mb.cbox(0, 2.75, 0.05, 0.1, 0.1, 0.12);
+  mb.hex('#e86a1a').cyl(0, 2.55, 0.18, 0.42, 0.42, 0.06, 10, 0);
+  mb.mat(L.METAL, 0, F_GLASS).hex('#d8e0e8').disc(0, 2.58, 0.25, 0.36, 10, false);
+  mb.reset();
+}
+
+export function nobori(ctx, x, z, yaw) {
+  const e = SIGNS.nobori[Math.floor(ctx.rng.next() * SIGNS.nobori.length)];
+  ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#cfd2d4').cyl(0, 0, 0, 0.025, 0.025, 2.6, 4, 1);
+  ctx.mb.beam(0, 2.55, 0, 0.5, 2.55, 0, 0.02, 0.02);
+  ctx.sb.at(x, 0, z, yaw).mat(0, 0.25, 0, 0.5).white().sign(0.26, 0.6, 0, 0.5, 1.9, 0, e, true, false);
+  ctx.mb.reset();
+}
+
+export function bench(mb, x, z, yaw) {
+  mb.at(x, 0, z, yaw).mat(L.WOOD).hex('#8a6a4a').box(-0.9, 0.42, -0.22, 0.9, 0.48, 0.22);
+  mb.box(-0.9, 0.5, -0.3, 0.9, 0.85, -0.24);
+  mb.mat(L.METAL).hex('#3a3c3e').box(-0.8, 0, -0.2, -0.72, 0.42, 0.2).box(0.72, 0, -0.2, 0.8, 0.42, 0.2);
+  mb.reset();
+}
+
+export function trashBins(mb, x, z, yaw) {
+  mb.at(x, 0, z, yaw).mat(L.PAINT);
+  const cols = ['#2a6bd8', '#e0e0e0', '#2aa060'];
+  cols.forEach((c, i) => {
+    mb.hex(c).cyl((i - 1) * 0.42, 0, 0, 0.18, 0.2, 0.85, 8, 1);
+    mb.hex('#222').cyl((i - 1) * 0.42, 0.85, 0, 0.21, 0.21, 0.04, 8, 1);
+  });
+  mb.reset();
+}
+
+export function plantPot(mb, x, z, s = 1, rng) {
+  mb.at(x, 0, z, 0).mat(L.CONCRETE).hex(rng.pick(['#8a5a3a', '#6a6a6a', '#b8b0a0', '#a04a2a'])).cyl(0, 0, 0, 0.2 * s, 0.26 * s, 0.38 * s, 7, 1);
+  mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#4a7a34', '#3f6b2e', '#5a8a3a'])).blob(0, 0.6 * s, 0, 0.32 * s, 0.32 * s, 0.32 * s, 6, 4, 0.3, Math.round(x * 10));
+  mb.reset();
+}
+
+export function roadSignPole(ctx, x, z, yaw, idx) {
+  const e = SIGNS.roadsign[idx % SIGNS.roadsign.length];
+  ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8cccf').cyl(0, 0, 0, 0.04, 0.04, 2.9, 5, 1);
+  ctx.sb.at(x, 0, z, yaw).mat(0, 0.15, 0, 1).white().sign(0, 2.25, 0.05, 0.62, 0.62, 0, e, true, false);
+  ctx.mb.reset();
+}
+
+export function guardrail(mb, x0, z0, x1, z1) {
+  mb.reset().mat(L.PAINT).hex('#e8e8e2');
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const n = Math.max(1, Math.round(len / 2));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    mb.at(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t, 0).cyl(0, 0, 0, 0.04, 0.04, 0.8, 5, 1);
+  }
+  mb.reset();
+  mb.beam(x0, 0.75, z0, x1, 0.75, z1, 0.05, 0.08);
+  mb.beam(x0, 0.45, z0, x1, 0.45, z1, 0.05, 0.08);
+}
+
+export function phoneBooth(ctx, x, z, yaw) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#e0e0dc').box(-0.5, 0, -0.5, 0.5, 0.15, 0.5);
+  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#a8c8c0').box(-0.48, 0.15, -0.48, 0.48, 2.2, 0.48, { top: false });
+  mb.mat(L.PAINT).hex('#2a8a5a').box(-0.52, 2.2, -0.52, 0.52, 2.4, 0.52);
+  mb.mat(L.WHITE, 2, 0, 0.3).hex('#ffffff').box(-0.3, 2.2, -0.3, 0.3, 2.22, 0.3, { top: false, bottom: true });
+  mb.mat(L.PAINT).hex('#3aa86a').box(-0.2, 1.0, -0.45, 0.2, 1.5, -0.3);
+  mb.reset();
+  ctx.box(x - 0.52, 0, z - 0.52, x + 0.52, 2.4, z + 0.52);
+}
+
+export function mailbox(mb, x, z, yaw) {
+  mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#d0201e').cyl(0, 0, 0, 0.08, 0.08, 0.7, 6, 1);
+  mb.box(-0.25, 0.7, -0.22, 0.25, 1.35, 0.22);
+  mb.hex('#111').box(-0.15, 1.15, 0.22, 0.15, 1.2, 0.23, { sides: 4 });
+  mb.reset();
+}
+
+export function busStop(ctx, x, z, yaw) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#6a7076');
+  mb.box(-2.0, 0, -0.9, -1.92, 2.5, -0.82).box(1.92, 0, -0.9, 2.0, 2.5, -0.82);
+  mb.mat(L.PAINT).hex('#e8eaec').box(-2.2, 2.5, -1.2, 2.2, 2.62, 0.4);
+  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#9fbfcf').box(-2.0, 0.3, -0.9, 2.0, 2.4, -0.86);
+  mb.mat(L.WHITE, 2.2, 0, 0.2).hex('#ffffff').box(-1.6, 2.48, -0.6, 1.6, 2.5, -0.2, { top: false, bottom: true });
+  mb.reset();
+  bench(mb, x + Math.sin(yaw) * -0.5, z + Math.cos(yaw) * -0.5, yaw);
+  ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8ccce').cyl(2.6, 0, -0.3, 0.05, 0.05, 2.6, 6, 1);
+  ctx.mb.mat(L.PAINT).hex('#2a6ad8').cyl(2.6, 2.3, -0.3, 0.3, 0.3, 0.05, 10, 0);
+  ctx.mb.reset();
+  ctx.light(x, 2.4, z, COOLW, 1.2, 6, 0.2, { pool: 2.6, halo: 0 });
+}
+
+export function trafficCone(mb, x, z) {
+  mb.at(x, 0, z, 0).mat(L.PAINT).hex('#ff5a1a').cyl(0, 0, 0, 0.18, 0.03, 0.7, 6, 0);
+  mb.hex('#f0f0f0').cyl(0, 0.3, 0, 0.115, 0.09, 0.12, 6, 0);
+  mb.hex('#222').box(-0.22, 0, -0.22, 0.22, 0.04, 0.22);
+  mb.reset();
+}
+
+export { WARM, WARM2, COOLW, LED, SODIUM, PINK };

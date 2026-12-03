@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "build": 1,
+  "channel": "main",
+  "repo": "6nmsb4mvzs-ui/tokyioghol",
+  "released": "2026-12-03",
+  "notes": [
+    "First playable version of Tokyo Nights",
+    "A huge Tokyo-style city with 20+ districts to explore on foot",
+    "Day/night cycle, rain, wet-street reflections, neon and lantern lighting",
+    "Walkable apartment corridors, stairs, station platforms and footbridges",
+    "Elevated railway, river promenade with cherry blossoms, shrines and parks"
+  ]
+}
