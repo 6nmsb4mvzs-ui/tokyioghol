@@ -467,6 +467,28 @@ export async function buildSignAtlas(renderer, onProgress) {
     ctx.restore();
     add('taxi', rc5);
   }
+  // --- subway entrance sign (a generic mark, not any real operator's)
+  {
+    const rc = begin(320, 128);
+    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(0, 0, 320, 128);
+    ctx.fillStyle = '#1a6ad0'; ctx.beginPath(); ctx.arc(64, 64, 50, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(64, 64, 34, 0.6, Math.PI * 2 - 0.6); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillRect(40, 58, 48, 12);
+    ctx.fillStyle = '#1a1a1a'; hText(ctx, '地下鉄', 214, 48, 46, 190, GOTHIC);
+    hText(ctx, 'SUBWAY', 214, 96, 26, 190, LATIN, '700');
+    ['#e8382e', '#f0a020', '#2aa04a', '#8a4ad0'].forEach((c, k) => { ctx.fillStyle = c; ctx.fillRect(140 + k * 42, 116, 36, 8); });
+    ctx.restore();
+    add('subway', rc);
+  }
+  // --- footbridge name plates
+  for (const t of ['中央歩道橋', '駅前歩道橋', '北口歩道橋', '本町歩道橋', '新町歩道橋', '桜橋歩道橋']) {
+    const rc = begin(320, 72);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 320, 72);
+    ctx.fillStyle = '#1b3a6b'; ctx.fillRect(4, 4, 312, 64);
+    ctx.fillStyle = '#fff'; hText(ctx, t, 160, 38, 44, 290, GOTHIC);
+    ctx.restore();
+    add('hodo', rc);
+  }
   // --- LED screen placeholder (actual content animated in shader)
   {
     const rc = begin(64, 64, 1);

@@ -29,6 +29,7 @@ function frontInset(lot, front, f, s, back) {
   else { r.x0 += f; r.x1 -= back; r.z0 += s; r.z1 -= s; }
   return r;
 }
+const CURB = 0.14;
 const opp = { n: 's', s: 'n', e: 'w', w: 'e' };
 
 // ============================================================== planning
@@ -453,6 +454,20 @@ const PLAN = {
     b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
     b.floors = 0;
     b.parking = true;
+    // narrow lots in the dense districts get an automated tower car park instead (own random stream)
+    const trng = new RNG(b.seed ^ 0x7a9c);
+    const ns = lot.front === 'n' || lot.front === 's';
+    const W = ns ? lot.x1 - lot.x0 : lot.z1 - lot.z0, D = ns ? lot.z1 - lot.z0 : lot.x1 - lot.x0;
+    const p = { neon: 0.45, mixed: 0.3, office: 0.4, entertainment: 0.4, upscale: 0.3, towers: 0.3 }[b.dt];
+    if (p && W >= 6 && W <= 12 && D >= 7 && trng.chance(p)) {
+      const r = frontInset(lot, lot.front, 1.6, 0.4, 0.4);
+      b.fp = r; b.parking = false; b.towerPark = true;
+      b.fh = 2.4; b.floors = Math.round(trng.range(16, 26) / 2.4);
+      const h = b.floors * 2.4 + 1.2;
+      const ff = { L: L.LOUVER, g: L.G_GARAGE, gh: 3.2, bay: Math.max(3, W - 0.8), fh: 2.4 };
+      const sf = { L: L.LOUVER, g: -1, gh: 0, bay: 3, fh: 2.4 };
+      addShell(b, r, 0, h, worldFaces(lot.front, ff, sf, sf, sf), L.ROOF_METAL, { tint: trng.pick(['#b8bcc0', '#c8c4b8', '#9aa4ac', '#d0d0cc']) });
+    }
   },
   garden(b, lot, rng) {
     b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
@@ -943,7 +958,7 @@ const DETAIL = {
       mb.reset();
     }
   },
-  parking(b, ctx, rng) { parkingDetail(b, ctx, rng); },
+  parking(b, ctx, rng) { if (b.towerPark) towerParkDetail(b, ctx, rng); else parkingDetail(b, ctx, rng); },
   garden(b, ctx, rng) {
     const r = b.fp;
     const mb = ctx.mb;
@@ -1383,6 +1398,50 @@ function konbiniDetail(b, ctx, rng) {
   ctx.box(b.fp.x0, 0, b.fp.z0, b.fp.x1, 4.8, b.fp.z1);
 }
 
+// ------------------------------------------------ automated tower car park
+function towerParkDetail(b, ctx, rng) {
+  const s = b.shells[0];
+  if (!s) return;
+  const F = Frame.forRect(b.fp, b.front);
+  const W = F.W, D = F.D, H = s.y1;
+  const mb = ctx.mb, sb = ctx.sb;
+  // floor bands and corner posts give the stacked steel frame
+  F.use(mb).mat(L.METAL).hex('#6a7076');
+  for (let y = 3.2; y < H - 0.5; y += 2.4) {
+    mb.box(-0.06, y, -0.06, W + 0.06, y + 0.14, 0.06).box(-0.06, y, -D - 0.06, W + 0.06, y + 0.14, -D + 0.06);
+    mb.box(-0.06, y, -D, 0.06, y + 0.14, 0).box(W - 0.06, y, -D, W + 0.06, y + 0.14, 0);
+  }
+  for (const x of [0, W]) for (const z of [0, -D]) mb.box(x - 0.12, 0, z - 0.12, x + 0.12, H, z + 0.12);
+  // apron with the turntable in front of the car door, a yellow warning lamp and a gate
+  mb.mat(L.CONCRETE, 0, 1).hex('#9a968e').box(0.2, 0, 0, W - 0.2, CURB + 0.02, 1.5);
+  const cx = W / 2;
+  mb.mat(L.METAL, 0, 1).hex('#5a5e62').cyl(cx, CURB + 0.02, 0.75, 0.7, 0.7, 0.02, 14, 1);
+  mb.mat(L.PAINT).hex('#f0c020').cyl(cx + 1.2, 3.25, 0.06, 0.1, 0.1, 0.18, 8, 1);
+  mb.mat(L.WHITE, 2.2, F_ALWAYS, 0).hex('#ffb020').blob(cx + 1.2, 3.5, 0.06, 0.1, 0.1, 0.1, 6, 3, 0, 2);
+  mb.mat(L.PAINT).hex('#e8e8e0').box(0.4, 0.95, 1.4, W - 0.4, 1.0, 1.45);
+  mb.mat(L.PAINT).hex('#d82020');
+  for (let x = 0.6; x < W - 0.5; x += 0.8) mb.box(x, 0.95, 1.4, x + 0.4, 1.0, 1.452);
+  // tall lit "P" blade at the front corner with a vacancy panel underneath
+  const pe = SIGNS.parking && SIGNS.parking[0], ve = SIGNS.coinparking && SIGNS.coinparking[0];
+  const bx = rng.chance(0.5) ? 0.35 : W - 0.35;
+  F.use(mb).mat(L.METAL).hex('#2a2e34').box(bx - 0.06, 4.4, 0.1, bx + 0.06, 10.6, 1.05);
+  if (pe) {
+    sb.reset().mat(0, 1.6, F_ALWAYS, 0).white();
+    for (let k = 0; k < 3; k++) {
+      const y = 4.6 + k * 2.0;
+      const [px, pz] = [F.wx(bx + 0.07, 0.58), F.wz(bx + 0.07, 0.58)];
+      const [qx, qz] = [F.wx(bx - 0.07, 0.58), F.wz(bx - 0.07, 0.58)];
+      sb.sign(px, y, pz, 0.9, 0.9, F.yaw + Math.PI / 2, pe, false);
+      sb.sign(qx, y, qz, 0.9, 0.9, F.yaw - Math.PI / 2, pe, false);
+    }
+    if (ve) sb.sign(F.wx(cx, 0.02), 3.45, F.wz(cx, 0.02), 1.6, 0.8, F.yaw, ve, false);
+    sb.reset();
+  }
+  F.light(ctx, cx, 3.0, 0.8, lin('#fff4e0'), 1.0, 5, 0.1, { pool: 2.2, halo: 0 });
+  F.box(ctx, 0.4, 0, 1.38, W - 0.4, 1.0, 1.46);
+  mb.reset();
+}
+
 // ------------------------------------------------ coin parking
 function parkingDetail(b, ctx, rng) {
   const r = b.fp, mb = ctx.mb;
@@ -1480,4 +1539,4 @@ export function stoneLantern(ctx, x, z, s = 1, thr = 0.2) {
   ctx.box(x - 0.36 * s, 0, z - 0.36 * s, x + 0.36 * s, 1.9 * s, z + 0.36 * s);
 }
 
-export { NEON };
+export { NEON, stairsMesh };

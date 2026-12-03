@@ -15,6 +15,10 @@ const BOLT = { sides: 15 };
 
 export function streetLamp(ctx, x, z, yaw, style, thr) {
   const mb = ctx.mb;
+  // per-neighbourhood brightness / colour plus a little lamp-to-lamp variation
+  const km = (ctx.lampMul || 1) * (0.85 + 0.3 * (((Math.round(x * 7) * 73856093) ^ (Math.round(z * 7) * 19349663)) >>> 0) / 4294967296);
+  const tint = ctx.lampTint;
+  const light = (lx, ly, lz, c, i, r, t, o) => ctx.light(lx, ly, lz, tint || c, i * km, r, t, o);
   mb.at(x, 0, z, yaw).mat(L.METAL);
   if (style === 'modern') {
     mb.hex('#8a9096').cyl(0, 0, 0, 0.12, 0.08, 7.6, 6, 1);
@@ -22,7 +26,7 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     mb.mat(L.WHITE, 3.5, 0, thr).hex('#f4f8ff').cbox(0, 7.55, 1.6, 0.35, 0.08, 0.7);
     mb.mat(L.METAL).hex('#5a6066').cbox(0, 7.63, 1.6, 0.42, 0.1, 0.8);
     const wx = x + Math.sin(yaw) * 1.6, wz = z + Math.cos(yaw) * 1.6;
-    ctx.light(wx, 7.4, wz, LED, 4, 16, thr, { pool: 6.5, halo: 0.9, haloI: 0.5 });
+    light(wx, 7.4, wz, LED, 4, 16, thr, { pool: 6.5, halo: 0.9, haloI: 0.5 });
   } else if (style === 'classic') {
     mb.hex('#2c2f33').cyl(0, 0, 0, 0.14, 0.09, 4.6, 8, 1);
     mb.cbox(0, 0, 0, 0.4, 0.5, 0.4);
@@ -31,7 +35,7 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
       mb.mat(L.WHITE, 3, 0, thr).hex('#fff1d0').cyl(sx, 4.05, 0, 0.18, 0.22, 0.45, 6, 1);
       mb.mat(L.METAL).hex('#2c2f33').cyl(sx, 4.5, 0, 0.26, 0.04, 0.18, 6, 0);
       const wx = x + Math.cos(yaw) * sx, wz = z - Math.sin(yaw) * sx;
-      ctx.light(wx, 4.3, wz, WARM, 2.2, 10, thr, { pool: 4.2, halo: 0.7 });
+      light(wx, 4.3, wz, WARM, 2.2, 10, thr, { pool: 4.2, halo: 0.7 });
     }
   } else if (style === 'shop') {
     // shopping street lamp with banner flags
@@ -40,19 +44,19 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     const e = SIGNS.nobori[(Math.abs(Math.round(x * 3 + z * 7))) % SIGNS.nobori.length];
     ctx.sb.at(x, 0, z, yaw).mat(0, 1.2, 0, thr);
     ctx.sb.white().sign(0.45, 2.8, 0, 0.6, 1.9, Math.PI / 2, e, true);
-    ctx.light(x, 5.6, z, COOLW, 2.6, 12, thr, { pool: 4.5, halo: 0.8 });
+    light(x, 5.6, z, COOLW, 2.6, 12, thr, { pool: 4.5, halo: 0.8 });
   } else if (style === 'pole') {
     // small lamp arm on a concrete utility pole (pole drawn separately)
     mb.hex('#b9b6ae').beam(0, 5.2, 0, 0, 5.4, 1.0, 0.06, 0.06);
     mb.mat(L.WHITE, 2.6, 0, thr).hex('#e8f0ff').cbox(0, 5.25, 1.05, 0.18, 0.08, 0.4);
     const wx = x + Math.sin(yaw) * 1.05, wz = z + Math.cos(yaw) * 1.05;
-    ctx.light(wx, 5.2, wz, COOLW, 2.2, 10, thr, { pool: 4.5, halo: 0.55 });
+    light(wx, 5.2, wz, COOLW, 2.2, 10, thr, { pool: 4.5, halo: 0.55 });
   } else if (style === 'lantern') {
     // old town: wooden post with square paper lantern (andon)
     mb.mat(L.WOOD).hex('#6a4a2e').cbox(0, 0, 0, 0.16, 2.6, 0.16);
     mb.mat(L.SHOJI, 2.4, 0, thr).hex('#fff2d8').cbox(0, 2.6, 0, 0.42, 0.55, 0.42);
     mb.mat(L.WOOD).hex('#3a2818').cbox(0, 3.15, 0, 0.55, 0.08, 0.55);
-    ctx.light(x, 2.85, z, WARM2, 1.6, 8, thr, { pool: 3.2, halo: 0.6 });
+    light(x, 2.85, z, WARM2, 1.6, 8, thr, { pool: 3.2, halo: 0.6 });
   }
   mb.reset();
 }
@@ -304,18 +308,40 @@ export function mailbox(mb, x, z, yaw) {
 }
 
 export function busStop(ctx, x, z, yaw) {
-  const mb = ctx.mb;
-  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#6a7076');
-  mb.box(-2.0, 0, -0.9, -1.92, 2.5, -0.82).box(1.92, 0, -0.9, 2.0, 2.5, -0.82);
-  mb.mat(L.PAINT).hex('#e8eaec').box(-2.2, 2.5, -1.2, 2.2, 2.62, 0.4);
-  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#9fbfcf').box(-2.0, 0.3, -0.9, 2.0, 2.4, -0.86);
-  mb.mat(L.WHITE, 2.2, 0, 0.2).hex('#ffffff').box(-1.6, 2.48, -0.6, 1.6, 2.5, -0.2, { top: false, bottom: true });
+  // modern glass shelter: local +z points at the buildings (back panel), people face the road
+  const mb = ctx.mb, sb = ctx.sb;
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#4a5056');
+  for (const px of [-2.1, 2.1]) for (const pz of [-0.75, 0.72]) mb.box(px - 0.04, 0, pz - 0.04, px + 0.04, 2.45, pz + 0.04);
+  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#a8c4d0').box(-2.06, 0.12, 0.7, 2.06, 2.35, 0.74);
+  mb.box(2.08, 0.12, -0.4, 2.12, 2.35, 0.7);
+  // glass roof on a steel edge frame, lit soffit strip
+  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#c0d4dc').box(-2.3, 2.45, -1.05, 2.3, 2.5, 0.92);
+  mb.mat(L.METAL).hex('#3a3e44').box(-2.3, 2.42, -1.08, 2.3, 2.52, -1.0).box(-2.3, 2.42, 0.86, 2.3, 2.52, 0.94);
+  mb.mat(L.WHITE, 2.2, 0, 0.15).hex('#f4f8ff').box(-1.6, 2.4, -0.25, 1.6, 2.42, -0.1, { sides: 0, top: false, bottom: true });
+  // advertising lightbox closing the left end, timetable display under the roof
+  mb.mat(L.METAL).hex('#2a2e34').box(-2.22, 0.05, -0.35, -2.02, 2.3, 0.74);
+  mb.mat(L.WHITE, 1.4, F_ALWAYS, 0).hex('#ffb030').box(1.2, 2.06, -0.82, 1.9, 2.34, -0.78);
+  mb.mat(L.METAL).hex('#1a1a1a').box(1.18, 2.04, -0.78, 1.92, 2.36, -0.74);
   mb.reset();
-  bench(mb, x + Math.sin(yaw) * -0.5, z + Math.cos(yaw) * -0.5, yaw);
-  ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8ccce').cyl(2.6, 0, -0.3, 0.05, 0.05, 2.6, 6, 1);
-  ctx.mb.mat(L.PAINT).hex('#2a6ad8').cyl(2.6, 2.3, -0.3, 0.3, 0.3, 0.05, 10, 0);
-  ctx.mb.reset();
-  ctx.light(x, 2.4, z, COOLW, 1.2, 6, 0.2, { pool: 2.6, halo: 0 });
+  const e = SIGNS.poster[Math.floor(Math.abs(x * 3 + z * 7)) % SIGNS.poster.length];
+  sb.reset().mat(0, 1.3, F_ALWAYS, 0).white();
+  const L0 = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+  { const [px, pz] = L0(-2.23, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw - Math.PI / 2, e, false); }
+  { const [px, pz] = L0(-2.01, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw + Math.PI / 2, e, false); }
+  sb.reset();
+  bench(mb, x + s * 0.35, z + c * 0.35, yaw + Math.PI);
+  // bus stop sign on its own pole
+  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8ccce').cyl(2.7, 0, -0.6, 0.05, 0.05, 2.7, 6, 1);
+  mb.mat(L.PAINT).hex('#2a6ad8').cyl(2.7, 2.35, -0.6, 0.3, 0.3, 0.05, 10, 0);
+  mb.mat(L.WHITE, 1.2, 0, 0.2).hex('#f0f4f8').box(2.6, 1.3, -0.66, 2.8, 2.0, -0.54);
+  mb.reset();
+  ctx.light(x - s * 0.2, 2.35, z - c * 0.2, COOLW, 1.3, 6, 0.15, { pool: 2.8, halo: 0 });
+  ctx.light(x + (-2.4) * c, 1.2, z - (-2.4) * s, COOLW, 0.8, 4, 0, { always: true, pool: 1.4, halo: 0, poolI: 0.5 });
+  const [ax, az] = L0(-2.1, 0.72), [bx, bz] = L0(2.1, 0.72);
+  ctx.seg(ax, az, bx, bz, 0, 2.4, 0.06);
+  const [cx0, cz0] = L0(-2.12, -0.35), [cx1, cz1] = L0(-2.12, 0.74);
+  ctx.seg(cx0, cz0, cx1, cz1, 0, 2.4, 0.12);
 }
 
 export function trafficCone(mb, x, z) {

@@ -87,21 +87,25 @@ function cityCompile(shader, material) {
         // switching period between ~1.5 and ~8 minutes; a third of the windows never change
         float per = mix(90.0, 480.0, h1);
         float k = h2 < 0.33 ? 0.0 : floor(uTime / per + h2 * 13.0);
-        bool cool = e.b > e.r * 1.02;
+        // strongly coloured panes (bars, karaoke, love hotels) keep their colour and keep nightlife hours
+        float mx = max(e.r, max(e.g, e.b)), mn = min(e.r, min(e.g, e.b));
+        float sat = (mx - mn) / max(mx, 1e-4);
+        bool neon = sat > 0.45;
+        bool cool = !neon && e.b > e.r * 1.02;
         float hs = h12(cell + vec2(k * 17.31, k * 3.17) + 0.7);
-        if (hs > occ * (cool ? uOffice * 0.85 : 0.72)) return vec3(0.0);
+        if (hs > occ * (neon ? 0.88 : cool ? uOffice * 0.85 : 0.72)) return vec3(0.0);
         float hc = h12(cell + 37.7);
         float lum = dot(e, vec3(0.3, 0.55, 0.15));
         vec3 tint = cool
           ? (hc < 0.7 ? vec3(0.86, 0.93, 1.0) : hc < 0.9 ? vec3(1.0, 0.97, 0.9) : vec3(1.0, 0.85, 0.62))
           : (hc < 0.4 ? vec3(1.0, 0.76, 0.48) : hc < 0.72 ? vec3(1.0, 0.86, 0.66) : hc < 0.9 ? vec3(1.0, 0.95, 0.86) : vec3(0.84, 0.92, 1.0));
-        e = mix(e, lum * tint * 1.3, 0.7);
+        e = mix(e, lum * tint * 1.3, 0.7 * (1.0 - smoothstep(0.25, 0.45, sat)));
         e *= mix(0.45, 1.25, h12(cell + 71.1));
         float hb = h12(cell + 5.5);
         if (hb < 0.16) e *= 0.5 + 0.5 * step(0.42, fract(loc.y * 26.0));               // blinds
         else if (hb < 0.34) e *= mix(0.3, 1.0, smoothstep(0.08, 0.2, abs(loc.x - (hb < 0.25 ? 0.2 : 0.8)) - 0.12)); // curtain
         else if (hb < 0.4) e *= mix(0.45, 1.0, smoothstep(0.55, 0.7, loc.y));        // half drawn
-        if (hc > 0.965) e = lum * vec3(0.5, 0.68, 1.25) * (0.55 + 0.45 * vnoise(vec2(uTime * 2.3, cell.x * 7.0 + cell.y))); // TV glow
+        if (hc > 0.965 && !neon) e = lum * vec3(0.5, 0.68, 1.25) * (0.55 + 0.45 * vnoise(vec2(uTime * 2.3, cell.x * 7.0 + cell.y))); // TV glow
         return e;
       }`)
     .replace('#include <map_fragment>', `

@@ -1,6 +1,6 @@
 // World builder: static far geometry, streamed near-detail chunks, colliders, lights.
 import * as THREE from 'three';
-import { RNG, hashF, clamp } from '../core/rng.js';
+import { RNG, hashF, hashInt, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
 import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
@@ -16,8 +16,16 @@ import { dressChunk } from './dress.js';
 import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks, signalController, delineator, parkingMeter } from './props2.js';
 import { vehicle, scooter } from './vehicles.js';
 import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
+import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
 
 const CURB = 0.14;
+// street lamps per district: [brightness, colour] (null keeps each lamp's own colour)
+const LAMP_DT = {
+  office: [1.15, lin('#eef4ff')], towers: [1.2, lin('#eaf2ff')], upscale: [1.0, lin('#fff2dc')],
+  neon: [1.2, null], entertainment: [1.15, null], mixed: [1.0, null],
+  residential: [0.8, lin('#ffe6c4')], oldtown: [0.72, lin('#ffd49a')], harbor: [0.9, lin('#ffb060')],
+};
+const SUBWAY_DT = { office: 0.25, towers: 0.3, neon: 0.25, mixed: 0.12, upscale: 0.2, entertainment: 0.15 };
 export const LAYER_REFLECT = 1;
 
 const POLE_DT = { residential: 1, mixed: 1, oldtown: 1, neon: 1, entertainment: 1, harbor: 1 };
@@ -49,6 +57,37 @@ export class World {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.inRiverBand = (x0, z0, x1, z1) => z1 > 560 && z0 < 1040 && x1 > -1220;
+    this.planFootbridges();
+  }
+
+  // Pedestrian footbridges over the arterials: mid-block, where both pavements are wide
+  // enough for a flight of stairs, away from the river, bridges, the railway and stations.
+  planFootbridges() {
+    const city = this.city;
+    const out = [];
+    const P = { office: 0.45, towers: 0.5, neon: 0.4, mixed: 0.3, entertainment: 0.3, upscale: 0.3, residential: 0.15, harbor: 0.1, oldtown: 0.05 };
+    const railNear = (x, z) => { for (const p of city.rail.pts) if (Math.abs(p[0] - x) < 30 && Math.abs(p[1] - z) < 30) return true; return false; };
+    for (const r of city.roads) {
+      if (r.kind !== 'arterial' || !r.stops) continue;
+      for (let i = 0; i < r.stops.length - 1; i++) {
+        const a0 = r.stops[i].t, a1 = r.stops[i + 1].t;
+        if (a1 - a0 < 70) continue;
+        const mid = (a0 + a1) / 2 + (hashF(Math.round(r.c), Math.round(a0), 17) - 0.5) * (a1 - a0 - 60) * 0.6;
+        const x = r.axis === 'x' ? mid : r.c, z = r.axis === 'x' ? r.c : mid;
+        if (hashF(Math.round(r.c), Math.round(a0), 991) > (P[city.districtAt(x, z).type] ?? 0.2)) continue;
+        const off = r.w / 2 + 1.5;
+        const A = blockAt(city, r.axis === 'x' ? x : x - off, r.axis === 'x' ? z - off : z);
+        const B = blockAt(city, r.axis === 'x' ? x : x + off, r.axis === 'x' ? z + off : z);
+        if (!A || !B || A.type !== 'urban' || B.type !== 'urban') continue;
+        const swA = A.sw[r.axis === 'x' ? 's' : 'e'], swB = B.sw[r.axis === 'x' ? 'n' : 'w'];
+        if (!(swA >= 3.4) || !(swB >= 3.4)) continue;
+        if (riverDist(city, x, z) < RIVER.half + 40 || this.onBridgeXZ(x, z) || railNear(x, z)) continue;
+        if (city.stations.some((s) => Math.hypot(s.x - x, s.z - z) < 90)) continue;
+        const o = r.w / 2 + 0.3 + FB.sw / 2;
+        out.push({ x, z, axis: r.axis, a: mid, c: r.c, rw: r.w, oA: -o, oB: o, seed: hashInt(Math.round(x), Math.round(z), 7) });
+      }
+    }
+    city.footbridges = out;
   }
 
   // ------------------------------------------------------------ static
@@ -504,6 +543,8 @@ export class World {
     for (const blk of ch.blocks) this.blockDetail(blk, ctx);
     for (const n of ch.nodes) this.nodeDetail(n, ctx);
     for (const br of ch.bridges) this.bridgeDetail(br, ctx);
+    for (const fb of city.footbridges) if (fb.x >= ch.x0 && fb.x < ch.x1 && fb.z >= ch.z0 && fb.z < ch.z1) footbridge(ctx, fb, new RNG(fb.seed));
+    for (const lot of ch.lots) if (lot.b) facadeUplights(lot.b, ctx, new RNG(lot.b.seed ^ 0x0b1e));
     if (this.inRiverBand(ch.x0, ch.z0, ch.x1, ch.z1)) this.riverDetail(ch, ctx);
     for (const sp of city.specials) buildSpecialDetail(sp, ctx, ch, city);
     buildRailDetail(city, ctx, ch);
@@ -560,10 +601,23 @@ export class World {
       { k: 'e', ax: 'z', a0: blk.z0, a1: blk.z1, edge: blk.x1, inward: -1 },
     ];
     const lampStyle = P.lamps;
+    // street lighting differs by neighbourhood: brightness and colour temperature
+    const LK = LAMP_DT[blk.dtype] || LAMP_DT.mixed;
+    ctx.lampMul = LK[0] * (0.85 + 0.3 * hashF(Math.round(blk.x0), Math.round(blk.z0), 5));
+    ctx.lampTint = LK[1];
     // occupied spots on the pavement so new props don't land on lamps, trees or each other
     const occ = [];
     const take = (x, z, r = 0.6) => occ.push(x, z, r);
     const free = (x, z, r = 0.6) => { for (let i = 0; i < occ.length; i += 3) if (Math.hypot(occ[i] - x, occ[i + 1] - z) < r + occ[i + 2]) return false; return true; };
+    // footbridge stairs claim their strip of pavement first
+    for (const fb of city.footbridges) {
+      if (fb.x < blk.x0 - 25 || fb.x > blk.x1 + 25 || fb.z < blk.z0 - 25 || fb.z > blk.z1 + 25) continue;
+      for (const o of [fb.oA, fb.oB]) for (let t = -FB.len - FB.half - 0.5; t <= FB.len + FB.half + 0.5; t += 1) {
+        const across = -o; // local +x is world -z (axis x) / +x (axis z)
+        const x = fb.axis === 'x' ? fb.a + t : fb.c + o, z = fb.axis === 'x' ? fb.c + across : fb.a + t;
+        take(x, z, 1.1);
+      }
+    }
     if (blk.passages) for (const p of blk.passages) this.passageDetail(blk, p, ctx);
     for (const sd of sides) {
       const e = blk.edges[sd.k];
@@ -579,7 +633,7 @@ export class World {
         const off = 0.7;
         for (let a = sd.a0 + 8 + rng.range(0, 6); a < sd.a1 - 6; a += lampEvery) {
           const [x, z] = pos(a, off);
-          if (riverDist(city, x, z) < RIVER.half + 2) continue;
+          if (riverDist(city, x, z) < RIVER.half + 2 || !free(x, z, 0.4)) continue;
           streetLamp(ctx, x, z, yawOut, lampStyle === 'pole' || lampStyle === 'lantern' ? 'modern' : lampStyle, thr());
           take(x, z, 0.5);
           ctx.box(x - 0.15, 0, z - 0.15, x + 0.15, 6, z + 0.15);
@@ -589,7 +643,7 @@ export class World {
           for (let a = sd.a0 + 14; a < sd.a1 - 8; a += rng.range(9, 13)) {
             if (!rng.chance(P.trees)) continue;
             const [x, z] = pos(a, Math.min(1.4, sw * 0.35));
-            if (riverDist(city, x, z) < RIVER.half + 2) continue;
+            if (riverDist(city, x, z) < RIVER.half + 2 || !free(x, z, 0.8)) continue;
             ctx.mb.reset().mat(L.CONCRETE).hex('#8a8680').box(x - 0.7, CURB, z - 0.7, x + 0.7, CURB + 0.12, z + 0.7);
             tree(ctx, x, z, kind, rng.range(0.85, 1.1), CURB);
             take(x, z, 0.9);
@@ -602,24 +656,32 @@ export class World {
             if (rng.chance(0.5)) continue;
             const [x0, z0] = pos(a, 0.25), [x1, z1] = pos(b2, 0.25);
             if (riverDist(city, (x0 + x1) / 2, (z0 + z1) / 2) < RIVER.half + 4) continue;
+            let clear = true;
+            for (let t = 0; t <= 1.001 && clear; t += 0.1) clear = free(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0.15);
+            if (!clear) continue;
             guardrail(ctx.mb, x0, z0, x1, z1);
             ctx.seg(x0, z0, x1, z1, 0, 0.9, 0.08);
           }
           // occasional bus stop, phone booth, mailbox
-          if (rng.chance(0.25)) { const [x, z] = pos(sd.a0 + len * rng.range(0.3, 0.7), sw * 0.55); busStop(ctx, x, z, yawOut + Math.PI); }
-          if (rng.chance(0.15)) { const [x, z] = pos(sd.a0 + len * rng.range(0.2, 0.8), sw - 0.8); phoneBooth(ctx, x, z, yawOut); }
-          if (rng.chance(0.2)) { const [x, z] = pos(sd.a0 + len * rng.range(0.2, 0.8), sw - 0.6); mailbox(ctx.mb, x, z, yawOut); }
+          if (rng.chance(0.25)) {
+            const a = sd.a0 + len * rng.range(0.3, 0.7);
+            const [x, z] = pos(a, sw * 0.55), [xa, za] = pos(a - 2, sw * 0.55), [xb, zb] = pos(a + 2.6, sw * 0.55);
+            if (free(x, z, 1.1) && free(xa, za, 1.1) && free(xb, zb, 0.8)) { busStop(ctx, x, z, yawOut + Math.PI); take(x, z, 1.2); take(xa, za, 1.1); take(xb, zb, 0.8); }
+          }
+          if (rng.chance(0.15)) { const [x, z] = pos(sd.a0 + len * rng.range(0.2, 0.8), sw - 0.8); if (free(x, z, 0.6)) { phoneBooth(ctx, x, z, yawOut); take(x, z, 0.6); } }
+          if (rng.chance(0.2)) { const [x, z] = pos(sd.a0 + len * rng.range(0.2, 0.8), sw - 0.6); if (free(x, z, 0.4)) { mailbox(ctx.mb, x, z, yawOut); take(x, z, 0.4); } }
         }
         // bollards near corners
         for (const a of [sd.a0 + 3, sd.a1 - 3]) {
           if (rng.chance(0.5)) continue;
-          for (let k = 0; k < 3; k++) { const [x, z] = pos(a + (a < sd.a0 + 5 ? k : -k) * 1.2, 0.35); bollard(ctx.mb, x, z); take(x, z, 0.3); }
+          for (let k = 0; k < 3; k++) { const [x, z] = pos(a + (a < sd.a0 + 5 ? k : -k) * 1.2, 0.35); if (!free(x, z, 0.2)) continue; bollard(ctx.mb, x, z); take(x, z, 0.3); }
         }
         // bicycles parked on wide sidewalks in dense areas
         if ((blk.dtype === 'neon' || blk.dtype === 'mixed') && sw >= 3 && rng.chance(0.4)) {
           const a0 = sd.a0 + len * rng.range(0.2, 0.6);
           for (let k = 0; k < rng.int(3, 9); k++) {
             const [x, z] = pos(a0 + k * 0.65, sw - 0.9);
+            if (!free(x, z, 0.35)) continue;
             bicycle(ctx.mb, x, z, yawOut + Math.PI / 2 + rng.range(-0.15, 0.15), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0', '#e8c020']));
             take(x, z, 0.5);
           }
@@ -677,6 +739,18 @@ export class World {
           wire(ctx.mb, { x: xa, y: 4.1, z: za }, { x: xb, y: 4.1, z: zb }, 0.3, 0.02);
         }
         if (sd.k === 'n' || sd.k === 'w') this.acrossCables(blk, sd, e, pos, ctx, blk.dtype === 'towers' || blk.dtype === 'upscale' ? 0 : 2 + Math.floor(len / 14));
+        // lit standing signs outside the bars and snacks along nightlife alleys
+        if (blk.dtype === 'entertainment' || blk.dtype === 'neon' || blk.dtype === 'oldtown') {
+          const srng = new RNG(blk.seed ^ 0x57a9 ^ sd.k.charCodeAt(0));
+          const yawAlong = sd.ax === 'x' ? Math.PI / 2 : 0;
+          for (let a = sd.a0 + srng.range(3, 7); a < sd.a1 - 3; a += srng.range(6, 12)) {
+            if (!srng.chance(blk.dtype === 'oldtown' ? 0.35 : 0.6)) continue;
+            const [x, z] = pos(a, -0.32);
+            if (!free(x, z, 0.4) || riverDist(city, x, z) < RIVER.half + 2) continue;
+            standSign(ctx, x, z, yawAlong + (srng.chance(0.5) ? 0 : Math.PI) + srng.range(-0.3, 0.3), srng, srng.range(0.02, 0.3));
+            take(x, z, 0.5);
+          }
+        }
       }
       // vending machines against lot fronts (everywhere, very Tokyo)
       if (rng.chance(blk.dtype === 'residential' ? 0.45 : 0.3) && len > 14) {
@@ -837,6 +911,29 @@ export class World {
         const a = sd.a0 + prng.range(6, Math.max(6.1, len - 6 - n * 0.6));
         const [x, z] = pos(a + n * 0.3, sw - 0.6);
         if (okAt(x, z, n * 0.32)) { bikeRack(ctx, x, z, yawAlong, n, prng); take(x, z, n * 0.32); }
+      }
+      // subway entrances on wide pavements of the busy districts
+      if (e.kind === 'arterial' && sw >= 4.6 && len > 30 && SUBWAY_DT[dt] && prng.chance(nearSt ? 0.4 : SUBWAY_DT[dt])) {
+        const a = prng.chance(0.5) ? sd.a0 + prng.range(6, 10) : sd.a1 - prng.range(6, 10);
+        const o = sw - 1.6;
+        const pts = [-2.6, 0, 2.6].map((t) => pos(a + t, o));
+        if (pts.every(([x, z]) => okAt(x, z, 1.3))) {
+          const [x, z] = pts[1];
+          const flip = prng.chance(0.5) ? 0 : Math.PI;
+          // local +x along the pavement; open end towards the nearer corner
+          subwayEntrance(ctx, x, z, yawOut + flip, prng);
+          for (const [px, pz] of pts) take(px, pz, 1.4);
+        }
+      }
+      // lightbox signs at shop fronts in the nightlife districts
+      if ((dt === 'entertainment' || dt === 'neon') && sw >= 2.4) {
+        for (let a = sd.a0 + prng.range(4, 8); a < sd.a1 - 4; a += prng.range(8, 16)) {
+          if (!prng.chance(0.45)) continue;
+          const [x, z] = pos(a, sw - 0.35);
+          if (!okAt(x, z, 0.4)) continue;
+          standSign(ctx, x, z, yawOut + prng.range(-0.4, 0.4), prng, prng.range(0.02, 0.3));
+          take(x, z, 0.5);
+        }
       }
       // coin parking meters with painted bays on quieter streets of busy districts
       if (e.kind === 'street' && e.w >= 7 && (dt === 'mixed' || dt === 'office' || dt === 'neon' || dt === 'upscale') && len > 40 && prng.chance(0.3)) {
