@@ -13,7 +13,7 @@ import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, 
 import { buildSpecialStatic, buildSpecialDetail } from './specials.js';
 import { buildRailStatic, buildRailDetail } from './rail.js';
 import { dressChunk } from './dress.js';
-import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks } from './props2.js';
+import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks, signalController, delineator, parkingMeter } from './props2.js';
 import { vehicle, scooter } from './vehicles.js';
 import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
 
@@ -497,6 +497,7 @@ export class World {
     const ctx = new BuildCtx(mb, sb, gb, rng);
     ctx.signals = [];
     ctx.chunk = ch;
+    ch.spots = ctx.spots;
     const city = this.city;
     for (const lot of ch.lots) if (lot.b) buildDetail(lot.b, ctx);
     ctx.rng = rng;
@@ -837,6 +838,29 @@ export class World {
         const [x, z] = pos(a + n * 0.3, sw - 0.6);
         if (okAt(x, z, n * 0.32)) { bikeRack(ctx, x, z, yawAlong, n, prng); take(x, z, n * 0.32); }
       }
+      // coin parking meters with painted bays on quieter streets of busy districts
+      if (e.kind === 'street' && e.w >= 7 && (dt === 'mixed' || dt === 'office' || dt === 'neon' || dt === 'upscale') && len > 40 && prng.chance(0.3)) {
+        const n = prng.int(2, 5);
+        const a0 = sd.a0 + prng.range(10, Math.max(10.1, len - 10 - n * 6));
+        const mrng = new RNG(blk.seed ^ 0x9a4c ^ sd.k.charCodeAt(0));
+        const bay = 6;
+        let ok = true;
+        for (let k = 0; k <= n && ok; k++) { const [x, z] = pos(a0 + k * bay, 0.35); ok = okAt(x, z, 0.4); }
+        if (ok) {
+          ctx.mb.reset().mat(L.PAINT, 0, F_GROUND).hex('#f0f0ea');
+          for (let k = 0; k <= n; k++) {
+            const [x, z] = pos(a0 + k * bay, 0.35);
+            parkingMeter(ctx, x, z, yawOut, mrng);
+            take(x, z, 0.4);
+            // bay end lines and the outer line on the carriageway
+            const [ax, az] = pos(a0 + k * bay - 0.06, -0.05), [bx, bz] = pos(a0 + k * bay + 0.06, -2.0);
+            ctx.mb.reset().mat(L.PAINT, 0, F_GROUND).hex('#f0f0ea').flat(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), 0.018, 1);
+          }
+          const [ax, az] = pos(a0, -1.95), [bx, bz] = pos(a0 + n * bay, -2.07);
+          ctx.mb.flat(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), 0.018, 1);
+          ctx.mb.reset();
+        }
+      }
       if ((dt === 'neon' || dt === 'entertainment' || dt === 'mixed') && prng.chance(0.35)) {
         const a = sd.a0 + prng.range(4, len - 4);
         for (let k = 0; k < prng.int(1, 4); k++) {
@@ -965,6 +989,8 @@ export class World {
         mb.at(x, 2.6, z, pyaw).mat(L.METAL).hex('#3a3e44').box(-0.2, 0, 0.1, 0.2, 0.8, 0.35);
         mb.reset();
         ctx.signals.push({ kind: 'ped', x, y: 2.6, z, yaw: pyaw, node: n, axis: alongX ? 'z' : 'x' });
+        // one controller cabinet per junction, strapped to the pole on the pavement side
+        if (i === (n.id % 4)) signalController(ctx, x, z, Math.atan2(Math.sign(ox), Math.sign(oz)));
         // street name plate
         if (rng.chance(0.5)) {
           const pl = SIGN_BY_KEY['plaque_' + (this.city.districtAt(n.x, n.z).id)];
@@ -986,6 +1012,17 @@ export class World {
         if (riverSD(this.city, x, z) > 1) {
           trafficMirror(ctx, x, z, Math.atan2(-sx, -sz));
           ctx.box(x - 0.1, 0, z - 0.1, x + 0.1, 3, z + 0.1);
+        }
+      }
+      // delineator posts guarding a corner of narrow junctions
+      if (rng.chance(0.25) && n.wx > 0 && n.wz > 0) {
+        const sx = rng.sign(), sz = rng.sign();
+        const col = rng.chance(0.7) ? '#f06a1a' : '#f0f0ec';
+        // only along a north-south arm that really continues on that side
+        const zArm = n.roads.some((r) => r.axis === 'z' && Math.abs(r.c - n.x) < 0.6 && n.z + sz * 6 > r.a0 && n.z + sz * 6 < r.a1);
+        for (let k = 0; zArm && k < 3; k++) {
+          const x = n.x + sx * (n.wx / 2 - 0.2), z = n.z + sz * (n.wz / 2 + 0.6 + k * 0.8);
+          if (riverSD(this.city, x, z) > 1) delineator(ctx.mb, x, z, col);
         }
       }
       if (rng.chance(0.3) && n.wx > 0) {

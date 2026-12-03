@@ -51,6 +51,8 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
     mb.mat(L.PAINT).hex(rng.pick(['#f2f2f2', '#e83a3a', '#2a2a2a', '#f2c21a', '#3a8ad8', '#ff7ab0', '#30b060']));
     mb.quad(ca * r - sa * w, y, sa * r + ca * w, ca * r + sa * w, y, sa * r - ca * w, ca * r + sa * w, y + h, sa * r - ca * w, ca * r - sa * w, y + h, sa * r + ca * w);
   }
+  // both sides facing across the line take flyers / sticker clusters in the close dressing
+  { const c = Math.cos(yaw), s = Math.sin(yaw); for (const sg of [-1, 1]) ctx.spot(x + c * 0.165 * sg, 2.35, z - s * 0.165 * sg, c * sg, -s * sg, 0.24, 1.0, 'pole'); }
   // crossarms (across the line) with insulators
   const yT = H - 0.6, yL = H - 1.5;
   mb.mat(L.METAL).hex('#55585c');

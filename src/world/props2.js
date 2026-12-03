@@ -36,6 +36,10 @@ export function utilityCabinet(ctx, x, z, yaw, rng) {
   mb.mat(L.METAL).hex('#5a5c5a').box(w / 2 - 0.12, 0.6, d / 2, w / 2 - 0.08, 0.8, d / 2 + 0.02);
   mb.mat(L.WHITE).hex('#f0f0e8').box(-w / 2 + 0.1, h - 0.1, d / 2, -w / 2 + 0.4, h - 0.02, d / 2 + 0.004, { sides: 4, top: false });
   mb.reset();
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  ctx.spot(x + s * (d / 2 + 0.01), 0.12 + h * 0.55, z + c * (d / 2 + 0.01), s, c, w * 0.9, h * 0.75, 'box');
+  ctx.spot(x + c * (w / 2 + 0.01), 0.12 + h * 0.55, z - s * (w / 2 + 0.01), c, -s, d * 0.9, h * 0.75, 'box');
+  ctx.spot(x - c * (w / 2 + 0.01), 0.12 + h * 0.55, z + s * (w / 2 + 0.01), -c, s, d * 0.9, h * 0.75, 'box');
   ctx.box(x - Math.max(w, d) / 2, 0, z - Math.max(w, d) / 2, x + Math.max(w, d) / 2, h + 0.12, z + Math.max(w, d) / 2);
 }
 
@@ -221,4 +225,36 @@ export function constructionSite(ctx, r, F, rng) {
   F.use(mb).mat(L.WHITE).hex('#f4f4f0').box(1.0, 1.0, -0.04, 2.2, 2.2, 0.0);
   mb.mat(L.PAINT).hex('#2a8a4a').box(1.0, 2.0, -0.002, 2.2, 2.2, 0.004, { sides: 4 });
   mb.reset();
+}
+
+// Traffic signal controller: grey cabinet strapped to a signal pole (local +z = away from the pole)
+export function signalController(ctx, x, z, yaw) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#b8bcb8').rbox(-0.28, 1.6, 0.12, 0.28, 2.5, 0.48, 0.03, 1, 0.02);
+  mb.mat(L.METAL).hex('#7a7e7a').box(-0.2, 1.75, 0.1, 0.2, 1.8, 0.14).box(-0.2, 2.3, 0.1, 0.2, 2.35, 0.14);
+  mb.box(0.22, 1.9, 0.48, 0.25, 2.1, 0.5);
+  mb.mat(L.WHITE).hex('#f0f0e8').box(-0.2, 2.32, 0.48, 0.05, 2.42, 0.485, { sides: 4, top: false });
+  mb.reset();
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  ctx.spot(x + s * 0.49, 2.05, z + c * 0.49, s, c, 0.5, 0.8, 'box');
+}
+
+// Flexible delineator post (orange or white with reflective bands)
+export function delineator(mb, x, z, col = '#f06a1a') {
+  mb.at(x, 0, z, 0).mat(L.PAINT).hex('#2a2a2a').cyl(0, 0, 0, 0.13, 0.13, 0.05, 6, 1);
+  mb.hex(col).cyl(0, 0.05, 0, 0.04, 0.035, 0.75, 6, 1);
+  mb.mat(L.WHITE, 0, F_GLASS).hex('#f4f4f4').cyl(0, 0.55, 0, 0.042, 0.042, 0.05, 6, 0).cyl(0, 0.66, 0, 0.04, 0.04, 0.05, 6, 0);
+  mb.reset();
+}
+
+// Coin-parking meter on the kerb: post, head with a small screen and a numbered bay plate
+export function parkingMeter(ctx, x, z, yaw, rng) {
+  const mb = ctx.mb;
+  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#8a9096').cyl(0, 0, 0, 0.05, 0.05, 1.0, 6, 1);
+  mb.mat(L.PAINT, 0, F_GLASS).hex(rng.pick(['#e8e8e4', '#d8d4c8', '#3a6ab0'])).rbox(-0.14, 1.0, -0.1, 0.14, 1.42, 0.1, 0.03, 1, 0.02);
+  mb.mat(L.WHITE, 1.2, 0, 0.3).hex('#9ad8ff').box(-0.08, 1.26, 0.1, 0.08, 1.35, 0.105, { sides: 4, top: false });
+  mb.mat(L.PAINT).hex('#2a2a2a').box(-0.06, 1.1, 0.1, 0.06, 1.16, 0.11);
+  mb.mat(L.PAINT).hex('#d82020').box(-0.1, 1.42, -0.04, 0.1, 1.5, 0.04);
+  mb.reset();
+  ctx.box(x - 0.15, 0, z - 0.15, x + 0.15, 1.45, z + 0.15);
 }

@@ -5,7 +5,7 @@
 import { L, LAYER_META } from '../gfx/textures.js';
 import { DEC } from '../gfx/decals.js';
 import { F_GROUND, rrOffset } from '../gfx/builder.js';
-import { RNG, clamp, hashF } from '../core/rng.js';
+import { RNG, clamp, hashF, hashInt, valueNoise } from '../core/rng.js';
 import { faceSegments, forEachWindow } from './facade.js';
 import { DTYPES } from './data.js';
 import { riverDist, RIVER } from './layout.js';
@@ -53,6 +53,91 @@ export function dressChunk(ch, d, city) {
   for (const blk of ch.blocks) dressBlock(blk, d, city);
   for (const e of ch.edges) dressRoad(e, d, city, ch);
   for (const n of ch.nodes) dressNode(n, d, city);
+  spotArt(ch, d, city);
+  pierArt(ch, d, city);
+}
+
+// ------------------------------------------------------------ street art density
+// How much graffiti an area attracts: a district base times a patchy noise field, so whole
+// streets stay clean while a few corners nearby are covered. Values above 1 are hotspots.
+const TAG_DT = { neon: 0.75, entertainment: 0.85, harbor: 0.95, mixed: 0.5, residential: 0.16, oldtown: 0.12, office: 0.12, upscale: 0.02, towers: 0.05 };
+function tagHeat(x, z, dt) {
+  const base = TAG_DT[dt] ?? 0.3;
+  const n = valueNoise(x * 0.011, z * 0.011, 71);
+  const t = clamp((n - 0.36) / 0.4, 0, 1);
+  return base * t * t * (3 - 2 * t) * 1.5;
+}
+const seedAt = (x, y, z) => hashInt(Math.round(x * 10), Math.round(z * 10), Math.round(y * 10));
+
+// Stickers, flyers and tags on the surfaces the near tier registered (poles, cabinets, vending machines)
+function spotArt(ch, d, city) {
+  if (!ch.spots || !ch.spots.length) return;
+  const dm = d.dm;
+  for (const p of ch.spots) {
+    const rng = new RNG(seedAt(p.x, p.y, p.z));
+    const H = tagHeat(p.x, p.z, city.districtAt(p.x, p.z).type);
+    const tx = p.nz, tz = -p.nx; // along the surface
+    const put = (kind, u, y, w, h, off, tint = '#ffffff') => {
+      dm.hex(tint);
+      wallDecal(dm, pickDec(rng, kind), p.x + tx * u, y, p.z + tz * u, p.nx, p.nz, w, h, 1, off);
+    };
+    if (p.kind === 'pole') {
+      // flyers and sticker clusters at eye height, a residents' notice now and then
+      if (rng.chance(0.15 + 0.5 * H)) put('stickers', 0, p.y + rng.range(-0.4, 0.2), 0.2, 0.24, 0.006);
+      if (rng.chance(0.08 + 0.3 * H)) put('flyer', 0, p.y + rng.range(-0.1, 0.3), 0.2, 0.27, 0.01, rng.chance(0.3) ? '#e8e4d8' : '#ffffff');
+      if (rng.chance(0.06 + 0.12 * H)) put('poster', 0, p.y + rng.range(-0.3, 0.1), 0.22, 0.31, 0.012);
+      continue;
+    }
+    const hw = p.w / 2, hh = p.h / 2;
+    if (p.w < 0.25 || p.h < 0.12) continue;
+    // painted-over old tags, sometimes tagged again on top
+    if (p.h > 0.5 && rng.chance(H * 0.45)) put('buff', rng.range(-hw * 0.2, hw * 0.2), p.y + rng.range(-hh * 0.2, hh * 0.2), p.w * rng.range(0.6, 0.95), p.h * rng.range(0.4, 0.7), 0.005);
+    if (p.h > 0.5 && rng.chance(H * 0.8)) {
+      const w = Math.min(p.w * 0.95, rng.range(0.6, 1.1));
+      put('tag', rng.range(-hw + w / 2, hw - w / 2), p.y + rng.range(-hh * 0.4, hh * 0.3), w, w * 0.375, 0.008);
+    }
+    const nS = rng.chance(0.25 + 0.6 * H) ? rng.int(1, H > 0.6 ? 4 : 2) : 0;
+    for (let i = 0; i < nS; i++) {
+      const w = Math.min(rng.range(0.16, 0.26), p.w * 0.8);
+      put('stickers', rng.range(-hw + w / 2, hw - w / 2), p.y + rng.range(-hh * 0.6, hh * 0.6), w, w * 1.2, 0.011 + i * 0.001);
+    }
+    if (p.h > 0.5 && rng.chance(0.06 + 0.1 * H)) put('flyer', rng.range(-hw * 0.5, hw * 0.5), p.y + rng.range(0, hh * 0.4), 0.2, 0.27, 0.014);
+  }
+}
+
+// The concrete piers under the elevated railway: buffed patches, tag layers, posters, now and then a mural
+function pierArt(ch, d, city) {
+  const piers = city.railPiers;
+  if (!piers) return;
+  const dm = d.dm, gm = d.gm;
+  for (const pr of piers) {
+    if (pr.x < ch.x0 || pr.x >= ch.x1 || pr.z < ch.z0 || pr.z >= ch.z1) continue;
+    const rng = new RNG(seedAt(pr.x, 1, pr.z) ^ 0x51e);
+    const H = Math.max(0.35, tagHeat(pr.x, pr.z, city.districtAt(pr.x, pr.z).type) + 0.35);
+    const c = Math.cos(pr.yaw), sn = Math.sin(pr.yaw);
+    const ax = c, az = -sn, bx = sn, bz = c;
+    const faces = [[ax, az, 0.9, 2.4], [-ax, -az, 0.9, 2.4], [bx, bz, 1.2, 1.8], [-bx, -bz, 1.2, 1.8]];
+    for (const [nx, nz, o, w] of faces) {
+      const cx = pr.x + nx * o, cz = pr.z + nz * o;
+      const tx = nz, tz = -nx;
+      const put = (b, kind, u, y, ww, hh, off, tint = '#ffffff', k = 1) => { b.hex(tint); wallDecal(b, pickDec(rng, kind), cx + tx * u, y, cz + tz * u, nx, nz, ww, hh, k, off); };
+      // water streaks and dirt from the deck above
+      put(gm, 'streak', rng.range(-w / 4, w / 4), pr.h - 1.6, w * 0.6, 3.2, 0.006, '#ffffff', 0.45);
+      if (w > 2 && rng.chance(0.08 * H)) { put(dm, 'mural', 0, 1.9, w - 0.1, (w - 0.1) * 0.5, 0.008); continue; }
+      if (rng.chance(H * 0.7)) put(dm, 'buff', rng.range(-0.2, 0.2), rng.range(1.0, 1.6), w * rng.range(0.6, 0.95), rng.range(0.8, 1.4), 0.006);
+      const nT = Math.round(H * rng.range(0.5, 3));
+      for (let i = 0; i < nT; i++) {
+        const tw = rng.range(0.7, Math.min(1.6, w - 0.2));
+        put(dm, 'tag', rng.range(-w / 2 + tw / 2, w / 2 - tw / 2), rng.range(0.7, 2.3), tw, tw * 0.375, 0.009 + i * 0.001);
+      }
+      if (rng.chance(0.3 * H)) {
+        const n = rng.int(1, 4), u0 = rng.range(-w / 2 + 0.4, w / 2 - 0.4 - (n - 1) * 0.48);
+        for (let i = 0; i < n; i++) put(dm, 'poster', u0 + i * 0.48, rng.range(1.45, 1.6), 0.46, 0.65, 0.013 + i * 0.001, rng.chance(0.5) ? '#d8d4cc' : '#ffffff');
+      }
+      if (rng.chance(0.4 * H)) put(dm, 'stickers', rng.range(-w / 3, w / 3), rng.range(1.2, 1.8), 0.24, 0.29, 0.015);
+      if (rng.chance(0.5)) put(dm, 'crackweed', rng.range(-w / 4, w / 4), 0.07, Math.min(w, 1.4), 0.5, 0.01);
+    }
+  }
 }
 
 // ============================================================ buildings
@@ -76,6 +161,7 @@ function dressBuilding(b, d, city) {
   ctx.G = GREEN[b.dt] ?? 0.5;
   ctx.overgrown = small && old > 0.6 && grng.chance(0.05 * ctx.G + 0.008);
   if (ctx.overgrown) ctx.mossy = true;
+  ctx.heat = tagHeat((b.fp.x0 + b.fp.x1) / 2, (b.fp.z0 + b.fp.z1) / 2, b.dt) * (0.45 + old) * (b.type === 'warehouse' ? 1.4 : 1);
   // shells of neighbouring buildings, to skip walls that face another wall a few cm away
   const fp = b.fp;
   ctx.nbr = [];
@@ -468,7 +554,20 @@ function ledge(mb, s, rc, seg, y0, y1, out, under) {
 }
 
 // --------------------------------------------------- pipes, meters, vents, AC units
+// Blue 住居表示 address plate near the street corner of a building
+function addressPlate(ctx, q) {
+  const { d, b } = ctx;
+  if (!q.front || q.len < 3 || ctx.grng.next() > 0.3) return;
+  const x = ctx.grng.chance(0.5) ? 0.35 : q.len - 0.35;
+  const mb = d.mb;
+  mb.at(q.ax, 0, q.az, q.yaw).mat(L.PAINT).hex('#1d4f9f').box(x - 0.11, 2.1, 0, x + 0.11, 2.55, 0.015, { sides: 4, top: false, bottom: true });
+  mb.hex('#f0f0f0').box(x - 0.08, 2.38, 0.015, x + 0.08, 2.43, 0.018, { sides: 4, top: false }).box(x - 0.08, 2.2, 0.015, x + 0.08, 2.3, 0.018, { sides: 4, top: false });
+  mb.reset();
+  void b;
+}
+
 function wallUtilities(ctx, s, q) {
+  addressPlate(ctx, q);
   const { d, b, rng, small } = ctx;
   const mb = d.mb;
   const H = s.y1;
@@ -586,12 +685,7 @@ function grime(ctx, s, q, ground) {
       wallDecal(dm, e, q.ax + q.dx * x, rng.range(1.35, 1.6), q.az + q.dz * x, q.nx, q.nz, 0.52, 0.74, 1, 0.014 + i * 0.002);
     }
   }
-  if ((b.type === 'warehouse' || (b.dt === 'neon' || b.dt === 'entertainment' || b.dt === 'harbor')) && !q.front && q.len > 4 && rng.chance(0.3)) {
-    const w = rng.range(2.4, Math.min(5, q.len - 1));
-    const x = rng.range(w / 2 + 0.3, q.len - w / 2 - 0.3);
-    dm.white();
-    wallDecal(dm, pickDec(rng, 'graffiti'), q.ax + q.dx * x, rng.range(1.0, 1.4), q.az + q.dz * x, q.nx, q.nz, w, w * 0.375, 1, 0.016);
-  }
+  streetArt(ctx, s, q, street);
   if (old > 0.55 && rng.chance(0.35) && q.len > 1.5) {
     dm.white();
     const w = rng.range(0.5, 1.2);
@@ -602,6 +696,51 @@ function grime(ctx, s, q, ground) {
     dm.white();
     const x = rng.range(0.6, Math.max(0.7, q.len - 0.6));
     wallDecal(dm, pickDec(rng, 'notice'), q.ax + q.dx * x, 1.5, q.az + q.dz * x, q.nx, q.nz, 0.36, 0.5, 1, 0.015);
+  }
+}
+
+// Graffiti on walls, its density driven by the area's heat: none at all on most walls,
+// layered pieces, tags, painted-over patches and sticker slaps where it is high.
+function streetArt(ctx, s, q, street) {
+  const { d, b } = ctx;
+  const H = ctx.heat;
+  if (H < 0.03 || q.len < 1.6 || q.hidden > 0.5) return;
+  const rng = new RNG(b.seed ^ (q.k.charCodeAt(0) * 7717) ^ Math.round(s.x0 * 3 + s.z0 * 5));
+  const dm = d.dm;
+  const at = (kind, x, y, w, h, off, tint = '#ffffff') => { dm.hex(tint); wallDecal(dm, pickDec(rng, kind), q.ax + q.dx * x, y, q.az + q.dz * x, q.nx, q.nz, w, h, 1, off); };
+  const exposed = !q.front || b.type === 'warehouse';
+  const P = exposed ? H : H * 0.15;
+  const blank = !q.M.meta.wins;
+  // a commissioned mural on big blank side walls in the hottest spots
+  if (exposed && blank && q.len > 6 && rng.chance(Math.min(0.5, P * 0.18))) {
+    const w = Math.min(q.len - 1, rng.range(5, 9));
+    at('mural', rng.range(w / 2 + 0.4, q.len - w / 2 - 0.4), 0.3 + w * 0.25 + rng.range(0, 0.6), w, w * 0.5, 0.018);
+    return;
+  }
+  // painted-over rectangles: some bare, some with fresh tags on top
+  const nB = rng.chance(P * 0.5) ? rng.int(1, 3) : 0;
+  for (let i = 0; i < nB; i++) {
+    const w = rng.range(1.0, Math.min(3, q.len - 0.4));
+    at('buff', rng.range(w / 2 + 0.2, q.len - w / 2 - 0.2), rng.range(0.9, 1.5), w, w * rng.range(0.4, 0.6), 0.013 + i * 0.0005);
+  }
+  // big pieces (older graffiti set) and quick tags
+  if (rng.chance(P * 0.35) && q.len > 4) {
+    const w = rng.range(2.2, Math.min(4.5, q.len - 1));
+    at('graffiti', rng.range(w / 2 + 0.3, q.len - w / 2 - 0.3), rng.range(1.0, 1.4), w, w * 0.375, 0.016);
+  }
+  const nT = Math.min(8, Math.round(P * q.len / 3 * rng.range(0.3, 1.2)));
+  for (let i = 0; i < nT; i++) {
+    const w = rng.range(0.6, 1.3);
+    at('tag', rng.range(w / 2, Math.max(w / 2 + 0.01, q.len - w / 2)), rng.range(0.6, 2.4), w, w * 0.375, 0.017 + i * 0.0004);
+  }
+  // sticker slaps and gig flyers around head height
+  if (street || exposed) {
+    const nS = rng.chance(0.3 + P * 0.5) ? Math.round(P * 3 * rng.next()) : 0;
+    for (let i = 0; i < nS; i++) at('stickers', rng.range(0.3, q.len - 0.3), rng.range(1.2, 2.0), 0.22, 0.26, 0.019);
+    if (rng.chance(P * 0.3)) {
+      const n = rng.int(2, 6), x0 = rng.range(0.4, Math.max(0.41, q.len - 0.4 - n * 0.24));
+      for (let i = 0; i < n; i++) at('flyer', x0 + i * rng.range(0.2, 0.26), rng.range(1.35, 1.6), 0.2, 0.27, 0.02 + i * 0.0005);
+    }
   }
 }
 
@@ -661,6 +800,23 @@ function dressBlock(blk, d, city) {
       const [x, z] = pos(sd.a0 + rng.range(2, len - 2), rng.range(0.5, w - 0.5));
       groundDecal(d.gm, pickDec(rng, 'crack'), x, Y + 0.001, z, 1.6, 1.6, rng.next() * 6, 0.45);
     }
+    // cigarette butts by the kerb and lot fronts, cans and paper (more in nightlife areas), weeds in the joints
+    const nB = Math.floor(len / (busy ? 10 : 30));
+    for (let i = 0; i < nB; i++) {
+      const [x, z] = pos(sd.a0 + rng.range(1, len - 1), rng.chance(0.5) ? rng.range(0.15, 0.5) : rng.range(w - 0.6, w - 0.15));
+      d.dm.white();
+      groundDecal(d.dm, pickDec(rng, rng.chance(0.6) ? 'butts' : rng.chance(0.5) ? 'cans' : 'paper'), x, Y + 0.0025, z, rng.range(0.4, 0.6), rng.range(0.4, 0.6), rng.next() * 6, 1, F_GROUND);
+    }
+    const G = GREEN[blk.dtype] ?? 0.5;
+    const nW = Math.floor(len / 12 * G);
+    for (let i = 0; i < nW; i++) {
+      // along the kerb line or where the pavement meets the lots
+      const kerb = rng.chance(0.5);
+      const [x, z] = pos(sd.a0 + rng.range(2, len - 2), kerb ? 0.12 : w - 0.1);
+      d.dm.white();
+      groundDecal(d.dm, pickDec(rng, 'crackweed'), x, Y + 0.0028, z, rng.range(0.8, 1.6), 0.3, ang, 1, F_GROUND);
+      if (rng.chance(0.4)) weed(d, rng, x, CURB, z, rng.range(0.5, 0.9));
+    }
     // chalk marks / survey arrows on the kerb line, rarely
     if (rng.chance(0.08)) {
       const [x, z] = pos(sd.a0 + rng.range(2, len - 2), 0.45);
@@ -696,6 +852,52 @@ function dressRoad(e, d, city, ch) {
       }
     }
   }
+  // litter washed into the gutter line
+  if (r.kind === 'street' || r.kind === 'arterial') {
+    for (let i = 0; i < Math.floor(len / 22); i++) {
+      const side = rng.sign();
+      const [x, z] = along(e.s0 + rng.range(1, len - 1), side * (r.w / 2 - 0.2));
+      if (!inCh(x, z) || isRiver(x, z)) continue;
+      d.dm.white();
+      groundDecal(d.dm, pickDec(rng, rng.pick(['butts', 'cans', 'paper', 'leaves'])), x, 0.013, z, 0.5, 0.5, rng.next() * 6, 1, F_GROUND);
+    }
+  }
+  // lanes and alleys: covered concrete drainage channels (側溝) along the edges, lids with steel grates
+  if ((r.kind === 'lane' || r.kind === 'alley') && len > 6) {
+    const sides = r.kind === 'alley' ? [rng.sign()] : rng.chance(0.6) ? [-1, 1] : [rng.sign()];
+    for (const side of sides) {
+      const o0 = side * (r.w / 2 - 0.02), o1 = side * (r.w / 2 - 0.36);
+      const lo = Math.min(o0, o1), hi = Math.max(o0, o1);
+      mb.reset().mat(L.CONCRETE, 0, F_GROUND).hex(rng.pick(['#b8b4aa', '#aaa69c', '#c0bcb2']));
+      const L0 = 0.6;
+      for (let s = e.s0 + 0.3; s < e.s1 - 0.3 - L0; s += L0) {
+        const [ax, az] = along(s, lo), [bx, bz] = along(s + L0 - 0.025, hi);
+        if (!inCh((ax + bx) / 2, (az + bz) / 2) || isRiver(ax, az)) continue;
+        mb.flat(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), 0.02, 1);
+      }
+      for (let s = e.s0 + rng.range(2, 6); s < e.s1 - 2; s += rng.range(6, 12)) {
+        const [x, z] = along(s, side * (r.w / 2 - 0.19));
+        if (!inCh(x, z) || isRiver(x, z)) continue;
+        d.dm.white();
+        groundDecal(d.dm, pickDec(rng, 'drain'), x, 0.026, z, 0.62, 0.3, ang, 1, F_GROUND);
+      }
+      // weeds and moss pushing out of the channel joints
+      for (let i = 0; i < Math.floor(len / 9); i++) {
+        const [x, z] = along(e.s0 + rng.range(1, len - 1), side * (r.w / 2 - 0.05));
+        if (!inCh(x, z) || isRiver(x, z)) continue;
+        d.dm.white();
+        groundDecal(d.dm, pickDec(rng, 'crackweed'), x, 0.027, z, rng.range(0.6, 1.2), 0.24, ang, 1, F_GROUND);
+      }
+    }
+    // a bit more rubbish in alleys
+    const nL = Math.floor(len / (r.kind === 'alley' ? 6 : 16));
+    for (let i = 0; i < nL; i++) {
+      const [x, z] = along(e.s0 + rng.range(1, len - 1), rng.range(-r.w / 2 + 0.3, r.w / 2 - 0.3));
+      if (!inCh(x, z) || isRiver(x, z)) continue;
+      d.dm.white();
+      groundDecal(d.dm, pickDec(rng, rng.pick(['butts', 'paper', 'cans', 'litter'])), x, 0.014, z, 0.5, 0.5, rng.next() * 6, 1, F_GROUND);
+    }
+  }
   if (r.kind === 'alley') return;
   // manholes on the carriageway
   const step = r.kind === 'lane' ? 22 : 28;
@@ -715,7 +917,7 @@ function dressRoad(e, d, city, ch) {
     if (!inCh(x, z) || isRiver(x, z)) continue;
     const kind = rng.pick(['apatch', 'apatch', 'crack', 'oil', 'oil', 'puddle']);
     const w = kind === 'apatch' ? rng.range(1.5, 4) : rng.range(1.2, 2.6);
-    groundDecal(d.gm, pickDec(rng, kind), x, 0.004 + i * 0.0002, z, w, kind === 'apatch' ? w * rng.range(0.5, 1) : w, kind === 'apatch' ? ang : rng.next() * 6, kind === 'apatch' ? 0.8 : 0.45);
+    groundDecal(d.gm, pickDec(rng, kind), x, 0.004 + i * 0.0002, z, w, kind === 'apatch' ? w * rng.range(0.5, 1) : w, kind === 'apatch' ? ang : rng.next() * 6, kind === 'apatch' ? rng.range(0.3, 0.5) : 0.4);
   }
 }
 

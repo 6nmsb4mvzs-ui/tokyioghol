@@ -125,6 +125,7 @@ export function buildRailStatic(city, ctx) {
   }
   // piers + catenary along the loop
   const R = city.rail;
+  city.railPiers = [];
   for (let s = 0; s < R.total; s += 20) {
     const st = stationNear(city, s);
     const i = Math.floor(s / R.step);
@@ -140,6 +141,7 @@ export function buildRailStatic(city, ctx) {
         mb.reset();
         const F = new Frame(p[0], p[1], yaw);
         F.box(ctx, -0.9, -1, -1.2, 0.9, UNDER, 1.2);
+        city.railPiers.push({ x: p[0], z: p[1], yaw, h: UNDER - 0.9 });
       }
     }
     // catenary masts every 40 m

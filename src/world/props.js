@@ -118,6 +118,12 @@ export function vending(ctx, x, z, yaw, count = 1) {
     sb.at(x, 0, z, yaw).mat(0, 1.6, F_ALWAYS, 0).white().sign(ox, 0.05, 0.004, 0.96, 1.76, 0, e, false);
   }
   mb.reset();
+  // the outer sides of the row take stickers and tags
+  {
+    const s = Math.sin(yaw), c = Math.cos(yaw), hw = count * 0.525 + 0.005;
+    ctx.spot(x + c * hw - s * 0.4, 1.0, z - s * hw - c * 0.4, c, -s, 0.7, 1.5, 'box');
+    ctx.spot(x - c * hw - s * 0.4, 1.0, z + s * hw - c * 0.4, -c, s, 0.7, 1.5, 'box');
+  }
   ctx.light(x + Math.sin(yaw) * 0.6, 1.2, z + Math.cos(yaw) * 0.6, COOLW, 1.6 * Math.sqrt(count), 6, 0, { always: true, pool: 1.6 + count * 0.5, halo: 0, poolI: 0.8, px: Math.sin(yaw) * 0.5, pz: Math.cos(yaw) * 0.5 });
   ctx.box(Math.min(x - 0.6 * count, x + 0.6 * count), 0, z - 0.6 * count, x + 0.6 * count, 1.9, z + 0.6 * count);
 }
@@ -269,6 +275,13 @@ export function guardrail(mb, x0, z0, x1, z1) {
   mb.reset();
   mb.beam(x0, 0.75, z0, x1, 0.75, z1, 0.05, 0.08);
   mb.beam(x0, 0.45, z0, x1, 0.45, z1, 0.05, 0.08);
+  // amber reflectors on every second post
+  mb.mat(L.WHITE, 0.6, F_GLASS, 0.6).hex('#ffb020');
+  for (let i = 0; i <= n; i += 2) {
+    const t = i / n;
+    mb.at(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t, Math.atan2(x1 - x0, z1 - z0)).box(-0.06, 0.82, -0.03, 0.06, 0.9, 0.03);
+  }
+  mb.reset();
 }
 
 export function phoneBooth(ctx, x, z, yaw) {
@@ -279,6 +292,7 @@ export function phoneBooth(ctx, x, z, yaw) {
   mb.mat(L.WHITE, 2, 0, 0.3).hex('#ffffff').box(-0.3, 2.2, -0.3, 0.3, 2.22, 0.3, { top: false, bottom: true });
   mb.mat(L.PAINT).hex('#3aa86a').box(-0.2, 1.0, -0.45, 0.2, 1.5, -0.3);
   mb.reset();
+  { const s = Math.sin(yaw), c = Math.cos(yaw); ctx.spot(x - s * 0.53, 2.3, z - c * 0.53, -s, -c, 0.9, 0.16, 'box'); }
   ctx.box(x - 0.52, 0, z - 0.52, x + 0.52, 2.4, z + 0.52);
 }
 

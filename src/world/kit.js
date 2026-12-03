@@ -102,7 +102,11 @@ export class BuildCtx {
     this.mb = mb; this.sb = sb; this.gb = gb; this.rng = rng;
     this.cols = [];
     this.lights = [];
+    this.spots = [];
   }
+  // A surface for stickers / tags / flyers, decorated later by the close-range dressing:
+  // centre (x, y, z), outward normal (nx, nz), size w x h. kind: 'box' | 'pole' | 'wall'
+  spot(x, y, z, nx, nz, w, h, kind = 'box') { this.spots.push({ x, y, z, nx, nz, w, h, kind }); }
   box(x0, y0, z0, x1, y1, z1, mat = 0) {
     if (x1 - x0 < 1e-3 || z1 - z0 < 1e-3) return;
     this.cols.push({ t: 0, x0, y0, z0, x1, y1, z1, m: mat });
