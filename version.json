@@ -1,17 +1,16 @@
 {
-  "version": "0.4.1",
-  "build": 5,
+  "version": "0.5.0",
+  "build": 6,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-07",
   "notes": [
-    "Streets are much less shiny: wet roads look damp and satin instead of mirror-like, with reflections only in scattered puddles that grow when it rains",
-    "Weathered textures on every building: peeling paint, two-tone bands, tiles, brick, stains and rust streaks",
-    "New walls: old mortar blocks with barred windows, peeling stucco, raw concrete, mosaic tile, corrugated tin",
-    "Rusty shutters, security grilles, mossy block walls, rising damp and grime on roads, roofs and props",
-    "Lit billboards with 40 Tokyo-style ad campaigns: beer, tea, clinics, idols, anime films, gacha, cup noodles",
-    "Rooftop billboards with steel frames, catwalks and lamps, plus internally lit light boxes",
-    "Big framed ads on blank side walls that rise above their neighbours",
-    "Video screens, bus shelters, station concourses and department store banners show the new ads"
+    "Every window now looks into a real room that shifts with your viewpoint: walls, floor, ceiling lamp and furniture",
+    "Homes get sofas, tables, bookcases, pot plants and laundry; offices get desks, monitors, light rows and far windows",
+    "Glass reflects the sky with each pane catching it a little differently, with dim rooms behind it by day",
+    "Curtains and blinds stay in the same place by day and night; some bathroom and stair windows are frosted",
+    "Lit rooms at night show their lamp and furniture instead of glowing flat; less glare and haze around buildings",
+    "Less grime and streaking on glass",
+    "0.4.1: streets are much less shiny, with reflections only in puddles"
   ]
 }

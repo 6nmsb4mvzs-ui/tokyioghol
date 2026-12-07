@@ -4,7 +4,7 @@ import { buildTextureArrays } from './gfx/textures.js';
 import { buildSignAtlas, SIGNS } from './gfx/signs.js';
 import { buildDetailTexture } from './gfx/weathering.js';
 import { buildDecalAtlas } from './gfx/decals.js';
-import { U } from './gfx/materials.js';
+import { U, updateWindowKinds } from './gfx/materials.js';
 import { generateLayout, riverDist } from './world/layout.js';
 import { Collision } from './world/collision.js';
 import { World } from './world/world.js';
@@ -60,6 +60,7 @@ class Game {
     this.tex = tex;
     U.uAlbedoArr.value = tex.albedo;
     U.uEmissiveArr.value = tex.emissive;
+    updateWindowKinds();
     U.uDetail.value = buildDetailTexture();
     await this.progress(0.18, 'Writing signs…');
     const atlas = await buildSignAtlas(r, P(0.18, 0.3, 'Writing signs…'));
