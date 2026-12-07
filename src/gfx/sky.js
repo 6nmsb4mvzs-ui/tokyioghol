@@ -16,7 +16,7 @@ const skyFrag = /* glsl */`
   uniform vec3 uSunDir; uniform vec3 uMoonDir;
   uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uSunCol; uniform vec3 uGlowCol;
   uniform float uNightS; uniform float uCloud; uniform float uTime; uniform float uOvercast; uniform float uMoonPhase;
-  uniform vec3 uCityGlow; uniform float uFuji;
+  uniform vec3 uCityGlow; uniform float uFuji; uniform vec3 uFogColor;
   varying vec3 vDir;
   float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -60,12 +60,18 @@ const skyFrag = /* glsl */`
     float prof = 0.0;
     prof = max(prof, 0.055 - abs(fa) * 0.22);
     prof = max(prof, 0.012 - abs(fa + 0.5) * 0.03 + vn(vec2(az * 30.0, 2.0)) * 0.006);
-    prof = max(prof, 0.01 + vn(vec2(az * 12.0, 7.0)) * 0.012);
+    // (the low hills stand behind the mainland shores, not over the open sea to the south)
+    float openSea = smoothstep(0.1, 0.6, d.z) * smoothstep(-0.6, -0.1, d.x);
+    prof = max(prof, (0.01 + vn(vec2(az * 12.0, 7.0)) * 0.012) * (1.0 - openSea));
+    float haze = 0.0;
     if (y > -0.02 && y < prof && uFuji > 0.0) {
       vec3 mcol = mix(uHorizon * 0.55, uZenith * 0.4, 0.4);
       float snow = smoothstep(prof - 0.016, prof - 0.012, y) * step(abs(fa), 0.2);
       mcol = mix(mcol, uHorizon * 1.25 + uSunCol * 0.05, snow * 0.8);
       col = mix(col, mcol, uFuji * 0.85 * (1.0 - uOvercast));
+      // far behind the fogged-out mainland: the foot of the range dissolves into the same haze
+      float crest = mix(0.55, 0.2, smoothstep(0.45, 0.25, abs(fa)));
+      haze = mix(crest, 0.97, 1.0 - smoothstep(0.0, prof, y)) * uFuji;
     }
     // clouds on a virtual plane
     if (y > 0.0) {
@@ -82,6 +88,7 @@ const skyFrag = /* glsl */`
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, haze);
   }`;
 
 export class Sky {
@@ -101,6 +108,7 @@ export class Sky {
       uTime: U.uTime,
       uMoonPhase: { value: 0.6 },
       uFuji: { value: 1 },
+      uFogColor: U.uFogColor,
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: skyVert, fragmentShader: skyFrag,

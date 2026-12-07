@@ -63,6 +63,14 @@
   - Yoyogi and Shiba: a shrub understory.
   - Pocket parks: a ring of trees and shrubs and a flower bed, instead of six trees on grass.
 - Slightly stronger daytime sky light, so the narrower lanes stay readable.
+- Fixes found while testing:
+  - Station canopies: the pale panels under the roof were never drawn (the box was built
+    with no faces), so the canopy undersides looked like dark sky. They now render.
+  - Horizon: the painted range of hills in the sky ran all the way round the horizon and was
+    darker than the fog. Where the fully fogged mainland stood in front of it, it looked like
+    a skyline floating above the sea. The foot of the hills now fades into the same haze, the
+    crest stays faint (except the snow peak in the west-south-west), and there are no hills
+    over the open sea to the south.
 
 ### Files
 - New: `src/world/geo.js`, `src/world/shore.js`, `src/world/lines.js`,
@@ -92,7 +100,10 @@
   - Shinjuku and Central Park from the air;
   - Central Park at ground level;
   - the railway pass: elevated stations, platforms, a ground station, a level crossing, the
-    freight yard, subway entrances and the Odaiba line.
+    freight yard, subway entrances and the Odaiba line;
+  - lanes and alleys in Shinjuku, Meguro and Togoshi, Kabukichō by day, Ikebukuro at street
+    level and from the air;
+  - the horizon over the bay, out to the open sea and towards the snow peak.
 - Layout statistics script (per district: lot cover, building cover, building mix,
   heights, road widths) before and after the density pass.
 - Saves: the stored position goes through the existing safe-spot search, so an old save
@@ -106,5 +117,7 @@
 ### Limitations and remaining issues
 - There are no trains, only the infrastructure for them. The subway is entrances only:
   there is no underground level.
-- Neon-district lanes between tower podiums are still fairly plain at street level.
-- The distant mainland skyline reads as a band on the horizon when seen from very high up.
+- Lanes between the tower podiums in the neon districts have signs and service clutter,
+  but less than the small districts.
+- The mainland across the water is fully fogged by day. It shows as a pale silhouette, not
+  as detailed buildings.
