@@ -159,17 +159,20 @@ function cityCompile(shader, material) {
         diffuseColor.rgb *= g1 * (1.0 + (d3.a - 0.5) * 0.24 * k) * mix(vec3(1.0), dirtTint, dirt);
         gloss *= 1.0 - dirt * 0.4;
       }
-      float wetMask = 0.0;
+      // wet ground: damp everywhere (darker, satin), mirror-like only inside puddles,
+      // which collect in the low spots and spread as the ground gets wetter
+      float damp = 0.0, puddle = 0.0;
       if ((fl & 1) != 0) {
-        float n1 = vnoise(vWPos.xz * 0.13) * 0.65 + vnoise(vWPos.xz * 0.7) * 0.35;
-        float pud = smoothstep(0.42, 0.68, n1);
-        wetMask = uWet * mix(0.5, 1.0, pud);
-        diffuseColor.rgb *= mix(1.0, 0.45, wetMask);
+        damp = uWet;
+        float n1 = vnoise(vWPos.xz * 0.19) * 0.55 + vnoise(vWPos.xz * 0.61) * 0.3 + vnoise(vWPos.xz * 2.3) * 0.15;
+        puddle = smoothstep(0.69, 0.73, n1 + 0.05 * uWet) * smoothstep(0.15, 0.6, uWet);
+        diffuseColor.rgb *= mix(1.0, 0.74, damp) * mix(1.0, 0.72, puddle);
       }
       if ((fl & 8) != 0) gloss = max(gloss, 0.85);`)
     .replace('#include <roughnessmap_fragment>', `
       float roughnessFactor = mix(roughness, 0.08, gloss);
-      roughnessFactor = mix(roughnessFactor, 0.04, wetMask);`)
+      roughnessFactor = mix(roughnessFactor, 0.5, damp * 0.6);
+      roughnessFactor = mix(roughnessFactor, 0.05, puddle);`)
     .replace('#include <emissivemap_fragment>', `
       {
         float selfE = vData.y;
@@ -187,11 +190,11 @@ function cityCompile(shader, material) {
       if ((fl & 1) != 0 && uReflOn > 0.5) {
         vec2 rip = vec2(vnoise(vWPos.xz * 3.1 + uTime * 0.7 * uRain), vnoise(vWPos.zx * 2.7 - uTime * 0.6 * uRain)) - 0.5;
         vec4 rc = vReflCoord;
-        rc.xy += rip * (0.012 + 0.035 * uRain + 0.02 * (1.0 - wetMask)) * rc.w;
+        rc.xy += rip * (0.012 + 0.035 * uRain + 0.05 * (1.0 - puddle)) * rc.w;
         vec3 refl = texture2DProj(uRefl, rc).rgb;
         float ndv = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
         float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-        float k = mix(0.04, 0.9, wetMask) * mix(0.45, 1.0, fres);
+        float k = mix(mix(0.015, 0.1, damp), 0.7, puddle) * mix(0.3, 1.0, fres);
         outgoingLight = outgoingLight * (1.0 - k * 0.6) + refl * k;
       }
       #include <opaque_fragment>`);
@@ -380,7 +383,7 @@ export function makeDecalMaterial(atlas) {
         }`)
       .replace('#include <roughnessmap_fragment>', `
         float roughnessFactor = roughness;
-        if ((int(vData.z + 0.5) & 1) != 0) { roughnessFactor = mix(roughness, 0.12, uWet); diffuseColor.rgb *= mix(1.0, 0.6, uWet); }`);
+        if ((int(vData.z + 0.5) & 1) != 0) { roughnessFactor = mix(roughness, 0.45, uWet); diffuseColor.rgb *= mix(1.0, 0.76, uWet); }`);
   };
   m.customProgramCacheKey = () => 'decal';
   return m;
