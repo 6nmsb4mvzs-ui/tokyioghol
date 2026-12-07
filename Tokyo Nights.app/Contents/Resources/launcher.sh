@@ -1,10 +1,12 @@
 #!/bin/bash
+# launcher-rev: 2
 # Tokyo Nights launcher for macOS.
 #
 # 1. Keeps a copy of the game in ~/Library/Application Support/Tokyo Nights/current
 # 2. Checks GitHub (main branch) for a newer build and installs it before starting
-# 3. Opens the game in its own chromeless window (Chrome / Edge / Brave / Chromium),
-#    or in Safari if none of those is installed.
+# 3. Opens the game in its own native window (TokyoNightsPlayer.app, built on the WebKit
+#    that ships with macOS). If that ever fails to start, it falls back to a chromeless
+#    Chrome / Edge / Brave window, or Safari.
 #
 # Works with the stock macOS bash 3.2 and needs nothing but curl and ditto,
 # which ship with every Mac.
@@ -16,6 +18,10 @@ SUPPORT="$HOME/Library/Application Support/Tokyo Nights"
 GAME="$SUPPORT/current"
 LOG="$SUPPORT/launcher.log"
 BUNDLE_ROOT="$1"   # folder holding the .app (a checkout of the repo), may be empty or read-only
+MODE="$2"          # "app" when started by Tokyo Nights.app itself
+LAUNCHER_REV=2
+WORK=""          # scratch folder this launcher made (and only that one gets deleted)
+drop_work() { case "$WORK" in */tokyonights.*) rm -rf "$WORK" ;; esac; WORK=""; }
 
 mkdir -p "$SUPPORT"
 if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 300000 ]; then mv -f "$LOG" "$LOG.1"; fi
@@ -60,6 +66,18 @@ install_tree() {
   return 0
 }
 
+rev_of() { sed -n 's/^# launcher-rev:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$1" 2>/dev/null | head -n 1; }
+# an update just brought a newer launcher: hand over to it
+handover() {
+  NEW="$GAME/macos/launcher.sh"
+  NEW_REV=$(rev_of "$NEW"); NEW_REV=${NEW_REV:-0}
+  if [ "$NEW_REV" -gt "$LAUNCHER_REV" ]; then
+    echo "handing over to launcher rev $NEW_REV"
+    cleanup; drop_work
+    exec /bin/bash "$NEW" "$BUNDLE_ROOT" "$MODE"
+  fi
+}
+
 # only one launcher at a time
 LOCK="$SUPPORT/.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
@@ -78,25 +96,25 @@ if [ -z "$NOLOCK" ]; then
     BUNDLE_BUILD=$(build_of "$BUNDLE_ROOT/version.json"); BUNDLE_BUILD=${BUNDLE_BUILD:-0}
     if [ "$BUNDLE_BUILD" -gt "$LOCAL_BUILD" ]; then
       echo "installing bundled build $BUNDLE_BUILD (had $LOCAL_BUILD)"
-      install_tree "$BUNDLE_ROOT" && LOCAL_BUILD=$BUNDLE_BUILD
+      install_tree "$BUNDLE_ROOT" && LOCAL_BUILD=$BUNDLE_BUILD && handover
     fi
   fi
 
   # ask GitHub for the latest build
-  TMP=$(mktemp -d "${TMPDIR:-/tmp}/tokyonights.XXXXXX")
-  REMOTE_JSON="$TMP/version.json"
-  if /usr/bin/curl -fsSL --connect-timeout 6 --max-time 15 \
+  WORK=$(mktemp -d "${TMPDIR:-/tmp}/tokyonights.XXXXXX") || WORK=""
+  REMOTE_JSON="$WORK/version.json"
+  if [ -n "$WORK" ] && /usr/bin/curl -fsSL --connect-timeout 6 --max-time 15 \
       "https://raw.githubusercontent.com/$REPO/$BRANCH/version.json?nocache=$(date +%s)" -o "$REMOTE_JSON"; then
     REMOTE_BUILD=$(build_of "$REMOTE_JSON"); REMOTE_BUILD=${REMOTE_BUILD:-0}
     REMOTE_VERSION=$(version_of "$REMOTE_JSON")
     echo "local build $LOCAL_BUILD, remote build $REMOTE_BUILD ($REMOTE_VERSION)"
     if [ "$REMOTE_BUILD" -gt "$LOCAL_BUILD" ]; then
       if [ "$LOCAL_BUILD" -eq 0 ]; then notify "Downloading the city (first start)…"; else notify "Installing update v$REMOTE_VERSION…"; fi
-      ZIP="$TMP/game.zip"
+      ZIP="$WORK/game.zip"
       if /usr/bin/curl -fL --connect-timeout 10 --max-time 600 --retry 2 \
           "https://codeload.github.com/$REPO/zip/refs/heads/$BRANCH" -o "$ZIP" \
-         && /usr/bin/ditto -x -k "$ZIP" "$TMP/x"; then
-        SRC=$(find "$TMP/x" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+         && /usr/bin/ditto -x -k "$ZIP" "$WORK/x"; then
+        SRC=$(find "$WORK/x" -mindepth 1 -maxdepth 1 -type d | head -n 1)
         if install_tree "$SRC"; then
           echo "updated to build $REMOTE_BUILD"
           [ "$LOCAL_BUILD" -gt 0 ] && notify "Updated to v$REMOTE_VERSION"
@@ -104,6 +122,7 @@ if [ -z "$NOLOCK" ]; then
           if [ -d "$SRC/Tokyo Nights.app" ] && [ -n "$BUNDLE_ROOT" ] && [ -w "$BUNDLE_ROOT/Tokyo Nights.app/Contents" ] && [ ! -d "$BUNDLE_ROOT/.git" ]; then
             /usr/bin/ditto "$SRC/Tokyo Nights.app/Contents/Resources" "$BUNDLE_ROOT/Tokyo Nights.app/Contents/Resources" 2>/dev/null
           fi
+          handover
         else
           notify "Update failed, starting the installed version"
         fi
@@ -115,7 +134,7 @@ if [ -z "$NOLOCK" ]; then
   else
     echo "could not reach GitHub (offline?)"
   fi
-  rm -rf "$TMP"
+  drop_work
 fi
 
 if [ ! -f "$GAME/game/index.html" ]; then
@@ -125,6 +144,36 @@ fi
 
 # ---------------------------------------------------------------- open the game
 INDEX="$GAME/game/index.html"
+BUILD_NOW=$(build_of "$GAME/version.json")
+
+# the native window
+PLAYER_APP="$GAME/macos/TokyoNightsPlayer.app"
+PLAYER="$PLAYER_APP/Contents/MacOS/TokyoNightsPlayer"
+MARK="$SUPPORT/.player-starting"     # removed by the player once the game page has loaded
+BROKEN="$SUPPORT/.player-broken"     # build whose player failed to start: use a browser for it
+USE_PLAYER=1
+if [ -f "$MARK" ]; then
+  echo "the native window did not get as far as the game last time: using a browser for build $(cat "$MARK")"
+  cp -f "$MARK" "$BROKEN"; rm -f "$MARK"
+fi
+[ -f "$BROKEN" ] && [ "$(cat "$BROKEN")" = "$BUILD_NOW" ] && USE_PLAYER=0
+[ -f "$SUPPORT/use-browser" ] && { echo "use-browser is set"; USE_PLAYER=0; }
+[ -x "$PLAYER" ] || { echo "no native player in this build"; USE_PLAYER=0; }
+if [ "$USE_PLAYER" = 1 ]; then
+  /usr/bin/xattr -dr com.apple.quarantine "$PLAYER_APP" 2>/dev/null
+  echo "$BUILD_NOW" > "$MARK"
+  cleanup; trap - EXIT
+  if [ "$MODE" = "app" ] || [ "${__CFBundleIdentifier:-}" = "io.github.tokyonights.launcher" ]; then
+    # become the app process, so the Dock shows a single Tokyo Nights icon
+    echo "opening the native window"
+    exec "$PLAYER" "$INDEX"
+  fi
+  echo "opening the native window (detached)"
+  /usr/bin/open -n -a "$PLAYER_APP" --args "$INDEX" && exit 0
+  rm -f "$MARK"
+fi
+
+# fallback: a chromeless browser window
 # percent-encode the characters that can appear in a home folder path
 URLPATH=$(printf '%s' "$INDEX" | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/#/%23/g' -e 's/?/%3F/g')
 URL="file://$URLPATH"

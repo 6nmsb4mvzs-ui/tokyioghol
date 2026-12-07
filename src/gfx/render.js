@@ -65,7 +65,7 @@ export class Renderer {
     this.dummyRefl.needsUpdate = true;
     U.uRefl.value = this.dummyRefl;
     this.lights = [];
-    this.lightScale = 1.5;
+    this.lightScale = 0.95;
   }
 
   init(scene, camera) {
@@ -75,7 +75,7 @@ export class Renderer {
     this.composer = new EffectComposer(this.r, rt);
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.45, 0.38, 0.9);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.34, 0.36, 1.0);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
@@ -104,7 +104,9 @@ export class Renderer {
     if (this.camera) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   }
 
-  // choose the brightest nearby lamps for real point lights
+  // choose the brightest nearby lamps for real point lights. Slots keep their lamp while it
+  // stays in the chosen set and fade in and out (fadeLights), so walking past lamps never
+  // makes walls and props snap from dark to lit.
   updateLights(cands, cam, night, lamps) {
     const n = this.quality.lights;
     const px = cam.position.x, pz = cam.position.z;
@@ -124,23 +126,42 @@ export class Renderer {
         }
       }
     }
+    const want = new Set(best.map((e) => e[1]));
+    const placed = new Set();
     for (let i = 0; i < this.lights.length; i++) {
-      const pl = this.lights[i];
-      const e = best[i];
-      if (!e || i >= n) { pl.intensity = 0; pl.visible = false; continue; }
-      const L = e[1];
+      const pl = this.lights[i], u = pl.userData;
+      if (u.L && want.has(u.L) && i < n) { u.goal = 1; placed.add(u.L); } else u.goal = 0;
+    }
+    for (const L of want) {
+      if (placed.has(L)) continue;
+      for (let i = 0; i < Math.min(n, this.lights.length); i++) {
+        const u = this.lights[i].userData;
+        if (u.goal === 0 && (!u.L || (u.f || 0) <= 0.01)) { u.L = L; u.f = 0; u.goal = 1; placed.add(L); break; }
+      }
+    }
+    this.lightNight = night;
+  }
+  fadeLights(dt) {
+    const night = this.lightNight || 0;
+    for (const pl of this.lights) {
+      const u = pl.userData, L = u.L;
+      u.f = Math.max(0, Math.min(1, (u.f || 0) + (u.goal ? 1 : -1) * dt * 2.5));
+      if (!L || u.f <= 0) { pl.intensity = 0; pl.visible = false; if (!u.goal) u.L = null; continue; }
       pl.visible = true;
       pl.position.set(L.x, L.y - 0.15, L.z);
       pl.color.setRGB(L.r, L.g, L.b);
-      const dim = L.always ? Math.max(0.35, night) : night;
-      pl.intensity = L.i * this.lightScale * dim;
+      // machines and shop fronts sit right against walls: keep them gentle
+      const dim = L.always ? 0.55 * Math.max(0.35, night) : night;
+      const f = u.f * u.f * (3 - 2 * u.f);
+      pl.intensity = L.i * this.lightScale * dim * f;
       pl.distance = L.range * 1.5;
       pl.decay = 2;
     }
   }
 
   renderReflection(world) {
-    if (!this.quality.reflections) { U.uReflOn.value = 0; return; }
+    // dry streets reflect nothing: skip the whole pass
+    if (!this.quality.reflections || U.uWet.value < 0.03) { U.uReflOn.value = 0; return; }
     const cam = this.camera, rc = this.reflCam;
     rc.copy(cam, false);
     rc.layers.set(LAYER_REFLECT);

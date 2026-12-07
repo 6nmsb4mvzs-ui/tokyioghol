@@ -7,8 +7,14 @@ case "$APP_DIR" in
   */AppTranslocation/*) ROOT="" ;;   # Gatekeeper moved the app to a read-only spot: no repo next to it
 esac
 SUPPORT="$HOME/Library/Application Support/Tokyo Nights"
+rev_of() { sed -n 's/^# launcher-rev:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$1" 2>/dev/null | head -n 1; }
+BEST=""; BEST_REV=-1
 for L in "$SUPPORT/current/macos/launcher.sh" "$ROOT/macos/launcher.sh" "$APP_DIR/Contents/Resources/launcher.sh"; do
-  if [ -n "$L" ] && [ -f "$L" ]; then exec /bin/bash "$L" "$ROOT"; fi
+  if [ -n "$L" ] && [ -f "$L" ]; then
+    R=$(rev_of "$L"); R=${R:-0}
+    if [ "$R" -gt "$BEST_REV" ]; then BEST="$L"; BEST_REV=$R; fi
+  fi
 done
+if [ -n "$BEST" ]; then exec /bin/bash "$BEST" "$ROOT" app; fi
 /usr/bin/osascript -e 'display alert "Tokyo Nights" message "The launcher script is missing. Please download the game again." as critical'
 exit 1

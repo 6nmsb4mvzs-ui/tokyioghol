@@ -261,7 +261,10 @@ export class Input {
     this.enabled = true;
     this.gpRun = false;
     this.gpMove = { x: 0, y: 0 };
+    // inside the native Mac player every key the page leaves alone would make the system beep
+    const nativeApp = /TokyoNightsApp/.test(navigator.userAgent);
     addEventListener('keydown', (e) => {
+      if (nativeApp && !e.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target && e.target.tagName)) e.preventDefault();
       if (!this.enabled) return;
       if (!this.keys.has(e.code)) this.justPressed.add(e.code);
       this.keys.add(e.code);
@@ -269,9 +272,27 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
-    el.addEventListener('mousedown', () => { if (this.enabled && !this.locked) el.requestPointerLock && el.requestPointerLock(); });
-    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === el; });
-    addEventListener('mousemove', (e) => { if (this.locked) { this.lookX += e.movementX; this.lookY += e.movementY; } });
+    // mouse look: pointer lock, or click-and-drag where the window won't capture the mouse
+    this.lockFails = 0; this.dragging = false; this.onDragMode = null;
+    const lockFailed = () => { if (this.locked) return; if (++this.lockFails === 1 && this.onDragMode) this.onDragMode(); };
+    this.requestLock = () => {
+      if (this.locked || this.lockFails >= 3 || !el.requestPointerLock) { if (!el.requestPointerLock) lockFailed(); return; }
+      try { const p = el.requestPointerLock(); if (p && p.catch) p.catch(lockFailed); } catch (e) { lockFailed(); }
+      clearTimeout(this.lockT);
+      this.lockT = setTimeout(() => { if (!this.locked && this.enabled) lockFailed(); }, 900);
+    };
+    document.addEventListener('pointerlockerror', lockFailed);
+    el.addEventListener('mousedown', (e) => {
+      if (!this.enabled) return;
+      if (!this.locked) this.requestLock();
+      if (e.button === 0 || e.button === 2) this.dragging = true;
+    });
+    addEventListener('mouseup', () => { this.dragging = false; });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === el; if (this.locked) clearTimeout(this.lockT); });
+    addEventListener('mousemove', (e) => {
+      if (this.locked || (this.dragging && this.lockFails > 0 && this.enabled)) { this.lookX += e.movementX; this.lookY += e.movementY; }
+    });
     addEventListener('wheel', (e) => { if (this.enabled) this.zoom += e.deltaY; }, { passive: true });
   }
   down(c) { return this.keys.has(c); }

@@ -219,7 +219,8 @@ function cityCompile(shader, material) {
         // strongly coloured panes (bars, karaoke, love hotels) keep their colour and keep nightlife hours
         float mx = max(e.r, max(e.g, e.b)), mn = min(e.r, min(e.g, e.b));
         float sat = (mx - mn) / max(mx, 1e-4);
-        bool neon = sat > 0.45;
+        // only some of the coloured panes are bars and karaoke; the rest are curtains in plain light
+        bool neon = sat > 0.45 && h12(cell + 53.3) < 0.55;
         bool cool = !neon && e.b > e.r * 1.02;
         float hs = h12(cell + vec2(k * 17.31, k * 3.17) + 0.7);
         if (hs > occ * (neon ? 0.88 : cool ? uOffice * 0.85 : 0.72)) return vec3(0.0);
@@ -228,7 +229,7 @@ function cityCompile(shader, material) {
         vec3 tint = cool
           ? (hc < 0.7 ? vec3(0.86, 0.93, 1.0) : hc < 0.9 ? vec3(1.0, 0.97, 0.9) : vec3(1.0, 0.85, 0.62))
           : (hc < 0.4 ? vec3(1.0, 0.76, 0.48) : hc < 0.72 ? vec3(1.0, 0.86, 0.66) : hc < 0.9 ? vec3(1.0, 0.95, 0.86) : vec3(0.84, 0.92, 1.0));
-        e = mix(e, lum * tint * 1.3, 0.7 * (1.0 - smoothstep(0.25, 0.45, sat)));
+        e = neon ? e * 0.6 : mix(e, lum * tint * 1.3, 0.7 * (1.0 - smoothstep(0.25, 0.45, sat)) + 0.3 * smoothstep(0.45, 0.6, sat));
         e *= mix(0.45, 1.25, h12(cell + 71.1));
         e *= 1.0 - drapeCover(cell, loc);
         if (hc > 0.965 && !neon) e = lum * vec3(0.5, 0.68, 1.25) * (0.55 + 0.45 * vnoise(vec2(uTime * 2.3, cell.x * 7.0 + cell.y))); // TV glow
@@ -348,16 +349,18 @@ function cityCompile(shader, material) {
       // which collect in the low spots and spread as the ground gets wetter
       float damp = 0.0, puddle = 0.0;
       if ((fl & 1) != 0) {
-        damp = uWet;
+        damp = smoothstep(0.0, 0.55, uWet);
         float n1 = vnoise(vWPos.xz * 0.19) * 0.55 + vnoise(vWPos.xz * 0.61) * 0.3 + vnoise(vWPos.xz * 2.3) * 0.15;
-        puddle = smoothstep(0.69, 0.73, n1 + 0.05 * uWet) * smoothstep(0.15, 0.6, uWet);
-        diffuseColor.rgb *= mix(1.0, 0.74, damp) * mix(1.0, 0.72, puddle);
+        // small patches in the low spots, only while it rains and for a while after
+        puddle = smoothstep(0.75, 0.785, n1 + 0.06 * uWet) * smoothstep(0.35, 0.85, uWet);
+        diffuseColor.rgb *= mix(1.0, 0.8, damp) * mix(1.0, 0.82, puddle);
       }
       if ((fl & 8) != 0) gloss = max(gloss, 0.85);`)
     .replace('#include <roughnessmap_fragment>', `
       float roughnessFactor = mix(roughness, 0.08, gloss);
-      roughnessFactor = mix(roughnessFactor, 0.5, damp * 0.6);
-      roughnessFactor = mix(roughnessFactor, 0.05, puddle);
+      if ((fl & 1) != 0) roughnessFactor = max(roughnessFactor, 0.72);   // dry streets are matte
+      roughnessFactor = mix(roughnessFactor, 0.62, damp * 0.6);
+      roughnessFactor = mix(roughnessFactor, 0.2, puddle);
       roughnessFactor = mix(roughnessFactor, mix(0.03, 0.2, paneH), glassM);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // panes are never perfectly flat or aligned: each catches the sky a little differently
@@ -374,19 +377,20 @@ function cityCompile(shader, material) {
           float dim = always ? mix(0.35, 1.0, uNight) : mix(0.15, 1.0, uNight);
           totalEmissiveRadiance = diffuseColor.rgb * selfE * on * dim;
         } else {
-          totalEmissiveRadiance = windowLight(tEw, vData.w * uOcc, int(vData.x + 0.5)) * winMul * uNight * 2.2
+          totalEmissiveRadiance = windowLight(tEw, vData.w * uOcc, int(vData.x + 0.5)) * winMul * uNight * 1.6
             + roomDay * glassM;
         }
       }`)
     .replace('#include <opaque_fragment>', `
-      if ((fl & 1) != 0 && uReflOn > 0.5) {
+      if ((fl & 1) != 0 && uReflOn > 0.5 && damp > 0.001) {
         vec2 rip = vec2(vnoise(vWPos.xz * 3.1 + uTime * 0.7 * uRain), vnoise(vWPos.zx * 2.7 - uTime * 0.6 * uRain)) - 0.5;
         vec4 rc = vReflCoord;
         rc.xy += rip * (0.012 + 0.035 * uRain + 0.05 * (1.0 - puddle)) * rc.w;
         vec3 refl = texture2DProj(uRefl, rc).rgb;
         float ndv = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
-        float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-        float k = mix(mix(0.015, 0.1, damp), 0.7, puddle) * mix(0.3, 1.0, fres);
+        float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+        // a faint sheen on damp asphalt, a real mirror only in the puddles (softer by day)
+        float k = (damp * 0.03 * (1.0 - puddle) + puddle * 0.5 * mix(0.6, 1.0, uNight)) * mix(0.35, 1.0, fres);
         outgoingLight = outgoingLight * (1.0 - k * 0.6) + refl * k;
       }
       // glass: stronger sky reflection than a plain dielectric (dark rooms behind the panes)
@@ -472,13 +476,15 @@ export function makeGlowMaterial(detail = true) {
         bool always = kind > 1.5;
         vKind = halo ? 1.0 : 0.0;
         float on = always ? 1.0 : smoothstep(aGlow.y, aGlow.y + 0.06, uLamps);
-        vI = aGlow.x * on * (always ? mix(0.25, 1.0, uNight) : uNight);
+        // (light pools ignore the ground colour, so they are kept well below the lamp itself;
+        // nothing glows in daylight)
+        vI = aGlow.x * on * uNight;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         if (halo) {
           mv.xy += (uv * 2.0 - 1.0) * aGlow.w;
           mv.z += aGlow.w * 0.5;
         } else {
-          vI *= 1.0 + uWet * 0.5;
+          vI *= 0.5 * (1.0 + uWet * 0.25);
         }
         vDist = length(mv.xyz);
         gl_Position = projectionMatrix * mv;
@@ -581,7 +587,7 @@ export function makeDecalMaterial(atlas) {
         }`)
       .replace('#include <roughnessmap_fragment>', `
         float roughnessFactor = roughness;
-        if ((int(vData.z + 0.5) & 1) != 0) { roughnessFactor = mix(roughness, 0.45, uWet); diffuseColor.rgb *= mix(1.0, 0.76, uWet); }`);
+        if ((int(vData.z + 0.5) & 1) != 0) { float dmp = smoothstep(0.0, 0.55, uWet); roughnessFactor = mix(max(roughness, 0.72), 0.62, dmp * 0.6); diffuseColor.rgb *= mix(1.0, 0.8, dmp); }`);
   };
   m.customProgramCacheKey = () => 'decal';
   return m;

@@ -13,6 +13,8 @@ const STATES = {
   drizzle:{ clouds: 0.9, overcast: 0.6, rain: 0.3, mist: 0.3 },
 };
 export const WEATHER_NAMES = Object.keys(STATES);
+// how wet the streets are once a state has settled in
+const WET = { clear: 0, cloudy: 0, mist: 0.05, drizzle: 0.6, rain: 1, storm: 1 };
 
 export class Weather {
   constructor(scene) {
@@ -20,7 +22,7 @@ export class Weather {
     this.state = 'drizzle';
     this.target = { ...STATES[this.state] };
     Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist });
-    this.wet = 0.8;
+    this.wet = WET[this.state];
     this.timer = 240;
     this.auto = true;
     // rain streaks
@@ -107,7 +109,7 @@ export class Weather {
     if (!STATES[name]) return;
     this.state = name;
     this.target = { ...STATES[name] };
-    if (instant) Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist });
+    if (instant) { Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist }); this.wet = WET[name]; }
     this.timer = this.rng.range(200, 520);
   }
 
@@ -124,8 +126,9 @@ export class Weather {
     const k = 1 - Math.exp(-dt / 25);
     for (const key of ['clouds', 'overcast', 'rain', 'mist']) this[key] = lerp(this[key], this.target[key], k);
     // ground wetness follows rain, dries slowly (faster by day)
+    // (puddles go first, then the damp: about two minutes in the sun, five at night)
     if (this.rain > 0.05) this.wet = Math.min(1, this.wet + dt * this.rain * 0.05);
-    else this.wet = Math.max(0, this.wet - dt * (tod.night > 0.5 ? 0.0012 : 0.004));
+    else this.wet = Math.max(0, this.wet - dt * (tod.night > 0.5 ? 0.0035 : 0.009));
     U.uRain.value = this.rain;
     U.uWet.value = clamp(this.wet, 0, 1);
     U.uWind.value = 0.3 + this.overcast * 0.5 + (this.state === 'storm' ? 0.6 : 0);

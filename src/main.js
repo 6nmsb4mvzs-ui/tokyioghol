@@ -120,8 +120,9 @@ class Game {
       this.started = true;
       this.audio.start();
       this.audio.setVolume(this.settings.volume);
-      canvas.requestPointerLock && canvas.requestPointerLock();
+      this.input.requestLock();
     };
+    this.input.onDragMode = () => this.hud.toast('Hold the mouse button and drag to look around');
     $('start').addEventListener('click', go, { once: true });
     setInterval(() => this.saveState(), 8000);
     addEventListener('beforeunload', () => this.saveState());
@@ -198,6 +199,7 @@ class Game {
       this.lightT = 0.15;
       this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value);
     }
+    this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
     // environment map for glossy surfaces, refreshed as the light changes
     this.envT += dt;
