@@ -1,10 +1,15 @@
 // Collision world: axis-aligned boxes (t0), stair ramps (t1) and wall segments (t2)
 // in a uniform grid. Static colliders stay forever, chunk colliders stream in/out.
+// The terrain under the colliders comes from the geography fields: streets at 0, the
+// shore profile (sea walls, promenades, beaches, quays, rocks), river and canal beds,
+// pond beds and the sea floor.
 import { WORLD } from './data.js';
-import { RIVER, riverSD } from './layout.js';
+import { SEA, CURB } from './geo.js';
 
 const CELL = 8;
-const GX0 = -1320, GZ0 = -1320, GNX = 300, GNZ = 330;
+const GX0 = WORLD.x0 - 40, GZ0 = WORLD.z0 - 40;
+const GNX = Math.ceil((WORLD.x1 - WORLD.x0 + 80) / CELL), GNZ = Math.ceil((WORLD.z1 - WORLD.z0 + 80) / CELL);
+const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export class Collision {
   constructor(city) {
@@ -13,6 +18,7 @@ export class Collision {
     this.chunks = new Map();
     this.stamp = 1;
     this.tmp = [];
+    this.decks = [];      // walkable structures over the water (piers, pontoons): { x0, z0, x1, z1 }
   }
   _cellRange(c) {
     const i0 = Math.max(0, Math.floor((c.x0 - GX0) / CELL)), i1 = Math.min(GNX - 1, Math.floor((c.x1 - GX0) / CELL));
@@ -68,20 +74,56 @@ export class Collision {
     return out;
   }
 
+  // street bridges over water, curved roads where they cross water, the Odaiba bridge
   onBridge(x, z) {
     for (const b of this.city.bridges) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return true;
-    return false;
+    return this.city.wayCorridorSD(x, z) < 0;
   }
-  // base terrain height (roads = 0, river bed in the channel, bay beyond the sea wall)
+  // the block slabs open up over water, the shore band and curved roads
+  slabCut(x, z) { return this.city.slabCut(x, z); }
+
+  // base terrain height (in deep water: where a swimmer's feet are)
   baseHeight(x, z) {
-    if (x > WORLD.coastX) return -6;
-    if (z > 560 && z < 1040 && riverSD(this.city, x, z) < 0 && !this.onBridge(x, z)) return RIVER.bed;
+    const city = this.city;
+    const ws = city.waterSD(x, z);
+    const cs = city.coastSD(x, z);
+    if (ws < 0 || cs < 0) {
+      if (this.onBridge(x, z)) return this.bridgeDeck(x, z);
+      if (ws < 0) {
+        const w = city.waterAt(x, z);
+        if (w && w.kind === 'pond') return w.water - 0.4 - smooth(-ws / 5) * 0.8;
+        return Math.max(SEA.bed, SEA.water - SWIM);
+      }
+      // sea floor: shelves gently off the beaches, drops off everywhere else
+      let floor = SEA.deep;
+      if (city.shoreAt(x, z).name === 'beach') {
+        floor = -cs < SEA.wade ? SEA.water + smooth(-cs / SEA.wade) * (SEA.bed - SEA.water)
+          : SEA.bed + smooth((-cs - SEA.wade) / 30) * (SEA.deep - SEA.bed);
+      }
+      return Math.max(floor, SEA.water - SWIM);
+    }
+    const sh = city.shoreAt(x, z);
+    if (cs < sh.W) return shoreHeight(sh.name, cs, sh.W);
     return 0;
   }
-  inRiver(x, z) {
-    return z > 560 && z < 1040 && riverSD(this.city, x, z) < 0 && !this.onBridge(x, z);
+  bridgeDeck(x, z) {
+    const w = this.city.wayAt(x, z);
+    if (w && w.kind === 'road' && this.city.waySD(x, z) > 0) return CURB;
+    return 0;
   }
-
+  // water surface at a point (null = dry land or a bridge / pier above it)
+  waterLevel(x, z) {
+    const city = this.city;
+    const ws = city.waterSD(x, z);
+    if (ws < 0) {
+      if (this.onBridge(x, z)) return null;
+      const w = city.waterAt(x, z);
+      return w && w.kind === 'pond' ? w.water : SEA.water;
+    }
+    if (city.coastSD(x, z) < 0.6) return this.onBridge(x, z) ? null : SEA.water;
+    return null;
+  }
+  inRiver(x, z) { return this.waterLevel(x, z) !== null; }
   // surface height of a collider at (x,z) (top for boxes, slope for ramps)
   static top(c, x, z) {
     if (c.t === 1) {
@@ -102,7 +144,7 @@ export class Collision {
   groundAt(x, z, maxY, r = 0.18) {
     let g = this.baseHeight(x, z);
     const cols = this.query(x - r, z - r, x + r, z + r);
-    const inRiver = g === RIVER.bed;
+    const cut = this.slabCut(x, z);
     for (const c of cols) {
       if (c.t === 2) {
         if (c.y1 > maxY) continue;
@@ -112,7 +154,7 @@ export class Collision {
         continue;
       }
       if (x < c.x0 - r || x > c.x1 + r || z < c.z0 - r || z > c.z1 + r) continue;
-      if (inRiver && c.m === 9) continue;
+      if (cut && c.m === 9) continue;
       let top;
       if (c.t === 1) top = Collision.top(c, clampv(x, c.x0, c.x1), clampv(z, c.z0, c.z1));
       else top = c.y1;
@@ -124,7 +166,7 @@ export class Collision {
   // Resolve a vertical capsule (feet y, height h, radius r). Mutates p (x,z). Returns true if pushed.
   pushOut(p, feet, h, r, step) {
     let pushed = false;
-    const inRiver = this.inRiver(p.x, p.z);
+    const cut = this.slabCut(p.x, p.z);
     for (let iter = 0; iter < 3; iter++) {
       const cols = this.query(p.x - r - 0.1, p.z - r - 0.1, p.x + r + 0.1, p.z + r + 0.1);
       let any = false;
@@ -137,7 +179,7 @@ export class Collision {
           if (d < R && d > 1e-6) { p.x = q[0] + (dx / d) * R; p.z = q[1] + (dz / d) * R; any = true; }
           continue;
         }
-        if (inRiver && c.m === 9) continue;
+        if (cut && c.m === 9) continue;
         let top = c.y1;
         if (c.t === 1) {
           top = Collision.top(c, clampv(p.x, c.x0, c.x1), clampv(p.z, c.z0, c.z1));
@@ -162,12 +204,20 @@ export class Collision {
       if (!any) break;
       pushed = true;
     }
-    // world limits
+    // world limits: the open sea ends a little way out from the coast
     const lim = WORLD;
     if (p.x < lim.x0 + 2) { p.x = lim.x0 + 2; pushed = true; }
-    if (p.x > lim.coastX - 0.4) { p.x = lim.coastX - 0.4; pushed = true; }
+    if (p.x > lim.x1 - 2) { p.x = lim.x1 - 2; pushed = true; }
     if (p.z < lim.z0 + 2) { p.z = lim.z0 + 2; pushed = true; }
     if (p.z > lim.z1 - 2) { p.z = lim.z1 - 2; pushed = true; }
+    const cs = this.city.coastSD(p.x, p.z);
+    if (cs < -SEA_LIMIT) {
+      // swim back: step along the coast distance gradient
+      const e = 2, gx = this.city.coastSD(p.x + e, p.z) - this.city.coastSD(p.x - e, p.z), gz = this.city.coastSD(p.x, p.z + e) - this.city.coastSD(p.x, p.z - e);
+      const gl = Math.hypot(gx, gz) || 1;
+      const k = -SEA_LIMIT - cs;
+      p.x += (gx / gl) * k; p.z += (gz / gl) * k; pushed = true;
+    }
     return pushed;
   }
 
@@ -188,9 +238,9 @@ export class Collision {
     const ex = ox + dx * maxD, ez = oz + dz * maxD;
     const cols = this.query(Math.min(ox, ex) - 0.5, Math.min(oz, ez) - 0.5, Math.max(ox, ex) + 0.5, Math.max(oz, ez) + 0.5);
     let best = maxD;
-    const inRiver = this.inRiver(ox, oz);
+    const cut = this.slabCut(ox, oz);
     for (const c of cols) {
-      if (inRiver && c.m === 9) continue;
+      if (cut && c.m === 9) continue;
       if (c.t === 2 && c.r < 0.1) continue; // thin railings don't block the camera
       if (c.y1 - c.y0 < 0.3 && c.t !== 1) continue;
       const t = rayBox(ox, oy, oz, dx, dy, dz, c.x0, c.y0, c.z0, c.x1, c.t === 1 ? Math.max(c.y0, c.y1) : c.y1, c.z1);
@@ -202,6 +252,28 @@ export class Collision {
     return best;
   }
 }
+
+const SEA_LIMIT = 160; // how far out to sea one can swim
+const SWIM = 1.25;     // feet below the surface when out of one's depth
+
+// height of the shore band at coast distance cs (0 = waterline, W = inner edge)
+export function shoreHeight(type, cs, W) {
+  switch (type) {
+    case 'beach':
+      // promenade along the top, a low wall, then sand sloping into the water
+      if (cs > W - 5) return CURB;
+      return SEA.water + 0.05 + (cs / (W - 5)) * (-0.45 - SEA.water - 0.05);
+    case 'rocks': return cs > W - 2 ? CURB : SEA.water + 0.3 + smooth(cs / (W - 2)) * (CURB - SEA.water - 0.3);
+    case 'promenade': {
+      // broad steps down to the water
+      if (cs > PROM_STEPS.d0) return CURB;
+      const k = Math.min(PROM_STEPS.n, Math.ceil((PROM_STEPS.d0 - cs) / PROM_STEPS.run));
+      return CURB - k * PROM_STEPS.rise;
+    }
+    default: return CURB; // sea walls and quays: flat to the edge
+  }
+}
+export const PROM_STEPS = { d0: 4.5, run: 0.65, rise: 0.4, n: 6 };
 
 function clampv(v, a, b) { return v < a ? a : v > b ? b : v; }
 function segClosest(px, pz, ax, az, bx, bz) {

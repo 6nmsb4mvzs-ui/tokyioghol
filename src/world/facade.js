@@ -47,7 +47,7 @@ export function assignCorners(b, rng) {
   if (s0 && s0.rc && b.F) {
     const idx = { n: [0, 3], s: [1, 2], e: [2, 3], w: [0, 1] }[b.front];
     const rmax = Math.max(s0.rc[idx[0]], s0.rc[idx[1]]);
-    for (const fs of b.farSigns) if (fs.kind === 'vsign') fs.x = clamp(fs.x, rmax + 0.5, b.F.W - rmax - 0.5);
+    for (const fs of b.farSigns) if (fs.kind === 'vsign') fs.x = clamp(fs.x, rmax + 0.5, (fs.F || b.F).W - rmax - 0.5);
   }
 }
 

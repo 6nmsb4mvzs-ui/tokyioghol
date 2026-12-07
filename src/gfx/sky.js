@@ -215,8 +215,9 @@ export class Lighting {
     // ambient
     const grey = new THREE.Color(0.32, 0.34, 0.38);
     this.hemi.color.copy(p.hemiS).lerp(grey, ov * 0.6 * day);
-    this.hemi.groundColor.copy(p.hemiG);
-    this.hemi.intensity = lerp(0.55, 1.55, day) * (1 - ov * 0.25);
+    // light bouncing between close facades keeps shaded lanes readable by day
+    this.hemi.groundColor.copy(p.hemiG).lerp(p.hemiS, 0.3 * day);
+    this.hemi.intensity = lerp(0.55, 1.8, day) * (1 - ov * 0.25);
     // fog: denser in rain; tinted by city glow at night
     this.fogColor.copy(p.fog);
     const rainFog = new THREE.Color(0.32, 0.34, 0.37).multiplyScalar(lerp(0.12, 1, day));

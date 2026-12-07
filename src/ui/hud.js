@@ -1,14 +1,16 @@
 // HUD: clock, district toasts, minimap, full map with fast travel, pause menu and settings.
 import { WORLD, DTYPES } from '../world/data.js';
-import { RAIL } from '../world/layout.js';
+import { SCRAMBLE } from '../world/layout.js';
+import { FIELD } from '../world/geo.js';
 import { WEATHER_NAMES } from '../gfx/weather.js';
 
 const $ = (id) => document.getElementById(id);
-const MX0 = -1260, MZ0 = -1260, MW = 2320, MH = 2520, MS = 0.8; // map px per metre
+const MX0 = WORLD.x0, MZ0 = WORLD.z0, MW = WORLD.x1 - WORLD.x0, MH = WORLD.z1 - WORLD.z0, MS = 0.7; // map px per metre
 
 const DCOL = {
   towers: '#2b3550', office: '#2c3346', neon: '#3a2a44', entertainment: '#44283c', upscale: '#3a3546',
   mixed: '#2e3040', residential: '#2a2e36', oldtown: '#3a3028', harbor: '#26313a', park: '#1f3a2a',
+  industrial: '#30302c', port: '#2a3036', seaside: '#33373a', alt: '#382c38', suburb: '#2a3230', shotengai: '#3c3026',
 };
 
 export class HUD {
@@ -22,7 +24,7 @@ export class HUD {
     this.miniCtx = this.mini.getContext('2d');
     this.big = $('mapcanvas');
     this.bigCtx = this.big.getContext('2d');
-    this.mapView = { x: -300, z: 0, zoom: 0.45 };
+    this.mapView = { x: 0, z: 0, zoom: 0.4 };
     this.wire();
   }
 
@@ -32,10 +34,31 @@ export class HUD {
     c.width = Math.round(MW * MS); c.height = Math.round(MH * MS);
     const x = c.getContext('2d');
     const X = (wx) => (wx - MX0) * MS, Z = (wz) => (wz - MZ0) * MS;
+    const geo = city.geo;
+    // geography from the fields: land, shore, sea and inland water (two layers: the base
+    // under everything, and the water on top so blocks reaching into the sea are masked)
+    const F = geo.F, N = FIELD.nx * FIELD.nz;
+    const base = new ImageData(FIELD.nx, FIELD.nz), top = new ImageData(FIELD.nx, FIELD.nz);
+    const put = (img, k, r, g, b) => { const o = k * 4; img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255; };
+    for (let k = 0; k < N; k++) {
+      const cs = F.coastSD[k] / 32, ws = F.waterSD[k] / 32;
+      if (cs < 0) { put(base, k, 13, 34, 54); put(top, k, 13, 34, 54); continue; }
+      if (ws < 0) { put(base, k, 31, 82, 122); put(top, k, 31, 82, 122); continue; }
+      const t = F.coastT[k];
+      const W = t === 3 ? 46 : t === 2 ? 16 : t === 5 ? 11 : t === 4 ? 7 : 8;
+      if (cs < W) {
+        if (t === 3 && cs < W - 5) { put(base, k, 112, 100, 72); put(top, k, 112, 100, 72); }
+        else if (t === 5) { put(base, k, 60, 62, 64); put(top, k, 60, 62, 64); }
+        else { put(base, k, 58, 64, 74); put(top, k, 58, 64, 74); }
+        continue;
+      }
+      put(base, k, 21, 26, 36);
+    }
+    const mk = (img) => { const cv = document.createElement('canvas'); cv.width = FIELD.nx; cv.height = FIELD.nz; cv.getContext('2d').putImageData(img, 0, 0); return cv; };
+    const baseC = mk(base), topC = mk(top);
     x.fillStyle = '#0b1220'; x.fillRect(0, 0, c.width, c.height);
-    // land
-    x.fillStyle = '#151a24'; x.fillRect(X(WORLD.x0 - 40), Z(WORLD.z0 - 40), (WORLD.coastX - WORLD.x0 + 40) * MS, (WORLD.z1 - WORLD.z0 + 80) * MS);
-    x.fillStyle = '#0d2236'; x.fillRect(X(WORLD.coastX), 0, c.width, c.height);
+    x.imageSmoothingEnabled = true;
+    x.drawImage(baseC, X(FIELD.x0), Z(FIELD.z0), FIELD.w * MS, FIELD.h * MS);
     // roads (base)
     x.fillStyle = '#3a4152';
     for (const r of city.roads) x.fillRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * MS, (r.z1 - r.z0) * MS);
@@ -52,29 +75,59 @@ export class HUD {
         x.fillStyle = `rgb(${70 + l * 60},${78 + l * 60},${96 + l * 70})`;
         x.fillRect(X(s.x0), Z(s.z0), Math.max(1, (s.x1 - s.x0) * MS), Math.max(1, (s.z1 - s.z0) * MS));
       }
+      if (b.tanks) for (const t of b.tanks) { x.fillStyle = '#8a9098'; x.beginPath(); x.arc(X(t.x), Z(t.z), t.r * MS, 0, Math.PI * 2); x.fill(); }
     }
     // arterials highlighted
     x.fillStyle = '#c8a24a';
     for (const r of city.roads) if (r.kind === 'arterial') {
       if (r.axis === 'x') x.fillRect(X(r.x0), Z(r.c) - 1.5, (r.x1 - r.x0) * MS, 3); else x.fillRect(X(r.c) - 1.5, Z(r.z0), 3, (r.z1 - r.z0) * MS);
     }
-    // river
-    x.strokeStyle = '#2a6a9a'; x.lineWidth = 18 * MS; x.lineJoin = 'round'; x.lineCap = 'round';
-    x.beginPath();
-    city.river.pts.forEach((p, i) => (i ? x.lineTo(X(p[0]), Z(p[1])) : x.moveTo(X(p[0]), Z(p[1]))));
-    x.stroke();
-    // railway loop
-    x.strokeStyle = '#6abf3a'; x.lineWidth = 4;
+    // water and shore on top
+    x.drawImage(topC, X(FIELD.x0), Z(FIELD.z0), FIELD.w * MS, FIELD.h * MS);
+    // street bridges (over the rivers, canals and the bay)
+    x.fillStyle = '#4a5162';
+    for (const b of city.bridges) x.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * MS, (b.z1 - b.z0) * MS);
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    const line = (pts, off, nrm) => {
+      x.beginPath();
+      pts.forEach((p, i) => {
+        const px = p[0] + (off && nrm ? nrm[i].nx * off : 0), pz = p[1] + (off && nrm ? nrm[i].nz * off : 0);
+        i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz));
+      });
+      x.stroke();
+    };
+    // curved roads (with the bridges over the water drawn the same)
+    for (const w of geo.ways) {
+      if (w.kind !== 'road') continue;
+      x.strokeStyle = '#3a4152'; x.lineWidth = (w.w + 2 * w.sw) * MS; line(w.pts, w.offset, w.nrm);
+      x.strokeStyle = '#c8a24a'; x.lineWidth = 3; line(w.pts, w.offset, w.nrm);
+    }
+    // piers
+    x.strokeStyle = '#8a7a64'; x.lineWidth = 4.5 * MS;
+    for (const p of city.piers || []) { x.beginPath(); x.moveTo(X(p.sx), Z(p.sz)); x.lineTo(X(p.ex), Z(p.ez)); x.stroke(); }
+    // subways (dashed, below the surface lines)
+    x.setLineDash([10, 8]);
+    for (const sw of geo.subways) { x.strokeStyle = sw.color; x.globalAlpha = 0.75; x.lineWidth = 3; line(sw.pts); }
+    x.setLineDash([]); x.globalAlpha = 1;
+    // railway lines: ground lines black/white, viaducts orange, the loop green
+    for (const l of city.lines) {
+      if (l.kind === 'ground') {
+        x.strokeStyle = '#111'; x.lineWidth = 6; line(l.pts);
+        x.setLineDash([12, 12]); x.strokeStyle = '#eee'; x.lineWidth = 3; line(l.pts); x.setLineDash([]);
+      } else { x.strokeStyle = '#e8803a'; x.lineWidth = 5; line(l.pts); }
+    }
+    x.strokeStyle = '#6abf3a'; x.lineWidth = 5;
     x.beginPath();
     city.rail.pts.forEach((p, i) => (i ? x.lineTo(X(p[0]), Z(p[1])) : x.moveTo(X(p[0]), Z(p[1]))));
     x.closePath(); x.stroke();
     x.font = 'bold 22px "Hiragino Sans", "Noto Sans JP", sans-serif';
     x.textAlign = 'center';
-    for (const s of city.stations) {
-      x.fillStyle = '#fff'; x.strokeStyle = '#6abf3a'; x.lineWidth = 4;
+    for (const s of city.allStations) {
+      const col = s.line === 'loop' ? '#6abf3a' : s.lineRef && s.lineRef.kind === 'ground' ? '#dddddd' : '#e8803a';
+      x.fillStyle = '#fff'; x.strokeStyle = col; x.lineWidth = 4;
       x.beginPath(); x.arc(X(s.x), Z(s.z), 9, 0, Math.PI * 2); x.fill(); x.stroke();
-      x.fillStyle = '#b8f0a0';
-      x.fillText(s.jp + '駅', X(s.x), Z(s.z) - 16);
+      x.fillStyle = s.line === 'loop' ? '#b8f0a0' : '#f4d0a8';
+      if (s.jp) x.fillText(s.jp + '駅', X(s.x), Z(s.z) - 16);
     }
     // district labels
     for (const d of city.districts) {
@@ -96,8 +149,13 @@ export class HUD {
       if (sp.kind === 'shiba') mark(b.x1 - 124, b.z0 + 144, '🗼 Tower', '#ff7040');
       if (sp.kind === 'asakusa') mark(cx + 12, cz, '卍 Temple', '#ffb070');
     }
-    mark(-600, 220, 'Scramble', '#ff6ab8');
-    void RAIL; void DTYPES;
+    const I = geo.islets;
+    mark(I.lighthouse.x, I.lighthouse.z, 'Lighthouse', '#f0e0a0');
+    mark(I.benten.x, I.benten.z, '⛩ Benten', '#ffb070');
+    const bay = city.roads.find((r) => r.seaBridge);
+    if (bay) mark((bay.x0 + bay.x1) / 2, bay.c - 30, 'Bay Bridge', '#a8d8ff');
+    mark(SCRAMBLE.x, SCRAMBLE.z, 'Scramble', '#ff6ab8');
+    void DTYPES;
     this.mapImg = c;
   }
 
@@ -109,7 +167,7 @@ export class HUD {
     x.fillStyle = '#0b1220'; x.fillRect(0, 0, W, H);
     x.translate(W / 2, H / 2);
     x.rotate(yaw);
-    const sc = 1.6;
+    const sc = 1.8;
     x.scale(sc, sc);
     x.drawImage(this.mapImg, -(px - MX0) * MS, -(pz - MZ0) * MS);
     x.restore();

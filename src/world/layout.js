@@ -2,18 +2,52 @@
 // Everything is deterministic from the seed so the city is the same each launch.
 import { RNG, hashF, valueNoise, clamp } from '../core/rng.js';
 import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
+import { buildGeo, stampCoverage, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
 import { planBuilding } from './buildings.js';
 
-export const AX = [-1190, -890, -600, -320, -40, 250, 560, 830, 975];
-export const AZ = [-1190, -905, -620, -340, -60, 220, 500, 790, 1000, 1190];
-const AXW = [14, 24, 24, 24, 24, 24, 24, 24, 16];
-const AZW = [14, 24, 24, 24, 24, 24, 24, 24, 24, 14];
+export const ROAD_W = { arterial: 24, street: 8, lane: 4.4, alley: 2.7 };
 
-export const ROAD_W = { arterial: 24, street: 9, lane: 5.5, alley: 3.6 };
-
-export const RAIL = { xw: -627, xe: 587, zn: -932, zs: 527, R: 95, y: 9, half: 7 };
-export const RIVER = { half: 9, water: -2.3, bed: -3.6, promenade: 6 };
+export const RAIL = LOOP;
+export const RIVER = { half: 9, water: SEA.water, bed: SEA.bed, promenade: 6 };
+export const PORT_APRON = 46; // open quay apron along the container berths (crane rails, stacks)
 export const SCRAMBLE = { x: -600, z: 220 };
+
+// Arterial lines the plan needs (so landmarks, stations and the loop line sit on real
+// avenues). r: the stretch of the line where it exists, ends meet other lines (T-junctions).
+const FORCED = [
+  { axis: 'x', c: 220, w: 24 },                       // Shibuya - Roppongi - Ginza boulevard (runs the width of the island)
+  { axis: 'z', c: -600, w: 24 },                      // Shibuya - Shinjuku avenue (north-south through the island)
+  { axis: 'z', c: 560, w: 24 },                    // along the east side of the loop line
+  { axis: 'x', c: -905, w: 24 },                   // along the north side of the loop line
+  { axis: 'x', c: 500, w: 24 },                    // along the south side of the loop line
+  { axis: 'z', c: -342, w: 22, r: [-905, 220] },      // central park west
+  { axis: 'z', c: 382, w: 22, r: [-905, 220] },       // central park east
+  { axis: 'x', c: -592, w: 16, r: [-600, 560] },      // central park north (along the straight river)
+  { axis: 'x', c: -240, w: 22, r: [-600, 560] },      // central park south
+  { axis: 'z', c: -1190, w: 20, r: [-905, 500] },     // Yoyogi west
+  { axis: 'z', c: -890, w: 22, r: [-905, 500] },      // Yoyogi east
+  { axis: 'x', c: -340, w: 20, r: [-1190, -890] },    // Yoyogi north
+  { axis: 'z', c: 250, w: 20, r: [220, 790] },        // Shiba park west
+  { axis: 'x', c: 790, w: 22, r: [-600, 1240] },      // Shiba park south
+  { axis: 'z', c: 830, w: 20, r: [-1500, -905] },     // Asakusa east
+  { axis: 'x', c: -1190, w: 20, r: [560, 830] },      // Asakusa north
+  { axis: 'x', c: 300, w: 20, r: [1440, 2040], island: true }, // Odaiba main street (continues the bridge)
+];
+// landmark superblocks (centre lines of the avenues around them)
+const SPECIALS = [
+  { kind: 'yoyogi', x0: -1190, x1: -890, z0: -340, z1: 220 },
+  { kind: 'centralpark', x0: PARK.x0, x1: PARK.x1, z0: PARK.z0, z1: PARK.z1 },
+  { kind: 'shiba', x0: 250, x1: 560, z0: 500, z1: 790 },
+  { kind: 'asakusa', x0: 560, x1: 830, z0: -1190, z1: -905 },
+];
+// regions split into superblocks: the main island and the artificial island
+const REGIONS = [
+  { x0: -1640, x1: 1360, z0: -1500, z1: 1570, w: { n: 14, s: 14, w: 14, e: 14 } },
+  { x0: 1440, x1: 2040, z0: 120, z1: 650, w: { n: 12, s: 12, w: 12, e: 12 }, island: true },
+];
+// target superblock size by district type (metres between avenues)
+const SB_SIZE = { towers: 300, office: 300, neon: 280, entertainment: 260, upscale: 300, mixed: 320, residential: 340, oldtown: 300,
+  harbor: 380, park: 400, industrial: 420, port: 460, seaside: 340, alt: 300, suburb: 420, shotengai: 300 };
 
 function rectsOverlap(a, b, m = 0) {
   return a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.z0 < b.z1 + m && a.z1 > b.z0 - m;
@@ -21,12 +55,14 @@ function rectsOverlap(a, b, m = 0) {
 
 export function generateLayout(seed = 1337) {
   const rng = new RNG(seed);
+  const geo = buildGeo();
   const city = {
-    seed,
+    seed, geo,
     roads: [], blocks: [], lots: [], buildings: [], specials: [], bridges: [],
     nodes: [], edges: [], stations: [], plazas: [],
     rail: null, river: null,
   };
+  installQueries(city);
 
   // ------------------------------------------------------------ districts
   const dlist = DISTRICTS.map((d) => ({ ...d, P: DTYPES[d.type] }));
@@ -43,14 +79,7 @@ export function generateLayout(seed = 1337) {
   };
   city.districtAt = districtAt;
 
-  // ------------------------------------------------------------ specials (whole superblocks)
-  const SPECIAL_SB = [
-    { kind: 'yoyogi', x0: AX[0], x1: AX[1], z0: AZ[3], z1: AZ[5] },
-    { kind: 'shiba', x0: AX[5], x1: AX[6], z0: AZ[6], z1: AZ[7] },
-    { kind: 'asakusa', x0: AX[6], x1: AX[7], z0: AZ[0], z1: AZ[1] },
-  ];
-
-  // ------------------------------------------------------------ arterials
+  // ------------------------------------------------------------ avenues: guillotine split of the land
   let roadId = 0;
   const addRoad = (axis, c, a0, a1, w, kind, extra = {}) => {
     const r = { id: roadId++, axis, c, a0, a1, w, kind, ...extra };
@@ -59,88 +88,130 @@ export function generateLayout(seed = 1337) {
     city.roads.push(r);
     return r;
   };
-  // east-west arterials (axis x) — skip through Yoyogi park
-  AZ.forEach((z, j) => {
-    const w = AZW[j];
-    if (z === AZ[4]) { addRoad('x', z, AX[1], AX[AX.length - 1], w, 'arterial', { art: true }); }
-    else addRoad('x', z, AX[0], AX[AX.length - 1], w, 'arterial', { art: true });
-  });
-  AX.forEach((x, i) => {
-    addRoad('z', x, AZ[0], AZ[AZ.length - 1], AXW[i], 'arterial', { art: true });
-  });
-  const roadAt = (axis, c) => city.roads.find((r) => r.axis === axis && Math.abs(r.c - c) < 0.1);
-
-  // ------------------------------------------------------------ river (curving, Meguro-style)
-  const ctrl = [[-1215, 650], [-1050, 640], [-900, 680], [-760, 700], [-620, 690], [-480, 722], [-360, 702], [-250, 738], [-170, 760], [-118, 820], [-60, 858], [80, 878], [240, 902], [420, 890], [600, 922], [760, 952], [900, 942], [1030, 960]];
-  const rpts = [];
-  for (let i = 0; i < ctrl.length - 1; i++) {
-    const p0 = ctrl[Math.max(0, i - 1)], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[Math.min(ctrl.length - 1, i + 2)];
-    const segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
-    const steps = Math.max(2, Math.ceil(segLen / 6));
-    for (let k = 0; k < steps; k++) {
-      const t = k / steps, t2 = t * t, t3 = t2 * t;
-      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-      rpts.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+  const sbs = [];
+  const arng = new RNG(seed ^ 0xa7e2);
+  const landFrac = (r) => {
+    let n = 0, k = 0;
+    for (let x = r.x0 + 10; x < r.x1; x += 40) for (let z = r.z0 + 10; z < r.z1; z += 40) { k++; if (city.landSD(x, z) > 0) n++; }
+    return k ? n / k : 0;
+  };
+  const split = (r, depth) => {
+    // r: centre lines of the bounding avenues + their widths (r.w = {n,s,w,e})
+    const W = r.x1 - r.x0, H = r.z1 - r.z0;
+    if (depth > 0 && landFrac(r) === 0) return;
+    // forced lines crossing this rect whose stretch covers it entirely
+    let best = null, bd = Infinity;
+    for (const f of FORCED) {
+      if (!!f.island !== !!r.island) continue;
+      const inside = f.axis === 'x' ? f.c > r.z0 + 30 && f.c < r.z1 - 30 : f.c > r.x0 + 30 && f.c < r.x1 - 30;
+      if (!inside) continue;
+      const [a0, a1] = f.r || [-1e9, 1e9];
+      const s0 = f.axis === 'x' ? r.x0 : r.z0, s1 = f.axis === 'x' ? r.x1 : r.z1;
+      if (s0 < a0 - 1 || s1 > a1 + 1) continue;
+      const mid = f.axis === 'x' ? (r.z0 + r.z1) / 2 : (r.x0 + r.x1) / 2;
+      const d = Math.abs(f.c - mid) - (f.r ? 0 : 1e5); // whole-island lines first
+      if (d < bd) { bd = d; best = f; }
     }
+    // a special site exactly filling this rect stays whole
+    const sp = SPECIALS.find((q) => Math.abs(q.x0 - r.x0) < 1 && Math.abs(q.x1 - r.x1) < 1 && Math.abs(q.z0 - r.z0) < 1 && Math.abs(q.z1 - r.z1) < 1);
+    let axis, c, w;
+    if (best) { axis = best.axis; c = best.c; w = best.w; }
+    else {
+      if (sp) { sbs.push({ ...r, special: sp }); return; }
+      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+      const S = SB_SIZE[districtAt(cx, cz).type] || 320;
+      // keep forced lines that only partly cross this rect possible later: split at their ends first
+      let pend = null;
+      for (const f of FORCED) {
+        if (!!f.island !== !!r.island || !f.r) continue;
+        const inside = f.axis === 'x' ? f.c > r.z0 + 30 && f.c < r.z1 - 30 : f.c > r.x0 + 30 && f.c < r.x1 - 30;
+        if (!inside) continue;
+        const s0 = f.axis === 'x' ? r.x0 : r.z0, s1 = f.axis === 'x' ? r.x1 : r.z1;
+        for (const e of f.r) if (e > s0 + 30 && e < s1 - 30) { pend = { axis: f.axis === 'x' ? 'z' : 'x', c: e }; break; }
+        if (pend) break;
+      }
+      if (pend) { axis = pend.axis; c = pend.c; w = 22; }
+      else {
+        if (W <= S * 1.25 && H <= S * 1.25) { sbs.push({ ...r, special: null }); return; }
+        axis = W > H ? 'z' : 'x';
+        if (Math.abs(W - H) < 0.2 * Math.max(W, H)) axis = arng.chance(0.5) ? 'z' : 'x';
+        const span = axis === 'z' ? W : H;
+        const t = arng.range(0.36, 0.64);
+        c = Math.round((axis === 'z' ? r.x0 : r.z0) + span * t);
+        // narrower avenues further from the centre
+        w = arng.pick([16, 18, 20, 20, 22]);
+      }
+    }
+    if (axis === 'x') {
+      addRoad('x', c, r.x0, r.x1, w, 'arterial', { art: true, island: r.island });
+      split({ ...r, z1: c, w: { ...r.w, s: w } }, depth + 1);
+      split({ ...r, z0: c, w: { ...r.w, n: w } }, depth + 1);
+    } else {
+      addRoad('z', c, r.z0, r.z1, w, 'arterial', { art: true, island: r.island });
+      split({ ...r, x1: c, w: { ...r.w, e: w } }, depth + 1);
+      split({ ...r, x0: c, w: { ...r.w, w: w } }, depth + 1);
+    }
+  };
+  for (const R of REGIONS) {
+    // perimeter avenues (clipped to the land below)
+    addRoad('x', R.z0, R.x0, R.x1, R.w.n, 'arterial', { art: true, island: R.island });
+    addRoad('x', R.z1, R.x0, R.x1, R.w.s, 'arterial', { art: true, island: R.island });
+    addRoad('z', R.x0, R.z0, R.z1, R.w.w, 'arterial', { art: true, island: R.island });
+    addRoad('z', R.x1, R.z0, R.z1, R.w.e, 'arterial', { art: true, island: R.island });
+    split({ ...R }, 0);
   }
-  rpts.push(ctrl[ctrl.length - 1]);
-  city.river = { pts: rpts, ...RIVER };
-  buildRiverField(city);
 
-  // ------------------------------------------------------------ railway loop
+  // ------------------------------------------------------------ river data (kept for the old interfaces)
+  city.river = { pts: geo.main.pts, ...RIVER };
+  city.waters = geo.waters;
+
+  // ------------------------------------------------------------ railway: loop + lines
   city.rail = buildRailPath();
   for (const st of STATIONS) {
     const s = stationS(city.rail, st);
     const p = railPointAt(city.rail, s);
-    city.stations.push({ ...st, s, x: p.x, z: p.z, dirx: p.dx, dirz: p.dz, len: 150 });
+    city.stations.push({ ...st, s, x: p.x, z: p.z, dirx: p.dx, dirz: p.dz, len: 150, line: 'loop' });
   }
+  city.lines = geo.rails.filter((l) => !l.loop);
+  city.lineStations = [];
+  for (const l of city.lines) for (const st of l.stations) city.lineStations.push({ ...st, lineRef: l, len: l.kind === 'ground' ? 90 : 110 });
+  city.allStations = city.stations.concat(city.lineStations);
 
   // ------------------------------------------------------------ superblock subdivision
-  const sbs = [];
-  for (let i = 0; i < AX.length - 1; i++) {
-    for (let j = 0; j < AZ.length - 1; j++) {
-      const x0 = AX[i] + AXW[i] / 2, x1 = AX[i + 1] - AXW[i + 1] / 2;
-      const z0 = AZ[j] + AZW[j] / 2, z1 = AZ[j + 1] - AZW[j + 1] / 2;
-      sbs.push({ x0, x1, z0, z1, i, j });
-    }
-  }
-  const edgeArt = (w) => ({ kind: 'arterial', w });
   for (const sb of sbs) {
-    const cx = (sb.x0 + sb.x1) / 2, cz = (sb.z0 + sb.z1) / 2;
-    const sp = SPECIAL_SB.find((s) => cx > s.x0 && cx < s.x1 && cz > s.z0 && cz < s.z1);
-    const edges = { n: edgeArt(AZW[sb.j]), s: edgeArt(AZW[sb.j + 1]), w: edgeArt(AXW[sb.i]), e: edgeArt(AXW[sb.i + 1]) };
-    if (sp && sp.kind === 'yoyogi') {
-      // merge the two park superblocks into one block, created once
-      if (sb.j === 3) {
-        const blk = makeBlock(city, { x0: sb.x0, x1: sb.x1, z0: sb.z0, z1: AZ[5] - AZW[5] / 2 }, districtAt(cx, cz + 140), edges, rng);
-        blk.type = 'park'; blk.special = 'yoyogi';
-        blk.sw = { n: 4, s: 4, e: 4, w: 4 };
-        city.specials.push({ kind: 'yoyogi', block: blk });
-      }
-      continue;
-    }
-    if (sp) {
-      const blk = makeBlock(city, sb, districtAt(cx, cz), edges, rng);
-      blk.type = sp.kind === 'asakusa' ? 'temple' : 'park';
-      blk.special = sp.kind;
+    const r = { x0: sb.x0 + sb.w.w / 2, x1: sb.x1 - sb.w.e / 2, z0: sb.z0 + sb.w.n / 2, z1: sb.z1 - sb.w.s / 2 };
+    const edges = { n: { kind: 'arterial', w: sb.w.n }, s: { kind: 'arterial', w: sb.w.s }, w: { kind: 'arterial', w: sb.w.w }, e: { kind: 'arterial', w: sb.w.e } };
+    const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+    if (sb.special) {
+      const blk = makeBlock(city, r, districtAt(cx, cz), edges, rng);
+      blk.type = sb.special.kind === 'asakusa' ? 'temple' : 'park';
+      blk.special = sb.special.kind;
       blk.sw = { n: 4, s: 4, e: 4, w: 4 };
-      city.specials.push({ kind: sp.kind, block: blk });
+      city.specials.push({ kind: sb.special.kind, block: blk });
       continue;
     }
-    subdivide(city, sb, edges, 0, rng, districtAt, addRoad);
+    if (landFrac(r) === 0 && city.landSD(cx, cz) < 0) continue;
+    subdivide(city, r, edges, 0, rng, districtAt, addRoad);
   }
+  // the bridge to the artificial island
+  const ob = addRoad('x', 300, 1236, 1516, 16, 'arterial', { art: true, seaBridge: true });
+  void ob;
+
+  // ------------------------------------------------------------ fit the plan to the land
+  clipRoads(city);
+  clipBlocks(city);
+  markDeadEnds(city, new RNG(seed ^ 0xdead));
 
   // ------------------------------------------------------------ lots
   for (const blk of city.blocks) {
     if (blk.type !== 'urban') continue;
     makeLots(city, blk, rng);
   }
-
-  // carve rail corridor, river promenade, station plazas
+  // carve rail corridors, water promenades, shore, curved roads, station plazas
   carveLots(city);
-  // narrow walk-through passages between shop buildings (yokocho style)
   for (const lot of city.lots) { lot.sx = lot.x0; lot.sz = lot.z0; }
   carvePassages(city, new RNG(seed ^ 0x9a55));
+  openSpaces(city, new RNG(seed ^ 0x0be5));
 
   // ------------------------------------------------------------ buildings
   for (const lot of city.lots) {
@@ -152,7 +223,134 @@ export function generateLayout(seed = 1337) {
   findBridges(city);
   buildGraph(city);
   indexChunks(city);
+  stampCoverage(city.geo, [
+    ...city.blocks,
+    ...city.roads,
+    ...city.nodes.filter((n) => n.wx > 0 && n.wz > 0).map((n) => ({ x0: n.x - n.wx / 2, z0: n.z - n.wz / 2, x1: n.x + n.wx / 2, z1: n.z + n.wz / 2 })),
+  ]);
   return city;
+}
+
+// ---------------------------------------------------------------- geography queries on the city
+function installQueries(city) {
+  const geo = city.geo;
+  city.landSD = (x, z) => landSD(geo, x, z);
+  city.coastSD = (x, z) => coastSD(geo, x, z);
+  city.waterSD = (x, z) => waterSD(geo, x, z);
+  city.waySD = (x, z) => waySD(geo, x, z);
+  city.wayAt = (x, z) => wayAt(geo, x, z);
+  city.waterAt = (x, z) => waterAt(geo, x, z);
+  city.shoreAt = (x, z) => shoreAt(geo, x, z);
+  // true where props and furniture must not stand: water, the shore band, a curved road
+  city.blockedAt = (x, z, m = 0) => waterSD(geo, x, z) < m || landSD(geo, x, z) < m || waySD(geo, x, z) < m;
+  // block slabs (raised pavement) are open here: the ground cut in the shader matches
+  city.slabCut = (x, z) => waterSD(geo, x, z) < 0 || landSD(geo, x, z) < 0 || waySD(geo, x, z) < 0;
+}
+
+// Split roads where they leave the land (dead ends at the shore) and where minor streets
+// would have to cross a wide river (only avenues and streets get bridges there).
+function clipRoads(city) {
+  const out = [];
+  for (const r of city.roads) {
+    if (r.seaBridge) { out.push(r); continue; }
+    const len = r.a1 - r.a0;
+    const okAt = (a) => {
+      const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
+      if (city.landSD(x, z) < r.w / 2 + 1) return false;
+      const wsd = city.waterSD(x, z);
+      if (wsd < 2) {
+        const body = city.waterAt(x, z);
+        if (body && body.kind === 'pond') return false;
+        const wide = body && body.pts && body.pts.some((p) => p[2] > 12 && Math.hypot(p[0] - x, p[1] - z) < 60);
+        if (wide && (r.kind === 'lane' || r.kind === 'alley')) return false;
+      }
+      return true;
+    };
+    // a road may cross water (bridge) but not run along it
+    const STEP = 2;
+    const n = Math.floor(len / STEP) + 1;
+    const okArr = new Uint8Array(n + 1);
+    for (let k = 0; k <= n; k++) okArr[k] = okAt(Math.min(r.a0 + k * STEP, r.a1)) ? 1 : 0;
+    {
+      let k = 0;
+      while (k <= n) {
+        const a = Math.min(r.a0 + k * STEP, r.a1);
+        const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
+        if (city.waterSD(x, z) < 1.5 && okArr[k]) {
+          let e = k;
+          while (e + 1 <= n) { const b = Math.min(r.a0 + (e + 1) * STEP, r.a1); const x2 = r.axis === 'x' ? b : r.c, z2 = r.axis === 'x' ? r.c : b; if (city.waterSD(x2, z2) < 1.5) e++; else break; }
+          const body = city.waterAt(x, z);
+          let wid = 20;
+          if (body && body.pts) { let bd = 1e9; for (const p of body.pts) { const dd = Math.hypot(p[0] - x, p[1] - z); if (dd < bd) { bd = dd; wid = p[2] * 2; } } }
+          if ((e - k + 1) * STEP > Math.max(36, wid * 2.2)) for (let q = k; q <= e; q++) okArr[q] = 0;
+          k = e + 1;
+        } else k++;
+      }
+    }
+    let start = null;
+    for (let s = 0; s <= len + 0.01; s += STEP) {
+      const a = Math.min(r.a0 + s, r.a1);
+      const ok = okArr[Math.min(n, Math.round(s / STEP))] === 1;
+      if (ok && start === null) start = a;
+      if ((!ok || s + STEP > len + 0.01) && start !== null) {
+        const end = ok ? r.a1 : a - STEP;
+        if (end - start >= 14) {
+          const nr = { ...r, a0: start, a1: end };
+          if (r.axis === 'x') { nr.x0 = start; nr.x1 = end; } else { nr.z0 = start; nr.z1 = end; }
+          nr.clipped = start > r.a0 + 0.5 || end < r.a1 - 0.5;
+          out.push(nr);
+        }
+        start = null;
+      }
+    }
+  }
+  out.forEach((r, i) => { r.id = i; });
+  city.roads = out;
+}
+
+// Drop blocks that are mostly sea or water; blocks cut by the shore keep their land part.
+function clipBlocks(city) {
+  const keep = [];
+  for (const b of city.blocks) {
+    if (b.type !== 'urban' && b.type !== 'pocketpark') { keep.push(b); continue; }
+    let n = 0, k = 0;
+    for (let x = b.x0 + 3; x < b.x1; x += 6) for (let z = b.z0 + 3; z < b.z1; z += 6) {
+      k++;
+      if (city.landSD(x, z) > 0 && city.waterSD(x, z) > 0) n++;
+    }
+    const f = k ? n / k : 0;
+    if (f < 0.25) continue;
+    b.shoreCut = f < 0.98;
+    // a side whose street was cut away at the shore has no street any more
+    keep.push(b);
+  }
+  keep.forEach((b, i) => { b.id = i; });
+  city.blocks = keep;
+}
+
+// Some lanes are closed to traffic at one end (bollards and planters): pedestrian
+// shortcuts and dead ends for cars.
+function markDeadEnds(city, rng) {
+  const P = { residential: 0.18, alt: 0.25, suburb: 0.22, oldtown: 0.2, shotengai: 0.3, mixed: 0.08, seaside: 0.12 };
+  for (const r of city.roads) {
+    if (r.kind !== 'lane' && r.kind !== 'alley') continue;
+    const mx = r.axis === 'x' ? (r.a0 + r.a1) / 2 : r.c, mz = r.axis === 'x' ? r.c : (r.a0 + r.a1) / 2;
+    const dt = city.districtAt(mx, mz).type;
+    if (!rng.chance(P[dt] || 0)) continue;
+    r.closed = rng.chance(0.5) ? 'a0' : 'a1';
+  }
+}
+
+// A few lots in dense districts stay open: small plazas, playgrounds, community gardens.
+function openSpaces(city, rng) {
+  const P = { neon: 0.006, mixed: 0.01, residential: 0.014, alt: 0.02, shotengai: 0.005, oldtown: 0.008, office: 0.015, upscale: 0.01, seaside: 0.012 };
+  for (const lot of city.lots) {
+    if (lot.interior || lot.open) continue;
+    const a = (lot.x1 - lot.x0) * (lot.z1 - lot.z0);
+    if (a < 120 || a > 900) continue;
+    if (!rng.chance(P[lot.dtype] || 0)) continue;
+    lot.open = lot.dtype === 'alt' ? 'skate' : lot.dtype === 'residential' || lot.dtype === 'suburb' ? rng.pick(['playground', 'garden']) : 'plaza';
+  }
 }
 
 function hashInt3(a, b, c) { return Math.floor(hashF(Math.round(a * 10), Math.round(b * 10), c) * 2147483647); }
@@ -181,7 +379,7 @@ function subdivide(city, r, edges, depth, rng, districtAt, addRoad) {
   if ((w <= maxB && h <= maxB) || depth > 9 || (w < minB * 2 + 6 && h < minB * 2 + 6)) {
     const blk = makeBlock(city, r, d, edges, rng);
     // occasional pocket park / parking block in quiet districts
-    if ((dtype === 'residential' || dtype === 'mixed') && w * h < 4200 && rng.chance(0.07)) blk.type = 'pocketpark';
+    if ((dtype === 'residential' || dtype === 'mixed' || dtype === 'suburb' || dtype === 'alt') && w * h < 4200 && rng.chance(dtype === 'alt' ? 0.1 : 0.07)) blk.type = 'pocketpark';
     return;
   }
   const splitX = w / maxB > h / maxB ? true : w > h * 1.1 ? true : h > w * 1.1 ? false : rng.chance(0.5);
@@ -189,12 +387,15 @@ function subdivide(city, r, edges, depth, rng, districtAt, addRoad) {
   // choose street kind
   let kind;
   if (span > 220 && depth < 2) kind = 'street';
-  else if (dtype === 'entertainment' || dtype === 'oldtown') kind = rng.chance(0.3) ? 'alley' : 'lane';
-  else if (dtype === 'residential') kind = rng.chance(0.15) ? 'alley' : 'lane';
+  else if (dtype === 'entertainment' || dtype === 'oldtown' || dtype === 'shotengai' || dtype === 'alt') kind = rng.chance(0.55) ? 'alley' : 'lane';
+  else if (dtype === 'residential' || dtype === 'suburb') kind = rng.chance(dtype === 'suburb' ? 0.08 : 0.35) ? 'alley' : 'lane';
+  else if (dtype === 'mixed') kind = rng.chance(0.35) ? 'street' : rng.chance(0.6) ? 'lane' : 'alley';
+  else if (dtype === 'seaside') kind = rng.chance(0.5) ? 'street' : 'lane';
   else if (dtype === 'neon') kind = rng.chance(0.55) ? 'street' : rng.chance(0.5) ? 'lane' : 'alley';
   else kind = P.street;
   if (kind === 'alley' && span < minB * 2) kind = 'lane';
-  const sw = ROAD_W[kind];
+  // street widths vary from road to road
+  const sw = ROAD_W[kind] * rng.pick(kind === 'street' ? [0.88, 1, 1, 1.12, 1.24] : kind === 'lane' ? [0.84, 1, 1, 1.16] : [0.85, 1, 1.15]);
   const lo = Math.max(minB, span * 0.32), hi = Math.min(span - minB - sw, span * 0.68 - sw);
   if (hi <= lo) {
     makeBlock(city, r, d, edges, rng);
@@ -226,7 +427,7 @@ function makeLots(city, blk, rng) {
   blk.inner = inner;
   if (blk.type === 'pocketpark') return;
   const maxL = P.lot[1], minL = P.lot[0];
-  const maxDepth = blk.dtype === 'towers' || blk.dtype === 'harbor' ? 70 : blk.dtype === 'office' || blk.dtype === 'upscale' ? 32 : 22;
+  const maxDepth = blk.dtype === 'port' ? 110 : blk.dtype === 'industrial' ? 70 : blk.dtype === 'towers' || blk.dtype === 'harbor' ? 70 : blk.dtype === 'office' || blk.dtype === 'upscale' ? 32 : blk.dtype === 'neon' ? 30 : blk.dtype === 'suburb' ? 26 : 20;
   const stack = [inner];
   const out = [];
   let guard = 0;
@@ -286,11 +487,36 @@ function makeLots(city, blk, rng) {
 function carveLots(city) {
   const R = city.rail;
   const keep = [];
+  // elevated lines: corridor test against their polylines
+  const elev = city.lines.filter((l) => l.kind === 'elevated');
+  const elevNear = (x, z, m) => {
+    for (const l of elev) {
+      if (x < l.bx0 - m || x > l.bx1 + m || z < l.bz0 - m || z > l.bz1 + m) continue;
+      for (let i = 0; i < l.pts.length - 1; i += 1) {
+        const a = l.pts[i], b = l.pts[i + 1];
+        if (segDist(x, z, a[0], a[1], b[0], b[1]) < l.half + m) return true;
+      }
+    }
+    return false;
+  };
+  for (const l of elev) {
+    l.bx0 = Math.min(...l.pts.map((p) => p[0])); l.bx1 = Math.max(...l.pts.map((p) => p[0]));
+    l.bz0 = Math.min(...l.pts.map((p) => p[1])); l.bz1 = Math.max(...l.pts.map((p) => p[1]));
+  }
+  const bad = (x, z) => {
+    if (city.landSD(x, z) < 1.5) return true;                 // shore band and sea
+    if (city.coastSD(x, z) < PORT_APRON && city.shoreAt(x, z).name === 'quay' && city.districtAt(x, z).type === 'port') return true; // crane apron
+    if (city.waterSD(x, z) < RIVER.promenade) return true;    // river and canal promenades
+    const w = city.wayAt(x, z);
+    if (w && city.waySD(x, z) < w.sw + 1.2) return true;      // curved roads and ground railways (with pavement)
+    if (railDist(R, x, z) < RAIL.half + 1.5) return true;     // loop viaduct
+    if (elevNear(x, z, 1.5)) return true;                     // other viaducts
+    return false;
+  };
   for (const lot of city.lots) {
     let ok = true;
-    // --- rail corridor
+    // --- loop corridor: trim along the straight runs (as before)
     const h = RAIL.half + 1.5;
-    // straight runs: trim
     const trims = [
       { axis: 'x', c: RAIL.xw, a0: RAIL.zn + RAIL.R, a1: RAIL.zs - RAIL.R },
       { axis: 'x', c: RAIL.xe, a0: RAIL.zn + RAIL.R, a1: RAIL.zs - RAIL.R },
@@ -308,24 +534,41 @@ function carveLots(city) {
       }
     }
     if (lot.x1 - lot.x0 < 5 || lot.z1 - lot.z0 < 5) ok = false;
-    // corners: sample distance to rail path
+    // --- everything else: shrink the lot away from the obstacle along its depth, else drop it
     if (ok) {
-      const pts = samplePts(lot);
-      for (const [x, z] of pts) { if (railDist(R, x, z) < h) { ok = false; break; } }
+      const test = (r) => samplePts(r).some(([x, z]) => bad(x, z));
+      if (test(lot)) {
+        ok = false;
+        // try trimming from the back (away from the street front), then from the sides
+        const tries = lot.front === 'n' || lot.front === 's' ? ['z', 'x'] : ['x', 'z'];
+        for (const ax of tries) {
+          for (const fromLow of [true, false]) {
+            const r = { x0: lot.x0, x1: lot.x1, z0: lot.z0, z1: lot.z1 };
+            for (let k = 0; k < 12; k++) {
+              if (ax === 'x') { if (fromLow) r.x0 += 1.5; else r.x1 -= 1.5; } else if (fromLow) r.z0 += 1.5; else r.z1 -= 1.5;
+              if (r.x1 - r.x0 < 6 || r.z1 - r.z0 < 6) break;
+              if (!test(r)) { Object.assign(lot, r); ok = true; lot.trimmed = true; break; }
+            }
+            if (ok) break;
+          }
+          if (ok) break;
+        }
+      }
     }
-    // --- river promenade
+    // --- station plazas & entrance squares
     if (ok) {
-      const lim = RIVER.half + RIVER.promenade;
-      for (const [x, z] of samplePts(lot)) { if (riverDist(city, x, z) < lim) { ok = false; break; } }
-    }
-    // --- station plazas & scramble square
-    if (ok) {
+      const cx = (lot.x0 + lot.x1) / 2, cz = (lot.z0 + lot.z1) / 2;
       for (const s of city.stations) {
-        // plaza on the street side of the station
         const px = s.side === 'w' ? s.x + 30 : s.side === 'e' ? s.x - 30 : s.x;
         const pz = s.side === 'n' ? s.z + 30 : s.side === 's' ? s.z - 30 : s.z;
-        const cx = (lot.x0 + lot.x1) / 2, cz = (lot.z0 + lot.z1) / 2;
         if (Math.abs(cx - px) < 34 && Math.abs(cz - pz) < 40) { ok = false; break; }
+      }
+      if (ok) for (const s of city.lineStations) {
+        // station building + forecourt beside the line, platforms along it
+        const ax = s.dirx, az = s.dirz, nx = -az, nz = ax;
+        const dx = cx - s.x, dz = cz - s.z;
+        const along = dx * ax + dz * az, across = dx * nx + dz * nz;
+        if (Math.abs(along) < s.len / 2 + 8 && Math.abs(across) < (s.lineRef.half || 6) + 14) { ok = false; break; }
       }
     }
     if (ok) keep.push(lot);
@@ -337,7 +580,7 @@ function carveLots(city) {
 
 // Pull two neighbouring street-front lots apart to open a 2-3 m pedestrian passage
 // between their buildings. Recorded on the block for dressing (lanterns, signs, clutter).
-const PASSAGE_DT = { neon: 0.35, entertainment: 0.5, oldtown: 0.4, mixed: 0.22, residential: 0.08 };
+const PASSAGE_DT = { neon: 0.35, entertainment: 0.5, oldtown: 0.4, mixed: 0.22, residential: 0.08, alt: 0.45, shotengai: 0.4, seaside: 0.15, suburb: 0.05 };
 function carvePassages(city, rng) {
   for (const blk of city.blocks) {
     const pch = PASSAGE_DT[blk.dtype];
@@ -383,42 +626,6 @@ function samplePts(r) {
   return pts;
 }
 
-// ---------------------------------------------------------------- river field
-function buildRiverField(city) {
-  const pts = city.river.pts;
-  const x0 = -1210, z0 = 560, w = 2250, h = 480;
-  const TW = 2048, TH = 448;
-  const segs = [];
-  for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]);
-  // bucket segments by x
-  const BW = 20, nb = Math.ceil(w / BW) + 1;
-  const buckets = Array.from({ length: nb }, () => []);
-  for (const s of segs) {
-    const a = Math.floor((Math.min(s[0], s[2]) - 40 - x0) / BW), b = Math.floor((Math.max(s[0], s[2]) + 40 - x0) / BW);
-    for (let k = Math.max(0, a); k <= Math.min(nb - 1, b); k++) buckets[k].push(s);
-  }
-  const field = new Float32Array(TW * TH);
-  const tex = new Uint8Array(TW * TH);
-  for (let j = 0; j < TH; j++) {
-    const z = z0 + ((j + 0.5) / TH) * h;
-    for (let i = 0; i < TW; i++) {
-      const x = x0 + ((i + 0.5) / TW) * w;
-      const bk = buckets[Math.floor((x - x0) / BW)];
-      let best = 1e9;
-      for (const s of bk) {
-        const d = segDist(x, z, s[0], s[1], s[2], s[3]);
-        if (d < best) best = d;
-      }
-      const sd = Math.min(best, 60) - RIVER.half;
-      field[j * TW + i] = sd;
-      tex[j * TW + i] = clamp(Math.round(128 + sd * 8), 0, 255);
-    }
-  }
-  city.river.field = { x0, z0, w, h, TW, TH, data: field, tex };
-  city.river.segs = segs;
-  city.river.buckets = { BW, list: buckets, x0 };
-}
-
 export function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az;
   const l2 = dx * dx + dz * dz || 1e-9;
@@ -427,24 +634,10 @@ export function segDist(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);
 }
 
-// signed distance from river channel edge (negative = inside channel). Bilinear from the field.
-export function riverSD(city, x, z) {
-  const f = city.river.field;
-  const u = ((x - f.x0) / f.w) * f.TW - 0.5, v = ((z - f.z0) / f.h) * f.TH - 0.5;
-  if (u < 0 || v < 0 || u >= f.TW - 1 || v >= f.TH - 1) return 50;
-  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const d = f.data, k = j * f.TW + i;
-  return (d[k] * (1 - fu) + d[k + 1] * fu) * (1 - fv) + (d[k + f.TW] * (1 - fu) + d[k + f.TW + 1] * fu) * fv;
-}
-// distance from river centreline (exact)
-export function riverDist(city, x, z) {
-  const b = city.river.buckets;
-  const k = Math.floor((x - b.x0) / b.BW);
-  if (k < 0 || k >= b.list.length) return 999;
-  let best = 999;
-  for (const s of b.list[k]) { const d = segDist(x, z, s[0], s[1], s[2], s[3]); if (d < best) best = d; }
-  return best;
-}
+// signed distance from the edge of any river, canal or pond (negative = in the water)
+export function riverSD(city, x, z) { return city.waterSD(x, z); }
+// old interface: "distance from the river centre line" (compare against RIVER.half + margin)
+export function riverDist(city, x, z) { return city.waterSD(x, z) + RIVER.half; }
 
 // ---------------------------------------------------------------- railway path
 function buildRailPath() {
@@ -518,18 +711,17 @@ function findBridges(city) {
   for (const r of city.roads) {
     const len = r.a1 - r.a0;
     let inR = false, start = 0;
+    const wet = (x, z) => r.seaBridge ? city.coastSD(x, z) < 2 || city.waterSD(x, z) < 1.5 : city.waterSD(x, z) < 1.5;
     for (let s = 0; s <= len; s += 1) {
       const a = r.a0 + s;
       const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
-      // test across road width
-      const sd = Math.min(riverSD(city, x, z), riverSD(city, r.axis === 'x' ? x : x - r.w / 2, r.axis === 'x' ? z - r.w / 2 : z), riverSD(city, r.axis === 'x' ? x : x + r.w / 2, r.axis === 'x' ? z + r.w / 2 : z));
-      const inside = sd < 1.5;
+      const inside = wet(x, z) || wet(r.axis === 'x' ? x : x - r.w / 2, r.axis === 'x' ? z - r.w / 2 : z) || wet(r.axis === 'x' ? x : x + r.w / 2, r.axis === 'x' ? z + r.w / 2 : z);
       if (inside && !inR) { inR = true; start = a; }
       if ((!inside || s >= len) && inR) {
         inR = false;
-        const a0 = start - 2.5, a1 = a + 2.5;
+        const a0 = Math.max(r.a0, start - 2.5), a1 = Math.min(r.a1, a + 2.5);
         const b = r.axis === 'x' ? { x0: a0, x1: a1, z0: r.z0 - 0.6, z1: r.z1 + 0.6 } : { x0: r.x0 - 0.6, x1: r.x1 + 0.6, z0: a0, z1: a1 };
-        city.bridges.push({ ...b, road: r, axis: r.axis, a0, a1 });
+        city.bridges.push({ ...b, road: r, axis: r.axis, a0, a1, sea: !!r.seaBridge });
       }
     }
   }

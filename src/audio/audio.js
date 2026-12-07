@@ -79,7 +79,7 @@ export class Audio {
     // distant city rumble, louder in busy districts
     const dist = g.city.districtAt(p.x, p.z);
     const indoorPark = dist.type === 'park';
-    const busy = { neon: 1, entertainment: 0.9, towers: 0.8, office: 0.8, mixed: 0.7, upscale: 0.7, harbor: 0.5, oldtown: 0.5, residential: 0.35, park: 0.15 }[dist.type] || 0.5;
+    const busy = { neon: 1, entertainment: 0.9, towers: 0.8, office: 0.8, mixed: 0.7, upscale: 0.7, harbor: 0.5, oldtown: 0.5, residential: 0.35, park: 0.15, industrial: 0.4, port: 0.45, seaside: 0.3, alt: 0.6, suburb: 0.2, shotengai: 0.55 }[dist.type] || 0.5;
     set(this.traffic, 0.07 * busy * (1 - g.tod.night * 0.35));
     set(this.hum, (indoorPark ? 0.01 : 0.035) * (1 - g.tod.night * 0.4));
     const under = g.player.umbrellaOpen ? 1.25 : 1;

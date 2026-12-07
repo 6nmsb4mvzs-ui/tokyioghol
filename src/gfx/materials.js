@@ -35,8 +35,8 @@ export const U = {
   uRefl: { value: null },
   uReflOn: { value: 0 },
   uReflMat: { value: new THREE.Matrix4() },
-  uRiverSdf: { value: null },
-  uRiverRect: { value: new THREE.Vector4(-1200, -1200, 2400, 2400) },
+  uCutTex: { value: null },    // geography cut: R inland water, G shore, B curved roads, A street-grid coverage
+  uCutRect: { value: new THREE.Vector4(-1200, -1200, 2400, 2400) },
   uFadeFar: { value: 260 },
   uFadeClose: { value: 120 },   // fine dressing (window frames, pipes, decals) fades out here
   uGlowBoost: { value: 1 },
@@ -80,7 +80,7 @@ function cityCompile(shader, material) {
     .replace('#include <common>', `#include <common>
       uniform sampler2DArray uAlbedoArr; uniform sampler2DArray uEmissiveArr;
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
-      uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uRiverSdf; uniform vec4 uRiverRect; uniform float uFadeFar; uniform float uFadeClose;
+      uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uCutTex; uniform vec4 uCutRect; uniform float uFadeFar; uniform float uFadeClose;
       uniform vec3 uGrid[${NL}]; uniform float uOffice; uniform sampler2D uDetail; uniform float uWeathering;
       varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;
       ${GLSL_UTIL}
@@ -242,11 +242,20 @@ function cityCompile(shader, material) {
         float fade = smoothstep(${fadeU} - 30.0, ${fadeU}, dd);
         if (fade > 0.0 && h12(gl_FragCoord.xy) < fade) discard;
       }` : ''}
-      if ((fl & 2) != 0) {
-        vec2 ruv = (vWPos.xz - uRiverRect.xy) / uRiverRect.zw;
-        if (ruv.x > 0.0 && ruv.x < 1.0 && ruv.y > 0.0 && ruv.y < 1.0 && texture2D(uRiverSdf, ruv).r < 0.5) discard;
+      if ((fl & 450) != 0) {
+        // ground that opens up for the water, the shore, the curved roads (and, for the
+        // land base, wherever the street grid already covers the ground)
+        vec2 ruv = (vWPos.xz - uCutRect.xy) / uCutRect.zw;
+        if (ruv.x > 0.0 && ruv.x < 1.0 && ruv.y > 0.0 && ruv.y < 1.0) {
+          vec4 cut = texture2D(uCutTex, ruv);
+          if ((fl & 2) != 0 && (cut.r < 0.5 || cut.g < 0.5)) discard;
+          if ((fl & 64) != 0 && cut.b < 0.5) discard;
+          if ((fl & 128) != 0 && cut.b < 0.594) discard;
+          if ((fl & 256) != 0 && cut.a < 0.5) discard;
+        }
       }
       vec4 tA = texture(uAlbedoArr, vec3(vTUv, vData.x));
+      if ((fl & 512) != 0 && dot(tA.rgb, vec3(0.333)) < 0.14) discard;
       diffuseColor.rgb *= tA.rgb;
       float gloss = tA.a;
       // --- windows: glass that reflects the sky and looks into a room behind it

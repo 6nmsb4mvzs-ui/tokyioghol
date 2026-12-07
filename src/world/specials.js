@@ -8,11 +8,13 @@ import { railDist, segDist } from './layout.js';
 import { Frame, lin } from './kit.js';
 import { tree, streetLamp, chochin, bench, vending, wire } from './props.js';
 import { torii, stoneLantern } from './buildings.js';
+import { centralPark } from './centralpark.js';
 
 const CURB = 0.14;
 const VERM = '#c8402a';
 
 export function buildSpecialStatic(sp, ctx, city) {
+  if (sp.kind === 'centralpark') { centralPark(sp.block, ctx, city); return; }
   const fn = { yoyogi, shiba, asakusa }[sp.kind];
   if (fn) fn(sp.block, ctx, city, new RNG(sp.block.seed));
 }
@@ -38,7 +40,7 @@ function nearPath(paths, x, z, m) {
   return false;
 }
 // cheap forest tree for large static woods
-function forestTree(ctx, x, z, rng, kind, y = CURB) {
+export function forestTree(ctx, x, z, rng, kind, y = CURB) {
   const mb = ctx.mb;
   const s = rng.range(0.9, 1.5);
   const h = (kind === 'pine' ? 6 : 5) * s;
@@ -53,6 +55,47 @@ function forestTree(ctx, x, z, rng, kind, y = CURB) {
   }
   mb.reset();
   ctx.box(x - 0.3 * s, y, z - 0.3 * s, x + 0.3 * s, y + h, z + 0.3 * s);
+}
+
+// low shrub clump (two or three overlapping blobs, azalea / boxwood colours)
+export function shrub(ctx, x, z, rng, s = 1, y = CURB, flowering = 0) {
+  const mb = ctx.mb;
+  const seed = Math.abs(Math.round(x * 17 + z * 5)) + 3;
+  const n = rng.chance(0.5) ? 2 : 1;
+  mb.at(x, y, z, rng.next() * 6.28).mat(L.FOLIAGE, 0, F_SWAY);
+  for (let i = 0; i < n; i++) {
+    const ox = i ? rng.range(-0.9, 0.9) * s : 0, oz = i ? rng.range(-0.9, 0.9) * s : 0;
+    const rr = rng.range(0.7, 1.15) * s;
+    mb.hex(rng.pick(['#3f6b2e', '#4a7a34', '#365f28', '#55843a', '#2f5426'])).blob(ox, rr * 0.55, oz, rr, rr * 0.7, rr, 6, 3, 0.3, seed + i);
+    if (flowering && rng.chance(flowering)) {
+      mb.mat(L.BLOSSOM, 0, F_SWAY).hex(rng.pick(['#e8508a', '#f07aa8', '#ffffff', '#d83a5a', '#c070d8'])).blob(ox, rr * 0.85, oz, rr * 0.8, rr * 0.35, rr * 0.8, 6, 2, 0.35, seed + 9 + i);
+      mb.mat(L.FOLIAGE, 0, F_SWAY);
+    }
+  }
+  mb.reset();
+}
+// flower bed with a stone kerb: rows of low colourful blooms
+export function flowerBed(ctx, x0, z0, x1, z1, rng, y = CURB) {
+  const mb = ctx.mb;
+  mb.reset().mat(L.STONE_PATH).hex('#b8b2a6');
+  mb.box(x0, y, z0, x1, y + 0.22, z0 + 0.18).box(x0, y, z1 - 0.18, x1, y + 0.22, z1).box(x0, y, z0 + 0.18, x0 + 0.18, y + 0.22, z1 - 0.18).box(x1 - 0.18, y, z0 + 0.18, x1, y + 0.22, z1 - 0.18);
+  mb.mat(L.DIRT, 0, F_GROUND).hex('#6a5038').flat(x0 + 0.18, z0 + 0.18, x1 - 0.18, z1 - 0.18, y + 0.16, 2);
+  const cols = rng.pick([['#e83a4a', '#f0c020'], ['#f07aa8', '#ffffff'], ['#8a5ad8', '#f0e0f0'], ['#f08a20', '#e8d020'], ['#e83a4a', '#ffffff']]);
+  const w = x1 - x0, d = z1 - z0, along = w > d;
+  const nr = Math.max(1, Math.floor((along ? d : w) / 0.7));
+  for (let i = 0; i < nr; i++) {
+    const c = (i + 0.5) / nr;
+    const n = Math.max(1, Math.floor((along ? w : d) / 0.9));
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) / n;
+      const fx = along ? x0 + w * t : x0 + w * c, fz = along ? z0 + d * c : z0 + d * t;
+      const col = cols[(i + (j % 2)) % 2];
+      mb.at(fx, y + 0.16, fz, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#3f6b2e').blob(0, 0.14, 0, 0.36, 0.16, 0.36, 5, 2, 0.3, i * 31 + j);
+      mb.mat(L.BLOSSOM, 0, F_SWAY).hex(col).blob(0, 0.26, 0, 0.3, 0.1, 0.3, 5, 2, 0.4, i * 17 + j);
+    }
+  }
+  mb.reset();
+  ctx.box(x0, 0, z0, x1, y + 0.3, z1);
 }
 
 // Temple / shrine hall: raised base, columns, walls, hip roof with upturned skirt.
@@ -322,7 +365,8 @@ function yoyogi(blk, ctx, city, rng) {
     for (let z = r.z0 + 4; z < r.z1 - 3; z += step) {
       const px = x + rng.range(-3, 3), pz = z + rng.range(-3, 3);
       if (ex(px, pz)) continue;
-      if (rng.chance(0.18)) continue;
+      if (rng.chance(0.12)) continue;
+      if (rng.chance(0.45)) shrub(ctx, px + rng.range(-3, 3), pz + rng.range(-3, 3), rng, rng.range(0.8, 1.4));
       const k = rng.next();
       forestTree(ctx, px, pz, rng, k < 0.25 ? 'pine' : 'broad');
     }
@@ -384,7 +428,8 @@ function shiba(blk, ctx, city, rng) {
   for (let x = r.x0 + 4; x < r.x1 - 3; x += 9) {
     for (let z = r.z0 + 4; z < r.z1 - 3; z += 9) {
       const px = x + rng.range(-3, 3), pz = z + rng.range(-3, 3);
-      if (ex(px, pz) || rng.chance(0.3)) continue;
+      if (ex(px, pz) || rng.chance(0.18)) continue;
+      if (rng.chance(0.4)) shrub(ctx, px + rng.range(-3, 3), pz + rng.range(-3, 3), rng, rng.range(0.8, 1.3), CURB, 0.25);
       const k = rng.next();
       forestTree(ctx, px, pz, rng, k < 0.25 ? 'cherry' : k < 0.4 ? 'pine' : 'broad');
     }

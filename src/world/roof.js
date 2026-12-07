@@ -163,7 +163,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       else tankDetail(ctx, it, y, rng);
     }
   }
-  const resid = b && (b.type === 'apartment' || b.type === 'apaato' || ((b.type === 'pencil') && (b.dt === 'residential' || b.dt === 'mixed' || b.dt === 'oldtown')));
+  const resid = b && (b.type === 'apartment' || b.type === 'apaato' || ((b.type === 'pencil') && (b.dt === 'residential' || b.dt === 'mixed' || b.dt === 'oldtown' || b.dt === 'alt' || b.dt === 'shotengai' || b.dt === 'seaside')));
   const n = Math.min(10, Math.floor((w * d) / 26 * dense) + 1);
   for (let i = 0; i < n; i++) {
     const k = rng.next();

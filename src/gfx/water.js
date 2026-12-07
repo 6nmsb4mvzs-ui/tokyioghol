@@ -1,8 +1,8 @@
-// River and bay water: animated normals, planar reflections, fresnel, rain rings.
+// Sea, river and pond water: animated normals, planar reflections, fresnel, rain rings.
 import * as THREE from 'three';
 import { U } from './materials.js';
-import { RIVER } from '../world/layout.js';
 import { WORLD } from '../world/data.js';
+import { SEA } from '../world/geo.js';
 
 export function makeWaterMaterial(deep = '#0c1a20') {
   const uniforms = {
@@ -78,28 +78,31 @@ export function makeWaterMaterial(deep = '#0c1a20') {
 
 export function buildWater(city, scene) {
   const mat = makeWaterMaterial('#0e1c22');
-  // river strip
-  const pts = city.river.pts;
+  // one sheet of water at sea level under the whole city: the sea, and (through the
+  // ground that opens up over them) the rivers and canals
+  const cx = (WORLD.x0 + WORLD.x1) / 2, cz = (WORLD.z0 + WORLD.z1) / 2;
+  const sg = new THREE.PlaneGeometry(16000, 16000, 1, 1);
+  sg.rotateX(-Math.PI / 2);
+  sg.translate(cx, SEA.water, cz);
+  const sea = new THREE.Mesh(sg, mat);
+  sea.frustumCulled = false;
+  scene.add(sea);
+  // ponds have their own level
   const pos = [], idx = [];
-  const h = RIVER.half + 0.2;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-    pos.push(pts[i][0] - (dz / l) * h, RIVER.water, pts[i][1] + (dx / l) * h);
-    pos.push(pts[i][0] + (dz / l) * h, RIVER.water, pts[i][1] - (dx / l) * h);
-    if (i > 0) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+  for (const p of city.geo.ponds) {
+    const P = p.poly, c = pos.length / 3;
+    pos.push(p.x, p.water, p.z);
+    for (const q of P) pos.push(q[0], p.water, q[1]);
+    for (let i = 0; i < P.length; i++) idx.push(c, c + 1 + ((i + 1) % P.length), c + 1 + i);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeBoundingSphere();
-  const river = new THREE.Mesh(g, mat);
-  scene.add(river);
-  // bay
-  const bg = new THREE.PlaneGeometry(9000, 12000, 1, 1);
-  bg.rotateX(-Math.PI / 2);
-  bg.translate(WORLD.coastX + 4500, -1.2, 0);
-  const bay = new THREE.Mesh(bg, mat);
-  scene.add(bay);
-  return { mat, river, bay };
+  let ponds = null;
+  if (idx.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    ponds = new THREE.Mesh(g, mat);
+    scene.add(ponds);
+  }
+  return { mat, sea, ponds };
 }

@@ -5,7 +5,8 @@ import { buildSignAtlas, SIGNS } from './gfx/signs.js';
 import { buildDetailTexture } from './gfx/weathering.js';
 import { buildDecalAtlas } from './gfx/decals.js';
 import { U, updateWindowKinds } from './gfx/materials.js';
-import { generateLayout, riverDist } from './world/layout.js';
+import { generateLayout } from './world/layout.js';
+import { FIELD } from './world/geo.js';
 import { Collision } from './world/collision.js';
 import { World } from './world/world.js';
 import { buildWater } from './gfx/water.js';
@@ -69,11 +70,12 @@ class Game {
     this.decals = buildDecalAtlas(r);
     await this.progress(0.3, 'Planning streets…');
     this.city = generateLayout(1337);
-    const f = this.city.river.field;
-    const rtex = new THREE.DataTexture(f.tex, f.TW, f.TH, THREE.RedFormat, THREE.UnsignedByteType);
-    rtex.magFilter = THREE.LinearFilter; rtex.minFilter = THREE.LinearFilter; rtex.needsUpdate = true;
-    U.uRiverSdf.value = rtex;
-    U.uRiverRect.value.set(f.x0, f.z0, f.w, f.h);
+    // geography cut texture (water, shore, curved roads, street-grid coverage) for the city shader
+    const geo = this.city.geo;
+    const ctex = new THREE.DataTexture(geo.tex, FIELD.nx, FIELD.nz, THREE.RGBAFormat, THREE.UnsignedByteType);
+    ctex.magFilter = THREE.LinearFilter; ctex.minFilter = THREE.LinearFilter; ctex.needsUpdate = true;
+    U.uCutTex.value = ctex;
+    U.uCutRect.value.set(FIELD.x0, FIELD.z0, FIELD.nx * FIELD.cs, FIELD.nz * FIELD.cs);
     await this.progress(0.36, 'Raising buildings…');
     this.collision = new Collision(this.city);
     this.world = new World(this.city, this.scene, this.collision, this.atlas, this.decals);
@@ -101,8 +103,14 @@ class Game {
     this.envSky.mesh.material = this.sky.mesh.material;
     // restore the last session
     const st = this.loadJSON('tokyo.state', null);
-    if (st && isFinite(st.x)) { this.player.teleport(st.x, st.z); this.tod.hours = st.hours; if (st.weather) this.weather.set(st.weather, true); }
-    else { this.player.teleport(-592, 228); this.player.yaw = Math.PI * 0.25; this.player.pitch = -0.22; this.player.dist = 6; }
+    this.player.safeSpot = (x, z) => this.safeSpot(x, z);
+    if (st && isFinite(st.x) && isFinite(st.z)) {
+      const sp = this.safeSpot(st.x, st.z);
+      this.player.teleport(sp.x, sp.z); this.tod.hours = st.hours; if (st.weather) this.weather.set(st.weather, true);
+    } else {
+      const sp = this.safeSpot(-592, 228);
+      this.player.teleport(sp.x, sp.z); this.player.yaw = Math.PI * 0.25; this.player.pitch = -0.22; this.player.dist = 6;
+    }
     this.applySettings();
     await this.progress(0.93, 'Lighting lanterns…');
     this.world.loadAround(this.player.pos.x, this.player.pos.z);
@@ -161,12 +169,34 @@ class Game {
     $('fps').style.display = S.showFps ? 'block' : 'none';
   }
 
-  travel(x, z) {
-    // snap to the nearest street corner
+  // A walkable spot at or near (x, z): on land, not in the water, not inside a building.
+  // Saved positions from older versions of the map land on the nearest street corner.
+  safeSpot(x, z) {
+    const c = this.city;
+    const ok = (px, pz) => !c.blockedAt(px, pz, 0.6) && this.collision.groundAt(px, pz, 200) < 1.2;
+    if (ok(x, z)) return { x, z };
     let best = null, bd = Infinity;
-    for (const n of this.city.nodes) { const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n; } }
+    for (const n of c.nodes) {
+      const d = (n.x - x) ** 2 + (n.z - z) ** 2;
+      if (d >= bd || n.wx <= 0) continue;
+      const px = n.x + n.wx / 2 + 2.5, pz = n.z + n.wz / 2 + 2.5;
+      if (!ok(px, pz)) continue;
+      bd = d; best = { x: px, z: pz };
+    }
+    return best || { x: -592, z: 228 };
+  }
+
+  travel(x, z) {
+    // snap to the nearest street corner that is dry and clear
+    let best = null, bd = Infinity;
+    for (const n of this.city.nodes) {
+      const d = (n.x - x) ** 2 + (n.z - z) ** 2;
+      if (d >= bd || n.wx <= 0) continue;
+      if (this.city.blockedAt(n.x + n.wx / 2 + 2.5, n.z + n.wz / 2 + 2.5, 1)) continue;
+      bd = d; best = n;
+    }
     if (best) { x = best.x + best.wx / 2 + 2.5; z = best.z + best.wz / 2 + 2.5; }
-    if (riverDist(this.city, x, z) < 12) z -= 20;
+    ({ x, z } = this.safeSpot(x, z));
     this.world.loadAround(x, z);
     this.player.teleport(x, z);
     this.hud.toast(this.city.districtAt(x, z).jp + ' — ' + this.city.districtAt(x, z).name);
@@ -177,7 +207,7 @@ class Game {
     const S = this.settings;
     if (!this.paused || warm) {
       this.tod.update(dt);
-      const petal = Math.max(0, 1 - riverDist(this.city, this.player.pos.x, this.player.pos.z) / 60);
+      const petal = Math.max(0, 1 - (this.city.waterSD(this.player.pos.x, this.player.pos.z) + 9) / 60);
       this.weather.update(dt, this.camera, this.tod, petal, this.rnd.r.getPixelRatio());
       this.player.update(dt, this.camera, this.weather.rain);
       this.player.umbrellaOpen = this.player.char.umb.visible;

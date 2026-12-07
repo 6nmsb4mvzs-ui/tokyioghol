@@ -1,7 +1,7 @@
 // More street furniture: hydrants, utility cabinets, garbage points, jizo shrines,
 // planters, notice boards, bike racks, roadworks and construction sites.
 import { L } from '../gfx/textures.js';
-import { F_GLASS, F_SWAY, F_ALWAYS } from '../gfx/builder.js';
+import { F_GLASS, F_SWAY, F_ALWAYS, F_CUTOUT } from '../gfx/builder.js';
 import { lin } from './kit.js';
 import { bicycle, trafficCone, chochin } from './props.js';
 import { vehicle } from './vehicles.js';
@@ -56,7 +56,7 @@ export function garbagePoint(ctx, x, z, yaw, rng) {
     }
     mb.mat(L.NETTING).hex(rng.chance(0.7) ? '#3a8a4a' : '#e8c020').blob(0, 0.15, 0, 0.95, 0.42, 0.6, 7, 4, 0.12, 9);
   } else {
-    mb.mat(L.CHAINLINK).hex('#c8d0c8').box(-0.8, 0.02, -0.45, 0.8, 0.95, 0.45);
+    mb.mat(L.CHAINLINK, 0, F_CUTOUT).hex('#c8d0c8').box(-0.8, 0.02, -0.45, 0.8, 0.95, 0.45);
     mb.mat(L.METAL).hex('#3a7a4a').box(-0.82, 0.95, -0.47, 0.82, 1.0, 0.47);
     mb.box(-0.82, 0, -0.47, -0.78, 0.95, -0.43).box(0.78, 0, -0.47, 0.82, 0.95, -0.43);
     mb.box(-0.82, 0, 0.43, -0.78, 0.95, 0.47).box(0.78, 0, 0.43, 0.82, 0.95, 0.47);
@@ -193,7 +193,7 @@ export function constructionSite(ctx, r, F, rng) {
   panel(0.1, -D + 0.1, 0.2, -0.05);
   panel(W - 0.2, -D + 0.1, W - 0.1, -0.05);
   // sliding mesh gate, half open
-  F.use(mb).mat(L.CHAINLINK).hex('#d8dcd8').box(gate0, 0.05, -0.12, gate0 + 2.2, 2.4, -0.08);
+  F.use(mb).mat(L.CHAINLINK, 0, F_CUTOUT).hex('#d8dcd8').box(gate0, 0.05, -0.12, gate0 + 2.2, 2.4, -0.08);
   F.box(ctx, gate0, 0, -0.12, gate0 + 2.2, 2.4, -0.08);
   // scaffold tower wrapped in netting
   const sx0 = 1.2, sx1 = Math.min(W - 1.2, sx0 + rng.range(5, 9)), sz0 = -D + 1.2, sz1 = Math.min(-2.5, sz0 + rng.range(4, 7));

@@ -3,6 +3,7 @@ import { L } from '../gfx/textures.js';
 import { F_ALWAYS } from '../gfx/builder.js';
 import { SIGN_BY_KEY, SIGNS } from '../gfx/signs.js';
 import { RAIL } from './layout.js';
+import { SEA } from './geo.js';
 import { Frame, lin } from './kit.js';
 import { tree, bench, streetLamp, bollard } from './props.js';
 
@@ -134,13 +135,16 @@ export function buildRailStatic(city, ctx) {
     const ux = dx / l, uz = dz / l, nx = -uz, nz = ux;
     const yaw = Math.atan2(-uz, ux);
     if (!st) {
-      if (!inRoad(city, p[0], p[1], 1.5)) {
+      // keep off streets, curved roads and the edges of rivers and canals (piers in the water reach the bed)
+      const wsd = city.waterSD(p[0], p[1]);
+      const base = wsd < -4 ? SEA.bed : 0;
+      if (!inRoad(city, p[0], p[1], 1.5) && city.waySD(p[0], p[1]) > 2.5 && (wsd < -4 || wsd > 4)) {
         mb.at(p[0], 0, p[1], yaw).mat(L.CONCRETE).hex('#aaa69e');
-        mb.box(-0.9, 0, -1.2, 0.9, UNDER - 0.9, 1.2, { tile: 4 });
+        mb.box(-0.9, base, -1.2, 0.9, UNDER - 0.9, 1.2, { tile: 4 });
         mb.box(-1.0, UNDER - 0.9, -RAIL.half + 0.5, 1.0, UNDER, RAIL.half - 0.5, { tile: 4, bottom: true });
         mb.reset();
         const F = new Frame(p[0], p[1], yaw);
-        F.box(ctx, -0.9, -1, -1.2, 0.9, UNDER, 1.2);
+        F.box(ctx, -0.9, base - 1, -1.2, 0.9, UNDER, 1.2);
         city.railPiers.push({ x: p[0], z: p[1], yaw, h: UNDER - 0.9 });
       }
     }
@@ -303,7 +307,7 @@ function buildStation(city, ctx, st) {
     for (const o of [-12.6, 0, 12.6]) {
       if (Math.abs(o) > 1 && x > STAIR.x0 - 2.5 && x < STAIR.x1 + 1) continue;
       const wx = F.wx(x, o), wz = F.wz(x, o);
-      if (inRoad(city, wx, wz, 0.8)) continue;
+      if (inRoad(city, wx, wz, 0.8) || city.waySD(wx, wz) < 2 || Math.abs(city.waterSD(wx, wz)) < 3) continue;
       box(x - 0.6, 0, o - 0.6, x + 0.6, UNDER, o + 0.6);
     }
   }

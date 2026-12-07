@@ -4,11 +4,15 @@ import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 
 export const F_GROUND = 1;     // wettable, reflective ground
-export const F_RIVERCUT = 2;   // discard where the river channel is
+export const F_RIVERCUT = 2;   // discard over water and the shore band (geography cut texture)
 export const F_ALWAYS = 4;     // emissive stays on day and night
 export const F_GLASS = 8;      // extra glossy
 export const F_SWAY = 16;      // foliage: sways in the wind
 export const F_NOFADE = 32;
+export const F_ROADCUT = 64;   // discard on the carriageway of a curved road
+export const F_WALKCUT = 128;  // discard on a curved road and its pavements
+export const F_BASECUT = 256;  // discard where the street grid covers the ground (land base)
+export const F_CUTOUT = 512;   // see-through where the texture is dark (chain-link, mesh)
 
 export class MeshBuilder {
   constructor(cap = 4096) {

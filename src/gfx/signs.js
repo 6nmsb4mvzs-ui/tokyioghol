@@ -7,6 +7,7 @@ import {
   KONBINI, STATIONS, COMPANIES, DISTRICTS,
 } from '../world/data.js';
 import { drawAd, ADS, PORTRAIT, WIDE } from './ads.js';
+import { RAIL_LINES, SUBWAYS } from '../world/geo.js';
 
 const W = 4096, H = 5760;
 export const GOTHIC = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif';
@@ -301,6 +302,46 @@ export async function buildSignAtlas(renderer, onProgress) {
     hText(ctx, s.name, w / 2, 98, 26, w - 60, LATIN, '600');
     ctx.restore();
     add('station', rc, 'station_' + s.id);
+  }
+  // name boards of the other lines' stations (line colour stripe)
+  for (const l of RAIL_LINES) {
+    if (l.loop) continue;
+    for (const s of l.stations || []) {
+      const w = 512, h = 128;
+      const rc = begin(w, h);
+      ctx.fillStyle = '#f8f8f6'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = l.color; ctx.fillRect(0, h - 26, w, 10);
+      ctx.fillStyle = '#111';
+      hText(ctx, s.jp, w / 2, 46, 64, w - 60, GOTHIC);
+      hText(ctx, s.name, w / 2, 98, 26, w - 60, LATIN, '600');
+      ctx.restore();
+      add('station', rc, 'station_' + s.id);
+      // station building sign
+      const rb = begin(512, 112);
+      ctx.fillStyle = '#20242a'; ctx.fillRect(0, 0, 512, 112);
+      ctx.fillStyle = l.color; ctx.fillRect(0, 0, 18, 112);
+      ctx.fillStyle = '#fff';
+      hText(ctx, s.jp + '駅', 262, 46, 60, 440, GOTHIC);
+      hText(ctx, l.jp + '  ' + s.name.toUpperCase() + ' STA.', 262, 92, 22, 440, LATIN, '700');
+      ctx.restore();
+      add('stationbig', rb, 'stationbig_' + s.id);
+    }
+  }
+  // subway entrance signs: line roundel + station name
+  for (const l of SUBWAYS) {
+    l.stations.forEach((jp, k) => {
+      const w = 256, h = 96;
+      const rc = begin(w, h);
+      ctx.fillStyle = '#f4f4f2'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = l.color; ctx.beginPath(); ctx.arc(48, 48, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(48, 48, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = l.color; hText(ctx, l.jp.slice(0, 1), 48, 49, 26, 30, GOTHIC);
+      ctx.fillStyle = '#111';
+      hText(ctx, jp, 168, 40, 36, 150, GOTHIC);
+      hText(ctx, 'SUBWAY', 168, 76, 18, 150, LATIN, '700');
+      ctx.restore();
+      add('subway', rc, 'subway_' + l.id + '_' + k);
+    });
   }
   // big station building sign (green line, white text)
   for (const s of STATIONS) {

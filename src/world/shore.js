@@ -1,0 +1,995 @@
+// Geography geometry: the coast (sea walls, promenades with steps down to the water,
+// beaches, quays, rocky shores), river, canal and pond edges, the curved roads and the
+// ground-level railway corridors, the land base under everything the street grid does not
+// cover, and the waterfront structures (piers, the marina, container cranes and a ship,
+// the bay bridge, the shrine islet, the lighthouse). Static far geometry with colliders,
+// plus a near-detail pass for railings, bollards, lamps and trees.
+import { L } from '../gfx/textures.js';
+import { F_GROUND, F_RIVERCUT, F_WALKCUT, F_BASECUT, F_GLASS, F_ALWAYS } from '../gfx/builder.js';
+import { RNG, hashF } from '../core/rng.js';
+import { SEA, CURB, SHORE_BY_ID, FIELD } from './geo.js';
+import { PROM_STEPS } from './collision.js';
+import { PORT_APRON } from './layout.js';
+import { lin } from './kit.js';
+import { tree, streetLamp, bench, bollard, chochin } from './props.js';
+import { torii, stoneLantern } from './buildings.js';
+
+const EDGE = 0.6;          // granite edging where shore and banks meet the ground
+const BED = -3.6;          // walls reach down below the water line
+const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+// ------------------------------------------------------------------ helpers
+// on a street of the grid (streets cover their junctions)
+function onGrid(city, x, z, m = 0) {
+  const ch = city.chunkAt(x, z);
+  for (const r of ch.roads) if (x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m) return true;
+  return false;
+}
+function onStreetBridge(city, x, z, m = 0) {
+  for (const b of city.bridges) if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) return true;
+  return false;
+}
+// Ribbon builder: a cross-section (profile) swept along a polyline. Each profile vertex is
+// [d, y, part] where d is the offset along the normal and part names the material of the
+// strip that starts at this vertex. Strips are emitted between consecutive samples i, i+1.
+function sweep(mb, P, N, i, prof0, prof1, mats, flip, s0, s1) {
+  for (let k = 0; k < prof0.length - 1; k++) {
+    const m = mats[prof0[k][2]];
+    if (!m) continue;
+    const a0 = prof0[k], b0 = prof0[k + 1], a1 = prof1[k], b1 = prof1[k + 1];
+    const A = [P[i][0] + N[i].nx * a0[0], a0[1], P[i][1] + N[i].nz * a0[0]];
+    const B = [P[i + 1][0] + N[i + 1].nx * a1[0], a1[1], P[i + 1][1] + N[i + 1].nz * a1[0]];
+    const C = [P[i + 1][0] + N[i + 1].nx * b1[0], b1[1], P[i + 1][1] + N[i + 1].nz * b1[0]];
+    const D = [P[i][0] + N[i].nx * b0[0], b0[1], P[i][1] + N[i].nz * b0[0]];
+    const vert = Math.abs(a0[0] - b0[0]) < 0.01;
+    const v0 = vert ? a0[1] / m.t : a0[0] / m.t, v1 = vert ? b0[1] / m.t : b0[0] / m.t;
+    mb.mat(m.L, 0, m.f || 0).hex(m.c);
+    if (!flip) mb.quad(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2], D[0], D[1], D[2], s0 / m.t, v0, s1 / m.t, v1);
+    else mb.quad(A[0], A[1], A[2], D[0], D[1], D[2], C[0], C[1], C[2], B[0], B[1], B[2], v0, s0 / m.t, v1, s1 / m.t);
+  }
+}
+// winding: does (tangent x normal) point up?
+function upward(P, N, i) {
+  const tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1];
+  return tz * N[i].nx - tx * N[i].nz > 0;
+}
+
+// ------------------------------------------------------------------ shore profiles
+const SHORE_MATS = {
+  wall: { L: L.CONCRETE_DARK, c: '#8e8a84', t: 4 },
+  cope: { L: L.CONCRETE, c: '#cdc9c1', t: 2 },
+  deck: { L: L.PLAZA, c: '#d6d2ca', t: 4, f: F_GROUND },
+  quay: { L: L.CONCRETE, c: '#aeaaa2', t: 4, f: F_GROUND },
+  step: { L: L.CONCRETE, c: '#bfbbb3', t: 2 },
+  sand: { L: L.SAND, c: '#ffffff', t: 5 },
+  rock: { L: L.GRAVEL, c: '#7e7a74', t: 3 },
+  riser: { L: L.CONCRETE_DARK, c: '#a09c94', t: 2 },
+  edge: { L: L.CONCRETE, c: '#bab6ae', t: 2 },
+};
+function shoreProfile(type, W) {
+  const top = (d0, deck = 'deck') => [[d0, CURB, deck], [W - 0.2, CURB, 'edge'], [W - 0.2, CURB + 0.025, 'edge'], [W + EDGE, CURB + 0.025, 'riser'], [W + EDGE, -0.1, null]];
+  // all profiles have the same vertex count, so neighbouring types can be stitched
+  switch (type) {
+    case 'promenade': {
+      const S = PROM_STEPS, p = [[0, BED, 'wall'], [0, CURB - S.n * S.rise, 'step']];
+      for (let k = S.n; k >= 1; k--) {
+        const d1 = S.d0 - (k - 1) * S.run;
+        p.push([d1, CURB - k * S.rise, 'step']);
+        p.push([d1, CURB - (k - 1) * S.rise, k === 1 ? 'deck' : 'step']);
+      }
+      return p.concat(pad(top(S.d0 + 0.0), p.length));
+    }
+    case 'beach': {
+      const p = [[-14, BED - 0.3, 'sand'], [0, SEA.water + 0.05, 'sand'], [(W - 5) * 0.5, (SEA.water + 0.05 + -0.3) / 2 + 0.25, 'sand'], [W - 5, -0.3, 'wall'], [W - 5, CURB, 'cope'], [W - 4.5, CURB, 'deck']];
+      return p.concat(pad(top(W - 4.5), p.length));
+    }
+    case 'rocks': {
+      const p = [[-3, BED - 0.5, 'rock'], [0, SEA.water + 0.3, 'rock'], [(W - 2) * 0.5, SEA.water + 0.3 + 0.5 * (CURB - SEA.water - 0.3), 'rock'], [W - 2, CURB, 'deck']];
+      return p.concat(pad(top(W - 2), p.length));
+    }
+    case 'quay': {
+      const p = [[0, BED, 'wall'], [0, CURB + 0.06, 'cope'], [0.8, CURB + 0.06, 'riser'], [0.8, CURB, 'quay']];
+      return p.concat(pad(top(0.8, 'quay'), p.length));
+    }
+    default: {
+      const p = [[0, BED, 'wall'], [0, CURB + 0.06, 'cope'], [0.7, CURB + 0.06, 'riser'], [0.7, CURB, 'deck']];
+      return p.concat(pad(top(0.7), p.length));
+    }
+  }
+}
+// profiles are padded to a common length with zero-width strips (so any two can be stitched)
+const PROF_LEN = 24;
+function pad(tail, used) {
+  const out = [];
+  const extra = PROF_LEN - used - tail.length;
+  for (let k = 0; k < extra; k++) out.push([tail[0][0], tail[0][1], null]);
+  return out.concat(tail);
+}
+// lowest height of a profile at offset d (for the end caps between two shore types)
+function profY(prof, d) {
+  let y = Infinity;
+  for (let k = 0; k < prof.length - 1; k++) {
+    const a = prof[k], b = prof[k + 1];
+    const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
+    if (d < lo - 1e-3 || d > hi + 1e-3) continue;
+    const t = hi - lo < 1e-3 ? 0 : (d - a[0]) / (b[0] - a[0]);
+    y = Math.min(y, a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, t)));
+  }
+  return y === Infinity ? CURB : y;
+}
+
+function buildShores(city, ctx) {
+  const mb = ctx.mb, geo = city.geo;
+  for (const c of geo.coasts) {
+    const P = c.pts, N = c.nrm, n = P.length;
+    const PP = P.concat([P[0]]), NN = N.concat([N[0]]), S = c.s.concat([c.s[n - 1] + Math.hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1])]);
+    const flip = !upward(PP, NN, 0);
+    mb.reset().white();
+    let prevType = null;
+    for (let i = 0; i < n; i++) {
+      const type = P[i].type, W = SHORE_BY_ID.find((q) => q && q.name === type).W;
+      const mx = (PP[i][0] + PP[i + 1][0]) / 2, mz = (PP[i][1] + PP[i + 1][1]) / 2;
+      const ix = mx + (NN[i].nx + NN[i + 1].nx) * 0.5 * W * 0.5, iz = mz + (NN[i].nz + NN[i + 1].nz) * 0.5 * W * 0.5;
+      // river mouths and the bay bridge cut through the shore
+      const skip = city.waterSD(ix, iz) < 1 || city.waterSD(mx, mz) < 1 || onStreetBridge(city, mx, mz, 2) || onGrid(city, ix, iz) || onGrid(city, mx, mz);
+      if (!skip) {
+        const prof = shoreProfile(type, W);
+        sweep(mb, PP, NN, i, prof, prof, SHORE_MATS, flip, S[i], S[i + 1]);
+      }
+      // end wall where the shore type changes (closes the step between two profiles)
+      if (prevType && prevType !== type && !skip) {
+        const Wp = SHORE_BY_ID.find((q) => q && q.name === prevType).W;
+        const pa = shoreProfile(prevType, Wp), pb = shoreProfile(type, W);
+        const Wm = Math.max(W, Wp);
+        mb.mat(L.CONCRETE_DARK).hex('#9a968e');
+        for (let d = 0; d < Wm; d += 1) {
+          const d1 = Math.min(Wm, d + 1);
+          const y0 = Math.min(profY(pa, d), profY(pb, d)), y1 = Math.min(profY(pa, d1), profY(pb, d1));
+          if (y0 > CURB - 0.05 && y1 > CURB - 0.05) continue;
+          const x0 = P[i][0] + N[i].nx * d, z0 = P[i][1] + N[i].nz * d, x1 = P[i][0] + N[i].nx * d1, z1 = P[i][1] + N[i].nz * d1;
+          mb.quad(x0, y0, z0, x1, y1, z1, x1, CURB, z1, x0, CURB, z0, d / 4, y0 / 4, d1 / 4, CURB / 4);
+          mb.quad(x1, y1, z1, x0, y0, z0, x0, CURB, z0, x1, CURB, z1, d1 / 4, y1 / 4, d / 4, CURB / 4);
+        }
+        ctx.seg(P[i][0], P[i][1], P[i][0] + N[i].nx * Wm, P[i][1] + N[i].nz * Wm, -8, CURB - 0.02, 0.15);
+      }
+      prevType = type;
+    }
+    // boulders along the rocky shores
+    const rng = new RNG(4242 + c.id);
+    mb.mat(L.CONCRETE).white();
+    for (let i = 0; i < n; i += 2) {
+      if (P[i].type !== 'rocks' || rng.chance(0.35)) continue;
+      const d = rng.range(-1.5, 6), r = rng.range(0.8, 2.2);
+      const x = P[i][0] + N[i].nx * d, z = P[i][1] + N[i].nz * d;
+      const y = SEA.water + 0.3 + smooth(Math.max(0, d) / 9) * (CURB - SEA.water - 0.3);
+      mb.hex(rng.pick(['#8a867e', '#7a766e', '#96928a', '#6e6a64'])).blob(x, y, z, r, r * 0.7, r * 0.9, 6, 4, 0.3, i + c.id * 1000);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ rivers, canals, ponds
+function buildBanks(city, ctx) {
+  const mb = ctx.mb, geo = city.geo;
+  mb.reset().white();
+  for (const w of geo.waters) {
+    const P = w.pts, N = w.nrm;
+    const up = upward(P, N, 0);
+    const at = (k, s, e) => { const d = s * (P[k][2] + e); return [P[k][0] + N[k].nx * d, P[k][1] + N[k].nz * d]; };
+    for (let i = 0; i < P.length - 1; i++) {
+      for (const side of [1, -1]) {
+        const a = at(i, side, 0), b = at(i + 1, side, 0);
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        if (onStreetBridge(city, mx, mz, 1) || city.coastSD(mx, mz) < 3 || city.waySD(mx, mz) < 1) continue;
+        // where another body of water joins: no wall
+        if (city.waterSD(mx + N[i].nx * side * 1.5, mz + N[i].nz * side * 1.5) < 0) continue;
+        const ai = at(i, side, -0.5), bi = at(i + 1, side, -0.5), ao = at(i, side, EDGE), bo = at(i + 1, side, EDGE);
+        const L0 = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const yT = CURB + 0.03;
+        // wall facing the water: normal -side*N
+        const facePos = side < 0, fwd = up ? facePos : !facePos;
+        mb.mat(L.CONCRETE_DARK).hex(w.kind === 'canal' ? '#8a8680' : '#9a968e');
+        if (fwd) mb.quad(bi[0], BED, bi[1], ai[0], BED, ai[1], ai[0], yT, ai[1], bi[0], yT, bi[1], 0, BED / 4, L0 / 4, yT / 4);
+        else mb.quad(ai[0], BED, ai[1], bi[0], BED, bi[1], bi[0], yT, bi[1], ai[0], yT, ai[1], 0, BED / 4, L0 / 4, yT / 4);
+        // coping: from just over the water to a little over the ground (always facing up)
+        mb.mat(L.CONCRETE).hex('#c8c4bc');
+        const inner = side > 0 ? [ai, bi] : [ao, bo], outer = side > 0 ? [ao, bo] : [ai, bi];
+        const [A, B] = inner, [D, C] = outer;
+        if (up) mb.quad(A[0], yT, A[1], B[0], yT, B[1], C[0], yT, C[1], D[0], yT, D[1], 0, 0, L0 / 2, 0.5);
+        else mb.quad(A[0], yT, A[1], D[0], yT, D[1], C[0], yT, C[1], B[0], yT, B[1], 0, 0, 0.5, L0 / 2);
+      }
+    }
+  }
+  // ponds: stone edge
+  for (const p of geo.ponds) {
+    const Q = p.poly, n = Q.length;
+    let cx = 0, cz = 0;
+    for (const q of Q) { cx += q[0] / n; cz += q[1] / n; }
+    for (let i = 0; i < n; i++) {
+      const a = Q[i], b = Q[(i + 1) % n];
+      const io = (q, d) => { const dx = q[0] - cx, dz = q[1] - cz, l = Math.hypot(dx, dz) || 1; return [q[0] + (dx / l) * d, q[1] + (dz / l) * d]; };
+      const ai = io(a, -0.5), bi = io(b, -0.5), ao = io(a, EDGE), bo = io(b, EDGE);
+      const y = CURB + 0.03;
+      mb.mat(L.STONE_PATH).hex('#8e8a80');
+      mb.quad(ai[0], p.water - 1.2, ai[1], ai[0], y, ai[1], bi[0], y, bi[1], bi[0], p.water - 1.2, bi[1], 0, 0, 1, 1);
+      mb.quad(bi[0], p.water - 1.2, bi[1], bi[0], y, bi[1], ai[0], y, ai[1], ai[0], p.water - 1.2, ai[1], 0, 0, 1, 1);
+      mb.quad(ai[0], y, ai[1], ao[0], y, ao[1], bo[0], y, bo[1], bi[0], y, bi[1], 0, 0, 1, 1);
+      mb.quad(ai[0], y, ai[1], bi[0], y, bi[1], bo[0], y, bo[1], ao[0], y, ao[1], 0, 0, 1, 1);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ curved roads and rail corridors
+function wayFrame(w) {
+  const off = w.offset || 0;
+  return (k, d) => [w.pts[k][0] + w.nrm[k].nx * (off + d), w.pts[k][1] + w.nrm[k].nz * (off + d)];
+}
+function overWater(city, x, z) { return city.waterSD(x, z) < 0.3 || city.coastSD(x, z) < 0.3; }
+
+function buildWays(city, ctx) {
+  const mb = ctx.mb;
+  for (const w of city.geo.ways) {
+    if (w.kind === 'road') roadWay(city, ctx, w);
+    else railWay(city, ctx, w);
+  }
+  mb.reset().white();
+}
+
+function roadWay(city, ctx, w) {
+  const mb = ctx.mb, P = w.pts, N = w.nrm, at = wayFrame(w);
+  const hw = w.w / 2, sw = w.sw;
+  const up = upward(P, N, 0);
+  // quad in the (along, across) frame with the right winding
+  const strip = (i, d0, d1, y0, y1, tile) => {
+    const a = at(i, d0), b = at(i + 1, d0), c = at(i + 1, d1), d = at(i, d1);
+    const u0 = (i * 6) / tile, u1 = ((i + 1) * 6) / tile;
+    if (up) mb.quad(a[0], y0, a[1], b[0], y0, b[1], c[0], y1, c[1], d[0], y1, d[1], u0, d0 / tile, u1, d1 / tile);
+    else mb.quad(a[0], y0, a[1], d[0], y1, d[1], c[0], y1, c[1], b[0], y0, b[1], d0 / tile, u0, d1 / tile, u1);
+  };
+  const vstrip = (i, d, y0, y1, facePos) => {
+    const a = at(i, d), b = at(i + 1, d);
+    // vertical face along the way at offset d, facing +normal (facePos) or -normal
+    const fwd = up ? facePos : !facePos;
+    if (fwd) mb.quad(b[0], y0, b[1], a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1], 0, 0, 1, 0.1);
+    else mb.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], 0, 0, 1, 0.1);
+  };
+  const n = P.length - 1;
+  for (let i = 0; i < n; i++) {
+    const m = at(i, 0), m1 = at(i + 1, 0);
+    const mx = (m[0] + m1[0]) / 2, mz = (m[1] + m1[1]) / 2;
+    const wet = overWater(city, mx, mz);
+    const grid = onGrid(city, mx, mz);
+    // carriageway
+    mb.mat(L.ASPHALT, 0, F_GROUND).white();
+    strip(i, -hw, hw, 0, 0, 8);
+    // markings (not across junctions)
+    if (!grid) {
+      mb.mat(L.WHITE, 0, F_GROUND);
+      if (w.w >= 11) { mb.hex('#e8c23a'); strip(i, -0.25, -0.1, 0.012, 0.012, 4); strip(i, 0.1, 0.25, 0.012, 0.012, 4); }
+      else if (i % 2 === 0) { mb.hex('#e8e8e4'); strip(i, -0.08, 0.08, 0.012, 0.012, 4); }
+      mb.hex('#e8e8e4');
+      strip(i, hw - 0.5, hw - 0.35, 0.012, 0.012, 4);
+      strip(i, -hw + 0.35, -hw + 0.5, 0.012, 0.012, 4);
+    }
+    // pavements with kerbs, broken where a street of the grid crosses
+    for (const side of [1, -1]) {
+      const pin = at(i, side * hw), pout = at(i, side * (hw + sw)), pin1 = at(i + 1, side * hw), pout1 = at(i + 1, side * (hw + sw));
+      if (!wet && (onGrid(city, pin[0], pin[1]) || onGrid(city, pout[0], pout[1]) || onGrid(city, pin1[0], pin1[1]) || onGrid(city, pout1[0], pout1[1]))) continue;
+      const d0 = side > 0 ? hw : -hw - sw, d1 = side > 0 ? hw + sw : -hw;
+      mb.mat(L.SIDEWALK, 0, F_GROUND).white();
+      strip(i, d0, d1, CURB, CURB, 3);
+      mb.mat(L.CONCRETE).hex('#b8b4ac');
+      vstrip(i, side * hw, 0, CURB, side < 0);                 // kerb facing the carriageway
+      vstrip(i, side * (hw + sw), -0.1, CURB, side > 0);       // edge facing outwards (land base is lower)
+      if (wet) {
+        // parapet on the bridge + collider
+        mb.mat(L.CONCRETE).hex('#b8b4ac');
+        const o = side * (hw + sw);
+        vstrip(i, o - side * 0.3, CURB, CURB + 1.0, side < 0);
+        vstrip(i, o, -1.4, CURB + 1.0, side > 0);
+        const t0 = at(i, o - side * 0.3), t1 = at(i + 1, o - side * 0.3), q0 = at(i, o), q1 = at(i + 1, o);
+        if (up === side > 0) mb.quad(t0[0], CURB + 1, t0[1], t1[0], CURB + 1, t1[1], q1[0], CURB + 1, q1[1], q0[0], CURB + 1, q0[1]);
+        else mb.quad(t0[0], CURB + 1, t0[1], q0[0], CURB + 1, q0[1], q1[0], CURB + 1, q1[1], t1[0], CURB + 1, t1[1]);
+        ctx.seg(t0[0], t0[1], t1[0], t1[1], -8, CURB + 1.0, 0.2);
+      }
+    }
+    if (wet) {
+      // deck underside
+      mb.mat(L.CONCRETE).hex('#a8a49c');
+      const a = at(i, -hw - sw), b = at(i + 1, -hw - sw), c = at(i + 1, hw + sw), d = at(i, hw + sw);
+      if (up) mb.quad(a[0], -1.4, a[1], d[0], -1.4, d[1], c[0], -1.4, c[1], b[0], -1.4, b[1]);
+      else mb.quad(a[0], -1.4, a[1], b[0], -1.4, b[1], c[0], -1.4, c[1], d[0], -1.4, d[1]);
+      if (i % 8 === 0) {
+        // piers
+        const c0 = at(i, 0);
+        mb.mat(L.CONCRETE).hex('#a29e96').cyl(c0[0], BED - 2, c0[1], 1.4, 1.2, -1.4 - (BED - 2), 10, 0);
+      }
+    }
+  }
+}
+
+function railWay(city, ctx, w) {
+  const mb = ctx.mb, P = w.pts, N = w.nrm, at = wayFrame(w);
+  const hw = w.w / 2, sw = w.sw;
+  const up = upward(P, N, 0);
+  const strip = (i, d0, d1, y0, y1, tile) => {
+    const a = at(i, d0), b = at(i + 1, d0), c = at(i + 1, d1), d = at(i, d1);
+    const u0 = (i * 2) / tile, u1 = ((i + 1) * 2) / tile;
+    if (up) mb.quad(a[0], y0, a[1], b[0], y0, b[1], c[0], y1, c[1], d[0], y1, d[1], u0, d0 / tile, u1, d1 / tile);
+    else mb.quad(a[0], y0, a[1], d[0], y1, d[1], c[0], y1, c[1], b[0], y0, b[1], d0 / tile, u0, d1 / tile, u1);
+  };
+  const vstrip = (i, d, y0, y1, facePos) => {
+    const a = at(i, d), b = at(i + 1, d);
+    const fwd = up ? facePos : !facePos;
+    if (fwd) mb.quad(b[0], y0, b[1], a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1], 0, 0, 1, 0.1);
+    else mb.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], 0, 0, 1, 0.1);
+  };
+  // track centres across the corridor
+  const tracks = [];
+  if (w.kind === 'yard') { const nT = w.line.yard.tracks; for (let k = 0; k < nT; k++) tracks.push(-hw + 4.3 + 4.6 * k); }
+  else if (w.w >= 9) tracks.push(-2.25, 2.25);
+  else tracks.push(0);
+  w.tracks = tracks;
+  for (let i = 0; i < P.length - 1; i++) {
+    const m = at(i, 0), m1 = at(i + 1, 0);
+    const mx = (m[0] + m1[0]) / 2, mz = (m[1] + m1[1]) / 2;
+    const wet = overWater(city, mx, mz);
+    const grid = !wet && onGrid(city, mx, mz);
+    if (!grid) {
+      // verges and ballast
+      mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82');
+      strip(i, -hw - sw, hw + sw, wet ? 0 : 0.02, wet ? 0 : 0.02, 3);
+      mb.mat(L.GRAVEL).hex('#7a7468');
+      for (const t of tracks) {
+        strip(i, t - 1.6, t - 1.3, 0.02, 0.22, 2);
+        strip(i, t - 1.3, t + 1.3, 0.22, 0.22, 2);
+        strip(i, t + 1.3, t + 1.6, 0.22, 0.02, 2);
+        // sleepers
+        {
+          mb.mat(L.CONCRETE).hex('#9a968e');
+          const a = at(i, t - 1.25), b = at(i, t + 1.25);
+          const tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1], tl = Math.hypot(tx, tz) || 1;
+          const ex = (tx / tl) * 0.12, ez = (tz / tl) * 0.12;
+          mb.quad(a[0] - ex, 0.27, a[1] - ez, b[0] - ex, 0.27, b[1] - ez, b[0] + ex, 0.27, b[1] + ez, a[0] + ex, 0.27, a[1] + ez);
+          mb.quad(a[0] - ex, 0.27, a[1] - ez, a[0] + ex, 0.27, a[1] + ez, b[0] + ex, 0.27, b[1] + ez, b[0] - ex, 0.27, b[1] - ez);
+          mb.mat(L.GRAVEL).hex('#7a7468');
+        }
+      }
+      // corridor edges (the blocks either side are kerb height)
+      mb.mat(L.CONCRETE).hex('#a8a49c');
+      vstrip(i, -hw - sw, 0.02, CURB, true);
+      vstrip(i, hw + sw, 0.02, CURB, false);
+    } else {
+      // level crossing: rubber panels between the rails
+      mb.mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#5a5a5a');
+      for (const t of tracks) strip(i, t - 1.0, t + 1.0, 0.03, 0.03, 2);
+    }
+    // rails
+    mb.mat(L.METAL, 0, F_GLASS).hex('#a8a8a4');
+    const yr = grid ? 0.05 : 0.37;
+    for (const t of tracks) for (const g of [-0.75, 0.75]) {
+      strip(i, t + g - 0.035, t + g + 0.035, yr, yr, 1);
+      vstrip(i, t + g - 0.035, yr - 0.12, yr, false);
+      vstrip(i, t + g + 0.035, yr - 0.12, yr, true);
+    }
+    if (wet) {
+      // girder bridge: deck, steel side girders, piers
+      mb.mat(L.CONCRETE).hex('#a8a49c');
+      const a = at(i, -hw - sw), b = at(i + 1, -hw - sw), c = at(i + 1, hw + sw), d = at(i, hw + sw);
+      if (up) mb.quad(a[0], -1.2, a[1], d[0], -1.2, d[1], c[0], -1.2, c[1], b[0], -1.2, b[1]);
+      else mb.quad(a[0], -1.2, a[1], b[0], -1.2, b[1], c[0], -1.2, c[1], d[0], -1.2, d[1]);
+      mb.mat(L.METAL).hex('#5a6a7a');
+      vstrip(i, -hw - sw, -1.2, 1.6, false); vstrip(i, -hw - sw + 0.25, -0.2, 1.6, true);
+      vstrip(i, hw + sw, -1.2, 1.6, true); vstrip(i, hw + sw - 0.25, -0.2, 1.6, false);
+      const e0 = at(i, -hw - sw + 0.12), e1 = at(i + 1, -hw - sw + 0.12), f0 = at(i, hw + sw - 0.12), f1 = at(i + 1, hw + sw - 0.12);
+      ctx.seg(e0[0], e0[1], e1[0], e1[1], -8, 1.6, 0.15);
+      ctx.seg(f0[0], f0[1], f1[0], f1[1], -8, 1.6, 0.15);
+      if (i % 12 === 0) mb.mat(L.CONCRETE).hex('#a29e96').cyl(m[0], BED - 2, m[1], 1.6, 1.4, -1.2 - (BED - 2), 10, 0);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ land base
+// Coarse ground under everything the street grid leaves open (strips left where streets
+// were cut back from the coast, dropped coastal blocks). The shader opens it wherever a
+// block or street covers the ground, and over water, shore and curved roads.
+function buildLandBase(city, ctx) {
+  const mb = ctx.mb, tex = city.geo.tex, F = FIELD;
+  const C = 8, nx = Math.ceil(F.w / C), nz = Math.ceil(F.h / C);
+  const covered = (x, z) => {
+    const i = Math.floor((x - F.x0) / F.cs), j = Math.floor((z - F.z0) / F.cs);
+    if (i < 0 || j < 0 || i >= F.nx || j >= F.nz) return true;
+    return tex[(j * F.nx + i) * 4 + 3] === 0;
+  };
+  const need = (x0, z0) => {
+    if (city.coastSD(x0 + C / 2, z0 + C / 2) < -6) return false;
+    for (let a = 0; a <= C; a += C / 4) for (let b = 0; b <= C; b += C / 4) if (!covered(x0 + a, z0 + b)) return true;
+    return false;
+  };
+  const kind = (x, z) => { const t = city.districtAt(x, z).type; return t === 'industrial' || t === 'port' ? 1 : t === 'park' ? 2 : 0; };
+  const MATS = [
+    { L: L.GRASS, c: '#a4ac8c' },
+    { L: L.CONCRETE_DARK, c: '#8e8b84' },
+    { L: L.GRASS, c: '#b8c8a0' },
+  ];
+  for (let j = 0; j < nz; j++) {
+    let run = -1, runK = 0;
+    const z0 = F.z0 + j * C;
+    const flush = (end) => {
+      if (run < 0) return;
+      const m = MATS[runK];
+      mb.reset().mat(m.L, 0, F_GROUND | F_RIVERCUT | F_WALKCUT | F_BASECUT).hex(m.c).flat(F.x0 + run * C, z0, F.x0 + end * C, z0 + C, -0.05, 6);
+      run = -1;
+    };
+    for (let i = 0; i < nx; i++) {
+      const x0 = F.x0 + i * C;
+      if (need(x0, z0)) {
+        const k = kind(x0 + C / 2, z0 + C / 2);
+        if (run >= 0 && (k !== runK || i - run >= 16)) flush(i);
+        if (run < 0) { run = i; runK = k; }
+      } else flush(i);
+    }
+    flush(nx);
+  }
+}
+
+// ------------------------------------------------------------------ waterfront structures
+// point and inland normal of a coast at a fraction along one of its control segments
+function coastAt(c, seg, f = 0.5) {
+  const idx = [];
+  c.pts.forEach((p, i) => { if (p.seg === seg) idx.push(i); });
+  if (!idx.length) return null;
+  const i = idx[Math.min(idx.length - 1, Math.floor(f * idx.length))];
+  return { i, x: c.pts[i][0], z: c.pts[i][1], nx: c.nrm[i].nx, nz: c.nrm[i].nz, type: c.pts[i].type };
+}
+
+function pier(city, ctx, p, len, w = 4.5) {
+  const mb = ctx.mb;
+  const W = SHORE_BY_ID.find((q) => q && q.name === p.type).W;
+  const ox = -p.nx, oz = -p.nz;            // seaward
+  const tx = -p.nz, tz = p.nx;             // along the coast
+  const sx = p.x + p.nx * (W - 3), sz = p.z + p.nz * (W - 3);
+  const ex = p.x + ox * len, ez = p.z + oz * len;
+  const y = CURB;
+  const yaw = Math.atan2(ox, oz);
+  const L0 = Math.hypot(ex - sx, ez - sz);
+  mb.reset().at(sx, 0, sz, yaw);
+  // deck (local: +z seaward, x across)
+  mb.mat(L.WOOD, 0, F_GROUND).hex('#b89a74').box(-w / 2, y - 0.35, 0, w / 2, y, L0, { tile: 2, bottom: true });
+  mb.mat(L.WOOD).hex('#8a6a4a');
+  for (let z = 4; z < L0; z += 6) for (const x of [-w / 2 + 0.3, w / 2 - 0.3]) mb.cyl(x, BED - 3, z, 0.22, 0.22, y - 0.35 - (BED - 3), 6, 0);
+  // railings
+  mb.mat(L.METAL).hex('#d8d8d4');
+  for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) {
+    mb.box(x - 0.04, y + 0.95, 0, x + 0.04, y + 1.05, L0);
+    for (let z = 1; z < L0; z += 3) mb.box(x - 0.03, y, z - 0.03, x + 0.03, y + 1.0, z + 0.03);
+  }
+  mb.reset();
+  // colliders: deck and rails (in world space)
+  const c0 = [sx, sz], c1 = [ex, ez];
+  const pl = (d) => [tx * d, tz * d];
+  const [lx, lz] = pl(w / 2 - 0.05);
+  ctx.seg(c0[0] + lx, c0[1] + lz, c1[0] + lx, c1[1] + lz, y, y + 1.05, 0.06);
+  ctx.seg(c0[0] - lx, c0[1] - lz, c1[0] - lx, c1[1] - lz, y, y + 1.05, 0.06);
+  ctx.seg(ex - lx, ez - lz, ex + lx, ez + lz, y, y + 1.05, 0.06);
+  // deck collider as a chain of boxes (axis aligned approximations along the pier)
+  for (let d = 0; d < L0; d += 3) {
+    const cx = sx + ox * (d + 1.5), cz = sz + oz * (d + 1.5);
+    const hx = Math.abs(tx) * (w / 2) + Math.abs(ox) * 1.6, hz = Math.abs(tz) * (w / 2) + Math.abs(oz) * 1.6;
+    ctx.box(cx - hx * 0.92, y - 0.35, cz - hz * 0.92, cx + hx * 0.92, y, cz + hz * 0.92);
+  }
+  return { sx, sz, ex, ez, ox, oz, tx, tz, w, L: L0, y };
+}
+
+function marina(city, ctx, c) {
+  // pontoons with fingers in the south basin, moored boats
+  const mb = ctx.mb, rng = new RNG(5151);
+  const yP = SEA.water + 0.35;
+  const segs = [33, 34];
+  for (const seg of segs) {
+    const idx = [];
+    c.pts.forEach((p, i) => { if (p.seg === seg) idx.push(i); });
+    for (let k = 0; k < idx.length - 3; k += 3) {
+      const i = idx[k], j = idx[k + 3];
+      const a = c.pts[i], b = c.pts[j], na = c.nrm[i], nb = c.nrm[j];
+      // spine: 1..3.5 m seaward of the bottom step
+      const A0 = [a[0] - na.nx * 0.2, a[1] - na.nz * 0.2], B0 = [b[0] - nb.nx * 0.2, b[1] - nb.nz * 0.2];
+      const A1 = [a[0] - na.nx * 2.6, a[1] - na.nz * 2.6], B1 = [b[0] - nb.nx * 2.6, b[1] - nb.nz * 2.6];
+      mb.reset().mat(L.WOOD, 0, F_GROUND).hex('#a89070');
+      mb.quad(A0[0], yP, A0[1], A1[0], yP, A1[1], B1[0], yP, B1[1], B0[0], yP, B0[1]);
+      mb.quad(A0[0], yP, A0[1], B0[0], yP, B0[1], B1[0], yP, B1[1], A1[0], yP, A1[1]);
+      mb.mat(L.PAINT).hex('#e8e8e4');
+      mb.quad(A1[0], yP - 0.4, A1[1], B1[0], yP - 0.4, B1[1], B1[0], yP, B1[1], A1[0], yP, A1[1]);
+      mb.quad(B1[0], yP - 0.4, B1[1], A1[0], yP - 0.4, A1[1], A1[0], yP, A1[1], B1[0], yP, B1[1]);
+      ctxBoxAlong(ctx, A0, B1, yP - 0.4, yP);
+      // finger + boat
+      if (k % 6 === 0) {
+        const f0 = [(A1[0] + B1[0]) / 2, (A1[1] + B1[1]) / 2];
+        const nx = -(na.nx + nb.nx) / 2, nz = -(na.nz + nb.nz) / 2;
+        const f1 = [f0[0] + nx * 10, f0[1] + nz * 10];
+        const tx = -nz, tz = nx;
+        mb.mat(L.WOOD, 0, F_GROUND).hex('#a89070');
+        mb.quad(f0[0] - tx * 0.7, yP, f0[1] - tz * 0.7, f0[0] + tx * 0.7, yP, f0[1] + tz * 0.7, f1[0] + tx * 0.7, yP, f1[1] + tz * 0.7, f1[0] - tx * 0.7, yP, f1[1] - tz * 0.7);
+        mb.quad(f0[0] - tx * 0.7, yP, f0[1] - tz * 0.7, f1[0] - tx * 0.7, yP, f1[1] - tz * 0.7, f1[0] + tx * 0.7, yP, f1[1] + tz * 0.7, f0[0] + tx * 0.7, yP, f0[1] + tz * 0.7);
+        ctxBoxAlong(ctx, [f0[0] - tx * 0.7, f0[1] - tz * 0.7], [f1[0] + tx * 0.7, f1[1] + tz * 0.7], yP - 0.4, yP);
+        if (rng.chance(0.8)) boat(ctx, f0[0] + nx * 5 + tx * 3.2, f0[1] + nz * 5 + tz * 3.2, Math.atan2(nx, nz), rng);
+        if (rng.chance(0.6)) boat(ctx, f0[0] + nx * 5 - tx * 3.2, f0[1] + nz * 5 - tz * 3.2, Math.atan2(nx, nz), rng);
+      }
+    }
+  }
+}
+function ctxBoxAlong(ctx, a, b, y0, y1) {
+  ctx.box(Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1, Math.max(a[1], b[1]));
+}
+function boat(ctx, x, z, yaw, rng) {
+  const mb = ctx.mb;
+  const len = rng.range(7, 11), bw = rng.range(2.4, 3.2), y = SEA.water;
+  mb.reset().at(x, y, z, yaw);
+  const hull = rng.pick(['#f4f4f0', '#e8e8e4', '#2a3a5a', '#f0ece0']);
+  mb.mat(L.PAINT, 0, F_GLASS).hex(hull);
+  // hull: box tapering into a bow
+  mb.box(-bw / 2, -0.5, -len / 2, bw / 2, 0.8, len / 2 - 1.6);
+  mb.quad(-bw / 2, 0.8, len / 2 - 1.6, 0, 0.8, len / 2 + 0.4, 0, -0.5, len / 2 - 0.4, -bw / 2, -0.5, len / 2 - 1.6);
+  mb.quad(0, 0.8, len / 2 + 0.4, bw / 2, 0.8, len / 2 - 1.6, bw / 2, -0.5, len / 2 - 1.6, 0, -0.5, len / 2 - 0.4);
+  mb.quad(-bw / 2, 0.8, len / 2 - 1.6, bw / 2, 0.8, len / 2 - 1.6, 0, 0.8, len / 2 + 0.4, 0, 0.8, len / 2 + 0.4);
+  mb.mat(L.WOOD).hex('#c8a878').box(-bw / 2 + 0.15, 0.8, -len / 2 + 0.2, bw / 2 - 0.15, 0.82, len / 2 - 1.8);
+  // cabin with windows, mast on sailing boats
+  mb.mat(L.PAINT).hex('#f8f8f4').box(-bw / 2 + 0.4, 0.8, -len * 0.2, bw / 2 - 0.4, 1.9, len * 0.15);
+  mb.mat(L.F_GLASS_DARK, 0, F_GLASS).hex('#8a9aa8').box(-bw / 2 + 0.38, 1.3, -len * 0.18, bw / 2 - 0.38, 1.7, len * 0.13, { top: false });
+  if (rng.chance(0.5)) {
+    mb.mat(L.METAL).hex('#d8d8d8').cyl(0, 0.8, len * 0.18, 0.07, 0.05, rng.range(9, 13), 5, 1);
+  }
+  mb.reset();
+  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+  const hx = (bw / 2) * c + (len / 2) * s, hz = (bw / 2) * s + (len / 2) * c;
+  ctx.box(x - hx * 0.85, y - 0.5, z - hz * 0.85, x + hx * 0.85, y + 1.9, z + hz * 0.85);
+}
+
+// ship-to-shore container cranes on the port quays, a moored container ship
+function portCranes(city, ctx, c) {
+  const mb = ctx.mb, rng = new RNG(7070);
+  for (const seg of [24, 25, 26, 27]) {
+    const idx = [];
+    c.pts.forEach((p, i) => { if (p.seg === seg && p.type === 'quay') idx.push(i); });
+    if (idx.length < 10) continue;
+    const mid = (k) => ({ x: c.pts[idx[k]][0], z: c.pts[idx[k]][1], nx: c.nrm[idx[k]].nx, nz: c.nrm[idx[k]].nz });
+    const pA = mid(2), pB = mid(idx.length - 3);
+    const dx = pB.x - pA.x, dz = pB.z - pA.z, len = Math.hypot(dx, dz);
+    const tx = dx / len, tz = dz / len;
+    const nx = (pA.nx + pB.nx) / 2, nz = (pA.nz + pB.nz) / 2;
+    // only where the district is the port (the apron is open there), away from bridges
+    const isPort = (x, z) => city.districtAt(x + nx * 30, z + nz * 30).type === 'port' && !onStreetBridge(city, x, z, 40);
+    const count = Math.max(1, Math.floor(len / 70));
+    let placed = 0;
+    for (let k = 0; k < count; k++) {
+      const f = (k + 0.5) / count;
+      const x = pA.x + dx * f, z = pA.z + dz * f;
+      if (!isPort(x, z)) continue;
+      crane(ctx, x, z, tx, tz, nx, nz, rng);
+      placed++;
+    }
+    if (!placed) continue;
+    // the ship alongside
+    if (len > 160) containerShip(ctx, (pA.x + pB.x) / 2 - nx * 20, (pA.z + pB.z) / 2 - nz * 20, tx, tz, Math.min(220, len - 30), rng);
+    // container stacks on the apron behind the crane legs
+    const cols = ['#b83a2a', '#2a5a9a', '#3a8a4a', '#d8a020', '#7a3a7a', '#5a6a7a', '#c86a2a', '#e8e4dc'];
+    mb.reset().mat(L.CORRUGATED);
+    const yaw = Math.atan2(tx, tz);
+    for (let s = 10; s < len - 14; s += 13.5) {
+      for (let row = 0; row < 3; row++) {
+        if (rng.chance(0.25)) continue;
+        const d = 28 + row * 5.6;
+        if (d > PORT_APRON - 4) continue;
+        const x = pA.x + tx * s + nx * d, z = pA.z + tz * s + nz * d;
+        if (!isPort(pA.x + tx * s, pA.z + tz * s)) continue;
+        const h = rng.int(1, 4);
+        mb.at(x, 0, z, yaw);
+        for (let q = 0; q < h; q++) mb.hex(rng.pick(cols)).box(-1.22, CURB + q * 2.6, -6.1, 1.22, CURB + q * 2.6 + 2.58, 6.1, { tile: 2.6 });
+        const hx = Math.abs(tz) * 1.22 + Math.abs(tx) * 6.1, hz = Math.abs(tx) * 1.22 + Math.abs(tz) * 6.1;
+        ctx.box(x - hx, 0, z - hz, x + hx, CURB + h * 2.6, z + hz);
+      }
+    }
+    mb.reset();
+  }
+}
+function crane(ctx, x, z, tx, tz, nx, nz, rng) {
+  const mb = ctx.mb;
+  const col = rng.pick(['#d84a2a', '#2a6ab8', '#e8c020', '#e8e8e4']);
+  // local frame: +x along the quay, +z seaward
+  const yaw = Math.atan2(-nx, -nz);
+  mb.reset().at(x + nx * 1.5, 0, z + nz * 1.5, yaw);
+  const gauge = 24, span = 16, H = 38;
+  mb.mat(L.PAINT).hex(col);
+  for (const lx of [-span / 2, span / 2]) for (const lz of [0, -gauge]) {
+    mb.box(lx - 0.8, CURB, lz - 0.8, lx + 0.8, H, lz + 0.8);
+    mb.mat(L.METAL).hex('#3a3e42').box(lx - 1.2, CURB, lz - 2.5, lx + 1.2, CURB + 1.4, lz + 2.5);
+    mb.mat(L.PAINT).hex(col);
+  }
+  // portal beams and diagonal bracing
+  for (const lz of [0, -gauge]) mb.box(-span / 2 - 0.8, H - 2.2, lz - 0.8, span / 2 + 0.8, H, lz + 0.8);
+  for (const lx of [-span / 2, span / 2]) {
+    mb.box(lx - 0.7, H - 2.2, -gauge, lx + 0.7, H, 0);
+    mb.beam(lx, CURB + 8, 0, lx, H - 2.2, -gauge, 0.5, 0.5);
+  }
+  // boom: out over the water and back over the apron
+  mb.box(-2.2, H + 4, -gauge - 16, 2.2, H + 6.5, 50);
+  mb.mat(L.METAL).hex('#4a4e52').box(-1.9, H + 1.5, -6, 1.9, H + 4, 6);
+  // A-frame and stays
+  mb.mat(L.PAINT).hex(col);
+  mb.beam(-span / 2, H, -gauge * 0.5, -1.5, H + 22, -gauge * 0.3, 0.7, 0.7);
+  mb.beam(span / 2, H, -gauge * 0.5, 1.5, H + 22, -gauge * 0.3, 0.7, 0.7);
+  mb.mat(L.METAL).hex('#2a2e32');
+  mb.beam(0, H + 22, -gauge * 0.3, 0, H + 6.5, 48, 0.18, 0.18);
+  mb.beam(0, H + 22, -gauge * 0.3, 0, H + 6.5, -gauge - 14, 0.18, 0.18);
+  // trolley and spreader over the ship
+  mb.mat(L.PAINT).hex('#f0f0ec').box(-2.4, H + 2.4, 30, 2.4, H + 4, 34);
+  mb.mat(L.METAL).hex('#2a2e32');
+  for (const sx of [-1, 1]) mb.box(sx * 1.6 - 0.04, H - 14, 31.9, sx * 1.6 + 0.04, H + 2.4, 32.1);
+  mb.mat(L.PAINT).hex('#e8c020').box(-1.4, H - 15, 26, 1.4, H - 14, 38);
+  mb.reset();
+  // aircraft warning light at the top of the A-frame + leg colliders
+  const wx = (lx, lz) => [x + nx * 1.5 + Math.cos(yaw) * lx + Math.sin(yaw) * lz, z + nz * 1.5 - Math.sin(yaw) * lx + Math.cos(yaw) * lz];
+  for (const lx of [-span / 2, span / 2]) for (const lz of [0, -gauge]) {
+    const [cx, cz] = wx(lx, lz);
+    ctx.box(cx - 1.1, 0, cz - 1.1, cx + 1.1, H, cz + 1.1);
+  }
+  const [ax, az] = wx(0, -gauge * 0.3);
+  ctx.light(ax, H + 22.4, az, lin('#ff3020'), 0.6, 6, 0.2, { pool: 0, halo: 1.6, haloI: 1.2 });
+}
+function containerShip(ctx, x, z, tx, tz, len, rng) {
+  const mb = ctx.mb;
+  const yaw = Math.atan2(tx, tz);
+  const B = 30, y0 = SEA.deep - 2, yd = SEA.water + 9;
+  mb.reset().at(x, 0, z, yaw);
+  // hull (local z along the ship)
+  mb.mat(L.PAINT).hex('#2a3a4a').box(-B / 2, y0, -len / 2 + 10, B / 2, yd, len / 2 - 14);
+  mb.hex('#9a2a2a').box(-B / 2 - 0.02, y0, -len / 2 + 10, B / 2 + 0.02, SEA.water + 1.2, len / 2 - 14, { top: false });
+  // bow
+  mb.hex('#2a3a4a');
+  mb.quad(-B / 2, yd, len / 2 - 14, 0, yd, len / 2 + 4, 0, y0, len / 2 - 4, -B / 2, y0, len / 2 - 14);
+  mb.quad(0, yd, len / 2 + 4, B / 2, yd, len / 2 - 14, B / 2, y0, len / 2 - 14, 0, y0, len / 2 - 4);
+  mb.quad(-B / 2, yd, len / 2 - 14, B / 2, yd, len / 2 - 14, 0, yd, len / 2 + 4, 0, yd, len / 2 + 4);
+  // stern + bridge house
+  mb.box(-B / 2, y0, -len / 2, B / 2, yd, -len / 2 + 10);
+  mb.mat(L.F_APT_PLAIN).hex('#f0f0ec').box(-B / 2 + 1, yd, -len / 2 + 2, B / 2 - 1, yd + 16, -len / 2 + 14, { tile: 3 });
+  mb.mat(L.PAINT).hex('#2a2a2a').box(-2, yd + 16, -len / 2 + 5, 2, yd + 22, -len / 2 + 10);
+  // container bays
+  const cols = ['#b83a2a', '#2a5a9a', '#3a8a4a', '#d8a020', '#7a3a7a', '#5a6a7a', '#c86a2a', '#e8e4dc', '#4a6a3a'];
+  mb.mat(L.CORRUGATED);
+  for (let bz = -len / 2 + 16; bz < len / 2 - 22; bz += 13) {
+    const tiers = rng.int(2, 6);
+    for (let col = -5; col <= 5; col++) {
+      const h = Math.max(1, tiers - (Math.abs(col) > 4 ? 1 : 0) - (rng.chance(0.2) ? 1 : 0));
+      for (let t = 0; t < h; t++) mb.hex(rng.pick(cols)).box(col * 2.5 - 1.22, yd + t * 2.6, bz - 6.1, col * 2.5 + 1.22, yd + t * 2.6 + 2.58, bz + 6.1, { tile: 2.6 });
+    }
+  }
+  mb.reset();
+  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+  const hx = (B / 2) * c + (len / 2) * s, hz = (B / 2) * s + (len / 2) * c;
+  void hx; void hz;
+  // hull collider as boxes along its length (keeps swimmers out)
+  for (let d = -len / 2; d < len / 2 - 8; d += 12) {
+    const cx = x + tx * (d + 6), cz = z + tz * (d + 6);
+    const ex = Math.abs(tz) * B / 2 + Math.abs(tx) * 6, ez = Math.abs(tx) * B / 2 + Math.abs(tz) * 6;
+    ctx.box(cx - ex, y0, cz - ez, cx + ex, yd, cz + ez);
+  }
+}
+
+// the bay bridge to the artificial island: two towers, cables and hangers over the deck
+function bayBridge(city, ctx) {
+  const r = city.roads.find((q) => q.seaBridge);
+  if (!r) return;
+  const br = city.bridges.filter((b) => b.road === r);
+  if (!br.length) return;
+  const a0 = Math.min(...br.map((b) => b.a0)), a1 = Math.max(...br.map((b) => b.a1));
+  const mb = ctx.mb, zc = r.c, half = r.w / 2 + 0.6;
+  const t0 = a0 + (a1 - a0) * 0.22, t1 = a0 + (a1 - a0) * 0.78, H = 62;
+  mb.reset().mat(L.CONCRETE).hex('#d8d8d4');
+  for (const tx of [t0, t1]) {
+    for (const s of [-1, 1]) {
+      const zl = zc + s * (half + 1.6);
+      mb.box(tx - 1.4, SEA.deep, zl - 1.2, tx + 1.4, H, zl + 1.2);
+      ctx.box(tx - 1.4, SEA.deep, zl - 1.2, tx + 1.4, H, zl + 1.2);
+    }
+    for (const y of [12, H - 8, H - 1]) mb.box(tx - 1.2, y, zc - half - 2.6, tx + 1.2, y + 2.2, zc + half + 2.6);
+    mb.box(tx - 3.5, SEA.deep, zc - half - 4, tx + 3.5, SEA.water + 1.5, zc + half + 4);
+    ctx.light(tx, H + 0.6, zc, lin('#ff3020'), 0.6, 6, 0.2, { pool: 0, halo: 2.4, haloI: 1.3 });
+  }
+  // deck piers between the towers and the shores
+  for (let x = a0 + 18; x < a1 - 10; x += 36) {
+    if (Math.abs(x - t0) < 20 || Math.abs(x - t1) < 20) continue;
+    mb.mat(L.CONCRETE).hex('#b8b4ac').box(x - 1.5, SEA.deep, zc - 4, x + 1.5, -1.4, zc + 4);
+  }
+  // main cables (catenary between the towers, straight back-stays to the anchorages) and hangers
+  mb.mat(L.METAL).hex('#e8e8e4');
+  for (const s of [-1, 1]) {
+    const zl = zc + s * (half + 1.6);
+    const pts = [[a0 - 4, CURB + 1.5, zl]];
+    const N = 24;
+    for (let k = 0; k <= N; k++) {
+      const x = t0 + ((t1 - t0) * k) / N, u = (k / N) * 2 - 1;
+      pts.push([x, 8 + (H - 8) * u * u, zl]);
+    }
+    pts.push([a1 + 4, CURB + 1.5, zl]);
+    mb.cable(pts, 0.32, 6);
+    for (let k = 1; k < N; k++) {
+      const x = t0 + ((t1 - t0) * k) / N, u = (k / N) * 2 - 1;
+      mb.beam(x, CURB + 1, zl, x, 8 + (H - 8) * u * u, zl, 0.06, 0.06);
+    }
+  }
+  mb.reset();
+}
+
+// the shrine islet: a footbridge from the main shore, a torii, a small hall and lanterns
+function shrineIslet(city, ctx) {
+  const geo = city.geo, mb = ctx.mb;
+  const I = geo.islets.benten, main = geo.coasts[0], isl = geo.coasts[2];
+  if (!isl) return;
+  let bi = 0, bd = Infinity;
+  main.pts.forEach((p, i) => { const d = (p[0] - I.x) ** 2 + (p[1] - I.z) ** 2; if (d < bd) { bd = d; bi = i; } });
+  const p = main.pts[bi], n = main.nrm[bi];
+  const W = SHORE_BY_ID.find((q) => q && q.name === p.type).W;
+  const sx = p[0] + n.nx * (W - 2), sz = p[1] + n.nz * (W - 2);
+  // islet landing: nearest islet coast point, a few metres inland
+  let ii = 0, id = Infinity;
+  isl.pts.forEach((q, i) => { const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; if (d < id) { id = d; ii = i; } });
+  const q = isl.pts[ii], qn = isl.nrm[ii];
+  const ex = q[0] + qn.nx * 12, ez = q[1] + qn.nz * 12;
+  const len = Math.hypot(ex - sx, ez - sz), dx = (ex - sx) / len, dz = (ez - sz) / len;
+  const yaw = Math.atan2(dx, dz);
+  const y = CURB + 0.3, w = 3.2;
+  mb.reset().at(sx, 0, sz, yaw);
+  mb.mat(L.WOOD, 0, F_GROUND).hex('#9a7a5a').box(-w / 2, y - 0.4, -1, w / 2, y, len + 1, { tile: 2, bottom: true });
+  mb.mat(L.PAINT).hex('#c8402a');
+  for (const x of [-w / 2, w / 2]) {
+    mb.box(x - 0.06, y + 0.85, -1, x + 0.06, y + 1.0, len + 1);
+    for (let zz = 0; zz <= len; zz += 4) mb.box(x - 0.09, y, zz - 0.09, x + 0.09, y + 1.15, zz + 0.09);
+  }
+  mb.mat(L.WOOD).hex('#6a4a30');
+  for (let zz = 6; zz < len - 4; zz += 9) for (const x of [-w / 2 + 0.3, w / 2 - 0.3]) mb.cyl(x, BED - 2, zz, 0.25, 0.25, y - 0.4 - (BED - 2), 6, 0);
+  mb.reset();
+  const tx = -dz, tz = dx;
+  for (const s of [-1, 1]) ctx.seg(sx + tx * s * w / 2, sz + tz * s * w / 2, ex + tx * s * w / 2, ez + tz * s * w / 2, y, y + 1.0, 0.08);
+  for (let d = -1; d < len + 1; d += 3) {
+    const cx = sx + dx * (d + 1.5), cz = sz + dz * (d + 1.5);
+    const hx = Math.abs(tx) * (w / 2) + Math.abs(dx) * 1.6, hz = Math.abs(tz) * (w / 2) + Math.abs(dz) * 1.6;
+    ctx.box(cx - hx * 0.9, y - 0.4, cz - hz * 0.9, cx + hx * 0.9, y, cz + hz * 0.9);
+  }
+  // ramps up to the deck at both ends are folded into the low deck height (0.3 m above the paving)
+  // shrine: torii at the landing, lanterns, a small hall at the top of the islet
+  torii(ctx, ex + dx * 3, ez + dz * 3, yaw, 3.6, 4.2);
+  mb.reset();
+  const hx = I.x + (I.x - ex) * 0.15, hz = I.z + (I.z - ez) * 0.15;
+  mb.at(hx, CURB, hz, yaw).mat(L.WOOD).hex('#8a5a3a').box(-3, 0, -2.5, 3, 0.6, 2.5);
+  mb.mat(L.WOOD).hex('#c8402a').box(-2.6, 0.6, -2.1, 2.6, 3.0, 2.1, { top: false });
+  mb.mat(L.SHOJI).hex('#ffffff').box(-1.6, 0.8, 2.08, 1.6, 2.6, 2.12, { top: false });
+  mb.mat(L.ROOF_TILE_GREEN).hex('#ffffff').hipRoof(-3.4, -3.0, 3.4, 3.0, 3.0, 1.8, 0.4, 2);
+  mb.reset();
+  ctx.box(hx - 3.2, 0, hz - 3.2, hx + 3.2, 3.2, hz + 3.2);
+  stoneLantern(ctx, ex + dx * 6 + tx * 2.2, ez + dz * 6 + tz * 2.2, 0.9);
+  stoneLantern(ctx, ex + dx * 6 - tx * 2.2, ez + dz * 6 - tz * 2.2, 0.9);
+  mb.reset();
+}
+
+function lighthouse(city, ctx) {
+  const I = city.geo.islets.lighthouse, mb = ctx.mb;
+  const x = I.x, z = I.z, H = 24;
+  mb.reset().mat(L.CONCRETE).hex('#b8b4ac').cyl(x, 0, z, 4.2, 4.2, CURB + 0.6, 12, 1);
+  mb.mat(L.PAINT).hex('#f4f4f0').cyl(x, CURB, z, 2.6, 1.9, H * 0.45, 12, 0);
+  mb.hex('#c8302a').cyl(x, CURB + H * 0.45, z, 1.9, 1.75, H * 0.12, 12, 0);
+  mb.hex('#f4f4f0').cyl(x, CURB + H * 0.57, z, 1.75, 1.5, H * 0.43, 12, 0);
+  // gallery, lantern room, cap
+  mb.mat(L.METAL).hex('#3a3e42').cyl(x, CURB + H, z, 2.3, 2.3, 0.25, 12, 3);
+  mb.mat(L.F_GLASS_SILVER, 1.2, F_GLASS | F_ALWAYS).hex('#fff4d8').cyl(x, CURB + H + 0.25, z, 1.2, 1.2, 1.8, 10, 0);
+  mb.mat(L.PAINT).hex('#c8302a').cyl(x, CURB + H + 2.05, z, 1.4, 0.2, 1.2, 10, 1);
+  mb.reset();
+  ctx.box(x - 2.4, 0, z - 2.4, x + 2.4, CURB + H + 3, z + 2.4);
+  ctx.light(x, CURB + H + 1.2, z, lin('#fff0c8'), 2.6, 30, 0.15, { pool: 0, halo: 4.5, haloI: 1.4 });
+}
+
+// ------------------------------------------------------------------ public: static
+export function buildGeoStatic(city, ctx) {
+  buildLandBase(city, ctx);
+  buildShores(city, ctx);
+  buildBanks(city, ctx);
+  buildWays(city, ctx);
+  const main = city.geo.coasts[0], odaiba = city.geo.coasts[1];
+  // piers off the beaches and promenades
+  city.piers = [];
+  const pierAt = (c, seg, f, len) => { const p = c && coastAt(c, seg, f); if (p) city.piers.push(pier(city, ctx, p, len)); };
+  pierAt(main, 40, 0.5, 70);       // south beach cove
+  pierAt(main, 47, 0.4, 85);       // west beach
+  pierAt(main, 30, 0.5, 55);       // south promenade
+  pierAt(main, 17, 0.5, 40);       // east promenade north of the estuary
+  pierAt(odaiba, 5, 0.5, 50);      // seaside park beach on the artificial island
+  marina(city, ctx, main);
+  portCranes(city, ctx, main);
+  bayBridge(city, ctx);
+  shrineIslet(city, ctx);
+  lighthouse(city, ctx);
+  ctx.mb.reset().white();
+}
+
+// ------------------------------------------------------------------ public: near detail
+// railings along the walls, bollards on the quays, lamps and trees on the promenades and
+// along the curved roads, lamps on the piers
+export function buildGeoDetail(city, ctx, ch) {
+  const rng = new RNG(ch.id * 131 + 17);
+  ctx.rng = rng;
+  const inCh = (x, z) => x >= ch.x0 && x < ch.x1 && z >= ch.z0 && z < ch.z1;
+  const mb = ctx.mb;
+  // --- coast
+  for (const c of city.geo.coasts) {
+    if (c.bx0 === undefined) {
+      c.bx0 = Math.min(...c.pts.map((p) => p[0])) - 60; c.bx1 = Math.max(...c.pts.map((p) => p[0])) + 60;
+      c.bz0 = Math.min(...c.pts.map((p) => p[1])) - 60; c.bz1 = Math.max(...c.pts.map((p) => p[1])) + 60;
+    }
+    if (ch.x1 < c.bx0 || ch.x0 > c.bx1 || ch.z1 < c.bz0 || ch.z0 > c.bz1) continue;
+    const P = c.pts, N = c.nrm, n = P.length;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (!inCh(P[i][0], P[i][1])) continue;
+      const type = P[i].type, W = SHORE_BY_ID.find((q) => q && q.name === type).W;
+      if (city.waterSD(P[i][0], P[i][1]) < 2 || onStreetBridge(city, P[i][0], P[i][1], 3) || onGrid(city, P[i][0] + N[i].nx * W * 0.5, P[i][1] + N[i].nz * W * 0.5)) continue;
+      const rail = (d, h, col) => {
+        const a = [P[i][0] + N[i].nx * d, P[i][1] + N[i].nz * d], b = [P[j][0] + N[j].nx * d, P[j][1] + N[j].nz * d];
+        mb.reset().mat(L.METAL).hex(col);
+        mb.beam(a[0], h + 1.05, a[1], b[0], h + 1.05, b[1], 0.06, 0.06);
+        mb.beam(a[0], h + 0.55, a[1], b[0], h + 0.55, b[1], 0.04, 0.04);
+        if (i % 2 === 0) mb.at(a[0], h, a[1], 0).cyl(0, 0, 0, 0.045, 0.045, 1.1, 4, 1);
+        mb.reset();
+        ctx.seg(a[0], a[1], b[0], b[1], -8, h + 1.1, 0.08);
+      };
+      const lamp = (d, every) => {
+        if (i % every !== 0) return;
+        const x = P[i][0] + N[i].nx * d, z = P[i][1] + N[i].nz * d;
+        if (city.piers && city.piers.some((p) => Math.hypot(p.sx - x, p.sz - z) < 5)) return;
+        streetLamp(ctx, x, z, Math.atan2(-N[i].nx, -N[i].nz), 'classic', 0.12 + rng.next() * 0.1);
+      };
+      if (type === 'seawall') { rail(0.35, CURB + 0.06, '#5a6a6a'); lamp(W - 2, 7); }
+      else if (type === 'promenade') {
+        lamp(PROM_STEPS.d0 + 1.2, 6);
+        if (i % 4 === 2) {
+          const x = P[i][0] + N[i].nx * (W - 3.5), z = P[i][1] + N[i].nz * (W - 3.5);
+          tree(ctx, x, z, rng.chance(0.3) ? 'cherry' : 'zelkova', rng.range(0.9, 1.15), CURB);
+          ctx.box(x - 0.25, 0, z - 0.25, x + 0.25, 3, z + 0.25);
+        } else if (i % 4 === 0 && rng.chance(0.5)) {
+          bench(mb, P[i][0] + N[i].nx * (W - 6), P[i][1] + N[i].nz * (W - 6), Math.atan2(-N[i].nx, -N[i].nz));
+          mb.reset();
+        }
+      } else if (type === 'beach') {
+        rail(W - 4.9, CURB, '#d8d8d0');
+        lamp(W - 2, 8);
+        if (i % 9 === 4) {
+          // beach hut / lifeguard tower
+          const x = P[i][0] + N[i].nx * (W * 0.4), z = P[i][1] + N[i].nz * (W * 0.4);
+          const y = SEA.water + 0.05 + 0.4 * (-0.3 - SEA.water - 0.05);
+          mb.reset().at(x, y, z, Math.atan2(-N[i].nx, -N[i].nz)).mat(L.WOOD).hex('#e8e0d0');
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) mb.box(sx * 0.9 - 0.08, 0, sz * 0.9 - 0.08, sx * 0.9 + 0.08, 2.2, sz * 0.9 + 0.08);
+          mb.hex('#d84a2a').box(-1.1, 2.2, -1.1, 1.1, 3.6, 1.1);
+          mb.hex('#f4f0e8').box(-1.3, 3.6, -1.3, 1.3, 3.75, 1.3);
+          mb.reset();
+          ctx.box(x - 1.1, y, z - 1.1, x + 1.1, y + 3.75, z + 1.1);
+        } else if (i % 5 === 2 && rng.chance(0.6)) {
+          // parasol
+          const x = P[i][0] + N[i].nx * rng.range(8, W - 12), z = P[i][1] + N[i].nz * rng.range(8, W - 12);
+          const cs = Math.hypot(x - P[i][0], z - P[i][1]);
+          const y = SEA.water + 0.05 + (cs / (W - 5)) * (-0.3 - SEA.water - 0.05);
+          mb.reset().at(x, y, z, rng.next() * 6).mat(L.METAL).hex('#d8d8d8').cyl(0, 0, 0, 0.03, 0.03, 2.2, 4, 0);
+          mb.mat(L.PAINT).hex(rng.pick(['#d84a2a', '#2a6ab8', '#e8c020', '#f4f0e8', '#3a9a5a'])).cyl(0, 1.9, 0, 1.4, 0.05, 0.5, 8, 0);
+          mb.reset();
+        }
+      } else if (type === 'quay') {
+        if (i % 4 === 0) { const x = P[i][0] + N[i].nx * 0.45, z = P[i][1] + N[i].nz * 0.45; mb.reset().at(x, CURB + 0.06, z, 0).mat(L.METAL).hex('#3a3e42').cyl(0, 0, 0, 0.22, 0.28, 0.55, 8, 1).reset(); ctx.box(x - 0.25, 0, z - 0.25, x + 0.25, CURB + 0.6, z + 0.25); }
+        lamp(W - 1.5, 10);
+      } else if (type === 'rocks') {
+        if (i % 3 === 0) rail(W - 1.6, CURB, '#6a6e72');
+      }
+    }
+  }
+  // --- piers: lamps
+  for (const p of city.piers || []) {
+    for (let d = 8; d < p.L; d += 16) {
+      const x = p.sx + p.ox * d + p.tx * (p.w / 2 - 0.3), z = p.sz + p.oz * d + p.tz * (p.w / 2 - 0.3);
+      if (!inCh(x, z)) continue;
+      mb.reset().at(x, p.y, z, 0).mat(L.METAL).hex('#3a3e42').cyl(0, 0, 0, 0.06, 0.05, 3.2, 5, 1);
+      mb.mat(L.WHITE, 3, 0, 0.1).hex('#fff0d0').cyl(0, 3.2, 0, 0.18, 0.18, 0.35, 6, 1);
+      mb.reset();
+      ctx.light(x, p.y + 3.4, z, lin('#ffe2b0'), 1.2, 10, 0.12, { pool: 3.2, halo: 0.6, groundY: p.y });
+    }
+  }
+  // --- river and canal promenades: railings, lamps, cherry trees
+  for (const w of city.geo.waters) {
+    const P = w.pts, N = w.nrm;
+    for (let i = 0; i < P.length - 1; i++) {
+      for (const side of [1, -1]) {
+        const o = (k, d) => [P[k][0] + N[k].nx * side * d, P[k][1] + N[k].nz * side * d];
+        const a = o(i, P[i][2] + 0.25), b = o(i + 1, P[i + 1][2] + 0.25);
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        if (!inCh(mx, mz)) continue;
+        if (onStreetBridge(city, mx, mz, 1) || city.coastSD(mx, mz) < 3 || city.waySD(mx, mz) < 1.5) continue;
+        if (city.waterSD(mx + N[i].nx * side * 1.5, mz + N[i].nz * side * 1.5) < 0) continue;
+        mb.reset().mat(L.METAL).hex(w.kind === 'canal' ? '#4a5a6a' : '#5a6a5a');
+        mb.beam(a[0], CURB + 1.05, a[1], b[0], CURB + 1.05, b[1], 0.06, 0.06);
+        mb.beam(a[0], CURB + 0.55, a[1], b[0], CURB + 0.55, b[1], 0.04, 0.04);
+        mb.at(a[0], CURB, a[1], 0).cyl(0, 0, 0, 0.05, 0.05, 1.1, 4, 1);
+        mb.reset();
+        ctx.seg(a[0], a[1], b[0], b[1], -8, CURB + 1.1, 0.08);
+        if (i % 2 === 0) {
+          const t = o(i, P[i][2] + 3.2);
+          if (inCh(t[0], t[1]) && !onGrid(city, t[0], t[1], 1.5) && !city.blockedAt(t[0], t[1], 1) && city.waterSD(t[0], t[1]) < 5) {
+            if (i % 6 === 0) tree(ctx, t[0], t[1], 'cherry', rng.range(1.0, 1.3), CURB);
+            else if (i % 6 === 3 && w.kind === 'river') {
+              mb.reset().mat(L.WOOD).hex('#6a4a30').at(t[0], CURB, t[1], 0).cbox(0, 0, 0, 0.14, 2.6, 0.14);
+              mb.reset();
+              chochin(ctx, t[0], CURB + 1.9, t[1], rng.range(0.05, 0.25), 0.9, 'bonbori');
+              ctx.box(t[0] - 0.1, 0, t[1] - 0.1, t[0] + 0.1, 2.6, t[1] + 0.1);
+            }
+          }
+        }
+      }
+    }
+  }
+  // --- curved roads: street lamps and roadside trees on the pavements
+  for (const w of city.geo.ways) {
+    if (w.kind !== 'road') continue;
+    const at = wayFrame(w), hw = w.w / 2;
+    for (let i = 0; i < w.pts.length - 1; i += 1) {
+      const c = at(i, 0);
+      if (!inCh(c[0], c[1])) continue;
+      if (i % 5 !== 0) continue;
+      for (const side of [1, -1]) {
+        const p = at(i, side * (hw + 0.7));
+        if (onGrid(city, p[0], p[1], 1.5) || overWater(city, p[0], p[1])) continue;
+        const nx = w.nrm[i].nx * side, nz = w.nrm[i].nz * side;
+        if ((i / 5 + (side > 0 ? 0 : 1)) % 2 === 0) streetLamp(ctx, p[0], p[1], Math.atan2(-nx, -nz), 'modern', 0.1 + rng.next() * 0.1);
+        else if (w.sw >= 3.5) {
+          const q = at(i, side * (hw + w.sw * 0.55));
+          tree(ctx, q[0], q[1], rng.chance(0.3) ? 'ginkgo' : 'zelkova', rng.range(0.8, 1.0), CURB);
+          ctx.box(q[0] - 0.25, 0, q[1] - 0.25, q[0] + 0.25, 3, q[1] + 0.25);
+        }
+      }
+    }
+  }
+  mb.reset();
+}
+
+// ------------------------------------------------------------------ the mainland
+// Non-collidable city across the water to the north, west and east, fading into the fog.
+export function buildMainland(mb, onAviation) {
+  const rng = new RNG(31337);
+  mb.reset();
+  const facs = [L.F_TILE_WHITE, L.F_TILE_BEIGE, L.F_TILE_GREY, L.F_OFFICE_PUNCH, L.F_APT_BALCONY, L.F_GLASS_BLUE, L.F_TILE_BROWN, L.F_OFFICE_RIBBON, L.F_APT_PLAIN, L.F_MORTAR_OLD, L.F_MOSAIC];
+  const zone = (x0, z0, x1, z1, step, tallK) => {
+    mb.white().mat(L.ASPHALT, 0, F_GROUND).flat(x0, z0, x1, z1, 0.2, 8);
+    // sea wall facing the island
+    for (let x = x0; x < x1 - step / 2; x += step) {
+      for (let z = z0; z < z1 - step / 2; z += step) {
+        const nb = rng.int(2, 4);
+        for (let k = 0; k < nb; k++) {
+          const w = rng.range(12, 24), d = rng.range(12, 24);
+          const bx = x + 4 + rng.range(0, step - w - 8), bz = z + 4 + rng.range(0, step - d - 8);
+          const tall = rng.chance(0.07 * tallK) ? rng.range(60, 170) : rng.range(8, 40);
+          const fac = rng.pick(facs);
+          mb.hex(rng.pick(['#ffffff', '#f0ece4', '#e4e8ec', '#f4ece0']));
+          mb.mat(fac, 0, 0, rng.range(0.3, 1));
+          const bays = Math.max(1, Math.round(w / 3.4)), fl = tall / 3.4;
+          mb.wall(bx + w, bz, bx, bz, 0, tall, 0, 0, bays / 4, fl / 4);
+          mb.wall(bx + w, bz + d, bx + w, bz, 0, tall, 0, 0, bays / 4, fl / 4);
+          mb.wall(bx, bz + d, bx + w, bz + d, 0, tall, 0, 0, bays / 4, fl / 4);
+          mb.wall(bx, bz, bx, bz + d, 0, tall, 0, 0, bays / 4, fl / 4);
+          mb.mat(L.ROOF_CONCRETE).white().flat(bx, bz, bx + w, bz + d, tall, 6);
+          if (tall > 70 && onAviation) onAviation([bx + w / 2, tall + 2, bz + d / 2]);
+        }
+      }
+    }
+    // the shore line of the mainland: a concrete wall down into the sea
+    mb.mat(L.CONCRETE_DARK).hex('#8a8680');
+    mb.wall(x1, z1, x0, z1, SEA.water - 1, 0.2, 0, 0, (x1 - x0) / 8, 1);
+    mb.wall(x0, z0, x1, z0, SEA.water - 1, 0.2, 0, 0, (x1 - x0) / 8, 1);
+    mb.wall(x0, z1, x0, z0, SEA.water - 1, 0.2, 0, 0, (z1 - z0) / 8, 1);
+    mb.wall(x1, z0, x1, z1, SEA.water - 1, 0.2, 0, 0, (z1 - z0) / 8, 1);
+  };
+  zone(-5200, -4600, 3000, -2900, 58, 1.2);   // north shore
+  zone(-5400, -2900, -3000, 3200, 62, 0.8);   // west shore
+  zone(3400, -2600, 4600, 1800, 64, 1.0);     // east shore across the bay
+}

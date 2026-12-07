@@ -1,7 +1,6 @@
 // Player: capsule physics against the collision world, the skinned character
 // (built in model.js), third/first-person camera with collision.
 import * as THREE from 'three';
-import { RIVER } from '../world/layout.js';
 import { clamp, lerp } from '../core/rng.js';
 import { buildCharacter } from './model.js';
 import { Animator, EMOTE_KEYS } from './anim.js';
@@ -144,8 +143,9 @@ export class Player {
     p.x += this.vel.x * h; p.z += this.vel.z * h;
     if (!this.noclip) {
       col.pushOut(p, p.y, HEIGHT, R, STEP);
-      // stay in the river channel until climbing out
-      if (p.y < -1 && !col.inRiver(p.x, p.z)) {
+      // in a channel or off a sea wall: stay in the water until climbing out (a beach or a
+      // slipway can simply be walked up)
+      if (p.y < -1 && !col.inRiver(p.x, p.z) && col.groundAt(p.x, p.z, p.y + STEP) > p.y + STEP) {
         if (col.inRiver(p.x, oz)) p.z = oz; else if (col.inRiver(ox, p.z)) p.x = ox; else { p.x = ox; p.z = oz; }
       }
     }
@@ -163,8 +163,13 @@ export class Player {
       }
       if (p.y <= g) { p.y = g; this.landV = this.vy; this.vy = 0; this.grounded = true; this.landed = true; }
     }
-    this.inWater = col.inRiver(p.x, p.z) && p.y < RIVER.water ? 1 : 0;
-    if (p.y < -20) this.teleport(-578, 236);
+    const wl = col.waterLevel(p.x, p.z);
+    this.waterY = wl === null ? -99 : wl;
+    this.inWater = wl !== null && p.y < wl ? 1 : 0;
+    if (p.y < -20) {
+      const sp = this.safeSpot ? this.safeSpot(p.x, p.z) : { x: p.x, z: p.z };
+      this.teleport(sp.x, sp.z);
+    }
   }
 
   tryClimbOut() {
@@ -190,7 +195,7 @@ export class Player {
     const r = this.ride || {};
     A.update({
       dt, x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, vy: this.vy,
-      grounded: this.grounded, landed: !!this.landed, landV: this.landV, inWater: this.inWater, depth: RIVER.water - this.pos.y,
+      grounded: this.grounded, landed: !!this.landed, landV: this.landV, inWater: this.inWater, depth: (this.waterY ?? -99) - this.pos.y,
       facing: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
       boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke,
       throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,

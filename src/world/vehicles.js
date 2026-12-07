@@ -126,7 +126,7 @@ export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
 
 export function randomCarKind(rng, dt) {
   const r = rng.next();
-  if (dt === 'residential' || dt === 'oldtown') return r < 0.4 ? 'kei' : r < 0.6 ? 'sedan' : r < 0.75 ? 'wagon' : r < 0.88 ? 'van' : 'truck';
+  if (dt === 'residential' || dt === 'oldtown' || dt === 'suburb' || dt === 'shotengai' || dt === 'seaside') return r < 0.4 ? 'kei' : r < 0.6 ? 'sedan' : r < 0.75 ? 'wagon' : r < 0.88 ? 'van' : 'truck';
   if (dt === 'harbor') return r < 0.35 ? 'truck' : r < 0.7 ? 'van' : 'sedan';
   return r < 0.3 ? 'kei' : r < 0.65 ? 'sedan' : r < 0.78 ? 'wagon' : r < 0.92 ? 'van' : 'truck';
 }

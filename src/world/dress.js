@@ -8,7 +8,6 @@ import { F_GROUND, rrOffset } from '../gfx/builder.js';
 import { RNG, clamp, hashF, hashInt, valueNoise } from '../core/rng.js';
 import { faceSegments, forEachWindow } from './facade.js';
 import { DTYPES } from './data.js';
-import { riverDist, RIVER } from './layout.js';
 import { Frame } from './kit.js';
 import { ivyPatch, vines, weed, potPlant, planterBox, card } from './green.js';
 
@@ -24,7 +23,7 @@ const BOX_T = { sides: 14 };
 const BAR = { sides: 14, top: false };
 const SILL = { sides: 4, bottom: true };
 // how green each district is (ivy, weeds, vines, plants)
-const GREEN = { residential: 1, oldtown: 1, mixed: 0.75, upscale: 0.55, neon: 0.35, entertainment: 0.3, office: 0.3, towers: 0.15, harbor: 0.45 };
+const GREEN = { residential: 1, oldtown: 1, mixed: 0.75, upscale: 0.55, neon: 0.35, entertainment: 0.3, office: 0.3, towers: 0.15, harbor: 0.45, industrial: 0.5, port: 0.3, seaside: 0.8, alt: 0.6, suburb: 1.1, shotengai: 0.7 };
 const NO_IVY = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR]);
 
 // ------------------------------------------------------------ decal helpers
@@ -60,7 +59,7 @@ export function dressChunk(ch, d, city) {
 // ------------------------------------------------------------ street art density
 // How much graffiti an area attracts: a district base times a patchy noise field, so whole
 // streets stay clean while a few corners nearby are covered. Values above 1 are hotspots.
-const TAG_DT = { neon: 0.75, entertainment: 0.85, harbor: 0.95, mixed: 0.5, residential: 0.16, oldtown: 0.12, office: 0.12, upscale: 0.02, towers: 0.05 };
+const TAG_DT = { neon: 0.75, entertainment: 0.85, harbor: 0.95, mixed: 0.5, residential: 0.16, oldtown: 0.12, office: 0.12, upscale: 0.02, towers: 0.05, alt: 1, industrial: 0.8, port: 0.6, seaside: 0.35, suburb: 0.06, shotengai: 0.3 };
 function tagHeat(x, z, dt) {
   const base = TAG_DT[dt] ?? 0.3;
   const n = valueNoise(x * 0.011, z * 0.011, 71);
@@ -146,7 +145,7 @@ function dressBuilding(b, d, city) {
   const rng = new RNG(b.seed ^ 0x6d2b);
   const old = clamp((OLD[b.type] ?? 0.5) + rng.range(-0.15, 0.15), 0, 1);
   const small = SMALL.has(b.type);
-  const ctx = { b, d, rng, old, small, city, mossy: (b.dt === 'oldtown' || b.dt === 'residential') && old > 0.5 };
+  const ctx = { b, d, rng, old, small, city, mossy: (b.dt === 'oldtown' || b.dt === 'residential' || b.dt === 'shotengai' || b.dt === 'suburb') && old > 0.5 };
   // per-building style choices
   ctx.sillCol = rng.pick(['#d8d4cc', '#c8c4bc', '#b8b4ac', '#e2ded6']);
   ctx.frameCol = rng.pick(['#c0c4c8', '#a8acb0', '#8a8e92', '#d0d0cc', '#5a5650']);
@@ -787,7 +786,7 @@ function dressBlock(blk, d, city) {
     }
     // fallen leaves under street trees, cherry petals near the river
     if (P.trees > 0.1 && w >= 3) {
-      const nearRiver = riverDist(city, (blk.x0 + blk.x1) / 2, (blk.z0 + blk.z1) / 2) < RIVER.half + 90;
+      const nearRiver = city.waterSD((blk.x0 + blk.x1) / 2, (blk.z0 + blk.z1) / 2) < 90;
       for (let a = sd.a0 + 10; a < sd.a1 - 6; a += rng.range(5, 9)) {
         const [x, z] = pos(a, rng.range(0.6, Math.min(2.4, w - 0.3)));
         d.dm.white();
@@ -835,7 +834,7 @@ function dressRoad(e, d, city, ch) {
   const ang = r.axis === 'x' ? 0 : Math.PI / 2;
   const len = e.s1 - e.s0;
   const inCh = (x, z) => x >= ch.x0 && x < ch.x1 && z >= ch.z0 && z < ch.z1;
-  const isRiver = (x, z) => riverDist(city, x, z) < RIVER.half + 1;
+  const isRiver = (x, z) => city.blockedAt(x, z, 1);
   const Y = 0.016;
   // L-shaped concrete gutter strips along both kerbs, with drain grates
   if (r.kind === 'street' || r.kind === 'arterial') {
@@ -924,7 +923,7 @@ function dressRoad(e, d, city, ch) {
 function dressNode(n, d, city) {
   if (n.wx <= 0 || n.wz <= 0) return;
   const rng = new RNG(n.id * 131 + 7);
-  if (riverDist(city, n.x, n.z) < RIVER.half + 2) return;
+  if (city.blockedAt(n.x, n.z, 2)) return;
   // tyre marks and oil where traffic brakes and turns
   if (n.signal || n.roads.some((r) => r.kind !== 'alley' && r.kind !== 'lane')) {
     for (let i = 0; i < 2; i++) {

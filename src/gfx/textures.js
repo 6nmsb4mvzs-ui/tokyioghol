@@ -1138,11 +1138,14 @@ def('TILE_SMALL', { tile: 0.6 }, (p) => {
   weather(p, { mottle: 0.08, grain: 0.05, dirt: 0.35, streak: 0.2, protect: false });
 });
 def('CHAINLINK', { tile: 1 }, (p) => {
-  p.rect(0, 0, S, S, '#3a4038', 30);
-  p.a.strokeStyle = '#b8bcb6'; p.a.lineWidth = 4;
-  for (let i = -S; i < S * 2; i += 40) { p.a.beginPath(); p.a.moveTo(i, 0); p.a.lineTo(i + S, S); p.a.stroke(); p.a.beginPath(); p.a.moveTo(i, S); p.a.lineTo(i + S, 0); p.a.stroke(); }
-  p.gloss(0, 0, S, S, 100);
-  weather(p, { mottle: 0.1, grain: 0.06, dirt: 0.3, streak: 0.2, tint: [0.7, 0.6, 0.5], protect: false });
+  // diamond wire mesh on black: drawn with F_CUTOUT the black is see-through
+  p.rect(0, 0, S, S, '#000000', 0);
+  p.a.lineWidth = 5;
+  for (const [col, o] of [['#6a6e6a', 1.5], ['#c4c8c2', 0]]) {
+    p.a.strokeStyle = col;
+    for (let i = -S; i < S * 2; i += 64) { p.a.beginPath(); p.a.moveTo(i + o, 0); p.a.lineTo(i + S + o, S); p.a.stroke(); p.a.beginPath(); p.a.moveTo(i + o, S); p.a.lineTo(i + S + o, 0); p.a.stroke(); }
+  }
+  p.gloss(0, 0, S, S, 90);
 });
 def('NETTING', { tile: 2 }, (p) => {
   // construction safety netting (blue/grey mesh)
@@ -1151,6 +1154,25 @@ def('NETTING', { tile: 2 }, (p) => {
   for (let i = 0; i < S; i += 8) { p.rect(i, 0, 2, S, '#1e2e40'); p.rect(0, i, S, 2, '#1e2e40'); }
   p.a.globalAlpha = 1;
   weather(p, { mottle: 0.12, grain: 0.05, dirt: 0.3, streak: 0.4, protect: false });
+});
+
+def('SAND', { tile: 5 }, (p) => {
+  // pale beach sand: fine grain, wind ripples, a few shells and pebbles
+  const r = p.rng;
+  groundTex(p, '#d9cba9', { speck: 16000, lo: 0.88, hi: 1.1, size: 2.2, gloss: 8 });
+  p.a.lineWidth = 3;
+  for (let k = 0; k < 26; k++) {
+    const y0 = r.next() * S, amp = r.range(4, 10), ph = r.next() * 6.28;
+    p.a.strokeStyle = `rgba(120,100,70,${r.range(0.06, 0.12).toFixed(3)})`;
+    p.a.beginPath();
+    for (let x = -8; x <= S + 8; x += 16) {
+      const y = y0 + Math.sin(x / 60 + ph) * amp;
+      if (x < 0) p.a.moveTo(x, y); else p.a.lineTo(x, y);
+    }
+    p.a.stroke();
+  }
+  dots(p, 700, ['#f2e8d2', '#b9a884', '#ece0c4', '#8c7e68'], 0.6, 1.8, 0.7);
+  weather(p, { mottle: 0.14, grain: 0.08, dirt: 0.08, streak: 0, protect: false });
 });
 
 // ---------------------------------------------------------------- build
