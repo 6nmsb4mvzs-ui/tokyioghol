@@ -127,11 +127,11 @@ export const RAIL_LINES = [
 ];
 // underground lines: data + entrances (the engine has a single ground layer)
 export const SUBWAYS = [
-  { id: 'ginza', name: 'Ginza Line', jp: '銀座線', color: '#f39700', pts: [[-520, 250], [-300, 60], [60, -120], [420, 110], [560, -300], [760, -860]],
+  { id: 'ginza', name: 'Sakura Line', jp: '桜線', color: '#e8862a', pts: [[-520, 250], [-300, 60], [60, -120], [420, 110], [560, -300], [760, -860]],
     stations: ['渋谷', '表参道', '赤坂見附', '銀座', '日本橋', '浅草'] },
-  { id: 'marunouchi', name: 'Marunouchi Line', jp: '丸ノ内線', color: '#e60012', pts: [[-330, -1010], [-60, -760], [200, -700], [470, -340], [420, 120], [100, 300]],
+  { id: 'marunouchi', name: 'Akane Line', jp: '茜線', color: '#c8323e', pts: [[-330, -1010], [-60, -760], [200, -700], [470, -340], [420, 120], [100, 300]],
     stations: ['池袋', '神楽坂', '本郷', '大手町', '銀座', '六本木'] },
-  { id: 'oedo', name: 'Ōedo Line', jp: '大江戸線', color: '#b6007a', pts: [[-1000, -620], [-760, -300], [-470, 230], [-260, 640], [120, 1010], [760, 300]],
+  { id: 'oedo', name: 'Fuji Line', jp: '藤線', color: '#8e4a9e', pts: [[-1000, -620], [-760, -300], [-470, 230], [-260, 640], [120, 1010], [760, 300]],
     stations: ['中野', '代々木', '渋谷', '恵比寿', '品川', '築地'] },
 ];
 

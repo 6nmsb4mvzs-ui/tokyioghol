@@ -13,7 +13,7 @@ import { standSign } from './modern.js';
 // share of the frontage that gets a cluster, per district
 export const CLUTTER_DT = {
   alt: 0.9, shotengai: 0.85, oldtown: 0.85, entertainment: 0.8, residential: 0.72, mixed: 0.65,
-  neon: 0.6, seaside: 0.55, suburb: 0.3, harbor: 0.35, industrial: 0.35,
+  neon: 0.75, seaside: 0.55, suburb: 0.3, harbor: 0.35, industrial: 0.35,
 };
 // what each kind of building leaves outside
 const POOL = {
@@ -22,7 +22,9 @@ const POOL = {
   izakaya: ['crates', 'crates', 'gas', 'bags', 'sign', 'buckets', 'stools', 'boxes'],
   hotel: ['sign', 'bags', 'pots'],
   pencil: ['sign', 'bike', 'scooter', 'boxes', 'ac', 'crates', 'pots'],
-  commercial: ['sign', 'bike', 'scooter', 'boxes', 'pots'],
+  commercial: ['sign', 'bike', 'scooter', 'boxes', 'pots', 'sign'],
+  tower: ['sign', 'bike', 'scooter', 'sign'],
+  dept: ['sign', 'bike', 'pots'],
   apaato: ['bikes', 'bikes', 'pots', 'ac', 'scooter', 'tank'],
   apartment: ['bikes', 'bikes', 'pots', 'scooter'],
   warehouse: ['pallets', 'drums', 'boxes', 'pallets'],
@@ -41,7 +43,9 @@ const BACK = {
   konbini: ['crates', 'boxes', 'bags'],
   warehouse: ['pallets', 'drums'],
   factory: ['pallets', 'drums'],
-  dept: ['acwall', 'bags', 'boxes'],
+  dept: ['ac', 'bags', 'boxes', 'crates'],
+  tower: ['ac', 'bags', 'boxes', 'crates', 'bike', 'scooter'],
+  office: ['ac', 'bags', 'boxes', 'bike'],
 };
 const CRATE = ['#e8b820', '#c83028', '#2a58b0', '#2a8a48', '#e8e4dc', '#7a4a2a'];
 const BIKE = ['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0', '#e8c020', '#5a8a4a'];

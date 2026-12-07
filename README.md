@@ -1,9 +1,11 @@
 # Tokyo Nights 東京ナイツ
 
 An open-world, low-poly Tokyo to wander through, in the spirit of the PS2-era
-open-world games. You explore on foot: neon alleys, wet scramble crossings,
-apartment corridors and stairwells, station platforms, a river lined with
-cherry trees, shrines, parks and a harbour, with a full day/night cycle and
+open-world games. You explore on foot through a city on an island: cramped neon
+alleys under sign-covered towers, cluttered back lanes, wet scramble crossings,
+apartment corridors and stairwells, elevated and ground-level stations, a river
+and canals lined with cherry trees, a big central park, shrines, beaches,
+promenades, quays and a container port. There is a full day/night cycle and
 changing weather.
 
 The city is static: there are no cars, pedestrians or trains, just the place itself.

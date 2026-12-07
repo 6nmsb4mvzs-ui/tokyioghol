@@ -32937,25 +32937,25 @@ void main() {
   var SUBWAYS = [
     {
       id: "ginza",
-      name: "Ginza Line",
-      jp: "\u9280\u5EA7\u7DDA",
-      color: "#f39700",
+      name: "Sakura Line",
+      jp: "\u685C\u7DDA",
+      color: "#e8862a",
       pts: [[-520, 250], [-300, 60], [60, -120], [420, 110], [560, -300], [760, -860]],
       stations: ["\u6E0B\u8C37", "\u8868\u53C2\u9053", "\u8D64\u5742\u898B\u9644", "\u9280\u5EA7", "\u65E5\u672C\u6A4B", "\u6D45\u8349"]
     },
     {
       id: "marunouchi",
-      name: "Marunouchi Line",
-      jp: "\u4E38\u30CE\u5185\u7DDA",
-      color: "#e60012",
+      name: "Akane Line",
+      jp: "\u831C\u7DDA",
+      color: "#c8323e",
       pts: [[-330, -1010], [-60, -760], [200, -700], [470, -340], [420, 120], [100, 300]],
       stations: ["\u6C60\u888B", "\u795E\u697D\u5742", "\u672C\u90F7", "\u5927\u624B\u753A", "\u9280\u5EA7", "\u516D\u672C\u6728"]
     },
     {
       id: "oedo",
-      name: "\u014Cedo Line",
-      jp: "\u5927\u6C5F\u6238\u7DDA",
-      color: "#b6007a",
+      name: "Fuji Line",
+      jp: "\u85E4\u7DDA",
+      color: "#8e4a9e",
       pts: [[-1e3, -620], [-760, -300], [-470, 230], [-260, 640], [120, 1010], [760, 300]],
       stations: ["\u4E2D\u91CE", "\u4EE3\u3005\u6728", "\u6E0B\u8C37", "\u6075\u6BD4\u5BFF", "\u54C1\u5DDD", "\u7BC9\u5730"]
     }
@@ -43445,6 +43445,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
       mb.mat(L.METAL).hex("#8a9298");
       for (let a = -36; a <= 36; a += 12) box2(a - 0.15, PLAT, sg * (p1 - 0.9) - 0.15, a + 0.15, PLAT + 3.6, sg * (p1 - 0.9) + 0.15);
       F.use(mb).mat(L.ROOF_METAL).hex(transit ? "#c8ccd0" : "#9aa2a8").box(-40, PLAT + 3.6, cA, 40, PLAT + 3.85, cB, { bottom: true });
+      mb.mat(L.PAINT, 0.35).hex("#dfe3e6").box(-40, PLAT + 3.56, cA + 0.1, 40, PLAT + 3.59, cB - 0.1, { sides: 0, top: false });
       mb.mat(L.PAINT).hex(l.color).box(-40, PLAT + 3.3, sg > 0 ? cB - 0.08 : cA, 40, PLAT + 3.6, sg > 0 ? cB : cA + 0.08);
       mb.reset();
       for (let a = -32; a <= 32; a += 8) {
@@ -43608,6 +43609,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
       mb.mat(L.METAL).hex("#7a8288");
       for (let a = -18; a <= 18; a += 9) box2(a - 0.12, PH, sg * (p1 - 0.8) - 0.12, a + 0.12, PH + 3.1, sg * (p1 - 0.8) + 0.12);
       F.use(mb).mat(L.ROOF_METAL).hex("#8e969c").box(-20, PH + 3.1, sg > 0 ? p0 + 0.2 : -p1 - 0.3, 20, PH + 3.3, sg > 0 ? p1 + 0.3 : -p0 - 0.2, { bottom: true });
+      mb.mat(L.PAINT, 0.35).hex("#dfe3e6").box(-20, PH + 3.07, sg > 0 ? p0 + 0.3 : -p1 - 0.2, 20, PH + 3.09, sg > 0 ? p1 + 0.2 : -p0 - 0.3, { sides: 0, top: false });
       mb.mat(L.PAINT).hex(l.color).box(-20, PH + 2.95, sg > 0 ? p0 + 0.2 : -p0 - 0.28, 20, PH + 3.1, sg > 0 ? p0 + 0.28 : -p0 - 0.2);
       mb.reset();
       for (const a of [-12, 0, 12]) {
@@ -45586,7 +45588,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     entertainment: 0.8,
     residential: 0.72,
     mixed: 0.65,
-    neon: 0.6,
+    neon: 0.75,
     seaside: 0.55,
     suburb: 0.3,
     harbor: 0.35,
@@ -45598,7 +45600,9 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     izakaya: ["crates", "crates", "gas", "bags", "sign", "buckets", "stools", "boxes"],
     hotel: ["sign", "bags", "pots"],
     pencil: ["sign", "bike", "scooter", "boxes", "ac", "crates", "pots"],
-    commercial: ["sign", "bike", "scooter", "boxes", "pots"],
+    commercial: ["sign", "bike", "scooter", "boxes", "pots", "sign"],
+    tower: ["sign", "bike", "scooter", "sign"],
+    dept: ["sign", "bike", "pots"],
     apaato: ["bikes", "bikes", "pots", "ac", "scooter", "tank"],
     apartment: ["bikes", "bikes", "pots", "scooter"],
     warehouse: ["pallets", "drums", "boxes", "pallets"],
@@ -45616,7 +45620,9 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     konbini: ["crates", "boxes", "bags"],
     warehouse: ["pallets", "drums"],
     factory: ["pallets", "drums"],
-    dept: ["acwall", "bags", "boxes"]
+    dept: ["ac", "bags", "boxes", "crates"],
+    tower: ["ac", "bags", "boxes", "crates", "bike", "scooter"],
+    office: ["ac", "bags", "boxes", "bike"]
   };
   var CRATE = ["#e8b820", "#c83028", "#2a58b0", "#2a8a48", "#e8e4dc", "#7a4a2a"];
   var BIKE = ["#c0c4c8", "#2a2a2a", "#c83030", "#3050a0", "#e8e8e0", "#e8c020", "#5a8a4a"];
