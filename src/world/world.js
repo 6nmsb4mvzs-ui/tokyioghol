@@ -410,7 +410,7 @@ export class World {
     // a ring of non-collidable city blocks beyond the playable area, fading into fog
     const rng = new RNG(31337);
     mb.reset();
-    const facs = [L.F_TILE_WHITE, L.F_TILE_BEIGE, L.F_TILE_GREY, L.F_OFFICE_PUNCH, L.F_APT_BALCONY, L.F_GLASS_BLUE, L.F_TILE_BROWN, L.F_OFFICE_RIBBON, L.F_APT_PLAIN];
+    const facs = [L.F_TILE_WHITE, L.F_TILE_BEIGE, L.F_TILE_GREY, L.F_OFFICE_PUNCH, L.F_APT_BALCONY, L.F_GLASS_BLUE, L.F_TILE_BROWN, L.F_OFFICE_RIBBON, L.F_APT_PLAIN, L.F_MORTAR_OLD, L.F_MOSAIC];
     const ground = (x0, z0, x1, z1) => { mb.white().mat(L.ASPHALT, 0, F_GROUND).flat(x0, z0, x1, z1, -0.01, 8); };
     const zone = (x0, z0, x1, z1) => {
       ground(x0, z0, x1, z1);

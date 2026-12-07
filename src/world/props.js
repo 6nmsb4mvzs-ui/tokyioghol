@@ -324,8 +324,9 @@ export function busStop(ctx, x, z, yaw) {
   mb.mat(L.WHITE, 1.4, F_ALWAYS, 0).hex('#ffb030').box(1.2, 2.06, -0.82, 1.9, 2.34, -0.78);
   mb.mat(L.METAL).hex('#1a1a1a').box(1.18, 2.04, -0.78, 1.92, 2.36, -0.74);
   mb.reset();
-  const e = SIGNS.poster[Math.floor(Math.abs(x * 3 + z * 7)) % SIGNS.poster.length];
-  sb.reset().mat(0, 1.3, F_ALWAYS, 0).white();
+  const ads = SIGNS.adv || SIGNS.poster;
+  const e = ads[Math.floor(Math.abs(x * 3 + z * 7)) % ads.length];
+  sb.reset().mat(0, 0.85 * (e.em ?? 1), F_ALWAYS, 0).white();
   const L0 = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
   { const [px, pz] = L0(-2.23, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw - Math.PI / 2, e, false); }
   { const [px, pz] = L0(-2.01, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw + Math.PI / 2, e, false); }

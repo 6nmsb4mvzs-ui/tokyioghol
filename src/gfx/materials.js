@@ -35,6 +35,8 @@ export const U = {
   uFogColor: { value: new THREE.Color() },
   uSignBoost: { value: 1 },
   uGrid: { value: GRID },
+  uDetail: { value: null },     // world-space weathering map (see weathering.js)
+  uWeathering: { value: 1 },
 };
 
 const GLSL_UTIL = /* glsl */`
@@ -51,7 +53,7 @@ function cityCompile(shader, material) {
     .replace('#include <common>', `#include <common>
       attribute vec4 aData;
       uniform float uTime; uniform float uWind; uniform mat4 uReflMat;
-      varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord;`)
+      varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       vData = aData; vTUv = uv;
       if ((int(aData.z + 0.5) & 16) != 0) {
@@ -62,6 +64,7 @@ function cityCompile(shader, material) {
     .replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wp4 = modelMatrix * vec4(transformed, 1.0);
       vWPos = wp4.xyz;
+      vWNrm = mat3(modelMatrix) * objectNormal;
       vReflCoord = uReflMat * wp4;`);
 
   shader.fragmentShader = shader.fragmentShader
@@ -69,8 +72,8 @@ function cityCompile(shader, material) {
       uniform sampler2DArray uAlbedoArr; uniform sampler2DArray uEmissiveArr;
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
       uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uRiverSdf; uniform vec4 uRiverRect; uniform float uFadeFar; uniform float uFadeClose;
-      uniform vec2 uGrid[${NL}]; uniform float uOffice;
-      varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord;
+      uniform vec2 uGrid[${NL}]; uniform float uOffice; uniform sampler2D uDetail; uniform float uWeathering;
+      varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;
       ${GLSL_UTIL}
       // Lived-in windows: every window cell (unique per building through its uv offset)
       // switches on and off on its own slow random schedule, with its own colour,
@@ -122,6 +125,40 @@ function cityCompile(shader, material) {
       vec4 tA = texture(uAlbedoArr, vec3(vTUv, vData.x));
       diffuseColor.rgb *= tA.rgb;
       float gloss = tA.a;
+      // World-space weathering on every surface: fine grain, grime blotches, rain streaks,
+      // rising damp at the foot of walls and large-scale tone drift. It never repeats with
+      // the texture layers, so tiled walls and floors stop looking stamped.
+      if (vData.y <= 0.0 && uWeathering > 0.0) {
+        vec3 n = normalize(vWNrm);
+        bool flatS = abs(n.y) > 0.7;
+        vec2 tdir = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));
+        vec2 tu = flatS ? vWPos.xz : vec2(dot(vWPos.xz, tdir), vWPos.y);
+        float dist = distance(vWPos, cameraPosition);
+        float k = uWeathering * (1.0 - gloss * 0.8) * ((fl & 8) != 0 ? 0.3 : 1.0);
+        vec4 d1 = texture2D(uDetail, tu * 0.59);
+        vec4 d2 = texture2D(uDetail, tu * 0.107 + 0.37);
+        vec4 d3 = texture2D(uDetail, tu * 0.0175 + 0.71);
+        float blot = d2.g * 0.6 + d3.a * 0.4;
+        float g1 = 1.0 + (d1.r - 0.5) * 0.34 * k * (1.0 - smoothstep(25.0, 80.0, dist));
+        vec3 dirtTint = vec3(0.76, 0.72, 0.64);
+        float dirt = smoothstep(0.5, 0.82, blot) * 0.5;
+        if (!flatS) {
+          float st = texture2D(uDetail, vec2(tu.x * 0.21, tu.y * 0.045) + 0.13).b;
+          dirt += smoothstep(0.55, 0.9, st) * 0.42;
+          float edge = 0.3 + 1.0 * d2.g;
+          float hy = vWPos.y;
+          dirt += (1.0 - smoothstep(edge - 0.25, edge, hy)) * 0.5 * step(-0.5, hy);
+          dirt += (smoothstep(edge - 0.07, edge, hy) - smoothstep(edge, edge + 0.05, hy)) * 0.25;
+        } else if ((fl & 1) != 0) {
+          dirtTint = vec3(0.66, 0.66, 0.68);
+          dirt *= 1.1;
+        } else {
+          dirtTint = vec3(0.72, 0.74, 0.64);
+        }
+        dirt = clamp(dirt, 0.0, 1.0) * k;
+        diffuseColor.rgb *= g1 * (1.0 + (d3.a - 0.5) * 0.24 * k) * mix(vec3(1.0), dirtTint, dirt);
+        gloss *= 1.0 - dirt * 0.4;
+      }
       float wetMask = 0.0;
       if ((fl & 1) != 0) {
         float n1 = vnoise(vWPos.xz * 0.13) * 0.65 + vnoise(vWPos.xz * 0.7) * 0.35;

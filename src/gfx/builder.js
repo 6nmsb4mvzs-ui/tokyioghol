@@ -327,6 +327,16 @@ export class MeshBuilder {
     return this;
   }
 
+  // Scale the colour of the last quad's bottom and top edges (floodlight falloff on a sign face).
+  shadeLast(bot, top) {
+    const n = this.n, f = [bot, bot, top, top];
+    for (let k = 0; k < 4; k++) {
+      const i4 = (n - 4 + k) * 4;
+      for (let j = 0; j < 3; j++) this.col[i4 + j] = clampByte(this.col[i4 + j] * f[k]);
+    }
+    return this;
+  }
+
   // ---------------------------------------------------------------- rounded shapes
   // Smooth-shaded vertical quad from A to B with a normal per end.
   wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, u0, v0, u1, v1) {

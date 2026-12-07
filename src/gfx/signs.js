@@ -6,8 +6,9 @@ import {
   SHOP_WORDS, NEON_WORDS, EN_WORDS, TENANTS, AD_LINES, BRANDS, LANTERN_WORDS, KANBAN_WORDS,
   KONBINI, STATIONS, COMPANIES, DISTRICTS,
 } from '../world/data.js';
+import { drawAd, ADS, PORTRAIT, WIDE } from './ads.js';
 
-const W = 4096, H = 4096;
+const W = 4096, H = 5760;
 export const GOTHIC = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif';
 export const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif';
 export const LATIN = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
@@ -176,36 +177,40 @@ export async function buildSignAtlas(renderer, onProgress) {
     add('tenant', rc);
   }
 
-  // --- billboards / adverts
-  for (let i = 0; i < 40; i++) {
-    const w = 512, h = 256;
-    const rc = begin(w, h);
-    const c1 = r.pick(['#ff3b6b', '#2a6bff', '#00b894', '#ffb400', '#8e44ff', '#111', '#e84118', '#0fb9b1', '#ffffff']);
-    const c2 = r.pick(['#ffd32a', '#ff9ff3', '#48dbfb', '#1e272e', '#ffffff', '#5f27cd', '#ff6b6b']);
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, c1); g.addColorStop(1, c2);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    // abstract product / person silhouette shapes
-    for (let k = 0; k < 4; k++) {
-      ctx.globalAlpha = 0.25 + r.next() * 0.3;
-      ctx.fillStyle = r.pick(['#fff', '#000', '#ffd32a', '#ff3b6b']);
-      ctx.beginPath(); ctx.arc(r.range(0, w), r.range(0, h), r.range(30, 140), 0, 7); ctx.fill();
+  // --- billboards / adverts: invented campaigns in the style of Tokyo street advertising
+  // (see ads.js). Landscape for rooftop boards and screens, portrait for lightboxes and
+  // banners, wide for wall banners.
+  // each ad gets an emissive scale from its mean brightness, so white ads don't blow out
+  // at night and dark ones still read
+  const adEntry = (kind, rc, i) => {
+    const d = ctx.getImageData(rc.x, rc.y, rc.w, rc.h).data;
+    let sum = 0, n = 0;
+    for (let k = 0; k < d.length; k += 4 * 13) {
+      sum += 0.2126 * (d[k] / 255) ** 2.2 + 0.7152 * (d[k + 1] / 255) ** 2.2 + 0.0722 * (d[k + 2] / 255) ** 2.2;
+      n++;
     }
-    ctx.globalAlpha = 1;
-    if (r.chance(0.5)) {
-      // stylised figure
-      ctx.fillStyle = 'rgba(20,20,30,0.85)';
-      const fx = r.range(w * 0.6, w * 0.85);
-      ctx.beginPath(); ctx.arc(fx, 80, 38, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(fx - 70, h); ctx.quadraticCurveTo(fx, 90, fx + 70, h); ctx.fill();
-    }
-    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 8;
-    hText(ctx, r.pick(AD_LINES), w * 0.36, h * 0.42, 72, w * 0.62, GOTHIC);
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = r.pick(['#fff', '#111', '#ffd32a']);
-    hText(ctx, r.pick(BRANDS), w * 0.3, h * 0.78, 40, w * 0.5, LATIN, '800');
+    const e = add(kind, rc);
+    e.ad = i;
+    e.em = Math.min(1.6, Math.max(0.75, 0.4 / Math.max(0.01, sum / n)));
+    return e;
+  };
+  for (let i = 0; i < ADS.length; i++) {
+    const rc = begin(510, 255, 1);
+    drawAd(ctx, 510, 255, ADS[i], new RNG(9100 + i));
     ctx.restore();
-    add('billboard', rc);
+    adEntry('billboard', rc, i);
+  }
+  for (const i of PORTRAIT) {
+    const rc = begin(254, 508, 1);
+    drawAd(ctx, 254, 508, ADS[i], new RNG(9300 + i));
+    ctx.restore();
+    adEntry('adv', rc, i);
+  }
+  for (const i of WIDE) {
+    const rc = begin(1022, 255, 1);
+    drawAd(ctx, 1022, 255, ADS[i], new RNG(9500 + i));
+    ctx.restore();
+    adEntry('adw', rc, i);
   }
   await tick(0.5);
 

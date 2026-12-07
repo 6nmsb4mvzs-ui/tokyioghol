@@ -1,18 +1,16 @@
 {
-  "version": "0.3.0",
-  "build": 3,
+  "version": "0.4.0",
+  "build": 4,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-03",
+  "released": "2026-12-07",
   "notes": [
-    "Denser city: back and side annexes, sheds, walk-through passages between buildings",
-    "Overhead power and phone lines that sag between poles, transformers, drops to every block",
-    "Animated LED screens, scrolling tickers and info boards, each on its own cycle",
-    "Windows light up and go dark on their own: warm homes, cool offices, curtains, TV glow",
-    "Ivy, hanging vines, weeds, sill pots, balcony plants, futons, blinds, gutters, roof gardens",
-    "Graffiti that clusters by area, stickers, flyers, litter, weeds and drainage channels",
-    "Footbridges over the avenues, subway entrances, glass bus shelters, tower car parks",
-    "Street lighting changes by neighbourhood; uplit office facades, lit signs in the alleys",
-    "Fixed posters, graffiti, stickers and some manhole covers from 0.2.0 that never appeared"
+    "Weathered textures on every building: peeling paint, two-tone bands, tiles, brick, stains and rust streaks",
+    "New walls: old mortar blocks with barred windows, peeling stucco, raw concrete, mosaic tile, corrugated tin",
+    "Rusty shutters, security grilles, mossy block walls, rising damp and grime on roads, roofs and props",
+    "Lit billboards with 40 Tokyo-style ad campaigns: beer, tea, clinics, idols, anime films, gacha, cup noodles",
+    "Rooftop billboards with steel frames, catwalks and lamps, plus internally lit light boxes",
+    "Big framed ads on blank side walls that rise above their neighbours",
+    "Video screens, bus shelters, station concourses and department store banners show the new ads"
   ]
 }

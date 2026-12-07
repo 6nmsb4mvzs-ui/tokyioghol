@@ -7,6 +7,8 @@ cherry trees, shrines, parks and a harbour, with a full day/night cycle and
 changing weather.
 
 The city is static: there are no cars, pedestrians or trains, just the place itself.
+The advertising on billboards, screens and posters is made up: invented brands and
+campaigns drawn in the style of Tokyo street ads.
 
 ## Play on a Mac
 
@@ -88,7 +90,7 @@ Open `game/index.html` in a browser to test. To publish an update, raise `build`
 Project layout:
 
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision
-- `src/gfx/`: textures, signs, materials, sky and time of day, weather, water, renderer
+- `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer
 - `src/player/`: the character, camera and input
 - `src/ui/`: HUD, map, menus, update checker
 - `src/audio/`: procedural soundscape

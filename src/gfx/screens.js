@@ -63,11 +63,11 @@ export function buildScreens(city, scene, atlas) {
   g.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 4));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const ads = [...(SIGNS.billboard || []), ...(SIGNS.poster || [])];
+  const ads = SIGNS.billboard || [];
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uAtlas: { value: atlas },
-      uRects: { value: rectList(ads, 32) },
+      uRects: { value: rectList(ads, 40) },
       uRectsV: { value: rectList(SIGNS.vsign, 16) },
       uRectsH: { value: rectList([...(SIGNS.hsign || []), ...(SIGNS.tenant || [])], 16) },
       uTime: U.uTime, uNight: U.uNight, uFogColor: U.uFogColor, uFogDensity: U.uFogDensity,
@@ -76,12 +76,12 @@ export function buildScreens(city, scene, atlas) {
       attribute vec4 aSeed; varying vec2 vUv; varying vec4 vSeed; varying float vDist;
       void main(){ vUv = uv; vSeed = aSeed; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uAtlas; uniform vec4 uRects[32]; uniform vec4 uRectsV[16]; uniform vec4 uRectsH[16];
+      uniform sampler2D uAtlas; uniform vec4 uRects[40]; uniform vec4 uRectsV[16]; uniform vec4 uRectsH[16];
       uniform float uTime; uniform float uNight; uniform vec3 uFogColor; uniform float uFogDensity;
       varying vec2 vUv; varying vec4 vSeed; varying float vDist;
       float h(float x){ return fract(sin(x * 91.7) * 43758.5); }
       vec3 hue(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
-      vec4 rA(float k){ int i = int(mod(k, 32.0)); vec4 r = uRects[0]; for (int j = 0; j < 32; j++) if (j == i) r = uRects[j]; return r; }
+      vec4 rA(float k){ int i = int(mod(k, 40.0)); vec4 r = uRects[0]; for (int j = 0; j < 40; j++) if (j == i) r = uRects[j]; return r; }
       vec4 rV(float k){ int i = int(mod(k, 16.0)); vec4 r = uRectsV[0]; for (int j = 0; j < 16; j++) if (j == i) r = uRectsV[j]; return r; }
       vec4 rH(float k){ int i = int(mod(k, 16.0)); vec4 r = uRectsH[0]; for (int j = 0; j < 16; j++) if (j == i) r = uRectsH[j]; return r; }
       vec3 tex(vec4 r, vec2 q){ return texture2D(uAtlas, vec2(mix(r.x, r.z, q.x), mix(r.y, r.w, q.y))).rgb; }
@@ -98,12 +98,13 @@ export function buildScreens(city, scene, atlas) {
         }
         vec2 q = (uv - 0.5) * vec2(1.06, 1.12) + 0.5;
         if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return bg;
-        return tex(rA(k), q);
+        vec3 t = tex(rA(k), q);
+        return t * mix(1.0, 0.6, smoothstep(0.3, 0.9, lum(t)));   // keep white ads from blowing out
       }
       vec3 video(vec2 uv, float sd, float asp, float period) {
         float t = uTime / period + sd * 50.0;
         float k = floor(t + 0.0), f = fract(t);
-        k += floor(sd * 32.0);
+        k += floor(sd * 40.0);
         vec2 zuv = (uv - 0.5) * (1.0 - f * 0.06) + 0.5;
         vec3 c = slide(k, zuv, asp);
         float w = smoothstep(0.92, 1.0, f);

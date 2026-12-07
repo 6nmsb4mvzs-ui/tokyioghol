@@ -278,10 +278,12 @@ function buildStation(city, ctx, st) {
   use().mat(L.F_BLANK).hex('#e4e0d8');
   box(-40, 0, -13.4, 40, UNDER, -13.0);
   // posters on the back wall (lit)
-  sb.at(st.x, 0, st.z, yaw).mat(0, 1.4, 0, 0.0).white();
+  sb.at(st.x, 0, st.z, yaw).white();
+  const ads = SIGNS.adv || SIGNS.poster;
   for (let x = -34; x <= 34; x += 5.5) {
-    const e = SIGNS.poster[Math.abs(Math.round(x * 3 + st.s)) % SIGNS.poster.length];
-    sb.sign(x, 1.2, -12.98, 1.4, 1.9, 0, e);
+    const e = ads[Math.abs(Math.round(x * 3 + st.s)) % ads.length];
+    sb.mat(0, 0.9 * (e.em ?? 1), 0, 0.0);
+    sb.sign(x, 0.9, -12.98, 1.1, 2.2, 0, e);
   }
   sb.reset();
   // ticket gates (gaps between machines)

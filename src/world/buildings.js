@@ -1,5 +1,5 @@
 // Building planning (layout time), shells (always visible), and near detail.
-import { RNG, clamp } from '../core/rng.js';
+import { RNG, clamp, hashF } from '../core/rng.js';
 import { L, LAYER_META } from '../gfx/textures.js';
 import { F_ALWAYS, F_GLASS, F_SWAY } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
@@ -8,17 +8,35 @@ import { Frame, lin } from './kit.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
-import { assignCorners, drawRoundedShell } from './facade.js';
+import { assignCorners, drawRoundedShell, faceSegments } from './facade.js';
 import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
 const PI = Math.PI;
-const FACADE_TILE = ['F_TILE_WHITE', 'F_TILE_BEIGE', 'F_TILE_GREY', 'F_TILE_BROWN', 'F_TILE_PINK', 'F_PANEL_GREEN'];
+const FACADE_TILE = ['F_TILE_WHITE', 'F_TILE_BEIGE', 'F_TILE_GREY', 'F_TILE_BROWN', 'F_TILE_PINK', 'F_PANEL_GREEN', 'F_CONCRETE_RAW'];
 const FACADE_COMM = ['F_COMMERCIAL', 'F_COMMERCIAL', 'F_KARAOKE', 'F_TILE_WHITE', 'F_TILE_GREY', 'F_GLASS_DARK', 'F_TILE_BEIGE'];
 const FACADE_OFFICE = ['F_OFFICE_PUNCH', 'F_OFFICE_RIBBON', 'F_OFFICE_GRID', 'F_TILE_BEIGE', 'F_PANEL_GREEN', 'F_GLASS_SILVER'];
 const FACADE_TOWER = ['F_GLASS_BLUE', 'F_GLASS_TEAL', 'F_GLASS_DARK', 'F_GLASS_SILVER', 'F_OFFICE_GRID', 'F_OFFICE_RIBBON'];
 const NEON = ['#ff3b6b', '#ff8a1f', '#ffd21f', '#3bff9a', '#29d8ff', '#4f7bff', '#c44fff', '#ff4fd8', '#ffffff'];
 
 function pick(rng, arr) { return L[rng.pick(arr)]; }
+
+// Age swaps: without touching the planning random streams (the layout must stay the
+// same), some buildings get the rougher walls of an older block. The share depends on
+// the district.
+const OLD_SHARE = { oldtown: 0.5, residential: 0.36, mixed: 0.34, harbor: 0.35, neon: 0.22, entertainment: 0.26, office: 0.06, upscale: 0.02, towers: 0 };
+const lotHash = (b, salt) => hashF(Math.round(b.lot.x0 * 10), Math.round(b.lot.z0 * 10), salt);
+function aged(b, layer, pool, k = 1) {
+  if (lotHash(b, 0x01d) >= (OLD_SHARE[b.dt] ?? 0.2) * k) return layer;
+  return L[pool[Math.floor(lotHash(b, 0x02d) * pool.length)]];
+}
+const OLD_FACADES = ['F_MORTAR_OLD', 'F_STUCCO_PEEL', 'F_MORTAR_OLD', 'F_MOSAIC'];
+const OLD_GROUND = ['G_SHUTTER_OLD', 'G_GRILLE', 'G_SHUTTER_OLD'];
+// blank side walls: ALC panels, painted ALC, old mortar
+function blankFor(b) {
+  const h = lotHash(b, 0x0b1);
+  const old = OLD_SHARE[b.dt] ?? 0.2;
+  return h < old * 0.9 ? L.F_BLANK_MORTAR : h < 0.55 ? L.F_BLANK : L.F_BLANK_ALC;
+}
 function inset(r, a, b = a, c = a, d = a) { return { x0: r.x0 + a, z0: r.z0 + b, x1: r.x1 - c, z1: r.z1 - d }; }
 function frontInset(lot, front, f, s, back) {
   // inset front by f, sides by s, back by back
@@ -202,8 +220,9 @@ function faces(b, front, L1, opt = {}) {
   for (const k of ['n', 'e', 's', 'w']) {
     const street = (lot.touch && lot.touch[k]) || lot.pside === k;
     const isFront = k === front;
-    let layer = isFront ? L1 : street ? (opt.side ?? L1) : opt.blank ?? (opt.allSides ? L1 : L.F_BLANK);
-    if (k === opp[front] && !street) layer = opt.back ?? (opt.allSides ? L1 : L.F_BLANK);
+    const blank = blankFor(b);
+    let layer = isFront ? L1 : street ? (opt.side ?? L1) : opt.blank ?? (opt.allSides ? L1 : blank);
+    if (k === opp[front] && !street) layer = opt.back ?? (opt.allSides ? L1 : blank);
     f[k] = {
       L: layer,
       g: (isFront || (street && opt.groundSides)) && opt.g !== undefined ? opt.g : (opt.gAll !== undefined ? opt.gAll : -1),
@@ -247,8 +266,9 @@ const PLAN = {
     const fh = 3.3, gh = 4.0;
     const r = frontInset(lot, lot.front, rng.range(0, 0.6), 0.25, 0.3);
     b.fp = r; b.floors = floors; b.fh = fh;
-    const fac = ent ? pick(rng, FACADE_COMM) : pick(rng, FACADE_TILE.concat(FACADE_COMM));
-    const g = ent ? L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_RESTAURANT', 'G_SHOP', 'G_SHUTTER'])] : L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_SHUTTER', 'G_APT_ENTRANCE'])];
+    const fac = aged(b, ent ? pick(rng, FACADE_COMM) : pick(rng, FACADE_TILE.concat(FACADE_COMM)), OLD_FACADES);
+    let g = ent ? L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_RESTAURANT', 'G_SHOP', 'G_SHUTTER'])] : L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_SHUTTER', 'G_APT_ENTRANCE'])];
+    if (g === L.G_SHUTTER || g === L.G_SHOP) g = aged(b, g, OLD_GROUND, 0.6);
     const h = gh + (floors - 1) * fh;
     addShellsWithStair(b, lot, r, h, gh, fh, floors, faces(b, lot.front, fac, { g, gh, fh, bay: 3.2, groundSides: true }));
     b.signage = ent ? 1 : b.d.P.signs;
@@ -265,7 +285,7 @@ const PLAN = {
     const fh = up ? 3.8 : 3.4, gh = up ? 5 : 4.2;
     const r = frontInset(lot, lot.front, up ? 0 : rng.range(0, 0.5), 0.3, 0.3);
     b.fp = r; b.floors = floors; b.fh = fh;
-    const fac = up ? pick(rng, ['F_GLASS_SILVER', 'F_GLASS_DARK', 'F_PANEL_GREEN', 'F_TILE_WHITE', 'F_OFFICE_RIBBON', 'F_GLASS_TEAL']) : pick(rng, FACADE_COMM);
+    const fac = up ? pick(rng, ['F_GLASS_SILVER', 'F_GLASS_DARK', 'F_PANEL_GREEN', 'F_TILE_WHITE', 'F_OFFICE_RIBBON', 'F_GLASS_TEAL', 'F_CONCRETE_RAW']) : aged(b, pick(rng, FACADE_COMM), ['F_STUCCO_PEEL', 'F_MORTAR_OLD', 'F_MOSAIC'], 0.6);
     const g = up ? L.G_LOBBY : L[rng.pick(['G_SHOP', 'G_RESTAURANT', 'G_SHOP'])];
     const h = gh + (floors - 1) * fh;
     if (up) addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh, fh, bay: 4, groundSides: true }));
@@ -360,7 +380,7 @@ const PLAN = {
     const tint = rng.pick(['#ffffff', '#f4ece0', '#e8e8ee', '#efe4dc', '#e0e4e0']);
     b.tint = tint;
     const mk = (x0, z0, x1, z1) => F.rect(x0, z0, x1, z1);
-    const sideF = { L: L.F_APT_PLAIN, g: -1, gh: 0, bay: 3, fh };
+    const sideF = { L: aged(b, L.F_APT_PLAIN, ['F_MORTAR_OLD', 'F_MOSAIC', 'F_STUCCO_PEEL'], 0.8), g: -1, gh: 0, bay: 3, fh };
     const fFront = { L: facF, g: -1, gh: 0, bay: 3, fh };
     const fBack = { L: facB, g: -1, gh: 0, bay: 3, fh };
     const fz = (frontFace) => worldFaces(lot.front, frontFace, fBack, sideF, sideF);
@@ -382,8 +402,8 @@ const PLAN = {
     const tint = rng.pick(['#e8dcc8', '#f0ece4', '#d8cfc0', '#e6e0d0', '#c8b8a0', '#dfe4e8']);
     b.tint = tint;
     const fac = { L: L.F_APT_CORRIDOR, g: -1, gh: 0, bay: 3, fh };
-    const side = { L: L.F_HOUSE_BEIGE, g: -1, gh: 0, bay: 3, fh };
-    const back = { L: L.F_HOUSE_WHITE, g: -1, gh: 0, bay: 3, fh };
+    const side = { L: aged(b, L.F_HOUSE_BEIGE, ['F_TIN', 'F_MORTAR_OLD']), g: -1, gh: 0, bay: 3, fh };
+    const back = { L: aged(b, L.F_HOUSE_WHITE, ['F_TIN', 'F_STUCCO_PEEL']), g: -1, gh: 0, bay: 3, fh };
     addShell(b, F.rect(0, -D, W, -1.3), 0, fh * 2, worldFaces(lot.front, fac, back, side, side), L.ROOF_METAL, { tint, roofH: 0 });
     b.local = { corr: 1.3 };
   },
@@ -397,7 +417,7 @@ const PLAN = {
     const ox = rng.range(0, F0.W - W);
     const fr = F0.rect(ox, -D, ox + W, 0);
     b.fp = fr; b.floors = 2; b.fh = fh;
-    const fac = L[rng.pick(['F_HOUSE_WHITE', 'F_HOUSE_BEIGE', 'F_HOUSE_WHITE', 'F_HOUSE_DARK', 'F_HOUSE_BEIGE'])];
+    const fac = aged(b, L[rng.pick(['F_HOUSE_WHITE', 'F_HOUSE_BEIGE', 'F_HOUSE_WHITE', 'F_HOUSE_DARK', 'F_HOUSE_BEIGE'])], ['F_TIN', 'F_TIN', 'F_STUCCO_PEEL'], 0.7);
     const ff = { L: fac, g: -1, gh: 0, bay: 3.5, fh };
     const roofL = L[rng.pick(['ROOF_TILE_GREY', 'ROOF_TILE_BLUE', 'ROOF_TILE_BROWN', 'ROOF_TILE_GREY', 'ROOF_METAL'])];
     const tint = rng.pick(['#ffffff', '#f8f0e4', '#eef0f2', '#f4e8d8', '#e8eef0']);
@@ -419,7 +439,7 @@ const PLAN = {
     const fh = 3.0;
     const r = frontInset(lot, lot.front, rng.range(0, 0.4), 0.15, 0.3);
     b.fp = r; b.floors = rng.int(2, 3); b.fh = fh;
-    const fac = pick(rng, ['F_TILE_BROWN', 'F_TILE_GREY', 'F_HOUSE_DARK', 'F_WOOD_MACHIYA', 'F_TILE_WHITE', 'F_COMMERCIAL']);
+    const fac = aged(b, pick(rng, ['F_TILE_BROWN', 'F_TILE_GREY', 'F_HOUSE_DARK', 'F_WOOD_MACHIYA', 'F_TILE_WHITE', 'F_COMMERCIAL']), ['F_MORTAR_OLD', 'F_STUCCO_PEEL', 'F_TIN'], 1.3);
     const g = L[rng.pick(['G_RESTAURANT', 'G_WOODSHOP', 'G_RESTAURANT'])];
     const h = 3.4 + (b.floors - 1) * fh;
     addShell(b, r, 0, h, faces(b, lot.front, fac, { g, gh: 3.4, fh, bay: 3, groundSides: true }));
@@ -517,6 +537,9 @@ function planSigns(b, rng, h, big = false, small = false) {
   if (!small && rng.chance((big ? 0.7 : 0.35) * s) && F.W > 6) {
     const bw = Math.min(F.W - 1, big ? 16 : rng.range(6, 11));
     const rs = { kind: 'roof', x: F.W / 2, z: -1.5, y0: h + 1.2, w: bw, hgt: bw * 0.5, e: rng.next() };
+    // how the printed face is lit: lamps on arms above, lamps on the catwalk below, or an internally lit box
+    const ls = hashF(b.seed | 0, 0xb1b, 7);
+    rs.lamps = ls < 0.45 ? 'top' : ls < 0.75 ? 'bottom' : 'box';
     b.farSigns.push(rs);
     if (lrng.chance(modern ? 0.45 : 0.2)) {
       rs.led = true;
@@ -614,7 +637,6 @@ function drawFace(mb, x0, z0, x1, z1, s, f, occ, fo = [0, 0]) {
 
 // Far-visible signage (vertical blades, rooftop billboards, floor signs)
 export function buildFarSigns(b, sb, mb) {
-  if (!b.farSigns.length) return;
   const F = b.F;
   const rng = new RNG(b.seed + 77);
   for (const s of b.farSigns) {
@@ -634,17 +656,7 @@ export function buildFarSigns(b, sb, mb) {
       mb.box(s.x - 0.12, s.y1, 0.1, s.x + 0.12, s.y1 + 0.25, s.out + 0.25);
       void w;
     } else if (s.kind === 'roof') {
-      const e = SIGNS.billboard[Math.floor(s.e * SIGNS.billboard.length)];
-      F.use(sb).mat(0, 1.6, 0, thr).white();
-      if (!s.led) sb.sign(s.x, s.y0, s.z, s.w, s.hgt, 0, e, false);
-      F.use(mb).mat(L.METAL).hex('#4a4c50');
-      mb.box(s.x - s.w / 2 - 0.1, s.y0 - 0.2, s.z - 0.25, s.x + s.w / 2 + 0.1, s.y0 + s.hgt + 0.2, s.z - 0.02);
-      for (let k = 0; k <= 3; k++) {
-        const px = s.x - s.w / 2 + (s.w * k) / 3;
-        mb.box(px - 0.1, s.y0 - 1.3, s.z - 1.6, px + 0.1, s.y0 + s.hgt, s.z - 1.4);
-        mb.beam(px, s.y0 - 1.2, s.z - 1.5, px, s.y0 + s.hgt * 0.8, s.z - 0.3, 0.08, 0.08);
-      }
-      mb.beam(s.x - s.w / 2, s.y0 - 0.4, s.z - 1.5, s.x + s.w / 2, s.y0 - 0.4, s.z - 1.5, 0.12, 0.12);
+      roofBillboard(F, mb, sb, s, thr);
     } else if (s.kind === 'hsign') {
       const e = SIGNS.hsign[Math.floor(s.e * SIGNS.hsign.length)];
       const w = Math.min(s.w, s.hgt * e.aspect);
@@ -655,6 +667,203 @@ export function buildFarSigns(b, sb, mb) {
     }
   }
   mb.reset(); sb.reset();
+  drawWallAds(b, sb, mb);
+}
+
+// Rooftop billboard: printed face (floodlit from lamps above or below) or an internally lit box,
+// on a steel lattice with a maintenance catwalk. LED versions keep the frame; the screen draws itself.
+const lampCount = (s) => Math.max(2, Math.round(s.w / 2.4));
+function roofBillboard(F, mb, sb, s, thr) {
+  const e = SIGNS.billboard[Math.floor(s.e * SIGNS.billboard.length)];
+  const x0 = s.x - s.w / 2, x1 = s.x + s.w / 2, y0 = s.y0, y1 = s.y0 + s.hgt, z = s.z;
+  const lamps = s.led ? null : s.lamps;
+  const box = lamps === 'box';
+  if (!s.led) {
+    F.use(sb).mat(0, (box ? 1.1 : 1.0) * (e.em ?? 1), 0, thr).white();
+    sb.sign(s.x, y0, z, s.w, s.hgt, 0, e, false);
+    if (lamps === 'top') sb.shadeLast(0.7, 1);
+    else if (lamps === 'bottom') sb.shadeLast(1, 0.7);
+  }
+  // casing: a deep light box or a flat steel back, and a rim around the face
+  const back = box ? 0.6 : 0.25;
+  F.use(mb).mat(L.METAL).hex(box ? '#c8cacc' : '#3a3c40');
+  mb.box(x0 - 0.12, y0 - 0.15, z - back, x1 + 0.12, y1 + 0.15, z - 0.02);
+  mb.hex(box ? '#e4e6e8' : '#24262a');
+  mb.box(x0 - 0.15, y1, z - 0.05, x1 + 0.15, y1 + 0.16, z + 0.1);
+  mb.box(x0 - 0.15, y0 - 0.16, z - 0.05, x1 + 0.15, y0, z + 0.1);
+  mb.box(x0 - 0.15, y0, z - 0.05, x0, y1, z + 0.1);
+  mb.box(x1, y0, z - 0.05, x1 + 0.15, y1, z + 0.1);
+  // steel lattice behind: rear posts, diagonal braces, front legs, two long rails
+  mb.hex('#4a4c50');
+  const n = Math.max(2, Math.round(s.w / 3.5)), zr = z - back - 1.1;
+  for (let k = 0; k <= n; k++) {
+    const px = x0 + (s.w * k) / n;
+    mb.box(px - 0.1, y0 - 1.3, zr - 0.1, px + 0.1, y1 - 0.2, zr + 0.1);
+    mb.beam(px, y0 - 1.2, zr, px, y0 + s.hgt * 0.8, z - back - 0.05, 0.08, 0.08);
+    mb.box(px - 0.08, y0 - 1.3, z - back - 0.14, px + 0.08, y0 - 0.15, z - back);
+  }
+  mb.beam(x0, y0 - 0.4, zr, x1, y0 - 0.4, zr, 0.12, 0.12);
+  mb.beam(x0, y1 - 0.7, zr, x1, y1 - 0.7, zr, 0.1, 0.1);
+  // maintenance catwalk with a railing along the bottom edge
+  const cy = y0 - 0.3;
+  mb.hex('#5a5c60').box(x0 - 0.2, cy - 0.06, z - 0.05, x1 + 0.2, cy, z + 0.75);
+  mb.hex('#34363a');
+  const np = Math.max(2, Math.round(s.w / 1.8));
+  for (let k = 0; k <= np; k++) {
+    const px = x0 - 0.15 + ((s.w + 0.3) * k) / np;
+    mb.box(px - 0.03, cy, z + 0.68, px + 0.03, cy + 0.9, z + 0.74);
+  }
+  mb.box(x0 - 0.2, cy + 0.86, z + 0.67, x1 + 0.2, cy + 0.92, z + 0.75);
+  mb.box(x0 - 0.2, cy + 0.45, z + 0.69, x1 + 0.2, cy + 0.49, z + 0.74);
+  for (let k = 0; k <= n; k++) {
+    const px = x0 + (s.w * k) / n;
+    mb.beam(px, cy - 0.06, z + 0.68, px, cy - 0.85, z - 0.05, 0.05, 0.05);
+  }
+  // lamp arms: gooseneck lamps leaning over the top, or flood lamps on the catwalk edge
+  if (lamps === 'top' || lamps === 'bottom') {
+    const nl = lampCount(s);
+    for (let k = 0; k < nl; k++) {
+      const px = x0 + (s.w * (k + 0.5)) / nl;
+      F.use(mb).mat(L.METAL).hex('#2a2c30');
+      if (lamps === 'top') {
+        mb.beam(px, y1 + 0.12, z - 0.05, px, y1 + 0.52, z + 1.15, 0.05, 0.05);
+        mb.box(px - 0.22, y1 + 0.4, z + 1.0, px + 0.22, y1 + 0.62, z + 1.42);
+        mb.mat(L.WHITE, 2.6, 0, thr).hex('#fff4d8').box(px - 0.18, y1 + 0.37, z + 1.04, px + 0.18, y1 + 0.4, z + 1.38, { sides: 0, top: false, bottom: true });
+      } else {
+        mb.beam(px, cy, z + 0.72, px, cy + 0.22, z + 1.0, 0.05, 0.05);
+        mb.box(px - 0.22, cy + 0.18, z + 0.88, px + 0.22, cy + 0.4, z + 1.28);
+        mb.mat(L.WHITE, 2.6, 0, thr).hex('#fff4d8').box(px - 0.18, cy + 0.4, z + 0.92, px + 0.18, cy + 0.43, z + 1.24, { sides: 0, top: true, bottom: false });
+        mb.box(px - 0.18, cy + 0.2, z + 0.86, px + 0.18, cy + 0.38, z + 0.88, { sides: 1, top: false });
+      }
+    }
+  }
+}
+
+// ------------------------------------------------ ads on blank side walls
+// A windowless wall that rises above its neighbours carries a big framed ad: an internally lit
+// box in the nightlife districts, a printed panel under gooseneck lamps elsewhere.
+const WALL_AD = { neon: 0.75, entertainment: 0.75, mixed: 0.4, office: 0.3, upscale: 0.25, towers: 0.2, harbor: 0.2, oldtown: 0.12, residential: 0.06 };
+function planWallAds(b) {
+  if (b.wallAds) return b.wallAds;
+  b.wallAds = [];
+  const share = WALL_AD[b.dt] ?? 0.1;
+  if (!b.lot || !b.lot.block || b.h < 10 || hashF(b.seed | 0, 0xad5, 1) >= share) return b.wallAds;
+  const nbr = [];
+  for (const lot of b.lot.block.lots) if (lot.b && lot.b !== b) for (const t of lot.b.shells) nbr.push(t);
+  const maxAds = b.dt === 'neon' || b.dt === 'entertainment' ? 2 : 1;
+  b.shells.forEach((s, si) => {
+    if (s.pitched || s.y1 < 10) return;
+    const others = nbr.concat(b.shells.filter((t) => t !== s));
+    for (const q of faceSegments(s)) {
+      if (b.wallAds.length >= maxAds) return;
+      if (!q.M || q.len < 5 || q.k === b.front) continue;
+      const mt = q.M.meta;
+      if (mt.wins || mt.curtain || mt.ribbons) continue;
+      const h0 = hashF(b.seed | 0, si * 4 + 'nwse'.indexOf(q.k), 0xad6);
+      if (h0 < 0.25) continue;
+      // tallest neighbour right in front of the wall
+      const dx = q.nz, dz = -q.nx;
+      let yb = s.y0;
+      for (let i = 0; i < 7; i++) {
+        const a = (0.1 + (0.8 * i) / 6) * q.len;
+        for (const o of [0.8, 3.5]) {
+          const px = q.ax + dx * a + q.nx * o, pz = q.az + dz * a + q.nz * o;
+          for (const t of others) if (px > t.x0 && px < t.x1 && pz > t.z0 && pz < t.z1) yb = Math.max(yb, t.y1 + (t.roofH || 0));
+        }
+      }
+      const bottom = Math.max(yb + 1.2, s.y0 + 4.5), top = s.y1 - 0.9;
+      const avail = top - bottom, maxW = q.len - 1.4;
+      if (avail < 3.5 || maxW < 3) continue;
+      const h1 = hashF(b.seed | 0, si * 4 + 'nwse'.indexOf(q.k), 0xad7);
+      let kind, w, hh;
+      if (avail > maxW * 1.1 || (h1 < 0.3 && avail > 7)) { kind = 'adv'; hh = Math.min(avail, maxW * 2, 15); w = hh / 2; }
+      else if (maxW > 14 && h1 > 0.65) { kind = 'adw'; w = Math.min(maxW, avail * 4, 24); hh = w / 4; }
+      else { kind = 'billboard'; w = Math.min(maxW, avail * 2, 18); hh = w / 2; }
+      if (w < 2.5 || hh < 2.2) continue;
+      const list = SIGNS[kind] || SIGNS.billboard;
+      const y0 = bottom + (avail - hh) * (0.5 + 0.5 * h1);
+      const a = q.len / 2;
+      b.wallAds.push({
+        x: q.ax + dx * a, z: q.az + dz * a, yaw: Math.atan2(q.nx, q.nz), y0, w, h: hh,
+        e: list[Math.floor(h0 * 997) % list.length],
+        box: (b.dt === 'neon' || b.dt === 'entertainment') ? h1 < 0.7 : h1 < 0.25,
+        thr: 0.1 + 0.4 * hashF(b.seed | 0, si, 0xad8),
+      });
+    }
+  });
+  return b.wallAds;
+}
+
+function drawWallAds(b, sb, mb) {
+  for (const A of planWallAds(b)) {
+    const hw = A.w / 2, y1 = A.y0 + A.h;
+    const d = A.box ? 0.4 : 0.14;
+    sb.at(A.x, 0, A.z, A.yaw).mat(0, (A.box ? 1.1 : 1.0) * (A.e.em ?? 1), 0, A.thr).white();
+    sb.sign(0, A.y0, d + 0.01, A.w, A.h, 0, A.e, false);
+    if (!A.box) sb.shadeLast(0.72, 1);
+    sb.reset();
+    mb.at(A.x, 0, A.z, A.yaw).mat(L.METAL);
+    if (A.box) {
+      mb.hex('#d0d2d4').box(-hw - 0.12, A.y0 - 0.12, 0, hw + 0.12, y1 + 0.12, d);
+      mb.hex('#e8eaec');
+      mb.box(-hw - 0.16, y1, 0, hw + 0.16, y1 + 0.18, d + 0.08).box(-hw - 0.16, A.y0 - 0.18, 0, hw + 0.16, A.y0, d + 0.08);
+      mb.box(-hw - 0.16, A.y0, 0, -hw, y1, d + 0.08).box(hw, A.y0, 0, hw + 0.16, y1, d + 0.08);
+    } else {
+      mb.hex('#2c2e32').box(-hw - 0.1, A.y0 - 0.1, 0, hw + 0.1, y1 + 0.1, d);
+      mb.hex('#1e2024');
+      mb.box(-hw - 0.12, y1, 0, hw + 0.12, y1 + 0.12, d + 0.06).box(-hw - 0.12, A.y0 - 0.12, 0, hw + 0.12, A.y0, d + 0.06);
+      // gooseneck lamps leaning out over the top edge
+      const nl = Math.max(2, Math.round(A.w / 2.6));
+      for (let k = 0; k < nl; k++) {
+        const px = -hw + (A.w * (k + 0.5)) / nl;
+        mb.mat(L.METAL).hex('#2a2c30');
+        mb.beam(px, y1 + 0.05, 0.05, px, y1 + 0.45, 1.1, 0.05, 0.05);
+        mb.box(px - 0.2, y1 + 0.32, 0.95, px + 0.2, y1 + 0.52, 1.3);
+        mb.mat(L.WHITE, 2.6, 0, A.thr).hex('#fff4d8').box(px - 0.16, y1 + 0.29, 0.98, px + 0.16, y1 + 0.32, 1.27, { sides: 0, top: false, bottom: true });
+      }
+    }
+    mb.reset();
+  }
+}
+
+function wallAdGlow(b, ctx) {
+  const warm = lin('#ffe6b8'), cool = lin('#f0f4ff');
+  for (const A of planWallAds(b)) {
+    const nx = Math.sin(A.yaw), nz = Math.cos(A.yaw), rx = nz, rz = -nx;
+    const y1 = A.y0 + A.h;
+    if (A.box) {
+      // the light box spills onto the wall around it
+      ctx.gb.wallPool(A.x, A.y0 + A.h / 2, A.z, nx, nz, A.w * 1.5, A.h * 1.6, cool, 0.05, A.thr);
+      continue;
+    }
+    const nl = Math.max(2, Math.round(A.w / 2.6));
+    for (let k = 0; k < nl; k++) {
+      const px = -A.w / 2 + (A.w * (k + 0.5)) / nl;
+      ctx.gb.halo(A.x + rx * px + nx * 1.12, y1 + 0.3, A.z + rz * px + nz * 1.12, 0.7, warm, 0.4, A.thr);
+      ctx.gb.wallPool(A.x + rx * px + nx * 0.16, y1 - A.h * 0.38, A.z + rz * px + nz * 0.16, nx, nz, (A.w / nl) * 1.5, A.h * 1.0, warm, 0.06, A.thr);
+    }
+  }
+}
+
+// Near-range light of a rooftop billboard: halos on the lamp heads and light cones on the face.
+function roofBillboardGlow(F, ctx, s) {
+  if (s.led || s.lamps === 'box') {
+    // light boxes and screens wash the catwalk and roof in front of them
+    ctx.gb.pool(F.wx(s.x, s.z + 0.4), F.oy + s.y0 - 0.34, F.wz(s.x, s.z + 0.4), s.w * 0.4, lin('#f0f4ff'), 0.25, 0.3, false, 1, 0.3);
+    return;
+  }
+  const nl = lampCount(s), warm = lin('#ffe6b8');
+  const x0 = s.x - s.w / 2, y1 = s.y0 + s.hgt, cy = s.y0 - 0.3;
+  const nx = Math.sin(F.yaw), nz = Math.cos(F.yaw);
+  const top = s.lamps === 'top';
+  const ch = s.hgt * 0.8;
+  for (let k = 0; k < nl; k++) {
+    const px = x0 + (s.w * (k + 0.5)) / nl;
+    const ly = top ? y1 + 0.38 : cy + 0.42, lz = top ? s.z + 1.2 : s.z + 1.08;
+    ctx.gb.halo(F.wx(px, lz), F.oy + ly, F.wz(px, lz), 0.8, warm, 0.4, 0.3);
+    const fy = top ? y1 - ch * 0.45 : s.y0 + ch * 0.45;
+    ctx.gb.wallPool(F.wx(px, s.z + 0.01), F.oy + fy, F.wz(px, s.z + 0.01), nx, nz, (s.w / nl) * 1.5, ch * 1.2, warm, 0.06, 0.3);
+  }
 }
 
 // ============================================================== near detail
@@ -673,15 +882,11 @@ export function buildDetail(b, ctx) {
         F.light(ctx, s.x, (s.y0 + s.y1) / 2, s.out / 2 + 0.2, c, 2.6, 12, 0.3, { pool: 3.5, halo: 0, poolI: 0.35, groundY: 0.18 });
         ctx.gb.wallPool(F.wx(s.x, 0.02), (s.y0 + s.y1) / 2, F.wz(s.x, 0.02), Math.sin(F.yaw), Math.cos(F.yaw), 3.2, s.y1 - s.y0 + 2, c, 0.18, 0.3);
       } else if (s.kind === 'roof') {
-        // spotlights pointing up at the billboard
-        for (let k = 0; k < 3; k++) {
-          const px = s.x - s.w / 2 + (s.w * (k + 0.5)) / 3;
-          F.use(ctx.mb).mat(L.WHITE, 2.5, 0, 0.3).hex('#fff2d0').box(px - 0.15, s.y0 - 0.9, s.z + 0.6, px + 0.15, s.y0 - 0.7, s.z + 0.9);
-        }
-        ctx.mb.reset();
+        roofBillboardGlow(F, ctx, s);
       }
     }
   }
+  wallAdGlow(b, ctx);
   // collect screen positions are handled globally
 }
 
@@ -807,11 +1012,16 @@ const DETAIL = {
     // vertical banners on the facade
     const n = Math.floor(F.W / 7);
     for (let i = 0; i < n; i++) {
-      const e = SIGNS.billboard[Math.floor(rng.next() * SIGNS.billboard.length)];
+      const ads = SIGNS.adv || SIGNS.billboard;
+      const e = ads[Math.floor(rng.next() * ads.length)];
       const x = ((i + 0.5) / n) * F.W;
-      F.use(ctx.sb).mat(0, 1.4, 0, 0.2).white();
-      const bh = Math.min(14, s.y1 - 9);
-      if (bh > 4) ctx.sb.sign(x, 7, 0.15, bh / 1.9, bh, 0, { u0: e.u0, v0: e.v0, u1: e.u0 + (e.u1 - e.u0) * 0.5, v1: e.v1 }, false);
+      F.use(ctx.sb).mat(0, 0.95 * (e.em ?? 1), 0, 0.2).white();
+      const bh = Math.min(12, s.y1 - 9);
+      if (bh > 4) {
+        ctx.sb.sign(x, 7, 0.15, bh / 2, bh, 0, e, false);
+        F.use(ctx.mb).mat(L.METAL).hex('#2a2c30').box(x - bh / 4 - 0.1, 6.9, 0.02, x + bh / 4 + 0.1, 7.0, 0.2).box(x - bh / 4 - 0.1, 7 + bh, 0.02, x + bh / 4 + 0.1, 7.1 + bh, 0.2);
+        ctx.gb.wallPool(F.wx(x, 0.2), F.oy + 7 + bh / 2, F.wz(x, 0.2), Math.sin(F.yaw), Math.cos(F.yaw), bh * 0.9, bh * 1.3, lin('#fff0dc'), 0.04, 0.2);
+      }
     }
     ctx.sb.reset();
     shopfront(ctx, b, F, rng, 5.5);

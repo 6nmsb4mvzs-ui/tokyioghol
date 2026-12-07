@@ -1,7 +1,8 @@
 // Tokyo Nights — bootstrap, loading, game loop.
 import * as THREE from 'three';
 import { buildTextureArrays } from './gfx/textures.js';
-import { buildSignAtlas } from './gfx/signs.js';
+import { buildSignAtlas, SIGNS } from './gfx/signs.js';
+import { buildDetailTexture } from './gfx/weathering.js';
 import { buildDecalAtlas } from './gfx/decals.js';
 import { U } from './gfx/materials.js';
 import { generateLayout, riverDist } from './world/layout.js';
@@ -56,11 +57,14 @@ class Game {
     this.camera.layers.enable(1);
     await this.progress(0.03, 'Painting textures…');
     const tex = await buildTextureArrays(r, P(0.03, 0.18, 'Painting textures…'));
+    this.tex = tex;
     U.uAlbedoArr.value = tex.albedo;
     U.uEmissiveArr.value = tex.emissive;
+    U.uDetail.value = buildDetailTexture();
     await this.progress(0.18, 'Writing signs…');
     const atlas = await buildSignAtlas(r, P(0.18, 0.3, 'Writing signs…'));
     this.atlas = atlas.texture;
+    this.signs = SIGNS;
     this.decals = buildDecalAtlas(r);
     await this.progress(0.3, 'Planning streets…');
     this.city = generateLayout(1337);
