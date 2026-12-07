@@ -11,6 +11,9 @@ export { buildCharacter };
 
 const R = 0.32, HEIGHT = 1.75, STEP = 0.5;
 const WALK = 1.9, RUN = 6.2, SPRINT = 9.0;
+const CRUISE = 7.2, BOMB = 10.5;          // skateboard push targets
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const _sh = new THREE.Vector2();
 
 export class Player {
   constructor(scene, collision, input) {
@@ -29,7 +32,10 @@ export class Player {
     this.speed = 0;
     this.char = buildCharacter();
     scene.add(this.char.root);
+    scene.add(this.char.world);
     this.anim = new Animator(this.char);
+    this.boardSpeed = 0;
+    this.req = { board: false, phone: false, smoke: false };
     this.landV = 0;
     this.camPos = new THREE.Vector3();
     this.camDist = this.dist;
@@ -47,6 +53,7 @@ export class Player {
   }
 
   update(dt, camera, rain) {
+    this.cam = camera;
     const inp = this.input;
     // --- look
     const look = inp.consumeLook();
@@ -56,37 +63,76 @@ export class Player {
     if (inp.pressed('KeyV')) this.fp = !this.fp;
     if (inp.pressed('KeyU')) this.umbrella = this.umbrella === 'auto' ? 'off' : this.umbrella === 'off' ? 'on' : 'auto';
     EMOTE_KEYS.forEach((name, i) => { if (inp.pressed('Digit' + (i + 1))) this.anim.playEmote(name); });
+    if (inp.pressed('KeyB')) this.req.board = true;
+    if (inp.pressed('Digit7')) this.req.phone = true;
+    if (inp.pressed('Digit8')) this.req.smoke = true;
     // --- move
+    const Bd = this.anim.board;
     const mv = inp.moveVec();
     const run = inp.down('ShiftLeft') || inp.down('ShiftRight') || inp.gpRun;
     const sprint = run && inp.down('ControlLeft');
-    const target = mv.len > 0.01 ? (sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mv.len) : 0;
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const rx = -fz, rz = fx;
     let dx = 0, dz = 0;
     if (mv.len > 0.01) { dx = (fx * mv.y + rx * mv.x) / mv.len; dz = (fz * mv.y + rz * mv.x) / mv.len; }
-    const water = this.inWater > 0 ? 0.45 : 1;
-    const accel = this.grounded ? 12 : 3;
-    this.vel.x = lerp(this.vel.x, dx * target * water, 1 - Math.exp(-accel * dt));
-    this.vel.z = lerp(this.vel.z, dz * target * water, 1 - Math.exp(-accel * dt));
-    if (this.fp) this.facing = this.yaw + Math.PI;
-    else if (mv.len > 0.01) {
-      const want = Math.atan2(dx, dz);
-      let d = want - this.facing;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.facing += d * (1 - Math.exp(-12 * dt));
-    }
-    if (inp.pressed('Space') && (this.grounded || this.inWater > 0)) {
-      if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }
-      else if (this.grounded) { this.vy = 5.2; this.grounded = false; }
+    this.ride = { throttle: false, brake: false, pushTarget: run ? BOMB : CRUISE };
+    if (Bd.riding) {
+      // skateboard: carve towards the camera-relative input direction, push when roughly
+      // facing it, S (or getting off) brakes
+      const brake = inp.down('KeyS') || inp.down('ArrowDown');
+      const steerIn = (mv.y > 0.01 || Math.abs(mv.x) > 0.01) && !brake;
+      if (steerIn) {
+        const d = wrapA(Math.atan2(dx, dz) - this.facing);
+        const rate = lerp(2.8, 1.5, clamp(this.boardSpeed / 10, 0, 1));
+        this.facing += clamp(d, -rate * dt, rate * dt);
+        this.ride.throttle = Math.abs(d) < 1.3;
+      }
+      this.ride.brake = brake;
+      let sp = this.boardSpeed;
+      if (Bd.pushK > 0 && sp < this.ride.pushTarget) sp += 4.6 * dt;
+      sp -= (0.14 + 0.0016 * sp * sp) * dt;
+      sp -= 5.5 * Bd.brakeK * dt;
+      this.boardSpeed = Math.max(0, sp);
+      this.vel.x = Math.sin(this.facing) * this.boardSpeed;
+      this.vel.z = Math.cos(this.facing) * this.boardSpeed;
+      if (inp.pressed('Space') && this.grounded) { this.vy = 4.7; this.grounded = false; }
+    } else if (Bd.locked) {
+      // getting on or off: stand still
+      this.boardSpeed = Math.max(0, this.boardSpeed - 6 * dt);
+      const k = 1 - Math.exp(-10 * dt);
+      this.vel.x = lerp(this.vel.x, 0, k); this.vel.z = lerp(this.vel.z, 0, k);
+    } else {
+      this.boardSpeed = 0;
+      const target = mv.len > 0.01 ? (sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mv.len) : 0;
+      const water = this.inWater > 0 ? 0.45 : 1;
+      const accel = this.grounded ? 12 : 3;
+      this.vel.x = lerp(this.vel.x, dx * target * water, 1 - Math.exp(-accel * dt));
+      this.vel.z = lerp(this.vel.z, dz * target * water, 1 - Math.exp(-accel * dt));
+      if (this.fp) this.facing = this.yaw + Math.PI;
+      else if (mv.len > 0.01) {
+        const want = Math.atan2(dx, dz);
+        let d = want - this.facing;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.facing += d * (1 - Math.exp(-12 * dt));
+      }
+      if (inp.pressed('Space') && (this.grounded || this.inWater > 0)) {
+        if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }
+        else if (this.grounded) { this.vy = 5.2; this.grounded = false; }
+      }
     }
     // --- integrate with substeps
+    const ox = this.pos.x, oz = this.pos.z;
     const sub = Math.max(1, Math.ceil((Math.hypot(this.vel.x, this.vel.z) * dt) / 0.25));
     const h = dt / sub;
     for (let k = 0; k < sub; k++) this.step(h);
+    if (Bd.riding && dt > 0) {
+      // bumping into things costs speed
+      const along = ((this.pos.x - ox) * Math.sin(this.facing) + (this.pos.z - oz) * Math.cos(this.facing)) / dt;
+      if (along < this.boardSpeed - 0.05) this.boardSpeed = Math.max(0, along);
+    }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     // --- animate
-    this.moving = mv.len > 0.01 || !this.grounded;
+    this.moving = (mv.len > 0.01 && !Bd.locked) || !this.grounded;
     this.animate(dt, rain);
     // --- camera
     this.updateCamera(dt, camera);
@@ -141,12 +187,31 @@ export class Player {
     const c = this.char, A = this.anim;
     const umb = this.umbrella === 'on' || (this.umbrella === 'auto' && rain > 0.15);
     const steps = A.stepCount;
+    const r = this.ride || {};
     A.update({
       dt, x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, vy: this.vy,
       grounded: this.grounded, landed: !!this.landed, landV: this.landV, inWater: this.inWater, depth: RIVER.water - this.pos.y,
       facing: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
+      boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke,
+      throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,
     });
+    this.req.board = this.req.phone = this.req.smoke = false;
     this.landed = false;
+    // root motion at the end of getting on / off the board
+    A.board.consumeShift(_sh);
+    if (_sh.x || _sh.y) {
+      const c = Math.cos(this.facing), s = Math.sin(this.facing);
+      this.pos.x += _sh.x * c + _sh.y * s; this.pos.z += -_sh.x * s + _sh.y * c;
+      if (!this.noclip) this.col.pushOut(this.pos, this.pos.y, HEIGHT, R, STEP);
+    }
+    // smoke follows the night like everything else
+    c.props.smoke.light = 1 - 0.72 * U.uNight.value;
+    // point sprites are sized in framebuffer pixels: keep the smoke the same size in the world
+    if (this.cam) {
+      const cv = this.canvas || (this.canvas = document.querySelector('canvas'));
+      const hpx = cv ? cv.height : innerHeight;
+      c.props.smoke.mat.uniforms.uScale.value = hpx / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
+    }
     if (A.stepCount !== steps && this.grounded && this.speed > 0.3) this.stepEvent++;
     this.phase = A.cycle * Math.PI * 2;
     // a faint albedo glow at night so the character never turns into a silhouette
@@ -239,6 +304,6 @@ export class Input {
     this.lookX += dz(gp.axes[2]) * 900 * dt; this.lookY += dz(gp.axes[3]) * 600 * dt;
     this.gpRun = gp.buttons[10] && gp.buttons[10].pressed || (gp.buttons[7] && gp.buttons[7].value > 0.4);
     const btn = (i, code) => { const b = gp.buttons[i]; const was = this['_gp' + i]; this['_gp' + i] = b && b.pressed; if (b && b.pressed && !was) this.justPressed.add(code); };
-    btn(0, 'Space'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM');
+    btn(0, 'Space'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM'); btn(1, 'KeyB'); btn(14, 'Digit7'); btn(15, 'Digit8');
   }
 }

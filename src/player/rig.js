@@ -108,3 +108,8 @@ export function hairline(a) {
   if (A < 1.35) return 1.69 - (A - 0.6) / 0.75 * 0.09;
   return 1.6 - Math.min(1, (A - 1.35) / 0.9) * 0.06;
 }
+
+// stacked denim folds: irregularly spaced rings that tilt and wander round the leg
+// (shared by the leg geometry and the relief map so the shading sits on the folds)
+export const foldPhase = (y, a, sd) => (y / 0.04) * Math.PI * 2 + 2.0 * Math.sin(a + 0.6 * sd) + 0.9 * Math.cos(a * 2 - sd) + 1.3 * Math.sin(y * 41 + a + sd);
+export const foldAmp = (y, a, sd) => 0.55 + 0.45 * Math.sin(a * 3 + y * 23 + sd);

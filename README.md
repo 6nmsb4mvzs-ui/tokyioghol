@@ -62,6 +62,10 @@ the game window uses its own separate profile.
 | Zoom the camera | Mouse wheel |
 | First-person view (you see your own hands and body) | V |
 | Umbrella auto / off / on | U |
+| Skateboard: pull it off the backpack and ride / step off | B |
+| On the board: push and steer / brake / ollie | W A S D / S / Space (Shift pushes harder) |
+| Phone out of the pocket / away | 7 |
+| Cigarette from the backpack: light up / flick it away | 8 |
 | Emotes: wave, dance, sit, selfie, stretch, squat | 1 – 6 (any movement cancels) |
 | Map (click to travel) | M |
 | Skip one hour ahead | T |

@@ -5,161 +5,11 @@
 // Model space: feet at the origin, facing +Z, +X is the character's left.
 // "L" bones sit at -X (sd = -1), "R" bones at +X (sd = +1).
 import * as THREE from 'three';
-
-const TAU = Math.PI * 2;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const lerp = (a, b, t) => a + (b - a) * t;
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const fract = (x) => x - Math.floor(x);
-// smooth pseudo-noise from a few incommensurate sines
-const wob = (t, s) => (Math.sin(t * 1.13 + s) * 0.5 + Math.sin(t * 0.71 + s * 2.3) * 0.3 + Math.sin(t * 2.31 + s * 4.1) * 0.2);
-// fade in, hold, fade out over a duration
-const env = (t, d, i = 0.35, o = 0.45) => sstep(0, i, t) * sstep(d, d - o, t);
-
-// skeleton dimensions (must match BONE_DEF in model.js)
-const HIP_Y = 0.95, THIGH = 0.43, SHIN = 0.39, ANKLE = 0.08;
-const UPPER = 0.27, FORE = 0.243;
-const LEG_J = [new THREE.Vector3(-0.1, -0.05, 0), new THREE.Vector3(0.1, -0.05, 0)];
-const SHOULDER = [new THREE.Vector3(-0.165, 0.155, -0.01), new THREE.Vector3(0.165, 0.155, -0.01)];
-const SPINE_OFF = new THREE.Vector3(0, 0.08, 0), CHEST_OFF = new THREE.Vector3(0, 0.19, 0);
-const HEEL = 0.08, BALL = 0.13;
-
-const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
-const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
-const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion();
-const _e = new THREE.Euler();
-const qE = (q, x, y, z, o = 'XYZ') => q.setFromEuler(_e.set(x, y, z, o));
-
-// ----------------------------------------------------------------- pose
-const KEYS = ['hx', 'hy', 'hz', 'hrx', 'hry', 'hrz', 'sx', 'sy', 'sz', 'cx', 'cy', 'cz', 'nx', 'ny', 'nz', 'ex', 'ey', 'ez',
-  'f0x', 'f0y', 'f0z', 'f0p', 'f0w', 'f0c', 'f1x', 'f1y', 'f1z', 'f1p', 'f1w', 'f1c', 'k0', 'k1', 'phone', 'flash'];
-class Arm {
-  constructor() { this.up = new THREE.Quaternion(); this.lo = new THREE.Quaternion(); this.hand = new THREE.Quaternion(); }
-  copy(o) { this.up.copy(o.up); this.lo.copy(o.lo); this.hand.copy(o.hand); return this; }
-  blend(o, w) { this.up.slerp(o.up, w); this.lo.slerp(o.lo, w); this.hand.slerp(o.hand, w); }
-}
-class Pose {
-  constructor() { for (const k of KEYS) this[k] = 0; this.arm = [new Arm(), new Arm()]; }
-  copy(o) { for (const k of KEYS) this[k] = o[k]; this.arm[0].copy(o.arm[0]); this.arm[1].copy(o.arm[1]); return this; }
-  blend(o, w) {
-    if (w <= 0.0005) return this;
-    if (w >= 0.9995) return this.copy(o);
-    for (const k of KEYS) this[k] += (o[k] - this[k]) * w;
-    this.arm[0].blend(o.arm[0], w); this.arm[1].blend(o.arm[1], w);
-    return this;
-  }
-  foot(i, x, y, z, p = 0, w = 0, c = 1) {
-    const s = 'f' + i; this[s + 'x'] = x; this[s + 'y'] = y; this[s + 'z'] = z; this[s + 'p'] = p; this[s + 'w'] = w; this[s + 'c'] = c;
-  }
-}
-
-// two-bone solve: from joint S towards target T with the middle joint pushed towards `pole`.
-// Writes the upper direction into U, the lower direction into L and into W the unit vector
-// perpendicular to U, in the bend plane, on the outside of the joint (unit vectors).
-const _W = new THREE.Vector3();
-function solve2(S, T, pole, a, b, U, L) {
-  const D = _v1.subVectors(T, S);
-  let d = D.length();
-  if (d < 1e-5) { D.set(0, -1, 0); d = 1e-5; }
-  D.divideScalar(d);
-  d = clamp(d, Math.abs(a - b) + 0.01, (a + b) * 0.9995);
-  const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
-  const P = _v2.copy(pole).addScaledVector(D, -pole.dot(D));
-  if (P.lengthSq() < 1e-8) P.set(0, 0, 1).addScaledVector(D, -D.z);
-  P.normalize();
-  U.copy(D).multiplyScalar(cosA).addScaledVector(P, sinA);
-  L.copy(D).multiplyScalar(d).addScaledVector(U, -a).normalize();
-  _W.copy(D).multiplyScalar(-sinA).addScaledVector(P, cosA);
-}
-
-// limb chain rotations from the solved directions (uses W from the last solve2).
-// `bendFwd` true: the lower bone folds towards local +Z (elbow); false: towards -Z (knee).
-// Returns the bend angle.
-function chainFromDirs(Ud, Ld, bendFwd, qUp) {
-  qUp.setFromUnitVectors(DOWN, Ud);
-  // twist about the bone so that local +Z points to the outside of the joint (knee)
-  // or to the inside (elbow)
-  const inv = _q4.copy(qUp).invert();
-  const pz = _v3.copy(_W).applyQuaternion(inv);
-  const phi = bendFwd ? Math.atan2(-pz.x, -pz.z) : Math.atan2(pz.x, pz.z);
-  qUp.multiply(qE(_q3, 0, phi, 0));
-  const l = _v4.copy(Ld).applyQuaternion(_q4.copy(qUp).invert());
-  return bendFwd ? Math.max(0, Math.atan2(l.z, -l.y)) : Math.max(0, Math.atan2(-l.z, -l.y));
-}
-
-// arm by forward kinematics: x swing (+back), z abduction (+out), elbow bend, twist (+ palm up)
-function armFK(arm, sd, x, z, elbow, twist = 0, hx = 0, hz = 0, y = 0) {
-  qE(arm.up, x, y * sd, z * sd);
-  qE(arm.lo, -elbow, twist * 0.6 * sd, 0);
-  qE(arm.hand, hx, twist * 0.4 * sd, hz * sd);
-}
-// arm by IK towards a hand target in chest space (x given as outward), elbow towards the pole.
-// `palm` (chest space, x outward) turns the forearm/wrist so the palm faces that way;
-// `twist` is added on top (+ = supinate).
-const _T = new THREE.Vector3(), _P = new THREE.Vector3(), _U = new THREE.Vector3(), _L = new THREE.Vector3();
-const _pa = new THREE.Vector3(), _pd = new THREE.Vector3(), _pc = new THREE.Vector3();
-function armIK(arm, sd, tx, ty, tz, px, py, pz, twist = 0, hx = 0, hz = 0, palm = null) {
-  _T.set(tx * sd, ty, tz); _P.set(px * sd, py, pz).normalize();
-  solve2(SHOULDER[sd < 0 ? 0 : 1], _T, _P, UPPER, FORE, _U, _L);
-  const bend = chainFromDirs(_U, _L, true, arm.up);
-  let tw = twist * sd;
-  if (palm) {
-    const qf = _q1.copy(arm.up).multiply(qE(_q2, -bend, 0, 0));
-    const ax = _pa.set(0, -1, 0).applyQuaternion(qf);
-    const p0 = _pc.set(-sd, 0, 0).applyQuaternion(qf);   // palm normal with no twist
-    const d = _pd.set(palm[0] * sd, palm[1], palm[2]);
-    d.addScaledVector(ax, -d.dot(ax));
-    if (d.lengthSq() > 1e-8) {
-      d.normalize();
-      tw -= Math.atan2(_v3.crossVectors(p0, d).dot(ax), p0.dot(d));
-    }
-  }
-  qE(arm.lo, -bend, tw * 0.6, 0);
-  qE(arm.hand, hx, tw * 0.4, hz * sd);
-}
-
-// root-space position/orientation of the chest bone for a pose (used to place IK targets)
-const CF = { p: new THREE.Vector3(), q: new THREE.Quaternion(), qi: new THREE.Quaternion() };
-function chestFrame(P) {
-  const qh = qE(_q1, P.hrx, P.hry, P.hrz), qs = qE(_q2, P.sx, P.sy, P.sz);
-  CF.p.set(P.hx, HIP_Y + P.hy, P.hz).add(_v1.copy(SPINE_OFF).applyQuaternion(qh));
-  CF.q.copy(qh).multiply(qs);
-  CF.p.add(_v1.copy(CHEST_OFF).applyQuaternion(CF.q));
-  CF.q.multiply(qE(_q2, P.cx, P.cy, P.cz));
-  CF.qi.copy(CF.q).invert();
-  return CF;
-}
-// IK an arm to a root-space target (x actual, not mirrored); pole and palm with x outward
-const _pr = [0, 0, 0];
-function armIKRoot(P, arm, sd, x, y, z, px, py, pz, twist = 0, hx = 0, hz = 0, palm = null) {
-  const f = chestFrame(P);
-  const t = _v4.set(x, y, z).sub(f.p).applyQuaternion(f.qi);
-  const tx = t.x * sd, ty = t.y, tz = t.z;
-  const pole = _v3.set(px * sd, py, pz).applyQuaternion(f.qi);
-  const ppx = pole.x * sd, ppy = pole.y, ppz = pole.z;
-  let pc = null;
-  if (palm) { const v = _pd.set(palm[0] * sd, palm[1], palm[2]).applyQuaternion(f.qi); _pr[0] = v.x * sd; _pr[1] = v.y; _pr[2] = v.z; pc = _pr; }
-  armIK(arm, sd, tx, ty, tz, ppx, ppy, ppz, twist, hx, hz, pc);
-}
-
-// ----------------------------------------------------------------- locomotion gait
-// stance foot: the flat-foot ankle position slides back at exactly the body speed,
-// rolling over the heel at the start and the ball of the foot at the end
-function stanceFoot(u, range, off, pStrike, pOff, out) {
-  const z = range * (0.5 - u) + off;
-  const p = u < 0.5 ? pStrike * (1 - sstep(0, 0.17, u)) : pOff * Math.pow(sstep(0.5, 1, u), 1.6);
-  if (p < 0) { // heel pivot (toes up)
-    const hz = z - HEEL, c = Math.cos(p), s = Math.sin(p);
-    out.y = ANKLE * c - HEEL * s; out.z = hz + ANKLE * s + HEEL * c;
-  } else { // ball pivot (heel up)
-    const bz = z + BALL, c = Math.cos(p), s = Math.sin(p);
-    out.y = ANKLE * c + BALL * s; out.z = bz + ANKLE * s - BALL * c;
-  }
-  out.p = p;
-}
+import {
+  TAU, clamp, lerp, sstep, smoother, damp, wrap, fract, wob, env, HIP_Y, UPPER, LEG_J, SHOULDER, SPINE_OFF, HEEL, DOWN, _v1, _q1, _e, qE, KEYS, Arm, Pose, _W, solve2, chainFromDirs, armFK, _T, _pa, armIK, CF, chestFrame, _pr, armIKRoot, stanceFoot, THIGH, SHIN, ANKLE, FORE, CHEST_OFF, BALL, UP, _v2, _v3, _v4, _q2, _q3, _q4, _P, _U, _L, _pd, _pc,
+} from './ik.js';
+import { BoardCtl } from './board.js';
+import { Gear } from './gear.js';
 
 // ----------------------------------------------------------------- the animator
 export class Animator {
@@ -187,10 +37,17 @@ export class Animator {
     this.footState = [{ y: 0, z: 0, p: 0 }, { y: 0, z: 0, p: 0 }];
     this._fs = { y: 0, z: 0, p: 0 }; this._fe = { y: 0, z: 0, p: 0 };
     this._qh = new THREE.Quaternion(); this._hip = new THREE.Vector3(); this._feet = [new THREE.Vector3(), new THREE.Vector3()];
+    this.facing = 0; this.boardW = 0;
+    this.board = new BoardCtl(this);
+    this.gear = new Gear(this);
+    this.pendingPhone = false; this.pendingSmoke = false;
   }
 
   playEmote(name) {
+    if (this.board.active || this.board.want) return;
     if (this.emote === name && this.emoteOut === 0) { this.emoteOut = 1e-4; return; }
+    if (this.gear.smoking) this.gear.stopSmoke(this.lastS || {}, 'instant');
+    this.gear.stopPhone(true);
     this.emote = name; this.emoteT = 0; this.emoteOut = 0; this.emoteFast = false;
     this.action = null;
   }
@@ -201,6 +58,9 @@ export class Animator {
     const dt = Math.min(s.dt, 0.05), c = this.c, P = this.P, Q = this.Q;
     this.t += dt;
     const t = this.t;
+    this.facing = s.facing; this.lastS = s;
+    this.handleRequests(s, dt);
+    const riding = this.board.active;
     // --- derived motion state
     const turnRate = clamp(wrap(s.facing - this.prevFacing) / Math.max(dt, 1e-3), -8, 8);
     this.prevFacing = s.facing;
@@ -211,14 +71,13 @@ export class Animator {
     else this.mv.lerp(_v2.set(0, 1), 1 - Math.exp(-3 * dt));
     const air = !s.grounded && s.inWater <= 0;
     this.airT = air ? this.airT + dt : 0;
-    const airOn = air && (this.airT > 0.12 || s.vy > 0.5);
+    const airOn = air && (this.airT > 0.12 || s.vy > 0.5) && !riding;
     this.airW = damp(this.airW, airOn ? 1 : 0, airOn ? 14 : 22, dt);
     this.wadeW = damp(this.wadeW, s.inWater > 0 ? clamp(s.depth / 0.9, 0.35, 1) : 0, 4, dt);
     this.fpW = s.fp ? 1 : 0;
-    this.umbW = damp(this.umbW, s.umbrella ? 1 : 0, 6, dt);
-    const shuffle = v < 0.4 && !air ? clamp((Math.abs(turnRate) - 1.2) * 0.35, 0, 0.9) : 0;
-    const vg = Math.max(v, shuffle);
-    this.locoW = damp(this.locoW, sstep(0.04, 0.6, vg), 8, dt);
+    const shuffle = v < 0.4 && !air && !riding ? clamp((Math.abs(turnRate) - 1.2) * 0.35, 0, 0.9) : 0;
+    const vg = riding ? 0 : Math.max(v, shuffle);
+    this.locoW = riding ? 0 : damp(this.locoW, sstep(0.04, 0.6, vg), 8, dt);
     this.runK = damp(this.runK, sstep(2.3, 5.2, v), 6, dt);
     this.sprintK = damp(this.sprintK, sstep(6.6, 8.6, v), 4, dt);
     const runK = this.runK, spK = this.sprintK;
@@ -230,7 +89,7 @@ export class Animator {
     this.landV += (-this.land * 120 - this.landV * 14) * dt;
     this.land = Math.max(-0.02, this.land + this.landV * dt);
     // --- idle bookkeeping: weight shifts, random actions, emotes
-    const still = v < 0.25 && !air && shuffle === 0;
+    const still = v < 0.25 && !air && shuffle === 0 && !riding;
     this.idleT = still ? this.idleT + dt : 0;
     if (s.moving && this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
     if (!still && this.action) this.action = null;
@@ -251,16 +110,20 @@ export class Animator {
     if (this.wadeW > 0.001) { Q.copy(P); this.poseWade(Q, t, v); P.blend(Q, this.wadeW); }
     // ====== air
     if (this.airW > 0.001) { Q.copy(P); this.poseAir(Q, s); P.blend(Q, this.airW); }
+    // ====== skateboard
+    const B = this.board;
+    this.boardW = B.state === 'mount' ? sstep(0, 0.25, B.t) : B.active ? 1 : 0;
+    if (this.boardW > 0) { Q.copy(P); B.pose(Q, s, t); P.blend(Q, this.boardW); }
     // ====== first-person arms
-    if (this.fpW > 0) { Q.copy(P); this.poseFP(Q, s, v, runK); P.blend(Q, this.fpW); }
-    // ====== umbrella
-    if (this.umbW > 0.001) { Q.copy(P); this.poseUmbrella(Q, v, runK); P.blend(Q, this.umbW); }
+    if (this.fpW > 0 && !riding) { Q.copy(P); this.poseFP(Q, s, v, runK); P.blend(Q, this.fpW); }
     // ====== idle action
     if (this.action) {
       const a = this.action;
       Q.copy(P); this.poseAction(Q, a.name, this.actionT, a.dur, a.side);
       P.blend(Q, env(this.actionT, a.dur, 0.4, 0.5));
     }
+    // ====== umbrella, phone, cigarette
+    this.gear.pose(P, s);
     // ====== emote
     if (this.emote) {
       this.emoteT += dt;
@@ -283,7 +146,7 @@ export class Animator {
     }
     // head turns to look where the camera looks (third person)
     const rel = wrap(s.yaw + Math.PI - s.facing);
-    const look = !s.fp && Math.abs(rel) < 2.1 && !this.emote ? clamp(rel, -0.85, 0.85) : 0;
+    const look = !s.fp && Math.abs(rel) < 2.1 && !this.emote && !riding && !this.gear.mouthBusy ? clamp(rel, -0.85, 0.85) : 0;
     this.headYaw = damp(this.headYaw, look * (1 - this.locoW * 0.4), 4, dt);
     this.headPitch = damp(this.headPitch, s.fp ? 0 : clamp(-s.pitch * 0.35, -0.3, 0.35), 4, dt);
     P.ny += this.headYaw * 0.35; P.ey += this.headYaw * 0.55; P.cy += this.headYaw * 0.12;
@@ -291,9 +154,46 @@ export class Animator {
     // first person: the torso follows the view pitch a little
     if (s.fp) { const pc = clamp(-s.pitch, -0.6, 1.0); P.sx += pc * 0.12; P.cx += pc * 0.18; }
     // lean into turns, and with acceleration
-    const leanT = air ? 0 : clamp(-turnRate * v * 0.022, -0.3, 0.3);
+    const leanT = air ? 0 : B.riding ? clamp(-turnRate * v * 0.032, -0.38, 0.38) : clamp(-turnRate * v * 0.022, -0.3, 0.3);
+    if (B.riding) { P.ny += clamp(turnRate * 0.06, -0.15, 0.15); P.ey += clamp(turnRate * 0.08, -0.2, 0.2); }
     this.lean = damp(this.lean, leanT, 6, dt);
     this.apply(P, s, dt, turnRate);
+  }
+
+  // board / phone / cigarette requests and who gets the hands
+  handleRequests(s, dt) {
+    const G = this.gear, B = this.board;
+    if (s.boardReq) {
+      if (B.state === 'off') B.want = !B.want;
+      else if (B.state === 'ride') B.want = false;
+    }
+    if (B.want || B.active) {
+      G.stopPhone(true);
+      if (G.smoking) G.stopSmoke(s, 'flick');
+      this.pendingPhone = this.pendingSmoke = false;
+      if (this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
+      this.action = null;
+    } else {
+      if (s.phoneReq) {
+        if (G.ph.state === 'on') G.stopPhone(); else { if (G.smoking) G.stopSmoke(s); this.pendingPhone = true; this.pendingSmoke = false; }
+      }
+      if (s.smokeReq) {
+        if (G.smoking && G.sm.state !== 'flick' && G.sm.state !== 'drop') G.stopSmoke(s);
+        else if (!G.smoking) { if (G.phoneOn) G.stopPhone(); this.pendingSmoke = true; this.pendingPhone = false; }
+      }
+      if ((this.pendingPhone || this.pendingSmoke) && this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; }
+      if (this.pendingPhone && !G.smoking && !this.emote) { G.startPhone(); this.pendingPhone = false; }
+      if (this.pendingSmoke && !G.phoneOn && !this.emote) { G.startSmoke(); this.pendingSmoke = false; this.action = null; }
+    }
+    if (s.speed > 3.6 || s.inWater > 0 || !s.grounded && s.vy < -6) {
+      G.stopPhone(true);
+      if (G.smoking) G.stopSmoke(s, 'flick');
+    }
+    if ((G.smoking || G.phoneOn) && this.action) this.action = null;
+    const canStart = !G.umbBusy && !G.smoking && !G.phoneOn && s.grounded && s.inWater <= 0 && !this.emote;
+    B.update(s, dt, canStart);
+    G.umb.want = !!s.umbrella && !B.want && !B.active;
+    G.update(s, dt);
   }
 
   // ---------------------------------------------------------------- layers
@@ -444,13 +344,6 @@ export class Animator {
     }
   }
 
-  poseUmbrella(P, v, runK) {
-    // the +X hand holds the umbrella in front of the chest
-    // (first person: further out so the shaft is not in front of the eyes)
-    const f = this.fpW;
-    armIK(P.arm[1], 1, lerp(0.075, 0.17, f), lerp(0.01, 0.06, f) + runK * 0.03, lerp(0.25, 0.3, f), 0.8, -0.65, -0.2, 0, -0.05, 0.0, [-1, 0, 0.1]);
-  }
-
   // ---------------------------------------------------------------- idle actions
   updateAction(dt, still, s) {
     if (this.action) {
@@ -461,7 +354,8 @@ export class Animator {
     if (!still || this.emote || s.fp) return;
     this.nextAction -= dt;
     if (this.nextAction > 0 || this.idleT < 2.5) return;
-    const pool = s.umbrella ? ['look', 'tap', 'neck', 'kick', 'look2'] : ['phone', 'hair', 'straps', 'stretch', 'tap', 'look', 'neck', 'nails', 'kick', 'phone', 'look2'];
+    const busy = s.umbrella || this.gear.smoking || this.gear.phoneOn || this.gear.umbBusy;
+    const pool = busy ? ['look', 'tap', 'neck', 'kick', 'look2'] : ['phone', 'hair', 'straps', 'stretch', 'tap', 'look', 'neck', 'nails', 'kick', 'phone', 'look2'];
     let name = pool[Math.floor(Math.random() * pool.length)];
     if (name === this.lastAction) name = pool[Math.floor(Math.random() * pool.length)];
     this.lastAction = name;
@@ -473,11 +367,12 @@ export class Animator {
   poseAction(P, name, t, dur, side) {
     const sd = side ? 1 : -1;
     if (name === 'phone') {
-      // check messages: hand up in front of the chest, head down, the thumb scrolling
-      const sc = Math.sin(t * 7) * 0.006 * sstep(0.8, 1.2, t), pa = Math.sin(t * 0.7) * 0.01;
-      armIK(P.arm[0], -1, 0.04 + pa, 0.0 + sc, 0.27, 1, -0.6, -0.4, 0, -0.1, 0.1, [0.15, 1, -0.4]);
-      P.nx += 0.18; P.ex += 0.28; P.ey += 0.1; P.ez += 0.08; P.cx += 0.04;
-      P.phone = 1;
+      // check messages: phone out of the front pocket, head down, the thumb scrolling, back in
+      const G = this.gear, tm = G.phoneTiming(t, t > dur - 0.8 ? t - (dur - 0.8) : -1);
+      G.phoneBlend(P, tm.k, (Q) => G.phoneUseArm(Q));
+      G.phoneVis = Math.max(G.phoneVis, tm.vis);
+      const k = tm.k;
+      P.nx += 0.18 * k; P.ex += 0.28 * k; P.ey += 0.1 * k; P.ez += 0.08 * k; P.cx += 0.04 * k;
     } else if (name === 'hair') {
       // tuck hair behind the ear
       const k = sstep(0.2, 0.8, t) * sstep(2.0, 1.4, t), tk = sstep(0.8, 1.3, t);
@@ -569,12 +464,14 @@ export class Animator {
       const k = Math.floor((t - 0.6) / 1.7), u = fract((t - 0.6) / 1.7), pose = t < 0.6 ? 0 : k % 3;
       this.flashT = u > 0.55 && u < 0.62 && t > 0.6 ? 1 : 0;
       const tilt = [0.16, -0.12, 0.08][pose];
-      armIK(P.arm[0], -1, 0.24, 0.42, 0.34, 1, -0.5, -0.2, 0, 0.0, 0, [-0.6, -0.1, -0.8]);
+      const G = this.gear, tm = G.phoneTiming(t, this.emoteOut > 0 ? this.emoteOut : -1);
+      G.phoneBlend(P, tm.k, (Q) => armIK(Q.arm[0], -1, 0.24, 0.42, 0.34, 1, -0.5, -0.2, 0, 0.0, 0, [-0.6, -0.1, -0.8]));
+      if (!this.emoteFast) G.phoneVis = Math.max(G.phoneVis, tm.vis);
       P.ez += tilt; P.ey -= 0.25; P.ny -= 0.08; P.ex -= 0.06; P.cz -= 0.04;
       P.hx += [0.03, -0.03, 0.04][pose]; P.hrz += [0.06, -0.06, 0.07][pose];
       if (pose === 1) armIK(P.arm[1], 1, 0.05, 0.27, 0.2, 1, -1.2, -0.3, 0, 0, 0.3, [-0.3, 0.5, -0.8]); // hand under the chin
       else if (pose === 2) armIKRoot(P, P.arm[1], 1, 0.2, 0.98, 0.02, 1, -0.2, -0.6, 0, 0, 0.5, [-1, 0, 0]); // hand on hip
-      P.phone = 1; P.flash = this.flashT;
+      P.flash = tm.k > 0.9 ? this.flashT : 0;
     } else if (name === 'stretch') {
       this.poseAction(P, 'stretch', t * 0.9, 4.2, 0);
     } else if (name === 'squat') {
@@ -587,9 +484,10 @@ export class Animator {
       P.foot(0, -0.19, ANKLE, 0.04, 0, -0.45, 1);
       P.foot(1, 0.19, ANKLE, 0.04, 0, 0.45, 1);
       P.k0 = P.k1 = lerp(0.12, 0.9, d);
-      armIKRoot(P, P.arm[0], -1, -0.05, 0.55 + sc, 0.3, 1, -0.3, -0.4, 0, -0.1, 0.1, [0.1, 1, -0.4]);
+      const G = this.gear, tm = G.phoneTiming(t - 0.5, this.emoteOut > 0 ? this.emoteOut : -1);
+      G.phoneBlend(P, tm.k, (Q) => armIKRoot(Q, Q.arm[0], -1, -0.05, 0.55 + sc, 0.3, 1, -0.3, -0.4, 0, -0.1, 0.1, [0.1, 1, -0.4]));
+      if (!this.emoteFast) G.phoneVis = Math.max(G.phoneVis, tm.vis);
       armIKRoot(P, P.arm[1], 1, 0.15, 0.47, 0.27, 1, 0, -0.5, 0, 0, -0.3, [-0.3, -1, 0]);
-      P.phone = d > 0.5 ? 1 : 0;
     }
   }
 
@@ -600,7 +498,7 @@ export class Animator {
     c.root.position.set(s.x, s.y, s.z);
     const tilt = qE(_q1, 0, 0, this.lean);
     c.root.quaternion.setFromEuler(_e.set(0, s.facing, 0)).multiply(tilt);
-    const tiltI = tilt.invert();
+    const tiltI = this.board.active ? tilt.identity() : tilt.invert();
     // keep planted feet reachable: lower the hips when a contact foot is too far
     const qh = qE(this._qh, P.hrx, P.hry, P.hrz);
     const hip = this._hip.set(P.hx, HIP_Y + P.hy, P.hz);
@@ -615,6 +513,9 @@ export class Animator {
       const maxY = A.y + Math.sqrt(Math.max(0, reach * reach - dxz2));
       if (J.y > maxY) hip.y -= (J.y - maxY) * cw;
     }
+    // after a mount/dismount the pose sits off the root until the player has been moved
+    const rs = this.board.resid;
+    if (rs.x || rs.y) { hip.x += rs.x; hip.z += rs.y; for (const f of feet) { f.x += rs.x; f.z += rs.y; } }
     c.hips.position.copy(hip);
     c.hips.quaternion.copy(qh);
     c.torso.quaternion.setFromEuler(_e.set(P.sx, P.sy, P.sz));
@@ -656,23 +557,10 @@ export class Animator {
     c.hair.quaternion.setFromEuler(_e.set(clamp(this.hairA, -0.3, 0.5), 0, clamp(this.hairZ, -0.3, 0.3)));
     // props
     c.root.updateMatrixWorld(true);
-    if (c.phone) {
-      c.phone.visible = P.phone > 0.5;
-      this.flash = Math.max(P.flash, this.flash - dt * 4);
-      if (c.phoneScreen) c.phoneScreen.material.emissiveIntensity = 0.9 + this.flash * 6;
-    }
-    c.umb.visible = this.umbW > 0.5;
-    if (c.umb.visible) {
-      // keep the shaft upright over the head whatever the hand is doing
-      const grip = c.umb.parent.localToWorld(_v3.copy(c.umb.userData.grip));
-      const top = _v4.set(0, 2.05, -0.03 + this.speedS * 0.03 + this.fpW * 0.22).applyMatrix4(c.root.matrixWorld);
-      const dir = top.sub(grip).normalize();
-      const want = _q3.setFromUnitVectors(UP, dir);
-      const hq = c.umb.parent.getWorldQuaternion(_q4);
-      c.umb.quaternion.copy(hq.invert().multiply(want));
-      // the handle (umbrella origin) sits in the fist
-      c.umb.position.copy(c.umb.userData.grip);
-    }
+    this.flash = Math.max(P.flash, this.flash - dt * 4);
+    if (c.phoneScreen) c.phoneScreen.material.emissiveIntensity = 0.9 + this.flash * 6;
+    this.board.place();
+    this.gear.place(s, dt);
     // eye position for the first-person camera
     c.head.getWorldPosition(this.eye);
     _v2.set(0, 0.125, 0.075).applyQuaternion(c.neck.getWorldQuaternion(_q1));
@@ -684,8 +572,8 @@ export const EMOTES = {
   wave: { loop: false, dur: 3.2 },
   dance: { loop: true },
   sit: { loop: true, fadeIn: 0.9, fadeOut: 0.8 },
-  selfie: { loop: true },
+  selfie: { loop: true, fadeOut: 0.75 },
   stretch: { loop: false, dur: 4.4 },
-  squat: { loop: true, fadeIn: 0.8, fadeOut: 0.7 },
+  squat: { loop: true, fadeIn: 0.8, fadeOut: 0.8 },
 };
 export const EMOTE_KEYS = ['wave', 'dance', 'sit', 'selfie', 'stretch', 'squat'];
