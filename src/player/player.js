@@ -1,61 +1,16 @@
-// Player: capsule physics against the collision world, procedural low-poly character,
-// third/first-person camera with collision.
+// Player: capsule physics against the collision world, the skinned character
+// (built in model.js), third/first-person camera with collision.
 import * as THREE from 'three';
 import { RIVER } from '../world/layout.js';
 import { clamp, lerp } from '../core/rng.js';
+import { buildCharacter } from './model.js';
+import { Animator, EMOTE_KEYS } from './anim.js';
+import { U } from '../gfx/materials.js';
+
+export { buildCharacter };
 
 const R = 0.32, HEIGHT = 1.75, STEP = 0.5;
-const WALK = 2.4, RUN = 6.2, SPRINT = 9.0;
-
-function part(w, h, d, color, oy = -h / 2) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.translate(0, oy, 0);
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
-  m.castShadow = true;
-  return m;
-}
-
-export function buildCharacter(o = {}) {
-  const root = new THREE.Group();
-  const hips = new THREE.Group(); hips.position.y = 0.95; root.add(hips);
-  const jacket = o.jacket || '#2a2f3a', pants = o.pants || '#22252c', skin = o.skin || '#e0b896', hair = o.hair || '#1a1412', shoes = o.shoes || '#e8e8e8';
-  const torso = new THREE.Group(); hips.add(torso);
-  const chest = part(0.42, 0.56, 0.24, jacket, 0.28); torso.add(chest);
-  const hood = part(0.34, 0.1, 0.12, jacket, 0.05); hood.position.set(0, 0.52, -0.12); torso.add(hood);
-  const neck = part(0.1, 0.08, 0.1, skin, 0.04); neck.position.y = 0.56; torso.add(neck);
-  const head = new THREE.Group(); head.position.y = 0.62; torso.add(head);
-  head.add(part(0.22, 0.25, 0.24, skin, 0.125));
-  const hairM = part(0.24, 0.12, 0.26, hair, 0.06); hairM.position.y = 0.2; head.add(hairM);
-  const hairB = part(0.24, 0.16, 0.06, hair, 0.08); hairB.position.set(0, 0.08, -0.11); head.add(hairB);
-  const limb = (x, y, len, w, col, endCol) => {
-    const g = new THREE.Group(); g.position.set(x, y, 0);
-    const up = part(w, len / 2, w, col); g.add(up);
-    const low = new THREE.Group(); low.position.y = -len / 2; g.add(low);
-    low.add(part(w * 0.9, len / 2, w * 0.9, col));
-    const end = part(w * (endCol === shoes ? 1.05 : 0.8), 0.1, endCol === shoes ? w * 1.9 : w * 0.8, endCol, -0.05);
-    end.position.set(0, -len / 2, endCol === shoes ? w * 0.4 : 0);
-    low.add(end);
-    return { g, low };
-  };
-  const armL = limb(-0.27, 0.52, 0.62, 0.11, jacket, skin), armR = limb(0.27, 0.52, 0.62, 0.11, jacket, skin);
-  torso.add(armL.g, armR.g);
-  const legL = limb(-0.11, 0, 0.88, 0.15, pants, shoes), legR = limb(0.11, 0, 0.88, 0.15, pants, shoes);
-  hips.add(legL.g, legR.g);
-  // backpack
-  const bag = part(0.32, 0.38, 0.14, o.bag || '#3a4a3a', 0.19); bag.position.set(0, 0.1, -0.19); torso.add(bag);
-  // clear umbrella (shown in rain)
-  const umb = new THREE.Group();
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.42),
-    new THREE.MeshStandardMaterial({ color: '#e8f0f4', transparent: true, opacity: 0.32, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false }));
-  canopy.position.y = 0.55;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.95, 4), new THREE.MeshStandardMaterial({ color: '#dddddd' }));
-  shaft.position.y = 0.1;
-  umb.add(canopy, shaft);
-  umb.position.set(0.04, -0.05, 0.12);
-  armR.low.add(umb);
-  umb.visible = false;
-  return { root, hips, torso, head, armL, armR, legL, legR, umb };
-}
+const WALK = 1.9, RUN = 6.2, SPRINT = 9.0;
 
 export class Player {
   constructor(scene, collision, input) {
@@ -74,6 +29,8 @@ export class Player {
     this.speed = 0;
     this.char = buildCharacter();
     scene.add(this.char.root);
+    this.anim = new Animator(this.char);
+    this.landV = 0;
     this.camPos = new THREE.Vector3();
     this.camDist = this.dist;
     this.inWater = 0;
@@ -98,6 +55,7 @@ export class Player {
     this.dist = clamp(this.dist + inp.consumeZoom() * 0.004, 1.6, 14);
     if (inp.pressed('KeyV')) this.fp = !this.fp;
     if (inp.pressed('KeyU')) this.umbrella = this.umbrella === 'auto' ? 'off' : this.umbrella === 'off' ? 'on' : 'auto';
+    EMOTE_KEYS.forEach((name, i) => { if (inp.pressed('Digit' + (i + 1))) this.anim.playEmote(name); });
     // --- move
     const mv = inp.moveVec();
     const run = inp.down('ShiftLeft') || inp.down('ShiftRight') || inp.gpRun;
@@ -111,7 +69,8 @@ export class Player {
     const accel = this.grounded ? 12 : 3;
     this.vel.x = lerp(this.vel.x, dx * target * water, 1 - Math.exp(-accel * dt));
     this.vel.z = lerp(this.vel.z, dz * target * water, 1 - Math.exp(-accel * dt));
-    if (mv.len > 0.01) {
+    if (this.fp) this.facing = this.yaw + Math.PI;
+    else if (mv.len > 0.01) {
       const want = Math.atan2(dx, dz);
       let d = want - this.facing;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -127,6 +86,7 @@ export class Player {
     for (let k = 0; k < sub; k++) this.step(h);
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     // --- animate
+    this.moving = mv.len > 0.01 || !this.grounded;
     this.animate(dt, rain);
     // --- camera
     this.updateCamera(dt, camera);
@@ -155,7 +115,7 @@ export class Player {
         const c = col.ceilingAt(p.x, p.z, p.y + HEIGHT - 0.3);
         if (p.y + HEIGHT > c) { p.y = c - HEIGHT; this.vy = 0; }
       }
-      if (p.y <= g) { p.y = g; this.vy = 0; this.grounded = true; this.landed = true; }
+      if (p.y <= g) { p.y = g; this.landV = this.vy; this.vy = 0; this.grounded = true; this.landed = true; }
     }
     this.inWater = col.inRiver(p.x, p.z) && p.y < RIVER.water ? 1 : 0;
     if (p.y < -20) this.teleport(-578, 236);
@@ -178,39 +138,35 @@ export class Player {
   }
 
   animate(dt, rain) {
-    const c = this.char;
-    c.root.position.copy(this.pos);
-    if (this.inWater) c.root.position.y = this.pos.y;
-    c.root.rotation.y = this.facing;
-    const sp = this.speed;
-    const runK = clamp((sp - WALK) / (RUN - WALK), 0, 1);
-    const prev = this.phase;
-    this.phase += dt * (sp > 0.1 ? lerp(7.5, 11, runK) * Math.min(1, sp / WALK) * 0.9 : 0);
-    if (Math.floor(prev / Math.PI) !== Math.floor(this.phase / Math.PI) && this.grounded && sp > 0.3) this.stepEvent++;
-    const amp = clamp(sp / WALK, 0, 1) * lerp(0.55, 0.95, runK);
-    const s = Math.sin(this.phase);
-    const air = !this.grounded;
-    c.legL.g.rotation.x = air ? -0.6 : s * amp;
-    c.legR.g.rotation.x = air ? 0.3 : -s * amp;
-    c.legL.low.rotation.x = air ? 0.9 : Math.max(0, -Math.cos(this.phase)) * amp * 1.3;
-    c.legR.low.rotation.x = air ? 0.4 : Math.max(0, Math.cos(this.phase)) * amp * 1.3;
+    const c = this.char, A = this.anim;
     const umb = this.umbrella === 'on' || (this.umbrella === 'auto' && rain > 0.15);
-    c.umb.visible = umb;
-    c.armL.g.rotation.x = air ? -2.4 : -s * amp * 0.9;
-    c.armL.low.rotation.x = -0.25 - runK * 0.9;
-    if (umb) { c.armR.g.rotation.x = -0.9; c.armR.low.rotation.x = -0.65; c.armR.g.rotation.z = 0.15; }
-    else { c.armR.g.rotation.x = air ? -2.4 : s * amp * 0.9; c.armR.low.rotation.x = -0.25 - runK * 0.9; c.armR.g.rotation.z = 0; }
-    c.umb.rotation.x = umb ? 1.55 : 0;
-    c.torso.rotation.x = runK * 0.22;
-    c.hips.position.y = 0.95 + (sp > 0.1 ? Math.abs(Math.cos(this.phase)) * 0.05 * amp : Math.sin(performance.now() * 0.002) * 0.006);
-    c.root.visible = !this.fp;
+    const steps = A.stepCount;
+    A.update({
+      dt, x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, vy: this.vy,
+      grounded: this.grounded, landed: !!this.landed, landV: this.landV, inWater: this.inWater, depth: RIVER.water - this.pos.y,
+      facing: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
+    });
+    this.landed = false;
+    if (A.stepCount !== steps && this.grounded && this.speed > 0.3) this.stepEvent++;
+    this.phase = A.cycle * Math.PI * 2;
+    // a faint albedo glow at night so the character never turns into a silhouette
+    const k = 0.1 * U.uNight.value;
+    if (c.mats[0].emissiveIntensity !== k) { c.mats[0].emissiveIntensity = k; c.mats[1].emissiveIntensity = k; }
+    c.root.visible = true;
   }
 
   updateCamera(dt, camera) {
     const p = this.pos;
+    const near = this.fp ? 0.1 : 0.3;
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (this.fp) {
-      camera.position.set(p.x, p.y + 1.62 + Math.sin(this.phase * 2) * 0.03 * Math.min(1, this.speed / 3), p.z);
-      camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      // eyes of the animated body; vertical bob softened, a little roll from the lean
+      const e = this.anim.eye;
+      if (!this.fpEye || this.fpEye.distanceToSquared(e) > 4) this.fpEye = e.clone();
+      this.fpEye.x = e.x; this.fpEye.z = e.z;
+      this.fpEye.y = lerp(this.fpEye.y, e.y, 1 - Math.exp(-18 * dt));
+      camera.position.copy(this.fpEye).addScaledVector(new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), 0.02);
+      camera.rotation.set(this.pitch, this.yaw, -this.anim.lean * 0.35, 'YXZ');
       return;
     }
     const pivot = new THREE.Vector3(p.x, p.y + 1.55, p.z);

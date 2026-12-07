@@ -60,8 +60,9 @@ the game window uses its own separate profile.
 | Jump, climb out of the river | Space |
 | Look around | Mouse (click the game to capture it) |
 | Zoom the camera | Mouse wheel |
-| First-person view | V |
+| First-person view (you see your own hands and body) | V |
 | Umbrella auto / off / on | U |
+| Emotes: wave, dance, sit, selfie, stretch, squat | 1 – 6 (any movement cancels) |
 | Map (click to travel) | M |
 | Skip one hour ahead | T |
 | Cycle weather | R |
@@ -91,7 +92,7 @@ Project layout:
 
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer
-- `src/player/`: the character, camera and input
+- `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`), camera and input
 - `src/ui/`: HUD, map, menus, update checker
 - `src/audio/`: procedural soundscape
 - `macos/`: launcher and installer scripts; `Tokyo Nights.app` is the double-click launcher

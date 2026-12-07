@@ -1,16 +1,18 @@
 {
-  "version": "0.5.0",
-  "build": 6,
+  "version": "0.6.0",
+  "build": 7,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-07",
   "notes": [
-    "Every window now looks into a real room that shifts with your viewpoint: walls, floor, ceiling lamp and furniture",
-    "Homes get sofas, tables, bookcases, pot plants and laundry; offices get desks, monitors, light rows and far windows",
-    "Glass reflects the sky with each pane catching it a little differently, with dim rooms behind it by day",
-    "Curtains and blinds stay in the same place by day and night; some bathroom and stair windows are frosted",
-    "Lit rooms at night show their lamp and furniture instead of glowing flat; less glare and haze around buildings",
-    "Less grime and streaking on glass",
-    "0.4.1: streets are much less shiny, with reflections only in puddles"
+    "New player character: an original Tokyo street-style girl with a bob and blonde streaks, band tee over a long sleeve, paint-splattered baggy jeans, studded belt, a skateboard backpack and converse",
+    "Rebuilt face: rounder head, bigger almond eyes, softer nose, fuller lips, warmer skin and bangs that sit on the brows",
+    "Fully procedural animation: walk, run and sprint cycles with planted feet and heel-to-toe roll, hip sway and arm swing",
+    "Idle life: weight shifts, breathing, and random actions like checking her phone, tucking her hair, hitching the backpack, tapping a foot or looking around",
+    "Jumps tuck the knees, long falls flail, landings squash; she leans into turns and shuffles when turning on the spot, and wades with her arms up",
+    "Emotes on keys 1 to 6: wave, dance, sit, selfie, stretch, squat",
+    "First person (V) now shows your own hands and body, swinging with each step; look down to see your shoes",
+    "Clear vinyl umbrella held over the head in the rain, visible from first person too",
+    "Walking speed is a little slower to match the new stride"
   ]
 }
