@@ -28,7 +28,11 @@ export class IB {
     this.sb = F.use(new MeshBuilder(1024));
     this.dm = F.use(new MeshBuilder(1024));
     this.gl = F.use(new MeshBuilder(1024));
+    // window panes: lit by the daylight outside (a material the manager tints with the sky)
+    this.wb = F.use(new MeshBuilder(256));
     this.togs = {};
+    // inner doors (elevators): like v.doors, drawn and run by the manager
+    this.inner = [];
     this.cols = []; this.lights = []; this.seats = []; this.items = []; this.emit = [];
     this.busy = [];
     this.amb = 1;
@@ -94,7 +98,7 @@ export class IB {
     return p;
   }
   home() { this.cur = null; for (const b of this.builders()) this.F.use(b); }
-  builders() { return [this.mb, this.sb, this.dm, this.gl, ...Object.values(this.togs)]; }
+  builders() { return [this.mb, this.sb, this.dm, this.gl, this.wb, ...Object.values(this.togs)]; }
   // an inward-facing wall quad from (x0, z0) to (x1, z1) (normal = (-dz, 0, dx))
   wallIn(b, x0, z0, x1, z1, y0, y1, tile) {
     b.wallT(x0, z0, x1, z1, y0, y1, tile, tile, x0 + z0);
@@ -253,6 +257,11 @@ export function storefront(ib, Fs) {
       mb.wallT(b, -T, a, -T, y0, y1, 3, 3, -b);
     }
   }
+  // a room taller than the opening (walk-up halls): the inside of the wall above it
+  if (r.y1 > P.y1 + 1e-3) {
+    ib.m(Fs.inLayer ?? L.I_PLASTER).hex(Fs.inCol || '#e8e4dc');
+    mb.wallT(r.x1, -T, r.x0, -T, P.y1, r.y1, 3, 3, -r.x1);
+  }
   // frames and glass
   const fc = Fs.frame || '#3a3c40', fl = Fs.frameLayer ?? L.METAL;
   for (const p of panes) {
@@ -309,7 +318,7 @@ export function doorReveal(ib, d, fc = '#3a3c40', fl = L.METAL) {
 export function doorLeaves(ib, look) {
   const out = [];
   const v = ib.v, T = FRONT_T;
-  for (const d of v.doors) {
+  for (const d of [...v.doors, ...ib.inner]) {
     const w = d.x1 - d.x0, h = d.h;
     const leaves = [];
     const L1 = (o) => { leaves.push(o); return o; };
@@ -445,6 +454,7 @@ export function makeMeshes(ib, doors, mats) {
   add(ib.sb, mats.sign);
   add(ib.dm, mats.decal);
   add(ib.gl, mats.glass, group, { order: 3 });
+  add(ib.wb, mats.win);
   const togs = {};
   for (const k in ib.togs) togs[k] = add(ib.togs[k], mats.int);
   // door leaves: a group per leaf, placed at its pivot

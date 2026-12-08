@@ -925,5 +925,5 @@ export function stairs(ib, x0, x1, z0, z1, y0, y1, o = {}) {
   const ya = y0 - 0.2, yb = y1 - 0.2;
   if (dir > 0) mb.quad(x0, ya, z0, x1, ya, z0, x1, yb, z1, x0, yb, z1);
   else mb.quad(x1, ya, z0, x0, ya, z0, x0, yb, z1, x1, yb, z1);
-  ib.ramp(x0, Math.min(z0, z1), x1, Math.max(z0, z1), y0 - ib.r.y0 + ib.r.y0, y1, dir > 0 ? '+z' : '-z', 0.45);
+  ib.ramp(x0, Math.min(z0, z1), x1, Math.max(z0, z1), y0, y1, dir > 0 ? '+z' : '-z', 0.45);
 }
