@@ -2,6 +2,7 @@
 // Everything is deterministic from the seed so the city is the same each launch.
 import { RNG, hashF, valueNoise, clamp } from '../core/rng.js';
 import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
+import { buildNatural, gradeCity } from './terrain.js';
 import { buildGeo, stampCoverage, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
 import { planBuilding } from './buildings.js';
 
@@ -79,6 +80,11 @@ export function generateLayout(seed = 1337) {
   };
   city.districtAt = districtAt;
 
+  // ------------------------------------------------------------ natural relief and the wild zone
+  city.specialRects = SPECIALS;
+  const terrain = buildNatural(city);
+  city.wildSD = (x, z) => terrain.wildSD(x, z);
+
   // ------------------------------------------------------------ avenues: guillotine split of the land
   let roadId = 0;
   const addRoad = (axis, c, a0, a1, w, kind, extra = {}) => {
@@ -92,7 +98,7 @@ export function generateLayout(seed = 1337) {
   const arng = new RNG(seed ^ 0xa7e2);
   const landFrac = (r) => {
     let n = 0, k = 0;
-    for (let x = r.x0 + 10; x < r.x1; x += 40) for (let z = r.z0 + 10; z < r.z1; z += 40) { k++; if (city.landSD(x, z) > 0) n++; }
+    for (let x = r.x0 + 10; x < r.x1; x += 40) for (let z = r.z0 + 10; z < r.z1; z += 40) { k++; if (city.landSD(x, z) > 0 && city.wildSD(x, z) > 0) n++; }
     return k ? n / k : 0;
   };
   const split = (r, depth) => {
@@ -223,6 +229,7 @@ export function generateLayout(seed = 1337) {
   findBridges(city);
   buildGraph(city);
   indexChunks(city);
+  gradeCity(city);
   stampCoverage(city.geo, [
     ...city.blocks,
     ...city.roads,
@@ -245,7 +252,7 @@ function installQueries(city) {
   city.waterAt = (x, z) => waterAt(geo, x, z);
   city.shoreAt = (x, z) => shoreAt(geo, x, z);
   // true where props and furniture must not stand: water, the shore band, a curved road
-  city.blockedAt = (x, z, m = 0) => waterSD(geo, x, z) < m || landSD(geo, x, z) < m || waySD(geo, x, z) < m;
+  city.blockedAt = (x, z, m = 0) => waterSD(geo, x, z) < m || landSD(geo, x, z) < m || waySD(geo, x, z) < m || (city.wildSD ? city.wildSD(x, z) < m : false);
   // block slabs (raised pavement) are open here: the ground cut in the shader matches
   city.slabCut = (x, z) => waterSD(geo, x, z) < 0 || landSD(geo, x, z) < 0 || waySD(geo, x, z) < 0;
 }
@@ -260,6 +267,7 @@ function clipRoads(city) {
     const okAt = (a) => {
       const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
       if (city.landSD(x, z) < r.w / 2 + 1) return false;
+      if (city.wildSD(x, z) < r.w / 2 + 3) return false;
       const wsd = city.waterSD(x, z);
       if (wsd < 2) {
         const body = city.waterAt(x, z);
@@ -340,13 +348,15 @@ function clipBlocks(city) {
   const keep = [];
   for (const b of city.blocks) {
     if (b.type !== 'urban' && b.type !== 'pocketpark') { keep.push(b); continue; }
-    let n = 0, k = 0;
+    let n = 0, k = 0, wild = false;
     for (let x = b.x0 + 3; x < b.x1; x += 6) for (let z = b.z0 + 3; z < b.z1; z += 6) {
       k++;
       if (city.landSD(x, z) > 0 && city.waterSD(x, z) > 0) n++;
     }
+    // no block reaches into the mountains
+    for (let x = b.x0; x <= b.x1 + 0.01; x += Math.max(2, (b.x1 - b.x0) / Math.ceil((b.x1 - b.x0) / 6))) for (let z = b.z0; z <= b.z1 + 0.01; z += Math.max(2, (b.z1 - b.z0) / Math.ceil((b.z1 - b.z0) / 6))) if (city.wildSD(x, z) < 2) wild = true;
     const f = k ? n / k : 0;
-    if (f < 0.25) continue;
+    if (f < 0.25 || wild) continue;
     b.shoreCut = f < 0.98;
     // a side whose street was cut away at the shore has no street any more
     keep.push(b);
@@ -532,6 +542,7 @@ function carveLots(city) {
   }
   const bad = (x, z) => {
     if (city.landSD(x, z) < 1.5) return true;                 // shore band and sea
+    if (city.wildSD(x, z) < 3) return true;                   // mountains
     if (city.coastSD(x, z) < PORT_APRON && city.shoreAt(x, z).name === 'quay' && city.districtAt(x, z).type === 'port') return true; // crane apron
     if (city.waterSD(x, z) < RIVER.promenade) return true;    // river and canal promenades
     const w = city.wayAt(x, z);

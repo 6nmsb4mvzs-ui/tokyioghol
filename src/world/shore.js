@@ -5,8 +5,9 @@
 // the bay bridge, the shrine islet, the lighthouse). Static far geometry with colliders,
 // plus a near-detail pass for railings, bollards, lamps and trees.
 import { L } from '../gfx/textures.js';
-import { F_GROUND, F_RIVERCUT, F_WALKCUT, F_BASECUT, F_GLASS, F_ALWAYS } from '../gfx/builder.js';
-import { RNG, hashF } from '../core/rng.js';
+import { F_GROUND, F_RIVERCUT, F_WALKCUT, F_BASECUT, F_GLASS, F_ALWAYS, F_SWAY } from '../gfx/builder.js';
+import { RNG, hashF, valueNoise } from '../core/rng.js';
+import { MASSIFS } from './terrain.js';
 import { SEA, CURB, SHORE_BY_ID, FIELD } from './geo.js';
 import { PROM_STEPS } from './collision.js';
 import { PORT_APRON } from './layout.js';
@@ -389,11 +390,14 @@ function railWay(city, ctx, w) {
 }
 
 // ------------------------------------------------------------------ land base
-// Coarse ground under everything the street grid leaves open (strips left where streets
-// were cut back from the coast, dropped coastal blocks). The shader opens it wherever a
-// block or street covers the ground, and over water, shore and curved roads.
+// Ground under everything the street grid leaves open (strips left where streets were cut
+// back from the coast, dropped coastal blocks, the land below the mountains). The shader
+// opens it wherever a block or street covers the ground, and over water, shore and curved
+// roads. Flat-ish ground is drawn as merged rectangles bent over the terrain; the mountains
+// as a 4 m height field shaded by slope: grass, scrub and forest floor, bare rock on the
+// steepest faces.
 function buildLandBase(city, ctx) {
-  const mb = ctx.mb, tex = city.geo.tex, F = FIELD;
+  const mb = ctx.mb, tex = city.geo.tex, F = FIELD, T = city.terrain;
   const C = 8, nx = Math.ceil(F.w / C), nz = Math.ceil(F.h / C);
   const covered = (x, z) => {
     const i = Math.floor((x - F.x0) / F.cs), j = Math.floor((z - F.z0) / F.cs);
@@ -411,18 +415,22 @@ function buildLandBase(city, ctx) {
     { L: L.CONCRETE_DARK, c: '#8e8b84' },
     { L: L.GRASS, c: '#b8c8a0' },
   ];
+  const wildish = (x, z) => T.M(x, z) > 0.4 || city.wildSD(x, z) < 24;
+  const flags = F_GROUND | F_RIVERCUT | F_WALKCUT | F_BASECUT;
   for (let j = 0; j < nz; j++) {
     let run = -1, runK = 0;
     const z0 = F.z0 + j * C;
     const flush = (end) => {
       if (run < 0) return;
       const m = MATS[runK];
-      mb.reset().mat(m.L, 0, F_GROUND | F_RIVERCUT | F_WALKCUT | F_BASECUT).hex(m.c).flat(F.x0 + run * C, z0, F.x0 + end * C, z0 + C, -0.05, 6);
+      mb.setLift(T.liftS, { tess: true });
+      mb.reset().mat(m.L, 0, flags).hex(m.c).flat(F.x0 + run * C, z0, F.x0 + end * C, z0 + C, -0.05, 6);
       run = -1;
     };
     for (let i = 0; i < nx; i++) {
       const x0 = F.x0 + i * C;
       if (need(x0, z0)) {
+        if (wildish(x0 + C / 2, z0 + C / 2)) { flush(i); heightCell(mb, T, x0, z0, C); continue; }
         const k = kind(x0 + C / 2, z0 + C / 2);
         if (run >= 0 && (k !== runK || i - run >= 16)) flush(i);
         if (run < 0) { run = i; runK = k; }
@@ -430,6 +438,149 @@ function buildLandBase(city, ctx) {
     }
     flush(nx);
   }
+  mb.setLift(null);
+  COVER_MEMO.clear();
+  buildWilds(city, ctx, covered);
+}
+
+// one 8 m cell of mountain ground: 2 x 2 quads on the terrain, coloured by what grows there.
+// Most of a Japanese hillside is closed forest, so the ground under the woods is canopy
+// shade, not soil; bare rock only shows on the steepest faces and in a few scree patches.
+const MOUNT_MATS = {
+  grass: { L: L.GRASS, c: ['#7e8a58', '#748251', '#86915e'] },
+  scrub: { L: L.GRASS, c: ['#5d6a3e', '#55623a', '#63703f'] },
+  wood: { L: L.GRASS, c: ['#3f5a2c', '#38522a', '#46612f'] },
+  cedar: { L: L.GRASS, c: ['#2f4628', '#2b4125', '#334b2a'] },
+  floor: { L: L.DIRT, c: ['#6d5e44', '#655842', '#74644a'] },
+  rock: { L: L.GRAVEL, c: ['#85817a', '#7a766f', '#8e8a82'] },
+};
+// forest cover at a point of the mountains: 0 open ... 1 closed canopy, and whether it is
+// a cedar plantation (dark, even stands in patches) rather than mixed broadleaf woods
+function forestAt(T, x, z) {
+  const d = valueNoise(x * 0.011, z * 0.011, 961) * 0.7 + valueNoise(x * 0.04, z * 0.04, 962) * 0.3;
+  const alt = T.s(x, z);
+  // the woods thin out on the highest, windiest ground and on the gentle foothills nearest
+  // the town (fields, clearings), and are densest on the mid slopes
+  const top = Math.max(0, (alt - 105) / 50), foot = Math.max(0, 1 - T.M(x, z) / 8);
+  const cover = Math.min(1, Math.max(0, d * 1.5 - 0.05 - top * 0.6 - foot * 0.5));
+  const cedar = valueNoise(x * 0.018 + 40, z * 0.018, 963) > 0.62 && alt > 20 && alt < 120;
+  return { cover, cedar };
+}
+// what covers the mountain ground at a point (the colour blends between neighbouring
+// vertices, so patches have soft edges; the texture layer is chosen per quad)
+function mountCover(T, x, z) {
+  const e = 2, gx = (T.s(x + e, z) - T.s(x - e, z)) / (2 * e), gz = (T.s(x, z + e) - T.s(x, z - e)) / (2 * e), sl = Math.hypot(gx, gz);
+  const n = valueNoise(x * 0.03, z * 0.03, 951);
+  const fo = forestAt(T, x, z);
+  if (sl > 1.3 || (sl > 1.0 && n < 0.35)) return MOUNT_MATS.rock;
+  if (T.M(x, z) < 0.4) return MOUNT_MATS.grass;
+  if (fo.cover > 0.35) return fo.cedar ? MOUNT_MATS.cedar : MOUNT_MATS.wood;
+  if (sl > 0.75 && n < 0.3) return MOUNT_MATS.floor;
+  return fo.cover > 0.12 || sl > 0.35 ? MOUNT_MATS.scrub : MOUNT_MATS.grass;
+}
+const COVER_MEMO = new Map();
+function heightCell(mb, T, x0, z0, C) {
+  const S = C / 2, f = 0.05;
+  mb.setLift(null).reset();
+  const v = (x, z) => {
+    const h = T.s(x, z) - f;
+    const gx = (T.s(x + 2, z) - T.s(x - 2, z)) / 4, gz = (T.s(x, z + 2) - T.s(x, z - 2)) / 4;
+    const l = Math.hypot(gx, 1, gz);
+    // corners are shared by up to four quads: classify each once
+    const key = Math.round(x * 4) * 131071 + Math.round(z * 4);
+    let c = COVER_MEMO.get(key);
+    if (c === undefined) { c = mountCover(T, x, z).c[Math.floor(hashF(Math.round(x), Math.round(z), 17) * 3)]; COVER_MEMO.set(key, c); }
+    mb.hex(c);
+    return mb.vert(x, h, z, -gx / l, 1 / l, -gz / l, x / 6, -z / 6);
+  };
+  for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+    const xa = x0 + a * S, za = z0 + b * S, xb = xa + S, zb = za + S;
+    const m = mountCover(T, xa + S / 2, za + S / 2);
+    mb.mat(m.L, 0, F_RIVERCUT | F_WALKCUT | F_BASECUT);
+    mb.grow(4, 6);
+    const i = v(xa, zb); v(xb, zb); v(xb, za); v(xa, za);
+    mb.tri(i, i + 1, i + 2); mb.tri(i, i + 2, i + 3);
+  }
+}
+
+// Forest and rock on the mountains. Closed woods are drawn as canopy clumps (one lumpy
+// crown standing for a few trees, which reads as forest from the city at a fraction of the
+// triangles), with single trees along the edges, cedar plantations as dark spires in even
+// stands, bare crags on the steep faces, and the woods thinning toward the summits, the
+// cliffs and the roads.
+const BROAD = ['#466f30', '#4f7a36', '#3e6329', '#5a8040', '#6a7d36', '#43682e', '#557532'];
+const CEDAR = ['#2c4428', '#32492b', '#284026', '#2f4a2c'];
+function buildWilds(city, ctx, covered) {
+  const mb = ctx.mb, T = city.terrain;
+  mb.setLift(null);
+  for (const M of MASSIFS) {
+    const R = Math.max(M.rx, M.rz) + 40, G = 7;
+    for (let gx = M.x - R; gx < M.x + R; gx += G) for (let gz = M.z - R; gz < M.z + R; gz += G) {
+      const x = gx + (hashF(Math.round(gx * 3), Math.round(gz * 3), 3) - 0.5) * G * 0.9;
+      const z = gz + (hashF(Math.round(gx * 3), Math.round(gz * 3), 5) - 0.5) * G * 0.9;
+      // each point belongs to the massif it is closest to, so overlapping ones don't double up
+      if (MASSIFS.some((o) => o !== M && Math.hypot((x - o.x) / o.rx, (z - o.z) / o.rz) < Math.hypot((x - M.x) / M.rx, (z - M.z) / M.rz))) continue;
+      const mh = T.M(x, z);
+      if (mh < 1.5 || covered(x, z) || city.coastSD(x, z) < 14 || city.waterSD(x, z) < 7 || city.waySD(x, z) < 8) continue;
+      const h = T.s(x, z);
+      const [ex, ez] = T.grad(x, z, 1.5), sl = Math.hypot(ex, ez);
+      const hs = hashF(Math.round(x * 7), Math.round(z * 7), 9);
+      const h2 = hashF(Math.round(x * 5), Math.round(z * 5), 21);
+      if (sl > 1.15) {
+        // crags: big rough boulders half sunk into the slope, with a little scrub
+        if (hs < 0.3) {
+          const r = 1.4 + hs * 6;
+          mb.at(x, h - r * 0.35, z, hs * 20).mat(L.GRAVEL).hex(hs < 0.15 ? '#8a867e' : '#7b776f').blob(0, 0, 0, r * 1.2, r * 0.8, r, 6, 4, 0.35, Math.floor(hs * 1e4));
+        } else if (hs > 0.8) {
+          mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#4f6a34').blob(0, 0.6, 0, 1.6, 1.1, 1.6, 5, 3, 0.3, Math.floor(hs * 1e5));
+        }
+        continue;
+      }
+      const fo = forestAt(T, x, z);
+      // fewer, smaller trees in the open; nothing on the bare tops
+      if (fo.cover < 0.12) {
+        if (hs < 0.05) mb.at(x, h - 0.4, z, hs * 50).mat(L.GRAVEL).hex('#86827a').blob(0, 0, 0, 1.3, 0.9, 1.1, 6, 3, 0.35, Math.floor(hs * 1e5));
+        else if (hs > 0.9) mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#5d7238').blob(0, 0.5, 0, 1.4, 1.0, 1.4, 5, 3, 0.3, Math.floor(hs * 1e5));
+        continue;
+      }
+      if (fo.cover < 0.35 && hs > fo.cover * 2.2) continue;
+      const alt = h / 120, s = (0.85 + hs * 0.8) * (1 - Math.min(0.4, alt * 0.35));
+      if (fo.cedar) {
+        // a plantation stand: two or three straight, dark spires close together
+        const k = 2 + (h2 > 0.5 ? 1 : 0);
+        for (let q = 0; q < k; q++) {
+          const a = q * 2.1 + hs * 6, r = q ? 2.2 : 0;
+          const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, ph = T.s(px, pz);
+          const th = (9 + h2 * 4) * s;
+          mb.at(px, ph - 0.3, pz, a).mat(L.BARK).hex('#4b3a2c').cyl(0, 0, 0, 0.2 * s, 0.12 * s, th * 0.4, 4, 0);
+          mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[(q + Math.floor(hs * 4)) % 4]);
+          mb.cyl(0, th * 0.22, 0, 1.6 * s, 0, th * 0.8, 6, 0);
+        }
+      } else if (fo.cover > 0.55 && sl < 0.95) {
+        // closed broadleaf woods: one broad lumpy crown on a stub of trunk standing for a
+        // clump of trees, a second smaller one beside it now and then
+        const cr = (3.4 + h2 * 2.2) * s, ch = (3.6 + hs * 2.4) * s;
+        mb.at(x, h - 0.3, z, hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.3 * s, 0.2 * s, ch * 0.7, 5, 0);
+        mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
+        mb.blob(0, ch + cr * 0.45, 0, cr, cr * 0.72, cr * 0.9, 7, 4, 0.3, Math.floor(hs * 1e5));
+        if (h2 > 0.6) mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(hs * BROAD.length)]).blob(cr * 0.8, ch * 0.8 + cr * 0.3, cr * 0.3, cr * 0.65, cr * 0.5, cr * 0.6, 6, 3, 0.3, Math.floor(h2 * 1e5));
+      } else if (hashF(Math.round(x), Math.round(z), 13) < 0.2 + alt * 0.8) {
+        // a lone conifer
+        const th = 6.5 * s;
+        mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#4e3e30').cyl(0, 0, 0, 0.22 * s, 0.12 * s, th * 0.5, 5, 0);
+        mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[Math.floor(h2 * 4)]);
+        mb.cyl(0, th * 0.25, 0, 2.0 * s, 0, th * 0.55, 6, 0);
+        mb.cyl(0, th * 0.55, 0, 1.4 * s, 0, th * 0.5, 6, 0);
+      } else {
+        // a single broadleaf tree
+        const th = 3.2 * s;
+        mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.24 * s, 0.14 * s, th, 5, 0);
+        mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
+        mb.blob(0, th + 1.2 * s, 0, 2.6 * s, 2.0 * s, 2.6 * s, 6, 4, 0.25, Math.floor(hs * 1e5));
+      }
+    }
+  }
+  mb.reset();
 }
 
 // ------------------------------------------------------------------ waterfront structures
@@ -789,6 +940,7 @@ function lighthouse(city, ctx) {
 // ------------------------------------------------------------------ public: static
 export function buildGeoStatic(city, ctx) {
   buildLandBase(city, ctx);
+  ctx.setLift(city.terrain.liftS, { tess: true });
   buildShores(city, ctx);
   buildBanks(city, ctx);
   buildWays(city, ctx);

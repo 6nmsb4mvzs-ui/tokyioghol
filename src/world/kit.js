@@ -48,9 +48,11 @@ export class Frame {
 export class GlowBuilder {
   constructor() {
     this.pos = []; this.uv = []; this.col = []; this.glow = []; this.idx = []; this.n = 0;
+    this.liftFn = null;
   }
   get empty() { return this.n === 0; }
   _v(x, y, z, u, v, r, g, b, a0, a1, a2, a3) {
+    if (this.liftFn) y += this.liftFn(x, y, z);
     this.pos.push(x, y, z); this.uv.push(u, v); this.col.push(r, g, b); this.glow.push(a0, a1, a2, a3);
     return this.n++;
   }
@@ -107,25 +109,61 @@ export class BuildCtx {
     this.cols = [];
     this.lights = [];
     this.spots = [];
+    this.liftFn = null;
+  }
+  // Terrain lift for everything built from here on (see MeshBuilder.setLift): geometry,
+  // glow, colliders, lights and decal spots. fn(x, y, z) -> metres; null = none.
+  setLift(fn, o = {}) {
+    this.liftFn = fn;
+    this.mb.setLift(fn, o);
+    if (this.sb) this.sb.setLift(fn, { top: o.top });
+    if (this.gb) this.gb.liftFn = fn;
+    return this;
+  }
+  // lift range of a footprint: [min at y0, max at y1] over its corners and centre
+  _lr(x0, y0, z0, x1, y1, z1) {
+    const f = this.liftFn;
+    let lo = Infinity, hi = -Infinity;
+    for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]]) {
+      const a = f(x, y0, z), b = f(x, y1, z);
+      if (a < lo) lo = a;
+      if (b > hi) hi = b;
+    }
+    return [lo, Math.max(lo, hi)];
   }
   // A surface for stickers / tags / flyers, decorated later by the close-range dressing:
   // centre (x, y, z), outward normal (nx, nz), size w x h. kind: 'box' | 'pole' | 'wall'
-  spot(x, y, z, nx, nz, w, h, kind = 'box') { this.spots.push({ x, y, z, nx, nz, w, h, kind }); }
+  spot(x, y, z, nx, nz, w, h, kind = 'box') {
+    if (this.liftFn) y += this.liftFn(x, y, z);
+    this.spots.push({ x, y, z, nx, nz, w, h, kind });
+  }
   box(x0, y0, z0, x1, y1, z1, mat = 0) {
     if (x1 - x0 < 1e-3 || z1 - z0 < 1e-3) return;
+    if (this.liftFn) { const [lo, hi] = this._lr(x0, y0, z0, x1, y1, z1); y0 += lo; y1 += hi; }
     this.cols.push({ t: 0, x0, y0, z0, x1, y1, z1, m: mat });
   }
   // th: solid thickness below the sloped surface (0 / omitted = a solid wedge down to min(y0, y1))
   ramp(x0, y0, z0, x1, y1, z1, dir, mat = 0, th = 0) {
+    if (this.liftFn) {
+      // y0 at the low end (dir 0: +x rises, 1: -x, 2: +z, 3: -z), y1 at the high end
+      const f = this.liftFn, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      const lo = dir === 0 ? [x0, mz] : dir === 1 ? [x1, mz] : dir === 2 ? [mx, z0] : [mx, z1];
+      const hi = dir === 0 ? [x1, mz] : dir === 1 ? [x0, mz] : dir === 2 ? [mx, z1] : [mx, z0];
+      y0 += f(lo[0], y0, lo[1]); y1 += f(hi[0], y1, hi[1]);
+    }
     this.cols.push({ t: 1, x0, y0, z0, x1, y1, z1, d: dir, m: mat, th });
   }
   seg(ax, az, bx, bz, y0, y1, r = 0.15, mat = 0) {
+    if (this.liftFn) {
+      const f = this.liftFn, a0 = f(ax, y0, az), b0 = f(bx, y0, bz), a1 = f(ax, y1, az), b1 = f(bx, y1, bz);
+      y0 += Math.min(a0, b0); y1 += Math.max(a1, b1, Math.min(a0, b0));
+    }
     this.cols.push({ t: 2, ax, az, bx, bz, x0: Math.min(ax, bx) - r, x1: Math.max(ax, bx) + r, z0: Math.min(az, bz) - r, z1: Math.max(az, bz) + r, y0, y1, r, m: mat });
   }
   // A light source: shows as point light when near + ground pool + halo
   light(x, y, z, color, inten, range, thr, o = {}) {
     const c = typeof color === 'string' ? lin(color) : color;
-    this.lights.push({ x, y, z, r: c.r, g: c.g, b: c.b, i: inten, range, thr, always: !!o.always });
+    this.lights.push({ x, y: this.liftFn ? y + this.liftFn(x, y, z) : y, z, r: c.r, g: c.g, b: c.b, i: inten, range, thr, always: !!o.always });
     const groundY = o.groundY !== undefined ? o.groundY : 0.16;
     if (o.pool !== 0) {
       const rad = o.pool || range * 0.55;

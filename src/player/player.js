@@ -161,7 +161,16 @@ export class Player {
         if (col.inRiver(p.x, oz)) p.z = oz; else if (col.inRiver(ox, p.z)) p.x = ox; else { p.x = ox; p.z = oz; }
       }
     }
-    const g = col.groundAt(p.x, p.z, p.y + STEP);
+    let g = col.groundAt(p.x, p.z, p.y + STEP);
+    if (this.grounded && !this.noclip && !this.terrainOK(p.x, p.z, p.y, ox, oz, g)) {
+      // a retaining wall or a slope too steep to climb: slide along it, or stay put
+      let ok = false;
+      for (const [tx, tz] of [[p.x, oz], [ox, p.z]]) {
+        const gg = col.groundAt(tx, tz, p.y + STEP);
+        if ((tx !== ox || tz !== oz) && this.terrainOK(tx, tz, p.y, ox, oz, gg) && col.penetration({ x: tx, z: tz }, p.y, HEIGHT, R, STEP) <= 0.02) { p.x = tx; p.z = tz; g = gg; ok = true; break; }
+      }
+      if (!ok) { p.x = ox; p.z = oz; g = col.groundAt(ox, oz, p.y + STEP); }
+    }
     if (this.grounded) {
       if (g >= p.y - 0.6) {
         // a step up or down must leave room for the body: no climbing a stair edge into the
@@ -187,6 +196,18 @@ export class Player {
       const sp = this.safeSpot ? this.safeSpot(p.x, p.z) : { x: p.x, z: p.z };
       this.teleport(sp.x, sp.z);
     }
+  }
+
+  // Terrain the feet can take from (ox, oz): no stepping up a wall higher than STEP, no
+  // walking up ground steeper than about 42 degrees (kerbs and stairs are steps, not slopes)
+  terrainOK(x, z, y, ox, oz, g) {
+    if (g > y + STEP + 0.01) return false;
+    const dx = x - ox, dz = z - oz, d = Math.hypot(dx, dz);
+    if (d < 1e-5 || g <= y + 0.01) return true;
+    const col = this.col, b = col.baseHeight(x, z);
+    if (b < g - 1e-3) return true; // standing on a collider (stairs, platforms)
+    const back = col.baseHeight(x - (dx / d) * 0.6, z - (dz / d) * 0.6);
+    return (b - back) / 0.6 <= 0.9;
   }
 
   // Can the body stand at feet height y here? Nudges p sideways (a few cm) off an overhang edge

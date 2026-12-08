@@ -170,10 +170,14 @@ export class Renderer {
     // dry streets reflect nothing: skip the whole pass
     // (also off below street level: the oblique clip needs the camera above the plane)
     const cam = this.camera, rc = this.reflCam;
-    if (!this.quality.reflections || U.uWet.value < 0.03 || cam.position.y < 0.4) { U.uReflOn.value = 0; return; }
+    // the mirror plane is the street surface under the camera (the city is not flat: on a
+    // slope the reflections are approximate, which wet asphalt hides well)
+    const T = world && world.city && world.city.terrain;
+    const y0 = T ? Math.round(T.s(cam.position.x, cam.position.z) * 4) / 4 : 0;
+    if (!this.quality.reflections || U.uWet.value < 0.03 || cam.position.y < y0 + 0.4) { U.uReflOn.value = 0; return; }
     rc.copy(cam, false);
     rc.layers.set(LAYER_REFLECT);
-    const y0 = 0.0;
+    this.reflPlane.constant = -(y0 + 0.18);
     const t = this._rv || (this._rv = { dir: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4() });
     rc.position.set(cam.position.x, 2 * y0 - cam.position.y, cam.position.z);
     cam.getWorldDirection(t.dir);

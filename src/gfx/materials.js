@@ -341,7 +341,8 @@ function cityCompile(shader, material) {
           float st = texture2D(uDetail, vec2(tu.x * 0.21, tu.y * 0.045) + 0.13).b;
           dirt += smoothstep(0.55, 0.9, st) * 0.42;
           float edge = 0.3 + 1.0 * d2.g;
-          float hy = vWPos.y;
+          // height above the ground the wall stands on (the lift it got, kept in aData.y)
+          float hy = vWPos.y - (vData.y < -0.5 ? -vData.y - 10.0 : 0.0);
           dirt += (1.0 - smoothstep(edge - 0.25, edge, hy)) * 0.5 * step(-0.5, hy);
           dirt += (smoothstep(edge - 0.07, edge, hy) - smoothstep(edge, edge + 0.05, hy)) * 0.25;
         } else if ((fl & 1) != 0) {
@@ -459,7 +460,7 @@ export function makeSignMaterial(atlas, detail = false) {
           float fk = 1.0;
           if (vData.y > 2.5) { float t = floor(uTime * 12.0 + vWPos.x * 3.0); fk = h12(vec2(t, vWPos.z)) > 0.985 ? 0.25 : 1.0; }
           float dim = always ? mix(0.4, 1.0, uNight) : mix(0.08, 1.0, uNight);
-          totalEmissiveRadiance = diffuseColor.rgb * vData.y * on * dim * fk * uSignBoost;
+          totalEmissiveRadiance = diffuseColor.rgb * max(vData.y, 0.0) * on * dim * fk * uSignBoost;
         }`);
   };
   m.customProgramCacheKey = () => 'sign' + (detail ? 'D' : 'S');

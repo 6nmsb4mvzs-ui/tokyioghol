@@ -1,5 +1,8 @@
 // Fast mesh accumulator. All static city geometry is emitted through this.
 // Vertex format: position, normal, uv, color (u8x4), aData = (layer, emissive, flags, occ/threshold)
+// A non-emissive vertex that was lifted onto the terrain keeps the ground height it was
+// lifted by in aData.y, as -(10 + height), so the shader's weathering (rising damp at the
+// foot of walls) stays at the foot of the wall wherever the ground is.
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 
@@ -13,6 +16,9 @@ export const F_ROADCUT = 64;   // discard on the carriageway of a curved road
 export const F_WALKCUT = 128;  // discard on a curved road and its pavements
 export const F_BASECUT = 256;  // discard where the street grid covers the ground (land base)
 export const F_CUTOUT = 512;   // see-through where the texture is dark (chain-link, mesh)
+
+const LIFT_BED = -3.6;   // the lift fades out from street level down to the sea bed
+const LIFT_TOL = 0.025;  // ground tessellation tolerance (m)
 
 export class MeshBuilder {
   constructor(cap = 4096) {
@@ -29,6 +35,38 @@ export class MeshBuilder {
     this.ox = 0; this.oy = 0; this.oz = 0; this.c = 1; this.s = 0;
     this.cr = 255; this.cg = 255; this.cb = 255;
     this.layer = 0; this.emis = 0; this.flags = 0; this.occ = 0;
+    // terrain lift (see setLift)
+    this.liftFn = null; this.liftTess = false; this.liftTop = 0; this.anch = false; this.anchDy = 0;
+    // ground reference for geometry drawn at absolute heights (no lift): fn(x, z) -> height
+    this.groundRef = null;
+  }
+
+  // Terrain: from now on every vertex is raised by fn(x, y, z) (world position before the
+  // lift), faded out below street level toward the sea bed (sea walls keep their foot) and,
+  // with o.top, toward that height (viaduct piers stand on the ground, decks stay put).
+  // Objects placed with at() move rigidly with the value at their origin, blending into the
+  // per-vertex value beyond 1.5-4 m from it (so walls and fences follow the ground). With
+  // o.tess, quads drawn at the reset origin are subdivided where the ground bends, and
+  // upward faces tilt their normals with the slope.
+  setLift(fn, o = {}) {
+    this.liftFn = fn; this.liftTess = !!o.tess; this.liftTop = o.top || 0;
+    this.anch = false;
+    if (fn && (this.ox !== 0 || this.oz !== 0)) { this.anch = true; this.anchDy = fn(this.ox, this.oy, this.oz); }
+    return this;
+  }
+  _lift(px, py, pz) {
+    let dy;
+    if (this.anch) {
+      dy = this.anchDy;
+      const dx = px - this.ox, dz = pz - this.oz, d2 = dx * dx + dz * dz;
+      if (d2 > 2.25) {
+        const d = Math.sqrt(d2), t = d >= 4 ? 1 : (d - 1.5) / 2.5, w = t * t * (3 - 2 * t);
+        dy += (this.liftFn(px, py, pz) - dy) * w;
+      }
+    } else dy = this.liftFn(px, py, pz);
+    if (py < 0) dy *= py <= LIFT_BED ? 0 : 1 - py / LIFT_BED;
+    if (this.liftTop) dy *= py >= this.liftTop ? 0 : 1 - py / this.liftTop;
+    return dy;
   }
 
   get empty() { return this.ni === 0; }
@@ -53,7 +91,11 @@ export class MeshBuilder {
   }
 
   // --- state
-  at(ox, oy, oz, yaw = 0) { this.ox = ox; this.oy = oy; this.oz = oz; this.c = Math.cos(yaw); this.s = Math.sin(yaw); return this; }
+  at(ox, oy, oz, yaw = 0) {
+    this.ox = ox; this.oy = oy; this.oz = oz; this.c = Math.cos(yaw); this.s = Math.sin(yaw);
+    if (this.liftFn) { this.anch = ox !== 0 || oz !== 0; if (this.anch) this.anchDy = this.liftFn(ox, oy, oz); }
+    return this;
+  }
   reset() { return this.at(0, 0, 0, 0); }
   rgb(r, g, b) { this.cr = clampByte(r * 255); this.cg = clampByte(g * 255); this.cb = clampByte(b * 255); return this; }
   // sRGB hex colour -> linear vertex colour
@@ -69,23 +111,42 @@ export class MeshBuilder {
     const i = this.n++;
     const c = this.c, s = this.s;
     const i3 = i * 3;
-    this.pos[i3] = this.ox + x * c + z * s;
-    this.pos[i3 + 1] = this.oy + y;
-    this.pos[i3 + 2] = this.oz - x * s + z * c;
-    this.nrm[i3] = nx * c + nz * s;
-    this.nrm[i3 + 1] = ny;
-    this.nrm[i3 + 2] = -nx * s + nz * c;
+    const px = this.ox + x * c + z * s, pz = this.oz - x * s + z * c;
+    let py = this.oy + y;
+    let wx = nx * c + nz * s, wy = ny, wz = -nx * s + nz * c;
+    let gref = 0;
+    if (this.liftFn) {
+      const dy = this._lift(px, py, pz);
+      gref = dy;
+      if (this.liftTess && !this.anch && wy > 0.5) {
+        // tilt upward normals with the ground
+        const e = 0.5, f = this.liftFn;
+        const gx = (f(px + e, py, pz) - f(px - e, py, pz)) / (2 * e), gz = (f(px, py, pz + e) - f(px, py, pz - e)) / (2 * e);
+        wx -= gx * wy; wz -= gz * wy;
+        const l = Math.hypot(wx, wy, wz) || 1;
+        wx /= l; wy /= l; wz /= l;
+      }
+      py += dy;
+    } else if (this.groundRef) gref = this.groundRef(px, pz);
+    this.pos[i3] = px;
+    this.pos[i3 + 1] = py;
+    this.pos[i3 + 2] = pz;
+    this.nrm[i3] = wx;
+    this.nrm[i3 + 1] = wy;
+    this.nrm[i3 + 2] = wz;
     this.uv[i * 2] = u;
     this.uv[i * 2 + 1] = v;
     const i4 = i * 4;
     this.col[i4] = this.cr; this.col[i4 + 1] = this.cg; this.col[i4 + 2] = this.cb; this.col[i4 + 3] = 255;
-    this.dat[i4] = this.layer; this.dat[i4 + 1] = this.emis; this.dat[i4 + 2] = this.flags; this.dat[i4 + 3] = this.occ;
+    this.dat[i4] = this.layer; this.dat[i4 + 2] = this.flags; this.dat[i4 + 3] = this.occ;
+    this.dat[i4 + 1] = this.emis > 0 || gref === 0 ? this.emis : -10 - Math.max(-9, gref);
     return i;
   }
   tri(a, b, c) { const k = this.ni; this.idx[k] = a; this.idx[k + 1] = b; this.idx[k + 2] = c; this.ni += 3; }
 
   // Quad from 4 points (counter-clockwise seen from the front). uv: [u0,v0,u1,v1]
   quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0 = 0, v0 = 0, u1 = 1, v1 = 1) {
+    if (this.liftTess && this.liftFn && !this.anch && this._tess(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1)) return this;
     this.grow(4, 6);
     let ux = bx - ax, uy = by - ay, uz = bz - az;
     let vx = dx - ax, vy = dy - ay, vz = dz - az;
@@ -99,6 +160,46 @@ export class MeshBuilder {
     this.tri(i, i + 1, i + 2);
     this.tri(i, i + 2, i + 3);
     return this;
+  }
+
+  // Split a quad where the lift bends between its corners (more than LIFT_TOL off the
+  // bilinear blend of the corner values). Returns true when it drew the pieces itself.
+  _tess(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1) {
+    if ((this._td || 0) > 7) return false;
+    const c = this.c, s = this.s, ox = this.ox, oz = this.oz, f = this.liftFn;
+    const W = (x, y, z) => f(ox + x * c + z * s, this.oy + y, oz - x * s + z * c);
+    const fa = W(ax, ay, az), fb = W(bx, by, bz), fc = W(cx, cy, cz), fd = W(dx, dy, dz);
+    const lu = Math.hypot(bx - ax, bz - az, by - ay) + Math.hypot(cx - dx, cz - dz, cy - dy);
+    const lv = Math.hypot(dx - ax, dz - az, dy - ay) + Math.hypot(cx - bx, cz - bz, cy - by);
+    const eu = lu > 1.2 ? Math.max(Math.abs(W((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2) - (fa + fb) / 2), Math.abs(W((dx + cx) / 2, (dy + cy) / 2, (dz + cz) / 2) - (fd + fc) / 2)) : 0;
+    const ev = lv > 1.2 ? Math.max(Math.abs(W((ax + dx) / 2, (ay + dy) / 2, (az + dz) / 2) - (fa + fd) / 2), Math.abs(W((bx + cx) / 2, (by + cy) / 2, (bz + cz) / 2) - (fb + fc) / 2)) : 0;
+    const ec = lu > 1.2 || lv > 1.2 ? Math.abs(W((ax + bx + cx + dx) / 4, (ay + by + cy + dy) / 4, (az + bz + cz + dz) / 4) - (fa + fb + fc + fd) / 4) : 0;
+    const su = eu > LIFT_TOL || (ec > LIFT_TOL && lu >= lv), sv = ev > LIFT_TOL || (ec > LIFT_TOL && lv > lu);
+    if (!su && !sv) return false;
+    this._td = (this._td || 0) + 1;
+    const L = (p, q, t) => p + (q - p) * t;
+    if (su && sv) {
+      const mx = (ax + bx + cx + dx) / 4, my = (ay + by + cy + dy) / 4, mz = (az + bz + cz + dz) / 4;
+      const abx = (ax + bx) / 2, aby = (ay + by) / 2, abz = (az + bz) / 2, dcx = (dx + cx) / 2, dcy = (dy + cy) / 2, dcz = (dz + cz) / 2;
+      const adx = (ax + dx) / 2, ady = (ay + dy) / 2, adz = (az + dz) / 2, bcx = (bx + cx) / 2, bcy = (by + cy) / 2, bcz = (bz + cz) / 2;
+      const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+      this.quad(ax, ay, az, abx, aby, abz, mx, my, mz, adx, ady, adz, u0, v0, um, vm);
+      this.quad(abx, aby, abz, bx, by, bz, bcx, bcy, bcz, mx, my, mz, um, v0, u1, vm);
+      this.quad(mx, my, mz, bcx, bcy, bcz, cx, cy, cz, dcx, dcy, dcz, um, vm, u1, v1);
+      this.quad(adx, ady, adz, mx, my, mz, dcx, dcy, dcz, dx, dy, dz, u0, vm, um, v1);
+    } else if (su) {
+      const um = (u0 + u1) / 2;
+      const abx = L(ax, bx, 0.5), aby = L(ay, by, 0.5), abz = L(az, bz, 0.5), dcx = L(dx, cx, 0.5), dcy = L(dy, cy, 0.5), dcz = L(dz, cz, 0.5);
+      this.quad(ax, ay, az, abx, aby, abz, dcx, dcy, dcz, dx, dy, dz, u0, v0, um, v1);
+      this.quad(abx, aby, abz, bx, by, bz, cx, cy, cz, dcx, dcy, dcz, um, v0, u1, v1);
+    } else {
+      const vm = (v0 + v1) / 2;
+      const adx = L(ax, dx, 0.5), ady = L(ay, dy, 0.5), adz = L(az, dz, 0.5), bcx = L(bx, cx, 0.5), bcy = L(by, cy, 0.5), bcz = L(bz, cz, 0.5);
+      this.quad(ax, ay, az, bx, by, bz, bcx, bcy, bcz, adx, ady, adz, u0, v0, u1, vm);
+      this.quad(adx, ady, adz, bcx, bcy, bcz, cx, cy, cz, dx, dy, dz, u0, vm, u1, v1);
+    }
+    this._td--;
+    return true;
   }
 
   // Vertical wall from (x0,z0) to (x1,z1); outward normal = (-dz, 0, dx).
@@ -344,6 +445,7 @@ export class MeshBuilder {
   // ---------------------------------------------------------------- rounded shapes
   // Smooth-shaded vertical quad from A to B with a normal per end.
   wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, u0, v0, u1, v1) {
+    if (this.liftTess && this.liftFn && !this.anch) return this.quad(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az, u0, v0, u1, v1);
     this.grow(4, 6);
     const i = this.vert(ax, y0, az, nax, 0, naz, u0, v0);
     this.vert(bx, y0, bz, nbx, 0, nbz, u1, v0);
@@ -390,6 +492,15 @@ export class MeshBuilder {
   outlineRing(outer, inner, y, tile = 4, down = false, yi = y) {
     const n = outer.length;
     const ny = down ? -1 : 1;
+    if (this.liftTess && this.liftFn && !this.anch && !down) {
+      // as quads, so the ground tessellation can bend them over the terrain
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, a = outer[i], b = outer[j], c = inner[j], d = inner[i];
+        if (Math.hypot(b.x - a.x, b.z - a.z) < 1e-4 && Math.hypot(c.x - d.x, c.z - d.z) < 1e-4) continue;
+        this._quadUV(a.x, y, a.z, b.x, y, b.z, c.x, yi, c.z, d.x, yi, d.z, tile);
+      }
+      return this;
+    }
     this.grow(n * 2, n * 6);
     const b = this.n;
     for (let i = 0; i < n; i++) {
@@ -402,6 +513,46 @@ export class MeshBuilder {
       if (!down) { this.tri(o0, o1, i0); this.tri(o1, i1, i0); } else { this.tri(o0, i0, o1); this.tri(o1, i0, i1); }
     }
     return this;
+  }
+  // ground quad with world-planar uv (x / tile, -z / tile) at every corner; split into two
+  // triangles' worth of quads where the corners are not a parallelogram in uv
+  _quadUV(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, tile) {
+    // keep it facing up whichever way the outline runs
+    const nyv = (bz - az) * (dx - ax) - (bx - ax) * (dz - az);
+    if (nyv < 0) { let t; t = bx; bx = dx; dx = t; t = by; by = dy; dy = t; t = bz; bz = dz; dz = t; }
+    // planar mapping cannot be expressed as one uv rect on a trapezoid: draw it as a
+    // tessellated quad on a bounding parallelogram is overkill; split into its triangles instead
+    this._triUV(ax, ay, az, bx, by, bz, cx, cy, cz, tile);
+    this._triUV(ax, ay, az, cx, cy, cz, dx, dy, dz, tile);
+  }
+  // upward ground triangle with planar uv, subdivided where the lift bends
+  _triUV(ax, ay, az, bx, by, bz, cx, cy, cz, tile, depth = 0) {
+    const ab = Math.hypot(bx - ax, bz - az), bc = Math.hypot(cx - bx, cz - bz), ca = Math.hypot(ax - cx, az - cz);
+    if (ab < 1e-4 || bc < 1e-4 || ca < 1e-4) return;
+    if (depth < 8 && this.liftFn && Math.max(ab, bc, ca) > 1.2) {
+      const f = this.liftFn, oy = this.oy;
+      const fa = f(ax, oy + ay, az), fb = f(bx, oy + by, bz), fc = f(cx, oy + cy, cz);
+      // split the longest edge where the lift bends along it
+      let e = 0, m = ab;
+      if (bc > m) { m = bc; e = 1; }
+      if (ca > m) { m = ca; e = 2; }
+      const P = e === 0 ? [ax, ay, az, bx, by, bz, fa, fb] : e === 1 ? [bx, by, bz, cx, cy, cz, fb, fc] : [cx, cy, cz, ax, ay, az, fc, fa];
+      const mx = (P[0] + P[3]) / 2, my = (P[1] + P[4]) / 2, mz = (P[2] + P[5]) / 2;
+      const err = Math.abs(f(mx, oy + my, mz) - (P[6] + P[7]) / 2);
+      const cen = Math.abs(f((ax + bx + cx) / 3, oy + (ay + by + cy) / 3, (az + bz + cz) / 3) - (fa + fb + fc) / 3);
+      if (err > LIFT_TOL || cen > LIFT_TOL) {
+        if (e === 0) { this._triUV(ax, ay, az, mx, my, mz, cx, cy, cz, tile, depth + 1); this._triUV(mx, my, mz, bx, by, bz, cx, cy, cz, tile, depth + 1); }
+        else if (e === 1) { this._triUV(ax, ay, az, bx, by, bz, mx, my, mz, tile, depth + 1); this._triUV(ax, ay, az, mx, my, mz, cx, cy, cz, tile, depth + 1); }
+        else { this._triUV(ax, ay, az, bx, by, bz, mx, my, mz, tile, depth + 1); this._triUV(mx, my, mz, bx, by, bz, cx, cy, cz, tile, depth + 1); }
+        return;
+      }
+    }
+    this.grow(3, 3);
+    const i = this.vert(ax, ay, az, 0, 1, 0, ax / tile, -az / tile);
+    this.vert(bx, by, bz, 0, 1, 0, bx / tile, -bz / tile);
+    this.vert(cx, cy, cz, 0, 1, 0, cx / tile, -cz / tile);
+    // counter-clockwise seen from above
+    if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) this.tri(i, i + 1, i + 2); else this.tri(i, i + 2, i + 1);
   }
   // Sloped band from an outer outline at ya up to an inner outline at yb (bevels, copings)
   outlineSlope(outer, inner, ya, yb) {
@@ -553,7 +704,7 @@ export class MeshBuilder {
     g.computeBoundingBox();
     return g;
   }
-  clear() { this.n = 0; this.ni = 0; this.reset(); }
+  clear() { this.n = 0; this.ni = 0; this.liftFn = null; this.anch = false; this.groundRef = null; this.reset(); }
 }
 
 // Split an indexed geometry into square cells (by triangle centroid in x/z) so each part can be

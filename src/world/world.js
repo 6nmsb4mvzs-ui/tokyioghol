@@ -112,8 +112,9 @@ export class World {
     const g = city.chunkGrid;
     const vis = this.vis;
     // static colliders for all buildings and blocks
-    for (const b of city.buildings) for (const c of b.cols) this.collision.addStatic(c);
-    for (const blk of city.blocks) this.collision.addStatic({ t: 0, x0: blk.x0, y0: -5, z0: blk.z0, x1: blk.x1, y1: CURB, z1: blk.z1, m: 9 });
+    // (the kerbed blocks and the lot pads are part of the terrain: Collision.baseHeight)
+    for (const b of city.buildings) for (const c of b.cols) { c.y0 += b.pad || 0; c.y1 += b.pad || 0; this.collision.addStatic(c); }
+    const T = city.terrain;
     const GS = 2;
     const ngx = Math.ceil(g.nx / GS), ngz = Math.ceil(g.nz / GS);
     const B = { ground: new MeshBuilder(65536), marks: new MeshBuilder(16384), shell: new MeshBuilder(65536), fine: new MeshBuilder(65536), sign: new MeshBuilder(8192) };
@@ -126,7 +127,12 @@ export class World {
         const chunks = [];
         for (let j = gj * GS; j < Math.min(g.nz, gj * GS + GS); j++) for (let i = gi * GS; i < Math.min(g.nx, gi * GS + GS); i++) chunks.push(city.chunks[j * g.nx + i]);
         const gbox = new THREE.Box3();
-        for (const ch of chunks) { gbox.expandByPoint(new THREE.Vector3(ch.x0, 0, ch.z0)); gbox.expandByPoint(new THREE.Vector3(ch.x1, 0, ch.z1)); }
+        for (const ch of chunks) {
+          // the ground's height range under the group
+          let lo = Infinity, hi = -Infinity;
+          for (let x = ch.x0; x <= ch.x1; x += 20) for (let z = ch.z0; z <= ch.z1; z += 20) { const h = T.s(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+          gbox.expandByPoint(new THREE.Vector3(ch.x0, lo, ch.z0)); gbox.expandByPoint(new THREE.Vector3(ch.x1, hi, ch.z1));
+        }
         const grp = vis.group(gbox);
         lod.clear();
         for (const ch of chunks) {
@@ -139,7 +145,15 @@ export class World {
           vis.add(cell, this.addMesh(B.fine, this.mat, true, true, P), { tier: 'hq', maxD: 'fine', shadowD: 'fineShadow' });
           vis.add(cell, this.addMesh(B.sign, this.signMat, false, false, P), { reflect: true });
           const occ = [];
-          for (const lot of ch.lots) if (lot.b) { occluderBoxes(lot.b, occ); buildShell(lot.b, lod, true); }
+          for (const lot of ch.lots) {
+            if (!lot.b) continue;
+            const o0 = occ.length;
+            occluderBoxes(lot.b, occ);
+            for (let q = o0; q < occ.length; q += 6) { occ[q + 1] += lot.pad; occ[q + 4] += lot.pad; }
+            lod.setLift(T.liftLot(lot));
+            buildShell(lot.b, lod, true);
+          }
+          lod.setLift(null);
           if (occ.length) vis.setOccluders(ch.id, new Float32Array(occ));
         }
         if (!lod.empty) vis.add(vis.cell('lod' + gi + ',' + gj, grp), this.addMesh(lod, this.mat, false, false, P), { tier: 'lod' });
@@ -152,10 +166,16 @@ export class World {
     {
       const mb = new MeshBuilder(65536), sb = new MeshBuilder(4096), gb = new GlowBuilder();
       const ctx = new BuildCtx(mb, sb, gb, new RNG(99));
+      // the landmark parks are flat (their streets are pinned to street level)
       for (const sp of city.specials) buildSpecialStatic(sp, ctx, city);
+      // viaduct piers stand on the ground, the decks stay level
+      ctx.setLift(T.liftS, { top: 8.5 });
       buildRailStatic(city, ctx);
+      ctx.setLift(T.liftS, { tess: true });
       buildGeoStatic(city, ctx);
+      ctx.setLift(T.liftS, { tess: true, top: 8.5 });
       buildLinesStatic(city, ctx);
+      ctx.setLift(null);
       const CS = 160;
       const cells = (b, fn, cs = CS) => { if (b.empty) return; const geo = b.toGeometry(); for (const p of splitGeometry(geo, cs)) fn(p); geo.dispose(); };
       cells(mb, (p) => vis.add('s' + p.key, this.addMesh(p.geometry, this.mat, true, true, P), { shadowD: 'shadow' }));
@@ -175,6 +195,26 @@ export class World {
     }
   }
 
+  // a static box collider on the graded street surface (long boxes on a slope span its range)
+  addLifted(c) {
+    const T = this.city.terrain;
+    // long boxes are cut into 6 m pieces so each follows the slope closely
+    const lx = c.x1 - c.x0, lz = c.z1 - c.z0;
+    if (Math.max(lx, lz) > 8) {
+      const n = Math.ceil(Math.max(lx, lz) / 6);
+      for (let k = 0; k < n; k++) {
+        const q = { ...c };
+        if (lx >= lz) { q.x0 = c.x0 + lx * k / n; q.x1 = c.x0 + lx * (k + 1) / n; } else { q.z0 = c.z0 + lz * k / n; q.z1 = c.z0 + lz * (k + 1) / n; }
+        this.addLifted(q);
+      }
+      return;
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (const [x, z] of [[c.x0, c.z0], [c.x1, c.z0], [c.x0, c.z1], [c.x1, c.z1], [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2]]) { const h = T.s(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    c.y0 += lo; c.y1 += hi;
+    this.collision.addStatic(c);
+  }
+
   // mb: a MeshBuilder or a finished geometry
   addMesh(mb, mat, cast, recv, parent, reflect = false) {
     if (!mb || mb.empty) return null;
@@ -189,20 +229,25 @@ export class World {
   }
 
   chunkStatic(ch, B) {
+    const T = this.city.terrain;
     // ground opens up over water, shore and curved roads (the cut texture decides where)
     const cut = F_RIVERCUT | F_ROADCUT;
-    // roads
+    // roads, junctions and bridges follow the graded street profiles
+    for (const k of ['ground', 'marks', 'sign', 'shell']) B[k].setLift(T.liftS, { tess: true });
     for (const e of ch.edges) this.roadEdge(B.ground, B.sign, e, e.road.seaBridge ? 0 : cut, B.marks);
     for (const n of ch.nodes) this.roadNode(B.ground, B.sign, n, cut, B.marks);
     for (const br of ch.bridges) this.bridgeStatic(B.shell, br);
-    // blocks
+    // blocks: pavements and yards over the block's patch, lots as flat pads
     for (const blk of ch.blocks) this.blockGround(B.ground, blk, F_RIVERCUT | F_WALKCUT);
-    // buildings: shells, then the frames and lattices of their far-visible signs
+    // buildings on their pads: shells, then the frames and lattices of their far-visible signs
     for (const lot of ch.lots) {
       if (!lot.b) continue;
+      const f = T.liftLot(lot);
+      B.shell.setLift(f); B.sign.setLift(f); B.fine.setLift(f);
       buildShell(lot.b, B.shell);
       buildFarSigns(lot.b, B.sign, B.fine);
     }
+    for (const k in B) B[k].setLift(null);
   }
 
   // road surface into mb, painted markings into mk (their own mesh: polygon-offset against
@@ -252,8 +297,8 @@ export class World {
       if (m1 > m0 && r.w >= 20) {
         if (r.axis === 'x') mb.box(m0, 0, r.c - 1, m1, 0.2, r.c + 1, { topLayer: L.GRASS });
         else mb.box(r.c - 1, 0, m0, r.c + 1, 0.2, m1, { topLayer: L.GRASS });
-        if (r.axis === 'x') this.collision.addStatic({ t: 0, x0: m0, y0: 0, z0: r.c - 1, x1: m1, y1: 0.2, z1: r.c + 1, m: 0 });
-        else this.collision.addStatic({ t: 0, x0: r.c - 1, y0: 0, z0: m0, x1: r.c + 1, y1: 0.2, z1: m1, m: 0 });
+        if (r.axis === 'x') this.addLifted({ t: 0, x0: m0, y0: 0, z0: r.c - 1, x1: m1, y1: 0.2, z1: r.c + 1, m: 0 });
+        else this.addLifted({ t: 0, x0: r.c - 1, y0: 0, z0: m0, x1: r.c + 1, y1: 0.2, z1: m1, m: 0 });
       }
       mk.mat(L.WHITE, 0, fl);
       const half = r.w / 2;
@@ -352,15 +397,15 @@ export class World {
       mb.mat(L.CONCRETE).hex('#a8a49c').box(br.a0, -1.4, r.z0 - 0.6, br.a1, -0.01, r.z1 + 0.6, { top: false, bottom: true });
       mb.box(br.a0, 0, r.z0 - 0.6, br.a1, 0.9, r.z0);
       mb.box(br.a0, 0, r.z1, br.a1, 0.9, r.z1 + 0.6);
-      this.collision.addStatic({ t: 0, x0: br.a0, y0: 0, z0: r.z0 - 0.6, x1: br.a1, y1: 0.9, z1: r.z0, m: 0 });
-      this.collision.addStatic({ t: 0, x0: br.a0, y0: 0, z0: r.z1, x1: br.a1, y1: 0.9, z1: r.z1 + 0.6, m: 0 });
+      this.addLifted({ t: 0, x0: br.a0, y0: 0, z0: r.z0 - 0.6, x1: br.a1, y1: 0.9, z1: r.z0, m: 0 });
+      this.addLifted({ t: 0, x0: br.a0, y0: 0, z0: r.z1, x1: br.a1, y1: 0.9, z1: r.z1 + 0.6, m: 0 });
     } else {
       mb.flat(r.x0, br.a0, r.x1, br.a1, 0.004, 8);
       mb.mat(L.CONCRETE).hex('#a8a49c').box(r.x0 - 0.6, -1.4, br.a0, r.x1 + 0.6, -0.01, br.a1, { top: false, bottom: true });
       mb.box(r.x0 - 0.6, 0, br.a0, r.x0, 0.9, br.a1);
       mb.box(r.x1, 0, br.a0, r.x1 + 0.6, 0.9, br.a1);
-      this.collision.addStatic({ t: 0, x0: r.x0 - 0.6, y0: 0, z0: br.a0, x1: r.x0, y1: 0.9, z1: br.a1, m: 0 });
-      this.collision.addStatic({ t: 0, x0: r.x1, y0: 0, z0: br.a0, x1: r.x1 + 0.6, y1: 0.9, z1: br.a1, m: 0 });
+      this.addLifted({ t: 0, x0: r.x0 - 0.6, y0: 0, z0: br.a0, x1: r.x0, y1: 0.9, z1: br.a1, m: 0 });
+      this.addLifted({ t: 0, x0: r.x1, y0: 0, z0: br.a0, x1: r.x1 + 0.6, y1: 0.9, z1: br.a1, m: 0 });
     }
   }
 
@@ -395,13 +440,16 @@ export class World {
       const n = R[k] > 0.01 ? SEG + 1 : 1;
       for (let i = 0; i < n; i++) inner.push({ x: IC[k][0], z: IC[k][1] });
     }
+    const T = this.city.terrain;
+    mb.setLift(T.liftS, { tess: true });
     // sidewalk ring, curbstone band, bevel and curb face
     mb.mat(swL, 0, fl).white().outlineRing(stone, inner, CURB, 3);
     mb.mat(L.CONCRETE, 0, fl).hex('#c4c0b8').outlineRing(bev, stone, CURB, 2);
     mb.hex('#b8b4ac').outlineSlope(outer, bev, CURB - 0.04, CURB);
     mb.mat(L.CONCRETE, 0, cut).hex('#a8a49c').outlineWalls(outer, 0, CURB - 0.04, 2);
+    // yards, passages and open ground between the lots
     mb.mat(innerL, 0, innerL === L.GRASS || innerL === L.DIRT ? cut : fl).white();
-    mb.flat(ix0, iz0, ix1, iz1, CURB, 4);
+    this.openGround(mb, blk, ix0, iz0, ix1, iz1);
     // asphalt fills the corner left outside the curve
     mb.mat(L.ASPHALT, 0, fl).white();
     const CC = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]];
@@ -420,7 +468,92 @@ export class World {
         if (az * bx - ax * bz > 0) mb.tri(c0, c0 + 1 + i, c0 + 2 + i); else mb.tri(c0, c0 + 2 + i, c0 + 1 + i);
       }
     }
+    // the lots: flat pads with retaining walls
+    this.lotPads(mb, blk, innerL, fl);
+    mb.setLift(T.liftS, { tess: true });
     mb.white();
+  }
+
+  // Ground of the block's inner rect not covered by a lot, as merged rectangles
+  openGround(mb, blk, ix0, iz0, ix1, iz1) {
+    if (ix1 - ix0 < 0.05 || iz1 - iz0 < 0.05) return;
+    const lots = blk.lots;
+    if (!lots.length) { mb.flat(ix0, iz0, ix1, iz1, CURB, 4); return; }
+    const xs = [ix0, ix1], zs = [iz0, iz1];
+    for (const l of lots) { xs.push(clamp(l.x0, ix0, ix1), clamp(l.x1, ix0, ix1)); zs.push(clamp(l.z0, iz0, iz1), clamp(l.z1, iz0, iz1)); }
+    const uq = (a) => { a.sort((p, q) => p - q); const o = [a[0]]; for (const v of a) if (v - o[o.length - 1] > 0.02) o.push(v); return o; };
+    const X = uq(xs), Z = uq(zs);
+    for (let j = 0; j < Z.length - 1; j++) {
+      const cz = (Z[j] + Z[j + 1]) / 2;
+      let run = -1;
+      for (let i = 0; i <= X.length - 1; i++) {
+        let open = false;
+        if (i < X.length - 1) {
+          const cx = (X[i] + X[i + 1]) / 2;
+          open = !lots.some((l) => cx > l.x0 && cx < l.x1 && cz > l.z0 && cz < l.z1);
+        }
+        if (open && run < 0) run = i;
+        if (!open && run >= 0) { mb.flat(X[run], Z[j], X[i], Z[j + 1], CURB, 4); run = -1; }
+      }
+    }
+  }
+
+  // Every lot is a flat pad at its own height: top at pad + CURB, retaining walls down to
+  // lower ground around it and holding back higher open ground (a higher neighbouring lot
+  // draws the wall between the two).
+  lotPads(mb, blk, innerL, fl) {
+    const T = this.city.terrain;
+    const dt = blk.dtype;
+    const wallL = dt === 'oldtown' ? [L.STONE_PATH, '#a29c90'] : dt === 'residential' || dt === 'suburb' || dt === 'alt' || dt === 'mixed' || dt === 'shotengai' || dt === 'seaside' ? [L.BLOCKWALL, '#c4beb2'] : [L.CONCRETE, '#aaa69e'];
+    mb.setLift(null);
+    for (const lot of blk.lots) {
+      const top = lot.pad + CURB;
+      mb.mat(innerL, 0, fl).white().flat(lot.x0, lot.z0, lot.x1, lot.z1, top, 4);
+      mb.mat(wallL[0], 0, 0).hex(wallL[1]);
+      // edges: start, end, outward normal
+      const E = [[lot.x1, lot.z0, lot.x0, lot.z0, 0, -1], [lot.x1, lot.z1, lot.x1, lot.z0, 1, 0], [lot.x0, lot.z1, lot.x1, lot.z1, 0, 1], [lot.x0, lot.z0, lot.x0, lot.z1, -1, 0]];
+      for (const [ax, az, bx, bz, nx, nz] of E) {
+        const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / 1.5));
+        const S = [];
+        for (let q = 0; q <= n; q++) {
+          const t = q / n, x = ax + (bx - ax) * t + nx * 0.06, z = az + (bz - az) * t + nz * 0.06;
+          const other = T.lotAt(x, z, -0.001);
+          const o = other && other !== lot ? other.pad + CURB : T.groundY(x, z, this.city.slabCut(x, z));
+          S.push([o, !!(other && other !== lot)]);
+        }
+        // merge runs where the ground along the edge is straight (within 4 cm)
+        const keys = [0];
+        for (let q = 1; q <= n; q++) {
+          const a = keys[keys.length - 1];
+          let straight = q < n && S[q + 1][1] === S[a][1];
+          for (let r = a + 1; straight && r <= q; r++) {
+            const t = (r - a) / (q + 1 - a);
+            if (Math.abs(S[r][0] - (S[a][0] + (S[q + 1][0] - S[a][0]) * t)) > 0.04) straight = false;
+          }
+          if (!straight) keys.push(q);
+        }
+        for (let k = 0; k < keys.length - 1; k++) {
+          const qa = keys[k], qb = keys[k + 1], t0 = qa / n, t1 = qb / n;
+          const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+          const [o0, l0] = S[qa], [o1, l1] = S[qb];
+          const u0 = (len * t0) / 2, u1 = (len * t1) / 2;
+          // down to lower ground (facing out); damp rises from the ground at its foot
+          if (top - Math.min(o0, o1) > 0.05) {
+            const b0 = Math.min(top, o0) - 0.1, b1 = Math.min(top, o1) - 0.1;
+            const ex = x1 - x0, ez = z1 - z0, el = ex * ex + ez * ez || 1;
+            mb.groundRef = (x, z) => { const t = Math.max(0, Math.min(1, ((x - x0) * ex + (z - z0) * ez) / el)); return b0 + 0.1 + (b1 - b0) * t; };
+            mb.quad(x0, b0, z0, x1, b1, z1, x1, top, z1, x0, top, z0, u0, b0 / 2, u1, top / 2);
+          }
+          // holding back higher open ground (facing in), from the pad up
+          if (!l0 && !l1 && Math.max(o0, o1) - top > 0.05) {
+            const h0 = Math.max(top, o0), h1 = Math.max(top, o1);
+            mb.groundRef = () => top;
+            mb.quad(x1, top - 0.05, z1, x0, top - 0.05, z0, x0, h0, z0, x1, h1, z1, u1, top / 2, u0, Math.max(h0, h1) / 2);
+          }
+          mb.groundRef = null;
+        }
+      }
+    }
   }
 
   // ------------------------------------------------------------ near detail streaming
@@ -564,20 +697,29 @@ export class World {
     const ctx = new BuildCtx(mb, sb, gb, rng);
     ctx.signals = [];
     ctx.chunk = ch;
-    const city = this.city;
-    for (const lot of ch.lots) if (lot.b) { buildDetail(lot.b, ctx); yield; }
+    const city = this.city, T = city.terrain;
+    // each building's detail sits on its pad
+    for (const lot of ch.lots) if (lot.b) { ctx.setLift(T.liftLot(lot)); buildDetail(lot.b, ctx); yield; }
     ctx.rng = rng;
+    // street furniture stands on the ground (pavements, yards, pads)
+    ctx.setLift(T.liftG);
     for (const blk of ch.blocks) { this.blockDetail(blk, ctx); yield; }
     for (const n of ch.nodes) { this.nodeDetail(n, ctx); yield; }
+    ctx.setLift(T.liftS, { tess: true });
     for (const br of ch.bridges) { this.bridgeDetail(br, ctx); yield; }
+    ctx.setLift(T.liftG);
     for (const fb of city.footbridges) if (fb.x >= ch.x0 && fb.x < ch.x1 && fb.z >= ch.z0 && fb.z < ch.z1) { footbridge(ctx, fb, new RNG(fb.seed)); yield; }
-    for (const lot of ch.lots) if (lot.b) facadeUplights(lot.b, ctx, new RNG(lot.b.seed ^ 0x0b1e));
+    for (const lot of ch.lots) if (lot.b) { ctx.setLift(T.liftLot(lot)); facadeUplights(lot.b, ctx, new RNG(lot.b.seed ^ 0x0b1e)); }
     yield;
+    ctx.setLift(T.liftG);
     buildGeoDetail(city, ctx, ch);
     yield;
+    ctx.setLift(null);
     for (const sp of city.specials) buildSpecialDetail(sp, ctx, ch, city);
     yield;
+    ctx.setLift(T.liftG, { top: 8.5 });
     buildRailDetail(city, ctx, ch);
+    ctx.setLift(null);
     yield;
     const g1 = mb.empty ? null : mb.toGeometry();
     yield;
@@ -1144,12 +1286,12 @@ export class World {
         mb.hex('#111').box(-1.2, 0.48, -0.25, 1.2, 0.52, 0.05);
         for (const lx of [-0.65, 0, 0.65]) mb.hex('#1a1a1a').cyl(lx, 0.25, 0.0, 0.17, 0.17, 0.01, 8, 0);
         mb.reset();
-        ctx.signals.push({ kind: 'car', x: hxw, y: 5.5, z: hzw, yaw, node: n, axis: alongX ? 'x' : 'z' });
+        ctx.signals.push({ kind: 'car', x: hxw, y: 5.5 + (ctx.liftFn ? ctx.liftFn(hxw, 5.5, hzw) : 0), z: hzw, yaw, node: n, axis: alongX ? 'x' : 'z' });
         // pedestrian head on the pole facing across the crosswalk
         const pyaw = alongX ? (oz < 0 ? 0 : Math.PI) : (ox < 0 ? Math.PI / 2 : -Math.PI / 2);
         mb.at(x, 2.6, z, pyaw).mat(L.METAL).hex('#3a3e44').box(-0.2, 0, 0.1, 0.2, 0.8, 0.35);
         mb.reset();
-        ctx.signals.push({ kind: 'ped', x, y: 2.6, z, yaw: pyaw, node: n, axis: alongX ? 'z' : 'x' });
+        ctx.signals.push({ kind: 'ped', x, y: 2.6 + (ctx.liftFn ? ctx.liftFn(x, 2.6, z) : 0), z, yaw: pyaw, node: n, axis: alongX ? 'z' : 'x' });
         // one controller cabinet per junction, strapped to the pole on the pavement side
         if (i === (n.id % 4)) signalController(ctx, x, z, Math.atan2(Math.sign(ox), Math.sign(oz)));
         // street name plate

@@ -51,14 +51,22 @@ export function dressChunk(ch, d, city) { const it = dressChunkJob(ch, d, city);
 
 // the same work as a generator, so the streamer can spread it over frames
 export function* dressChunkJob(ch, d, city) {
-  for (const lot of ch.lots) if (lot.b) { dressBuilding(lot.b, d, city); yield; }
+  const T = city.terrain;
+  const lift = (fn, o) => { d.mb.setLift(fn, o); d.gm.setLift(fn, o); d.dm.setLift(fn, o); };
+  // buildings on their pads, street dressing on the ground
+  for (const lot of ch.lots) if (lot.b) { lift(T.liftLot(lot)); dressBuilding(lot.b, d, city); yield; }
+  lift(T.liftG, { tess: true });
   for (const blk of ch.blocks) { dressBlock(blk, d, city); yield; }
   for (const e of ch.edges) { dressRoad(e, d, city, ch); yield; }
   for (const n of ch.nodes) dressNode(n, d, city);
   yield;
+  // the spots were recorded on the lifted surfaces already
+  lift(null);
   spotArt(ch, d, city);
   yield;
+  lift(T.liftG, { top: 8.5 });
   pierArt(ch, d, city);
+  lift(null);
 }
 
 // ------------------------------------------------------------ street art density

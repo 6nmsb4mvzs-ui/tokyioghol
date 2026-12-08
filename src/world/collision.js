@@ -1,8 +1,9 @@
 // Collision world: axis-aligned boxes (t0), stair ramps (t1) and wall segments (t2)
 // in a uniform grid. Static colliders stay forever, chunk colliders stream in/out.
-// The terrain under the colliders comes from the geography fields: streets at 0, the
-// shore profile (sea walls, promenades, beaches, quays, rocks), river and canal beds,
-// pond beds and the sea floor.
+// The terrain under the colliders comes from the graded city surface (terrain.js: streets,
+// kerbed blocks, lot pads, the land off the grid and the mountains), the shore profile
+// (sea walls, promenades, beaches, quays, rocks), river and canal beds, pond beds and the
+// sea floor.
 import { WORLD } from './data.js';
 import { SEA, CURB } from './geo.js';
 
@@ -103,13 +104,19 @@ export class Collision {
       return Math.max(floor, SEA.water - SWIM);
     }
     const sh = city.shoreAt(x, z);
-    if (cs < sh.W) return shoreHeight(sh.name, cs, sh.W);
-    return 0;
+    if (cs < sh.W) {
+      // the shore profile, raised with the terrain from its foot at the sea bed (as drawn)
+      const y = shoreHeight(sh.name, cs, sh.W);
+      return y + city.terrain.s(x, z) * liftRamp(y);
+    }
+    // graded streets, kerbed blocks and lot pads (open over water, shore and curved roads)
+    return city.terrain.groundY(x, z, this.slabCut(x, z));
   }
   bridgeDeck(x, z) {
     const w = this.city.wayAt(x, z);
-    if (w && w.kind === 'road' && this.city.waySD(x, z) > 0) return CURB;
-    return 0;
+    const h = this.city.terrain.s(x, z);
+    if (w && w.kind === 'road' && this.city.waySD(x, z) > 0) return CURB + h;
+    return h;
   }
   // water surface at a point (null = dry land or a bridge / pier above it)
   waterLevel(x, z) {
@@ -307,6 +314,9 @@ export class Collision {
     return best;
   }
 }
+
+// the builders' terrain lift fades out below street level down to the sea bed
+function liftRamp(y) { return y >= 0 ? 1 : y <= -3.6 ? 0 : 1 + y / 3.6; }
 
 const SEA_LIMIT = 160; // how far out to sea one can swim
 const SWIM = 1.25;     // feet below the surface when out of one's depth

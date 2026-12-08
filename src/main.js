@@ -242,7 +242,8 @@ class Game {
   // Saved positions from older versions of the map land on the nearest street corner.
   safeSpot(x, z) {
     const c = this.city;
-    const ok = (px, pz) => !c.blockedAt(px, pz, 0.6) && this.collision.groundAt(px, pz, 200) < 1.2;
+    // (on the ground, not on a roof or a structure: within a step of the terrain there)
+    const ok = (px, pz) => !c.blockedAt(px, pz, 0.6) && this.collision.groundAt(px, pz, 200) < this.collision.baseHeight(px, pz) + 1.2;
     if (ok(x, z)) return { x, z };
     let best = null, bd = Infinity;
     for (const n of c.nodes) {
