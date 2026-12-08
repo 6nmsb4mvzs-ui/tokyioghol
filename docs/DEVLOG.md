@@ -27,6 +27,9 @@
   jobs with a 4 ms budget per frame), and chunks in the view direction come first.
 - The shadow map is re-rendered only while the sun is up. Temporary objects in the
   per-frame paths are reused.
+- The GPU buffers of unloaded chunks are freed a few per frame, from the frame after the
+  unload on, instead of all at once. Freeing five chunks' buffers in one frame lined up
+  with the last 50–110 ms frames of the streaming test.
 
 **Visibility (new `src/world/visibility.js`)**
 - Every city mesh belongs to a cell:
@@ -147,8 +150,14 @@
   - the first-person toggle and back.
 
 ### Performance
-- Shader compiles during play: none. The worst frame of the night sprint went from 1,671 ms
-  to 37 ms (SwiftShader, which is software rendering).
+- Shader compiles during play: none, in every scenario. Worst frames, before vs after
+  (SwiftShader, which is software rendering, so absolute times are high):
+  - night sprint: 1,671 ms → 37 ms;
+  - street fly-through at 25 m per frame (streaming stress): 592 ms → 35–54 ms over three
+    runs;
+  - rain starting at night: 26 ms; the dusk transition: 25–31 ms; every hand-held prop
+    and first person in the rain: 48 ms.
+- The first frame after a teleport is slower (about 65 ms) while the new area is set up.
 - Draw calls, culling on vs off:
   - street by day: 808 vs 2,184;
   - rooftop: 288 vs 2,128;
@@ -169,6 +178,9 @@
   anything.
 - Within a single frame the occlusion buffer is conservative. Something just behind a wall
   whose bottom is at the wall's foot is still drawn.
+- All timings come from headless software rendering. There, single frames of 50–100 ms
+  still turn up now and then: they move between runs and line up with no shader compile,
+  garbage collection or environment refresh. Timings on a real GPU have not been measured.
 
 ## v0.8.0: island world map, railways and a denser city
 

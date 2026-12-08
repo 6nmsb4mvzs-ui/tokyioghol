@@ -60,6 +60,7 @@ export class World {
     this.close = new Map();
     this.closeRadius = 120;
     this.near = new Map(); // chunk id -> {meshes, cols, lights}
+    this.trash = [];       // geometry of unloaded chunks, freed a few pieces per frame
     this.queue = [];
     this.lights = [];       // active light candidates from near chunks
     this.signals = [];      // signal heads from near chunks
@@ -428,6 +429,9 @@ export class World {
   // so walking into new streets never stalls a frame. Chunks in front of the camera
   // (viewDir) are built before the ones behind it.
   update(px, pz, budgetMs = 4) {
+    // Free the GPU buffers of unloaded chunks a few at a time, from the frame after the
+    // unload on: deleting a whole chunk's buffers at once can stall that frame.
+    for (let n = Math.max(8, this.trash.length >> 3); n > 0 && this.trash.length; n--) this.trash.pop().dispose();
     const city = this.city;
     const g = city.chunkGrid;
     const R = this.nearRadius;
@@ -544,7 +548,7 @@ export class World {
   unloadClose(id, cc) {
     for (const e of cc.entries) this.vis.remove(e);
     this.group.remove(cc.group);
-    for (const m of cc.meshes) m.geometry.dispose();
+    for (const m of cc.meshes) this.trash.push(m.geometry);
     this.close.delete(id);
   }
 
@@ -606,7 +610,7 @@ export class World {
   unload(id, nc) {
     for (const e of nc.entries) this.vis.remove(e);
     this.group.remove(nc.group);
-    for (const m of nc.meshes) m.geometry.dispose();
+    for (const m of nc.meshes) this.trash.push(m.geometry);
     this.collision.removeChunk(id);
     this.near.delete(id);
     this.dirtyLights = true;
