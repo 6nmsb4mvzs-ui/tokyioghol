@@ -13,6 +13,10 @@ const DCOL = {
   industrial: '#30302c', port: '#2a3036', seaside: '#33373a', alt: '#382c38', suburb: '#2a3230', shotengai: '#3c3026',
 };
 
+// minimap marker colours of the venues
+const MARK = { konbini: '#7cf0a8', cafe: '#e8b27a', restaurant: '#ff9a6a', bar: '#d79bff', club: '#ff5fc8', arcade: '#5fd8ff', laundry: '#9fd2ff',
+  clothing: '#ffe07a', vintage: '#e0c08a', boutique: '#ffb8d8', lobby: '#c8d0dc', atrium: '#f4e0b0', walkup: '#b8c0b0' };
+
 export class HUD {
   constructor(game) {
     this.g = game;
@@ -170,6 +174,17 @@ export class HUD {
     const sc = 1.8;
     x.scale(sc, sc);
     x.drawImage(this.mapImg, -(px - MX0) * MS, -(pz - MZ0) * MS);
+    // venues that can be entered nearby: small dots at their doors
+    const I = this.g.interiors;
+    if (I) {
+      for (const [d, v] of I.near) {
+        if (d > 70) break;
+        if (v.kind === 'apartment' || v.broken) continue;
+        const a = v.approach || v.box, ax = a.x !== undefined ? a.x : (a.x0 + a.x1) / 2, az = a.z !== undefined ? a.z : (a.z0 + a.z1) / 2;
+        x.fillStyle = MARK[v.kind] || '#ffd27a';
+        x.beginPath(); x.arc((ax - px) * MS, (az - pz) * MS, 1.5, 0, Math.PI * 2); x.fill();
+      }
+    }
     x.restore();
     // player arrow
     x.save();
@@ -233,6 +248,23 @@ export class HUD {
     if (this.frame++ % 2 === 0) this.drawMini(p.x, p.z, g.player.yaw);
     if (this.open === 'map') this.drawBig();
     $('fps').textContent = g.fpsText || '';
+    // what E would do now (doors, seats, counters, machines in the venues)
+    const f = g.interiors && !this.open && g.started ? g.interiors.focus : null;
+    const pl = f ? f.label : '';
+    if (pl !== this.promptLabel) {
+      this.promptLabel = pl;
+      const el = $('prompt');
+      if (pl) el.innerHTML = '<kbd>E</kbd>' + pl.replace(/[<>&]/g, '');
+      el.classList.toggle('on', !!pl);
+    }
+    if (this.noteT > 0) { this.noteT -= dt; if (this.noteT <= 0) $('note').classList.remove('on'); }
+  }
+  // a short text about what just happened (a can from the machine, a round of arcade)
+  note(msg) {
+    const el = $('note');
+    el.textContent = msg;
+    el.classList.add('on');
+    this.noteT = 3 + Math.min(4, msg.length / 28);
   }
 
   // ------------------------------------------------------------------ menus

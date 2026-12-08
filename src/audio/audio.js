@@ -3,14 +3,32 @@
 // outdoor AC units and transformers humming where they stand (a few pooled voices follow
 // the nearest ones), rain dripping off awnings, trains passing along the real lines in the
 // distance, and water lapping near canals, rivers and the sea.
+//
+// Indoors (interiors/manager.js reports how far inside the player is): the street goes
+// through a muffling bus (lowpass and quieter), the venue's own machines (fridges, the air
+// conditioner, washers, arcade cabinets, the club's bass through the walls) play as spatial
+// voices, doors open and close with their own sounds, footsteps take the floor's timbre and a
+// short room reverb, and the venue plays its background music (music.js).
 import { signalState } from '../world/signals.js';
+import { Music, styleFor } from './music.js';
 
 // spatial sources: voices per kind, audible range, distance falloff, level
 const KINDS = {
   vend: { n: 3, range: 16, ref: 1.6, roll: 1.4, gain: 0.5 },
   ac: { n: 3, range: 18, ref: 2, roll: 1.3, gain: 0.32 },
   hum: { n: 2, range: 13, ref: 1.6, roll: 1.4, gain: 0.45 },
+  // inside venues
+  fridge: { n: 3, range: 10, ref: 1.1, roll: 1.6, gain: 0.3 },
+  aircon: { n: 2, range: 9, ref: 1.1, roll: 1.5, gain: 0.2 },
+  washer: { n: 2, range: 11, ref: 1.2, roll: 1.4, gain: 0.4 },
+  arcade: { n: 2, range: 26, ref: 3, roll: 1.3, gain: 0.22 },
+  bass: { n: 1, range: 45, ref: 4, roll: 1.1, gain: 0.55 },
 };
+// kinds whose sound the venue's music replaces once the player is inside
+const MUSICAL = { arcade: 1, bass: 1 };
+// a muffled source: lowpass cutoff and level for a muffling amount 0..1
+const mufF = (m) => 18000 * Math.pow(480 / 18000, m);
+const mufG = (m) => 1 - 0.6 * m;
 
 export class Audio {
   constructor() {
@@ -29,6 +47,9 @@ export class Audio {
     this.master = c.createGain(); this.master.gain.value = this.volume;
     const comp = c.createDynamicsCompressor();
     this.master.connect(comp); comp.connect(c.destination);
+    // the street: everything outdoors goes through this bus, muffled when the player is inside
+    this.outF = c.createBiquadFilter(); this.outF.type = 'lowpass'; this.outF.frequency.value = 18000; this.outF.Q.value = 0.5;
+    this.outG = c.createGain(); this.outF.connect(this.outG); this.outG.connect(this.master);
     const len = c.sampleRate * 2;
     const buf = c.createBuffer(1, len, c.sampleRate);
     const d = buf.getChannelData(0);
@@ -39,12 +60,12 @@ export class Audio {
     const bd = bbuf.getChannelData(0);
     for (let i = 0; i < len; i++) { b = (b + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[i] = b * 3.5; }
     this.brown = bbuf;
-    const loop = (src, filters, gain) => {
+    const loop = (src, filters, gain, dest = this.outF) => {
       const s = c.createBufferSource(); s.buffer = src; s.loop = true;
       let node = s;
       for (const f of filters) { node.connect(f); node = f; }
       const g = c.createGain(); g.gain.value = gain;
-      node.connect(g); g.connect(this.master);
+      node.connect(g); g.connect(dest);
       s.start();
       return g;
     };
@@ -58,6 +79,18 @@ export class Audio {
     this.wind = loop(this.noise, [bp(500, 0.6)], 0);
     this.water = loop(this.noise, [bp(700, 0.5), lp(1800)], 0);
     this.lp = lp; this.bp = bp; this.hp = hp;
+    // indoors: a short room reverb (footsteps, doors, things used), a quiet room tone, music
+    const ir = c.createBuffer(2, Math.floor(c.sampleRate * 0.9), c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d2 = ir.getChannelData(ch);
+      for (let i = 0; i < d2.length; i++) { const t = i / c.sampleRate; d2[i] = (Math.random() * 2 - 1) * Math.exp(-t * 7) * (t < 0.008 ? t / 0.008 : 1); }
+    }
+    this.verb = c.createConvolver(); this.verb.buffer = ir;
+    this.verbIn = c.createGain(); this.verbIn.gain.value = 0;
+    this.verbIn.connect(this.verb); this.verb.connect(this.master);
+    this.steps = c.createGain(); this.steps.connect(this.master); this.steps.connect(this.verbIn);
+    this.room = loop(this.brown, [lp(320), hp(40)], 0, this.master);
+    this.music = new Music(this, this.master);
     // pooled positional voices per kind of emitter
     this.pools = {};
     for (const k in KINDS) {
@@ -76,7 +109,8 @@ export class Audio {
     pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse';
     pan.refDistance = K.ref; pan.rolloffFactor = K.roll; pan.maxDistance = K.range * 2;
     const out = c.createGain(); out.gain.value = 0;
-    out.connect(pan); pan.connect(this.master);
+    const muf = c.createBiquadFilter(); muf.type = 'lowpass'; muf.frequency.value = 18000; muf.Q.value = 0.5;
+    out.connect(muf); muf.connect(pan); pan.connect(this.master);
     const srcs = [];
     const noise = (buf, filters, g) => {
       const s = c.createBufferSource(); s.buffer = buf; s.loop = true;
@@ -89,10 +123,31 @@ export class Audio {
       const o = c.createOscillator(); o.type = type; o.frequency.value = f * (1 + (Math.random() - 0.5) * 0.004);
       const gg = c.createGain(); gg.gain.value = g; o.connect(gg); gg.connect(out); o.start(); srcs.push(o);
     };
+    // a level LFO on a voice's last source (pulsing machines, a kick drum through the wall)
+    const lfo = (rate, depth, type = 'sine') => {
+      const node = this._lastG, o = c.createOscillator(); o.type = type; o.frequency.value = rate;
+      const d = c.createGain(); d.gain.value = depth; o.connect(d); d.connect(node.gain); o.start(); srcs.push(o);
+    };
+    const gated = (f, g, type, rate, depth, lfoType) => {
+      const o = c.createOscillator(); o.type = type; o.frequency.value = f;
+      const gg = c.createGain(); gg.gain.value = g; o.connect(gg); gg.connect(out); o.start(); srcs.push(o);
+      this._lastG = gg; lfo(rate, depth, lfoType);
+    };
     if (kind === 'vend') { noise(this.brown, [this.lp(240)], 0.5); osc(100, 0.05); osc(200, 0.025, 'triangle'); noise(this.noise, [this.bp(3200, 2)], 0.012); }
     else if (kind === 'ac') { noise(this.noise, [this.bp(420, 0.9)], 0.5); noise(this.brown, [this.lp(160)], 0.5); osc(50, 0.05); }
     else if (kind === 'hum') { osc(100, 0.06); osc(200, 0.03); osc(300, 0.014); osc(400, 0.006); }
-    return { kind, out, pan, srcs, em: null };
+    else if (kind === 'fridge') { noise(this.brown, [this.lp(170)], 0.45); osc(50, 0.035); osc(100, 0.03, 'triangle'); noise(this.noise, [this.bp(2300, 4)], 0.006); }
+    else if (kind === 'aircon') { noise(this.noise, [this.bp(800, 0.7)], 0.28); noise(this.brown, [this.lp(220)], 0.3); }
+    else if (kind === 'washer') { noise(this.brown, [this.lp(180)], 0.35); gated(42, 0.05, 'sine', 0.55, 0.05); noise(this.noise, [this.bp(600, 1.2)], 0.04); }
+    else if (kind === 'arcade') {
+      noise(this.noise, [this.bp(2400, 0.8)], 0.03);
+      gated(523, 0.012, 'square', 3.1, 0.012, 'square'); gated(659, 0.01, 'square', 4.7, 0.01, 'square'); gated(784, 0.009, 'square', 6.3, 0.009, 'square'); gated(196, 0.02, 'square', 2.05, 0.02, 'square');
+    }
+    else if (kind === 'bass') {
+      // a kick on every beat (a decaying level each beat: a falling sawtooth) and a low bassline
+      gated(52, 0.5, 'sine', 2.05, -0.5, 'sawtooth'); gated(41, 0.12, 'triangle', 4.1, 0.12, 'square');
+    }
+    return { kind, out, muf, pan, srcs, em: null };
   }
   place(pan, x, y, z) {
     const t = this.ctx.currentTime;
@@ -110,11 +165,11 @@ export class Audio {
     } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
   }
   // a one-shot's own panner at a world position
-  at(x, y, z, ref = 2) {
+  at(x, y, z, ref = 2, dest = this.master) {
     const pan = this.ctx.createPanner();
     pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = ref; pan.rolloffFactor = 1.3;
     if (pan.positionX) { pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z; } else pan.setPosition(x, y, z);
-    pan.connect(this.master);
+    pan.connect(dest);
     return pan;
   }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
@@ -141,9 +196,21 @@ export class Audio {
   }
 
   update(dt, g) {
+    const I = g.interiors;
+    // one-shots from the venues (doors, switches, machines): dropped while there is no sound
+    const shots = I && I.sounds.length ? I.sounds.splice(0) : null;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const c = this.ctx, now = c.currentTime;
     const p = g.player.pos;
+    // indoors: the street muffled, the room's reverb, tone and music
+    const ik = I ? I.indoorK : 0, inV = I && I.inside;
+    this.indoorK = ik; this.insideId = inV ? inV.id : -1;
+    this.outF.frequency.setTargetAtTime(mufF(ik), now, 0.12);
+    this.outG.gain.setTargetAtTime(mufG(ik), now, 0.12);
+    this.verbIn.gain.setTargetAtTime(ik * (inV && (inV.kind === 'lobby' || inV.kind === 'atrium' || inV.kind === 'walkup') ? 0.5 : 0.28), now, 0.2);
+    this.room.gain.setTargetAtTime(ik * 0.018, now, 0.3);
+    this.music.update(inV && ik > 0.01 ? styleFor(inV.kind, inV.variant) : null, ik);
+    if (shots) for (const s of shots) this.oneShot(s, g);
     const set = (node, v) => node.gain.setTargetAtTime(v, now, 0.4);
     // distant city rumble, louder in busy districts
     const dist = g.city.districtAt(p.x, p.z);
@@ -155,15 +222,15 @@ export class Audio {
     set(this.rainG, g.weather.rain * 0.22 * under);
     set(this.rainHeavy, Math.max(0, g.weather.rain - 0.5) * 0.25);
     set(this.wind, (indoorPark ? 0.03 : 0.012) + g.weather.overcast * 0.02 + (p.y > 20 ? 0.06 : 0));
-    // footsteps
+    // footsteps (indoors with the floor's own sound)
     if (g.player.stepEvent !== this.lastStep) {
       this.lastStep = g.player.stepEvent;
-      const wet = g.weather.wet;
+      const wet = g.weather.wet * (1 - ik);
       const run = g.player.speed > 4;
-      this.burst(900 + Math.random() * 500, 1.2, 0.08, (run ? 0.22 : 0.13), 'bandpass');
-      if (wet > 0.3) this.burst(3500 + Math.random() * 1500, 0.8, 0.12, 0.08 * wet, 'bandpass');
+      this.footstep(I ? I.surface() : null, run ? 1.6 : 1);
+      if (wet > 0.3) this.burst(3500 + Math.random() * 1500, 0.8, 0.12, 0.08 * wet, 'bandpass', 0, this.steps);
     }
-    if (g.player.landed) { g.player.landed = false; this.burst(500, 1, 0.15, 0.3, 'lowpass'); }
+    if (g.player.landed) { g.player.landed = false; this.burst(500, 1, 0.15, 0.3, 'lowpass', 0, this.steps); }
     // pedestrian crossing chirps near signals with walk phase
     this.chirpT -= dt;
     if (this.chirpT <= 0) {
@@ -174,8 +241,8 @@ export class Audio {
         const walk = st.pedX || st.pedZ;
         if (walk) {
           const v = (1 - bd / 45) * 0.06;
-          if (st.pedX && !st.scramble) { this.tone(2900, 2200, 0.09, v, 'sine'); this.tone(2900, 2200, 0.09, v, 'sine', 0.13); }
-          else { this.tone(1800, 3200, 0.12, v, 'sine'); }
+          if (st.pedX && !st.scramble) { this.tone(2900, 2200, 0.09, v, 'sine', 0, this.outF); this.tone(2900, 2200, 0.09, v, 'sine', 0.13, this.outF); }
+          else { this.tone(1800, 3200, 0.12, v, 'sine', 0, this.outF); }
           this.chirpT = st.flash ? 0.35 : 0.9;
         } else this.chirpT = 0.5;
       } else this.chirpT = 1;
@@ -186,7 +253,7 @@ export class Audio {
       this.crowT = 6 + Math.random() * 18;
       if (g.tod.night < 0.3 && g.weather.rain < 0.2) {
         const v = 0.05 + Math.random() * 0.04;
-        for (let k = 0; k < 2 + (Math.random() * 2 | 0); k++) { this.tone(620, 420, 0.28, v, 'sawtooth', k * 0.42); this.burst(900, 3, 0.25, v * 0.6, 'bandpass', k * 0.42); }
+        for (let k = 0; k < 2 + (Math.random() * 2 | 0); k++) { this.tone(620, 420, 0.28, v, 'sawtooth', k * 0.42, this.outF); this.burst(900, 3, 0.25, v * 0.6, 'bandpass', k * 0.42, this.outF); }
       }
     }
     if (g.tod.night > 0.6 && g.weather.rain < 0.1) {
@@ -194,15 +261,80 @@ export class Audio {
       if (this.bugT <= 0) {
         this.bugT = 0.18 + Math.random() * 0.3;
         const green = indoorPark ? 1 : 0.25;
-        this.tone(4200 + Math.random() * 600, 4100, 0.05, 0.012 * green, 'sine');
+        this.tone(4200 + Math.random() * 600, 4100, 0.05, 0.012 * green, 'sine', 0, this.outF);
       }
     }
     this.spatial(dt, g);
     // thunder
     if (g.weather.thunderAt !== undefined) {
       g.weather.thunderAt -= dt;
-      if (g.weather.thunderAt <= 0) { g.weather.thunderAt = undefined; this.burst(90, 0.5, 3.5, 0.7, 'lowpass'); this.burst(160, 0.5, 2.0, 0.4, 'lowpass', 0.2); }
+      if (g.weather.thunderAt <= 0) { g.weather.thunderAt = undefined; this.burst(90, 0.5, 3.5, 0.7, 'lowpass', 0, this.outF); this.burst(160, 0.5, 2.0, 0.4, 'lowpass', 0.2, this.outF); }
     }
+  }
+
+  // one footstep on a floor (null: the street)
+  footstep(floor, k) {
+    const d = this.steps, r = Math.random;
+    switch (floor) {
+      case 'wood': this.burst(420 + r() * 160, 1.4, 0.09, 0.14 * k, 'bandpass', 0, d); this.tone(170 + r() * 30, 110, 0.07, 0.05 * k, 'sine', 0, d); this.burst(2000, 2, 0.025, 0.03 * k, 'bandpass', 0.005, d); break;
+      case 'tile': case 'stone': this.burst(2300 + r() * 700, 1.6, 0.045, 0.1 * k, 'bandpass', 0, d); this.burst(800 + r() * 300, 1, 0.06, 0.08 * k, 'bandpass', 0, d); break;
+      case 'vinyl': this.burst(1200 + r() * 400, 1.2, 0.06, 0.1 * k, 'bandpass', 0, d); if (r() < 0.12) this.tone(2300, 2700, 0.035, 0.008, 'sine', 0.02, d); break;
+      case 'carpet': this.burst(450 + r() * 150, 0.8, 0.1, 0.07 * k, 'lowpass', 0, d); break;
+      case 'tatami': this.burst(700 + r() * 200, 0.8, 0.09, 0.06 * k, 'bandpass', 0, d); this.burst(3200, 0.6, 0.06, 0.02 * k, 'highpass', 0.01, d); break;
+      default: this.burst(900 + r() * 500, 1.2, 0.08, 0.13 * k, 'bandpass', 0, d);
+    }
+  }
+
+  // a venue's one-shot sound at its place: doors, switches, machines, seats
+  oneShot(s, g) {
+    const pan = this.at(s.x, s.y, s.z, 1.6);
+    // through the room's reverb when it is the room the player is in (or at its door)
+    if (this.indoorK > 0.05) pan.connect(this.verbIn);
+    const B = (f, q, dur, gain, type = 'bandpass', at = 0) => this.burst(f, q, dur, gain, type, at, pan);
+    const T = (f0, f1, dur, gain, type = 'sine', at = 0) => this.tone(f0, f1, dur, gain, type, at, pan);
+    let life = 2.5;
+    switch (s.type) {
+      case 'auto-open':
+        B(600, 0.6, 0.8, 0.08, 'lowpass'); B(2400, 0.8, 0.5, 0.02);
+        // a two-note door chime in the convenience store
+        if (s.kind === 'konbini') { T(1568, 1568, 0.7, 0.045, 'sine', 0.05); T(3136, 3136, 0.3, 0.008, 'sine', 0.05); T(1319, 1319, 1.1, 0.045, 'sine', 0.4); T(2638, 2638, 0.4, 0.008, 'sine', 0.4); }
+        break;
+      case 'auto-close': B(520, 0.6, 0.7, 0.06, 'lowpass'); B(190, 1, 0.1, 0.08, 'lowpass', 0.62); break;
+      case 'slide-open': case 'slide-close': {
+        // a wooden frame rattling in its track
+        for (let i = 0; i < 9; i++) B(1000 + Math.random() * 700, 3, 0.035, 0.035 + Math.random() * 0.02, 'bandpass', i * 0.04 + Math.random() * 0.02);
+        B(300, 0.7, 0.45, 0.05, 'lowpass');
+        if (s.type === 'slide-close') B(320, 1.5, 0.08, 0.14, 'bandpass', 0.5);
+        // a little bell on the door of small shops and eateries
+        if (s.type === 'slide-open' && (s.kind === 'restaurant' || s.kind === 'vintage' || s.kind === 'cafe' || s.kind === 'bar')) for (let i = 0; i < 4; i++) T(3300 + Math.random() * 500, 3200, 0.35, 0.012, 'sine', 0.02 + i * 0.07);
+        break;
+      }
+      case 'swing-open':
+        B(3000, 4, 0.025, 0.08); B(1800, 3, 0.03, 0.04, 'bandpass', 0.03);
+        if (s.steel) B(180, 1.2, 0.18, 0.1, 'lowpass', 0.05);
+        else T(290, 340, 0.45, 0.01, 'sawtooth', 0.08);
+        break;
+      case 'swing-close':
+        B(140, 0.8, 0.22, 0.25, 'lowpass', 0.02); B(3200, 4, 0.02, 0.07);
+        if (s.steel) T(430, 425, 0.6, 0.02, 'triangle', 0.02);
+        break;
+      case 'lift-open': case 'lift-close': B(240, 0.7, 1.1, 0.05, 'lowpass'); B(1300, 1, 0.9, 0.01); break;
+      case 'ding': T(1320, 1320, 1.4, 0.06); T(2640, 2640, 0.7, 0.012); break;
+      case 'switch': B(2600, 3, 0.02, 0.12); B(1200, 2, 0.03, 0.05, 'bandpass', 0.012); break;
+      case 'button': B(3000, 3, 0.02, 0.06); T(1500, 1500, 0.14, 0.02, 'sine', 0.03); break;
+      case 'vend':
+        T(1800, 1800, 0.08, 0.025, 'square'); B(160, 1, 0.4, 0.3, 'lowpass', 0.6); B(700, 2, 0.12, 0.12, 'bandpass', 0.78); B(1500, 3, 0.06, 0.05, 'bandpass', 0.86);
+        break;
+      case 'machine':
+        T(3200, 3150, 0.12, 0.02, 'triangle'); T(3300, 3250, 0.12, 0.02, 'triangle', 0.16); B(200, 0.8, 1.2, 0.12, 'lowpass', 0.5); life = 3;
+        break;
+      case 'arcade': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => T(f, f, 0.1, 0.03, 'square', i * 0.08)); break;
+      case 'crane': T(300, 430, 1.3, 0.025, 'sawtooth'); B(250, 1, 0.12, 0.1, 'lowpass', 1.35); life = 3; break;
+      case 'sit': B(1500, 0.6, 0.25, 0.05); T(220, 200, 0.2, 0.006, 'sawtooth', 0.05); break;
+      default: B(1000, 1, 0.05, 0.05);
+    }
+    setTimeout(() => pan.disconnect(), life * 1000);
+    void g;
   }
 
   // ------------------------------------------------------------ spatial sources
@@ -211,6 +343,7 @@ export class Audio {
     if (g.camera) this.listen(g.camera);
     const p = g.camera ? g.camera.position : g.player.pos;
     const ems = (g.world && g.world.emitters) || [];
+    const iems = g.interiors ? g.interiors.emitters() : [];
     // every half second, hand each kind's voices to its nearest emitters (a voice keeps its
     // emitter while that stays among the nearest, so sources don't jump around)
     this.scanT -= dt;
@@ -220,7 +353,7 @@ export class Audio {
       for (const k in KINDS) {
         const K = KINDS[k], pool = this.pools[k];
         const near = [];
-        for (const e of ems) {
+        for (const list of [ems, iems]) for (const e of list) {
           if (e.type !== k) continue;
           const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z);
           if (d < K.range) near.push([d, e]);
@@ -236,8 +369,27 @@ export class Audio {
         }
         for (const v of pool) {
           const lvl = v.em ? K.gain * (k === 'ac' ? 1 - night * 0.5 : k === 'vend' ? 1 + night * 0.3 : 1) : 0;
-          v.out.gain.setTargetAtTime(lvl, now, v.em ? 0.25 : 0.4);
+          v.lvl = lvl;
         }
+      }
+    }
+    // muffling: street sources while the player is inside, a venue's sources while the
+    // player is not in that venue (heard through its walls and door); the venue's music
+    // takes over from its arcade din and the club's bass once inside
+    this.mufT = (this.mufT || 0) - dt;
+    if (this.mufT <= 0) {
+      this.mufT = 0.08;
+      const ik = this.indoorK || 0;
+      for (const k in this.pools) for (const v of this.pools[k]) {
+        const e = v.em;
+        let m = 0, lv = v.lvl || 0;
+        if (e) {
+          if (e.vid === undefined) m = ik;
+          else if (e.vid === this.insideId) { m = 0.6 * (1 - Math.min(1, ik * 2)); if (MUSICAL[k]) lv *= 1 - ik; }
+          else m = 1;
+        }
+        v.muf.frequency.setTargetAtTime(mufF(m), now, 0.1);
+        v.out.gain.setTargetAtTime(lv * mufG(m), now, e ? 0.25 : 0.4);
       }
     }
     // rain running off awnings: drips while it rains and for a while after
@@ -255,7 +407,7 @@ export class Audio {
         }
         if (best) {
           const t = Math.random(), x = best.x + (best.x1 - best.x) * t, z = best.z + (best.z1 - best.z) * t;
-          const pan = this.at(x, best.y - 2, z, 1.5);
+          const pan = this.at(x, best.y - 2, z, 1.5, this.outF);
           const f = 1500 + Math.random() * 1600;
           this.tone(f, f * 0.55, 0.05, 0.05 + Math.random() * 0.04, 'sine', 0, pan);
           if (Math.random() < 0.4) this.burst(2600 + Math.random() * 1500, 2, 0.04, 0.03, 'bandpass', 0.01, pan);
@@ -306,7 +458,7 @@ export class Audio {
     const f = this.lp(380); s.connect(f); f.connect(out);
     const s2 = c.createBufferSource(); s2.buffer = this.noise; s2.loop = true;
     const f2 = this.bp(1800, 3), g2 = c.createGain(); g2.gain.value = 0.05; s2.connect(f2); f2.connect(g2); g2.connect(out);
-    out.connect(pan); pan.connect(this.master);
+    out.connect(pan); pan.connect(this.outF);
     s.start(); s2.start();
     this.train = { r: best.r, s: best.s - dir * 260, dir, v, life: 520 / v, t: 0, out, pan, srcs: [s, s2], clack: 0 };
   }

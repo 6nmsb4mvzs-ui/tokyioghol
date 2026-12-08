@@ -235,7 +235,8 @@ function konbiniFill(ib) {
     // coffee machine on its own small counter by the window
     const xq = left ? r.x1 - 0.6 : r.x0 + 0.6;
     if (ib.free(xq - 0.4, r.z1 - 0.65, xq + 0.4, r.z1)) {
-      const p = ib.at(xq, r.z1 - 0.6, 0);
+      // (its back to the window, facing into the shop)
+      const p = ib.at(xq, r.z1 - 0.05, PI);
       bx(ib, L.PAINT, '#3a3a3c', -0.35, 0, 0, 0.35, 0.9, 0.55, { sides: 15 });
       bx(ib, L.PAINT, '#202022', -0.22, 0.9, 0.05, 0.22, 1.55, 0.45, { sides: 15 });
       glow(ib, '#80c0ff', 1.2, -0.12, 1.3, 0.45, 0.12, 1.45, 0.452, { sides: 4 });
@@ -436,9 +437,12 @@ function vintageFill(ib) {
     }, { gap: 0.05 });
   }
   // middle: tables of goods, crates of records, a rail
+  // (in centred columns with aisles a person fits through, between the wall shelves)
   const z0 = r.z0 + 2.2, z1 = r.z1 - 1.9;
-  for (let z = z0 + 0.5; z < z1; z += 1.6) for (let x = r.x0 + 1.4; x < r.x1 - 1.2; x += 1.9) {
-    if (!ib.free(x - 0.7, z - 0.45, x + 0.7, z + 0.45, 0.3)) continue;
+  const inner = W - 1.0, nc = Math.max(0, Math.floor((inner - 0.95) / 2.35)), x0c = cx - (nc * 1.4 + (nc - 1) * 0.95) / 2 + 0.7;
+  for (let z = z0 + 0.5; z < z1; z += 1.9) for (let c = 0; c < nc; c++) {
+    const x = x0c + c * 2.35;
+    if (!ib.free(x - 0.7, z - 0.45, x + 0.7, z + 0.45, 0.5)) continue;
     if (vr === 2 || rng.chance(0.4)) crates(ib, x, z);
     else if (vr === 0 && rng.chance(0.5)) P.clothesRail(ib, x, z - 0.3, 0, 1.2, 1.4, { long: true });
     else P.foldTable(ib, x, z, 1.2, 0.7, vr === 0 ? 'clothes' : 'goods');
@@ -688,7 +692,7 @@ function restaurantFill(ib) {
     rng.pick(['Grilled skewers on a rack over the charcoal, gone cold. Somebody left half a highball.', 'A cat-shaped chopstick rest. The specials are written on paper strips above the counter.']),
     rng.pick(['The kitchen hatch is open. Rice cookers the size of drums, a stack of trays.', 'A tea urn and a pile of stacked cups. The set meal of the day is mackerel.']),
   ][vr], r: 1.6 });
-  menuWall(ib, cx, cz - 0.05, r.y1 - r.y0 - 0.75, Math.min(W - 0.6, 4), vr === 2 ? 'board' : 'strips');
+  P.menuWall(ib, ccx, cz - 0.05, 0, r.y1 - r.y0 - 0.75, Math.min(W - 0.6, 4), vr === 2 ? 'board' : 'strips');
   if (vr === 0) {
     // ticket machine by the door; a few tables at the front in a wider shop
     const tx = left ? d.x1 + 0.6 : d.x0 - 0.6;
@@ -1454,7 +1458,14 @@ function apartmentFill(ib) {
     P.chair(ib, x, z + 0.85, PI, 'office');
   }, { max: 1 });
   run(ib, 'b', r.x0 + 0.2, r.x1 - 0.2, 0.8, 0.3, (x, z, a) => P.bookshelf(ib, x, z, a, 0.8, 1.2, 0.3, { sparse: vr !== 2 }), { max: 1 });
-  if (vr === 2) { for (let k = 0; k < 3; k++) { const q = [r.x0 + 0.5 + rng.range(0, W - 1), rng.range(mz0 + 0.6, mz1)]; if (ib.free(q[0] - 0.3, q[1] - 0.3, q[0] + 0.3, q[1] + 0.3)) P.boxes(ib, q[0], q[1], rng.range(0, PI), rng.int(1, 3)); } }
+  // moving boxes against the side walls, each leaving a clear way past it
+  if (vr === 2 && W > 2.2) {
+    for (let k = 0; k < 3; k++) {
+      const sd = rng.chance(0.5), z = rng.range(mz0 + 0.6, mz1 - 0.3);
+      const fx0 = sd ? r.x0 : r.x1 - 1.35, fx1 = sd ? r.x0 + 1.35 : r.x1;
+      if (ib.free(fx0, z - 0.35, fx1, z + 0.35)) P.boxes(ib, sd ? r.x0 + 0.02 : r.x1 - 0.02, z, sd ? PI / 2 : -PI / 2, rng.int(1, 3));
+    }
+  }
   // laundry drying on a rail by the window, a plant, posters
   if (rng.chance(0.6)) { const lp = ib.at((r.x0 + r.x1) / 2, r.z0 + 0.25, 0); bx(ib, L.METAL, '#c8c8c4', -ww / 2, 2.0, 0, ww / 2, 2.02, 0.02); for (let x = -ww / 2 + 0.15; x < ww / 2 - 0.1; x += rng.range(0.15, 0.3)) bx(ib, L.PAINT, rng.pick(['#e8e4dc', '#3a5a8a', '#e8c8c8', '#2a2a2a']), x - 0.1, 1.45, -0.01, x + 0.1, 2.0, 0.01, { sides: 15 }); lp.end(); }
   const pq = [left ? r.x1 - 0.35 : r.x0 + 0.35, r.z0 + 0.35];

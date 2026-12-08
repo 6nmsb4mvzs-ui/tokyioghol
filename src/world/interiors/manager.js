@@ -9,10 +9,11 @@
 // static shell. Every door of every venue starts closed, with a collider in the doorway, so a
 // venue that is not built is simply a building with its door shut.
 import * as THREE from 'three';
-import { IB, roomShell, storefront, doorReveal, doorLeaves, makeMeshes } from './build.js';
+import { IB, roomShell, storefront, doorReveal, doorLeaves, makeMeshes, reachPass } from './build.js';
 import { layout, VARIANT_LABELS } from './layouts.js';
 import { KINDS } from './plan.js';
 import { U, HOLES, makeInteriorMaterial, makeSignMaterial, makeDecalMaterial } from '../../gfx/materials.js';
+import { MeshBuilder } from '../../gfx/builder.js';
 
 const BUILD_R = 85;      // build venues this close (in the background, nearest first)
 const OPEN_R = 60;       // open (draw, cut the facade, collide) the nearest venues this close
@@ -50,6 +51,14 @@ export class Interiors {
     this.group = new THREE.Group();
     this.group.name = 'interiors';
     game.scene.add(this.group);
+    // one tiny hidden mesh per material, so their shaders are compiled with the rest of the
+    // scene before play (the first venue opened must not stall a frame)
+    const wb = new MeshBuilder(64); wb.mat(0).box(0, -900, 0, 0.01, -899.99, 0.01);
+    const wg = wb.toGeometry();
+    this.warm = new THREE.Group(); this.warm.visible = false;
+    for (const k in this.mats) if (this.mats[k]) { const m = new THREE.Mesh(wg, this.mats[k]); m.frustumCulled = false; this.warm.add(m); }
+    const wr = new THREE.Mesh(wg, this.mats.ext); wr.receiveShadow = true; wr.frustumCulled = false; this.warm.add(wr);
+    this.group.add(this.warm);
     this.built = new Map();   // venue id -> runtime build
     this.open = new Set();    // venues open now
     this.slots = new Array(HOLES).fill(null);
@@ -256,6 +265,8 @@ export class Interiors {
     else for (const d of v.doors) doorReveal(ib, d, look.frame || '#6a6e72');
     Lk.fill(ib);
     ib.home();
+    // things out of reach get a longer reach (across a counter) or are dropped
+    reachPass(ib);
     const doors = doorLeaves(ib, look);
     const mm = makeMeshes(ib, doors, this.mats);
     // the door states get their leaves (main doors keep their state across rebuilds)

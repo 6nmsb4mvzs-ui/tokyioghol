@@ -476,6 +476,6 @@ export class Input {
     this.lookX += dz(gp.axes[2]) * 900 * dt; this.lookY += dz(gp.axes[3]) * 600 * dt;
     this.gpRun = gp.buttons[10] && gp.buttons[10].pressed || (gp.buttons[7] && gp.buttons[7].value > 0.4);
     const btn = (i, code) => { const b = gp.buttons[i]; const was = this['_gp' + i]; this['_gp' + i] = b && b.pressed; if (b && b.pressed && !was) this.justPressed.add(code); };
-    btn(0, 'Space'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM'); btn(1, 'KeyB'); btn(14, 'Digit7'); btn(15, 'Digit8');
+    btn(0, 'Space'); btn(2, 'KeyE'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM'); btn(1, 'KeyB'); btn(14, 'Digit7'); btn(15, 'Digit8');
   }
 }

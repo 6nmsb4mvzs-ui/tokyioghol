@@ -474,3 +474,80 @@ export function makeMeshes(ib, doors, mats) {
   }
   return { group, meshes, togs };
 }
+
+// ---------------------------------------------------------------- reach
+// Walkability of a finished room: a grid flood fill from the main door against the furniture
+// colliders (low boxes such as a raised floor are stepped onto). Things to use that are out of
+// reach get a longer reach when they are seen across a counter (the floor the player can
+// stand on is within 2.6 m), and are dropped otherwise; seats out of reach are dropped.
+// Returns the share of the free floor that can be reached from the door.
+const REACH_G = 0.25, PR_W = 0.32, STEP_W = 0.5, HEAD_W = 1.75;
+export function reachPass(ib) {
+  const v = ib.v, F = v.F, r = v.room, b = v.box, g = REACH_G;
+  const cols = ib.cols.filter((c) => c.t === 0);
+  const nx = Math.max(1, Math.ceil((b.x1 - b.x0) / g)), nz = Math.max(1, Math.ceil((b.z1 - b.z0) / g));
+  const free = new Uint8Array(nx * nz), lvl = new Float32Array(nx * nz), seen = new Uint8Array(nx * nz);
+  const y0 = F.oy + r.y0;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = b.x0 + (i + 0.5) * g, z = b.z0 + (j + 0.5) * g, k = j * nx + i;
+    const [lx, lz] = F.local(x, z);
+    if (lx < r.x0 + PR_W || lx > r.x1 - PR_W || lz < r.z0 + PR_W || lz > r.z1 + 0.5) continue;
+    let base = y0;
+    for (const c of cols) if (x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1 && c.y1 > base && c.y1 <= base + STEP_W + 0.01) base = c.y1;
+    let ok = true;
+    for (const c of cols) {
+      if (c.y1 <= base + STEP_W || c.y0 >= base + HEAD_W) continue;
+      const cx = Math.max(c.x0, Math.min(x, c.x1)), cz = Math.max(c.z0, Math.min(z, c.z1));
+      if ((x - cx) ** 2 + (z - cz) ** 2 < PR_W * PR_W) { ok = false; break; }
+    }
+    if (ok) { free[k] = 1; lvl[k] = base; }
+  }
+  // start just inside the first door
+  const d = v.doors[0], dc = (d.x0 + d.x1) / 2;
+  const si = Math.floor((F.wx(dc, d.z - 0.5) - b.x0) / g), sj = Math.floor((F.wz(dc, d.z - 0.5) - b.z0) / g);
+  let start = -1, bd = Infinity;
+  for (let j = Math.max(0, sj - 4); j <= Math.min(nz - 1, sj + 4); j++) for (let i = Math.max(0, si - 4); i <= Math.min(nx - 1, si + 4); i++) {
+    const k = j * nx + i, dd = (i - si) ** 2 + (j - sj) ** 2;
+    if (free[k] && dd < bd) { bd = dd; start = k; }
+  }
+  let nFree = 0, nSeen = 0;
+  if (start >= 0) {
+    const q = [start]; seen[start] = 1;
+    while (q.length) {
+      const k = q.pop(), i = k % nx, j = (k / nx) | 0;
+      for (let n = 0; n < 4; n++) {
+        const a = i + (n === 0 ? 1 : n === 1 ? -1 : 0), c = j + (n === 2 ? 1 : n === 3 ? -1 : 0);
+        if (a < 0 || c < 0 || a >= nx || c >= nz) continue;
+        const kk = c * nx + a;
+        if (seen[kk] || !free[kk] || Math.abs(lvl[kk] - lvl[k]) > STEP_W) continue;
+        seen[kk] = 1; q.push(kk);
+      }
+    }
+  }
+  for (let k = 0; k < free.length; k++) { nFree += free[k]; nSeen += seen[k]; }
+  // distance from a point to the nearest reachable cell (up to lim)
+  const reach = (x, z, lim) => {
+    const i0 = Math.max(0, Math.floor((x - lim - b.x0) / g)), i1 = Math.min(nx - 1, Math.floor((x + lim - b.x0) / g));
+    const j0 = Math.max(0, Math.floor((z - lim - b.z0) / g)), j1 = Math.min(nz - 1, Math.floor((z + lim - b.z0) / g));
+    let best = Infinity;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (!seen[j * nx + i]) continue;
+      const dd = Math.hypot(b.x0 + (i + 0.5) * g - x, b.z0 + (j + 0.5) * g - z);
+      if (dd < best) best = dd;
+    }
+    return best;
+  };
+  const dropped = [];
+  if (start >= 0) {
+    ib.items = ib.items.filter((it) => {
+      const dd = reach(it.x, it.z, 2.6);
+      if (dd <= (it.r || 1.1)) return true;
+      if (dd < 2.6) { it.r = dd + 0.3; return true; }
+      dropped.push(it.label);
+      return false;
+    });
+    ib.seats = ib.seats.filter((st) => { const ok = reach(st.cx, st.cz, 1.2) <= 1.1; if (!ok) dropped.push(st.label); return ok; });
+  }
+  ib.reach = { share: nSeen / Math.max(1, nFree), free: nFree, dropped, blocked: start < 0 };
+  return ib.reach;
+}
