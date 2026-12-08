@@ -483,12 +483,31 @@ export function gradeCity(city) {
   // absolute height of the walkable ground (kerbed blocks are CURB above the street)
   T.groundY = (x, z, slabCut = false) => {
     const o = find(x, z);
-    if (!o) return og.sample(x, z);
+    if (!o) return T.meshY(x, z);
     if (o.kindT === 0) return o.h;
     if (o.kindT === 1) return edgeH(o, x, z);
     if (slabCut) return blockS(o, x, z);
-    const l = lotIn(o, x, z, 0.01);
+    let l = lotIn(o, x, z, 0.01);
+    // in the hairline seam between two lots, stand on the higher pad (the wall between them
+    // is drawn right there), never on the hillside under them
+    if (!l) for (const q of o.lots) if (x > q.x0 - 0.02 && x < q.x1 + 0.02 && z > q.z0 - 0.02 && z < q.z1 + 0.02 && (!l || q.pad > l.pad)) l = q;
     return (l ? l.pad : blockS(o, x, z)) + CURB_T;
+  };
+
+  // Off the street grid, the ground as it is drawn (shore.js buildLandBase): near and on
+  // the mountains, 8 m cells of 4 m triangles between surface samples (the walker stands on
+  // those triangles, not on the smoother surface between them); elsewhere the surface.
+  T.wildish = (x, z) => T.M(x, z) > 0.4 || T.wildSD(x, z) < 24;
+  T.meshY = (x, z) => {
+    const ci = Math.floor((x - FIELD.x0) / 8), cj = Math.floor((z - FIELD.z0) / 8);
+    if (!T.wildish(FIELD.x0 + ci * 8 + 4, FIELD.z0 + cj * 8 + 4)) return og.sample(x, z);
+    const xa = FIELD.x0 + Math.floor((x - FIELD.x0) / 4) * 4, za = FIELD.z0 + Math.floor((z - FIELD.z0) / 4) * 4;
+    const u = (x - xa) / 4, v = (z - za) / 4;
+    // split along the (xa, za + 4) - (xa + 4, za) diagonal, as heightCell draws it
+    const h01 = surf(xa, za + 4), h10 = surf(xa + 4, za);
+    if (u + v >= 1) { const h11 = surf(xa + 4, za + 4); return h01 + u * (h11 - h01) + (1 - v) * (h10 - h11); }
+    const h00 = surf(xa, za);
+    return h00 + u * (h10 - h00) + v * (h01 - h00);
   };
 
   // --- lift functions for the mesh builders: (x, y, z) -> metres to add

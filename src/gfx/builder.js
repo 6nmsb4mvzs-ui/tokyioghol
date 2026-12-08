@@ -21,8 +21,10 @@ export const F_FLAP = 1024;    // with a flex weight: flaps away from its surfac
 // a vertex with a weight moves in the wind by that much (cables mid-span, banner tails,
 // lanterns, the free corners of a poster); weight 0 keeps the plain foliage sway.   // see-through where the texture is dark (chain-link, mesh)
 
-const LIFT_BED = -3.6;   // the lift fades out from street level down to the sea bed
+const LIFT_BED = -3.6;   // the lift fades out from just below street level down to the sea bed
+const LIFT_SKIN = -0.6;  // (ground drawn a hair under street level is lifted in full)
 const LIFT_TOL = 0.025;  // ground tessellation tolerance (m)
+const LIFT_SEG = 12;     // and the longest piece it leaves (m)
 
 export class MeshBuilder {
   constructor(cap = 4096) {
@@ -70,7 +72,7 @@ export class MeshBuilder {
         dy += (this.liftFn(px, py, pz) - dy) * w;
       }
     } else dy = this.liftFn(px, py, pz);
-    if (py < 0) dy *= py <= LIFT_BED ? 0 : 1 - py / LIFT_BED;
+    if (py < LIFT_SKIN) dy *= py <= LIFT_BED ? 0 : 1 - (py - LIFT_SKIN) / (LIFT_BED - LIFT_SKIN);
     if (this.liftTop) dy *= py >= this.liftTop ? 0 : 1 - py / this.liftTop;
     return dy;
   }
@@ -174,7 +176,7 @@ export class MeshBuilder {
   // Split a quad where the lift bends between its corners (more than LIFT_TOL off the
   // bilinear blend of the corner values). Returns true when it drew the pieces itself.
   _tess(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1) {
-    if ((this._td || 0) > 7) return false;
+    if ((this._td || 0) > 10) return false;
     const c = this.c, s = this.s, ox = this.ox, oz = this.oz, f = this.liftFn;
     const W = (x, y, z) => f(ox + x * c + z * s, this.oy + y, oz - x * s + z * c);
     const fa = W(ax, ay, az), fb = W(bx, by, bz), fc = W(cx, cy, cz), fd = W(dx, dy, dz);
@@ -183,7 +185,9 @@ export class MeshBuilder {
     const eu = lu > 1.2 ? Math.max(Math.abs(W((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2) - (fa + fb) / 2), Math.abs(W((dx + cx) / 2, (dy + cy) / 2, (dz + cz) / 2) - (fd + fc) / 2)) : 0;
     const ev = lv > 1.2 ? Math.max(Math.abs(W((ax + dx) / 2, (ay + dy) / 2, (az + dz) / 2) - (fa + fd) / 2), Math.abs(W((bx + cx) / 2, (by + cy) / 2, (bz + cz) / 2) - (fb + fc) / 2)) : 0;
     const ec = lu > 1.2 || lv > 1.2 ? Math.abs(W((ax + bx + cx + dx) / 4, (ay + by + cy + dy) / 4, (az + bz + cz + dz) / 4) - (fa + fb + fc + fd) / 4) : 0;
-    const su = eu > LIFT_TOL || (ec > LIFT_TOL && lu >= lv), sv = ev > LIFT_TOL || (ec > LIFT_TOL && lv > lu);
+    // pieces longer than LIFT_SEG are split whatever their midpoints say: a long strip can
+    // be straight at its midpoints and still sag over a bump between them
+    const su = lu > 2 * LIFT_SEG || eu > LIFT_TOL || (ec > LIFT_TOL && lu >= lv), sv = lv > 2 * LIFT_SEG || ev > LIFT_TOL || (ec > LIFT_TOL && lv > lu);
     if (!su && !sv) return false;
     this._td = (this._td || 0) + 1;
     const L = (p, q, t) => p + (q - p) * t;

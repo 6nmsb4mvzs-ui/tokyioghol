@@ -199,10 +199,10 @@ export class World {
   // a static box collider on the graded street surface (long boxes on a slope span its range)
   addLifted(c) {
     const T = this.city.terrain;
-    // long boxes are cut into 6 m pieces so each follows the slope closely
+    // long boxes are cut into 3 m pieces so each follows the slope closely
     const lx = c.x1 - c.x0, lz = c.z1 - c.z0;
-    if (Math.max(lx, lz) > 8) {
-      const n = Math.ceil(Math.max(lx, lz) / 6);
+    if (Math.max(lx, lz) > 4) {
+      const n = Math.ceil(Math.max(lx, lz) / 3);
       for (let k = 0; k < n; k++) {
         const q = { ...c };
         if (lx >= lz) { q.x0 = c.x0 + lx * k / n; q.x1 = c.x0 + lx * (k + 1) / n; } else { q.z0 = c.z0 + lz * k / n; q.z1 = c.z0 + lz * (k + 1) / n; }

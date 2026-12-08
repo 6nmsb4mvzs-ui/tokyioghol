@@ -415,7 +415,7 @@ function buildLandBase(city, ctx) {
     { L: L.CONCRETE_DARK, c: '#8e8b84' },
     { L: L.GRASS, c: '#b8c8a0' },
   ];
-  const wildish = (x, z) => T.M(x, z) > 0.4 || city.wildSD(x, z) < 24;
+  const wildish = T.wildish;   // (collision follows the same rule: T.meshY)
   const flags = F_GROUND | F_RIVERCUT | F_WALKCUT | F_BASECUT;
   for (let j = 0; j < nz; j++) {
     let run = -1, runK = 0;
