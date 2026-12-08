@@ -4,11 +4,11 @@ import { L, LAYER_META } from '../gfx/textures.js';
 import { F_ALWAYS, F_GLASS, F_SWAY, F_CUTOUT } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
 import { KONBINI } from './data.js';
-import { Frame, lin } from './kit.js';
+import { Frame, lin, isClear, claim } from './kit.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
-import { assignCorners, drawRoundedShell, drawShellLod, faceSegments } from './facade.js';
+import { assignCorners, drawRoundedShell, drawShellLod, faceSegments, forEachWindow } from './facade.js';
 import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
 const PI = Math.PI;
@@ -926,8 +926,19 @@ function worksStatic(b, mb) {
     mb.reset().mat(L.DIRT, 0, 0).hex('#8a6a4a').flat(r.x0 + 0.6, r.z0 + 0.6, r.x1 - 0.6, r.z1 - 0.6, CURB + 0.03, 4);
     // crop rows (low ridges)
     mb.mat(L.FOLIAGE).hex(b.field.crop);
-    if (b.field.alongX) for (let z = r.z0 + 1.6; z < r.z1 - 1.2; z += 1.3) mb.box(r.x0 + 1.2, CURB, z - 0.3, r.x1 - 1.2, CURB + 0.45, z + 0.3, { tile: 2 });
-    else for (let x = r.x0 + 1.6; x < r.x1 - 1.2; x += 1.3) mb.box(x - 0.3, CURB, r.z0 + 1.2, x + 0.3, CURB + 0.45, r.z1 - 1.2, { tile: 2 });
+    // (rows stop short of the tool shed)
+    const sh = b.shells[0];
+    const row = (a0, a1, c, alongX) => {
+      const [s0, s1, t0, t1] = alongX ? [sh.x0, sh.x1, sh.z0, sh.z1] : [sh.z0, sh.z1, sh.x0, sh.x1];
+      const spans = c + 0.3 > t0 - 0.4 && c - 0.3 < t1 + 0.4 ? [[a0, s0 - 0.5], [s1 + 0.5, a1]] : [[a0, a1]];
+      for (const [p, q] of spans) {
+        if (q - p < 0.6) continue;
+        if (alongX) mb.box(p, CURB, c - 0.3, q, CURB + 0.45, c + 0.3, { tile: 2 });
+        else mb.box(c - 0.3, CURB, p, c + 0.3, CURB + 0.45, q, { tile: 2 });
+      }
+    };
+    if (b.field.alongX) for (let z = r.z0 + 1.6; z < r.z1 - 1.2; z += 1.3) row(r.x0 + 1.2, r.x1 - 1.2, z, true);
+    else for (let x = r.x0 + 1.6; x < r.x1 - 1.2; x += 1.3) row(r.z0 + 1.2, r.z1 - 1.2, x, false);
   }
 }
 
@@ -1080,6 +1091,8 @@ function planWallAds(b) {
     for (const q of faceSegments(s)) {
       if (b.wallAds.length >= maxAds) return;
       if (!q.M || q.len < 5 || q.k === b.front) continue;
+      // (nor over the open corridors and balconies along an apartment block's back)
+      if (b.local && q.k === { n: 's', s: 'n', e: 'w', w: 'e' }[b.front]) continue;
       const mt = q.M.meta;
       if (mt.wins || mt.curtain || mt.ribbons) continue;
       const h0 = hashF(b.seed | 0, si * 4 + 'nwse'.indexOf(q.k), 0xad6);
@@ -1194,6 +1207,7 @@ export function buildDetail(b, ctx) {
   const rng = new RNG(b.seed);
   ctx.rng = rng;
   ctx.curB = b;
+  claimStatic(b);
   const fn = DETAIL[b.type];
   if (fn) fn(b, ctx, rng);
   // lights of far signs
@@ -1211,6 +1225,80 @@ export function buildDetail(b, ctx) {
   }
   wallAdGlow(b, ctx);
   // collect screen positions are handled globally
+}
+
+// Once every building stands on its pad: a blade sign that would run into the building next
+// door (or a taller part of its own) moves to the other corner of its facade, or comes down.
+export function settleSigns(b) {
+  if (!b.farSigns.length) return;
+  const keep = [];
+  for (const s of b.farSigns) {
+    const F = s.F || b.F;
+    // a rooftop billboard's lattice reaches 1.8 m behind its face: not into a taller part of
+    // the building (or a neighbour) standing there
+    if (s.kind === 'roof' && F) {
+      const back = s.led || s.lamps !== 'box' ? 0.25 : 0.6;
+      if (!isClear(b, F.wbox(s.x - s.w / 2 - 0.2, s.y0 - 1.3, s.z - back - 1.25, s.x + s.w / 2 + 0.2, s.y0 + s.hgt + 0.3, s.z + 0.8), { tol: 0.15 })) {
+        const scr = s.led ? b.screens.find((c) => c.kind === 'video' && c.F === F && c.x === s.x) : null;
+        if (scr) b.screens.splice(b.screens.indexOf(scr), 1);
+        continue;
+      }
+    }
+    if (s.kind !== 'vsign' || !F) { keep.push(s); continue; }
+    const fits = (x) => isClear(b, F.wbox(x - 0.15, s.y0 - 0.3, 0.03, x + 0.15, s.y1 + 0.3, s.out + 0.3), { tol: 0.03 })
+      && !keep.some((o) => o.kind === 'vsign' && (o.F || b.F) === F && Math.abs(o.x - x) < 0.6);
+    let x = s.x;
+    if (!fits(x)) x = fits(F.W - s.x) ? F.W - s.x : null;
+    const scr = s.led ? b.screens.find((c) => c.blade && c.F === F && c.x === s.x) : null;
+    if (x === null) { if (scr) b.screens.splice(b.screens.indexOf(scr), 1); continue; }
+    if (scr) scr.x = x;
+    s.x = x;
+    keep.push(s);
+  }
+  b.farSigns = keep;
+}
+
+// The parts on the walls that are always drawn (blade signs, floor signs, wall ads) claim their
+// space before the near detail and the close dressing are placed around them.
+function claimStatic(b) {
+  b.busy = [];
+  for (const s of b.farSigns) {
+    const F = s.F || b.F;
+    if (!F) continue;
+    if (s.kind === 'vsign') claim(b, F.wbox(s.x - 0.15, s.y0 - 0.3, 0, s.x + 0.15, s.y1 + 0.3, s.out + 0.3));
+    else if (s.kind === 'hsign') claim(b, F.wbox(s.x - s.w / 2 - 0.1, s.y0 - 0.1, 0, s.x + s.w / 2 + 0.1, s.y0 + s.hgt + 0.1, s.z + 0.05));
+  }
+  // the steel fire stair in its notch at the back
+  const fs = b.fireStair;
+  if (fs) {
+    const F = Frame.forRect(b.fp, b.front), top = fs.floors > 1 ? fs.gh + (fs.floors - 2) * fs.fh : 0;
+    claim(b, F.wbox(fs.xa - 0.05, 0, -F.D - 0.05, fs.xb + 0.05, top + 1.2, -F.D + fs.sd));
+  }
+  for (const A of planWallAds(b)) {
+    const hw = A.w / 2;
+    claim(b, new Frame(A.x, A.z, A.yaw).wbox(-hw - 0.2, A.y0 - 0.2, 0, hw + 0.2, A.y0 + A.h + 0.55, A.box ? 0.5 : 1.35));
+  }
+}
+
+// How deep (local +z, from 0.03 out to at most max) a box in front of a facade can reach
+// before it runs into a wall or a claimed part; 0 when not even `min` fits.
+function fitDepth(b, F, x0, x1, y0, y1, max, min = 0.4) {
+  for (let d = max; d >= min - 1e-6; d -= 0.1) if (isClear(b, F.wbox(x0, y0, 0.03, x1, y1, d))) return d;
+  return 0;
+}
+
+// The widest span of [x0, x1] (trimmed at one end, the other or both, never under half of
+// it) in front of which a box from y0 to y1 reaches at least `min` deep: { x0, x1, d } or null.
+function fitSpan(b, F, x0, x1, y0, y1, max, min) {
+  let d = fitDepth(b, F, x0, x1, y0, y1, max, min);
+  if (d) return { x0, x1, d };
+  for (let cut = 0.4; cut <= (x1 - x0) / 2; cut += 0.4) {
+    for (const [a0, a1] of [[x0 + cut, x1], [x0, x1 - cut], [x0 + cut / 2, x1 - cut / 2]]) {
+      d = fitDepth(b, F, a0, a1, y0, y1, max, min);
+      if (d) return { x0: a0, x1: a1, d };
+    }
+  }
+  return null;
 }
 
 // --------------------------------------------------- shared detail helpers
@@ -1234,6 +1322,10 @@ function wallACs(ctx, b, s, rng, count) {
     const x = side ? 0 : F.W;
     const yaw = F.yaw + (side ? -PI / 2 : PI / 2);
     const wx = F.wx(x, z), wz = F.wz(x, z);
+    // the unit, its brackets and the duct down the wall
+    const r = F.wbox(side ? -0.4 : F.W, 0, z - 0.65, side ? 0 : F.W + 0.4, y + 0.68, z + 0.65);
+    if (!isClear(b, r, { skip: s })) continue;
+    claim(b, r);
     acUnit2(mb, wx, y, wz, yaw);
     if (i === 0 || rng.chance(0.4)) ctx.emit('ac', wx, y + 0.3, wz);
     // bracket arms
@@ -1258,7 +1350,7 @@ function awning(ctx, F, x0, x1, y, depth, color) {
   ctx.emit('drip', F.wx(x0 + 0.1, depth), F.oy + y - 0.8, F.wz(x0 + 0.1, depth), F.wx(x1 - 0.1, depth), F.wz(x1 - 0.1, depth));
 }
 
-function shopfront(ctx, b, F, rng, gh = 4) {
+function shopfront(ctx, b, F, rng, gh = 4, stepX1 = Infinity) {
   // sign band above the entrance + awning + lights
   const W = F.W;
   if (W < 3) return;
@@ -1267,16 +1359,33 @@ function shopfront(ctx, b, F, rng, gh = 4) {
   const sh = sw / e.aspect;
   F.use(ctx.sb).mat(0, 2.0, 0, rng.range(0, 0.4)).white().sign(W / 2, gh - sh - 0.15, 0.06, sw, sh, 0, e, false);
   ctx.sb.reset();
-  if (rng.chance(0.55)) awning(ctx, F, 0.2, W - 0.2, gh - sh - 0.25, 1.2, rng.pick(['#c8282a', '#1f5aa8', '#2a7a3a', '#e8e0d0', '#d8a020', '#3a3a3a', '#a0522d']));
+  claim(b, F.wbox(W / 2 - sw / 2, gh - sh - 0.15, 0, W / 2 + sw / 2, gh - 0.15, 0.08));
+  if (rng.chance(0.55)) {
+    const col = rng.pick(['#c8282a', '#1f5aa8', '#2a7a3a', '#e8e0d0', '#d8a020', '#3a3a3a', '#a0522d']);
+    // as deep as the street front allows (a neighbour standing further forward cuts it short)
+    // and where something stands in the way at one end, the awning gets shorter instead
+    const y = gh - sh - 0.25, f = fitSpan(b, F, 0.2, W - 0.2, y - 0.85, y + 0.05, 1.2, 0.6);
+    if (f) { awning(ctx, F, f.x0, f.x1, y, f.d, col); claim(b, F.wbox(f.x0, y - 0.85, 0, f.x1, y + 0.05, f.d)); }
+  }
   // light spill
   const c = lin(rng.pick(['#fff0dc', '#ffe8c0', '#ffffff']));
   F.light(ctx, W / 2, 2.4, 0.8, c, 2.2, 8, 0.0, { pool: Math.min(5, W * 0.45), halo: 0, poolI: 0.55, pz: 0, sx: 1.3, sz: 0.8 });
   // floor mat / doorstep
-  F.use(ctx.mb).mat(L.CONCRETE).hex('#9a9890').box(0.3, 0, 0, W - 0.3, 0.12, 0.6);
-  ctx.mb.reset();
+  const x1 = Math.min(W - 0.3, stepX1);
+  if (x1 - 0.3 > 0.8 && isClear(b, F.wbox(0.3, 0, 0.02, x1, 0.12, 0.6))) {
+    F.use(ctx.mb).mat(L.CONCRETE).hex('#9a9890').box(0.3, 0, 0, x1, 0.12, 0.6);
+    ctx.mb.reset();
+    claim(b, F.wbox(0.3, 0, 0, x1, 0.12, 0.6));
+  }
 }
 
 function lanternRow(ctx, F, x0, x1, y, rng, thr) {
+  const b = ctx.curB;
+  if (b) {
+    const r = F.wbox(x0, y - 0.1, 0.03, x1, y + 0.8, 0.75);
+    if (!isClear(b, r)) return;
+    claim(b, r);
+  }
   const n = Math.max(1, Math.floor((x1 - x0) / 1.6));
   for (let i = 0; i < n; i++) {
     const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
@@ -1311,11 +1420,18 @@ const DETAIL = {
     if (s.y1 > 9) parapet(ctx, s);
     rooftop(ctx, s, rng);
     wallACs(ctx, b, s, rng, rng.int(1, 4));
-    shopfront(ctx, b, F, rng, 4);
+    // vending machines against the facade at its right end (the doorstep stops short of them)
+    const vrng = new RNG(b.seed ^ 0x7e2d);
+    let nv = vrng.chance(0.25) ? vrng.int(1, 2) : 0;
+    const vx = () => F.W - 0.12 - nv * 0.525;
+    while (nv > 0 && !isClear(b, F.wbox(vx() - nv * 0.525, 0, 0.03, vx() + nv * 0.525, 1.95, 0.88))) nv--;
+    if (nv) claim(b, F.wbox(vx() - nv * 0.525, 0, 0, vx() + nv * 0.525, 1.95, 0.88));
+    shopfront(ctx, b, F, rng, 4, nv ? vx() - nv * 0.525 - 0.15 : Infinity);
     if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fireStair ? s : b.fp, sideFront(b)), rng, 4);
     if (b.fireStair) fireStair(ctx, b);
     if (rng.chance(0.4)) nobori(ctx, F.wx(0.4, 1.2), F.wz(0.4, 1.2), F.yaw);
-    if (rng.chance(0.25)) vending(ctx, F.wx(F.W - 0.6, 0.85), F.wz(F.W - 0.6, 0.85), F.yaw, rng.int(1, 2));
+    if (rng.chance(0.25)) rng.int(1, 2);
+    if (nv) vending(ctx, F.wx(vx(), 0.85), F.wz(vx(), 0.85), F.yaw, nv);
     // standing A-frame sign board lit
     if (rng.chance(0.5)) {
       const e = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
@@ -1324,7 +1440,24 @@ const DETAIL = {
     }
     if (b.hotel) {
       F.use(ctx.mb).mat(L.WHITE, 3, 0, 0.1).hex(rng.pick(['#ff4fd8', '#a04fff', '#ff6a8a']));
-      for (let y = 6; y < s.y1 - 1; y += 3.3) ctx.mb.box(0, y, 0.02, F.W, y + 0.12, 0.12);
+      // (broken where a blade sign's bracket comes off the wall)
+      const cuts = [];
+      for (const v of b.farSigns) {
+        const G = v.F || b.F;
+        if (v.kind !== 'vsign' || !G || Math.abs(Math.cos(G.yaw - F.yaw) - 1) > 1e-4) continue;
+        const [lx, lz] = F.local(G.wx(v.x, 0), G.wz(v.x, 0));
+        if (Math.abs(lz) < 0.1) cuts.push({ x: lx, y0: v.y0, y1: v.y1 });
+      }
+      cuts.sort((p, q) => p.x - q.x);
+      for (let y = 6; y < s.y1 - 1; y += 3.3) {
+        let x = 0;
+        for (const v of cuts) {
+          if (v.y0 - 0.35 > y + 0.12 || v.y1 + 0.35 < y) continue;
+          if (v.x - 0.14 > x + 0.05) ctx.mb.box(x, y, 0.02, v.x - 0.14, y + 0.12, 0.12);
+          x = Math.max(x, v.x + 0.14);
+        }
+        if (F.W > x + 0.05) ctx.mb.box(x, y, 0.02, F.W, y + 0.12, 0.12);
+      }
       ctx.mb.reset();
     }
     // stacked lanterns at izakaya-type ground floors in entertainment areas
@@ -1389,8 +1522,13 @@ const DETAIL = {
       ctx.mb.reset();
     }
     // entrance canopy + planters
-    F.use(ctx.mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.35, 4.3, 0, F.W * 0.65, 4.55, 2.5);
-    ctx.mb.mat(L.WHITE, 2.2, 0, 0).hex('#fff8ec').box(F.W * 0.37, 4.28, 0.2, F.W * 0.63, 4.3, 2.3, { top: false, bottom: true });
+    // (as deep as the street front allows)
+    const cd = fitDepth(b, F, F.W * 0.35, F.W * 0.65, 4.3, 4.55, 2.5, 1.0);
+    if (cd) {
+      F.use(ctx.mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.35, 4.3, 0, F.W * 0.65, 4.55, cd);
+      ctx.mb.mat(L.WHITE, 2.2, 0, 0).hex('#fff8ec').box(F.W * 0.37, 4.28, 0.2, F.W * 0.63, 4.3, cd - 0.2, { top: false, bottom: true });
+      claim(b, F.wbox(F.W * 0.35, 4.3, 0, F.W * 0.65, 4.55, cd));
+    }
     ctx.mb.reset();
     F.light(ctx, F.W / 2, 4.2, 1.5, WARM, 2.6, 10, 0, { pool: 4, halo: 0 });
     const lot = b.lot;
@@ -1422,8 +1560,12 @@ const DETAIL = {
     for (let x = 2; x < F.W - 2; x += rng.range(6, 10)) tree(ctx, F.wx(x, 2), F.wz(x, 2), rng.chance(0.3) ? 'cherry' : 'zelkova', 0.9);
     bench(mb, F.wx(F.W / 2 - 4, 1.5), F.wz(F.W / 2 - 4, 1.5), F.yaw);
     bench(mb, F.wx(F.W / 2 + 4, 1.5), F.wz(F.W / 2 + 4, 1.5), F.yaw);
-    F.use(mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.4, 5.0, 0, F.W * 0.6, 5.3, 3);
-    mb.mat(L.WHITE, 2.4, 0, 0).hex('#fff8ec').box(F.W * 0.42, 4.98, 0.2, F.W * 0.58, 5.0, 2.8, { top: false, bottom: true });
+    const cd = fitDepth(b, F, F.W * 0.4, F.W * 0.6, 5.0, 5.3, 3, 1.2);
+    if (cd) {
+      F.use(mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.4, 5.0, 0, F.W * 0.6, 5.3, cd);
+      mb.mat(L.WHITE, 2.4, 0, 0).hex('#fff8ec').box(F.W * 0.42, 4.98, 0.2, F.W * 0.58, 5.0, cd - 0.2, { top: false, bottom: true });
+      claim(b, F.wbox(F.W * 0.4, 5.0, 0, F.W * 0.6, 5.3, cd));
+    }
     mb.reset();
     F.light(ctx, F.W / 2, 4.8, 1.5, WARM, 3, 12, 0, { pool: 5, halo: 0 });
     rooftop(ctx, pod, rng, 0.3);
@@ -1436,10 +1578,16 @@ const DETAIL = {
     const F = Frame.forRect(b.fp, b.front);
     const mb = ctx.mb;
     // small eave between floors (hisashi)
-    F.use(mb).mat(L.ROOF_TILE_GREY).hex('#ffffff');
-    mb.quad(-0.1, 3.5, 0, F.W + 0.1, 3.5, 0, F.W + 0.1, 3.1, 1.0, -0.1, 3.1, 1.0, 0, 0, F.W / 2.5, 0.4);
-    mb.mat(L.WOOD).hex('#3a2818').box(-0.1, 3.0, 0.9, F.W + 0.1, 3.12, 1.05);
-    mb.reset();
+    // (shortened where a neighbour stands further forward)
+    const ev = fitSpan(b, F, -0.1, F.W + 0.1, 3.0, 3.5, 1.05, 0.65);
+    if (ev) {
+      const k = ev.d / 1.05, e0 = ev.x0, e1 = ev.x1;
+      F.use(mb).mat(L.ROOF_TILE_GREY).hex('#ffffff');
+      mb.quad(e0, 3.5, 0, e1, 3.5, 0, e1, 3.5 - 0.4 * k, k, e0, 3.5 - 0.4 * k, k, 0, 0, (e1 - e0) / 2.5, 0.4);
+      mb.mat(L.WOOD).hex('#3a2818').box(e0, 3.5 - 0.5 * k, 0.9 * k, e1, 3.5 - 0.38 * k, ev.d);
+      mb.reset();
+      claim(b, F.wbox(e0, 3.0, 0, e1, 3.5, ev.d));
+    }
     // kanban above the eave
     const e = SIGNS.kanban[Math.floor(rng.next() * SIGNS.kanban.length)];
     const kw = Math.min(F.W - 0.6, 3.2);
@@ -1475,7 +1623,8 @@ const DETAIL = {
     if (rng.chance(0.4)) {
       // beer crates stacked
       F.use(ctx.mb).mat(L.PAINT).hex(rng.pick(['#d8262e', '#f2c21a', '#1d5fbf']));
-      for (let k = 0; k < rng.int(1, 4); k++) ctx.mb.box(0.3, k * 0.32, 0.3, 0.75, k * 0.32 + 0.3, 0.65);
+      const nk = rng.int(1, 4);
+      if (isClear(b, F.wbox(0.3, 0, 0.3, 0.75, nk * 0.32, 0.65))) for (let k = 0; k < nk; k++) ctx.mb.box(0.3, k * 0.32, 0.3, 0.75, k * 0.32 + 0.3, 0.65);
       ctx.mb.reset();
     }
     F.light(ctx, F.W / 2, 2.4, 0.8, lin('#ffb070'), 1.8, 7, 0.1, { pool: 2.8, halo: 0, poolI: 0.55 });
@@ -1500,6 +1649,7 @@ const DETAIL = {
         for (let i = 0; i < Math.floor((Fl.W - 4) / 3); i++) {
           if (rng.chance(0.3)) continue;
           const stack = rng.int(1, 3);
+          if (!isClear(b, Fl.wbox(2 + i * 3, 0, -8.1, 2 + i * 3 + 2.45, stack * 2.6, -2), { tol: 0.05 })) { for (let k = 0; k < stack; k++) rng.pick(cols); continue; }
           for (let k = 0; k < stack; k++) {
             Fl.use(mb).mat(L.CORRUGATED).hex(rng.pick(cols));
             const x0 = 2 + i * 3, z0 = -2;
@@ -1685,6 +1835,9 @@ function apartmentDetail(b, ctx, rng) {
   void Rw;
   // ---- balconies on the other side
   const bz0 = cf ? -D : -bal, bz1 = cf ? -D + bal : 0; // local z range of balcony zone
+  claim(b, F.wbox(0, 0, corrZ0, W, H + 1.1, corrZ1));
+  claim(b, F.wbox(0, fh - 0.25, bz0, W, H, bz1));
+  if (stair && cf) claim(b, F.wbox(W - stair, 0, -corr - 3.6, W, H + 1.1, -corr));
   const units = Math.max(1, Math.round((stair && cf ? W - stair : W) / 5.5));
   const uw = (stair && cf ? W - stair : W) / units;
   const outer = cf ? -D : 0;
@@ -1719,9 +1872,13 @@ function apartmentDetail(b, ctx, rng) {
   // entrance light + mailboxes + bicycles at ground
   const nb = rng.int(2, 6);
   const zBike = cf ? 0.9 : 0.9;
-  for (let i = 0; i < nb; i++) bicycle(mb, F.wx(1 + i * 0.7, zBike), F.wz(1 + i * 0.7, zBike), F.yaw + PI / 2 + rng.range(-0.1, 0.1), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
+  // (a bicycle stands across the front: its wheels reach from 0.77 behind to 0.88 ahead of its spot)
+  for (let i = 0; i < nb; i++) {
+    const x = 1 + i * 0.7, yw = rng.range(-0.1, 0.1), col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']);
+    if (isClear(b, F.wbox(x - 0.3, 0, zBike - 0.8, x + 0.3, 1.1, zBike + 0.9))) bicycle(mb, F.wx(x, zBike), F.wz(x, zBike), F.yaw + PI / 2 + yw, col);
+  }
   { const srng = new RNG(b.seed ^ 0x5c0); const ns = srng.int(0, 2); for (let i = 0; i < ns; i++) scooter(ctx, F.wx(1.3 + (nb + i) * 0.85, zBike), F.wz(1.3 + (nb + i) * 0.85, zBike), F.yaw + PI / 2 + srng.range(-0.15, 0.15), srng); }
-  if (rng.chance(0.4)) vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1);
+  if (rng.chance(0.4) && isClear(b, F.wbox(W - 1.35, 0, 0.03, W - 0.25, 1.95, 0.88))) vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1);
 }
 
 // stair treads as a sequence of boxes from z0 to z1 rising y0->y1 (local frame already applied)
@@ -1734,7 +1891,8 @@ function fireStair(ctx, b) {
   const D = F.D, Ld = 1.1;
   const zF = -D + fs.sd, zB = -D;
   const inner = fs.side === 'r' ? [fs.xa, fs.xa + fs.sw / 2] : [fs.xa + fs.sw / 2, fs.xb];
-  const outer = fs.side === 'r' ? [fs.xa + fs.sw / 2, fs.xb] : [fs.xa, fs.xa + fs.sw / 2];
+  // (the outer lane leaves room for the corner columns)
+  const outer = fs.side === 'r' ? [fs.xa + fs.sw / 2, fs.xb - 0.13] : [fs.xa + 0.13, fs.xa + fs.sw / 2];
   const xo = fs.side === 'r' ? fs.xb - 0.04 : fs.xa + 0.04; // street-side railing line
   const xm = fs.xa + fs.sw / 2;
   const level = (k) => (k === 0 ? 0 : fs.gh + (k - 1) * fs.fh);
@@ -1874,9 +2032,20 @@ function apaatoDetail(b, ctx, rng) {
   mb.reset();
   F.use(mb).mat(L.METAL).hex('#b8b8b0').box(0.3, 0.8, -0.3, 1.5, 1.4, -0.05);
   mb.reset();
-  for (let i = 0; i < rng.int(1, 3); i++) bicycle(mb, F.wx(2 + i * 0.7, 0.6), F.wz(2 + i * 0.7, 0.6), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#e8e8e0']));
-  // AC units on back
-  for (let i = 0; i < 3; i++) acUnit(mb, F.wx(1 + i * 3, -F.D - 0.05), i % 2 ? fh : 0, F.wz(1 + i * 3, -F.D - 0.05), F.yaw + PI);
+  for (let i = 0; i < rng.int(1, 3); i++) {
+    const col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#e8e8e0']);
+    const x = 2 + i * 0.7;
+    if (x + 0.4 < sx0 && isClear(b, F.wbox(x - 0.3, 0, 0.03, x + 0.3, 1.1, 1.7))) bicycle(mb, F.wx(x, 0.8), F.wz(x, 0.8), F.yaw + PI / 2, col);
+  }
+  // AC units on the back wall (the upper ones on a bracket)
+  for (let i = 0; i < 3; i++) {
+    const x = 1 + i * 3, y = i % 2 ? fh : 0;
+    if (x + 0.45 > W || !isClear(b, F.wbox(x - 0.45, y - 0.1, -F.D - 0.34, x + 0.45, y + 0.65, -F.D - 0.02))) continue;
+    acUnit(mb, F.wx(x, -F.D - 0.3), y, F.wz(x, -F.D - 0.3), F.yaw + PI);
+    if (y > 0) F.use(mb).mat(L.METAL).hex('#6a6e72').box(x - 0.36, y - 0.06, -F.D - 0.34, x - 0.3, y, -F.D).box(x + 0.3, y - 0.06, -F.D - 0.34, x + 0.36, y, -F.D);
+    mb.reset();
+    claim(b, F.wbox(x - 0.45, y - 0.1, -F.D - 0.34, x + 0.45, y + 0.65, -F.D));
+  }
 }
 
 // ------------------------------------------------ detached house
@@ -1884,24 +2053,56 @@ function houseDetail(b, ctx, rng) {
   const s = b.shells[0];
   const F = Frame.forRect(b.fp, b.front);
   const mb = ctx.mb;
-  const lot = b.lot;
-  const Fl = Frame.forRect(lot, b.front);
   // block wall around the lot with a gate gap at the front
   const wr = b.wallRect;
   const wallH = rng.range(0.9, 1.5);
   const gate = { a: rng.range(0.25, 0.55), w: 1.6 };
   mb.reset().mat(L.BLOCKWALL).hex('#ffffff');
-  const segs = [];
   const Fw = Frame.forRect(wr, b.front);
-  const gx0 = Fw.W * gate.a, gx1 = gx0 + gate.w;
+  let gx0 = Fw.W * gate.a, gx1 = gx0 + gate.w;
   const carport = rng.chance(0.4);
-  segs.push([0, 0, gx0, 0], [gx1 + (carport ? 2.6 : 0), 0, Fw.W, 0], [0, 0, 0, -Fw.D], [Fw.W, 0, Fw.W, -Fw.D], [0, -Fw.D, Fw.W, -Fw.D]);
+  // car port: a kei car or small sedan nosed in behind an opening in the front wall, in a
+  // side yard deep enough for it (clear of the house and its annexes)
+  const crng = new RNG(b.seed ^ 0xca7);
+  let car = null;
+  if (carport) {
+    const want = crng.chance(0.4) ? 'sedan' : 'kei';
+    const pref = Fw.W * crng.range(0.25, 0.75);
+    const xs = [];
+    for (let x = 1.4; x <= Fw.W - 1.4; x += 0.2) xs.push(x);
+    xs.sort((a, c) => Math.abs(a - pref) - Math.abs(c - pref));
+    for (const kind of want === 'sedan' ? ['sedan', 'kei'] : ['kei']) {
+      const hw = kind === 'kei' ? 0.78 : 1.0, hl = kind === 'kei' ? 1.75 : 2.3;
+      const cz = -0.35 - hl;
+      if (cz - hl < -Fw.D + 0.3) continue;
+      const x = xs.find((x) => isClear(b, Fw.wbox(x - hw - 0.25, 0, cz - hl - 0.2, x + hw + 0.25, 1.9, cz + hl + 0.2)));
+      if (x !== undefined) { car = { x, z: cz, kind, open: [Math.max(0.1, x - 1.3), Math.min(Fw.W - 0.1, x + 1.3)] }; break; }
+    }
+  }
+  // the gate stays out of the car port opening (or becomes part of it)
+  let merged = false;
+  if (car) {
+    const [o0, o1] = car.open;
+    if (gx1 > o0 - 0.5 && gx0 < o1 + 0.5) {
+      if (o0 - 0.9 - gate.w >= 0.4) { gx1 = o0 - 0.9; gx0 = gx1 - gate.w; }
+      else if (o1 + 0.9 + gate.w <= Fw.W - 0.4) { gx0 = o1 + 0.9; gx1 = gx0 + gate.w; }
+      else { gx0 = o0; gx1 = o1; merged = true; }
+    }
+  }
+  const gaps = [[gx0, gx1]];
+  if (car && !merged) gaps.push(car.open);
+  gaps.sort((a, c) => a[0] - c[0]);
+  const segs = [];
+  let fx = 0;
+  for (const [a, c] of gaps) { segs.push([fx, 0, a, 0]); fx = c; }
+  segs.push([fx, 0, Fw.W, 0], [0, 0, 0, -Fw.D], [Fw.W, 0, Fw.W, -Fw.D], [0, -Fw.D, Fw.W, -Fw.D]);
   for (const [ax, az, bx, bz] of segs) {
     if (Math.abs(bx - ax) + Math.abs(bz - az) < 0.2) continue;
     const x0 = Math.min(ax, bx) - (ax === bx ? 0.08 : 0), x1 = Math.max(ax, bx) + (ax === bx ? 0.08 : 0);
     const z0 = Math.min(az, bz) - (az === bz ? 0.08 : 0), z1 = Math.max(az, bz) + (az === bz ? 0.08 : 0);
     Fw.use(mb).box(x0, 0, z0, x1, wallH, z1, { tile: 1.6 });
     Fw.box(ctx, x0, 0, z0, x1, wallH, z1);
+    claim(b, Fw.wbox(x0, 0, z0, x1, wallH, z1));
   }
   // gate posts + nameplate light
   Fw.use(mb).mat(L.CONCRETE).hex('#9a968e').box(gx0 - 0.3, 0, -0.15, gx0, wallH + 0.2, 0.15);
@@ -1909,38 +2110,71 @@ function houseDetail(b, ctx, rng) {
   mb.mat(L.WHITE, 1.6, 0, 0.02 + rng.next() * 0.1).hex('#fff0d0').box(gx0 - 0.25, wallH + 0.2, -0.1, gx0 - 0.05, wallH + 0.4, 0.1);
   mb.reset();
   Fw.light(ctx, gx0 - 0.15, wallH + 0.3, 0.3, lin('#ffe0b0'), 0.7, 4, 0.05, { pool: 1.4, halo: 0.25 });
-  // front door canopy + light
-  F.use(mb).mat(L.PAINT).hex('#5a5048').box(F.W * 0.3, 2.3, 0, F.W * 0.3 + 1.6, 2.4, 0.8);
-  mb.mat(L.WOOD).hex(rng.pick(['#6a4a32', '#3a3a3a', '#8a6a4a', '#5a3a2a'])).box(F.W * 0.3 + 0.3, 0, -0.02, F.W * 0.3 + 1.3, 2.1, 0.02);
-  mb.mat(L.WHITE, 1.8, 0, 0.05 + rng.next() * 0.2).hex('#fff0d0').box(F.W * 0.3 + 1.4, 1.8, 0, F.W * 0.3 + 1.55, 2.0, 0.12);
+  claim(b, Fw.wbox(gx0 - 0.3, 0, -0.15, gx1 + 0.3, wallH + 0.45, 0.15));
+  // front door with its canopy and lamp, between the ground-floor windows
+  const dx = doorSpot(b, s, F, F.W * 0.3, 1.6);
+  F.use(mb).mat(L.PAINT).hex('#5a5048').box(dx, 2.3, 0, dx + 1.6, 2.4, 0.8);
+  mb.mat(L.WOOD).hex(rng.pick(['#6a4a32', '#3a3a3a', '#8a6a4a', '#5a3a2a'])).box(dx + 0.3, 0, -0.02, dx + 1.3, 2.1, 0.02);
+  mb.mat(L.WHITE, 1.8, 0, 0.05 + rng.next() * 0.2).hex('#fff0d0').box(dx + 1.4, 1.8, 0, dx + 1.55, 2.0, 0.12);
   mb.reset();
-  F.light(ctx, F.W * 0.3 + 1.0, 2.0, 0.6, lin('#ffd8a0'), 0.8, 4.5, 0.1, { pool: 1.6, halo: 0.3 });
-  // 2nd floor balcony with laundry
+  F.light(ctx, dx + 1.0, 2.0, 0.6, lin('#ffd8a0'), 0.8, 4.5, 0.1, { pool: 1.6, halo: 0.3 });
+  claim(b, F.wbox(dx - 0.05, 0, 0, dx + 1.65, 2.45, 0.8));
+  // 2nd floor balcony with laundry (only where it stays clear of the wall and the eaves)
   if (rng.chance(0.6)) {
     const bx0 = rng.range(0, F.W * 0.3), bx1 = Math.min(F.W, bx0 + rng.range(2.5, 4.5));
-    F.use(mb).mat(L.METAL).hex('#b8bcc0').box(bx0, 2.8, 0, bx1, 2.9, 0.9);
-    for (let x = bx0; x <= bx1; x += 0.12) mb.box(x, 2.9, 0.85, x + 0.02, 3.8, 0.88);
-    mb.box(bx0, 3.75, 0.82, bx1, 3.82, 0.9);
-    mb.reset();
-    if (rng.chance(0.6)) laundry(mb, F, bx0 + 0.2, bx1 - 0.2, 4.5, 0.55, rng);
-    mb.reset();
+    const lrng = rng.chance(0.6);
+    if (isClear(b, F.wbox(bx0, 2.8, 0.02, bx1, 3.9, 0.9), { skip: s })) {
+      F.use(mb).mat(L.METAL).hex('#b8bcc0').box(bx0, 2.8, 0, bx1, 2.9, 0.9);
+      for (let x = bx0; x <= bx1; x += 0.12) mb.box(x, 2.9, 0.85, x + 0.02, 3.8, 0.88);
+      mb.box(bx0, 3.75, 0.82, bx1, 3.82, 0.9);
+      mb.reset();
+      claim(b, F.wbox(bx0, 2.75, 0, bx1, 5.0, 0.9));
+      if (lrng) laundry(mb, F, bx0 + 0.2, bx1 - 0.2, 4.5, 0.55, rng);
+      mb.reset();
+    }
   }
   // garden: tree, bushes, pots, AC, bicycle, car
-  const fz = Fl.D - F.D; // free depth in front (approx)
-  if (rng.chance(0.6)) tree(ctx, Fw.wx(0.9, -Fw.D + 1), Fw.wz(0.9, -Fw.D + 1), rng.pick(['pine', 'maple', 'zelkova', 'cherry']), 0.6);
-  for (let i = 0; i < rng.int(1, 4); i++) plantPot(mb, Fw.wx(gx1 + 0.4 + i * 0.5, -0.4), Fw.wz(gx1 + 0.4 + i * 0.5, -0.4), rng.range(0.6, 1), rng);
-  acUnit(mb, F.wx(F.W + 0.02, -1.5), 0, F.wz(F.W + 0.02, -1.5), F.yaw + PI / 2);
-  if (rng.chance(0.35)) bicycle(mb, Fw.wx(gx0 + 0.8, -0.8), Fw.wz(gx0 + 0.8, -0.8), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3a6ab0']));
-  // car port: a kei car or small sedan nosed in behind the open gap in the wall
-  const freeD = Fw.D - F.D;
-  const carX = Fw.wx(gx1 + 1.3, -freeD / 2), carZ = Fw.wz(gx1 + 1.3, -freeD / 2);
-  const carFree = !b.shells.some((t) => t.annex && carX > t.x0 - 2.6 && carX < t.x1 + 2.6 && carZ > t.z0 - 2.6 && carZ < t.z1 + 2.6);
-  if (carport && carFree && freeD > 3.7 && gx1 + 2.6 < Fw.W) {
-    const crng = new RNG(b.seed ^ 0xca7);
-    const kind = freeD > 4.9 && crng.chance(0.4) ? 'sedan' : 'kei';
-    vehicle(ctx, Fw.wx(gx1 + 1.3, -freeD / 2), Fw.wz(gx1 + 1.3, -freeD / 2), F.yaw + PI, kind, crng);
+  if (rng.chance(0.6)) {
+    const kind = rng.pick(['pine', 'maple', 'zelkova', 'cherry']);
+    if (isClear(b, Fw.wbox(0.3, 0, -Fw.D + 0.4, 1.5, 3, -Fw.D + 1.6))) tree(ctx, Fw.wx(0.9, -Fw.D + 1), Fw.wz(0.9, -Fw.D + 1), kind, 0.6);
   }
-  void fz; void s;
+  for (let i = 0; i < rng.int(1, 4); i++) {
+    const px = gx1 + 0.4 + i * 0.5, pz = -0.4;
+    const prng = new RNG(b.seed ^ (0x907 + i));
+    if (px < Fw.W - 0.3 && isClear(b, Fw.wbox(px - 0.3, 0, pz - 0.3, px + 0.3, 1.0, pz + 0.3))) { plantPot(mb, Fw.wx(px, pz), Fw.wz(px, pz), prng.range(0.6, 1), rng); claim(b, Fw.wbox(px - 0.3, 0, pz - 0.3, px + 0.3, 1.0, pz + 0.3)); }
+  }
+  // outdoor AC unit against the side wall
+  if (isClear(b, F.wbox(F.W + 0.02, 0, -1.95, F.W + 0.34, 0.62, -1.05))) {
+    acUnit(mb, F.wx(F.W + 0.3, -1.5), 0, F.wz(F.W + 0.3, -1.5), F.yaw + PI / 2);
+    claim(b, F.wbox(F.W, 0, -1.95, F.W + 0.34, 0.62, -1.05));
+  }
+  if (rng.chance(0.35)) {
+    const col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3a6ab0']);
+    const bx = gx0 + 0.8, bz = -1.0;
+    if (Math.abs(Fw.yaw - F.yaw) < 1e-3 && isClear(b, Fw.wbox(bx - 0.3, 0, bz - 0.8, bx + 0.3, 1.1, bz + 0.9))) bicycle(mb, Fw.wx(bx, bz), Fw.wz(bx, bz), F.yaw + PI / 2, col);
+  }
+  if (car) vehicle(ctx, Fw.wx(car.x, car.z), Fw.wz(car.x, car.z), F.yaw + PI, car.kind, crng);
+}
+
+// Where along a facade (local x of its left end) a feature `w` wide fits between the ground-floor
+// windows, as close as possible to x; x itself when none does.
+function doorSpot(b, s, F, x, w) {
+  const q = faceSegments(s).find((f) => f.k === b.front);
+  if (!q || !q.M) return x;
+  const spans = [];
+  forEachWindow(s, q, (win, xa, za, xb, zb, y0) => {
+    if (y0 > 2.4) return;
+    const a = F.local(xa, za)[0], c = F.local(xb, zb)[0];
+    spans.push([Math.min(a, c) - 0.25, Math.max(a, c) + 0.25]);
+  }, 3);
+  if (!spans.length) return x;
+  let best = x, bd = Infinity;
+  for (let t = 0.2; t <= F.W - w - 0.2; t += 0.1) {
+    if (spans.some(([a, c]) => t + w > a && t < c)) continue;
+    const d = Math.abs(t - x);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
 }
 
 // ------------------------------------------------ konbini
@@ -1978,7 +2212,11 @@ function konbiniDetail(b, ctx, rng) {
     if (crng.chance(0.5)) scooter(ctx, F.wx(F.W - 0.6, 1.4), F.wz(F.W - 0.6, 1.4), F.yaw + PI / 2 + crng.range(-0.2, 0.2), crng);
   }
   // tall pole sign
-  const px = rng.chance(0.5) ? 0.4 : Fl.W - 0.4;
+  let px = rng.chance(0.5) ? 0.4 : Fl.W - 0.4;
+  // the sign board must stand clear of the buildings next door
+  const signAt = (x) => isClear(b, Fl.wbox(x - 0.95, 0, -0.6, x + 0.95, 7.7, -0.2), { own: false });
+  if (!signAt(px)) px = px < Fl.W / 2 ? Fl.W - 0.4 : 0.4;
+  if (!signAt(px)) { ctx.box(b.fp.x0, 0, b.fp.z0, b.fp.x1, 4.8, b.fp.z1); return; }
   Fl.use(mb).mat(L.METAL).hex('#d8d8d8').cyl(px, 0, -0.4, 0.12, 0.12, 6.5, 6, 1);
   mb.mat(L.PAINT).hex(k.stripes[0]).box(px - 0.9, 6.0, -0.55, px + 0.9, 7.6, -0.25);
   mb.reset();

@@ -4,7 +4,7 @@ import { RNG, hashF, valueNoise, clamp } from '../core/rng.js';
 import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
 import { buildNatural, gradeCity } from './terrain.js';
 import { buildGeo, stampCoverage, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
-import { planBuilding } from './buildings.js';
+import { planBuilding, settleSigns } from './buildings.js';
 
 export const ROAD_W = { arterial: 24, street: 8, lane: 4.4, alley: 2.7 };
 
@@ -230,6 +230,8 @@ export function generateLayout(seed = 1337) {
   buildGraph(city);
   indexChunks(city);
   gradeCity(city);
+  // with every building on its pad: blade signs clear of the buildings next door
+  for (const b of city.buildings) settleSigns(b);
   stampCoverage(city.geo, [
     ...city.blocks,
     ...city.roads,

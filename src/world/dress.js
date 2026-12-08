@@ -8,7 +8,7 @@ import { F_GROUND, F_FLAP, rrOffset } from '../gfx/builder.js';
 import { RNG, clamp, hashF, hashInt, valueNoise } from '../core/rng.js';
 import { faceSegments, forEachWindow } from './facade.js';
 import { DTYPES } from './data.js';
-import { Frame } from './kit.js';
+import { Frame, shellsAround } from './kit.js';
 import { ivyPatch, vines, weed, potPlant, planterBox, card } from './green.js';
 
 const CURB = 0.14;
@@ -28,6 +28,34 @@ const NO_IVY = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR]);
 
 // ------------------------------------------------------------ decal helpers
 function pickDec(rng, kind) { const a = DEC[kind]; return a && a.length ? a[Math.floor(rng.next() * a.length)] : null; }
+
+// ------------------------------------------------------------ free space on a wall
+// Parts dressed onto a face keep out of the other shells (this building's and the neighbours'),
+// out of what the near detail claimed (awnings, stairs, AC units, signs, block walls...) and out
+// of each other. Boxes are in face coordinates: a along the face, y up, n out of it.
+function faceBox(q, a0, y0, n0, a1, y1, n1) {
+  const xa = q.ax + q.dx * a0 + q.nx * n0, za = q.az + q.dz * a0 + q.nz * n0;
+  const xb = q.ax + q.dx * a1 + q.nx * n1, zb = q.az + q.dz * a1 + q.nz * n1;
+  return { x0: Math.min(xa, xb), y0, z0: Math.min(za, zb), x1: Math.max(xa, xb), y1, z1: Math.max(za, zb) };
+}
+// what could be in the way of parts on face q of shell s
+function faceObstacles(ctx, s, q) {
+  const r = faceBox(q, -1, -1, 0, q.len + 1, 1e4, 1.6);
+  const near = (o) => o.x1 > r.x0 && o.x0 < r.x1 && o.z1 > r.z0 && o.z0 < r.z1;
+  const out = [];
+  for (const o of shellsAround(ctx.b)) if (o.s !== s && near(o)) out.push(o);
+  for (const o of ctx.busy) if (near(o)) out.push(o);
+  return out;
+}
+function faceFree(ctx, q, a0, y0, n0, a1, y1, n1, tol = 0.02) {
+  const r = faceBox(q, a0, y0, n0, a1, y1, n1);
+  for (const o of ctx.obs) if (r.x1 > o.x0 + tol && r.x0 < o.x1 - tol && r.z1 > o.z0 + tol && r.z0 < o.z1 - tol && r.y1 > o.y0 + tol && r.y0 < o.y1 - tol) return false;
+  return true;
+}
+function faceClaim(ctx, q, a0, y0, n0, a1, y1, n1) {
+  const r = faceBox(q, a0, y0, n0, a1, y1, n1);
+  ctx.busy.push(r); ctx.obs.push(r);
+}
 
 // Decal on a wall with outward normal (nx, nz); (cx, cy, cz) is the centre on the wall plane.
 function wallDecal(b, e, cx, cy, cz, nx, nz, w, h, k = 1, off = 0.012, flags = 0) {
@@ -159,6 +187,9 @@ function dressBuilding(b, d, city) {
   const old = clamp((OLD[b.type] ?? 0.5) + rng.range(-0.15, 0.15), 0, 1);
   const small = SMALL.has(b.type);
   const ctx = { b, d, rng, old, small, city, mossy: (b.dt === 'oldtown' || b.dt === 'residential' || b.dt === 'shotengai' || b.dt === 'suburb') && old > 0.5 };
+  // the space the near detail claimed, plus what the dressing adds
+  ctx.busy = (b.busy || []).slice();
+  ctx.obs = [];
   // per-building style choices
   ctx.sillCol = rng.pick(['#d8d4cc', '#c8c4bc', '#b8b4ac', '#e2ded6']);
   ctx.frameCol = rng.pick(['#c0c4c8', '#a8acb0', '#8a8e92', '#d0d0cc', '#5a5650']);
@@ -193,6 +224,7 @@ function dressBuilding(b, d, city) {
       q.front = q.k === b.front;
       q.hidden = hiddenSpan(ctx, s, q);
       if (q.hidden >= 0.99) continue;
+      ctx.obs = faceObstacles(ctx, s, q);
       const meta = q.M.meta;
       if (meta.curtain) curtainFins(ctx, s, q);
       else if (meta.ribbons) ribbonLedges(ctx, s, q);
@@ -410,6 +442,10 @@ function windows(ctx, s, q) {
     const ww = x1 - x0, hh = y1 - y0;
     if (ww < 0.3 || hh < 0.3) return;
     const h = hashF(Math.round(xa * 10), Math.round(za * 10), Math.round(y0 * 10));
+    // sill, frame, shutter box or hood, grille: none of it behind a balcony, canopy, sign...
+    const pocket = kindHome && w.kind === 'home' && ctx.shutters && hh > 0.7 && h < 0.5 ? Math.min(0.5, ww * 0.35) : 0;
+    if (!faceFree(ctx, q, x0 - 0.15, y0 - 0.12, 0, x1 + 0.15 + pocket, y1 + 0.33, 0.4)) return;
+    faceClaim(ctx, q, x0 - 0.12, y0 - 0.1, 0, x1 + 0.12 + pocket, y1 + 0.31, 0.4);
     mb.at(q.ax, 0, q.az, q.yaw);
     // sill: a concrete or metal ledge under the window (top, front, underside)
     if (w.kind === 'office' || w.kind === 'shop' || w.kind === 'karaoke') mb.mat(L.METAL).hex(frameCol).box(x0 - 0.04, y0 - 0.06, 0, x1 + 0.04, y0 - 0.005, 0.07, SILL);
@@ -449,9 +485,11 @@ function windows(ctx, s, q) {
         mb.box(x0 - 0.02, y0 - 0.03, 0.04, x1 + 0.02, y0 + 0.02, 0.13, BOX_B);
       }
       // AC unit on a bracket under some windows (side and back walls mostly)
-      if (kindHome && !q.front && h > 0.86 && y0 > 3) {
+      if (kindHome && !q.front && h > 0.86 && y0 > 3 && faceFree(ctx, q, x0 + ww / 2 - 0.42, y0 - 0.85, 0, x0 + ww / 2 + 0.42, y0 - 0.12, 0.38)) {
         const ax = x0 + ww / 2;
         const ay = y0 - 0.75;
+        faceClaim(ctx, q, ax - 0.42, ay - 0.1, 0, ax + 0.42, ay + 0.6, 0.38);
+        mb.at(q.ax, 0, q.az, q.yaw);
         mb.mat(L.METAL).hex('#6a6e72').box(ax - 0.38, ay - 0.05, 0, ax + 0.38, ay, 0.34, BOX_B);
         acBox(mb, ax, ay, 0.0);
         // rust streak under the bracket
@@ -587,14 +625,30 @@ function wallUtilities(ctx, s, q) {
   const pc = ctx.pipeCol;
   // drainpipe at one or both ends of most faces
   const ends = q.front ? (rng.chance(0.35) ? [q.len - 0.35] : []) : rng.chance(0.6) ? [0.3, q.len - 0.3] : [rng.chance(0.5) ? 0.3 : q.len - 0.3];
-  for (const x of ends) {
-    if (x < 0.2 || x > q.len - 0.2) continue;
+  const top = H - 0.15;
+  // where something stands close to the wall (a garden wall, a step...) the pipe goes straight
+  // into the ground instead of kicking out at the bottom; near a corner it shifts a little
+  // along the wall to find room
+  const fits = (x) => (faceFree(ctx, q, x - 0.12, 0, 0, x + 0.12, top, 0.36) ? 2 : faceFree(ctx, q, x - 0.12, 0, 0, x + 0.12, top - 0.3, 0.21) && faceFree(ctx, q, x - 0.12, top - 0.3, 0, x + 0.12, top, 0.27) ? 1 : 0);
+  for (const x0 of ends) {
+    if (x0 < 0.2 || x0 > q.len - 0.2) continue;
+    const inw = x0 < q.len / 2 ? 1 : -1;
+    let x = x0, k = 0;
+    for (const dx of [0, -0.12, 0.15, 0.3, 0.45]) {
+      const t = x0 + dx * inw;
+      if (t < 0.14 || t > q.len - 0.14 || !(k = fits(t))) continue;
+      x = t;
+      break;
+    }
+    if (!k) continue;
+    faceClaim(ctx, q, x - 0.12, 0, 0, x + 0.12, top, k === 2 ? 0.36 : 0.27);
     mb.at(q.ax, 0, q.az, q.yaw).mat(L.PAINT).hex(pc);
-    const top = H - 0.15;
     // funnel head at the roof edge, offset elbow, straight down, shoe at the bottom
     mb.box(x - 0.11, top - 0.28, 0.02, x + 0.11, top, 0.26, BOX_B);
-    mb.pipe(x, 0.35, 0.14, x, top - 0.28, 0.14, 0.05, 5);
-    mb.pipe(x, 0.35, 0.14, x, 0.18, 0.3, 0.05, 5);
+    if (k === 2) {
+      mb.pipe(x, 0.35, 0.14, x, top - 0.28, 0.14, 0.05, 5);
+      mb.pipe(x, 0.35, 0.14, x, 0.18, 0.3, 0.05, 5);
+    } else mb.pipe(x, 0, 0.14, x, top - 0.28, 0.14, 0.05, 5);
     for (let y = 1.6; y < Math.min(top - 0.6, 14); y += 3) mb.hex('#6a6a66').box(x - 0.07, y, 0.02, x + 0.07, y + 0.05, 0.2, BOX_T).hex(pc);
     mb.reset();
     // a stain where the pipe meets the ground
@@ -609,6 +663,10 @@ function wallUtilities(ctx, s, q) {
   // gas + electricity meters near the base of small buildings
   if (small && rng.chance(q.front ? 0.35 : 0.7)) {
     const x = clamp(rng.range(0.8, q.len - 0.8), 0.5, q.len - 0.5);
+    const ex = x + 0.65, conduit = ex < q.len - 0.3 && faceFree(ctx, q, ex - 0.15, 0.95, 0, ex + 0.15, H - 0.3, 0.2);
+    if (faceFree(ctx, q, x - 0.2, 0, 0, conduit ? ex + 0.15 : x + 0.62, 1.9, 0.24)) {
+    faceClaim(ctx, q, x - 0.2, 0, 0, conduit ? ex + 0.15 : x + 0.62, 1.9, 0.24);
+    if (conduit) faceClaim(ctx, q, ex - 0.04, 1.85, 0, ex + 0.04, H - 0.3, 0.09);
     mb.at(q.ax, 0, q.az, q.yaw);
     // gas meter: grey box with yellow pipe into the ground
     mb.mat(L.METAL).hex('#b8bcbe').box(x - 0.16, 1.0, 0.02, x + 0.16, 1.38, 0.2, BOX_B);
@@ -617,12 +675,12 @@ function wallUtilities(ctx, s, q) {
     mb.pipe(x + 0.08, 1.38, 0.12, x + 0.08, 1.7, 0.12, 0.022, 5);
     mb.pipe(x + 0.08, 1.7, 0.12, x + 0.6, 1.7, 0.12, 0.022, 5);
     // electricity meter with a conduit running up to the eaves
-    const ex = x + 0.65;
-    if (ex < q.len - 0.3) {
+    if (conduit) {
       mb.mat(L.WHITE).hex('#d8dad6').rbox(ex - 0.13, 1.5, 0.02, ex + 0.13, 1.85, 0.15, 0.04, 1, 0.03);
       mb.mat(L.PAINT).hex('#c8c8c0').pipe(ex, 1.85, 0.06, ex, H - 0.3, 0.06, 0.018, 4);
     }
     mb.reset();
+    }
   }
   // kitchen / bath vent hoods, one per floor on side walls
   if (!q.front && (small || b.type === 'apartment') && q.len > 3 && rng.chance(0.6)) {
@@ -630,6 +688,8 @@ function wallUtilities(ctx, s, q) {
     const fh = q.f.fh || 3;
     mb.at(q.ax, 0, q.az, q.yaw).mat(L.METAL).hex('#c8c8c4');
     for (let y = 2.0; y < Math.min(H - 0.6, 30); y += fh) {
+      if (!faceFree(ctx, q, x - 0.16, y - 0.02, 0, x + 0.16, y + 0.24, 0.18)) continue;
+      faceClaim(ctx, q, x - 0.16, y - 0.02, 0, x + 0.16, y + 0.24, 0.18);
       mb.box(x - 0.14, y, 0.0, x + 0.14, y + 0.22, 0.16, BOX_B);
       wallDecal(d.gm, pickDec(rng, 'streak'), q.ax + q.dx * x, y - 0.45, q.az + q.dz * x, q.nx, q.nz, 0.35, 0.9, 0.5 * ctx.old + 0.2);
     }
@@ -638,19 +698,25 @@ function wallUtilities(ctx, s, q) {
   // ground standing AC condensers along side walls
   if (!q.front && small && q.len > 3 && rng.chance(0.45)) {
     const x = clamp(rng.range(1, q.len - 1), 0.5, q.len - 0.5);
+    if (faceFree(ctx, q, x - 0.47, 0, 0, x + 0.52, 1.62, 0.48)) {
+    faceClaim(ctx, q, x - 0.47, 0, 0, x + 0.52, 1.62, 0.48);
     mb.at(q.ax, 0, q.az, q.yaw);
     mb.mat(L.CONCRETE).hex('#a8a49c').box(x - 0.45, 0, 0.05, x + 0.45, 0.1, 0.45, BOX_T);
     acBox(mb, x, 0.1, 0.06);
     mb.mat(L.PAINT).hex('#e0dccc').box(x + 0.4, 0.3, 0.0, x + 0.5, 1.6, 0.08, BOX_T);
     mb.reset();
+    }
   }
   // cable conduit with junction box running up a side
   if (!q.front && rng.chance(0.4) && q.len > 2) {
     const x = clamp(rng.range(0.4, q.len - 0.4), 0.3, q.len - 0.3);
-    mb.at(q.ax, 0, q.az, q.yaw).mat(L.METAL).hex('#9a9c9a');
-    mb.pipe(x, 0.0, 0.04, x, Math.min(H - 0.4, 9), 0.04, 0.016, 4);
-    mb.box(x - 0.1, 2.2, 0.0, x + 0.1, 2.45, 0.08, BOX_B);
-    mb.reset();
+    if (faceFree(ctx, q, x - 0.11, 0, 0, x + 0.11, Math.min(H - 0.4, 9), 0.1)) {
+      faceClaim(ctx, q, x - 0.11, 0, 0, x + 0.11, Math.min(H - 0.4, 9), 0.1);
+      mb.at(q.ax, 0, q.az, q.yaw).mat(L.METAL).hex('#9a9c9a');
+      mb.pipe(x, 0.0, 0.04, x, Math.min(H - 0.4, 9), 0.04, 0.016, 4);
+      mb.box(x - 0.1, 2.2, 0.0, x + 0.1, 2.45, 0.08, BOX_B);
+      mb.reset();
+    }
   }
 }
 

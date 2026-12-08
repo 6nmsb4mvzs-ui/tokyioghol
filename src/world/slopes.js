@@ -33,6 +33,10 @@ export function slopeDetail(city, lot, ctx) {
     const o = T.lotAt(x, z, -0.001);
     return o && o !== lot ? o.pad + CURB : T.groundY(x, z, city.slabCut(x, z));
   };
+  // a building wall right at the edge point (x, z) with outward normal (nx, nz): this lot's,
+  // or the one on the lot outside
+  const inShell = (b, px, pz) => b && b.shells.some((t) => px > t.x0 - 0.03 && px < t.x1 + 0.03 && pz > t.z0 - 0.03 && pz < t.z1 + 0.03);
+  const walled = (x, z, nx, nz, other) => inShell(lot.b, x - nx * 0.15, z - nz * 0.15) || inShell((other || T.lotAt(x + nx * 0.06, z + nz * 0.06, -0.001) || {}).b, x + nx * 0.06, z + nz * 0.06);
   const dt = lot.dtype;
   const homely = dt === 'residential' || dt === 'suburb' || dt === 'alt' || dt === 'oldtown' || dt === 'mixed' || dt === 'shotengai' || dt === 'seaside';
   let stepAt = null;
@@ -111,7 +115,7 @@ export function slopeDetail(city, lot, ctx) {
         mb.pipe(x + nx * 0.02, y, z + nz * 0.02, x + nx * 0.14, y - 0.01, z + nz * 0.14, 0.045, 6);
       }
       const inStep = stepAt && k === lot.front && s > stepAt[0] - 0.3 && s < stepAt[1] + 0.3;
-      fence.push(drop > 1.0 && !inStep && (!other || other.pad + 0.8 < lot.pad) ? s : null);
+      fence.push(drop > 1.0 && !inStep && !walled(x, z, nx, nz, other) && (!other || other.pad + 0.8 < lot.pad) ? s : null);
     }
     // runs of fenced points
     let q = 0;
@@ -119,7 +123,11 @@ export function slopeDetail(city, lot, ctx) {
       if (fence[q] === null) { q++; continue; }
       let e = q;
       while (e + 1 < N && fence[e + 1] !== null) e++;
-      const s0 = Math.max(0.05, q * (len / N)), s1 = Math.min(len - 0.05, (e + 1) * (len / N));
+      let s0 = Math.max(0.05, q * (len / N)), s1 = Math.min(len - 0.05, (e + 1) * (len / N));
+      // the run stops where a building wall stands on the edge (the wall is the barrier there)
+      while (s0 < s1 && walled(ax + tx * s0, az + tz * s0, nx, nz, null)) s0 += 0.1;
+      while (s1 > s0 && walled(ax + tx * s1, az + tz * s1, nx, nz, null)) s1 -= 0.1;
+      if (s1 - s0 < 0.3) { q = e + 1; continue; }
       const [x0, z0, x1, z1] = edgeBox(F, s0, s1, -0.12, 0.02);
       if (homely && hashF(lot.id, k.charCodeAt(0), 13) < 0.55) {
         // concrete block wall, the usual garden boundary

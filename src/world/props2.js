@@ -2,7 +2,7 @@
 // planters, notice boards, bike racks, roadworks and construction sites.
 import { L } from '../gfx/textures.js';
 import { F_GLASS, F_SWAY, F_ALWAYS, F_CUTOUT } from '../gfx/builder.js';
-import { lin } from './kit.js';
+import { lin, isClear } from './kit.js';
 import { bicycle, trafficCone, chochin } from './props.js';
 import { vehicle } from './vehicles.js';
 
@@ -222,7 +222,8 @@ export function constructionSite(ctx, r, F, rng) {
   mb.reset();
   // cones and a barrier at the gate, sign board
   for (let i = 0; i < 3; i++) trafficCone(mb, F.wx(gate0 + 0.6 + i * 1.4, 0.6), F.wz(gate0 + 0.6 + i * 1.4, 0.6));
-  barrier(ctx, F.wx(gate1 + 0.8, 0.5), F.wz(gate1 + 0.8, 0.5), F.yaw, 0.02);
+  // (the barrier stands out on the pavement: not where a neighbour is built further forward)
+  if (!ctx.curB || isClear(ctx.curB, F.wbox(gate1 + 0.1, 0, 0.3, gate1 + 1.5, 1.0, 0.7), { own: false })) barrier(ctx, F.wx(gate1 + 0.8, 0.5), F.wz(gate1 + 0.8, 0.5), F.yaw, 0.02);
   F.use(mb).mat(L.WHITE).hex('#f4f4f0').box(1.0, 1.0, -0.04, 2.2, 2.2, 0.0);
   mb.mat(L.PAINT).hex('#2a8a4a').box(1.0, 2.0, -0.002, 2.2, 2.2, 0.004, { sides: 4 });
   mb.reset();

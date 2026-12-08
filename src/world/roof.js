@@ -151,11 +151,14 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
   const taken = kit ? kit.items.map((it) => ({ x0: it.x0, z0: it.z0, x1: it.x1, z1: it.z1 })) : [];
   const rmax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
   const m = 0.6 + Math.min(rmax, 4) * 0.5;
+  const above = b ? b.shells.filter((t) => t !== s && t.y1 > y + 0.1 && t.y0 < y + 3) : [];
   const place = (sw, sd) => {
     for (let t = 0; t < 8; t++) {
       if (s.x1 - s.x0 - 2 * m < sw || s.z1 - s.z0 - 2 * m < sd) return null;
       const x0 = rng.range(s.x0 + m, s.x1 - m - sw), z0 = rng.range(s.z0 + m, s.z1 - m - sd);
       if (taken.some((r) => x0 < r.x1 + 0.4 && x0 + sw > r.x0 - 0.4 && z0 < r.z1 + 0.4 && z0 + sd > r.z0 - 0.4)) continue;
+      // and out of the building's other parts rising above this roof (a tower over its podium)
+      if (above.some((t) => x0 < t.x1 + 0.3 && x0 + sw > t.x0 - 0.3 && z0 < t.z1 + 0.3 && z0 + sd > t.z0 - 0.3)) continue;
       const r = { x0, z0, x1: x0 + sw, z1: z0 + sd };
       taken.push(r);
       return r;
@@ -181,12 +184,14 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       mb.reset().mat(L.METAL).hex('#5a5e62');
       mb.box(r.x0, y, r.z0 + 0.15, r.x1, y + 0.12, r.z0 + 0.25).box(r.x0, y, r.z1 - 0.25, r.x1, y + 0.12, r.z1 - 0.15);
       for (let c = 0; c < cnt; c++) acUnit2(mb, r.x0 + 0.55 + c * 0.95, y + 0.12, r.z0 + 0.3, 0, 1.05);
-      // duct to the nearest edge
+      // duct to the nearest edge, where its run is free
       const toN = r.z0 - s.z0 < s.z1 - r.z1;
       const ez = toN ? s.z0 + 0.4 : s.z1 - 0.4;
       mb.mat(L.PAINT).hex('#d8d2c0');
       const dx = r.x0 + 0.3;
-      mb.rbox(dx - 0.09, y, Math.min(ez, r.z0), dx + 0.09, y + 0.16, Math.max(ez, r.z1), 0.03, 1, 0.02);
+      const da = toN ? ez : r.z1, db = toN ? r.z0 : ez;
+      const free = (q) => !(dx + 0.1 > q.x0 - 0.05 && dx - 0.1 < q.x1 + 0.05 && db > q.z0 - 0.05 && da < q.z1 + 0.05);
+      if (taken.every((q) => q === r || free(q)) && above.every(free)) mb.rbox(dx - 0.09, y, da, dx + 0.09, y + 0.16, db, 0.03, 1, 0.02);
       ctx.box(r.x0, y, r.z0, r.x1, y + 0.8, r.z1);
     } else if (k < 0.42) {
       // exhaust fan with a conical hood

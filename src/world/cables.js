@@ -56,23 +56,27 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
   }
   // both sides facing across the line take flyers / sticker clusters in the close dressing
   { const c = Math.cos(yaw), s = Math.sin(yaw); for (const sg of [-1, 1]) ctx.spot(x + c * 0.165 * sg, 2.35, z - s * 0.165 * sg, c * sg, -s * sg, 0.24, 1.0, 'pole'); }
-  // crossarms (across the line) with insulators
-  const yT = H - 0.6, yL = H - 1.5;
+  // crossarms (across the line) with insulators; o.armShift slides them out over the road
+  // where a wall stands closer than they reach
+  const yT = H - 0.6, yL = H - 1.5, sh = o.armShift || 0;
   mb.mat(L.METAL).hex('#55585c');
-  mb.cbox(0, yT, 0, 1.8, 0.1, 0.1);
-  mb.cbox(0, yL, 0, 1.4, 0.1, 0.1);
-  mb.beam(-0.6, yT, 0, 0, yT - 0.6, 0, 0.05, 0.05).beam(0.6, yT, 0, 0, yT - 0.6, 0, 0.05, 0.05);
-  const hvX = [-0.8, -0.3, 0.3, 0.8], lvX = [-0.55, 0, 0.55];
+  mb.cbox(sh, yT, 0, 1.8, 0.1, 0.1);
+  mb.cbox(sh, yL, 0, 1.4, 0.1, 0.1);
+  mb.beam(sh - 0.6, yT, 0, 0, yT - 0.6, 0, 0.05, 0.05).beam(sh + 0.6, yT, 0, 0, yT - 0.6, 0, 0.05, 0.05);
+  const hvX = [-0.8, -0.3, 0.3, 0.8].map((v) => v + sh), lvX = [-0.55, 0, 0.55].map((v) => v + sh);
   mb.hex('#e8e8e0');
   for (const sx of hvX) mb.cyl(sx, yT + 0.1, 0, 0.045, 0.035, 0.14, 5, 1);
   for (const sx of lvX) mb.cyl(sx, yL + 0.1, 0, 0.04, 0.03, 0.12, 5, 1);
   // telecom clamps on the pole
   const yC = [rng.range(5.6, 6.0), rng.range(6.2, 6.6)];
   mb.hex('#3a3c3e');
-  for (const y of yC) mb.box(-0.22, y - 0.05, -0.05, 0.22, y + 0.05, 0.05);
+  // (the clamps reach out on the road side, clear of any wall behind the pole)
+  const rd = o.road || 1;
+  for (const y of yC) mb.box(rd > 0 ? -0.1 : -0.3, y - 0.05, -0.05, rd > 0 ? 0.3 : 0.1, y + 0.05, 0.05);
   // pole transformer: two or three cans on a bracket with cut-out switches
   if (o.transformer) {
-    const side = rng.chance(0.5) ? 1 : -1;
+    let side = rng.chance(0.5) ? 1 : -1;
+    if (o.tSide) side = o.tSide;
     const ty = rng.range(5.8, 6.6);
     mb.mat(L.METAL).hex('#5a5e62').box(side > 0 ? 0.1 : -0.95, ty - 0.08, -0.35, side > 0 ? 0.95 : -0.1, ty, 0.35);
     const nC = rng.chance(0.4) ? 3 : 2;
@@ -85,11 +89,11 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
     }
     // cut-out switches on the lower arm
     mb.mat(L.METAL).hex('#cfcfc8');
-    for (const sx of [-0.45, 0.45]) mb.box(sx - 0.04, yL - 0.42, -0.06, sx + 0.04, yL - 0.1, 0.06);
+    for (const sx of [sh - 0.45, sh + 0.45]) mb.box(sx - 0.04, yL - 0.42, -0.06, sx + 0.04, yL - 0.1, 0.06);
     // leads from the arm down to the cans
     mb.reset().mat(L.WHITE).hex(CABLE);
     const P = (lx, ly, lz) => ({ x: x + lx * Math.cos(yaw) + lz * Math.sin(yaw), y: ly, z: z - lx * Math.sin(yaw) + lz * Math.cos(yaw) });
-    for (const sx of [-0.45, 0.45]) catenary(mb, P(sx, yL - 0.1, 0), P(side * 0.52, ty + 0.9, sx * 0.3), 0.15, 0.012);
+    for (const sx of [sh - 0.45, sh + 0.45]) catenary(mb, P(sx, yL - 0.1, 0), P(side * 0.52, ty + 0.9, (sx - sh) * 0.3), 0.15, 0.012);
   }
   // occasional coil of spare telecom cable hanging off the clamp
   const coil = rng.chance(0.18);

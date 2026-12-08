@@ -25,6 +25,13 @@ export class Frame {
     const ax = this.wx(x0, z0), az = this.wz(x0, z0), bx = this.wx(x1, z1), bz = this.wz(x1, z1);
     return { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) };
   }
+  // the same as a box with heights (over the frame's base), for isClear / claim
+  wbox(x0, y0, z0, x1, y1, z1) {
+    const r = this.rect(x0, z0, x1, z1);
+    return { x0: r.x0, y0: this.oy + y0, z0: r.z0, x1: r.x1, y1: this.oy + y1, z1: r.z1 };
+  }
+  // local position of a world point
+  local(X, Z) { const dx = X - this.ox, dz = Z - this.oz; return [dx * this.c - dz * this.s, dx * this.s + dz * this.c]; }
   box(ctx, x0, y0, z0, x1, y1, z1, mat = 0) {
     const r = this.rect(x0, z0, x1, z1);
     ctx.box(r.x0, this.oy + y0, r.z0, r.x1, this.oy + y1, r.z1, mat);
@@ -43,6 +50,49 @@ export class Frame {
     ctx.light(this.wx(x, z), this.oy + y, this.wz(x, z), col, inten, range, thr, o);
   }
 }
+
+// ---------------------------------------------------------------- free space around buildings
+// Parts of a building (awnings, stairs, AC units, parked cars, signs...) must not run into its
+// own walls, into each other or into the building next door. Boxes here are world x/z with
+// heights over the building's pad (the local y of its detail).
+
+// The shells of a building and of its neighbours on the block, with heights over b's pad.
+const _around = new WeakMap();
+export function shellsAround(b) {
+  let out = _around.get(b);
+  if (out) return out;
+  out = [];
+  const fp = b.fp, P = b.pad || 0;
+  const lots = b.lot && b.lot.block ? b.lot.block.lots : [b.lot];
+  for (const lot of lots) {
+    const o = lot && lot.b;
+    if (!o) continue;
+    const dy = (o.pad || 0) - P;
+    for (const s of o.shells) {
+      if (s.x1 < fp.x0 - 8 || s.x0 > fp.x1 + 8 || s.z1 < fp.z0 - 8 || s.z0 > fp.z1 + 8) continue;
+      out.push({ x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, y0: s.y0 + dy, y1: s.y1 + dy, s, own: o === b });
+    }
+  }
+  _around.set(b, out);
+  return out;
+}
+
+// Is box r clear of the shells around b and of the space in `busy` (default: what b's near
+// detail claimed)? Overlaps up to o.tol deep count as contact. o.skip: a shell to ignore (the
+// wall a part hangs on); o.own === false: ignore all of b's own shells.
+export function isClear(b, r, o = {}) {
+  const t = o.tol ?? 0.02;
+  const hit = (q, y0 = q.y0) => r.x1 > q.x0 + t && r.x0 < q.x1 - t && r.z1 > q.z0 + t && r.z0 < q.z1 - t && r.y1 > y0 + t && r.y0 < q.y1 - t;
+  // a low part outside the lot stands on the ground there, not on the pad: a wall on a
+  // higher pad (or the retaining wall under it) is in its way whatever the pad heights say
+  const low = r.y0 < 2.5;
+  for (const q of shellsAround(b)) if (q.s !== o.skip && (o.own !== false || !q.own) && hit(q, low && !q.own ? Math.min(q.y0, r.y0 - 1) : q.y0)) return false;
+  const busy = o.busy || b.busy;
+  if (busy) for (const q of busy) if (hit(q)) return false;
+  return true;
+}
+// Claim box r for a part (into `busy`, default b's near-detail list).
+export function claim(b, r, busy = null) { (busy || b.busy || (b.busy = [])).push(r); return r; }
 
 // Additive glow geometry (light pools on the ground + halos)
 export class GlowBuilder {

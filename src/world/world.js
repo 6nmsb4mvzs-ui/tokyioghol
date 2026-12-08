@@ -831,8 +831,9 @@ export class World {
         const off = 0.7;
         for (let a = sd.a0 + 8 + rng.range(0, 6); a < sd.a1 - 6; a += lampEvery) {
           const [x, z] = pos(a, off);
-          if (city.blockedAt(x, z, 2) || !free(x, z, 0.4)) continue;
-          streetLamp(ctx, x, z, yawOut, lampStyle === 'pole' || lampStyle === 'lantern' ? 'modern' : lampStyle, thr());
+          const style = lampStyle === 'pole' || lampStyle === 'lantern' ? 'modern' : lampStyle;
+          if (city.blockedAt(x, z, 2) || !free(x, z, 0.4) || !this.lampFits(x, z, sd.ax === 'x', style)) continue;
+          streetLamp(ctx, x, z, yawOut, style, thr());
           take(x, z, 0.5);
           ctx.box(x - 0.15, 0, z - 0.15, x + 0.15, 6, z + 0.15);
         }
@@ -890,10 +891,12 @@ export class World {
           const poles = [];
           const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
           for (let a = sd.a0 + 5 + crng.range(0, 6); a < sd.a1 - 4; a += crng.range(24, 32)) {
-            let [x, z] = pos(a, 0.3);
-            if (!free(x, z, 0.7)) { a += 2.5; [x, z] = pos(a, 0.3); if (!free(x, z, 0.7)) continue; }
+            let o = this.poleOffset(blk, sd, pos, a, 0.3);
+            if (o === null) continue;
+            let [x, z] = pos(a, o);
+            if (!free(x, z, 0.7)) { a += 2.5; o = this.poleOffset(blk, sd, pos, a, 0.3); if (o === null) continue; [x, z] = pos(a, o); if (!free(x, z, 0.7)) continue; }
             if (city.blockedAt(x, z, 2) || this.onBridgeXZ(x, z)) continue;
-            const P = pole(ctx, x, z, yawAlong, crng, { transformer: crng.chance(0.25) });
+            const P = pole(ctx, x, z, yawAlong, crng, { transformer: crng.chance(0.25), ...this.poleRoom(blk, sd, x, z) });
             P.a = a;
             poles.push(P);
             take(x, z, 0.5);
@@ -908,23 +911,26 @@ export class World {
           const crng = new RNG(blk.seed ^ 0xca81 ^ (sd.k.charCodeAt(0) * 131));
           const poles = [];
           for (let a = sd.a0 + 4 + rng.range(0, 4); a < sd.a1 - 3; a += rng.range(22, 30)) {
-            const [x, z] = pos(a, 0.35);
+            const o = this.poleOffset(blk, sd, pos, a, 0.35);
+            if (o === null) continue;
+            const [x, z] = pos(a, o);
             if (city.blockedAt(x, z, 1.5)) continue;
             const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
-            const P = pole(ctx, x, z, yawAlong, crng, { transformer: rng.chance(0.3) });
+            const P = pole(ctx, x, z, yawAlong, crng, { transformer: rng.chance(0.3), ...this.poleRoom(blk, sd, x, z) });
             P.a = a;
             poles.push(P);
             take(x, z, 0.5);
             ctx.box(x - 0.2, 0, z - 0.2, x + 0.2, 9, z + 0.2);
             if (blk.dtype === 'oldtown' && rng.chance(0.5)) {
-              chochin(ctx, x + (sd.ax === 'z' ? sd.inward * 0.3 : 0), 3.2, z + (sd.ax === 'x' ? sd.inward * 0.3 : 0), thr(), 0.9);
+              const lo = o < 0.35 ? -0.3 : 0.3; // (on the lane side when the pole stands close to a wall)
+              chochin(ctx, x + (sd.ax === 'z' ? sd.inward * lo : 0), 3.2, z + (sd.ax === 'x' ? sd.inward * lo : 0), thr(), 0.9);
             } else streetLamp(ctx, x, z, yawOut, 'pole', thr());
           }
           this.poleLine(blk, sd, e, poles, pos, ctx, crng);
         }
         if ((sd.k === 'n' || sd.k === 'w') && blk.dtype !== 'towers' && blk.dtype !== 'upscale') this.acrossCables(blk, sd, e, pos, ctx, 1 + Math.floor(len / (DIRTY_DT[blk.dtype] ? 16 : 30)));
         if (blk.dtype === 'oldtown' && lampStyle === 'lantern' && rng.chance(0.6)) {
-          for (let a = sd.a0 + 10; a < sd.a1 - 6; a += 18) { const [x, z] = pos(a, 0.4); streetLamp(ctx, x, z, yawOut, 'lantern', thr()); }
+          for (let a = sd.a0 + 10; a < sd.a1 - 6; a += 18) { const [x, z] = pos(a, 0.4); if (this.lampFits(x, z, sd.ax === 'x', 'lantern')) streetLamp(ctx, x, z, yawOut, 'lantern', thr()); }
         }
       } else if (e.kind === 'alley') {
         // lantern strings across alleys in nightlife districts
@@ -955,8 +961,11 @@ export class World {
         const a = sd.a0 + rng.range(5, len - 5);
         const o = sw + 0.85;
         const [x, z] = pos(a, o);
-        if (!city.blockedAt(x, z, 3) && !this.blockedByBuilding(x, z, blk)) {
-          vending(ctx, x, z, yawOut, rng.int(1, 3));
+        const nv = rng.int(1, 3);
+        // (the row's front is at o, its backs 0.8 further in)
+        const [vx0, vz0] = pos(a - nv * 0.525 - 0.05, o - 0.05), [vx1, vz1] = pos(a + nv * 0.525 + 0.05, o + 0.85);
+        if (!city.blockedAt(x, z, 3) && !this.blockedByBuilding(x, z, blk) && !this.hitsBuilding(Math.min(vx0, vx1), Math.min(vz0, vz1), Math.max(vx0, vx1), Math.max(vz0, vz1), 0, 2)) {
+          vending(ctx, x, z, yawOut, nv);
           take(x, z, 1.6);
           if (rng.chance(0.6)) { const [tx, tz] = pos(a + (rng.chance(0.5) ? 2 : -2), o - 0.3); trashBins(ctx.mb, tx, tz, yawOut); }
         }
@@ -1108,8 +1117,9 @@ export class World {
       if (nearSt && sw >= 3 && prng.chance(0.5)) {
         const n = prng.int(5, 12);
         const a = sd.a0 + prng.range(6, Math.max(6.1, len - 6 - n * 0.6));
-        const [x, z] = pos(a + n * 0.3, sw - 0.6);
-        if (okAt(x, z, n * 0.32)) { bikeRack(ctx, x, z, yawAlong, n, prng); take(x, z, n * 0.32); }
+        const [x, z] = pos(a + n * 0.3, sw - 1.0);
+        const [bx0, bz0] = pos(a, sw - 1.95), [bx1, bz1] = pos(a + n * 0.6, sw - 0.05);
+        if (okAt(x, z, n * 0.32) && !this.hitsBuilding(Math.min(bx0, bx1), Math.min(bz0, bz1), Math.max(bx0, bx1), Math.max(bz0, bz1), 0, 1.2)) { bikeRack(ctx, x, z, yawAlong, n, prng); take(x, z, n * 0.32); }
       }
       // subway entrances on wide pavements of the busy districts
       if (e.kind === 'arterial' && sw >= 4.6 && len > 30 && SUBWAY_DT[dt] && prng.chance(nearSt ? 0.4 : SUBWAY_DT[dt])) {
@@ -1209,6 +1219,68 @@ export class World {
     return false;
   }
 
+  // Crossarms and the transformer of a utility pole at (x, z) on side sd of a block lean out
+  // over the road where a building stands closer than they reach.
+  // How far in from the street edge a pole stands: where a wall is built close to the
+  // edge, the pole steps out into the lane in front of it (null: no room for a pole here).
+  poleOffset(blk, sd, pos, a, o) {
+    const [ex, ez] = pos(a, 0);
+    const dx = sd.ax === 'z' ? sd.inward : 0, dz = sd.ax === 'x' ? sd.inward : 0;
+    const wall = this.roomToward(blk, ex, ez, dx, dz, 0.45, 0, 10.4);
+    const off = Math.min(o, wall - 0.32);
+    return off < -0.8 ? null : off;
+  }
+
+  poleRoom(blk, sd, x, z) {
+    const dx = sd.ax === 'z' ? sd.inward : 0, dz = sd.ax === 'x' ? sd.inward : 0;
+    // local +x of the pole points to the road on the n and w sides
+    const road = sd.k === 'n' || sd.k === 'w' ? 1 : -1;
+    const arms = this.roomToward(blk, x, z, dx, dz, 0.15, 7.2, 10.4);
+    const tf = this.roomToward(blk, x, z, dx, dz, 0.45, 5.5, 7.8);
+    return { road, armShift: arms < 1.02 ? road * Math.min(1.0, 1.02 - arms) : 0, tSide: tf < 1.08 ? road : 0 };
+  }
+
+  // Does a box (world x/z, heights over the ground at its centre) run into a building?
+  hitsBuilding(x0, z0, x1, z1, y0 = 0, y1 = 1e4, tol = 0.03) {
+    const city = this.city, g = city.chunkGrid;
+    const gy = city.terrain.groundY((x0 + x1) / 2, (z0 + z1) / 2);
+    const i0 = clamp(Math.floor((x0 - 60 - g.x0) / g.C), 0, g.nx - 1), i1 = clamp(Math.floor((x1 + 60 - g.x0) / g.C), 0, g.nx - 1);
+    const j0 = clamp(Math.floor((z0 - 60 - g.z0) / g.C), 0, g.nz - 1), j1 = clamp(Math.floor((z1 + 60 - g.z0) / g.C), 0, g.nz - 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      for (const lot of city.chunks[j * g.nx + i].lots) {
+        const b = lot.b;
+        if (!b) continue;
+        const P = b.pad ?? gy;
+        for (const s of b.shells) {
+          if (x1 > s.x0 + tol && x0 < s.x1 - tol && z1 > s.z0 + tol && z0 < s.z1 - tol && gy + y1 > P + s.y0 + tol && gy + y0 < P + s.y1 - tol) return true;
+        }
+      }
+    }
+    return false;
+  }
+  // a street lamp's reach (arms along the street, a head over the road) clear of the buildings
+  lampFits(x, z, alongX, style) {
+    const [ha, hc, top] = style === 'classic' ? [1.0, 0.3, 4.8] : style === 'shop' ? [1.1, 0.4, 6] : style === 'lantern' ? [0.32, 0.32, 3.3] : [0.45, 0.45, 7.9];
+    return !this.hitsBuilding(x - (alongX ? ha : hc), z - (alongX ? hc : ha), x + (alongX ? ha : hc), z + (alongX ? hc : ha), 0, top);
+  }
+  // how far the nearest building wall stands from (x, z) in direction (dx, dz) (one of them 0),
+  // between heights y0..y1 over the ground, within w either side of the line
+  roomToward(blk, x, z, dx, dz, w, y0, y1) {
+    const gy = this.city.terrain.groundY(x, z);
+    let d = Infinity;
+    for (const lot of blk.lots) {
+      const b = lot.b;
+      if (!b) continue;
+      const P = b.pad ?? gy;
+      for (const s of b.shells) {
+        if (P + s.y1 < gy + y0 || P + s.y0 > gy + y1) continue;
+        if (dx) { if (s.z1 < z - w || s.z0 > z + w) continue; const k = dx > 0 ? s.x0 - x : x - s.x1; if (k > -1) d = Math.min(d, k); }
+        else { if (s.x1 < x - w || s.x0 > x + w) continue; const k = dz > 0 ? s.z0 - z : z - s.z1; if (k > -1) d = Math.min(d, k); }
+      }
+    }
+    return d;
+  }
+
   blockedByBuilding(x, z, blk) {
     for (const lot of blk.lots) {
       const b = lot.b;
@@ -1277,7 +1349,7 @@ export class World {
       const corners = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]];
       corners.forEach(([ox, oz], i) => {
         const x = n.x + ox, z = n.z + oz;
-        if (this.city.blockedAt(x, z, 1)) return;
+        if (this.city.blockedAt(x, z, 1) || this.hitsBuilding(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, 6)) return;
         const mb = ctx.mb;
         mb.reset().mat(L.METAL).hex('#8a9096').cyl(x, 0, z, 0.1, 0.09, 5.8, 6, 1);
         ctx.box(x - 0.12, 0, z - 0.12, x + 0.12, 5.8, z + 0.12);
@@ -1286,16 +1358,21 @@ export class World {
         const alongX = i % 2 === 0;
         const dirSign = i === 0 || i === 3 ? 1 : -1;
         let armDx, armDz, yaw;
-        if (alongX) { armDx = 0; armDz = -Math.sign(oz) * 4.5; yaw = ox < 0 ? -Math.PI / 2 : Math.PI / 2; }
-        else { armDx = -Math.sign(ox) * 4.5; armDz = 0; yaw = oz < 0 ? Math.PI : 0; }
+        const armL = Math.min(4.5, (alongX ? n.wz : n.wx) * 0.5 + 0.6);
+        if (alongX) { armDx = 0; armDz = -Math.sign(oz) * armL; yaw = ox < 0 ? -Math.PI / 2 : Math.PI / 2; }
+        else { armDx = -Math.sign(ox) * armL; armDz = 0; yaw = oz < 0 ? Math.PI : 0; }
         void dirSign;
         const hxw = x + armDx, hzw = z + armDz;
-        mb.beam(x, 5.6, z, hxw, 5.6, hzw, 0.1, 0.1);
-        mb.at(hxw, 5.25, hzw, yaw).mat(L.METAL).hex('#3a3e44').box(-1.0, 0, -0.18, 1.0, 0.5, 0.0);
-        mb.hex('#111').box(-1.2, 0.48, -0.25, 1.2, 0.52, 0.05);
-        for (const lx of [-0.65, 0, 0.65]) mb.hex('#1a1a1a').cyl(lx, 0.25, 0.0, 0.17, 0.17, 0.01, 8, 0);
-        mb.reset();
-        ctx.signals.push({ kind: 'car', x: hxw, y: 5.5 + (ctx.liftFn ? ctx.liftFn(hxw, 5.5, hzw) : 0), z: hzw, yaw, node: n, axis: alongX ? 'x' : 'z' });
+        // (the head is 2.4 m wide along the arm: no arm where it would reach into a building)
+        const hw = alongX ? [0.3, 1.25] : [1.25, 0.3];
+        if (!this.hitsBuilding(Math.min(x, hxw) - hw[0], Math.min(z, hzw) - hw[1], Math.max(x, hxw) + hw[0], Math.max(z, hzw) + hw[1], 5.0, 6.0)) {
+          mb.beam(x, 5.6, z, hxw, 5.6, hzw, 0.1, 0.1);
+          mb.at(hxw, 5.25, hzw, yaw).mat(L.METAL).hex('#3a3e44').box(-1.0, 0, -0.18, 1.0, 0.5, 0.0);
+          mb.hex('#111').box(-1.2, 0.48, -0.25, 1.2, 0.52, 0.05);
+          for (const lx of [-0.65, 0, 0.65]) mb.hex('#1a1a1a').cyl(lx, 0.25, 0.0, 0.17, 0.17, 0.01, 8, 0);
+          mb.reset();
+          ctx.signals.push({ kind: 'car', x: hxw, y: 5.5 + (ctx.liftFn ? ctx.liftFn(hxw, 5.5, hzw) : 0), z: hzw, yaw, node: n, axis: alongX ? 'x' : 'z' });
+        }
         // pedestrian head on the pole facing across the crosswalk
         const pyaw = alongX ? (oz < 0 ? 0 : Math.PI) : (ox < 0 ? Math.PI / 2 : -Math.PI / 2);
         mb.at(x, 2.6, z, pyaw).mat(L.METAL).hex('#3a3e44').box(-0.2, 0, 0.1, 0.2, 0.8, 0.35);
@@ -1321,7 +1398,7 @@ export class World {
       if (rng.chance(0.55) && n.wx > 0 && n.wz > 0) {
         const sx = rng.sign(), sz = rng.sign();
         const x = n.x + sx * (n.wx / 2 + 0.4), z = n.z + sz * (n.wz / 2 + 0.4);
-        if (!this.city.blockedAt(x, z, 1)) {
+        if (!this.city.blockedAt(x, z, 1) && !this.hitsBuilding(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 0, 3)) {
           trafficMirror(ctx, x, z, Math.atan2(-sx, -sz));
           ctx.box(x - 0.1, 0, z - 0.1, x + 0.1, 3, z + 0.1);
         }
@@ -1360,14 +1437,21 @@ export class World {
         const x = br.axis === 'x' ? a : r.c + side * (r.w / 2 + 0.3);
         const z = br.axis === 'x' ? r.c + side * (r.w / 2 + 0.3) : a;
         const yaw = br.axis === 'x' ? (side < 0 ? 0 : Math.PI) : side < 0 ? Math.PI / 2 : -Math.PI / 2;
-        streetLamp(ctx, x, z, yaw, 'classic', 0.1 + ctx.rng.next() * 0.1);
+        const thr = 0.1 + ctx.rng.next() * 0.1;
+        if (this.lampFits(x, z, br.axis === 'x', 'classic')) streetLamp(ctx, x, z, yaw, 'classic', thr);
       }
     }
+    // railings, stopping short of a building that stands right at a bridge end
     mb.reset().mat(L.METAL).hex('#4a5a6a');
-    if (br.axis === 'x') {
-      for (const z of [r.z0 - 0.3, r.z1 + 0.3]) mb.box(br.a0, 0.9, z - 0.04, br.a1, 1.25, z + 0.04);
-    } else {
-      for (const x of [r.x0 - 0.3, r.x1 + 0.3]) mb.box(x - 0.04, 0.9, br.a0, x + 0.04, 1.25, br.a1);
+    const ax = br.axis === 'x';
+    for (const c of ax ? [r.z0 - 0.3, r.z1 + 0.3] : [r.x0 - 0.3, r.x1 + 0.3]) {
+      const hits = (a0, a1) => (ax ? this.hitsBuilding(a0, c - 0.04, a1, c + 0.04, 0.9, 1.25) : this.hitsBuilding(c - 0.04, a0, c + 0.04, a1, 0.9, 1.25));
+      let a0 = br.a0, a1 = br.a1;
+      while (a1 - a0 > 1 && hits(a0, a0 + 0.25)) a0 += 0.25;
+      while (a1 - a0 > 1 && hits(a1 - 0.25, a1)) a1 -= 0.25;
+      if (a1 - a0 <= 1 || hits(a0, a1)) continue;
+      if (ax) mb.box(a0, 0.9, c - 0.04, a1, 1.25, c + 0.04);
+      else mb.box(c - 0.04, 0.9, a0, c + 0.04, 1.25, a1);
     }
   }
 

@@ -1,15 +1,13 @@
 {
-  "version": "0.10.0",
-  "build": 11,
+  "version": "0.10.1",
+  "build": 12,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-08",
   "notes": [
-    "The city has real terrain now: hills, valleys and steep lanes in the residential areas, flat ground in the commercial, industrial, harbour and park districts, a raised coast, and forested mountains around the edges that close off the island",
-    "Streets, pavements and buildings follow the ground: every building stands on its own levelled plot with retaining walls, entrance steps, railings and block walls where the slope needs them, and nothing floats or sinks into the ground",
-    "Lookout decks with benches, coin binoculars and a pavilion on the mountain tops, with views over the city, and hazy mountain ranges on the horizon",
-    "Wind moves the overhead cables, paper lanterns, banners and loose posters",
-    "In the rain, water drips from awnings, and leaves and walls look wet",
-    "Sound comes from where things are: humming vending machines, AC units and transformers, dripping awnings, trains passing on the real lines and water lapping at the canals and the shore"
+    "Fixed see-through holes in the ground at the ends and edges of curved roads and railways",
+    "Building parts no longer stick through walls: signs, awnings, canopies, AC units, pipes, vending machines, bicycles, cars and rooftop equipment only go where there is room, and shorten, move or are left out where a neighbour or another part is in the way",
+    "Utility poles on narrow lanes no longer stand inside the walls beside them, and street lamps, traffic signals and bridge railings keep clear of buildings",
+    "Houses are laid out around their carport, with the gate, door and garden wall placed to suit"
   ]
 }

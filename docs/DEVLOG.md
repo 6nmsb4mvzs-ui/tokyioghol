@@ -1,5 +1,134 @@
 # Tokyo Nights: development log
 
+## v0.10.1: no see-through ground, and no parts built through walls
+
+### What changed
+
+**See-through holes along curved roads and railways**
+- The cut texture that opens the street grid and the land base under a curved road or
+  railway opened more than the road or railway drew:
+  - round caps past each end of a way (and a round joint at the next vertex where the end
+    segment is short), while the way's own surface stops square;
+  - whole pavement quads left out where one corner touched a grid street, and whole rail
+    segments drawn as a level crossing where their midpoint did.
+- The fixes:
+  - the cut texture now uses its own square-ended field, clipped at the end planes;
+  - pavements and ballast are decided per 1 m piece and left out only where the street is;
+  - ways get a short apron past their ends;
+  - the outer edge of a curved road's pavement goes down as a low embankment wall;
+  - in the mountains the collision follows the road surface inside a way's corridor.
+- A city-wide audit samples every way: 4,459 points over nothing before, 53 after, none
+  of them see-through.
+
+**Parts clipping into walls: a free-space system (`src/world/kit.js`)**
+- Every building knows the shells around it: its own and its block neighbours', at their
+  heights relative to its own pad.
+- Each part checks the box it needs against those shells and against the space already
+  claimed, then claims its own space.
+- The order:
+  1. Parts that are always drawn claim first: blade signs, floor signs, the fire stair,
+     wall ads.
+  2. The near detail (awnings, steps, stairs, balconies, AC units, cars) fits around them.
+  3. The close dressing (window trims, drainpipes, meters, vents, conduits) fits around
+     both.
+- A part that doesn't fit gets shorter, moves along the wall, or is left out.
+- Low parts in front of a lot stand on the ground, not the pad, so a neighbour on a higher
+  pad counts as in the way whatever the pad heights say.
+
+**What changed, by part**
+- **Blade signs** move to the other corner when a neighbour or another blade is in the way,
+  or are left out. Their LED screens follow them.
+- **Rooftop billboards** are left out where their back lattice would run into a taller
+  part of the building. Hotel neon strips break around blade-sign brackets.
+- **Awnings, entrance canopies and machiya eaves** are as deep as the street front allows,
+  and shorter where a neighbour stands further forward.
+- **Wall ads** stay off apartment blocks' corridor and balcony sides.
+- **Houses** were rebuilt around the carport:
+  - the car is placed first, where it fits;
+  - the gate and the garden-wall gaps follow it;
+  - the door goes between the ground-floor windows;
+  - the balcony, tree, pots, AC unit and bicycle each check for room.
+- **AC units and stacks** on walls are checked for room. On the back walls of apaato
+  blocks they now sit against the wall, not mostly inside it.
+- **Vending machines, bicycles, crates, lantern rows, doorsteps and parking barriers** are
+  checked for room.
+- **Rooftop kit** keeps clear of taller parts of the building. Condenser ducts run only
+  where their whole run is clear.
+- **Fire stairs:** the treads leave room for the corner columns.
+- **Field crop rows** stop short of the tool shed.
+- **Wall dressing** (window trims, under-window AC units, drainpipes, meters, vents,
+  condensers, conduits) checks for room. Drainpipes shift along the wall to find space,
+  and go straight into the ground where a garden wall stands close.
+- **Street side:**
+  - Utility poles on lanes without a pavement used to stand inside walls built right at
+    the street edge. They now step out into the lane, and their crossarms, transformers
+    and cable clamps reach toward the road.
+  - Street lamps, signal arms, traffic mirrors, vending rows and bike racks check the
+    buildings around them.
+  - Bridge railings and lamps stop short of buildings at the bridge ends.
+- **Slope fences** are trimmed where a wall stands on the pad edge.
+
+### Files
+- Changed:
+  - `src/world/kit.js` (free space: `shellsAround`, `isClear`, `claim`);
+  - `src/world/buildings.js` (static claims, sign settling, fitted parts);
+  - `src/world/dress.js` (free space on walls);
+  - `src/world/world.js` (street furniture, poles, signals, bridges);
+  - `src/world/cables.js` (pole arms and clamps);
+  - `src/world/roof.js`, `src/world/slopes.js`, `src/world/props2.js` and
+    `src/world/layout.js`;
+  - the ground cut and way edges in the hole fix (commit `1a4bae0`).
+
+### Testing
+- **Clipping audit** (headless, all 1,035 chunks with buildings):
+  - It records every box, rounded box, quad and sign drawn by the building detail, the
+    static signs, the wall dressing and the street furniture.
+  - Each one is tagged with the function and line that drew it and the building it
+    belongs to.
+  - Each part is tested against every building shell around it and against the other
+    parts of its building.
+
+  | Check | v0.10.0 | v0.10.1 |
+  | --- | --- | --- |
+  | Parts inside a neighbouring building | 3,825 | 1 |
+  | Parts deep inside their own building | 1,231 | 0 |
+  | Shells of two buildings overlapping | 0 | 0 |
+  | Overlaps between features of one building | 97,242 | 76,969 |
+
+  - The one neighbour hit left is the bar of a passage gate sign, meant to be fixed into
+    the walls on both sides.
+  - The remaining overlaps between features of one building are joins (stair treads into
+    their stringers, tank legs in their stands, parapet coping under billboard legs, AC
+    units against brackets), all within the same surface or less than 12 cm.
+- **Detail kept:**
+  - In six sample districts, 7.6% fewer parts are drawn than in v0.10.0.
+  - Most are wall dressing that ran through balconies, wall ads, awnings, garden walls or
+    neighbours, and ground AC units that had no room beside the wall.
+- **Before and after screenshots** of spots the audit found:
+  - an awning through a neighbour;
+  - a blade sign through the next building;
+  - rooftop kit under a billboard;
+  - a house with its car and gate;
+  - a corner lamp.
+- No console errors.
+
+### Performance
+- Headless SwiftShader (software rendering), both builds run back to back on the same
+  machine. Frame tick average / 95th percentile, v0.10.0 → v0.10.1:
+  - night sprint, Shinjuku: 17.5 / 40.3 ms → 16.0 / 31.7 ms;
+  - street fly-through at 25 m per frame (streaming stress): 23.9 / 46.4 ms → 23.9 /
+    40.8 ms. World update (chunk building) averages 8.1 ms in both; its 95th percentile
+    is 17.6 → 14.2 ms.
+- The machine was busier than for the v0.10.0 timings below, so compare these numbers
+  with each other, not with those.
+- Load time: 26.3 s in both (headless).
+
+### Limitations and remaining issues
+- The audit checks boxes. Thin round parts (pipes, cables, wheels) are checked through the
+  boxes of the parts they belong to, not one by one.
+- Parts that don't fit are left out rather than redesigned, so a few facades are a little
+  plainer than before.
+
 ## v0.10.0: hills, valleys and mountains, wind, rain drips and spatial audio
 
 ### What changed
