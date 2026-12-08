@@ -152,6 +152,8 @@ export class Visibility {
         if (d > R.occ || !this.frustum.intersectsBox(c.box)) continue;
         n += this.occ.drawBoxes(c.occ);
       }
+      // the walls of the room the camera is in (interiors), when there is one
+      if (this.extraOcc) n += this.occ.drawBoxes(this.extraOcc);
       this.occ.finish();
       st.occluders = n;
       st.rasterMs = performance.now() - t0;

@@ -39,9 +39,11 @@ export class Weather {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('aEnd', new THREE.BufferAttribute(seed, 1));
     this.rainMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: U.uTime, uCam: { value: new THREE.Vector3() }, uRainI: { value: 0 }, uNight: U.uNight, uWind: U.uWind, uCol: { value: new THREE.Color() } },
+      uniforms: { uTime: U.uTime, uCam: { value: new THREE.Vector3() }, uRainI: { value: 0 }, uNight: U.uNight, uWind: U.uWind, uCol: { value: new THREE.Color() },
+        // no rain inside the room the player is in (interiors/manager.js)
+        uDryMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uDryMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) } },
       vertexShader: /* glsl */`
-        attribute float aEnd; uniform float uTime; uniform vec3 uCam; uniform float uWind; varying float vA; varying float vEnd;
+        attribute float aEnd; uniform float uTime; uniform vec3 uCam; uniform float uWind; uniform vec3 uDryMin; uniform vec3 uDryMax; varying float vA; varying float vEnd; varying float vDry;
         void main() {
           vec3 p = position;
           float sp = 16.0 + fract(p.x * 13.1 + p.z * 7.7) * 6.0;
@@ -54,11 +56,12 @@ export class Weather {
           vec3 wp = vec3(w.x + uCam.x, w.y, w.z + uCam.z);
           vA = (1.0 - smoothstep(10.0, 30.0, length(w.xz))) * (aEnd > 0.5 ? 0.0 : 1.0);
           vEnd = aEnd;
+          vDry = all(greaterThan(wp, uDryMin)) && all(lessThan(wp, uDryMax)) ? 0.0 : 1.0;
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }`,
       fragmentShader: /* glsl */`
-        uniform float uRainI; uniform vec3 uCol; varying float vA; varying float vEnd;
-        void main(){ gl_FragColor = vec4(uCol * (vA * 0.65 + 0.04) * uRainI, 1.0); }`,
+        uniform float uRainI; uniform vec3 uCol; varying float vA; varying float vEnd; varying float vDry;
+        void main(){ if (vDry < 0.5) discard; gl_FragColor = vec4(uCol * (vA * 0.65 + 0.04) * uRainI, 1.0); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.rainMesh = new THREE.LineSegments(g, this.rainMat);

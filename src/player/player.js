@@ -43,6 +43,37 @@ export class Player {
     this.umbrella = 'auto';
     this.stepEvent = 0;
     this.noclip = false;
+    this.seat = null;         // a chair, stool, sofa or cushion the player sits on (interiors)
+    this.wantStand = false;
+    this.distCap = 99;        // camera distance limit (small rooms)
+  }
+
+  // sit on a seat ({ x, z feet point, y floor, h seat height, yaw, cx, cz centre, sx, sz })
+  sitAt(st) {
+    this.seat = st;
+    this.vel.set(0, 0, 0); this.vy = 0; this.grounded = true; this.speed = 0;
+    this.facing = st.yaw;
+    this.pos.set(st.x, st.y, st.z);
+    if (st.h < 0.25) { this.pos.y = st.y + st.h; this.anim.seatH = 0; this.anim.playEmote('sit'); }
+    else { this.anim.seatH = st.h; this.anim.playEmote('chair'); }
+  }
+  // get up again: in front of the seat if there is room, else behind or beside it
+  standFrom(st) {
+    this.seat = null;
+    this.anim.stopEmote();
+    const c = Math.cos(st.yaw), s = Math.sin(st.yaw);
+    const fx = s, fz = c, rx = c, rz = -s;
+    const tries = [[fx, fz, 0.62], [-fx, -fz, 0.55], [rx, rz, 0.6], [-rx, -rz, 0.6], [fx, fz, 0.95], [-fx, -fz, 0.85]];
+    for (const [dx, dz, k] of tries) {
+      const x = st.cx + dx * k, z = st.cz + dz * k;
+      const y = this.col.groundAt(x, z, st.y + 0.45);
+      if (Math.abs(y - st.y) > 0.45) continue;
+      if (this.col.penetration({ x, z }, y, HEIGHT, R, STEP) > 0.01) continue;
+      this.pos.set(x, y, z);
+      return;
+    }
+    this.pos.set(st.sx, this.col.groundAt(st.sx, st.sz, st.y + 0.45), st.sz);
+    this.col.pushOut(this.pos, this.pos.y, HEIGHT, R, STEP);
   }
 
   teleport(x, z) {
@@ -69,6 +100,15 @@ export class Player {
     // --- move
     const Bd = this.anim.board;
     const mv = inp.moveVec();
+    if (this.seat) {
+      // seated: look around; walking off (or jumping) gets up
+      if (mv.len > 0.3 || inp.pressed('Space')) this.wantStand = true;
+      this.vel.set(0, 0, 0); this.speed = 0; this.moving = false;
+      this.req.board = false;
+      this.animate(dt, 0);
+      this.updateCamera(dt, camera);
+      return;
+    }
     const run = inp.down('ShiftLeft') || inp.down('ShiftRight') || inp.gpRun;
     const sprint = run && inp.down('ControlLeft');
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
@@ -343,7 +383,7 @@ export class Player {
     const dx = Math.sin(this.yaw) * cp, dy = -Math.sin(this.pitch), dz = Math.cos(this.yaw) * cp;
     // swept sphere from the pivot back to the wanted distance; it ignores poles, thin rails and
     // low clutter, which only flicker past
-    const want = free ? this.distS : col.cast(ox, py, oz, dx, dy, dz, this.distS, nearR);
+    const want = free ? this.distS : col.cast(ox, py, oz, dx, dy, dz, Math.min(this.distS, this.distCap), nearR);
     // pull in at once (never show the inside of a wall); hold a moment before easing back out so
     // passing a pillar or a doorway doesn't pump the view in and out
     if (want < this.camDist) { this.camDist = want; this.camHold = 0.3; }

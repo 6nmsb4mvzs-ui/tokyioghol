@@ -438,7 +438,7 @@ export function makeMeshes(ib, doors, mats) {
   group.matrixAutoUpdate = false;
   const meshes = [];
   const add = (b, mat, parent = group, o = {}) => {
-    if (!b || b.empty) return null;
+    if (!b || b.empty || !mat) return null;
     const m = new THREE.Mesh(b.toGeometry(), mat);
     m.castShadow = false;
     m.receiveShadow = !!o.recv;
