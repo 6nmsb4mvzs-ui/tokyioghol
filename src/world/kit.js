@@ -109,7 +109,15 @@ export class BuildCtx {
     this.cols = [];
     this.lights = [];
     this.spots = [];
+    this.emitters = [];
     this.liftFn = null;
+  }
+  // A point the environment sounds or drips from, picked up by the spatial audio and the
+  // rain drips near the player: 'vend' vending machine, 'ac' outdoor AC unit, 'hum'
+  // transformer / cabinet, 'neon' buzzing sign, 'drip' an edge rain runs off (to x1, z1).
+  emit(type, x, y, z, x1 = x, z1 = z) {
+    if (this.liftFn) y += this.liftFn(x, y, z);
+    this.emitters.push({ type, x, y, z, x1, z1 });
   }
   // Terrain lift for everything built from here on (see MeshBuilder.setLift): geometry,
   // glow, colliders, lights and decal spots. fn(x, y, z) -> metres; null = none.

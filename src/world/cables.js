@@ -11,12 +11,15 @@ const BOLT = { sides: 15 };
 export function catenary(mb, a, b, sag, r = 0.016, sides = 3) {
   const len = Math.hypot(b.x - a.x, b.z - a.z, b.y - a.y);
   const n = clamp(Math.ceil(len / 1.8), 3, 14);
-  const pts = [];
+  const pts = [], w = [];
+  // longer, slacker spans swing further in the wind; the ends stay clamped
+  const k = clamp(len / 22, 0.25, 1) * clamp(sag / 0.35, 0.6, 1.3);
   for (let i = 0; i <= n; i++) {
     const t = i / n;
     pts.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t), a.z + (b.z - a.z) * t]);
+    w.push(Math.min(1, 4 * t * (1 - t) * k));
   }
-  mb.cable(pts, r, sides);
+  mb.cable(pts, r, sides, w);
   return pts;
 }
 

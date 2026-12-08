@@ -20,6 +20,7 @@ import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bike
 import { vehicle, scooter } from './vehicles.js';
 import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
 import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
+import { slopeDetail } from './slopes.js';
 import { frontClutter } from './clutter.js';
 
 const CURB = 0.14;
@@ -700,6 +701,9 @@ export class World {
     const city = this.city, T = city.terrain;
     // each building's detail sits on its pad
     for (const lot of ch.lots) if (lot.b) { ctx.setLift(T.liftLot(lot)); buildDetail(lot.b, ctx); yield; }
+    // steps, railings and weep holes where the pads stand above the street
+    ctx.setLift(null);
+    for (const lot of ch.lots) slopeDetail(city, lot, ctx);
     ctx.rng = rng;
     // street furniture stands on the ground (pavements, yards, pads)
     ctx.setLift(T.liftG);
@@ -744,7 +748,7 @@ export class World {
     }
     this.group.add(group);
     const handle = this.collision.addChunk(ch.id, ctx.cols);
-    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, handle };
+    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, emitters: ctx.emitters, handle };
     this.near.set(ch.id, nc);
     this.dirtyLights = true;
   }
@@ -762,7 +766,12 @@ export class World {
     if (this.dirtyLights) {
       this.lights = [];
       this.signals = [];
-      for (const nc of this.near.values()) { for (const l of nc.lights) this.lights.push(l); for (const s of nc.signals) this.signals.push(s); }
+      this.emitters = [];
+      for (const nc of this.near.values()) {
+        for (const l of nc.lights) this.lights.push(l);
+        for (const s of nc.signals) this.signals.push(s);
+        for (const e of nc.emitters) this.emitters.push(e);
+      }
       if (this.staticLights) for (const l of this.staticLights) this.lights.push(l);
       this.dirtyLights = false;
       this.lightsVersion = (this.lightsVersion || 0) + 1;

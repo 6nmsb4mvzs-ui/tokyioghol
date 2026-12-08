@@ -1235,6 +1235,7 @@ function wallACs(ctx, b, s, rng, count) {
     const yaw = F.yaw + (side ? -PI / 2 : PI / 2);
     const wx = F.wx(x, z), wz = F.wz(x, z);
     acUnit2(mb, wx, y, wz, yaw);
+    if (i === 0 || rng.chance(0.4)) ctx.emit('ac', wx, y + 0.3, wz);
     // bracket arms
     mb.at(wx, y, wz, yaw).mat(L.METAL).hex('#6a6e72');
     mb.box(-0.36, -0.06, 0, -0.3, 0, 0.34).box(0.3, -0.06, 0, 0.36, 0, 0.34);
@@ -1253,6 +1254,8 @@ function awning(ctx, F, x0, x1, y, depth, color) {
   mb.quad(x1, y, 0, x0, y, 0, x0, y - 0.5, depth, x1, y - 0.5, depth, 0, 0, 1, 1);
   mb.box(x0, y - 0.8, depth - 0.02, x1, y - 0.5, depth, { top: false });
   mb.reset();
+  // rain runs off its front edge
+  ctx.emit('drip', F.wx(x0 + 0.1, depth), F.oy + y - 0.8, F.wz(x0 + 0.1, depth), F.wx(x1 - 0.1, depth), F.wz(x1 - 0.1, depth));
 }
 
 function shopfront(ctx, b, F, rng, gh = 4) {

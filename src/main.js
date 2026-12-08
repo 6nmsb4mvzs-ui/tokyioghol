@@ -279,6 +279,7 @@ class Game {
       this.tod.update(dt);
       const petal = Math.max(0, 1 - (this.city.waterSD(this.player.pos.x, this.player.pos.z) + 9) / 60);
       this.weather.update(dt, this.camera, this.tod, petal, this.rnd.r.getPixelRatio());
+      if (this.world.emitters) this.weather.drips(dt, this.camera, this.world.emitters, this._dropGround || (this._dropGround = (x, z, y) => this.collision.groundAt(x, z, y)), this.tod.night);
       this.player.update(dt, this.camera, this.weather.rain);
       this.player.umbrellaOpen = this.player.char.umb.visible;
       this.signalTime += dt;

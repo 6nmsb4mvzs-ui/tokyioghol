@@ -1,0 +1,144 @@
+// Details that come with building on a slope: entrance steps from the pavement up to a
+// raised building pad, railings or block walls along pad edges high above the street, and
+// weep holes along the foot of tall retaining walls. Near tier: real geometry and colliders.
+import { L } from '../gfx/textures.js';
+import { hashF } from '../core/rng.js';
+
+const CURB = 0.14;
+const RISE = 0.18, TREAD = 0.3;
+// the four lot edges: start, end (counter-clockwise seen from above), outward normal
+function edges(lot) {
+  return {
+    n: [lot.x1, lot.z0, lot.x0, lot.z0, 0, -1],
+    e: [lot.x1, lot.z1, lot.x1, lot.z0, 1, 0],
+    s: [lot.x0, lot.z1, lot.x1, lot.z1, 0, 1],
+    w: [lot.x0, lot.z0, lot.x0, lot.z1, -1, 0],
+  };
+}
+// axis-aligned box between two points of a lot edge frame: along [a, b] (metres from the
+// edge start), out [o0, o1] (metres from the edge, outward), height [y0, y1]
+function edgeBox(E, a, b, o0, o1) {
+  const [ax, az, bx, bz, nx, nz] = E;
+  const len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
+  const xs = [ax + tx * a + nx * o0, ax + tx * b + nx * o1], zs = [az + tz * a + nz * o0, az + tz * b + nz * o1];
+  return [Math.min(xs[0], xs[1]), Math.min(zs[0], zs[1]), Math.max(xs[0], xs[1]), Math.max(zs[0], zs[1])];
+}
+
+export function slopeDetail(city, lot, ctx) {
+  const T = city.terrain;
+  if (lot.pad === undefined) return;
+  const top = lot.pad + CURB, mb = ctx.mb;
+  const E = edges(lot);
+  const outside = (x, z) => {
+    const o = T.lotAt(x, z, -0.001);
+    return o && o !== lot ? o.pad + CURB : T.groundY(x, z, city.slabCut(x, z));
+  };
+  const dt = lot.dtype;
+  const homely = dt === 'residential' || dt === 'suburb' || dt === 'alt' || dt === 'oldtown' || dt === 'mixed' || dt === 'shotengai' || dt === 'seaside';
+  let stepAt = null;
+  // --- entrance steps at the middle of the front, if the pad stands above the pavement
+  if (lot.b && lot.touch[lot.front]) {
+    const F = E[lot.front], [ax, az, bx, bz, nx, nz] = F;
+    const len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
+    const mid = len / 2, mx = ax + tx * mid + nx * 0.35, mz = az + tz * mid + nz * 0.35;
+    const g = outside(mx, mz), h = top - g;
+    if (h > 0.22 && h < 4 && len > 4) {
+      mb.setLift(null).reset();
+      const n = Math.max(2, Math.round(h / RISE)), r = h / n;
+      const sh = hashF(lot.id, 7, 3);
+      const stone = homely ? (sh < 0.5 ? '#a9a59c' : '#b5aea0') : '#a4a29c';
+      if (h <= 0.8) {
+        // a short flight straight out onto the pavement
+        const w = Math.min(2.2, len * 0.3), a = mid - w / 2, b = mid + w / 2;
+        for (let k = 1; k < n; k++) {
+          const [x0, z0, x1, z1] = edgeBox(F, a, b, 0.06, 0.06 + (n - k) * TREAD);
+          const y1 = g + k * r, y0 = Math.min(g, outside(x0, z0), outside(x1, z1)) - 0.12;
+          mb.mat(L.CONCRETE).hex(stone).box(x0, y0, z0, x1, y1, z1);
+          ctx.box(x0, y0, z0, x1, y1, z1);
+        }
+        stepAt = [a, b];
+      } else {
+        // taller pads: a flight along the wall, down from a landing at the door toward the
+        // higher end of the pavement, with a handrail on the open side
+        const gA = outside(ax + nx * 0.6, az + nz * 0.6), gB = outside(bx + nx * 0.6, bz + nz * 0.6);
+        const dir = gB > gA ? 1 : -1, W = 1.05;
+        const land0 = mid - 0.6, land1 = mid + 0.6;
+        const [lx0, lz0, lx1, lz1] = edgeBox(F, land0, land1, 0.06, 0.06 + W);
+        const lyb = Math.min(outside(lx0, lz0), outside(lx1, lz1)) - 0.12;
+        mb.mat(L.CONCRETE).hex(stone).box(lx0, lyb, lz0, lx1, top, lz1);
+        ctx.box(lx0, lyb, lz0, lx1, top, lz1);
+        let s = dir > 0 ? land1 : land0, y = top, k = 0;
+        const rail = [];
+        while (k < 30) {
+          const s1 = s + dir * TREAD;
+          if (s1 < 0.3 || s1 > len - 0.3) break;
+          const a = Math.min(s, s1), b = Math.max(s, s1);
+          const [x0, z0, x1, z1] = edgeBox(F, a, b, 0.06, 0.06 + W);
+          const gnd = Math.min(outside(x0, z0), outside(x1, z1));
+          y -= r;
+          if (y <= gnd + r * 0.5) break;
+          mb.mat(L.CONCRETE).hex(stone).box(x0, gnd - 0.12, z0, x1, y, z1);
+          ctx.box(x0, gnd - 0.12, z0, x1, y, z1);
+          rail.push([ax + tx * (a + b) / 2 + nx * (W - 0.02), y, az + tz * (a + b) / 2 + nz * (W - 0.02)]);
+          s = s1; k++;
+        }
+        if (rail.length > 1) {
+          mb.mat(L.METAL).hex(homely ? '#5a5f58' : '#8a8e90');
+          const p0 = rail[0], p1 = rail[rail.length - 1];
+          mb.pipe(p0[0], p0[1] + 0.9, p0[2], p1[0], p1[1] + 0.9, p1[2], 0.024, 6);
+          for (const p of [p0, rail[rail.length >> 1], p1]) mb.pipe(p[0], p[1], p[2], p[0], p[1] + 0.9, p[2], 0.02, 5);
+        }
+        stepAt = dir > 0 ? [land0, s] : [s, land1];
+      }
+    }
+  }
+  // --- along each edge above lower open ground: weep holes in tall walls, and a railing or a
+  // block wall on top where the drop is more than about a metre
+  for (const k of ['n', 'e', 's', 'w']) {
+    const F = E[k], [ax, az, bx, bz, nx, nz] = F;
+    const len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
+    const N = Math.max(1, Math.floor(len / 2));
+    const fence = [];
+    for (let q = 0; q < N; q++) {
+      const s = (q + 0.5) * (len / N), x = ax + tx * s, z = az + tz * s;
+      const ox = x + nx * 0.3, oz = z + nz * 0.3;
+      const other = T.lotAt(ox, oz, -0.001);
+      const g = outside(ox, oz), drop = top - g;
+      if (drop > 1.3 && hashF(lot.id * 7 + q, q, 11) < 0.8) {
+        // weep hole: a short PVC drain pipe through the wall, with a stain below it
+        const y = g + 0.35 + hashF(lot.id, q, 5) * 0.25;
+        mb.setLift(null).reset().mat(L.PAINT).hex('#3d4044');
+        mb.pipe(x + nx * 0.02, y, z + nz * 0.02, x + nx * 0.14, y - 0.01, z + nz * 0.14, 0.045, 6);
+      }
+      const inStep = stepAt && k === lot.front && s > stepAt[0] - 0.3 && s < stepAt[1] + 0.3;
+      fence.push(drop > 1.0 && !inStep && (!other || other.pad + 0.8 < lot.pad) ? s : null);
+    }
+    // runs of fenced points
+    let q = 0;
+    while (q < N) {
+      if (fence[q] === null) { q++; continue; }
+      let e = q;
+      while (e + 1 < N && fence[e + 1] !== null) e++;
+      const s0 = Math.max(0.05, q * (len / N)), s1 = Math.min(len - 0.05, (e + 1) * (len / N));
+      const [x0, z0, x1, z1] = edgeBox(F, s0, s1, -0.12, 0.02);
+      if (homely && hashF(lot.id, k.charCodeAt(0), 13) < 0.55) {
+        // concrete block wall, the usual garden boundary
+        mb.setLift(null).reset().mat(L.BLOCKWALL).hex('#c4beb2').box(x0, top - 0.05, z0, x1, top + 0.8, z1);
+        mb.mat(L.CONCRETE).hex('#b0aba0').box(x0 - 0.01, top + 0.8, z0 - 0.01, x1 + 0.01, top + 0.86, z1 + 0.01);
+      } else {
+        // painted pipe railing
+        mb.setLift(null).reset().mat(L.METAL).hex(homely ? '#4e5a52' : '#9aa0a2');
+        const pa = [ax + tx * s0 - nx * 0.05, az + tz * s0 - nz * 0.05], pb = [ax + tx * s1 - nx * 0.05, az + tz * s1 - nz * 0.05];
+        for (const yy of [0.45, 0.95]) mb.pipe(pa[0], top + yy, pa[1], pb[0], top + yy, pb[1], 0.022, 5);
+        const np = Math.max(1, Math.round((s1 - s0) / 2));
+        for (let p = 0; p <= np; p++) {
+          const t = p / np, px = pa[0] + (pb[0] - pa[0]) * t, pz = pa[1] + (pb[1] - pa[1]) * t;
+          mb.pipe(px, top - 0.02, pz, px, top + 0.97, pz, 0.025, 5);
+        }
+      }
+      ctx.box(x0, top, z0, x1, top + 0.95, z1);
+      q = e + 1;
+    }
+  }
+  mb.reset();
+}

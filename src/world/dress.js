@@ -4,7 +4,7 @@
 // Nothing here collides: it is purely visual and streams in its own tier.
 import { L, LAYER_META } from '../gfx/textures.js';
 import { DEC } from '../gfx/decals.js';
-import { F_GROUND, rrOffset } from '../gfx/builder.js';
+import { F_GROUND, F_FLAP, rrOffset } from '../gfx/builder.js';
 import { RNG, clamp, hashF, hashInt, valueNoise } from '../core/rng.js';
 import { faceSegments, forEachWindow } from './facade.js';
 import { DTYPES } from './data.js';
@@ -30,11 +30,11 @@ const NO_IVY = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR]);
 function pickDec(rng, kind) { const a = DEC[kind]; return a && a.length ? a[Math.floor(rng.next() * a.length)] : null; }
 
 // Decal on a wall with outward normal (nx, nz); (cx, cy, cz) is the centre on the wall plane.
-function wallDecal(b, e, cx, cy, cz, nx, nz, w, h, k = 1, off = 0.012) {
+function wallDecal(b, e, cx, cy, cz, nx, nz, w, h, k = 1, off = 0.012, flags = 0) {
   if (!e) return;
   const rx = nz * w / 2, rz = -nx * w / 2;
   const px = cx + nx * off, pz = cz + nz * off;
-  b.mat(0, 0, 0, k);
+  b.mat(0, 0, flags, k);
   b.quad(px - rx, cy - h / 2, pz - rz, px + rx, cy - h / 2, pz + rz, px + rx, cy + h / 2, pz + rz, px - rx, cy + h / 2, pz - rz, e.u0, e.v0, e.u1, e.v1);
 }
 // Decal lying on the ground, rotated by ang
@@ -694,7 +694,11 @@ function grime(ctx, s, q, ground) {
       const x = cx + i * rng.range(0.5, 0.62);
       const e = pickDec(rng, 'poster');
       dm.hex(rng.chance(0.4) ? '#d8d4cc' : '#ffffff');
-      wallDecal(dm, e, q.ax + q.dx * x, rng.range(1.35, 1.6), q.az + q.dz * x, q.nx, q.nz, 0.52, 0.74, 1, 0.014 + i * 0.002);
+      const y = rng.range(1.35, 1.6);
+      // now and then one has come unstuck at the bottom and flaps in the wind
+      if (rng.chance(0.3)) { const yb = y - 0.37; dm.flexFn = (lx, ly) => Math.max(0, 1 - (ly - yb) / 0.5) * 0.8; }
+      wallDecal(dm, e, q.ax + q.dx * x, y, q.az + q.dz * x, q.nx, q.nz, 0.52, 0.74, 1, 0.014 + i * 0.002, dm.flexFn ? F_FLAP : 0);
+      dm.flexFn = null;
     }
   }
   streetArt(ctx, s, q, street);

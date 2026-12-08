@@ -48,6 +48,21 @@ export const U = {
   uWeathering: { value: 1 },
 };
 
+// Wind on flexible parts: cables, banners, lanterns and loose posters carry a weight 0..1 in
+// bits 12-15 of their flags (see MeshBuilder.flex). They swing sideways, with a slow gust
+// envelope and a faster flutter; F_FLAP parts (posters) lift off their wall instead.
+const GLSL_WIND = /* glsl */`
+  vec3 windFlex(vec3 p, vec3 nrm, int fl, float t, float wind) {
+    float fw = float((fl >> 12) & 15) / 15.0;
+    float ph = p.x * 0.07 + p.z * 0.05;
+    float gust = 0.65 + 0.35 * sin(t * 0.31 + p.x * 0.004 + p.z * 0.003);
+    float a = fw * wind * gust;
+    if ((fl & 1024) != 0) return nrm * (0.55 + 0.45 * sin(t * 3.1 + ph * 9.0)) * 0.08 * fw * (0.25 + wind * gust);
+    return vec3(sin(t * 1.9 + ph) * 0.2 + sin(t * 5.3 + ph * 3.0 + p.y * 2.0) * 0.03,
+                sin(t * 2.3 + ph) * 0.04,
+                cos(t * 1.5 + ph * 1.3) * 0.15 + cos(t * 4.7 + ph * 2.0) * 0.025) * a;
+  }
+`;
 const GLSL_UTIL = /* glsl */`
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -62,10 +77,12 @@ function cityCompile(shader, material) {
     .replace('#include <common>', `#include <common>
       attribute vec4 aData;
       uniform float uTime; uniform float uWind; uniform mat4 uReflMat;
-      varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;`)
+      varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;
+      ${GLSL_WIND}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vData = aData; vTUv = uv;
-      if ((int(aData.z + 0.5) & 16) != 0) {
+      vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vTUv = uv;
+      if (aData.z > 4095.5) transformed += windFlex(position, objectNormal, int(aData.z + 0.5), uTime, uWind);
+      else if ((int(aData.z + 0.5) & 16) != 0) {
         float sw = sin(uTime * 1.6 + position.x * 0.35 + position.z * 0.27) + 0.5 * sin(uTime * 2.7 + position.z * 0.6);
         transformed.x += sw * 0.06 * uWind * (0.5 + 0.5 * uWind);
         transformed.z += cos(uTime * 1.3 + position.x * 0.4) * 0.04 * uWind;
@@ -364,6 +381,15 @@ function cityCompile(shader, material) {
         // small patches in the low spots, only while it rains and for a while after
         puddle = smoothstep(0.75, 0.785, n1 + 0.06 * uWet) * smoothstep(0.35, 0.85, uWet);
         diffuseColor.rgb *= mix(1.0, 0.8, damp) * mix(1.0, 0.82, puddle);
+      } else if (uWet > 0.0) {
+        // rain darkens leaves and gives them a sheen; walls and roofs darken a little,
+        // most toward their foot where splash and run-off soak them
+        float wv = smoothstep(0.05, 0.6, uWet);
+        if ((fl & 16) != 0) { diffuseColor.rgb *= mix(1.0, 0.74, wv); gloss = max(gloss, 0.32 * wv); }
+        else if (glassM < 0.5) {
+          float foot = 1.0 - smoothstep(0.0, 1.2, vWPos.y - (vData.y < -0.5 ? -vData.y - 10.0 : 0.0));
+          diffuseColor.rgb *= mix(1.0, 0.9 - 0.1 * foot, wv);
+        }
       }
       if ((fl & 8) != 0) gloss = max(gloss, 0.85);`)
     .replace('#include <roughnessmap_fragment>', `
@@ -437,9 +463,12 @@ export function makeSignMaterial(atlas, detail = false) {
     for (const k in U) shader.uniforms[k] = U[k];
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aData; varying vec4 vData; varying vec3 vWPos;`)
+        attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;
+        ${GLSL_WIND}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (aData.z > 4095.5) transformed += windFlex(position, objectNormal, int(aData.z + 0.5), uTime, uWind);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vData = aData; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uLamps; uniform float uTime; uniform float uFadeFar; uniform float uSignBoost;
@@ -574,16 +603,18 @@ export function makeDecalMaterial(atlas) {
     for (const k in U) shader.uniforms[k] = U[k];
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;`)
+        attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;
+        ${GLSL_WIND}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        if ((int(aData.z + 0.5) & 16) != 0) {
+        if (aData.z > 4095.5) transformed += windFlex(position, objectNormal, int(aData.z + 0.5), uTime, uWind);
+        else if ((int(aData.z + 0.5) & 16) != 0) {
           // hanging vines and weeds move in the wind
           float sw = sin(uTime * 1.7 + position.x * 0.6 + position.z * 0.45) + 0.5 * sin(uTime * 2.9 + position.z * 0.9);
           transformed.x += sw * 0.05 * (0.4 + uWind);
           transformed.z += cos(uTime * 1.4 + position.x * 0.5) * 0.035 * (0.4 + uWind);
         }`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vData = aData; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uFadeClose; uniform float uWet;

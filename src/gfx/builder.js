@@ -15,7 +15,11 @@ export const F_NOFADE = 32;
 export const F_ROADCUT = 64;   // discard on the carriageway of a curved road
 export const F_WALKCUT = 128;  // discard on a curved road and its pavements
 export const F_BASECUT = 256;  // discard where the street grid covers the ground (land base)
-export const F_CUTOUT = 512;   // see-through where the texture is dark (chain-link, mesh)
+export const F_CUTOUT = 512;
+export const F_FLAP = 1024;    // with a flex weight: flaps away from its surface (loose posters)
+// Flex weight 0..1 (MeshBuilder.flex / flexFn), stored as 4 bits from bit 12 of the flags:
+// a vertex with a weight moves in the wind by that much (cables mid-span, banner tails,
+// lanterns, the free corners of a poster); weight 0 keeps the plain foliage sway.   // see-through where the texture is dark (chain-link, mesh)
 
 const LIFT_BED = -3.6;   // the lift fades out from street level down to the sea bed
 const LIFT_TOL = 0.025;  // ground tessellation tolerance (m)
@@ -39,6 +43,8 @@ export class MeshBuilder {
     this.liftFn = null; this.liftTess = false; this.liftTop = 0; this.anch = false; this.anchDy = 0;
     // ground reference for geometry drawn at absolute heights (no lift): fn(x, z) -> height
     this.groundRef = null;
+    // wind flex: a constant weight, or fn(x, y, z) of the local position before the transform
+    this.flex = 0; this.flexFn = null;
   }
 
   // Terrain: from now on every vertex is raised by fn(x, y, z) (world position before the
@@ -120,8 +126,8 @@ export class MeshBuilder {
       gref = dy;
       if (this.liftTess && !this.anch && wy > 0.5) {
         // tilt upward normals with the ground
-        const e = 0.5, f = this.liftFn;
-        const gx = (f(px + e, py, pz) - f(px - e, py, pz)) / (2 * e), gz = (f(px, py, pz + e) - f(px, py, pz - e)) / (2 * e);
+        const e = 0.5, f = this.liftFn, h0 = f(px, py, pz);
+        const gx = (f(px + e, py, pz) - h0) / e, gz = (f(px, py, pz + e) - h0) / e;
         wx -= gx * wy; wz -= gz * wy;
         const l = Math.hypot(wx, wy, wz) || 1;
         wx /= l; wy /= l; wz /= l;
@@ -138,7 +144,10 @@ export class MeshBuilder {
     this.uv[i * 2 + 1] = v;
     const i4 = i * 4;
     this.col[i4] = this.cr; this.col[i4 + 1] = this.cg; this.col[i4 + 2] = this.cb; this.col[i4 + 3] = 255;
-    this.dat[i4] = this.layer; this.dat[i4 + 2] = this.flags; this.dat[i4 + 3] = this.occ;
+    let fl = this.flags;
+    const fx = this.flexFn ? this.flexFn(x, y, z) : this.flex;
+    if (fx > 0) { const q = Math.min(15, Math.round(fx * 15)); if (q) fl = (fl | F_SWAY) + q * 4096; }
+    this.dat[i4] = this.layer; this.dat[i4 + 2] = fl; this.dat[i4 + 3] = this.occ;
     this.dat[i4 + 1] = this.emis > 0 || gref === 0 ? this.emis : -10 - Math.max(-9, gref);
     return i;
   }
@@ -617,8 +626,9 @@ export class MeshBuilder {
   }
   // Thin continuous tube along a polyline of [x,y,z] points (cables, wires, vines).
   // Shares ring vertices between segments, so a sagging wire costs 2*sides tris per segment.
-  cable(pts, r, sides = 3) {
+  cable(pts, r, sides = 3, flexW = null) {
     const n = pts.length;
+    const fx0 = this.flex;
     if (n < 2) return this;
     this.grow(n * (sides + 1), (n - 1) * sides * 6);
     const base = this.n;
@@ -634,6 +644,7 @@ export class MeshBuilder {
       ux /= ul; uz /= ul;
       const vx = uy * tz - uz * ty, vy = uz * tx - ux * tz, vz = ux * ty - uy * tx;
       const [x, y, z] = pts[i];
+      if (flexW) this.flex = flexW[i];
       for (let k = 0; k <= sides; k++) {
         const ang = (k / sides) * Math.PI * 2, c = Math.cos(ang), s = Math.sin(ang);
         const nx = ux * c + vx * s, ny = uy * c + vy * s, nz = uz * c + vz * s;
@@ -641,6 +652,7 @@ export class MeshBuilder {
       }
       void px; void py; void pz;
     }
+    this.flex = fx0;
     const st = sides + 1;
     for (let i = 0; i < n - 1; i++) {
       for (let k = 0; k < sides; k++) {
@@ -704,7 +716,7 @@ export class MeshBuilder {
     g.computeBoundingBox();
     return g;
   }
-  clear() { this.n = 0; this.ni = 0; this.liftFn = null; this.anch = false; this.groundRef = null; this.reset(); }
+  clear() { this.n = 0; this.ni = 0; this.liftFn = null; this.anch = false; this.groundRef = null; this.flex = 0; this.flexFn = null; this.reset(); }
 }
 
 // Split an indexed geometry into square cells (by triangle centroid in x/z) so each part can be

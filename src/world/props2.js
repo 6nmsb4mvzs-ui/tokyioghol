@@ -41,6 +41,7 @@ export function utilityCabinet(ctx, x, z, yaw, rng) {
   ctx.spot(x + c * (w / 2 + 0.01), 0.12 + h * 0.55, z - s * (w / 2 + 0.01), c, -s, d * 0.9, h * 0.75, 'box');
   ctx.spot(x - c * (w / 2 + 0.01), 0.12 + h * 0.55, z + s * (w / 2 + 0.01), -c, s, d * 0.9, h * 0.75, 'box');
   ctx.box(x - Math.max(w, d) / 2, 0, z - Math.max(w, d) / 2, x + Math.max(w, d) / 2, h + 0.12, z + Math.max(w, d) / 2);
+  if (rng.chance(0.6)) ctx.emit('hum', x, 0.8, z);
 }
 
 // Garbage collection point: bags piled under a green crow net, or a folding mesh cage

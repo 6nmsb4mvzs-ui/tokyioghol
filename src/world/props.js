@@ -83,6 +83,7 @@ export function utilityPole(ctx, x, z, yaw, transformer = false) {
   if (transformer) {
     mb.hex('#8f9499').cyl(0.32, 6.0, 0, 0.26, 0.26, 0.9, 8, 3);
     mb.hex('#8f9499').cyl(-0.32, 6.0, 0, 0.22, 0.22, 0.75, 8, 3);
+    ctx.emit('hum', x, 6.4, z);
   }
   // pole plate ad
   if (ctx.rng.chance(0.5)) {
@@ -100,6 +101,8 @@ export function utilityPole(ctx, x, z, yaw, transformer = false) {
 export function wire(mb, a, b, sag = 0.5, thick = 0.035) {
   mb.reset().mat(L.WHITE).hex('#1b1c1e');
   const n = 6;
+  const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz || 1, k = Math.min(1, Math.sqrt(d2) / 20);
+  mb.flexFn = (x, y, z) => { const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / d2)); return 4 * t * (1 - t) * k; };
   let px = a.x, py = a.y, pz = a.z;
   for (let i = 1; i <= n; i++) {
     const t = i / n;
@@ -108,6 +111,7 @@ export function wire(mb, a, b, sag = 0.5, thick = 0.035) {
     mb.beam(px, py, pz, x, y, z, thick, thick);
     px = x; py = y; pz = z;
   }
+  mb.flexFn = null;
 }
 
 export function vending(ctx, x, z, yaw, count = 1) {
@@ -130,6 +134,7 @@ export function vending(ctx, x, z, yaw, count = 1) {
   }
   ctx.light(x + Math.sin(yaw) * 0.6, 1.2, z + Math.cos(yaw) * 0.6, COOLW, 1.6 * Math.sqrt(count), 6, 0, { always: true, pool: 1.6 + count * 0.5, halo: 0, poolI: 0.8, px: Math.sin(yaw) * 0.5, pz: Math.cos(yaw) * 0.5 });
   ctx.box(Math.min(x - 0.6 * count, x + 0.6 * count), 0, z - 0.6 * count, x + 0.6 * count, 1.9, z + 0.6 * count);
+  ctx.emit('vend', x, 0.9, z);
 }
 
 export function acUnit(mb, x, y, z, yaw) {
@@ -189,12 +194,16 @@ export function tree(ctx, x, z, kind, s = 1, y = 0) {
 export function chochin(ctx, x, y, z, thr, big = 1, kind = 'lantern') {
   const list = SIGNS[kind] || SIGNS.lantern;
   const e = list[Math.abs(Math.round(x * 7 + z * 3)) % list.length];
+  // a lantern swings a little from its top in the wind
+  const hang = (lx, ly) => Math.max(0, Math.min(1, (0.66 * big - ly) / (0.7 * big))) * 0.3;
+  ctx.sb.flexFn = hang; ctx.mb.flexFn = hang;
   ctx.sb.at(x, y, z, 0).mat(0, 2.6, 0, thr).white();
   ctx.sb.cylUV(0, 0, 0, 0.12 * big, 0.24 * big, 0.12 * big, 0.62 * big, 8, e.u0, e.v0, e.u1, e.v1);
   ctx.sb.reset();
   ctx.mb.at(x, y, z, 0).mat(L.WHITE).hex('#151515').cyl(0, -0.05 * big, 0, 0.13 * big, 0.13 * big, 0.06 * big, 6, 3);
   ctx.mb.cyl(0, 0.6 * big, 0, 0.13 * big, 0.13 * big, 0.06 * big, 6, 3);
   ctx.mb.reset();
+  ctx.sb.flexFn = null; ctx.mb.flexFn = null;
   const c = kind === 'bonbori' ? PINK : LANTERN_RED;
   ctx.light(x, y + 0.3 * big, z, c, 1.2 * big, 5 * big, thr, { pool: 1.8 * big, halo: 0.55 * big, haloI: 0.9 });
 }
@@ -234,7 +243,10 @@ export function nobori(ctx, x, z, yaw) {
   const e = SIGNS.nobori[Math.floor(ctx.rng.next() * SIGNS.nobori.length)];
   ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#cfd2d4').cyl(0, 0, 0, 0.025, 0.025, 2.6, 4, 1);
   ctx.mb.beam(0, 2.55, 0, 0.5, 2.55, 0, 0.02, 0.02);
+  // the banner's free edge and foot flutter, its pole side stays on the pole
+  ctx.sb.flexFn = (lx, ly) => Math.max(0, Math.min(1, lx / 0.5)) * 0.45 + Math.max(0, Math.min(1, (2.5 - ly) / 1.9)) * 0.2;
   ctx.sb.at(x, 0, z, yaw).mat(0, 0.25, 0, 0.5).white().sign(0.26, 0.6, 0, 0.5, 1.9, 0, e, true, false);
+  ctx.sb.flexFn = null;
   ctx.mb.reset();
 }
 

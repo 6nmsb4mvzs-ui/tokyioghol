@@ -103,6 +103,54 @@ export class Weather {
     scene.add(this.petals);
     this.lightning = 0;
     this.flash = 0;
+    // drops falling from the edges rain runs off (awnings), near the camera, while it rains
+    // and for a while after; a handful of short streaks moved on the CPU
+    const ND = 220;
+    this.drops = [];
+    for (let i = 0; i < ND; i++) this.drops.push({ x: 0, y: -1e4, z: 0, v: 0, g: 0, wait: Math.random() * 2 });
+    const dg = new THREE.BufferGeometry();
+    this.dropPos = new Float32Array(ND * 6).fill(-1e4);
+    dg.setAttribute('position', new THREE.BufferAttribute(this.dropPos, 3));
+    this.dropMat = new THREE.LineBasicMaterial({ color: 0x9aa6b4, transparent: true, opacity: 0.55, depthWrite: false });
+    this.dropMesh = new THREE.LineSegments(dg, this.dropMat);
+    this.dropMesh.frustumCulled = false;
+    this.dropMesh.renderOrder = 5;
+    scene.add(this.dropMesh);
+  }
+
+  // emitters: the near world's sound/drip points; groundY(x, z): where a drop lands
+  drips(dt, cam, emitters, groundY, night) {
+    const amt = Math.max(this.rain, (this.wet - 0.25) * 0.9);
+    this.dropMesh.visible = amt > 0.03;
+    if (!this.dropMesh.visible) return;
+    const src = this._dripSrc || (this._dripSrc = []);
+    // re-pick the nearby edges every so often
+    this._dripScan = (this._dripScan || 0) - dt;
+    if (this._dripScan <= 0) {
+      this._dripScan = 0.7;
+      src.length = 0;
+      const p = cam.position;
+      for (const e of emitters) if (e.type === 'drip' && Math.abs(e.x - p.x) < 28 && Math.abs(e.z - p.z) < 28 && Math.abs(e.y - p.y) < 20) src.push(e);
+    }
+    const P = this.dropPos, rate = 0.25 + amt * 1.4;
+    this.dropMat.color.setRGB(0.6, 0.66, 0.74).multiplyScalar(lerp(1, 0.55, night));
+    for (let i = 0; i < this.drops.length; i++) {
+      const d = this.drops[i];
+      if (d.y < -1e3) {
+        d.wait -= dt * rate;
+        if (d.wait > 0 || !src.length) { P.fill(-1e4, i * 6, i * 6 + 6); continue; }
+        const e = src[Math.floor(Math.random() * src.length)], t = Math.random();
+        d.x = e.x + (e.x1 - e.x) * t; d.z = e.z + (e.z1 - e.z) * t; d.y = e.y; d.v = 0;
+        d.g = groundY(d.x, d.z, d.y - 0.1);
+        if (!(d.g < d.y - 0.3)) { d.y = -1e4; d.wait = Math.random(); continue; }
+      }
+      d.v += 9.8 * dt; d.y -= d.v * dt;
+      if (d.y <= d.g) { d.y = -1e4; d.wait = Math.random() * 1.5; P.fill(-1e4, i * 6, i * 6 + 6); continue; }
+      const L = Math.min(0.35, 0.04 + d.v * 0.03);
+      P[i * 6] = d.x; P[i * 6 + 1] = d.y + L; P[i * 6 + 2] = d.z;
+      P[i * 6 + 3] = d.x; P[i * 6 + 4] = d.y; P[i * 6 + 5] = d.z;
+    }
+    this.dropMesh.geometry.attributes.position.needsUpdate = true;
   }
 
   set(name, instant = false) {
