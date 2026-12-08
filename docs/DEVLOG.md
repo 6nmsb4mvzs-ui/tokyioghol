@@ -1,5 +1,142 @@
 # Tokyo Nights: development log
 
+## v0.10.0: hills, valleys and mountains, wind, rain drips and spatial audio
+
+### What changed
+
+**Terrain (new `src/world/terrain.js`)**
+- **Natural relief by district:**
+  - residential areas get hills, valleys and scarps;
+  - commercial, industrial, port, waterfront and park land stays nearly flat;
+  - the coast is raised above the sea wall;
+  - mountain massifs on the island's edges close off the play area. The highest is 161 m.
+    The landmark parks and temple grounds (Yoyogi, Central Park, Shiba, Asakusa) stay flat.
+- **Grading:**
+  - junction heights are slope-limited by road class: the steepest piece of street is 18%
+    and the highest street is at 28.5 m;
+  - each block is a Coons patch between its four streets;
+  - each lot gets a flat pad (14,614 of them; the highest is at 28.7 m), with a retaining
+    wall wherever the pad is cut into or raised above the slope.
+- **Everything is lifted onto the ground** (`MeshBuilder.setLift`):
+  - ground surfaces are tessellated until they follow the terrain within 2.5 cm, in
+    pieces no longer than 12 m;
+  - a building and its dressing sit on their pad; anything above head height (awnings,
+    signs, balconies over the pavement) follows the pad; low things outside the lot stand
+    on the ground;
+  - rising damp and grime start at each wall's own foot (each vertex carries its ground
+    height for the shader).
+- **Collision, travel and reflections follow the terrain:**
+  - the player can't walk up ground steeper than about 42° or step up more than a stair
+    step, and slides along retaining walls instead of sticking;
+  - on the mountains the collision follows the drawn 4 m triangles, not the smoother
+    surface between them;
+  - the wet-street mirror plane is the street under the camera.
+- **Mountains (`src/world/shore.js`):**
+  - ground cover by height and slope: bare rock, grass, broadleaf wood, cedar plantation,
+    forest floor and scrub;
+  - closed woods are drawn as canopy clumps (one lumpy crown for a few trees), with cedar
+    stands, single trees along the edges and bare crags on steep faces;
+  - hazy ranges rise behind the mainland towns to the north, east and west.
+- **Summit lookouts:** each real mountain top gets a timber deck with:
+  - railings, and an open pavilion with a lamp;
+  - benches, coin binoculars and a name board;
+  - steps down the back, colliders, and a clearing in the woods around it.
+
+**Slope details (new `src/world/slopes.js`)**
+- Entrance steps up to raised pads: 18 cm risers and 30 cm treads, in a straight or a side
+  flight.
+- Railings or concrete-block walls along high pad edges, with colliders.
+- Weep holes in tall retaining walls.
+
+**Wind (no per-object scripts)**
+- Each vertex can carry a 4-bit flex weight. The city, sign and decal shaders move flexible
+  vertices with the wind:
+  - cables sag and sway by span and slack;
+  - paper lanterns and nobori banners swing from their tops;
+  - loose posters flap along their normal.
+
+**Rain**
+- Wet foliage darkens and shines, and walls darken toward their foot (puddles were
+  already there).
+- Rain drips off awning edges near the player. The drops are a pool of 220 line segments.
+
+**Spatial audio (`src/audio/audio.js`)**
+- Builders register sound emitters as they place things:
+  - vending machines;
+  - wall AC units;
+  - transformers and utility cabinets (electrical hum);
+  - awning drips.
+- Small pools of Web Audio panners per kind (three vending machines, three AC units, two
+  hums) follow the nearest emitters. Drips are one-shot sounds.
+- Trains pass along the real railway lines (sound only), water laps near canals and the
+  shore, and the rain has its own layer.
+
+**Placement fixes from the audit**
+- Ground drawn a hair under street level (the land base at −5 cm) followed the terrain
+  only 98.6% of the way, because the lift fades out below ground for river and sea beds.
+  On a 14 m hill that is 20 cm. The fade now starts at −0.6 m.
+- Where two lots meet, the player stands on the higher pad, because the wall between them
+  is drawn right there.
+- Long colliders on slopes are cut into 3 m pieces.
+
+### Files
+- New: `src/world/terrain.js`, `src/world/slopes.js`.
+- Changed:
+  - `src/gfx/builder.js` (lift, tessellation, flex and ground-reference vertex data);
+  - `src/gfx/materials.js` (wind, damp band, wet foliage and walls);
+  - `src/gfx/weather.js` (drips) and `src/gfx/render.js` (reflection plane);
+  - `src/audio/audio.js` (spatial emitters, trains, water);
+  - `src/world/shore.js` (land base, mountains, forest, summit decks, ranges);
+  - `src/world/world.js`, `kit.js`, `layout.js`, `collision.js`, `buildings.js`,
+    `props.js`, `props2.js`, `cables.js`, `dress.js`;
+  - `src/player/player.js` (slope and wall limits) and `src/main.js`.
+
+### Testing
+- **Placement audit** (headless): the static and near tiers are built around five hilly
+  areas, rays are cast straight down at 1,881 random points, and the first visible surface
+  is compared with the collision ground. Surfaces the shader cuts away are ignored.
+  - Before the fixes: 31 points where the player would float more than 15 cm, and 2 where
+    visible ground was above the player.
+  - After: 8 floats and 0 sinks. Each of the 8 was checked:
+    - six are on curved roads and the riverside, whose surfaces the headless audit does not
+      build; screenshots show solid ground;
+    - two are within 2 cm of a raised pad's edge, where the player stands on the pad.
+- **In-game screenshots:**
+  - forested mountains, and the summit decks at Hayama and Kitayama;
+  - entrance steps, railings and block walls;
+  - rain at night and in a storm, and dusk;
+  - the aerial view with the horizon ranges;
+  - the viaduct at its lowest clearance (4.5 m), a river quay, Asakusa and Yoyogi on flat
+    ground;
+  - the audit points.
+- No console errors. The sound emitters register, and the AudioContext runs.
+
+### Performance
+- Headless SwiftShader (software rendering), frame tick average / 95th percentile, v0.9.0
+  → v0.10.0:
+  - night sprint, Shinjuku: 12.9 / 26.1 ms → 12.5 / 23.6 ms. World update 2.1 → 0.7 ms.
+  - street fly-through at 25 m per frame (streaming stress): 16.3 / 31.7 ms → 18.7 /
+    32.3 ms. Chunk building is about 25% more work (world update 5.0 → 6.3 ms), because
+    of the slope details, tessellated ground and denser dressing.
+  - rain starting at night: 10.6 / 13.7 ms → 10.9 / 17.3 ms.
+  - dusk transition: 10.1 / 14.6 ms in both versions.
+  - new: walking uphill in the rain at night, 8.9 / 14.6 ms; flying over the mountains,
+    13.3 / 20.4 ms.
+- Shader compiles during play: still none.
+- Static tier: 5.36 M triangles, built in 8.3 s headless. The forest is drawn as canopy
+  clumps merged into the static meshes, not as single trees.
+- Audio uses at most 8 looping panners whatever the number of emitters. Wind and drips run
+  on the GPU or in one shared pool.
+
+### Limitations and remaining issues
+- 127 lots whose front wall is 3 m or more above the pavement get no entrance steps. They
+  read as buildings on a podium.
+- Wet-street reflections use one mirror plane at the street under the camera. On a slope
+  they are approximate.
+- Mountain collision is exact on the drawn triangles, but trees and crags on the mountains
+  have no colliders.
+- All timings come from software rendering. Timings on a real GPU have not been measured.
+
 ## v0.9.0: no lag spikes, visibility culling, collision and camera fixes
 
 ### What changed
