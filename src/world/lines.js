@@ -15,6 +15,7 @@ import { RNG } from '../core/rng.js';
 import { SEA } from './geo.js';
 import { lin } from './kit.js';
 import { bench, streetLamp } from './props.js';
+import { closedGate } from './modern.js';
 
 const CURB = 0.14;
 const TREAD = 0.34, RISE = 0.19;
@@ -797,6 +798,8 @@ function subwayEntrance(ctx, e) {
   mb.mat(L.WHITE, 0.6, 0, 0).hex('#40444a').box(-L2 + 0.18, 0.16, -W2 + 0.18, -L2 + 0.22, 1.0, W2 - 0.18);
   // a handrail down the middle
   mb.mat(L.METAL).hex('#c0c6cc').beam(L2 - 0.2, 1.0, 0, -L2 + 0.5, 0.95, 0, 0.05, 0.05);
+  // closed: a folding gate across the top of the stair
+  closedGate(mb, L2 - 0.1, -W2 + 0.18, W2 - 0.18, 0, 2.1);
   mb.reset();
   // sign box on a pole at the open end, kerb side, and a roundel board on the roof
   const sgn = SIGN_BY_KEY['subway_' + e.line.id + '_' + e.k];
@@ -814,8 +817,8 @@ function subwayEntrance(ctx, e) {
     mb.reset();
   }
   F.light(ctx, 0, Hc - 0.2, 0, lin('#f0f4ff'), 1.2, 6, 0.05, { pool: 2.5, halo: 0.3, haloI: 0.3 });
-  // solid to the player: the whole stair hall and the sign pole
-  F.col(ctx, -L2 - 0.1, 0, -W2 - 0.1, L2 + 0.1, Hc + 0.2, W2 + 0.1);
+  // solid to the player: the whole stair hall up to the gate, and the sign pole
+  F.col(ctx, -L2 - 0.1, 0, -W2 - 0.1, L2 - 0.05, Hc + 0.2, W2 + 0.1);
   const [x, z] = F.p(px, po);
   ctx.box(x - 0.1, 0, z - 0.1, x + 0.1, 2.9, z + 0.1);
   void streetLamp; void bench;

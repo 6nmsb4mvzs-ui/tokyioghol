@@ -1,5 +1,170 @@
 # Tokyo Nights: development log
 
+## v0.9.0: no lag spikes, visibility culling, collision and camera fixes
+
+### What changed
+
+**Lag spikes (profiled first, then fixed)**
+- Shader compiles in the middle of play were the worst spikes (up to 1.7 s at dusk). Causes:
+  - the start-up warm-up compiled the on-screen shader variants, while the game renders
+    into the post-processing target, which needs different variants;
+  - the number of visible point lights changed as the player moved;
+  - shadows and the reflection clipping plane were switched on and off.
+  - Fixes:
+    - the warm-up now compiles for the real render targets (main and reflection);
+    - all light slots stay in the scene, and idle lights are set to zero brightness;
+    - the reflection uses an oblique projection instead of a clipping plane.
+  - Result: no shader compiles at all during play, at dusk, in rain or with any prop out.
+- The environment map for glossy surfaces was rebuilt too often. It now reuses its render
+  targets and is rebuilt only when the sky has visibly changed. A sudden jump in the time
+  of day or the weather is picked up at once.
+- Chunk building used to run whole chunks in one frame. It is now time-sliced (generator
+  jobs with a 4 ms budget per frame), and chunks in the view direction come first.
+- The shadow map is re-rendered only while the sun is up. Temporary objects in the
+  per-frame paths are reused.
+
+**Visibility (new `src/world/visibility.js`)**
+- Every city mesh belongs to a cell:
+  - one cell per 80 m chunk;
+  - 160 m cells for landmarks, railways and lines;
+  - 640 m cells for the mainland.
+- Each mesh carries three layer bits that are recomputed every frame:
+  - *view*: in the frustum, in range, not occluded;
+  - *shadow*: near enough to cast into the shadow map;
+  - *reflect*: drawn in the wet-street reflection.
+- The main camera, the sun's shadow camera and the reflection camera each draw only their
+  own layer. A building behind the camera still casts its shadow in front of it, and no
+  shader ever changes.
+- Culling, from cheap to precise:
+  - **Distance.** Each graphics preset has its own ranges for full-detail buildings, fine
+    detail (sign frames, clutter), road markings, shadows and reflections. Nothing is drawn
+    past the point where the fog is opaque.
+  - **LOD.** 2×2-chunk groups switch between the full meshes and a simplified copy, with a
+    40 m hysteresis so nothing flickers at the boundary. In the simplified copy, rounded
+    buildings become plain boxes and roof clutter becomes single blocks.
+  - **Frustum**, per cell.
+  - **Occlusion.** Building shells within 260 m are rasterised into a small, conservative
+    software depth buffer (160 px wide, 8×8 tiles):
+    - occluders are shrunk, and only pixels they cover completely are written;
+    - occluders that contain the camera are ignored;
+    - nothing within 30 m of the camera is ever occlusion-culled;
+    - ground and road-marking meshes are tested on their own.
+- **Interiors.** `addInterior()` registers meshes that are drawn only while the camera is
+  inside or next to a volume. The walls of the building the player is in never hide the
+  rest of the city. This is the hook for accessible interiors.
+- Static geometry is split so culling has something to work with:
+  - per chunk: ground, road markings (with a depth offset against z-fighting), building
+    shells, fine detail and signs;
+  - per building: occluder boxes.
+- The "Show FPS" setting now also shows cells, hidden cells, far cells and draw calls.
+
+**Collision**
+- Stair flights are now sloped slabs, open underneath (0.6 m thick), not solid wedges.
+  Before, the next flight up on switchback and fire-escape stairs hit the player's head
+  near the top of the flight below (an invisible ceiling). The same model is used for
+  ceilings and for the camera.
+- A step up or down onto a new ground height must leave room for the body. The player can
+  no longer climb a stair edge into the corridor slab above it.
+- Gaps narrower than the body are no longer squeezed into. Before, the player shook back
+  and forth in them. Now the move slides along one axis or is refused.
+- Roads that ended in the middle of a river (their junction had been cut away) now end at
+  the bank. There were 28 such dead-end bridges.
+- Subway entrances were solid boxes with an open-looking stair (an invisible barrier).
+  They now have a folding steel gate across the stairs, and the collider ends at the gate.
+- Fixed a freeze. Standing over the water next to a curved road threw an error
+  (`wayCorridorSD` was missing).
+- Collision code in the per-frame paths no longer creates temporary objects.
+
+**Camera**
+- Third person:
+  - a swept sphere replaces the single ray. The sphere is as big as the near plane, so the
+    near plane can't cut into walls, stairs or ceilings at corners and edges;
+  - the pivot follows the body's height with a short lag (no jolts on curbs and steps), is
+    kept below low ceilings, and is nudged off a wall the player is pressed against;
+  - the shoulder offset shrinks next to a wall;
+  - pulls in at once, holds for 0.3 s, then eases out, so it no longer pumps in and out
+    past pillars and doorways;
+  - poles, thin rails and low clutter are ignored, so they no longer make the camera jump;
+  - stays above the water surface;
+  - mouse-wheel zoom is smoothed.
+- First person: the eye leans and bobs ahead of the body, so it is cast from the body
+  centre and kept out of walls.
+- Both: in a gap narrower than the near plane, the near plane is shortened for that moment.
+
+### Files
+- New: `src/world/visibility.js`.
+- Changed: `main.js`, `player/player.js`, `gfx/render.js`, `gfx/sky.js`, `gfx/builder.js`,
+  `world/world.js`, `world/collision.js`, `world/buildings.js`, `world/facade.js`,
+  `world/roof.js`, `world/dress.js`, `world/kit.js`, `world/layout.js`, `world/lines.js`,
+  `world/modern.js`, `version.json`, `game/game.js`, `game/version.js`.
+
+### Testing
+- **Profiler** (headless Chromium: per-frame timings, draw calls and new shader programs).
+  Scenarios:
+  - sprinting through Shinjuku at night;
+  - flying down a long street at 25 m per step (streaming stress);
+  - rain starting at night;
+  - the dusk transition;
+  - every hand-held prop (smoke, phone, umbrella, board) in the rain and in first person.
+- **Visibility.** Five views (street, rooftop and aerial; day and night) with culling on and
+  off. The images match apart from film grain and animated lights. Unit tests cover the
+  occlusion buffer (behind or over walls, near-plane clipping, the camera inside an
+  occluder) and the visibility manager (interiors, distance ranges, removal): 19 checks,
+  all pass.
+- **Collision audit bot.** It runs the player's movement code against the real colliders in
+  six districts:
+  - 6,640 runs into walls at 5 angles and 2 frame rates;
+  - 200 stair flights climbed;
+  - 128 runs through fences and rails;
+  - 59 bridge crossings.
+  - Results: before, there were 200 penetration cases, stuck or shaking runs, 1 failed
+    stair, 1 bridge that ended in the water, and the freeze over the water. Now there is
+    1 transient 0.1 m overlap (stepping off a ledge beside a fence), and nothing else.
+- **Camera audit** in the real game: 703 tight spots (pressed against walls, on and under
+  stairs), 32 camera angles each, and a full orbit at each spot.
+
+  | | Old camera | New camera |
+  |---|---|---|
+  | Near plane inside walls | 23 % of angles | 1 % |
+  | Near plane inside small props | 407 | 17 |
+  | Player hidden behind a wall | 705 | 11 |
+
+  The remaining cases are spots in gaps narrower than the body, which the movement code no
+  longer lets the player into.
+- **Swept-sphere unit tests** (boxes, stair slabs, solid wedges, capsules, poles, ground,
+  push-out under a flight, ceilings): 17 checks, all pass.
+- **In-game screenshots:** the closed subway gate, switchback stairs, the camera pressed
+  against a wall, first person nose-to-wall, and a fire escape.
+- **Controls through the real input path:**
+  - walk 1.9 m/s, run 6.2 m/s, sprint 9 m/s;
+  - strafe and back;
+  - jump 0.71 m, landing;
+  - the first-person toggle and back.
+
+### Performance
+- Shader compiles during play: none. The worst frame of the night sprint went from 1,671 ms
+  to 37 ms (SwiftShader, which is software rendering).
+- Draw calls, culling on vs off:
+  - street by day: 808 vs 2,184;
+  - rooftop: 288 vs 2,128;
+  - aerial: 1,299 vs 2,311.
+- Triangles drawn: about 2.0–2.8 M, down from 3.0–3.8 M.
+- Visibility update: about 1.1–1.3 ms median and 2 ms max for about 2,000 cells, including
+  the occlusion raster (0.4–0.7 ms). The first frame is slower while the code warms up.
+- Collision: pushOut plus groundAt takes about 1.5 µs and a camera cast about 3 µs. The 8 m
+  grid holds 2.8 colliders per cell on average (170 at most, in station blocks).
+
+### Limitations and remaining issues
+- There are still no accessible interiors or underground passages. Subway entrances are
+  closed by their gates, and the interior visibility hook is ready but unused.
+- The camera still pulls in instantly when something comes between it and the player.
+  That is the price of never showing the inside of a wall. Orbiting along a wall can give
+  2–3 such cuts per full turn.
+- Occlusion uses building shells only. Signs, trees and railway viaducts don't hide
+  anything.
+- Within a single frame the occlusion buffer is conservative. Something just behind a wall
+  whose bottom is at the wall's foot is still drawn.
+
 ## v0.8.0: island world map, railways and a denser city
 
 ### What changed

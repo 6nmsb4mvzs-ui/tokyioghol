@@ -29,13 +29,15 @@ export class Frame {
     const r = this.rect(x0, z0, x1, z1);
     ctx.box(r.x0, this.oy + y0, r.z0, r.x1, this.oy + y1, r.z1, mat);
   }
-  // ramp rising toward local direction dir ('+x','-x','+z','-z')
-  ramp(ctx, x0, z0, x1, z1, y0, y1, dir, mat = 0) {
+  // ramp rising toward local direction dir ('+x','-x','+z','-z'); th = solid thickness under
+  // the slope (stairs are open underneath: a flight overhead must not hit the head of someone
+  // on the flight below)
+  ramp(ctx, x0, z0, x1, z1, y0, y1, dir, mat = 0, th = STAIR_SLAB) {
     const r = this.rect(x0, z0, x1, z1);
     let dx = dir === '+x' ? 1 : dir === '-x' ? -1 : 0, dz = dir === '+z' ? 1 : dir === '-z' ? -1 : 0;
     const wdx = Math.round(dx * this.c + dz * this.s), wdz = Math.round(-dx * this.s + dz * this.c);
     const wd = wdx === 1 ? 0 : wdx === -1 ? 1 : wdz === 1 ? 2 : 3;
-    ctx.ramp(r.x0, this.oy + y0, r.z0, r.x1, this.oy + y1, r.z1, wd, mat);
+    ctx.ramp(r.x0, this.oy + y0, r.z0, r.x1, this.oy + y1, r.z1, wd, mat, th);
   }
   light(ctx, x, y, z, col, inten, range, thr, o) {
     ctx.light(this.wx(x, z), this.oy + y, this.wz(x, z), col, inten, range, thr, o);
@@ -93,6 +95,8 @@ export class GlowBuilder {
 }
 
 const _c = new THREE.Color();
+// stair flights are modelled as sloped slabs this thick (covers the steps and stringer underneath)
+const STAIR_SLAB = 0.6;
 export function col(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
 export function lin(hex) { _c.set(hex).convertSRGBToLinear(); return { r: _c.r, g: _c.g, b: _c.b }; }
 
@@ -111,8 +115,9 @@ export class BuildCtx {
     if (x1 - x0 < 1e-3 || z1 - z0 < 1e-3) return;
     this.cols.push({ t: 0, x0, y0, z0, x1, y1, z1, m: mat });
   }
-  ramp(x0, y0, z0, x1, y1, z1, dir, mat = 0) {
-    this.cols.push({ t: 1, x0, y0, z0, x1, y1, z1, d: dir, m: mat });
+  // th: solid thickness below the sloped surface (0 / omitted = a solid wedge down to min(y0, y1))
+  ramp(x0, y0, z0, x1, y1, z1, dir, mat = 0, th = 0) {
+    this.cols.push({ t: 1, x0, y0, z0, x1, y1, z1, d: dir, m: mat, th });
   }
   seg(ax, az, bx, bz, y0, y1, r = 0.15, mat = 0) {
     this.cols.push({ t: 2, ax, az, bx, bz, x0: Math.min(ax, bx) - r, x1: Math.max(ax, bx) + r, z0: Math.min(az, bz) - r, z1: Math.max(az, bz) + r, y0, y1, r, m: mat });

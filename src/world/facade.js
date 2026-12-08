@@ -150,6 +150,23 @@ export function drawRoundedShell(mb, s, occ, fo = [[0, 0], [0, 0], [0, 0], [0, 0
   mb.mat(s.roof).hex('#ffffff').outlineCap(rrOutline(s.x0, s.z0, s.x1, s.z1, s.rc, seg), s.y1, 6);
 }
 
+// Distant version of a rounded shell: the four straight faces run on to the box corners with
+// the same texture mapping (painted windows stay exactly where they were) under a flat roof.
+export function drawShellLod(mb, s, occ, fo = [[0, 0], [0, 0], [0, 0], [0, 0]]) {
+  const F = faceSegments(s);
+  const [rNW, rSW, rSE, rNE] = s.rc;
+  const ext = [[rNE, rNW], [rNW, rSW], [rSW, rSE], [rSE, rNE]];
+  const C = [[s.x1, s.z0, s.x0, s.z0], [s.x0, s.z0, s.x0, s.z1], [s.x0, s.z1, s.x1, s.z1], [s.x1, s.z1, s.x1, s.z0]];
+  F.forEach((q, k) => {
+    const M = q.M;
+    if (!M) return;
+    const [ea, eb] = ext[k], [ax, az, bx, bz] = C[k];
+    strip(mb, ax, az, bx, bz, q.nx, q.nz, q.nx, q.nz, s, M, occ,
+      M.g ? -ea * M.ugpm : 0, M.g ? M.ug1 + eb * M.ugpm : 0, -ea * M.uupm, M.uu1 + eb * M.uupm, fo[k]);
+  });
+  mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
+}
+
 // Windows of a face mapped into world space: calls fn(win, xa, za, xb, zb, y0, y1, floorIndex)
 // with the window span along the face (from a to b) and its vertical extent.
 export function forEachWindow(s, q, fn, maxY = Infinity) {

@@ -8,7 +8,7 @@ import { Frame, lin } from './kit.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
-import { assignCorners, drawRoundedShell, faceSegments } from './facade.js';
+import { assignCorners, drawRoundedShell, drawShellLod, faceSegments } from './facade.js';
 import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
 const PI = Math.PI;
@@ -802,7 +802,10 @@ function planSigns(b, rng, h, big = false, small = false) {
 }
 
 // ============================================================== shells
-export function buildShell(b, mb) {
+// lod: the distant copy used by the visibility system's LOD groups. Rounded shells become
+// plain boxes with identical window mapping (except big sweeping corners), roof clutter is
+// reduced to blocks.
+export function buildShell(b, mb, lod = false) {
   // whole-tile uv offsets make every window cell of the city unique (for the light schedule)
   const ou = 1 + (b.seed % 389), ov = 1 + ((b.seed >>> 9) % 47);
   b.shells.forEach((s, si) => {
@@ -810,7 +813,11 @@ export function buildShell(b, mb) {
     mb.reset().hex(tint);
     const occ = b.occ;
     const fo = [0, 1, 2, 3].map((k) => [ou + k * 97 + si * 13, ov + si * 7]);
-    if (s.rc && !s.pitched) { drawRoundedShell(mb, s, occ, fo); return; }
+    if (s.rc && !s.pitched) {
+      if (lod && Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) < 1.5) drawShellLod(mb, s, occ, fo);
+      else drawRoundedShell(mb, s, occ, fo);
+      return;
+    }
     drawFace(mb, s.x1, s.z0, s.x0, s.z0, s, s.f.n, occ, fo[0]);
     drawFace(mb, s.x1, s.z1, s.x1, s.z0, s, s.f.e, occ, fo[3]);
     drawFace(mb, s.x0, s.z1, s.x1, s.z1, s, s.f.s, occ, fo[2]);
@@ -826,8 +833,22 @@ export function buildShell(b, mb) {
       mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
     }
   });
-  roofStatic(b, mb);
+  roofStatic(b, mb, lod);
   if (b.saw || b.chimney || b.tanks || b.boxes || b.bund || b.field) worksStatic(b, mb);
+}
+
+// Boxes standing in for the building's shells in the occlusion buffer: shrunk past rounded
+// corners and a safety margin, only the parts that are certainly solid and big enough to matter.
+export function occluderBoxes(b, out) {
+  for (const s of b.shells) {
+    const h = s.y1 - s.y0;
+    if (h < 3) continue;
+    const r = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
+    const m = r + 0.3;
+    const x0 = s.x0 + m, x1 = s.x1 - m, z0 = s.z0 + m, z1 = s.z1 - m;
+    if (x1 - x0 < 2 || z1 - z0 < 2) continue;
+    out.push(x0, s.y0 + 0.2, z0, x1, s.y1 - 0.2, z1);
+  }
 }
 
 // Far geometry of the works districts: sawtooth roofs, chimneys, tanks, container stacks,

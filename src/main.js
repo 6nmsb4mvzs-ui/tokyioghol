@@ -9,6 +9,7 @@ import { generateLayout } from './world/layout.js';
 import { FIELD } from './world/geo.js';
 import { Collision } from './world/collision.js';
 import { World } from './world/world.js';
+import { LAYER_VIEW, LAYER_SHADOW } from './world/visibility.js';
 import { buildWater } from './gfx/water.js';
 import { buildScreens } from './gfx/screens.js';
 import { Sky, TimeOfDay, Lighting } from './gfx/sky.js';
@@ -55,7 +56,8 @@ class Game {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x101420, 0.0015);
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.3, 5600);
-    this.camera.layers.enable(1);
+    // managed city meshes are drawn through the visibility layers (see world/visibility.js)
+    this.camera.layers.enable(LAYER_VIEW);
     await this.progress(0.03, 'Painting textures…');
     const tex = await buildTextureArrays(r, P(0.03, 0.18, 'Painting textures…'));
     this.tex = tex;
@@ -86,6 +88,9 @@ class Game {
     this.sky = new Sky(this.scene);
     this.tod = new TimeOfDay();
     this.lighting = new Lighting(this.scene);
+    // the sun's shadow map draws layer 0 plus the meshes the visibility system marks as casters
+    this.lighting.sun.shadow.camera.layers.set(0);
+    this.lighting.sun.shadow.camera.layers.enable(LAYER_SHADOW);
     this.weather = new Weather(this.scene);
     this.input = new Input(canvas);
     this.player = new Player(this.scene, this.collision, this.input);
@@ -101,6 +106,11 @@ class Game {
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
     this.envSky.mesh.material = this.sky.mesh.material;
+    // the sky is captured into one reused cube target and prefiltered into one reused PMREM
+    // target: refreshing the reflections never allocates GPU memory mid-game
+    this.envCubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false });
+    this.envCubeCam = new THREE.CubeCamera(1, 6000, this.envCubeRT);
+    this.envKey = null;
     // restore the last session
     const st = this.loadJSON('tokyo.state', null);
     this.player.safeSpot = (x, z) => this.safeSpot(x, z);
@@ -117,7 +127,8 @@ class Game {
     this.player.teleport(this.player.pos.x, this.player.pos.z);
     // warm up shaders
     this.tick(0.016, true);
-    r.compile(this.scene, this.camera);
+    this.warmShaders();
+    this.ready = true;
     await this.progress(1, 'Ready');
     addEventListener('resize', () => this.rnd.resize());
     this.updater.start();
@@ -137,6 +148,24 @@ class Game {
     this.last = performance.now();
     this.fpsAcc = 0; this.fpsN = 0; this.slowT = 0; this.lightT = 0; this.envT = 99;
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  // Compile every shader variant the game can need before play starts: hidden props
+  // (umbrella, phone, lighter, skateboard) included, so taking one out never stalls a frame.
+  // The scene is drawn into the composer's target (linear, no tone mapping), which selects
+  // different program variants than the screen: compile with that target bound.
+  warmShaders() {
+    const r = this.rnd.r, hidden = [];
+    this.scene.traverse((o) => { if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; } });
+    const rt = r.getRenderTarget();
+    try {
+      r.setRenderTarget(this.rnd.composer.renderTarget1);
+      r.compile(this.scene, this.camera);
+      if (this.rnd.reflRT) { r.setRenderTarget(this.rnd.reflRT); r.compile(this.scene, this.rnd.reflCam); }
+    } finally {
+      r.setRenderTarget(rt);
+      for (const o of hidden) o.visible = false;
+    }
   }
 
   saveState() {
@@ -161,12 +190,21 @@ class Game {
     this.input.sens = 0.0022 * S.sens;
     this.input.invertY = S.invertY;
     this.world.nearRadius = S.draw;
+    this.world.vis.setQuality(S.preset, S.draw);
     U.uFadeFar.value = S.draw;
     this.world.closeRadius = Math.round(clampN(S.draw * 0.46, 80, 135));
     U.uFadeClose.value = this.world.closeRadius;
     this.tod.speed = (1 / 60) * S.timeSpeed;
     if (this.audio) this.audio.setVolume(S.volume);
     $('fps').style.display = S.showFps ? 'block' : 'none';
+    if (this.ready) {
+      // a new light count or shadow setting needs new shader variants: build them now, in
+      // the settings menu, rather than as a hitch during play
+      this.lighting.sun.castShadow = S.shadows;
+      this.rnd.r.shadowMap.enabled = S.shadows;
+      this.rnd.fadeLights(0);
+      this.warmShaders();
+    }
   }
 
   // A walkable spot at or near (x, z): on land, not in the water, not inside a building.
@@ -215,6 +253,9 @@ class Game {
     }
     // free camera for screenshots / debugging: game.debugCam = { x, y, z, yaw, pitch }
     if (this.debugCam) { const c = this.debugCam; this.camera.position.set(c.x, c.y, c.z); this.camera.rotation.set(c.pitch, c.yaw, 0, 'YXZ'); }
+    const vd = this._vd || (this._vd = new THREE.Vector3());
+    this.camera.getWorldDirection(vd); vd.y = 0; vd.normalize();
+    this.world.viewDir = vd;
     this.world.update(this.camera.position.x, this.camera.position.z, warm ? 1e9 : 4);
     this.lighting.update(this.tod, this.weather, this.sky, this.scene, this.player.pos, this.rnd.r);
     // lightning flash
@@ -231,17 +272,28 @@ class Game {
     }
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
-    // environment map for glossy surfaces, refreshed as the light changes
-    this.envT += dt;
-    if (this.envT > 4 || warm) {
-      this.envT = 0;
-      this.envSky.mesh.position.set(0, 0, 0);
-      if (this.envRT) this.envRT.dispose();
-      this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 1, 6000);
-      this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.6;
+    // environment map for glossy surfaces, refreshed when the sky has visibly changed
+    this.envT += dt; this.envCheck = (this.envCheck || 0) + dt;
+    // a jump in the time of day or the weather (menu, debug keys) is picked up at once
+    const ek = this.envKey;
+    if (ek && (Math.abs(this.tod.sunDir.y - ek[0]) > 0.1 || Math.abs(this.weather.overcast - ek[5]) > 0.2)) this.envCheck = 3;
+    if (this.envCheck > 2 || warm) {
+      this.envCheck = 0;
+      const L = this.lighting, key = [this.tod.sunDir.y, L.fogColor.r, L.fogColor.g, L.fogColor.b, L.sun.intensity, this.weather.overcast];
+      const old = this.envKey;
+      const changed = !old || warm || this.envT > 30 || key.some((v, i) => Math.abs(v - old[i]) > (i === 0 ? 0.02 : i === 4 ? 0.08 : 0.015));
+      if (changed) {
+        this.envT = 0;
+        this.envKey = key;
+        this.envSky.mesh.position.set(0, 0, 0);
+        this.envCubeCam.update(this.rnd.r, this.envScene);
+        this.envRT = this.pmrem.fromCubemap(this.envCubeRT.texture, this.envRT || null);
+        this.scene.environment = this.envRT.texture;
+        this.scene.environmentIntensity = 0.6;
+      }
     }
     this.camera.updateMatrixWorld();
+    this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
     this.rnd.renderReflection(this.world);
     this.rnd.render(dt);
     this.hud.update(dt);
@@ -261,6 +313,10 @@ class Game {
     if (this.fpsAcc > 1) {
       const fps = this.fpsN / this.fpsAcc;
       this.fpsText = Math.round(fps) + ' fps';
+      if (this.settings.showFps) {
+        const v = this.world.vis.stats, ri = this.rnd.r.info.render;
+        this.fpsText += ` · ${v.inView} cells · ${v.occluded} hidden · ${v.lod} far · ${ri.calls} calls`;
+      }
       this.fpsAcc = 0; this.fpsN = 0;
       if (this.started && !this.paused && fps < 26) this.slowT++; else this.slowT = 0;
       if (this.slowT >= 6 && !this.settings.manual) {

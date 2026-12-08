@@ -85,6 +85,30 @@ export function footbridge(ctx, fb, rng) {
   mb.reset();
 }
 
+// Folding steel gate pulled shut across an opening (plane x = gx in the builder's frame,
+// spanning z0..z1): the subway stair halls are closed to the player, and look it.
+export function closedGate(mb, gx, z0, z1, y0, y1) {
+  mb.mat(L.METAL).hex('#686e74');
+  const w = z1 - z0, n = Math.max(4, Math.round(w / 0.2)), dz = w / n;
+  const top = y1 - 0.08;
+  mb.box(gx - 0.05, top, z0, gx + 0.05, y1, z1);                 // track
+  mb.box(gx - 0.03, y0 + 0.04, z0, gx + 0.03, y0 + 0.09, z1);     // bottom rail
+  for (let i = 0; i <= n; i++) {
+    const z = z0 + dz * i;
+    mb.box(gx - 0.025, y0, z - 0.012, gx + 0.025, top, z + 0.012);
+  }
+  // the scissor lattice between the uprights
+  const rows = 2, rh = (top - y0 - 0.2) / rows;
+  for (let i = 0; i < n; i++) for (let r = 0; r < rows; r++) {
+    const za = z0 + dz * i, ya = y0 + 0.1 + rh * r;
+    mb.beam(gx, ya, za, gx, ya + rh, za + dz, 0.018, 0.012);
+    mb.beam(gx, ya + rh, za, gx, ya, za + dz, 0.018, 0.012);
+  }
+  // padlocked in the middle
+  const zm = (z0 + z1) / 2;
+  mb.hex('#a88c3c').box(gx - 0.05, y0 + 0.98, zm - 0.04, gx + 0.05, y0 + 1.07, zm + 0.04);
+}
+
 // ------------------------------------------------------------ subway entrance
 // Glass-walled stair head on a wide pavement. Local x runs along the pavement (open end at
 // +x), local +z points at the road (yaw = facing the road).
@@ -131,8 +155,11 @@ export function subwayEntrance(ctx, x, z, yaw, rng) {
     mb.box(X1 + 0.32, RY + 0.16, -0.8, X1 + 0.37, RY + 0.8, 0.8);
     mb.box(0, RY + 0.16, Z + 0.1, 1.6, RY + 0.8, Z + 0.15).box(0, RY + 0.16, -Z - 0.15, 1.6, RY + 0.8, -Z - 0.1);
   }
+  // the hall is closed: a folding gate across the top of the stair
+  F.use(mb);
+  closedGate(mb, X1 - 0.06, -Z + 0.08, Z - 0.08, Y, Y + 2.1);
   mb.reset();
-  F.box(ctx, X0 - 0.15, 0, -Z - 0.15, X1 + 0.4, RY + 0.16, Z + 0.15);
+  F.box(ctx, X0 - 0.15, 0, -Z - 0.15, X1, RY + 0.16, Z + 0.15);
   void rng;
 }
 

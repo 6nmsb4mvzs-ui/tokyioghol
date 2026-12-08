@@ -56,6 +56,7 @@ export class Renderer {
     r.localClippingEnabled = false;
     this.r = r;
     this.quality = { scale: 1, reflections: true, shadows: true, bloom: true, lights: 10, reflScale: 0.5 };
+    // reflections keep only what is above the street surface
     this.reflPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.18);
     this.reflCam = new THREE.PerspectiveCamera();
     this.reflCam.layers.set(LAYER_REFLECT);
@@ -92,9 +93,10 @@ export class Renderer {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
+    this._sz = this._sz || new THREE.Vector2();
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * this.quality.scale);
     this.r.setSize(w, h, false);
-    const size = this.r.getDrawingBufferSize(new THREE.Vector2());
+    const size = this.r.getDrawingBufferSize(this._sz);
     if (this.composer) {
       this.composer.setPixelRatio(1);
       this.composer.setSize(size.x, size.y);
@@ -143,11 +145,16 @@ export class Renderer {
   }
   fadeLights(dt) {
     const night = this.lightNight || 0;
-    for (const pl of this.lights) {
-      const u = pl.userData, L = u.L;
+    const n = this.quality.lights;
+    for (let i = 0; i < this.lights.length; i++) {
+      const pl = this.lights[i], u = pl.userData;
+      // The number of visible lights is part of every lit shader's program key: keep exactly
+      // `quality.lights` slots visible at all times (idle ones at zero intensity), so lamps
+      // fading in and out never force a shader recompile mid-game.
+      pl.visible = i < n;
       u.f = Math.max(0, Math.min(1, (u.f || 0) + (u.goal ? 1 : -1) * dt * 2.5));
-      if (!L || u.f <= 0) { pl.intensity = 0; pl.visible = false; if (!u.goal) u.L = null; continue; }
-      pl.visible = true;
+      const L = u.L;
+      if (!L || u.f <= 0 || i >= n) { pl.intensity = 0; if (!u.goal) u.L = null; continue; }
       pl.position.set(L.x, L.y - 0.15, L.z);
       pl.color.setRGB(L.r, L.g, L.b);
       // machines and shop fronts sit right against walls: keep them gentle
@@ -161,31 +168,40 @@ export class Renderer {
 
   renderReflection(world) {
     // dry streets reflect nothing: skip the whole pass
-    if (!this.quality.reflections || U.uWet.value < 0.03) { U.uReflOn.value = 0; return; }
+    // (also off below street level: the oblique clip needs the camera above the plane)
     const cam = this.camera, rc = this.reflCam;
+    if (!this.quality.reflections || U.uWet.value < 0.03 || cam.position.y < 0.4) { U.uReflOn.value = 0; return; }
     rc.copy(cam, false);
     rc.layers.set(LAYER_REFLECT);
     const y0 = 0.0;
+    const t = this._rv || (this._rv = { dir: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4() });
     rc.position.set(cam.position.x, 2 * y0 - cam.position.y, cam.position.z);
-    const dir = new THREE.Vector3();
-    cam.getWorldDirection(dir);
-    const target = cam.position.clone().add(dir);
-    target.y = 2 * y0 - target.y;
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-    up.y = -up.y;
-    rc.up.copy(up);
-    rc.lookAt(target);
+    cam.getWorldDirection(t.dir);
+    t.target.copy(cam.position).add(t.dir);
+    t.target.y = 2 * y0 - t.target.y;
+    t.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    t.up.y = -t.up.y;
+    rc.up.copy(t.up);
+    rc.lookAt(t.target);
     rc.far = 900;
     rc.updateProjectionMatrix();
     rc.updateMatrixWorld();
+    // Oblique near plane at the street surface (Lengyel): everything below the reflection
+    // plane is clipped by the projection itself. Unlike renderer.clippingPlanes this needs
+    // no extra shader variant, so the first rain shower no longer recompiles shaders.
+    t.plane.copy(this.reflPlane).applyMatrix4(rc.matrixWorldInverse);
+    t.clip.set(t.plane.normal.x, t.plane.normal.y, t.plane.normal.z, t.plane.constant);
+    const e = rc.projectionMatrix.elements;
+    t.q.set((Math.sign(t.clip.x) + e[8]) / e[0], (Math.sign(t.clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    t.clip.multiplyScalar(2 / t.clip.dot(t.q));
+    e[2] = t.clip.x; e[6] = t.clip.y; e[10] = t.clip.z + 1; e[14] = t.clip.w;
+    rc.projectionMatrixInverse.copy(rc.projectionMatrix).invert();
     const m = U.uReflMat.value;
     m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     m.multiply(rc.projectionMatrix).multiply(rc.matrixWorldInverse);
     const r = this.r;
     U.uRefl.value = this.dummyRefl;
     U.uReflOn.value = 0;
-    const fog = this.scene.fog;
-    r.clippingPlanes = [this.reflPlane];
     const sm = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     r.setRenderTarget(this.reflRT);
@@ -193,8 +209,6 @@ export class Renderer {
     r.render(this.scene, rc);
     r.setRenderTarget(null);
     r.shadowMap.autoUpdate = sm;
-    r.clippingPlanes = [];
-    this.scene.fog = fog;
     U.uRefl.value = this.reflRT.texture;
     U.uReflOn.value = 1;
     void world;

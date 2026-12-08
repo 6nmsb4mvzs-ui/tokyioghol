@@ -556,6 +556,61 @@ export class MeshBuilder {
   clear() { this.n = 0; this.ni = 0; this.reset(); }
 }
 
+// Split an indexed geometry into square cells (by triangle centroid in x/z) so each part can be
+// culled on its own. Returns [{ key, i, j, geometry }]; attributes keep their types.
+export function splitGeometry(g, cs) {
+  const pos = g.attributes.position.array, idx = g.index.array;
+  const nt = idx.length / 3;
+  const cellOf = new Int32Array(nt);
+  const count = new Map();
+  for (let t = 0; t < nt; t++) {
+    const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3;
+    const i = Math.floor((pos[a] + pos[b] + pos[c]) / 3 / cs), j = Math.floor((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 / cs);
+    const key = (i + 2048) * 4096 + (j + 2048);
+    cellOf[t] = key;
+    count.set(key, (count.get(key) || 0) + 1);
+  }
+  const nv = pos.length / 3;
+  const remap = new Int32Array(nv), stamp = new Int32Array(nv).fill(-1);
+  const names = Object.keys(g.attributes);
+  const out = [];
+  // counting sort of the triangles by cell
+  const keys = [...count.keys()];
+  const slot = new Map(keys.map((k, i) => [k, i]));
+  const start = new Int32Array(keys.length + 1);
+  for (let i = 0; i < keys.length; i++) start[i + 1] = start[i] + count.get(keys[i]);
+  const fill = start.slice(0, keys.length);
+  const sorted = new Uint32Array(nt);
+  for (let t = 0; t < nt; t++) sorted[fill[slot.get(cellOf[t])]++] = t;
+  let ci = 0;
+  for (const key of keys) {
+    const tris = sorted.subarray(start[ci], start[ci + 1]);
+    const ntri = tris.length;
+    // vertices of this cell
+    let n = 0;
+    const order = [];
+    for (const t of tris) for (let q = 0; q < 3; q++) {
+      const v = idx[t * 3 + q];
+      if (stamp[v] !== ci) { stamp[v] = ci; remap[v] = n++; order.push(v); }
+    }
+    const ng = new THREE.BufferGeometry();
+    for (const name of names) {
+      const at = g.attributes[name], sz = at.itemSize, src = at.array;
+      const dst = new src.constructor(n * sz);
+      for (let m = 0; m < n; m++) { const v = order[m]; for (let s = 0; s < sz; s++) dst[m * sz + s] = src[v * sz + s]; }
+      ng.setAttribute(name, new THREE.BufferAttribute(dst, sz, at.normalized));
+    }
+    const ni = n > 65535 ? new Uint32Array(ntri * 3) : new Uint16Array(ntri * 3);
+    for (let m = 0; m < ntri; m++) { const t = tris[m]; ni[m * 3] = remap[idx[t * 3]]; ni[m * 3 + 1] = remap[idx[t * 3 + 1]]; ni[m * 3 + 2] = remap[idx[t * 3 + 2]]; }
+    ng.setIndex(new THREE.BufferAttribute(ni, 1));
+    ng.computeBoundingSphere();
+    ng.computeBoundingBox();
+    out.push({ key, i: Math.floor(key / 4096) - 2048, j: (key % 4096) - 2048, geometry: ng });
+    ci++;
+  }
+  return out;
+}
+
 // Outline of a rounded rectangle walking north -> west -> south -> east edges, so
 // walls drawn from point i to i+1 face outward. r = corner radii [nw, sw, se, ne].
 // Each point: { x, z, nx, nz, k } with k = corner index (or -1 for a sharp corner).

@@ -54,11 +54,17 @@ export function planRoofKit(b) {
 }
 
 // Far geometry for the kit (simple solids that make a convincing skyline)
-export function roofStatic(b, mb) {
+export function roofStatic(b, mb, lod = false) {
   const kit = b.roofKit;
   if (!kit) return;
   const y = kit.s.y1;
   for (const it of kit.items) {
+    if (lod) {
+      // distant copy: one block per item
+      mb.reset().mat(it.kind === 'hut' ? L.F_BLANK : L.PAINT).hex(it.tint);
+      mb.box(it.x0, y, it.z0, it.x1, y + (it.leg || 0) + it.h, it.z1, { tile: 4, bottom: false });
+      continue;
+    }
     if (it.kind === 'hut') {
       mb.reset().mat(L.F_BLANK).hex(it.tint).box(it.x0, y, it.z0, it.x1, y + it.h, it.z1, { tile: 4, topLayer: L.ROOF_CONCRETE });
       mb.mat(L.CONCRETE).hex('#bdb8b0').box(it.x0 - 0.08, y + it.h, it.z0 - 0.08, it.x1 + 0.08, y + it.h + 0.12, it.z1 + 0.08, { tile: 4 });

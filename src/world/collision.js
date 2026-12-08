@@ -140,6 +140,16 @@ export class Collision {
     return c.y1;
   }
 
+  // underside of a ramp around (x,z) within r: stair flights are slabs th thick under the
+  // slope (open underneath), other ramps are solid wedges down to their low end
+  static bottom(c, x, z, r = 0) {
+    const lo = Math.min(c.y0, c.y1);
+    if (!c.th) return lo;
+    const a = Collision.top(c, clampv(x - r, c.x0, c.x1), clampv(z - r, c.z0, c.z1));
+    const b = Collision.top(c, clampv(x + r, c.x0, c.x1), clampv(z + r, c.z0, c.z1));
+    return Math.max(lo, (a < b ? a : b) - c.th);
+  }
+
   // highest walkable surface under the point at or below maxY
   groundAt(x, z, maxY, r = 0.18) {
     let g = this.baseHeight(x, z);
@@ -164,10 +174,13 @@ export class Collision {
   }
 
   // Resolve a vertical capsule (feet y, height h, radius r). Mutates p (x,z). Returns true if pushed.
+  // this.depth is left at the deepest penetration that could not be resolved (0 when free): in a
+  // gap narrower than the capsule two colliders push it back and forth, and the caller then
+  // rejects the move instead of letting the player jitter or squeeze through.
   pushOut(p, feet, h, r, step) {
     let pushed = false;
     const cut = this.slabCut(p.x, p.z);
-    for (let iter = 0; iter < 3; iter++) {
+    for (let iter = 0; iter < 4; iter++) {
       const cols = this.query(p.x - r - 0.1, p.z - r - 0.1, p.x + r + 0.1, p.z + r + 0.1);
       let any = false;
       for (const c of cols) {
@@ -180,13 +193,12 @@ export class Collision {
           continue;
         }
         if (cut && c.m === 9) continue;
-        let top = c.y1;
-        if (c.t === 1) {
-          top = Collision.top(c, clampv(p.x, c.x0, c.x1), clampv(p.z, c.z0, c.z1));
-          // the ramp's side faces stop the player only where the slope is far above the feet
-        }
-        if (top <= feet + step || c.y0 >= feet + h) continue;
         const cx = clampv(p.x, c.x0, c.x1), cz = clampv(p.z, c.z0, c.z1);
+        // a ramp stops the player only where its slope is well above the feet (and, for a
+        // stair flight overhead, where its underside comes down to head height)
+        const top = c.t === 1 ? Collision.top(c, cx, cz) : c.y1;
+        const bot = c.t === 1 ? Collision.bottom(c, p.x, p.z, r) : c.y0;
+        if (top <= feet + step || bot >= feet + h) continue;
         let dx = p.x - cx, dz = p.z - cz;
         const d2 = dx * dx + dz * dz;
         if (d2 >= r * r) continue;
@@ -204,6 +216,7 @@ export class Collision {
       if (!any) break;
       pushed = true;
     }
+    this.depth = pushed ? this.penetration(p, feet, h, r, step, cut) : 0;
     // world limits: the open sea ends a little way out from the coast
     const lim = WORLD;
     if (p.x < lim.x0 + 2) { p.x = lim.x0 + 2; pushed = true; }
@@ -221,6 +234,28 @@ export class Collision {
     return pushed;
   }
 
+  // deepest overlap of the capsule with any solid collider (0 when free)
+  penetration(p, feet, h, r, step, cut = this.slabCut(p.x, p.z)) {
+    let worst = 0;
+    for (const c of this.query(p.x - r, p.z - r, p.x + r, p.z + r)) {
+      if (c.t === 2) {
+        if (c.y1 <= feet + step || c.y0 >= feet + h) continue;
+        const q = segClosest(p.x, p.z, c.ax, c.az, c.bx, c.bz);
+        const k = r + c.r - Math.hypot(p.x - q[0], p.z - q[1]);
+        if (k > worst) worst = k;
+        continue;
+      }
+      if (cut && c.m === 9) continue;
+      const cx = clampv(p.x, c.x0, c.x1), cz = clampv(p.z, c.z0, c.z1);
+      const top = c.t === 1 ? Collision.top(c, cx, cz) : c.y1;
+      const bot = c.t === 1 ? Collision.bottom(c, p.x, p.z, r) : c.y0;
+      if (top <= feet + step || bot >= feet + h) continue;
+      const k = r - Math.hypot(p.x - cx, p.z - cz);
+      if (k > worst) worst = k;
+    }
+    return worst;
+  }
+
   // lowest ceiling above y within the capsule footprint
   ceilingAt(x, z, y, r = 0.25) {
     let c0 = Infinity;
@@ -228,27 +263,47 @@ export class Collision {
     for (const c of cols) {
       if (c.t === 2) continue;
       if (x < c.x0 - r * 0.5 || x > c.x1 + r * 0.5 || z < c.z0 - r * 0.5 || z > c.z1 + r * 0.5) continue;
-      if (c.y0 > y && c.y0 < c0) c0 = c.y0;
+      const b = c.t === 1 ? Collision.bottom(c, x, z, r * 0.5) : c.y0;
+      if (b > y && b < c0) c0 = b;
     }
     return c0;
   }
 
-  // ray cast for the camera; returns hit distance or maxD
-  ray(ox, oy, oz, dx, dy, dz, maxD) {
-    const ex = ox + dx * maxD, ez = oz + dz * maxD;
-    const cols = this.query(Math.min(ox, ex) - 0.5, Math.min(oz, ez) - 0.5, Math.max(ox, ex) + 0.5, Math.max(oz, ez) + 0.5);
+  // ray cast (camera, tests): distance to the first solid along a unit direction, or maxD
+  ray(ox, oy, oz, dx, dy, dz, maxD) { return this.cast(ox, oy, oz, dx, dy, dz, maxD, 0); }
+
+  // Swept sphere of radius r from o along the unit direction d: how far it travels before
+  // touching solid geometry (maxD if nothing). Anything already closer to o than r shrinks
+  // the sphere for that shape (the camera is beside a wall, not behind it), shapes containing
+  // o are ignored, and poles, thin rails and low clutter don't count, so the camera doesn't
+  // pump in and out as it sweeps past them.
+  cast(ox, oy, oz, dx, dy, dz, maxD, r = 0) {
+    const ex = ox + dx * maxD, ez = oz + dz * maxD, m = r + 0.6;
+    const cols = this.query(Math.min(ox, ex) - m, Math.min(oz, ez) - m, Math.max(ox, ex) + m, Math.max(oz, ez) + m);
     let best = maxD;
     const cut = this.slabCut(ox, oz);
     for (const c of cols) {
-      if (cut && c.m === 9) continue;
-      if (c.t === 2 && c.r < 0.1) continue; // thin railings don't block the camera
-      if (c.y1 - c.y0 < 0.3 && c.t !== 1) continue;
-      const t = rayBox(ox, oy, oz, dx, dy, dz, c.x0, c.y0, c.z0, c.x1, c.t === 1 ? Math.max(c.y0, c.y1) : c.y1, c.z1);
+      if ((cut && c.m === 9) || camSkip(c)) continue;
+      const d0 = shapeDist(c, ox, oy, oz);
+      if (d0 <= 0) continue;
+      const t = shapeHit(c, ox, oy, oz, dx, dy, dz, Math.min(r, d0 - 0.02));
       if (t >= 0 && t < best) best = t;
     }
-    // ground plane
-    const g = this.baseHeight(ox, oz);
-    if (dy < -1e-4) { const t = (g + 0.05 - oy) / dy; if (t >= 0 && t < best) best = t; }
+    // ground under the start (the camera keeps its radius above it)
+    const gy = this.baseHeight(ox, oz) + Math.max(r, 0.05);
+    if (dy < -1e-4 && oy > gy) { const t = (gy - oy) / dy; if (t < best) best = t; }
+    return best;
+  }
+
+  // free space around a point (up to maxR): distance to the nearest solid the camera minds
+  clearance(x, y, z, maxR) {
+    let best = Math.min(maxR, Math.max(0, y - this.baseHeight(x, z)));
+    const cut = this.slabCut(x, z);
+    for (const c of this.query(x - maxR, z - maxR, x + maxR, z + maxR)) {
+      if ((cut && c.m === 9) || camSkip(c)) continue;
+      const d = shapeDist(c, x, y, z);
+      if (d < best) best = Math.max(0, d);
+    }
     return best;
   }
 }
@@ -276,28 +331,151 @@ export function shoreHeight(type, cs, W) {
 export const PROM_STEPS = { d0: 4.5, run: 0.65, rise: 0.4, n: 6 };
 
 function clampv(v, a, b) { return v < a ? a : v > b ? b : v; }
+// closest point on a segment (shared result array: read it before the next call)
+const _q = [0, 0];
 function segClosest(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az;
   const l2 = dx * dx + dz * dz || 1e-9;
   let t = ((px - ax) * dx + (pz - az) * dz) / l2;
   t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return [ax + dx * t, az + dz * t];
+  _q[0] = ax + dx * t; _q[1] = az + dz * t;
+  return _q;
 }
 function segDistSq(px, pz, ax, az, bx, bz) {
   const q = segClosest(px, pz, ax, az, bx, bz);
   return (px - q[0]) ** 2 + (pz - q[1]) ** 2;
 }
-function rayBox(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1) {
-  let tmin = -Infinity, tmax = Infinity;
-  const ax = [[ox, dx, x0, x1], [oy, dy, y0, y1], [oz, dz, z0, z1]];
-  for (const [o, d, a, b] of ax) {
-    if (Math.abs(d) < 1e-9) { if (o < a || o > b) return -1; continue; }
-    let t1 = (a - o) / d, t2 = (b - o) / d;
-    if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
-    if (t1 > tmin) tmin = t1;
-    if (t2 < tmax) tmax = t2;
-    if (tmin > tmax) return -1;
+// what the camera ignores: thin rails, poles and trunks, curbs and low clutter, posts and
+// bollards (they only flicker past; pulling the camera in for each would make it pump)
+function camSkip(c) {
+  if (c.t === 2) return c.r < 0.1 || (c.r < 0.35 && Math.hypot(c.bx - c.ax, c.bz - c.az) < 0.3);
+  if (c.t === 0) return c.y1 - c.y0 < 0.3 || (c.x1 - c.x0 < 0.45 && c.z1 - c.z0 < 0.45);
+  return false;
+}
+// ramp top as a plane y = a + kx x + kz z (cached on the collider)
+function rampPlane(c) {
+  if (c._kx !== undefined) return c;
+  const dy = c.y1 - c.y0;
+  let kx = 0, kz = 0, a;
+  switch (c.d) {
+    case 0: kx = dy / (c.x1 - c.x0); a = c.y0 - kx * c.x0; break;
+    case 1: kx = -dy / (c.x1 - c.x0); a = c.y0 - kx * c.x1; break;
+    case 2: kz = dy / (c.z1 - c.z0); a = c.y0 - kz * c.z0; break;
+    default: kz = -dy / (c.z1 - c.z0); a = c.y0 - kz * c.z1;
   }
-  if (tmax < 0) return -1;
-  return tmin < 0 ? 0 : tmin;
+  c._kx = kx; c._kz = kz; c._a = a; c._n = Math.sqrt(1 + kx * kx + kz * kz);
+  return c;
+}
+// lower bound of the distance from a point to a collider (<= 0: inside)
+function shapeDist(c, x, y, z) {
+  if (c.t === 2) {
+    const dxz = Math.sqrt(segDistSq(x, z, c.ax, c.az, c.bx, c.bz)) - c.r;
+    const dyy = y < c.y0 ? c.y0 - y : y > c.y1 ? y - c.y1 : 0;
+    if (dxz <= 0 && dyy <= 0) return 0;
+    return Math.hypot(Math.max(0, dxz), dyy);
+  }
+  const ex = x < c.x0 ? c.x0 - x : x > c.x1 ? x - c.x1 : 0;
+  const ez = z < c.z0 ? c.z0 - z : z > c.z1 ? z - c.z1 : 0;
+  let y0 = c.y0, y1 = c.y1;
+  if (c.t === 1) { y0 = Math.min(c.y0, c.y1); y1 = Math.max(c.y0, c.y1); }
+  const ey = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+  let d = Math.sqrt(ex * ex + ey * ey + ez * ez);
+  if (c.t === 1) {
+    // above the slope or below a stair flight's underside
+    rampPlane(c);
+    const f = (y - (c._a + c._kx * x + c._kz * z)) / c._n;
+    if (f > d) d = f;
+    if (c.th && -f - c.th > d) d = -f - c.th;
+  }
+  return d;
+}
+// entry distance of a ray into a collider grown by r (-1: missed or started inside)
+function shapeHit(c, ox, oy, oz, dx, dy, dz, r) {
+  if (c.t === 2) {
+    if (!capsuleHit2(ox, oz, dx, dz, c.ax, c.az, c.bx, c.bz, c.r + r)) return -1;
+    let t0 = SPAN[0], t1 = SPAN[1];
+    const y0 = c.y0 - r, y1 = c.y1 + r;
+    if (Math.abs(dy) < 1e-9) { if (oy < y0 || oy > y1) return -1; }
+    else {
+      let a = (y0 - oy) / dy, b = (y1 - oy) / dy;
+      if (a > b) { const t = a; a = b; b = t; }
+      if (a > t0) t0 = a;
+      if (b < t1) t1 = b;
+    }
+    return t0 <= t1 && t0 >= 0 ? t0 : -1;
+  }
+  if (c.t === 0) return rayBox(ox, oy, oz, dx, dy, dz, c.x0 - r, c.y0 - r, c.z0 - r, c.x1 + r, c.y1 + r, c.z1 + r, true);
+  // ramp: the box clipped by the slope (and, for a flight, the parallel underside)
+  const lo = Math.min(c.y0, c.y1), hi = Math.max(c.y0, c.y1);
+  if (!rayBoxSpan(ox, oy, oz, dx, dy, dz, c.x0 - r, lo - r, c.z0 - r, c.x1 + r, hi + r, c.z1 + r)) return -1;
+  let t0 = SPAN[0], t1 = SPAN[1];
+  rampPlane(c);
+  const g0 = oy - (c._a + c._kx * ox + c._kz * oz), gd = dy - c._kx * dx - c._kz * dz, rn = r * c._n;
+  // y - top <= rn
+  if (Math.abs(gd) < 1e-9) { if (g0 > rn) return -1; }
+  else if (gd > 0) t1 = Math.min(t1, (rn - g0) / gd);
+  else t0 = Math.max(t0, (rn - g0) / gd);
+  // y - top >= -(th + rn)
+  if (c.th) {
+    const lim = -(c.th + rn);
+    if (Math.abs(gd) < 1e-9) { if (g0 < lim) return -1; }
+    else if (gd > 0) t0 = Math.max(t0, (lim - g0) / gd);
+    else t1 = Math.min(t1, (lim - g0) / gd);
+  }
+  return t0 <= t1 && t0 >= 0 ? t0 : -1;
+}
+// Allocation-free span results: SPAN[0..1] = entry / exit distance along the ray.
+const SPAN = [0, 0];
+// 2D ray (xz part of the 3D direction) against a capsule of radius R: entry/exit into SPAN
+function capsuleHit2(ox, oz, dx, dz, ax, az, bx, bz, R) {
+  let tin = Infinity, tout = -Infinity;
+  const A = dx * dx + dz * dz;
+  for (let k = 0; k < 2; k++) {
+    const px = ox - (k ? bx : ax), pz = oz - (k ? bz : az);
+    const B = px * dx + pz * dz, C = px * px + pz * pz - R * R;
+    if (A < 1e-12) { if (C <= 0) { tin = -Infinity; tout = Infinity; } continue; }
+    const disc = B * B - A * C;
+    if (disc < 0) continue;
+    const q = Math.sqrt(disc);
+    const u = (-B - q) / A, v = (-B + q) / A;
+    if (u < tin) tin = u;
+    if (v > tout) tout = v;
+  }
+  // the rectangle between the end circles
+  const sx = bx - ax, sz = bz - az, L = Math.hypot(sx, sz);
+  if (L > 1e-6) {
+    const ux = sx / L, uz = sz / L;
+    const pu = (ox - ax) * ux + (oz - az) * uz, pv = -(ox - ax) * uz + (oz - az) * ux;
+    const du = dx * ux + dz * uz, dv = -dx * uz + dz * ux;
+    let a0 = -Infinity, a1 = Infinity, ok = true;
+    for (let k = 0; k < 2; k++) {
+      const o = k ? pv : pu, d = k ? dv : du, lo = k ? -R : 0, hi = k ? R : L;
+      if (Math.abs(d) < 1e-12) { if (o < lo || o > hi) ok = false; continue; }
+      let u = (lo - o) / d, v = (hi - o) / d;
+      if (u > v) { const t = u; u = v; v = t; }
+      if (u > a0) a0 = u;
+      if (v < a1) a1 = v;
+    }
+    if (ok && a0 <= a1) { if (a0 < tin) tin = a0; if (a1 > tout) tout = a1; }
+  }
+  if (tin > tout) return false;
+  SPAN[0] = tin; SPAN[1] = tout;
+  return true;
+}
+function axisSpan(o, d, a, b) {
+  if (Math.abs(d) < 1e-9) return o >= a && o <= b;
+  let t1 = (a - o) / d, t2 = (b - o) / d;
+  if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
+  if (t1 > SPAN[0]) SPAN[0] = t1;
+  if (t2 < SPAN[1]) SPAN[1] = t2;
+  return SPAN[0] <= SPAN[1];
+}
+function rayBoxSpan(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1) {
+  SPAN[0] = -Infinity; SPAN[1] = Infinity;
+  return axisSpan(ox, dx, x0, x1) && axisSpan(oy, dy, y0, y1) && axisSpan(oz, dz, z0, z1);
+}
+function rayBox(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1, strict = false) {
+  if (!rayBoxSpan(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1) || SPAN[1] < 0) return -1;
+  if (SPAN[0] < 0) return strict ? -1 : 0;
+  return SPAN[0];
 }

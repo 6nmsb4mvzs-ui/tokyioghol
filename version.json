@@ -1,18 +1,18 @@
 {
-  "version": "0.8.0",
-  "build": 9,
+  "version": "0.9.0",
+  "build": 10,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-07",
+  "released": "2026-12-08",
   "notes": [
-    "A new world map: the city is now an island, with beaches, promenades with steps down to the water, sea walls, quays, a marina, a container port and small islands offshore",
-    "A river runs across the city, with canals, ponds and bridges, and roads that curve along the river and the coast",
-    "Central Park: a lake with a stone bridge, a tree-lined promenade, a reservoir with a running track, a bandshell, ballfields, a pond with a gazebo, woods and flower beds",
-    "Railways: elevated lines on viaducts with stations you can climb up to, ground-level lines with platforms and level crossings, a freight yard, and subway entrances on the pavements",
-    "Much denser city: narrower streets and alleys, smaller blocks, back lots built up, and fewer parking lots and empty plazas",
-    "Shinjuku, Shibuya, Ikebukuro, Akihabara and Kabukichō are now dominated by tall towers covered in signs, LED walls and billboards, on every side that faces a street",
-    "Cluttered lanes in the older and smaller neighbourhoods: pot plants, bicycles, scooters, beer crates, gas bottles, rubbish bags, AC units stacked up the walls, and more cables overhead",
-    "Greener parks: denser groves, shrubs and flowering bushes along the paths, and leafier pocket parks",
-    "The native macOS window, calmer street lights, and streets that only shine when wet"
+    "No more lag spikes: shaders are prepared at start-up for every light, weather and settings combination, the sky reflections update only when the sky changes, and districts stream in a little at a time instead of all at once",
+    "Only what you can see is drawn: buildings hidden behind other buildings, off-screen blocks and far-away detail are skipped, and distant blocks switch to simpler versions",
+    "Shadows only come from things near you, and small details (road markings, sign frames, clutter) fade out at sensible distances",
+    "Camera: no more looking through walls, stairs or ceilings, smoother behaviour in alleys and at corners, no pumping in and out past pillars, and the first-person view never pokes into walls",
+    "Stairs: no more invisible ceiling on switchback and fire-escape stairs, and no climbing a step into a slab overhead",
+    "No more getting stuck or shaking in gaps between buildings that are too narrow to walk through",
+    "Bridges no longer end in the middle of a river",
+    "Subway entrances have a folding gate across the stairs, so it is clear they are closed",
+    "Fixed a freeze when standing over the water next to a curved road"
   ]
 }

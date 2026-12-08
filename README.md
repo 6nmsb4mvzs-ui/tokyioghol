@@ -96,7 +96,7 @@ Open `game/index.html` in a browser to test. To publish an update, raise `build`
 
 Project layout:
 
-- `src/world/`: city layout, buildings, props, roads, rail, specials, collision
+- `src/world/`: city layout, buildings, props, roads, rail, specials, collision, and visibility culling (`visibility.js`: distance, LOD, frustum and occlusion)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer
 - `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`), camera and input
 - `src/ui/`: HUD, map, menus, update checker

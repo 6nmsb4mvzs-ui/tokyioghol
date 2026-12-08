@@ -219,18 +219,23 @@ export class Lighting {
     const sunI = useMoon ? 0.22 * smoothstep(0.0, 0.25, tod.moonDir.y) * (1 - ov * 0.85) : 3.2 * smoothstep(-0.02, 0.12, tod.sunDir.y) * (1 - ov * 0.75);
     this.sun.intensity = sunI;
     if (useMoon) this.sun.color.set('#9fb4ff').convertSRGBToLinear(); else this.sun.color.copy(p.sun);
-    this.sun.castShadow = sunI > 0.05 && this.shadowsEnabled !== false;
+    // castShadow is part of the shader program key: keep it fixed and only stop refreshing
+    // the shadow map while the key light is too weak to cast a visible shadow
+    this.sun.castShadow = this.shadowsEnabled !== false;
+    if (renderer) renderer.shadowMap.autoUpdate = sunI > 0.05 || !this.shadowMapReady;
+    this.shadowMapReady = true;
     // ambient
-    const grey = new THREE.Color(0.32, 0.34, 0.38);
+    const K = this._c || (this._c = { grey: new THREE.Color(0.32, 0.34, 0.38), rain: new THREE.Color(), night: new THREE.Color('#2a2236').convertSRGBToLinear(), zen: new THREE.Color() });
+    const grey = K.grey;
     this.hemi.color.copy(p.hemiS).lerp(grey, ov * 0.6 * day);
     // light bouncing between close facades keeps shaded lanes readable by day
     this.hemi.groundColor.copy(p.hemiG).lerp(p.hemiS, 0.3 * day);
     this.hemi.intensity = lerp(0.55, 1.8, day) * (1 - ov * 0.25);
     // fog: denser in rain; tinted by city glow at night
     this.fogColor.copy(p.fog);
-    const rainFog = new THREE.Color(0.32, 0.34, 0.37).multiplyScalar(lerp(0.12, 1, day));
+    const rainFog = K.rain.setRGB(0.32, 0.34, 0.37).multiplyScalar(lerp(0.12, 1, day));
     this.fogColor.lerp(rainFog, ov * 0.7);
-    if (tod.night > 0) this.fogColor.lerp(new THREE.Color('#2a2236').convertSRGBToLinear(), tod.night * 0.45);
+    if (tod.night > 0) this.fogColor.lerp(K.night, tod.night * 0.45);
     scene.fog.color.copy(this.fogColor);
     scene.fog.density = lerp(0.0011, 0.0034, ov) * (1 + weather.mist * 1.5) * lerp(1.15, 1.0, day);
     U.uFogColor.value.copy(this.fogColor);
@@ -239,7 +244,7 @@ export class Lighting {
     const su = sky.uniforms;
     su.uSunDir.value.copy(tod.sunDir);
     su.uMoonDir.value.copy(tod.moonDir);
-    su.uZenith.value.copy(p.zen).lerp(new THREE.Color(0.2, 0.22, 0.25).multiplyScalar(lerp(0.08, 1.0, day)), ov * 0.85);
+    su.uZenith.value.copy(p.zen).lerp(K.zen.setRGB(0.2, 0.22, 0.25).multiplyScalar(lerp(0.08, 1.0, day)), ov * 0.85);
     su.uHorizon.value.copy(p.hor).lerp(this.fogColor, 0.35 + ov * 0.6);
     su.uGround.value.copy(this.fogColor).multiplyScalar(0.6);
     su.uSunCol.value.copy(p.sun);

@@ -2,19 +2,20 @@
 import * as THREE from 'three';
 import { RNG, hashF, hashInt, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
-import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ROADCUT, F_WALKCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset } from '../gfx/builder.js';
+import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ROADCUT, F_WALKCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset, splitGeometry } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
 import { makeCityMaterial, makeSignMaterial, makeGlowMaterial, makeGrimeMaterial, makeDecalMaterial, U } from '../gfx/materials.js';
 import { WORLD, DTYPES } from './data.js';
 import { RAIL, SCRAMBLE } from './layout.js';
 import { buildGeoStatic, buildGeoDetail, buildMainland } from './shore.js';
-import { buildShell, buildFarSigns, buildDetail, torii, stoneLantern } from './buildings.js';
+import { buildShell, buildFarSigns, buildDetail, torii, stoneLantern, occluderBoxes } from './buildings.js';
+import { Visibility, LAYER_REFLECT } from './visibility.js';
 import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
 import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
 import { buildSpecialStatic, buildSpecialDetail, shrub, flowerBed } from './specials.js';
 import { buildLinesStatic, placeSubwayEntrances } from './lines.js';
 import { buildRailStatic, buildRailDetail } from './rail.js';
-import { dressChunk } from './dress.js';
+import { dressChunkJob } from './dress.js';
 import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks, signalController, delineator, parkingMeter } from './props2.js';
 import { vehicle, scooter } from './vehicles.js';
 import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
@@ -31,7 +32,7 @@ const LAMP_DT = {
   suburb: [0.7, lin('#ffe6c4')], shotengai: [0.8, lin('#ffd49a')],
 };
 const SUBWAY_DT = { office: 0.25, towers: 0.3, neon: 0.25, mixed: 0.12, upscale: 0.2, entertainment: 0.15, alt: 0.08, shotengai: 0.06 };
-export const LAYER_REFLECT = 1;
+export { LAYER_REFLECT };
 
 const DIRTY_DT = { alt: 1, shotengai: 1, oldtown: 1, entertainment: 1, residential: 1, mixed: 1 };
 const POLE_DT = { residential: 1, mixed: 1, oldtown: 1, neon: 1, entertainment: 1, harbor: 1, industrial: 1, port: 1, seaside: 1, alt: 1, suburb: 1, shotengai: 1 };
@@ -50,6 +51,10 @@ export class World {
     this.glowMatS = makeGlowMaterial(false);
     // close tier: fine dressing + decals
     this.matC = makeCityMaterial(true, { close: true });
+    // road markings: same shader, pulled forward in depth so they never z-fight with the road
+    this.matMarks = makeCityMaterial(false);
+    this.matMarks.polygonOffset = true; this.matMarks.polygonOffsetFactor = -1; this.matMarks.polygonOffsetUnits = -4;
+    this.vis = new Visibility();
     this.grimeMat = decalTex ? makeGrimeMaterial(decalTex) : null;
     this.decalMat = decalTex ? makeDecalMaterial(decalTex) : null;
     this.close = new Map();
@@ -97,31 +102,49 @@ export class World {
   }
 
   // ------------------------------------------------------------ static
+  // Static geometry, organised for the visibility system: every 80 m chunk gets its own ground,
+  // road-marking, building-shell, sign-framework and sign meshes (culled one by one), every
+  // 2x2-chunk group a simplified copy for long distances, and the landmark parks, railway,
+  // waterfront and outer city are cut into 160 m cells.
   async buildStatic(onProgress) {
     const city = this.city;
     const g = city.chunkGrid;
-    const SC = 4; // super chunk = 4x4 chunks
-    const nsx = Math.ceil(g.nx / SC), nsz = Math.ceil(g.nz / SC);
-    let done = 0;
-    const total = nsx * nsz;
+    const vis = this.vis;
     // static colliders for all buildings and blocks
     for (const b of city.buildings) for (const c of b.cols) this.collision.addStatic(c);
     for (const blk of city.blocks) this.collision.addStatic({ t: 0, x0: blk.x0, y0: -5, z0: blk.z0, x1: blk.x1, y1: CURB, z1: blk.z1, m: 9 });
-    for (let sj = 0; sj < nsz; sj++) {
-      for (let si = 0; si < nsx; si++) {
-        const mb = new MeshBuilder(65536);
-        const sb = new MeshBuilder(8192);
-        for (let j = sj * SC; j < Math.min(g.nz, (sj + 1) * SC); j++) {
-          for (let i = si * SC; i < Math.min(g.nx, (si + 1) * SC); i++) {
-            const ch = city.chunks[j * g.nx + i];
-            this.chunkStatic(ch, mb, sb);
-          }
+    const GS = 2;
+    const ngx = Math.ceil(g.nx / GS), ngz = Math.ceil(g.nz / GS);
+    const B = { ground: new MeshBuilder(65536), marks: new MeshBuilder(16384), shell: new MeshBuilder(65536), fine: new MeshBuilder(65536), sign: new MeshBuilder(8192) };
+    const lod = new MeshBuilder(65536);
+    const P = this.group;
+    const total = ngx * ngz;
+    let done = 0;
+    for (let gj = 0; gj < ngz; gj++) {
+      for (let gi = 0; gi < ngx; gi++) {
+        const chunks = [];
+        for (let j = gj * GS; j < Math.min(g.nz, gj * GS + GS); j++) for (let i = gi * GS; i < Math.min(g.nx, gi * GS + GS); i++) chunks.push(city.chunks[j * g.nx + i]);
+        const gbox = new THREE.Box3();
+        for (const ch of chunks) { gbox.expandByPoint(new THREE.Vector3(ch.x0, 0, ch.z0)); gbox.expandByPoint(new THREE.Vector3(ch.x1, 0, ch.z1)); }
+        const grp = vis.group(gbox);
+        lod.clear();
+        for (const ch of chunks) {
+          for (const k in B) B[k].clear();
+          this.chunkStatic(ch, B);
+          const cell = vis.cell(ch.id, grp);
+          vis.add(cell, this.addMesh(B.ground, this.mat, false, true, P), { flat: true });
+          vis.add(cell, this.addMesh(B.marks, this.matMarks, false, true, P), { flat: true, maxD: 'marks' });
+          vis.add(cell, this.addMesh(B.shell, this.mat, true, true, P), { tier: 'hq', shadowD: 'shadow' });
+          vis.add(cell, this.addMesh(B.fine, this.mat, true, true, P), { tier: 'hq', maxD: 'fine', shadowD: 'fineShadow' });
+          vis.add(cell, this.addMesh(B.sign, this.signMat, false, false, P), { reflect: true });
+          const occ = [];
+          for (const lot of ch.lots) if (lot.b) { occluderBoxes(lot.b, occ); buildShell(lot.b, lod, true); }
+          if (occ.length) vis.setOccluders(ch.id, new Float32Array(occ));
         }
-        this.addMesh(mb, this.mat, true, true, this.group);
-        this.addMesh(sb, this.signMat, false, false, this.group, true);
+        if (!lod.empty) vis.add(vis.cell('lod' + gi + ',' + gj, grp), this.addMesh(lod, this.mat, false, false, P), { tier: 'lod' });
         done++;
         onProgress && onProgress(done / total);
-        if (done % 3 === 0) await new Promise((r) => setTimeout(r, 0));
+        if (done % 12 === 0) await new Promise((r) => setTimeout(r, 0));
       }
     }
     // specials, rail, river, outer city, bay
@@ -132,22 +155,29 @@ export class World {
       buildRailStatic(city, ctx);
       buildGeoStatic(city, ctx);
       buildLinesStatic(city, ctx);
-      buildMainland(mb);
-      this.addMesh(mb, this.mat, true, true, this.group);
-      this.addMesh(sb, this.signMat, false, false, this.group, true);
-      if (!gb.empty) {
-        const m = new THREE.Mesh(gb.toGeometry(), this.glowMatS);
-        m.frustumCulled = false; m.renderOrder = 2;
-        this.group.add(m);
-      }
+      const CS = 160;
+      const cells = (b, fn, cs = CS) => { if (b.empty) return; const geo = b.toGeometry(); for (const p of splitGeometry(geo, cs)) fn(p); geo.dispose(); };
+      cells(mb, (p) => vis.add('s' + p.key, this.addMesh(p.geometry, this.mat, true, true, P), { shadowD: 'shadow' }));
+      // the mainland across the water: big, simple and far away, in coarse cells
+      const land = new MeshBuilder(65536);
+      buildMainland(land);
+      cells(land, (p) => vis.add('m' + p.key, this.addMesh(p.geometry, this.mat, true, true, P), { shadowD: 'shadow' }), 640);
+      cells(sb, (p) => vis.add('s' + p.key, this.addMesh(p.geometry, this.signMat, false, false, P), { reflect: true }));
+      cells(gb, (p) => {
+        const m = new THREE.Mesh(p.geometry, this.glowMatS);
+        m.frustumCulled = false; m.renderOrder = 2; m.matrixAutoUpdate = false;
+        P.add(m);
+        vis.add('s' + p.key, m, { pad: 3 });
+      });
       for (const c of ctx.cols) this.collision.addStatic(c);
       this.staticLights = ctx.lights;
     }
   }
 
+  // mb: a MeshBuilder or a finished geometry
   addMesh(mb, mat, cast, recv, parent, reflect = false) {
-    if (mb.empty) return null;
-    const m = new THREE.Mesh(mb.toGeometry(), mat);
+    if (!mb || mb.empty) return null;
+    const m = new THREE.Mesh(mb.isBufferGeometry ? mb : mb.toGeometry(), mat);
     m.castShadow = cast;
     m.receiveShadow = recv;
     m.matrixAutoUpdate = false;
@@ -157,26 +187,26 @@ export class World {
     return m;
   }
 
-  chunkStatic(ch, mb, sb) {
-    const city = this.city;
+  chunkStatic(ch, B) {
     // ground opens up over water, shore and curved roads (the cut texture decides where)
     const cut = F_RIVERCUT | F_ROADCUT;
     // roads
-    for (const e of ch.edges) this.roadEdge(mb, sb, e, e.road.seaBridge ? 0 : cut);
-    for (const n of ch.nodes) this.roadNode(mb, sb, n, cut);
-    for (const br of ch.bridges) this.bridgeStatic(mb, br);
+    for (const e of ch.edges) this.roadEdge(B.ground, B.sign, e, e.road.seaBridge ? 0 : cut, B.marks);
+    for (const n of ch.nodes) this.roadNode(B.ground, B.sign, n, cut, B.marks);
+    for (const br of ch.bridges) this.bridgeStatic(B.shell, br);
     // blocks
-    for (const blk of ch.blocks) this.blockGround(mb, blk, F_RIVERCUT | F_WALKCUT);
-    // buildings
+    for (const blk of ch.blocks) this.blockGround(B.ground, blk, F_RIVERCUT | F_WALKCUT);
+    // buildings: shells, then the frames and lattices of their far-visible signs
     for (const lot of ch.lots) {
       if (!lot.b) continue;
-      buildShell(lot.b, mb);
-      buildFarSigns(lot.b, sb, mb);
-      // reflective layer: shells are in the static mesh which is reflected via its own copy
+      buildShell(lot.b, B.shell);
+      buildFarSigns(lot.b, B.sign, B.fine);
     }
   }
 
-  roadEdge(mb, sb, e, cut) {
+  // road surface into mb, painted markings into mk (their own mesh: polygon-offset against
+  // z-fighting and a shorter draw distance)
+  roadEdge(mb, sb, e, cut, mk = mb) {
     const r = e.road;
     const a = e.a, b = e.b;
     const alley = r.kind === 'alley';
@@ -204,15 +234,16 @@ export class World {
     e.s0 = s0; e.s1 = s1;
     // markings
     const Y = 0.012;
+    mk.reset().white();
     const stripe = (along0, along1, off0, off1, color) => {
-      mb.hex(color);
-      if (r.axis === 'x') mb.flat(along0, r.c + off0, along1, r.c + off1, Y, 4);
-      else mb.flat(r.c + off0, along0, r.c + off1, along1, Y, 4);
+      mk.hex(color);
+      if (r.axis === 'x') mk.flat(along0, r.c + off0, along1, r.c + off1, Y, 4);
+      else mk.flat(r.c + off0, along0, r.c + off1, along1, Y, 4);
     };
     const dashed = (off, w, color, dash = 5, gap = 5) => {
       for (let s = s0 + 2; s < s1 - 2; s += dash + gap) stripe(s, Math.min(s + dash, s1 - 2), off - w / 2, off + w / 2, color);
     };
-    mb.mat(L.WHITE, 0, fl);
+    mk.mat(L.WHITE, 0, fl);
     if (r.kind === 'arterial') {
       // median handled as raised strip
       mb.mat(L.CONCRETE, 0, fl).hex('#b8b4ac');
@@ -223,7 +254,7 @@ export class World {
         if (r.axis === 'x') this.collision.addStatic({ t: 0, x0: m0, y0: 0, z0: r.c - 1, x1: m1, y1: 0.2, z1: r.c + 1, m: 0 });
         else this.collision.addStatic({ t: 0, x0: r.c - 1, y0: 0, z0: m0, x1: r.c + 1, y1: 0.2, z1: m1, m: 0 });
       }
-      mb.mat(L.WHITE, 0, fl);
+      mk.mat(L.WHITE, 0, fl);
       const half = r.w / 2;
       if (r.w >= 20) {
         dashed(4.6, 0.15, '#e8e8e4');
@@ -254,7 +285,7 @@ export class World {
       if (big) {
         // zebra stripes run along the road direction
         const c0 = sEdge + dir * 1.0, c1 = sEdge + dir * 5.0;
-        mb.mat(L.WHITE, 0, fl);
+        mk.mat(L.WHITE, 0, fl);
         for (let o = -r.w / 2 + 0.5; o < r.w / 2 - 0.4; o += 0.9) stripe(Math.min(c0, c1), Math.max(c0, c1), o, o + 0.45, '#ececea');
         // stop line on the approaching (left-hand traffic) half
         const sl = sEdge + dir * 6.5;
@@ -268,7 +299,7 @@ export class World {
       } else if (r.kind === 'lane' && n.roads.some((q) => q !== r && (q.kind === 'street' || q.kind === 'arterial' || q.axis !== r.axis))) {
         // 止まれ marking + stop line on the approaching half
         const sl = sEdge + dir * 1.5;
-        mb.mat(L.WHITE, 0, fl);
+        mk.mat(L.WHITE, 0, fl);
         stripe(Math.min(sl, sl + dir * 0.4), Math.max(sl, sl + dir * 0.4), -r.w / 2 + 0.3, r.w / 2 - 0.3, '#ececea');
         const t = SIGN_BY_KEY['roadtext_止まれ'];
         if (t && hashF(n.id, r.id) < 0.8) {
@@ -289,14 +320,14 @@ export class World {
     }
   }
 
-  roadNode(mb, sb, n, cut) {
+  roadNode(mb, sb, n, cut, mk = mb) {
     if (n.wx <= 0 || n.wz <= 0) return;
     const fl = F_GROUND | cut;
     mb.reset().white().mat(n.roads.every((r) => r.kind === 'alley') ? L.ASPHALT_LIGHT : L.ASPHALT, 0, fl);
     mb.flat(n.x - n.wx / 2, n.z - n.wz / 2, n.x + n.wx / 2, n.z + n.wz / 2, 0, 8);
     if (n.scramble) {
       // diagonal zebra crossings
-      mb.mat(L.WHITE, 0, fl).hex('#ececea');
+      mk.reset().mat(L.WHITE, 0, fl).hex('#ececea');
       const hw = n.wx / 2 - 1.5, hz = n.wz / 2 - 1.5;
       for (const sgn of [1, -1]) {
         const len = Math.hypot(hw * 2, hz * 2);
@@ -306,7 +337,7 @@ export class World {
           const ox = -sa * o, oz = ca * o;
           const x0 = n.x - ca * len / 2 + ox, z0 = n.z - sa * len / 2 + oz, x1 = n.x + ca * len / 2 + ox, z1 = n.z + sa * len / 2 + oz;
           const px = -sa * 0.22, pz = ca * 0.22;
-          mb.quad(x0 - px, 0.013, z0 - pz, x1 - px, 0.013, z1 - pz, x1 + px, 0.013, z1 + pz, x0 + px, 0.013, z0 + pz);
+          mk.quad(x0 - px, 0.013, z0 - pz, x1 - px, 0.013, z1 - pz, x1 + px, 0.013, z1 + pz, x0 + px, 0.013, z0 + pz);
         }
       }
     }
@@ -392,11 +423,17 @@ export class World {
   }
 
   // ------------------------------------------------------------ near detail streaming
-  update(px, pz, budgetMs = 6) {
+  // Stream the near tier (detail + colliders) and the close tier (dressing) around the
+  // camera. Chunk builds run as time-sliced jobs: each frame spends at most budgetMs on them,
+  // so walking into new streets never stalls a frame. Chunks in front of the camera
+  // (viewDir) are built before the ones behind it.
+  update(px, pz, budgetMs = 4) {
     const city = this.city;
     const g = city.chunkGrid;
     const R = this.nearRadius;
-    const want = new Set();
+    const want = this._want || (this._want = new Set());
+    want.clear();
+    const vd = this.viewDir;
     const i0 = clamp(Math.floor((px - R - g.x0) / g.C), 0, g.nx - 1), i1 = clamp(Math.floor((px + R - g.x0) / g.C), 0, g.nx - 1);
     const j0 = clamp(Math.floor((pz - R - g.z0) / g.C), 0, g.nz - 1), j1 = clamp(Math.floor((pz + R - g.z0) / g.C), 0, g.nz - 1);
     const cand = [];
@@ -404,7 +441,15 @@ export class World {
       const ch = city.chunks[j * g.nx + i];
       const cx = Math.max(ch.x0, Math.min(px, ch.x1)), cz = Math.max(ch.z0, Math.min(pz, ch.z1));
       const d = Math.hypot(cx - px, cz - pz);
-      if (d < R) { want.add(ch.id); if (!this.near.has(ch.id)) cand.push([d, ch]); }
+      if (d < R) {
+        want.add(ch.id);
+        if (!this.near.has(ch.id)) {
+          // priority: distance, with chunks behind the camera pushed back
+          let pr = d;
+          if (vd && d > 40) { const mx = (ch.x0 + ch.x1) / 2 - px, mz = (ch.z0 + ch.z1) / 2 - pz; if (mx * vd.x + mz * vd.z < -0.3 * Math.hypot(mx, mz)) pr += 120; }
+          cand.push([pr, ch]);
+        }
+      }
     }
     // unload far chunks (with hysteresis)
     for (const [id, nc] of this.near) {
@@ -413,21 +458,34 @@ export class World {
       const cx = Math.max(ch.x0, Math.min(px, ch.x1)), cz = Math.max(ch.z0, Math.min(pz, ch.z1));
       if (Math.hypot(cx - px, cz - pz) > R + 40) this.unload(id, nc);
     }
+    // drop a job whose chunk is no longer wanted
+    if (this.job && !want.has(this.job.ch.id)) this.job = null;
     cand.sort((a, b) => a[0] - b[0]);
+    // the player has caught up with the streamer: spend more time this frame
+    if (cand.length && cand[0][0] < 50) budgetMs = Math.max(budgetMs, 10);
     const t0 = performance.now();
-    let built = 0;
-    for (const [, ch] of cand) {
-      if (built > 0 && performance.now() - t0 > budgetMs) break;
-      this.load(ch);
-      built++;
+    let left = cand.length;
+    let k = 0;
+    for (;;) {
+      if (!this.job) {
+        while (k < cand.length && this.near.has(cand[k][1].id)) k++;
+        if (k >= cand.length) break;
+        const ch = cand[k++][1];
+        this.job = { ch, it: this.loadJob(ch) };
+      }
+      let done = false;
+      do { done = this.job.it.next().done; } while (!done && performance.now() - t0 < budgetMs);
+      if (!done) break;
+      this.job = null;
+      left--;
+      if (performance.now() - t0 >= budgetMs) break;
     }
-    let left = cand.length - built;
     // close tier (fine dressing) only once the collidable near tier has caught up
-    if (left === 0 && this.grimeMat) left += this.updateClose(px, pz, Math.max(0, budgetMs - (performance.now() - t0)), built === 0);
+    if (left === 0 && this.grimeMat) left += this.updateClose(px, pz, Math.max(0.5, budgetMs - (performance.now() - t0)));
     return left;
   }
 
-  updateClose(px, pz, budgetMs, mayBuild) {
+  updateClose(px, pz, budgetMs) {
     const city = this.city;
     const g = city.chunkGrid;
     const R = this.closeRadius;
@@ -435,38 +493,56 @@ export class World {
     const j0 = clamp(Math.floor((pz - R - g.z0) / g.C), 0, g.nz - 1), j1 = clamp(Math.floor((pz + R - g.z0) / g.C), 0, g.nz - 1);
     const dist = (ch) => Math.hypot(Math.max(ch.x0, Math.min(px, ch.x1)) - px, Math.max(ch.z0, Math.min(pz, ch.z1)) - pz);
     for (const [id, cc] of this.close) if (dist(city.chunks[id]) > R + 30) this.unloadClose(id, cc);
+    if (this.closeJob && dist(this.closeJob.ch) > R + 30) this.closeJob = null;
     const cand = [];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const ch = city.chunks[j * g.nx + i];
-      if (this.close.has(ch.id)) continue;
+      if (this.close.has(ch.id) || !this.near.has(ch.id)) continue;
       const dd = dist(ch);
       if (dd < R) cand.push([dd, ch]);
     }
     if (!cand.length) return 0;
     cand.sort((a, b) => a[0] - b[0]);
     const t0 = performance.now();
-    let built = 0;
-    for (const [, ch] of cand) {
-      if ((built > 0 || !mayBuild) && performance.now() - t0 > budgetMs) break;
-      this.loadClose(ch);
-      built++;
+    let left = cand.length, k = 0;
+    for (;;) {
+      if (!this.closeJob) {
+        while (k < cand.length && this.close.has(cand[k][1].id)) k++;
+        if (k >= cand.length) break;
+        const ch = cand[k++][1];
+        this.closeJob = { ch, it: this.loadCloseJob(ch) };
+      }
+      let done = false;
+      do { done = this.closeJob.it.next().done; } while (!done && performance.now() - t0 < budgetMs);
+      if (!done) break;
+      this.closeJob = null;
+      left--;
+      if (performance.now() - t0 >= budgetMs) break;
     }
-    return cand.length - built;
+    return left;
   }
 
-  loadClose(ch) {
+  loadClose(ch) { const it = this.loadCloseJob(ch); while (!it.next().done); }
+
+  *loadCloseJob(ch) {
     const d = { mb: new MeshBuilder(16384), gm: new MeshBuilder(4096), dm: new MeshBuilder(2048) };
-    dressChunk(ch, d, this.city);
+    yield* dressChunkJob(ch, d, this.city);
+    const g1 = d.mb.empty ? null : d.mb.toGeometry();
+    yield;
+    const g2 = d.gm.empty ? null : d.gm.toGeometry(), g3 = d.dm.empty ? null : d.dm.toGeometry();
+    yield;
     const group = new THREE.Group();
-    const meshes = [];
-    const m1 = this.addMesh(d.mb, this.matC, true, false, group); if (m1) meshes.push(m1);
-    const m2 = this.addMesh(d.gm, this.grimeMat, false, false, group); if (m2) { m2.renderOrder = 1; meshes.push(m2); }
-    const m3 = this.addMesh(d.dm, this.decalMat, false, true, group); if (m3) meshes.push(m3);
+    const meshes = [], entries = [];
+    const vis = this.vis, cell = vis.cell(ch.id);
+    const m1 = this.addMesh(g1, this.matC, true, false, group); if (m1) { meshes.push(m1); entries.push(vis.add(cell, m1, { shadowD: 'closeShadow', base: false })); }
+    const m2 = this.addMesh(g2, this.grimeMat, false, false, group); if (m2) { m2.renderOrder = 1; meshes.push(m2); entries.push(vis.add(cell, m2, { base: false })); }
+    const m3 = this.addMesh(g3, this.decalMat, false, true, group); if (m3) { meshes.push(m3); entries.push(vis.add(cell, m3, { base: false })); }
     this.group.add(group);
-    this.close.set(ch.id, { group, meshes });
+    this.close.set(ch.id, { group, meshes, entries });
   }
 
   unloadClose(id, cc) {
+    for (const e of cc.entries) this.vis.remove(e);
     this.group.remove(cc.group);
     for (const m of cc.meshes) m.geometry.dispose();
     this.close.delete(id);
@@ -474,43 +550,61 @@ export class World {
 
   loadAround(px, pz) { while (this.update(px, pz, 1e9) > 0); }
 
-  load(ch) {
+  // Build one chunk's near tier. A generator so the streamer can spread the work over
+  // several frames (a dense chunk takes tens of milliseconds); load() runs it to the end.
+  load(ch) { const it = this.loadJob(ch); while (!it.next().done); }
+
+  *loadJob(ch) {
     const mb = new MeshBuilder(16384), sb = new MeshBuilder(2048), gb = new GlowBuilder();
     const rng = new RNG(ch.id * 7919 + 13);
     const ctx = new BuildCtx(mb, sb, gb, rng);
     ctx.signals = [];
     ctx.chunk = ch;
-    ch.spots = ctx.spots;
     const city = this.city;
-    for (const lot of ch.lots) if (lot.b) buildDetail(lot.b, ctx);
+    for (const lot of ch.lots) if (lot.b) { buildDetail(lot.b, ctx); yield; }
     ctx.rng = rng;
-    for (const blk of ch.blocks) this.blockDetail(blk, ctx);
-    for (const n of ch.nodes) this.nodeDetail(n, ctx);
-    for (const br of ch.bridges) this.bridgeDetail(br, ctx);
-    for (const fb of city.footbridges) if (fb.x >= ch.x0 && fb.x < ch.x1 && fb.z >= ch.z0 && fb.z < ch.z1) footbridge(ctx, fb, new RNG(fb.seed));
+    for (const blk of ch.blocks) { this.blockDetail(blk, ctx); yield; }
+    for (const n of ch.nodes) { this.nodeDetail(n, ctx); yield; }
+    for (const br of ch.bridges) { this.bridgeDetail(br, ctx); yield; }
+    for (const fb of city.footbridges) if (fb.x >= ch.x0 && fb.x < ch.x1 && fb.z >= ch.z0 && fb.z < ch.z1) { footbridge(ctx, fb, new RNG(fb.seed)); yield; }
     for (const lot of ch.lots) if (lot.b) facadeUplights(lot.b, ctx, new RNG(lot.b.seed ^ 0x0b1e));
+    yield;
     buildGeoDetail(city, ctx, ch);
+    yield;
     for (const sp of city.specials) buildSpecialDetail(sp, ctx, ch, city);
+    yield;
     buildRailDetail(city, ctx, ch);
+    yield;
+    const g1 = mb.empty ? null : mb.toGeometry();
+    yield;
+    const g2 = sb.empty ? null : sb.toGeometry();
+    const g3 = gb.empty ? null : gb.toGeometry();
+    yield;
+    ch.spots = ctx.spots;
     const group = new THREE.Group();
     const meshes = [];
-    const m1 = this.addMesh(mb, this.matD, true, true, group); if (m1) meshes.push(m1);
-    const m2 = this.addMesh(sb, this.signMatD, false, false, group, true); if (m2) meshes.push(m2);
-    if (!gb.empty) {
-      const gm = new THREE.Mesh(gb.toGeometry(), this.glowMat);
+    const vis = this.vis, cell = vis.cell(ch.id);
+    const entries = [];
+    const m1 = this.addMesh(g1, this.matD, true, true, group); if (m1) { meshes.push(m1); entries.push(vis.add(cell, m1, { shadowD: 'detailShadow', base: false })); }
+    const m2 = this.addMesh(g2, this.signMatD, false, false, group); if (m2) { meshes.push(m2); entries.push(vis.add(cell, m2, { reflect: true, base: false })); }
+    if (g3) {
+      const gm = new THREE.Mesh(g3, this.glowMat);
       gm.renderOrder = 2;
-      gm.layers.enable(LAYER_REFLECT);
+      gm.frustumCulled = false;
+      gm.matrixAutoUpdate = false;
       group.add(gm);
       meshes.push(gm);
+      entries.push(vis.add(cell, gm, { reflect: true, pad: 2, base: false }));
     }
     this.group.add(group);
     const handle = this.collision.addChunk(ch.id, ctx.cols);
-    const nc = { group, meshes, lights: ctx.lights, signals: ctx.signals, handle };
+    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, handle };
     this.near.set(ch.id, nc);
     this.dirtyLights = true;
   }
 
   unload(id, nc) {
+    for (const e of nc.entries) this.vis.remove(e);
     this.group.remove(nc.group);
     for (const m of nc.meshes) m.geometry.dispose();
     this.collision.removeChunk(id);

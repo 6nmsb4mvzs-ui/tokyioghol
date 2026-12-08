@@ -47,12 +47,17 @@ function groundDecal(b, e, cx, y, cz, w, h, ang, k = 1, flags = 0) {
 }
 
 // ------------------------------------------------------------ entry point
-export function dressChunk(ch, d, city) {
-  for (const lot of ch.lots) if (lot.b) dressBuilding(lot.b, d, city);
-  for (const blk of ch.blocks) dressBlock(blk, d, city);
-  for (const e of ch.edges) dressRoad(e, d, city, ch);
+export function dressChunk(ch, d, city) { const it = dressChunkJob(ch, d, city); while (!it.next().done); }
+
+// the same work as a generator, so the streamer can spread it over frames
+export function* dressChunkJob(ch, d, city) {
+  for (const lot of ch.lots) if (lot.b) { dressBuilding(lot.b, d, city); yield; }
+  for (const blk of ch.blocks) { dressBlock(blk, d, city); yield; }
+  for (const e of ch.edges) { dressRoad(e, d, city, ch); yield; }
   for (const n of ch.nodes) dressNode(n, d, city);
+  yield;
   spotArt(ch, d, city);
+  yield;
   pierArt(ch, d, city);
 }
 

@@ -9,6 +9,7 @@ import { U } from '../gfx/materials.js';
 export { buildCharacter };
 
 const R = 0.32, HEIGHT = 1.75, STEP = 0.5;
+const SHOULDER = 0.35;          // third-person camera offset to the right of the head
 const WALK = 1.9, RUN = 6.2, SPRINT = 9.0;
 const CRUISE = 7.2, BOMB = 10.5;          // skateboard push targets
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -143,6 +144,17 @@ export class Player {
     p.x += this.vel.x * h; p.z += this.vel.z * h;
     if (!this.noclip) {
       col.pushOut(p, p.y, HEIGHT, R, STEP);
+      if (col.depth > 0.02 && col.penetration({ x: ox, z: oz }, p.y, HEIGHT, R, STEP) < col.depth) {
+        // wedged between colliders (a gap narrower than the body): slide along one axis
+        // only, or stay put, rather than squeeze through or shake
+        let ok = false;
+        for (const [tx, tz] of [[p.x, oz], [ox, p.z], [ox + this.vel.x * h, oz], [ox, oz + this.vel.z * h]]) {
+          const q = { x: tx, z: tz };
+          col.pushOut(q, p.y, HEIGHT, R, STEP);
+          if (col.depth <= 0.02 && Math.hypot(q.x - ox, q.z - oz) < 0.5) { p.x = q.x; p.z = q.z; ok = true; break; }
+        }
+        if (!ok) { p.x = ox; p.z = oz; }
+      }
       // in a channel or off a sea wall: stay in the water until climbing out (a beach or a
       // slipway can simply be walked up)
       if (p.y < -1 && !col.inRiver(p.x, p.z) && col.groundAt(p.x, p.z, p.y + STEP) > p.y + STEP) {
@@ -151,8 +163,13 @@ export class Player {
     }
     const g = col.groundAt(p.x, p.z, p.y + STEP);
     if (this.grounded) {
-      if (g >= p.y - 0.6) { p.y = g; this.vy = 0; }
-      else this.grounded = false;
+      if (g >= p.y - 0.6) {
+        // a step up or down must leave room for the body: no climbing a stair edge into the
+        // slab above it, no stepping off a ledge into the side of a wall
+        if (g !== p.y && !this.noclip && !this.headroom(p, g, ox, oz)) { p.x = ox; p.z = oz; }
+        else p.y = g;
+        this.vy = 0;
+      } else this.grounded = false;
     }
     if (!this.grounded) {
       this.vy -= 18 * h;
@@ -170,6 +187,17 @@ export class Player {
       const sp = this.safeSpot ? this.safeSpot(p.x, p.z) : { x: p.x, z: p.z };
       this.teleport(sp.x, sp.z);
     }
+  }
+
+  // Can the body stand at feet height y here? Nudges p sideways (a few cm) off an overhang edge
+  // if that frees it; false when the move has to be refused.
+  headroom(p, y, ox, oz) {
+    const col = this.col;
+    if (col.penetration(p, y, HEIGHT, R, STEP) <= 0.02) return true;
+    const q = { x: p.x, z: p.z };
+    col.pushOut(q, y, HEIGHT, R, STEP);
+    if (col.depth <= 0.02 && Math.hypot(q.x - p.x, q.z - p.z) < 0.15 && Math.hypot(q.x - ox, q.z - oz) < 0.5) { p.x = q.x; p.z = q.z; return true; }
+    return false;
   }
 
   tryClimbOut() {
@@ -225,31 +253,88 @@ export class Player {
     c.root.visible = true;
   }
 
+  // the near plane at its normal distance, shortened where the camera sits in a gap narrower
+  // than the near plane (it would cut into the walls on both sides)
+  fitNear(camera, near, k, x, y, z) {
+    let n = near;
+    if (!this.noclip) {
+      const nearR = near * k + 0.03, c = this.col.clearance(x, y, z, nearR);
+      if (c < nearR) n = Math.max(0.04, (c - 0.03) / k);
+    }
+    if (Math.abs(camera.near - n) > 1e-4) { camera.near = n; camera.updateProjectionMatrix(); }
+  }
+
   updateCamera(dt, camera) {
-    const p = this.pos;
+    const p = this.pos, col = this.col;
     const near = this.fp ? 0.1 : 0.3;
-    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+    // radius of a sphere around the camera that holds its near plane: keeping that sphere out
+    // of the geometry means the near plane never cuts into a wall, a stair or a ceiling
+    const k = Math.tan((camera.fov * Math.PI) / 360) * Math.sqrt(1 + camera.aspect * camera.aspect);
+    const nearR = near * k + 0.03;
+    const free = this.noclip;
+
     if (this.fp) {
       // eyes of the animated body; vertical bob softened, a little roll from the lean
       const e = this.anim.eye;
       if (!this.fpEye || this.fpEye.distanceToSquared(e) > 4) this.fpEye = e.clone();
       this.fpEye.x = e.x; this.fpEye.z = e.z;
       this.fpEye.y = lerp(this.fpEye.y, e.y, 1 - Math.exp(-18 * dt));
-      camera.position.copy(this.fpEye).addScaledVector(new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), 0.02);
+      let ex = this.fpEye.x - Math.sin(this.yaw) * 0.02, ez = this.fpEye.z - Math.cos(this.yaw) * 0.02;
+      const ey = this.fpEye.y;
+      // the head leans and bobs ahead of the collision capsule: never let the eye into a wall
+      const vx = ex - p.x, vz = ez - p.z, l = Math.hypot(vx, vz);
+      if (!free && l > 1e-3) {
+        const t = col.cast(p.x, ey, p.z, vx / l, 0, vz / l, l, nearR);
+        if (t < l) { ex = p.x + (vx / l) * t; ez = p.z + (vz / l) * t; }
+      }
+      camera.position.set(ex, ey, ez);
       camera.rotation.set(this.pitch, this.yaw, -this.anim.lean * 0.35, 'YXZ');
+      this.fitNear(camera, near, k, ex, ey, ez);
+      this.camDist = 0;
       return;
     }
-    const pivot = new THREE.Vector3(p.x, p.y + 1.55, p.z);
-    // over the shoulder
-    const sx = Math.cos(this.yaw) * 0.35, sz = -Math.sin(this.yaw) * 0.35;
-    pivot.x += sx; pivot.z += sz;
+    // pivot at head height; its height follows the body with a short lag (at most 0.3 m) so
+    // curbs, steps and landings don't jolt the view
+    const hy = p.y + 1.55;
+    if (this.pivY === undefined || Math.abs(hy - this.pivY) > 3) this.pivY = hy;
+    this.pivY += (hy - this.pivY) * (1 - Math.exp(-14 * dt));
+    this.pivY = clamp(this.pivY, hy - 0.3, hy + 0.3);
+    let py = this.pivY;
+    // ...but never above a low ceiling (a stair flight overhead, a corridor slab)
+    if (!free && py > p.y + 1.0) py = p.y + 1.0 + col.cast(p.x, p.y + 1.0, p.z, 0, 1, 0, py - p.y - 1.0, nearR);
+    // over the right shoulder, pulled in at once where a wall is beside the head, eased back out
+    const sx = Math.cos(this.yaw), sz = -Math.sin(this.yaw);
+    let sh = SHOULDER;
+    if (!free) sh = clamp(col.cast(p.x, py, p.z, sx, 0, sz, SHOULDER, nearR), 0, SHOULDER);
+    this.shoulder = this.shoulder === undefined || sh < this.shoulder ? sh : lerp(this.shoulder, sh, 1 - Math.exp(-6 * dt));
+    let ox = p.x + sx * this.shoulder, oz = p.z + sz * this.shoulder;
+    // the head can be closer to a wall than the camera's radius (body pressed against it): nudge
+    // the pivot out a few centimetres so even the closest camera keeps its near plane clear
+    if (!free) {
+      const q = this._pv || (this._pv = { x: 0, z: 0 });
+      q.x = ox; q.z = oz;
+      col.pushOut(q, py - nearR, 2 * nearR, nearR, 0);
+      if (Math.hypot(q.x - ox, q.z - oz) < 0.2) { ox = q.x; oz = q.z; }
+    }
+    // zoom eases toward the wheel setting
+    this.distS = this.distS === undefined ? this.dist : lerp(this.distS, this.dist, 1 - Math.exp(-10 * dt));
     const cp = Math.cos(this.pitch);
-    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, -Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    let d = this.col.ray(pivot.x, pivot.y, pivot.z, dir.x, dir.y, dir.z, this.dist + 0.3) - 0.3;
-    d = Math.max(0.4, d);
-    this.camDist = d < this.camDist ? d : lerp(this.camDist, d, 1 - Math.exp(-4 * dt));
-    camera.position.copy(pivot).addScaledVector(dir, this.camDist);
+    const dx = Math.sin(this.yaw) * cp, dy = -Math.sin(this.pitch), dz = Math.cos(this.yaw) * cp;
+    // swept sphere from the pivot back to the wanted distance; it ignores poles, thin rails and
+    // low clutter, which only flicker past
+    const want = free ? this.distS : col.cast(ox, py, oz, dx, dy, dz, this.distS, nearR);
+    // pull in at once (never show the inside of a wall); hold a moment before easing back out so
+    // passing a pillar or a doorway doesn't pump the view in and out
+    if (want < this.camDist) { this.camDist = want; this.camHold = 0.3; }
+    else if ((this.camHold = (this.camHold || 0) - dt) <= 0) this.camDist = lerp(this.camDist, want, 1 - Math.exp(-4 * dt));
+    let cy = py + dy * this.camDist;
+    const cx = ox + dx * this.camDist, cz = oz + dz * this.camDist;
+    // stay above the water surface (looking up from a quay or a pier)
+    const wl = col.waterLevel(cx, cz);
+    if (wl !== null && cy < wl + 0.25 && py > wl + 0.25) cy = wl + 0.25;
+    camera.position.set(cx, cy, cz);
     camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.fitNear(camera, near, k, cx, cy, cz);
     this.char.root.visible = this.camDist > 0.7;
   }
 }

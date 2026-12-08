@@ -239,6 +239,9 @@ function installQueries(city) {
   city.waterSD = (x, z) => waterSD(geo, x, z);
   city.waySD = (x, z) => waySD(geo, x, z);
   city.wayAt = (x, z) => wayAt(geo, x, z);
+  // signed distance to a curved road including its pavements (negative inside): the collision
+  // world uses it for road decks crossing water
+  city.wayCorridorSD = (x, z) => wayCorridorSD(geo, x, z);
   city.waterAt = (x, z) => waterAt(geo, x, z);
   city.shoreAt = (x, z) => shoreAt(geo, x, z);
   // true where props and furniture must not stand: water, the shore band, a curved road
@@ -304,8 +307,32 @@ function clipRoads(city) {
       }
     }
   }
-  out.forEach((r, i) => { r.id = i; });
-  city.roads = out;
+  // A road whose junction was cut away (the street it met ran along the water) would end on
+  // its bridge in mid-river: pull such ends back to the bank, unless another road goes on.
+  // (another road "goes on" when the end meets it away from that road's own ends)
+  const covered = (x, z, self) => out.some((o) => {
+    if (o === self || x < o.x0 - 0.5 || x > o.x1 + 0.5 || z < o.z0 - 0.5 || z > o.z1 + 0.5) return false;
+    const a = o.axis === 'x' ? x : z;
+    return a > o.a0 + 3 && a < o.a1 - 3;
+  });
+  const wetEnd = (r, a) => {
+    const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
+    return city.waterSD(x, z) < 1.5 && !covered(x, z, r);
+  };
+  const kept = out.filter((r) => {
+    if (r.seaBridge) return true;
+    let a0 = r.a0, a1 = r.a1;
+    while (a1 - a0 > 14 && wetEnd(r, a1)) a1 -= 2;
+    while (a1 - a0 > 14 && wetEnd(r, a0)) a0 += 2;
+    if (wetEnd(r, a0) || wetEnd(r, a1)) return false;
+    if (a0 !== r.a0 || a1 !== r.a1) {
+      r.a0 = a0; r.a1 = a1; r.clipped = true;
+      if (r.axis === 'x') { r.x0 = a0; r.x1 = a1; } else { r.z0 = a0; r.z1 = a1; }
+    }
+    return true;
+  });
+  kept.forEach((r, i) => { r.id = i; });
+  city.roads = kept;
 }
 
 // Drop blocks that are mostly sea or water; blocks cut by the shore keep their land part.
