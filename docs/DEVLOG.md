@@ -199,8 +199,9 @@
   - draw calls 670 → 687 by day, 1,241 → 1,257 at night;
   - no shader compiles during play.
 - **Interiors update:** 0.07–0.44 ms per frame on average.
-- **Build steps:** most are 1–5 ms each. The worst single step was 13.5 ms (the first
-  game centre built, before the JIT has warmed up).
+- **Build steps:** most are 1–5 ms each. The worst single step was 13.5–24 ms across
+  the test runs: the first venue of a kind built, before the JIT has warmed up. Before
+  builds were split into phases, a whole build took up to 78 ms in one frame.
 
 ### Limitations and remaining issues
 - **Rooms:** one room per venue, plus lift cars and the stair landing. Staff rooms,

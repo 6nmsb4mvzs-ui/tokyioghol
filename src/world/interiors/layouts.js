@@ -366,7 +366,7 @@ function clothingFill(ib) {
   run(ib, mw, r.z1 - 1.9, r.z1 - 0.9, 0.7, 0.1, (x, z, a) => P.mirror(ib, x, z, a, 0.55, 1.7, 0.15), { max: 1 });
   if (ib.free(cx - 0.3, r.z0 + 1.3, cx + 0.3, r.z0 + 1.8)) P.plant(ib, cx, r.z0 + 1.5, 1.1, 'tall');
   // lights: track spots (warm), or bright panels in the basics shop
-  if (vr === 1) shopLights(ib, { sx: 2.4, sz: 2.4, w: 1.0, d: 1.0, col: '#ffffff', glow: 1.8, pts: 4, i: 1.3 });
+  if (vr === 1) shopLights(ib, { sx: 2.4, sz: 2.4, w: 1.0, d: 1.0, col: '#fffaf2', glow: 1.15, pts: 4, i: 1.0 });
   else { track(ib); shopLights(ib, { kind: 'down', sx: 1.6, sz: 1.8, col: '#ffe8c8', pts: 4, i: 1.4, range: 5 }); }
   services(ib, { cassette: vr === 1 });
   dressWalls(ib, 3, vr === 0 ? ['sign', 'poster', 'frame'] : ['frame', 'poster'], { walls: ['b'] });
@@ -913,9 +913,9 @@ function barFill(ib) {
 function clubStyle(ib) {
   const vr = ib.variant;
   return style(ib,
-    { floor: L.I_CARPET, floorCol: vr ? '#8a7a9a' : '#ffffff', wall: L.CONCRETE_DARK, wallCol: '#4c4856', wallTile: 3, ceil: L.CONCRETE_DARK, ceilCol: '#26262c' },
+    { floor: L.I_CARPET, floorCol: vr ? '#8a7a9a' : '#ffffff', wall: L.CONCRETE_DARK, wallCol: '#6a6278', wallTile: 3, ceil: L.CONCRETE_DARK, ceilCol: '#34343e' },
     { ext: '#151515', extLayer: L.PAINT, frame: '#151515', window: false },
-    { solid: '#151515', frame: '#151515', swing: 'solid' }, 0.6, 'carpet');
+    { solid: '#151515', frame: '#151515', swing: 'solid' }, 1.1, 'carpet');
 }
 function clubFill(ib) {
   const { r, W, D, left, cx } = geo(ib), rng = ib.rng, vr = ib.variant;
@@ -959,7 +959,7 @@ function clubFill(ib) {
   run(ib, os, r.z0 + 2.4, r.z1 - 1.4, 1.8, 0.8, (x, z, a2) => P.sofa(ib, x, z, a2, 1.7, { col: vr ? '#3a1a4a' : '#1a1a1a', depth: 0.75 }), { gap: 0.4 });
   // coloured lights that cycle (the manager animates lights marked anim)
   for (let k = 0; k < 3; k++) {
-    const L1 = ib.light(cx + (k - 1) * W * 0.25, r.y1 - 0.4, r.z0 + D * 0.45, '#ff2a8a', 1.8, 7, { grp: 'club' });
+    const L1 = ib.light(cx + (k - 1) * W * 0.25, r.y1 - 0.4, r.z0 + D * 0.45, '#ff2a8a', 2.6, 10, { grp: 'club' });
     L1.anim = 'club'; L1.phase = k * 2.1;
     const lp = ib.at(cx + (k - 1) * W * 0.25, r.z0 + D * 0.45, 0, r.y1);
     bx(ib, L.METAL, '#151515', -0.12, -0.3, -0.12, 0.12, 0, 0.12, { sides: 15, bottom: true });
@@ -970,7 +970,7 @@ function clubFill(ib) {
   ib.m(L.METAL, 0.4, F_ALWAYS).hex('#d8d8e0'); ib.mb.blob(0, -0.55, 0, 0.2, 0.2, 0.2, 10, 7, 0, 3);
   bx(ib, L.METAL, '#202020', -0.005, -0.35, -0.005, 0.005, 0, 0.005);
   mp.end();
-  ib.light(cx, r.y1 - 0.5, r.z1 - 1.0, '#6a4aff', 0.6, 5, { grp: 'work' });
+  ib.light(cx, r.y1 - 0.5, r.z1 - 1.0, '#6a4aff', 1.1, 7, { grp: 'work' });
   services(ib, { ac: false, outlets: 2 });
   dressWalls(ib, 6, ['poster', 'sticker', 'flyer', 'graffiti'], { walls: ['l', 'r'], free: false });
 }
@@ -1030,9 +1030,9 @@ function changeMachine(ib, x, z, a) {
 // ================================================================ game centre
 function arcadeStyle(ib) {
   return style(ib,
-    { floor: L.I_CARPET, floorCol: '#ffffff', wall: L.I_PLASTER, wallCol: '#3c3c52', ceil: L.I_CEILING, ceilCol: '#4a4a5c' },
+    { floor: L.I_CARPET, floorCol: '#ffffff', wall: L.I_PLASTER, wallCol: '#5a5a78', ceil: L.I_CEILING, ceilCol: '#62627a' },
     { ext: '#1a1a2a', extLayer: L.PAINT, frame: '#c8c8c4', glassA: 0.08 },
-    { frame: '#c8c8c4' }, 0.9, 'carpet');
+    { frame: '#c8c8c4' }, 1.2, 'carpet');
 }
 function arcadeFill(ib) {
   const { r, d, W, D, left } = geo(ib), rng = ib.rng, vr = ib.variant;
@@ -1060,7 +1060,7 @@ function arcadeFill(ib) {
     glow(ib, rng.pick(['#ff3a8a', '#3ac8ff', '#ffd03a']), 2.2, -(t1 - t0) / 2, r.y1 - r.y0 - 0.25, 0.0, (t1 - t0) / 2, r.y1 - r.y0 - 0.2, 0.03, { sides: 4, bottom: true });
     p.end();
   }
-  shopLights(ib, { kind: 'down', sx: 2.2, sz: 2.2, col: '#e8e0ff', pts: 3, i: 1.0, range: 5 });
+  shopLights(ib, { kind: 'down', sx: 2.2, sz: 2.2, col: '#e8e0ff', pts: 4, i: 1.6, range: 6.5 });
   for (let k = 0; k < 2; k++) { const L1 = ib.light(r.x0 + W * (k + 0.5) / 2, r.y1 - 0.5, r.z0 + D * 0.5, '#ff4aa0', 1.0, 6, { grp: 'deco' }); L1.anim = 'arcade'; L1.phase = k * 3; }
   services(ib, { cassette: true, outlets: 2 });
   dressWalls(ib, 4, ['poster', 'sign'], { free: false, y: 2.0, glow: 0.8 });
