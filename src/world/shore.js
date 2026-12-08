@@ -440,6 +440,7 @@ function buildLandBase(city, ctx) {
   }
   mb.setLift(null);
   COVER_MEMO.clear();
+  summitDecks(city, ctx);
   buildWilds(city, ctx, covered);
 }
 
@@ -521,6 +522,7 @@ function buildWilds(city, ctx, covered) {
       // each point belongs to the massif it is closest to, so overlapping ones don't double up
       if (MASSIFS.some((o) => o !== M && Math.hypot((x - o.x) / o.rx, (z - o.z) / o.rz) < Math.hypot((x - M.x) / M.rx, (z - M.z) / M.rz))) continue;
       const mh = T.M(x, z);
+      if (city.viewpoints.some((v) => Math.abs(v.x - x) < 13 && Math.abs(v.z - z) < 13)) continue;
       if (mh < 1.5 || covered(x, z) || city.coastSD(x, z) < 14 || city.waterSD(x, z) < 7 || city.waySD(x, z) < 8) continue;
       const h = T.s(x, z);
       const [ex, ez] = T.grad(x, z, 1.5), sl = Math.hypot(ex, ez);
@@ -581,6 +583,101 @@ function buildWilds(city, ctx, covered) {
     }
   }
   mb.reset();
+}
+
+// ------------------------------------------------------------------ summit lookouts
+// Each sizeable mountain has a lookout deck on its top: a timber deck on posts over the
+// rock, railings round it, an open pavilion, benches and coin binoculars facing the city.
+// city.viewpoints keeps them so the woods leave a clearing round each.
+function findSummits(city) {
+  const T = city.terrain, out = [];
+  for (const M of MASSIFS) {
+    if (M.peak < 50) continue;
+    let best = null;
+    const R = Math.max(M.rx, M.rz);
+    for (let x = M.x - R; x <= M.x + R; x += 6) for (let z = M.z - R; z <= M.z + R; z += 6) {
+      if (Math.hypot((x - M.x) / M.rx, (z - M.z) / M.rz) > 1) continue;
+      if (city.coastSD(x, z) < 20) continue;
+      const h = T.s(x, z);
+      if (!best || h > best.h) best = { x, z, h };
+    }
+    if (!best || best.h < 30) continue;
+    // a real top (lower all round), and not the same peak another massif already has
+    let top = true;
+    for (let a = 0; a < 8 && top; a++) if (T.s(best.x + Math.cos(a * Math.PI / 4) * 30, best.z + Math.sin(a * Math.PI / 4) * 30) > best.h) top = false;
+    if (top && !out.some((o) => Math.hypot(o.x - best.x, o.z - best.z) < 80)) out.push({ ...best, id: M.id });
+  }
+  return out;
+}
+function summitDecks(city, ctx) {
+  const T = city.terrain, mb = ctx.mb;
+  city.viewpoints = findSummits(city);
+  for (const v of city.viewpoints) {
+    // face the middle of the city (to the nearest quarter turn, so colliders stay boxes)
+    const yaw = Math.round(Math.atan2(-v.x, -v.z) / (Math.PI / 2)) * (Math.PI / 2);
+    const W = 10, D = 7;   // across x 10 m, deep 7 m (local z toward the city)
+    const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
+    const P = (lx, lz) => [v.x + lx * c + lz * s, v.z - lx * s + lz * c];
+    let gmax = -1e9, gmin = 1e9;
+    for (let lx = -W / 2; lx <= W / 2; lx += 1) for (let lz = -D / 2; lz <= D / 2; lz += 1) {
+      const [x, z] = P(lx, lz), g = T.s(x, z);
+      gmax = Math.max(gmax, g); gmin = Math.min(gmin, g);
+    }
+    const top = gmax + 0.35;
+    v.y = top;
+    mb.setLift(null);
+    mb.at(v.x, 0, v.z, yaw);
+    // deck and its posts down to the rock
+    mb.mat(L.WOOD).hex('#8a6a4c').box(-W / 2, top - 0.2, -D / 2, W / 2, top, D / 2);
+    mb.mat(L.WOOD).hex('#5e4632');
+    for (let lx = -W / 2 + 0.3; lx <= W / 2; lx += (W - 0.6) / 3) for (const lz of [-D / 2 + 0.3, 0, D / 2 - 0.3]) {
+      const [x, z] = P(lx, lz), g = T.s(x, z) - 0.3;
+      if (top - 0.2 - g > 0.05) mb.box(lx - 0.12, g, lz - 0.12, lx + 0.12, top - 0.2, lz + 0.12);
+    }
+    // railings on three sides, a gap at the back where the path comes up
+    mb.mat(L.WOOD).hex('#6e5238');
+    const rail = (ax, az, bx, bz) => {
+      const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 1.6));
+      for (let i = 0; i <= n; i++) { const t = i / n; mb.cbox(ax + (bx - ax) * t, top, az + (bz - az) * t, 0.12, 1.05, 0.12); }
+      for (const y of [0.5, 1.0]) mb.beam(ax, top + y, az, bx, top + y, bz, 0.08, 0.08);
+    };
+    rail(-W / 2, D / 2, W / 2, D / 2);
+    rail(-W / 2, -D / 2, -W / 2, D / 2);
+    rail(W / 2, -D / 2, W / 2, D / 2);
+    rail(-W / 2, -D / 2, -1.2, -D / 2);
+    rail(1.2, -D / 2, W / 2, -D / 2);
+    // steps down at the back
+    mb.mat(L.WOOD).hex('#7a5c40');
+    const back = T.s(...P(0, -D / 2 - 1.5));
+    const n = Math.max(1, Math.min(8, Math.round((top - back) / 0.2)));
+    for (let k = 1; k < n; k++) mb.box(-1.1, top - k * (top - back) / n - 0.15, -D / 2 - k * 0.3, 1.1, top - k * (top - back) / n, -D / 2 - (k - 1) * 0.3);
+    // open pavilion: four posts and a hipped roof, at one end
+    const px0 = -W / 2 + 0.6, px1 = -W / 2 + 4.0, pz0 = -D / 2 + 0.8, pz1 = D / 2 - 1.2;
+    mb.mat(L.WOOD).hex('#5a3e2a');
+    for (const [x, z] of [[px0, pz0], [px1, pz0], [px0, pz1], [px1, pz1]]) mb.cbox(x, top, z, 0.18, 2.5, 0.18);
+    mb.mat(L.ROOF_TILE_GREY).hex('#ffffff').hipRoof(px0 - 0.6, pz0 - 0.6, px1 + 0.6, pz1 + 0.6, top + 2.5, 1.2, 0.2);
+    // benches, a coin binocular on a post at the rail, a board naming the peak
+    mb.mat(L.WOOD).hex('#8a6a4c').box(px0 + 0.3, top + 0.42, pz1 - 0.5, px1 - 0.3, top + 0.48, pz1 - 0.1);
+    mb.box(1.5, top + 0.42, D / 2 - 1.1, 4.2, top + 0.48, D / 2 - 0.7);
+    mb.mat(L.PAINT).hex('#2f6e4a').cyl(0.2, top, D / 2 - 0.6, 0.06, 0.06, 1.1, 6, 1);
+    mb.mat(L.PAINT).hex('#3a8a5a').box(-0.05, top + 1.1, D / 2 - 0.85, 0.45, top + 1.35, D / 2 - 0.35);
+    mb.mat(L.METAL).hex('#202224').cyl(0.08, top + 1.2, D / 2 - 0.33, 0.05, 0.05, 0.1, 6, 1).cyl(0.32, top + 1.2, D / 2 - 0.33, 0.05, 0.05, 0.1, 6, 1);
+    mb.mat(L.WOOD).hex('#6e5238').box(W / 2 - 2.2, top, -D / 2 + 0.3, W / 2 - 2.1, top + 1.6, -D / 2 + 0.4);
+    mb.mat(L.WOOD).hex('#d8ccb4').box(W / 2 - 2.9, top + 1.0, -D / 2 + 0.28, W / 2 - 1.4, top + 1.55, -D / 2 + 0.32);
+    mb.reset();
+    // colliders: deck, railings, pavilion posts, benches, the back steps as a ramp
+    const box = (lx0, y0, lz0, lx1, y1, lz1) => {
+      const pts = [P(lx0, lz0), P(lx1, lz0), P(lx0, lz1), P(lx1, lz1)];
+      const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+      ctx.cols.push({ t: 0, x0: Math.min(...xs), y0, z0: Math.min(...zs), x1: Math.max(...xs), y1, z1: Math.max(...zs), m: 0 });
+    };
+    box(-W / 2, gmin - 1, -D / 2, W / 2, top, D / 2);
+    for (const [a, b] of [[[-W / 2, D / 2], [W / 2, D / 2]], [[-W / 2, -D / 2], [-W / 2, D / 2]], [[W / 2, -D / 2], [W / 2, D / 2]], [[-W / 2, -D / 2], [-1.2, -D / 2]], [[1.2, -D / 2], [W / 2, -D / 2]]]) box(Math.min(a[0], b[0]) - 0.08, top, Math.min(a[1], b[1]) - 0.08, Math.max(a[0], b[0]) + 0.08, top + 1.05, Math.max(a[1], b[1]) + 0.08);
+    for (const [x, z] of [[px0, pz0], [px1, pz0], [px0, pz1], [px1, pz1]]) box(x - 0.1, top, z - 0.1, x + 0.1, top + 2.5, z + 0.1);
+    for (let k = 1; k < n; k++) box(-1.1, gmin - 1, -D / 2 - k * 0.3, 1.1, top - k * (top - back) / n, -D / 2 - (k - 1) * 0.3);
+    // a warm lamp under the pavilion roof at night
+    ctx.light(P((px0 + px1) / 2, (pz0 + pz1) / 2)[0], top + 2.3, P((px0 + px1) / 2, (pz0 + pz1) / 2)[1], '#ffd9a0', 1.6, 9, 0.3, { pool: 3, groundY: top + 0.02, halo: 0.4 });
+  }
 }
 
 // ------------------------------------------------------------------ waterfront structures
@@ -1142,6 +1239,52 @@ export function buildMainland(mb, onAviation) {
     mb.wall(x1, z0, x1, z1, SEA.water - 1, 0.2, 0, 0, (z1 - z0) / 8, 1);
   };
   zone(-5200, -4600, 3000, -2900, 58, 1.2);   // north shore
-  zone(-5400, -2900, -3000, 3200, 62, 0.8);   // west shore
+  zone(-4700, -2900, -3000, 3200, 62, 0.8);   // west shore (hills behind it)
   zone(3400, -2600, 4600, 1800, 64, 1.0);     // east shore across the bay
+  // hazy mountain ranges behind the mainland towns, so the horizon isn't flat
+  range(mb, -5600, -5450, 3400, -4620, 'x', 520, 11);
+  range(mb, 4620, -3000, 5450, 2300, 'z', 380, 23);
+  range(mb, -5480, -2600, -4700, 2600, 'z', 300, 37, true);
+}
+// a ridge of mountains over a rectangle: the long axis along 'x' or 'z', rising from the
+// edge facing the island (the high-z / low-x / high-x side) to a ragged crest
+function range(mb, x0, z0, x1, z1, along, peak, seed, westward = false) {
+  const nu = 64, nv = 10;
+  const H = (u, v) => {
+    // u along the range 0..1, v from the front (0) to the back (1)
+    const ridge = 1 - Math.abs(valueNoise(u * 9 + seed, 0.5, seed) * 2 - 1);
+    const crest = 0.45 + 0.55 * ridge * (0.6 + 0.4 * valueNoise(u * 23, seed, seed + 1));
+    const prof = Math.sin(Math.min(1, v / 0.75) * Math.PI / 2) ** 1.6 * (v > 0.75 ? 1 - (v - 0.75) * 0.6 : 1);
+    const ends = Math.min(1, u * 6, (1 - u) * 6);
+    return peak * crest * prof * (0.35 + 0.65 * ends) + valueNoise(u * 60, v * 8, seed + 2) * 18 * v;
+  };
+  const pt = (u, v) => {
+    if (along === 'x') return [x0 + (x1 - x0) * u, z1 - (z1 - z0) * v];
+    return westward ? [x1 - (x1 - x0) * v, z0 + (z1 - z0) * u] : [x0 + (x1 - x0) * v, z0 + (z1 - z0) * u];
+  };
+  const col = (h) => (h < peak * 0.35 ? '#4e6247' : h < peak * 0.7 ? '#55645a' : '#68706f');
+  mb.reset().mat(L.GRASS, 0, 0);
+  const base = mb.n;
+  mb.grow((nu + 1) * (nv + 1), nu * nv * 6);
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const u = i / nu, v = j / nv, h = H(u, v), [x, z] = pt(u, v);
+    const e = 0.004, hu = (H(Math.min(1, u + e), v) - H(Math.max(0, u - e), v)), hv = (H(u, Math.min(1, v + e)) - H(u, Math.max(0, v - e)));
+    const [xu, zu] = pt(Math.min(1, u + e), v), [xa, za] = pt(Math.max(0, u - e), v), [xv, zv] = pt(u, Math.min(1, v + e)), [xb, zb] = pt(u, Math.max(0, v - e));
+    // normal = cross of the two surface tangents
+    const tu = [xu - xa, hu, zu - za], tv = [xv - xb, hv, zv - zb];
+    let nx = tu[1] * tv[2] - tu[2] * tv[1], ny = tu[2] * tv[0] - tu[0] * tv[2], nz = tu[0] * tv[1] - tu[1] * tv[0];
+    if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    const l = Math.hypot(nx, ny, nz) || 1;
+    mb.hex(col(h));
+    mb.vert(x, h - 6, z, nx / l, ny / l, nz / l, x / 40, z / 40);
+  }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1;
+    // wind each triangle upward
+    const up = (p, q, r) => {
+      const P = mb.pos, ax = P[q * 3] - P[p * 3], az = P[q * 3 + 2] - P[p * 3 + 2], bx = P[r * 3] - P[p * 3], bz = P[r * 3 + 2] - P[p * 3 + 2];
+      if (az * bx - ax * bz > 0) mb.tri(p, q, r); else mb.tri(p, r, q);
+    };
+    up(a, b, d); up(a, d, c);
+  }
 }
