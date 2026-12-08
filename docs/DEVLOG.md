@@ -1,5 +1,222 @@
 # Tokyo Nights: development log
 
+## v0.11.0: buildings you can walk into
+
+### What changed
+
+**Venues: 2,872 of the city's 14,614 buildings can be entered**
+- The planner (`src/world/interiors/plan.js`) picks venues from the city layout and sizes
+  each room to fit inside its building's shell, behind a real doorway in the facade.
+- The kind follows the street and the district:
+  - convenience stores on corners and main streets;
+  - cafés, restaurants and bars in shopping and nightlife streets;
+  - clothing, vintage and boutique shops in the shopping districts;
+  - nightclubs and game centres in the entertainment districts;
+  - coin laundries in the residential streets;
+  - lobbies in office towers, department store halls in the big commercial blocks;
+  - apartment buildings with a stair hall, and some of their flats.
+- Counts in the current city: restaurants 644, flats 549, bars 476, cafés 366,
+  convenience stores 207, office lobbies 168, vintage shops 140, apartment halls 108,
+  game centres 53, clothing stores 49, coin laundries 47, boutiques 27, clubs 26 and
+  department stores 12.
+
+**Interior kinds and their layouts (`src/world/interiors/layouts.js`)**
+- Each kind has two or three layouts. The variant is picked from the venue's seed and
+  its district. Room sizes, materials, colours and furniture placement vary within each
+  layout.
+  - **Convenience store:** a chain store (brand stripe, hot snack case, self-serve
+    coffee, ATM, gondola aisles, a wall of drinks fridges, magazines by the window) or a
+    small corner shop with wooden shelves and a radio.
+  - **Clothing:** streetwear (concrete, track lights, neon sign), bright basics, or
+    denim with cubby shelving.
+  - **Secondhand:** vintage clothing rails, an antique shop, or records and books in
+    crates.
+  - **Boutique:** a minimal shop with a jewellery case and plinths, a cosmetics
+    boutique, or a concrete atelier.
+  - **Café:** a kissaten (wainscot, sofas, siphon bar, bookshelf), a modern café with a
+    communal table, or a coffee stand with stools.
+  - **Restaurant:** a ramen counter with a ticket machine, an izakaya with a raised
+    tatami area and paper lanterns, or a set-meal diner. All have an open kitchen.
+  - **Bar:** a counter bar, a standing bar, or a record bar with sofas.
+  - **Nightclub:** a DJ booth, speakers, a bar, a lit dance floor, colour-cycling lights
+    and a mirror ball.
+  - **Game centre:** crane games by the window, rows of cabinets, rhythm and medal
+    machines.
+  - **Coin laundry:** washers and dryers, a folding table, a change machine, vending.
+  - **Office lobby:** a lift core with working lifts, a reception desk, a directory,
+    ticket gates, sofas.
+  - **Department store hall:** pillars, cosmetics islands, an information desk,
+    chandeliers, a roped-off escalator.
+  - **Apartment hall:** stairs up to a landing with the flat doors, mailboxes, a notice
+    board.
+  - **Flats:** a tatami flat, a studio or a student flat. Each has a genkan step,
+    kitchenette, unit bath, futon or bed, low table, TV, closet and AC.
+- **Detail:** furniture, shelving, counters and tills, fridges and freezers, pendants and
+  ceiling panels, posters, signs and menus, clocks, switches and outlets, AC cassettes,
+  exit signs, smoke detectors, extinguishers, plants and small clutter. All are built
+  from a shared parts library (`parts.js`).
+- **Windows:** windows inside show the daylight or the night.
+- **Nobody is inside.** The city stays static: no staff, no customers. Counters say so
+  ("Nobody is behind the counter", self-checkout, a bell to ring).
+
+**Entering and leaving**
+- Each venue's painted facade is cut out where its storefront or door is, and the real
+  storefront, door and room are drawn there. A shader hole slot does the cut, so the
+  static city geometry is untouched.
+- **Doors:**
+  - automatic sliding doors open as you walk up;
+  - sliding and hinged doors open when you walk into them, or with **E**;
+  - lift doors open when called.
+- Doors close by themselves after a few seconds, but never on anyone in the doorway.
+- Each door has a collider while it is shut, and a hinged door's leaf has one while it
+  stands open.
+- **No teleporting:** you walk through the door, and the room is there at the same
+  position and height.
+- **Inside:**
+  - a label names the place as you enter;
+  - rain stays outside;
+  - the camera boom is shorter in small rooms;
+  - the room's walls hide the city behind them, for the occlusion culling.
+
+**Lighting**
+- Room lights are real point lights: ceiling panels, downlights, pendants, lanterns,
+  neon and fridge glow.
+- They join the same light pool as the street lamps. The lights of the room you are in
+  are always picked first.
+- Room surfaces use their own shader: no sun, no sky, an ambient level set per room.
+  Street surfaces ignore the room lights, and room surfaces ignore the street lights.
+- The club and the game centre cycle their light colours.
+- Light switches in flats and halls turn the room's main lights off.
+
+**Interaction (E)**
+- A prompt shows what **E** would do: open or close a door, sit down, look at a shelf or
+  a counter, use a machine.
+- **Seats:** chairs, stools, sofas, cushions and beds. You get up by walking off or
+  pressing **E**, onto clear floor beside the seat.
+- **Machines and switches:** vending machines (a random drink), washers and dryers,
+  arcade cabinets and crane games, TVs, light switches and lift call buttons.
+- **Looking:** most furniture has a line of description.
+- None of this is required. There are no quests.
+
+**Audio**
+- **Outside sounds:** traffic, rain, wind, birds and trains are muffled indoors (lowpass
+  and quieter), easing in as you pass the door.
+- **Machines:** fridges, AC, washers, vending machines, arcade cabinets, and the club's
+  kick drum and bass through the walls play as spatial sources. They are muffled from
+  outside the room.
+- **Doors:**
+  - the automatic door's whoosh, and a two-note chime in convenience stores;
+  - a wooden sliding door's rattle, with a small bell at eateries;
+  - a hinged door's latch and creak, or a steel door's clunk;
+  - the lift's ding.
+- **Footsteps** sound like the floor (wood, tile, stone, vinyl, carpet, tatami). Indoors
+  they get a short room reverb.
+- **Background music:** original, synthesized as it plays (`src/audio/music.js`):
+  - jazz trio in kissaten and bars;
+  - a crackly radio in diners and laundries;
+  - light pop in shops;
+  - lounge in boutiques;
+  - four on the floor in the club;
+  - square-wave arpeggios in the game centre;
+  - slow pads in lobbies.
+
+**Performance**
+- **Lazy building:** venues within 85 m are built in the background, the nearest first,
+  one at a time and one phase per frame (layout and furniture, then the reach check,
+  then meshes).
+- **Cache:** up to 28 built venues are kept, and the least recently used are dropped.
+- **Open venues:** at most 8 at a time, the nearest. An open venue has its meshes
+  visible, its furniture colliders in the grid and a facade hole slot. Unopened venues
+  cost nothing but a door collider.
+- **Shared materials:** interiors use six materials, compiled during loading. Meshes are
+  merged per material per venue.
+- **Reach check:** a flood fill from the door, run as each venue is built:
+  - things seen across a counter get a longer reach;
+  - anything out of reach is dropped.
+
+**Saving**
+- Saving inside a venue keeps the height and the venue. On load, the room is built
+  before the player is placed, so you are back in the same room, on an upper floor too.
+
+### Files
+- **New:**
+  - `src/world/interiors/plan.js` (venue planning, door kinds, names);
+  - `src/world/interiors/build.js` (room shell, storefronts, doors, mesh building, reach
+    check);
+  - `src/world/interiors/parts.js` (furniture and fixtures);
+  - `src/world/interiors/layouts.js` (layouts per kind and variant);
+  - `src/world/interiors/manager.js` (lazy build, open/close, doors, interaction, lights,
+    sounds);
+  - `src/audio/music.js`.
+- **Changed:**
+  - `src/main.js`, `src/ui/hud.js` and `game/index.html` (wiring, prompt, notes,
+    minimap marks, the E key);
+  - `src/audio/audio.js` (outdoor bus, interior sources, door sounds, footsteps);
+  - `src/player/player.js` and `src/player/anim.js` (seating, chair pose);
+  - `src/gfx/materials.js`, `src/gfx/render.js` and `src/gfx/builder.js` (interior
+    shader, indoor lights, facade holes);
+  - `src/gfx/textures.js` (interior texture layers), `src/gfx/weather.js` (dry box);
+  - `src/world/visibility.js` (extra occluders);
+  - `src/world/layout.js`, `src/world/buildings.js`, `src/world/world.js` and
+    `src/world/dress.js` (venue planning, plugs, clear doorways).
+
+### Testing
+- **Headless build of every venue in every variant** (2,872 venues, 7,875 builds):
+  - no exceptions;
+  - every room reachable from its door (a flood fill on a 20 cm grid against the
+    colliders);
+  - every item and seat in reach, except the shopkeeper's stool behind the corner shop
+    counter and a few café seats boxed in by tables (both dropped by the reach check).
+  - The test found and fixed:
+    - a missing import in the restaurant layouts;
+    - a coffee machine facing the window;
+    - student-flat boxes and antique-shop tables blocking the way;
+    - items behind counters out of reach.
+- **In the browser, through the real input, player, collision and door code, for one
+  venue of each of the 14 kinds:**
+  - walking in through the door: 1.6–1.7 s from the pavement, every door opened;
+  - walking into the walls in five directions: the player never left the room or fell
+    through the floor;
+  - walking back out: hinged and sliding doors shut behind the player within 5.2 s.
+    Automatic doors stay open while someone stands in front of them, as they should.
+- **Screenshots inside each kind:** day, and night for the bar and the club. Also the
+  storefronts from the street at night, a seated view, a dark flat with the lights
+  switched off, and a convenience store in a storm (the rain stays outside the glass).
+- **Interaction:**
+  - sitting down and standing up (back on clear floor, free to walk);
+  - arcade and crane;
+  - the light switch and the TV;
+  - the lift call: the doors open after 4.5 s.
+- **Save and restore:** saved inside a flat on the 1st floor, reloaded, back in the same
+  room at the same position, standing on its floor.
+- No console errors.
+
+### Performance
+- **Headless SwiftShader**, v0.10.1 and v0.11.0 back to back, walking (day) and
+  running (night) down streets of venues near Shibuya:
+  - frame tick average 11.2 / 12.4 ms in v0.10.1 and 14.0 / 11.9 ms in v0.11.0, within
+    the noise of software rendering;
+  - draw calls 670 → 687 by day, 1,241 → 1,257 at night;
+  - no shader compiles during play.
+- **Interiors update:** 0.07–0.44 ms per frame on average.
+- **Build steps:** most are 1–5 ms each. The worst single step was 13.5 ms (the first
+  game centre built, before the JIT has warmed up).
+
+### Limitations and remaining issues
+- **Rooms:** one room per venue, plus lift cars and the stair landing. Staff rooms,
+  kitchens behind counters, bathrooms, neighbours' flats and the stairwell are closed
+  doors.
+- **Upper floors:** flats on upper floors open from their apartment hall's landing. Lift
+  cars don't travel between floors: the buttons only answer.
+- **Wall-mounted parts:** a few wall dressing parts (posters, signs) can overlap
+  furniture on busy walls.
+- **Club and game centre:** still dark by design; on dim screens they may need the
+  brightness up.
+- **Reflections:** wet-street reflections don't show the rooms behind the storefronts.
+- **Light pool:** on the Low preset (4 lights), a big room shows only its nearest few
+  lights at full strength. The rest of the room relies on its ambient level and the
+  glowing fixtures.
+
 ## v0.10.1: no see-through ground, and no parts built through walls
 
 ### What changed

@@ -63,6 +63,7 @@ export class Interiors {
     this.open = new Set();    // venues open now
     this.slots = new Array(HOLES).fill(null);
     this.near = [];           // [distance, venue] within BUILD_R, nearest first
+    this.job = null;          // the venue being built (a generator run a phase per frame)
     this.scanT = 0;
     this.inside = null;       // the venue the player is in
     this.indoorK = 0;         // 0 outside .. 1 well inside (eases)
@@ -111,11 +112,13 @@ export class Interiors {
     this._dt = dt;
     this.scanT -= dt;
     if (this.scanT <= 0) { this.scanT = 0.3; this.scan(p.x, p.y, p.z); }
-    // build the nearest unbuilt venue (one per frame)
-    for (const [d, v] of this.near) {
+    // build the nearest unbuilt venue, one phase of it per frame
+    if (this.job) this.stepJob();
+    else for (const [d, v] of this.near) {
       if (d > BUILD_R) break;
       if (this.built.has(v.id)) continue;
-      this.build(v);
+      this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 };
+      this.stepJob();
       break;
     }
     this.where(p);
@@ -239,11 +242,27 @@ export class Interiors {
   }
 
   // ---------------------------------------------------------------- building
+  // A build runs in phases (layout and furniture, reach, meshes), one per frame in the
+  // background, so no single frame pays for a whole venue; ensure() runs them all at once.
+  stepJob() {
+    const J = this.job, t0 = performance.now();
+    let r;
+    try { r = J.it.next(); } catch (e) { r = { done: true, value: null, err: e }; }
+    const ms = performance.now() - t0;
+    J.ms += ms; J.max = Math.max(J.max, ms);
+    if (r.done) { this.job = null; this.finish(J.v, r.value, J, r.err); }
+  }
   build(v) {
-    const t0 = performance.now();
-    let B;
-    try { B = this.make(v); } catch (e) {
-      console.warn('interior build failed', v.kind, v.id, e);
+    if (!this.job || this.job.v !== v) {
+      if (this.job) { const J = this.job; this.job = null; J.it.return(); }
+      this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 };
+    }
+    while (this.job && this.job.v === v) this.stepJob();
+    return this.built.get(v.id);
+  }
+  finish(v, B, J, err) {
+    if (!B) {
+      console.warn('interior build failed', v.kind, v.id, err);
       // a venue that cannot be built stays a closed building
       B = { failed: true, group: new THREE.Group(), meshes: [], togs: {}, cols: [], lights: [], seats: [], items: [], emit: [], inner: [], slot: -1 };
       v.broken = true;
@@ -252,12 +271,13 @@ export class Interiors {
     this.group.add(B.group);
     this.built.set(v.id, B);
     v.rt.used = performance.now();
-    const ms = performance.now() - t0;
-    this.stats.buildMs = ms; this.stats.maxBuildMs = Math.max(this.stats.maxBuildMs, ms);
+    this.stats.buildMs = J.ms; this.stats.maxBuildMs = Math.max(this.stats.maxBuildMs, J.max);
+    const lg = this.stats.log || (this.stats.log = []);
+    lg.push([v.kind, Math.round(J.ms * 10) / 10, Math.round(J.max * 10) / 10]); if (lg.length > 64) lg.shift();
     this.evict();
     return B;
   }
-  make(v) {
+  *makeSteps(v) {
     const ib = new IB(v);
     const { Lk, S, Fs, look } = layout(ib);
     roomShell(ib, S);
@@ -265,8 +285,10 @@ export class Interiors {
     else for (const d of v.doors) doorReveal(ib, d, look.frame || '#6a6e72');
     Lk.fill(ib);
     ib.home();
+    yield;
     // things out of reach get a longer reach (across a counter) or are dropped
     reachPass(ib);
+    yield;
     const doors = doorLeaves(ib, look);
     const mm = makeMeshes(ib, doors, this.mats);
     // the door states get their leaves (main doors keep their state across rebuilds)
@@ -342,7 +364,7 @@ export class Interiors {
     // somebody in the doorway (or in the sweep of a hinged leaf): it must not close
     const busy = level && q.along < PR + 0.05 && Math.abs(q.across) < (d.kind === 'swing' ? w + PR + 0.1 : d.kind === 'elev' ? 2.0 : PR + 0.35);
     // automatic doors see people coming
-    const sees = d.kind === 'auto2' && level && q.along < 1.0 && Math.abs(q.across) < 2.4;
+    const sees = d.kind === 'auto2' && level && q.along < 0.7 && Math.abs(q.across) < 1.8;
     // walking into a manual door pushes it open
     if (d.kind !== 'elev' && d.kind !== 'auto2' && s.target === 0 && level && q.along < 0.02 && Math.abs(q.across) < PR + 0.16) {
       const [nx, nz] = this.normal(s);

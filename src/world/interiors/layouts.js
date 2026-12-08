@@ -320,7 +320,7 @@ function clothingStyle(ib) {
     { floor: L.I_WOODFLOOR, floorCol: '#f4ece0', wall: L.I_PLASTER, wallCol: '#f4f4f2', ceil: L.I_PLASTER, ceilCol: '#ffffff', skirt: '#e8e8e4' },
     { floor: L.I_WOODFLOOR, floorCol: '#a08060', wall: L.BRICK, wallCol: '#d8c8b8', wallTile: 3, ceil: L.I_PLASTER, ceilCol: '#2a2a2a' },
   ][vr];
-  return style(ib, S, { ext: fc.ext, extLayer: L.PAINT, frame: fc.frame, glassA: 0.08 }, { frame: fc.frame, wood: '#4a3a2a', swing: rng.chance(0.5) ? 'glass' : 'wood' }, vr === 1 ? 1.12 : 0.95, vr === 0 ? 'stone' : 'wood');
+  return style(ib, S, { ext: fc.ext, extLayer: L.PAINT, frame: fc.frame, glassA: 0.08 }, { frame: fc.frame, wood: '#4a3a2a', swing: rng.chance(0.5) ? 'glass' : 'wood' }, vr === 1 ? 0.9 : 0.95, vr === 0 ? 'stone' : 'wood');
 }
 function clothingFill(ib) {
   const { r, d, W, D, left, cx } = geo(ib), rng = ib.rng, vr = ib.variant;
@@ -410,7 +410,7 @@ function vintageStyle(ib) {
     { floor: L.I_WOODFLOOR, floorCol: '#6a5038', wall: L.WOOD, wallCol: '#8a6a4a', wallTile: 2, ceil: L.I_PLASTER, ceilCol: '#c8bca8', cornice: '#5a4030' },
     { floor: L.CONCRETE, floorCol: '#8a8478', wall: L.BRICK, wallCol: '#b8a898', ceil: L.I_PLASTER, ceilCol: '#3a3632' },
   ][vr];
-  return style(ib, S, { ext: wood ? '#5a4030' : fc.ext, extLayer: wood ? L.WOOD : L.PAINT, frame: wood ? '#4a3220' : fc.frame, glassA: 0.14, frost: wood ? 0.6 : 0, lattice: wood && vr === 1 ? '#4a3220' : null }, { frame: fc.frame, wood: '#5a4030', slide: 'lattice', swing: 'wood' }, 0.82, 'wood');
+  return style(ib, S, { ext: wood ? '#5a4030' : fc.ext, extLayer: wood ? L.WOOD : L.PAINT, frame: wood ? '#4a3220' : fc.frame, glassA: 0.14, frost: wood ? 0.6 : 0, lattice: wood && vr === 1 ? '#4a3220' : null }, { frame: fc.frame, wood: '#5a4030', slide: 'lattice', swing: 'wood' }, vr === 1 ? 1.0 : 0.9, 'wood');
 }
 function vintageFill(ib) {
   const { r, d, W, D, left, cx } = geo(ib), rng = ib.rng, vr = ib.variant;
@@ -913,9 +913,9 @@ function barFill(ib) {
 function clubStyle(ib) {
   const vr = ib.variant;
   return style(ib,
-    { floor: L.I_CARPET, floorCol: vr ? '#8a7a9a' : '#ffffff', wall: L.CONCRETE_DARK, wallCol: '#3a3840', wallTile: 3, ceil: L.CONCRETE_DARK, ceilCol: '#1a1a1e' },
+    { floor: L.I_CARPET, floorCol: vr ? '#8a7a9a' : '#ffffff', wall: L.CONCRETE_DARK, wallCol: '#4c4856', wallTile: 3, ceil: L.CONCRETE_DARK, ceilCol: '#26262c' },
     { ext: '#151515', extLayer: L.PAINT, frame: '#151515', window: false },
-    { solid: '#151515', frame: '#151515', swing: 'solid' }, 0.3, 'carpet');
+    { solid: '#151515', frame: '#151515', swing: 'solid' }, 0.6, 'carpet');
 }
 function clubFill(ib) {
   const { r, W, D, left, cx } = geo(ib), rng = ib.rng, vr = ib.variant;
@@ -1030,9 +1030,9 @@ function changeMachine(ib, x, z, a) {
 // ================================================================ game centre
 function arcadeStyle(ib) {
   return style(ib,
-    { floor: L.I_CARPET, floorCol: '#ffffff', wall: L.I_PLASTER, wallCol: '#2a2a3a', ceil: L.I_CEILING, ceilCol: '#3a3a4a' },
+    { floor: L.I_CARPET, floorCol: '#ffffff', wall: L.I_PLASTER, wallCol: '#3c3c52', ceil: L.I_CEILING, ceilCol: '#4a4a5c' },
     { ext: '#1a1a2a', extLayer: L.PAINT, frame: '#c8c8c4', glassA: 0.08 },
-    { frame: '#c8c8c4' }, 0.55, 'carpet');
+    { frame: '#c8c8c4' }, 0.9, 'carpet');
 }
 function arcadeFill(ib) {
   const { r, d, W, D, left } = geo(ib), rng = ib.rng, vr = ib.variant;

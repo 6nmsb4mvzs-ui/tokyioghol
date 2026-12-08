@@ -8,7 +8,15 @@ and canals lined with cherry trees, a big central park, shrines, beaches,
 promenades, quays and a container port. There is a full day/night cycle and
 changing weather.
 
-The city is static: there are no cars, pedestrians or trains, just the place itself.
+Thousands of buildings can be walked into: convenience stores, clothing, vintage
+and boutique shops, cafés, ramen shops, izakaya and diners, bars, nightclubs, game
+centres, coin laundries, office lobbies, department stores, apartment halls and
+flats. Doors open, lights switch on and off, and you can sit down, play a crane
+game or get a can from a vending machine with **E**. Nothing is required: there are
+no missions.
+
+The city is static: there are no cars, pedestrians or trains, just the place itself
+(the shops and bars are open, but nobody is inside).
 The advertising on billboards, screens and posters is made up: invented brands and
 campaigns drawn in the style of Tokyo street ads.
 
@@ -60,6 +68,7 @@ the game window uses its own separate profile.
 | Walk | W A S D / arrow keys |
 | Run / sprint | Shift / Shift + Ctrl |
 | Jump, climb out of the river | Space |
+| Use: doors, seats, machines, switches (a prompt shows what) | E |
 | Look around | Mouse (click the game to capture it) |
 | Zoom the camera | Mouse wheel |
 | First-person view (you see your own hands and body) | V |
@@ -97,8 +106,9 @@ Open `game/index.html` in a browser to test. To publish an update, raise `build`
 Project layout:
 
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision, and visibility culling (`visibility.js`: distance, LOD, frustum and occlusion)
+- `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), room and door building (`build.js`), furniture (`parts.js`), layouts per kind (`layouts.js`) and the run-time manager (`manager.js`)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer
 - `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`), camera and input
 - `src/ui/`: HUD, map, menus, update checker
-- `src/audio/`: procedural soundscape
+- `src/audio/`: procedural soundscape and the venues' synthesized background music (`music.js`)
 - `macos/`: launcher and installer scripts; `Tokyo Nights.app` is the double-click launcher
