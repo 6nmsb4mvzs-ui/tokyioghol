@@ -1,0 +1,466 @@
+// Geometry of one venue: the room shell, the real storefront that replaces the painted one while
+// the venue is open, the door leaves and what the kind's layout puts inside (layouts.js).
+//
+// Everything is drawn in the venue's local frame (v.F: x along the street face, z = 0 on the
+// face and negative into the building, y over the pad base). Four builders share it:
+//   mb  interior surfaces (interior shader: room lights and ambient only)
+//   xb  surfaces facing the street (storefront, door reveals: the city shader, lit by the sky)
+//   sb  sign atlas parts inside (menus, posters, clocks)   dm  decals inside (flyers, notices)
+//   gl  glass (transparent, vertex alpha: clear, tinted or frosted)
+// plus toggle builders (tb) for parts that switch on and off (lamps, screens).
+import * as THREE from 'three';
+import { MeshBuilder } from '../../gfx/builder.js';
+import { L } from '../../gfx/textures.js';
+import { RNG } from '../../core/rng.js';
+import { lin } from '../kit.js';
+import { FRONT_T } from './plan.js';
+
+export class IB {
+  constructor(v) {
+    const F = v.F;
+    this.v = v; this.F = F; this.r = v.room; this.kind = v.kind;
+    this.rng = new RNG(v.seed);
+    this.variant = 0;
+    this.mb = F.use(new MeshBuilder(16384));
+    this.xb = F.use(new MeshBuilder(4096));
+    // weathering on the street side measures heights from the pad, like the shell around it
+    this.xb.groundRef = () => v.P;
+    this.sb = F.use(new MeshBuilder(1024));
+    this.dm = F.use(new MeshBuilder(1024));
+    this.gl = F.use(new MeshBuilder(1024));
+    this.togs = {};
+    this.cols = []; this.lights = []; this.seats = []; this.items = []; this.emit = [];
+    this.busy = [];
+    this.amb = 1;
+    this.floor = 'wood';
+    // collider context for Frame.box / Frame.ramp (world coordinates, no terrain lift)
+    const cols = this.cols;
+    this.cc = {
+      box(x0, y0, z0, x1, y1, z1, m = 0) { if (x1 - x0 > 1e-3 && z1 - z0 > 1e-3) cols.push({ t: 0, x0, y0, z0, x1, y1, z1, m }); },
+      ramp(x0, y0, z0, x1, y1, z1, dir, m = 0, th = 0) { cols.push({ t: 1, x0, y0, z0, x1, y1, z1, d: dir, m, th }); },
+    };
+  }
+  // material state of the interior builder; amb is the ambient level of the room
+  m(layer, emis = 0, flags = 0) { return this.mb.mat(layer, emis, flags, this.amb); }
+  // a toggle builder: drawn into its own mesh that switches on and off
+  tb(key) {
+    let b = this.togs[key];
+    if (!b) { b = this.togs[key] = this.F.use(new MeshBuilder(1024)); if (this.cur) this.cur.use(b); }
+    return b;
+  }
+  // a solid box (collider) in local coordinates
+  solid(x0, y0, z0, x1, y1, z1) { this.F.box(this.cc, x0, y0, z0, x1, y1, z1); }
+  // a stair flight / ramp collider rising toward local dir ('+x', '-x', '+z', '-z')
+  ramp(x0, z0, x1, z1, y0, y1, dir, th = 0.45) { this.F.ramp(this.cc, x0, z0, x1, z1, y0, y1, dir, 0, th); }
+  // a room light (one of the pooled point lights while the player is near)
+  light(x, y, z, hex, i, range, o = {}) {
+    const c = lin(hex), F = this.F;
+    const Lt = { x: F.wx(x, z), y: F.oy + y, z: F.wz(x, z), r: c.r, g: c.g, b: c.b, i, range, thr: 0, indoor: true, always: true, off: false, grp: o.grp || 'main', pri: o.pri || 1 };
+    this.lights.push(Lt);
+    return Lt;
+  }
+  // somewhere to sit: seat centre (x, z), seat height h over the floor, facing local angle a
+  seat(x, z, h, a, o = {}) {
+    const F = this.F, y = o.y ?? this.r.y0;
+    const fx = Math.sin(a), fz = Math.cos(a);
+    const fw = o.fwd ?? (h < 0.2 ? 0 : 0.14), out = o.out ?? 0.65;
+    const px = x + fx * fw, pz = z + fz * fw, sx = x + fx * out, sz = z + fz * out;
+    this.seats.push({ x: F.wx(px, pz), z: F.wz(px, pz), y: F.oy + y, h, yaw: F.yaw + a, sx: F.wx(sx, sz), sz: F.wz(sx, sz), cx: F.wx(x, z), cz: F.wz(x, z), label: o.label || 'Sit down' });
+  }
+  // something to look at or use (E): o = { label, act, text, r, ... }
+  item(x, y, z, o) {
+    const F = this.F;
+    const it = Object.assign({ x: F.wx(x, z), y: F.oy + y, z: F.wz(x, z), r: 1.1, act: 'look' }, o);
+    this.items.push(it);
+    return it;
+  }
+  emitter(type, x, y, z) { const F = this.F; this.emit.push({ type, x: F.wx(x, z), y: F.oy + y, z: F.wz(x, z) }); }
+  // floor space (local x/z rects) taken by furniture and walkways
+  take(x0, z0, x1, z1) { this.busy.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]); }
+  free(x0, z0, x1, z1, pad = 0) {
+    const r = this.r;
+    if (Math.min(x0, x1) < r.x0 - 1e-3 || Math.max(x0, x1) > r.x1 + 1e-3 || Math.min(z0, z1) < r.z0 - 1e-3 || Math.max(z0, z1) > r.z1 + 1e-3) return false;
+    const a0 = Math.min(x0, x1) - pad, a1 = Math.max(x0, x1) + pad, b0 = Math.min(z0, z1) - pad, b1 = Math.max(z0, z1) + pad;
+    for (const q of this.busy) if (a1 > q[0] + 1e-3 && a0 < q[2] - 1e-3 && b1 > q[1] + 1e-3 && b0 < q[3] - 1e-3) return false;
+    return true;
+  }
+  // Place a part: its own frame at local (x, z) turned by local angle a (its front, +z, then
+  // faces (sin a, cos a)), standing at height y (default the floor). Every builder follows it
+  // until home().
+  at(x, z, a = 0, y = this.r.y0) {
+    const p = new PF(this, x, z, a, y);
+    this.cur = p;
+    for (const b of this.builders()) p.use(b);
+    return p;
+  }
+  home() { this.cur = null; for (const b of this.builders()) this.F.use(b); }
+  builders() { return [this.mb, this.sb, this.dm, this.gl, ...Object.values(this.togs)]; }
+  // an inward-facing wall quad from (x0, z0) to (x1, z1) (normal = (-dz, 0, dx))
+  wallIn(b, x0, z0, x1, z1, y0, y1, tile) {
+    b.wallT(x0, z0, x1, z1, y0, y1, tile, tile, x0 + z0);
+  }
+}
+
+// A part's frame inside the room (see IB.at): part-local x across it, z toward its front.
+export class PF {
+  constructor(ib, x, z, a, y) {
+    this.ib = ib; this.x = x; this.z = z; this.a = a; this.y = y;
+    this.c = Math.round(Math.cos(a) * 1e6) / 1e6; this.s = Math.round(Math.sin(a) * 1e6) / 1e6;
+  }
+  lx(px, pz) { return this.x + px * this.c + pz * this.s; }
+  lz(px, pz) { return this.z - px * this.s + pz * this.c; }
+  use(b) {
+    const F = this.ib.F, x = this.x, z = this.z;
+    b.at(F.wx(x, z), F.oy + this.y, F.wz(x, z), F.yaw + this.a);
+    return b;
+  }
+  // local (room) rect of a part-local rect
+  rect(x0, z0, x1, z1) {
+    const ax = this.lx(x0, z0), az = this.lz(x0, z0), bx = this.lx(x1, z1), bz = this.lz(x1, z1);
+    return [Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)];
+  }
+  solid(x0, y0, z0, x1, y1, z1) { const q = this.rect(x0, z0, x1, z1); this.ib.solid(q[0], this.y + y0, q[1], q[2], this.y + y1, q[3]); }
+  take(x0, z0, x1, z1) { const q = this.rect(x0, z0, x1, z1); this.ib.take(q[0], q[1], q[2], q[3]); }
+  light(px, py, pz, hex, i, range, o) { return this.ib.light(this.lx(px, pz), this.y + py, this.lz(px, pz), hex, i, range, o); }
+  seat(px, pz, h, pa = 0, o = {}) { this.ib.seat(this.lx(px, pz), this.lz(px, pz), h, this.a + pa, { ...o, y: this.y }); }
+  item(px, py, pz, o) { return this.ib.item(this.lx(px, pz), this.y + py, this.lz(px, pz), o); }
+  emitter(type, px, py, pz) { this.ib.emitter(type, this.lx(px, pz), this.y + py, this.lz(px, pz)); }
+  end() { this.ib.home(); }
+}
+
+// ---------------------------------------------------------------- room shell
+// S: { floor, floorCol, floorTile, wall, wallCol, wallTile, ceil, ceilCol, ceilTile,
+//      skirt (hex | null), wain: { layer, col, h, tile } | null, cornice (hex | null) }
+export function roomShell(ib, S) {
+  const r = ib.r, mb = ib.mb;
+  ib.m(S.floor).hex(S.floorCol || '#ffffff');
+  mb.flat(r.x0, r.z0, r.x1, r.z1, r.y0, S.floorTile || 2);
+  ib.m(S.ceil).hex(S.ceilCol || '#ffffff');
+  mb.flat(r.x0, r.z0, r.x1, r.z1, r.y1, S.ceilTile || 2.4, true);
+  const walls = [
+    [r.x0, r.z0, r.x1, r.z0], // back
+    [r.x0, r.z1, r.x0, r.z0], // left
+    [r.x1, r.z0, r.x1, r.z1], // right
+  ];
+  // a door-only front (apartments, walk-up halls): the inner face of the front wall
+  if (!ib.v.front) walls.push(null);
+  ib.m(S.wall).hex(S.wallCol || '#ffffff');
+  for (const w of walls) if (w) ib.wallIn(mb, w[0], w[1], w[2], w[3], r.y0, r.y1, S.wallTile || 3);
+  if (!ib.v.front) frontWallIn(ib, S);
+  if (S.wain) {
+    ib.m(S.wain.layer).hex(S.wain.col);
+    const o = 0.012, h = r.y0 + S.wain.h;
+    ib.wallIn(mb, r.x0, r.z0 + o, r.x1, r.z0 + o, r.y0, h, S.wain.tile || 1);
+    ib.wallIn(mb, r.x0 + o, r.z1, r.x0 + o, r.z0, r.y0, h, S.wain.tile || 1);
+    ib.wallIn(mb, r.x1 - o, r.z0, r.x1 - o, r.z1, r.y0, h, S.wain.tile || 1);
+    ib.m(L.WOOD).hex(S.wain.rail || '#5a4030');
+    mb.box(r.x0, h, r.z0, r.x1, h + 0.04, r.z0 + 0.035, { sides: 4 });
+    mb.box(r.x0, h, r.z0, r.x0 + 0.035, h + 0.04, r.z1, { sides: 2 });
+    mb.box(r.x1 - 0.035, h, r.z0, r.x1, h + 0.04, r.z1, { sides: 8 });
+  }
+  if (S.skirt) {
+    ib.m(L.PAINT).hex(S.skirt);
+    const h = r.y0 + 0.08, t = 0.014;
+    mb.box(r.x0, r.y0, r.z0, r.x1, h, r.z0 + t, { sides: 4 });
+    mb.box(r.x0, r.y0, r.z0, r.x0 + t, h, r.z1, { sides: 2 });
+    mb.box(r.x1 - t, r.y0, r.z0, r.x1, h, r.z1, { sides: 8 });
+  }
+  if (S.cornice) {
+    ib.m(L.PAINT).hex(S.cornice);
+    const y = r.y1 - 0.06, t = 0.03;
+    mb.box(r.x0, y, r.z0, r.x1, r.y1, r.z0 + t, { sides: 4, top: false, bottom: true });
+    mb.box(r.x0, y, r.z0, r.x0 + t, r.y1, r.z1, { sides: 2, top: false, bottom: true });
+    mb.box(r.x1 - t, y, r.z0, r.x1, r.y1, r.z1, { sides: 8, top: false, bottom: true });
+  }
+}
+
+// inner face of a solid front wall with its door openings (and their reveals)
+function frontWallIn(ib, S) {
+  const r = ib.r, mb = ib.mb, z = r.z1;
+  const ops = ib.v.doors.filter((d) => d.main || d.front).map((d) => ({ x0: d.x0, x1: d.x1, y0: d.y0, y1: d.y0 + d.h }));
+  ib.m(S.wall).hex(S.wallCol || '#ffffff');
+  for (const p of solidPieces({ x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }, ops)) mb.wallT(p.x1, z, p.x0, z, p.y0, p.y1, S.wallTile || 3, S.wallTile || 3, -p.x1);
+}
+
+// the rectangle R minus the openings, as boxes (x strips)
+export function solidPieces(R, ops) {
+  const xs = [R.x0, R.x1];
+  for (const o of ops) { if (o.x0 > R.x0 && o.x0 < R.x1) xs.push(o.x0); if (o.x1 > R.x0 && o.x1 < R.x1) xs.push(o.x1); }
+  xs.sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = xs[i], b = xs[i + 1];
+    if (b - a < 1e-4) continue;
+    const m = (a + b) / 2;
+    const cut = ops.filter((o) => o.x0 < m && o.x1 > m).map((o) => [Math.max(R.y0, o.y0), Math.min(R.y1, o.y1)]).filter((q) => q[1] > q[0]).sort((p, q) => p[0] - q[0]);
+    let y = R.y0;
+    for (const [c0, c1] of cut) { if (c0 > y + 1e-4) out.push({ x0: a, x1: b, y0: y, y1: c0 }); y = Math.max(y, c1); }
+    if (R.y1 > y + 1e-4) out.push({ x0: a, x1: b, y0: y, y1: R.y1 });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- storefront
+// The street side of a shop while it is open: solid parts (bulkhead, piers, fascia, plinth)
+// as boxes through the wall's thickness, framed panes of glass and the door openings. It fills
+// exactly the hole cut into the painted facade (v.plugL).
+// F: { style, ext (hex), extLayer, frame (hex), glassA, frost, lattice, kick, head }
+export function storefront(ib, Fs) {
+  const v = ib.v, r = ib.r, P = v.plugL, fr = v.front;
+  const style = fr.style, top = fr.top, fy = r.y0;
+  const T = FRONT_T, rng = ib.rng;
+  const ops = [];
+  for (const d of v.doors) if (d.main || d.front) ops.push({ x0: d.x0, x1: d.x1, y0: d.y0, y1: d.y0 + d.h, door: d });
+  const kick = Fs.kick ?? (style === 'curtain' ? fy + 0.05 : style === 'wood' ? fy + 0.55 : fy + 0.4);
+  const head = Fs.head ?? (style === 'curtain' ? top - 0.3 : style === 'wood' ? Math.min(top - 0.55, fy + 2.15) : Math.min(top - 0.45, fy + 2.45));
+  const panes = [];
+  const d0 = v.doors[0];
+  const spans = [];
+  if (style === 'glass' || style === 'curtain' || style === 'wood') {
+    spans.push([r.x0 + 0.08, d0.x0 - (style === 'curtain' ? 0.06 : 0.14)], [d0.x1 + (style === 'curtain' ? 0.06 : 0.14), r.x1 - 0.08]);
+  } else if (style === 'entrance') {
+    // a sidelight beside the door
+    const left = d0.x0 - r.x0 > r.x1 - d0.x1;
+    spans.push(left ? [d0.x0 - 0.55, d0.x0 - 0.1] : [d0.x1 + 0.1, d0.x1 + 0.55]);
+  } else if (style === 'solid' && Fs.window !== false) {
+    // one small window on the wider side
+    const left = d0.x0 - r.x0 > r.x1 - d0.x1;
+    const c = left ? (r.x0 + d0.x0) / 2 : (d0.x1 + r.x1) / 2, w = Math.min(0.9, (left ? d0.x0 - r.x0 : r.x1 - d0.x1) - 0.6);
+    if (w > 0.45) panes.push({ x0: c - w / 2, x1: c + w / 2, y0: fy + 1.05, y1: fy + 1.75, glass: true, small: true });
+  }
+  for (const [a, b] of spans) {
+    if (b - a < 0.45) continue;
+    const n = Math.max(1, Math.ceil((b - a) / (style === 'curtain' ? 1.5 : 1.7)));
+    const mw = style === 'curtain' ? 0.05 : 0.07, w = (b - a - mw * (n - 1)) / n;
+    const y0 = style === 'entrance' ? fy + 0.05 : kick, y1 = style === 'entrance' ? d0.y0 + d0.h : head;
+    for (let k = 0; k < n; k++) panes.push({ x0: a + k * (w + mw), x1: a + k * (w + mw) + w, y0, y1, glass: true });
+  }
+  for (const p of panes) ops.push(p);
+  // solid parts: exterior faces with the city shader, the inner face with the room's
+  const R = { x0: P.x0, x1: P.x1, y0: P.y0, y1: P.y1 };
+  const xb = ib.xb, mb = ib.mb;
+  for (const p of solidPieces(R, ops)) {
+    const bulk = p.y1 <= kick + 1e-3 && p.y0 >= fy - 1e-3, plinth = p.y1 <= fy + 1e-3, fascia = p.y0 >= head - 1e-3;
+    if (plinth) xb.mat(L.CONCRETE).hex('#a8a49c');
+    else if (bulk) xb.mat(Fs.bulkLayer ?? Fs.extLayer, 0, 0, 0).hex(Fs.bulk || Fs.ext);
+    else if (fascia) xb.mat(Fs.extLayer, 0, 0, 0).hex(Fs.ext);
+    else xb.mat(Fs.pierLayer ?? Fs.extLayer, 0, 0, 0).hex(Fs.pier || Fs.ext);
+    xb.box(p.x0, p.y0, -T, p.x1, p.y1, 0, { sides: 14, bottom: true });
+    // inner face, only where the room sees it
+    const a = Math.max(p.x0, r.x0), b = Math.min(p.x1, r.x1), y0 = Math.max(p.y0, r.y0), y1 = Math.min(p.y1, r.y1);
+    if (b - a > 1e-3 && y1 - y0 > 1e-3) {
+      ib.m(Fs.inLayer ?? L.I_PLASTER).hex(Fs.inCol || '#e8e4dc');
+      mb.wallT(b, -T, a, -T, y0, y1, 3, 3, -b);
+    }
+  }
+  // frames and glass
+  const fc = Fs.frame || '#3a3c40', fl = Fs.frameLayer ?? L.METAL;
+  for (const p of panes) {
+    const t = p.small ? 0.05 : 0.045, zf = -T / 2;
+    xb.mat(fl).hex(fc);
+    xb.box(p.x0, p.y0, zf - 0.04, p.x1, p.y0 + t, zf + 0.04, { sides: 15 });
+    xb.box(p.x0, p.y1 - t, zf - 0.04, p.x1, p.y1, zf + 0.04, { sides: 15, bottom: true });
+    xb.box(p.x0, p.y0, zf - 0.04, p.x0 + t, p.y1, zf + 0.04, { sides: 15, top: false });
+    xb.box(p.x1 - t, p.y0, zf - 0.04, p.x1, p.y1, zf + 0.04, { sides: 15, top: false });
+    // a transom bar across tall shop windows
+    if (!p.small && p.y1 - p.y0 > 2.4 && style !== 'curtain') xb.box(p.x0, p.y1 - 0.5, zf - 0.03, p.x1, p.y1 - 0.46, zf + 0.03, { sides: 15, bottom: true });
+    ib.gl.mat(0).hex(Fs.glass || '#b8c8d0').alpha(Fs.glassA ?? 0.12);
+    ib.gl.quad(p.x0 + t, p.y0 + t, zf, p.x1 - t, p.y0 + t, zf, p.x1 - t, p.y1 - t, zf, p.x0 + t, p.y1 - t, zf);
+    // frosted lower part (wooden shopfronts, bars)
+    if (Fs.frost && !p.small) {
+      const fy1 = Math.min(p.y1 - t, p.y0 + Fs.frost);
+      ib.gl.hex('#f0f0ea').alpha(0.72).quad(p.x0 + t, p.y0 + t, zf - 0.004, p.x1 - t, p.y0 + t, zf - 0.004, p.x1 - t, fy1, zf - 0.004, p.x0 + t, fy1, zf - 0.004);
+    }
+    // a wooden lattice in front (koshi)
+    if (Fs.lattice && !p.small) {
+      xb.mat(L.WOOD).hex(Fs.lattice);
+      const step = 0.085, z0 = -0.05, z1 = -0.012;
+      for (let x = p.x0 + t + 0.02; x < p.x1 - t - 0.02; x += step) xb.box(x, p.y0 + t, z0, x + 0.024, p.y1 - t, z1, { sides: 15, top: false });
+      xb.box(p.x0, p.y0 + t, z0, p.x1, p.y0 + t + 0.05, z1, { sides: 15 });
+      xb.box(p.x0, p.y1 - t - 0.05, z0, p.x1, p.y1 - t, z1, { sides: 15, bottom: true });
+    }
+  }
+  // door frames and thresholds (the reveal of the opening)
+  for (const o of ops) if (o.door) doorReveal(ib, o.door, fc, fl);
+  void rng;
+}
+
+// jambs, head and threshold of a door opening through the front wall
+export function doorReveal(ib, d, fc = '#3a3c40', fl = L.METAL) {
+  const xb = ib.xb, T = FRONT_T;
+  const y0 = d.y0, y1 = d.y0 + d.h;
+  xb.mat(fl).hex(fc);
+  // jambs facing into the opening, the head facing down, a metal threshold
+  xb.wall(d.x0, -T, d.x0, 0, y0, y1, 0, 0, 1, 1);
+  xb.wall(d.x1, 0, d.x1, -T, y0, y1, 0, 0, 1, 1);
+  xb.quad(d.x0, y1, 0, d.x1, y1, 0, d.x1, y1, -T, d.x0, y1, -T);
+  xb.mat(L.METAL).hex('#8a8a86').quad(d.x0, y0 + 0.004, 0, d.x1, y0 + 0.004, 0, d.x1, y0 + 0.004, -T, d.x0, y0 + 0.004, -T);
+  // a slim frame proud of the wall on the street side
+  xb.mat(fl).hex(fc);
+  xb.box(d.x0 - 0.05, y0, -0.005, d.x0, y1 + 0.05, 0.02, { sides: 14 });
+  xb.box(d.x1, y0, -0.005, d.x1 + 0.05, y1 + 0.05, 0.02, { sides: 14 });
+  xb.box(d.x0 - 0.05, y1, -0.005, d.x1 + 0.05, y1 + 0.05, 0.02, { sides: 14, bottom: true });
+}
+
+// ---------------------------------------------------------------- door leaves
+// Each leaf is a group of meshes built around its pivot: swing leaves turn about the hinge,
+// sliding leaves move along the face on the inside of the wall.
+// Returns door runtime objects: { d, leaves: [{ pivot (local x, z), type, dir, travel, w, geo }], ... }
+export function doorLeaves(ib, look) {
+  const out = [];
+  const v = ib.v, T = FRONT_T;
+  for (const d of v.doors) {
+    const w = d.x1 - d.x0, h = d.h;
+    const leaves = [];
+    const L1 = (o) => { leaves.push(o); return o; };
+    if (d.kind === 'auto2' || d.kind === 'slide2' || d.kind === 'elev') {
+      const hw = w / 2 + 0.02, z = d.kind === 'elev' ? d.z : -T - 0.04;
+      L1({ px: d.x0, pz: z, type: 'slide', dir: -1, travel: hw - 0.06, w: hw, h, mode: d.kind === 'slide2' ? 'lattice' : d.kind === 'elev' ? 'elev' : 'glass' });
+      L1({ px: d.x1 - hw, pz: z, type: 'slide', dir: 1, travel: hw - 0.06, w: hw, h, mode: d.kind === 'slide2' ? 'lattice' : d.kind === 'elev' ? 'elev' : 'glass' });
+    } else if (d.kind === 'slide') {
+      // slides toward the side with more wall
+      const r = ib.r, left = d.x0 - r.x0 > r.x1 - d.x1;
+      L1({ px: d.x0 - 0.02, pz: -T - 0.04, type: 'slide', dir: left ? -1 : 1, travel: w - 0.08, w: w + 0.04, h, mode: look.slide || 'lattice' });
+    } else {
+      // hinged: shops open inward, flats outward (onto the corridor)
+      const out = !!d.steel;
+      const hingeLeft = d.hinge ? d.hinge === 'l' : ((v.seed >> 3) & 1) === 0;
+      const z = out ? -0.035 : -T + 0.035;
+      L1({ px: hingeLeft ? d.x0 + 0.005 : d.x1 - 0.005, pz: z, type: 'swing', dir: (hingeLeft ? 1 : -1) * (out ? -1 : 1), hinge: hingeLeft ? 1 : -1, w: w - 0.01, h, mode: d.steel ? 'steel' : look.swing || 'wood' });
+    }
+    for (const lf of leaves) lf.geo = leafGeometry(ib, lf, d, look);
+    out.push({ d, leaves });
+  }
+  return out;
+}
+
+// leaf geometry around its pivot: { ext, int, glass } MeshBuilders (leaf local, unrotated)
+function leafGeometry(ib, lf, d, look) {
+  const ext = new MeshBuilder(512), int = new MeshBuilder(512), gl = new MeshBuilder(64);
+  ext.groundRef = () => ib.v.P;
+  const amb = ib.amb;
+  // swing leaves extend from the hinge along +x (hinge 1) or -x (hinge -1); sliding ones +x
+  const s = lf.type === 'swing' ? lf.hinge : 1;
+  const a = s > 0 ? 0 : -lf.w, b = s > 0 ? lf.w : 0;
+  const h = lf.h - 0.01, t = 0.045, y0 = 0.005;
+  const both = (fn) => { fn(ext, 0); fn(int, amb); };
+  const slab = (B, lay, col, x0, yy0, x1, yy1, z0, z1, k) => {
+    // exterior builder: +z face and edges; interior builder: -z face
+    if (B === ext) B.mat(lay, 0, 0, 0).hex(col).box(x0, yy0, z0, x1, yy1, z1, { sides: 14, bottom: true });
+    else B.mat(lay, 0, 0, k).hex(col).box(x0, yy0, z0, x1, yy1, z1, { sides: 1, top: false });
+  };
+  const mode = lf.mode;
+  if (mode === 'glass' || mode === 'elev') {
+    const fc = mode === 'elev' ? '#b8bcc0' : look.frame || '#3a3c40';
+    const fw = 0.05;
+    if (mode === 'elev') {
+      both((B, k) => slab(B, L.METAL, fc, a, y0, b, h, -0.02, 0.02, k));
+    } else {
+      both((B, k) => {
+        slab(B, L.METAL, fc, a, y0, b, y0 + 0.11, -t / 2, t / 2, k);
+        slab(B, L.METAL, fc, a, h - fw, b, h, -t / 2, t / 2, k);
+        slab(B, L.METAL, fc, a, y0, a + fw, h, -t / 2, t / 2, k);
+        slab(B, L.METAL, fc, b - fw, y0, b, h, -t / 2, t / 2, k);
+      });
+      gl.mat(0).hex('#b8c8d0').alpha(0.12).quad(a + fw, y0 + 0.11, 0, b - fw, y0 + 0.11, 0, b - fw, h - fw, 0, a + fw, h - fw, 0);
+      // a pull bar
+      ext.mat(L.METAL, 0, 0, 0).hex('#c8c8c4').box(s > 0 ? b - 0.12 : a + 0.09, 0.85, 0.02, s > 0 ? b - 0.09 : a + 0.12, 1.35, 0.05);
+    }
+  } else if (mode === 'lattice') {
+    // wooden sliding leaf: frame, frosted panes, lattice
+    const wc = look.wood || '#6a4a30';
+    both((B, k) => {
+      slab(B, L.WOOD, wc, a, y0, b, y0 + 0.14, -t / 2, t / 2, k);
+      slab(B, L.WOOD, wc, a, h - 0.07, b, h, -t / 2, t / 2, k);
+      slab(B, L.WOOD, wc, a, y0, a + 0.06, h, -t / 2, t / 2, k);
+      slab(B, L.WOOD, wc, b - 0.06, y0, b, h, -t / 2, t / 2, k);
+      slab(B, L.WOOD, wc, a, y0 + 0.95, b, y0 + 1.0, -t / 2, t / 2, k);
+    });
+    gl.mat(0).hex('#f4f0e4').alpha(0.78).quad(a + 0.06, y0 + 0.14, 0, b - 0.06, y0 + 0.14, 0, b - 0.06, y0 + 0.95, 0, a + 0.06, y0 + 0.95, 0);
+    gl.hex('#e8e0cc').alpha(0.5).quad(a + 0.06, y0 + 1.0, 0, b - 0.06, y0 + 1.0, 0, b - 0.06, h - 0.07, 0, a + 0.06, h - 0.07, 0);
+    ext.mat(L.WOOD, 0, 0, 0).hex(wc);
+    for (let x = a + 0.12; x < b - 0.08; x += 0.09) ext.box(x, y0 + 1.0, t / 2 - 0.005, x + 0.022, h - 0.07, t / 2 + 0.012, { sides: 14, top: false });
+    int.mat(L.WOOD, 0, 0, amb).hex(wc);
+    for (let x = a + 0.12; x < b - 0.08; x += 0.09) int.box(x, y0 + 1.0, -t / 2 - 0.012, x + 0.022, h - 0.07, -t / 2 + 0.005, { sides: 11, top: false });
+  } else if (mode === 'steel') {
+    const c = look.steel || '#5a6068';
+    both((B, k) => slab(B, L.DOOR_STEEL, c, a, y0, b, h, -t / 2, t / 2, k));
+    const hx = s > 0 ? b - 0.1 : a + 0.1;
+    for (const [B, zz, k] of [[ext, t / 2, 0], [int, -t / 2, amb]]) {
+      const sg = zz > 0 ? 1 : -1;
+      B.mat(L.METAL, 0, 0, k).hex('#c8c8c4');
+      B.box(hx - 0.04, 0.98, zz, hx + 0.04, 1.08, zz + sg * 0.03, { sides: 15, bottom: true });
+      B.box(hx - (s > 0 ? 0.13 : -0.0), 1.02, zz + sg * 0.03, hx + (s > 0 ? 0 : 0.13), 1.045, zz + sg * 0.055, { sides: 15, bottom: true });
+      B.mat(L.METAL, 0, 0, k).hex('#202020').box((a + b) / 2 - 0.012, 1.5, zz - 0.002 * sg, (a + b) / 2 + 0.012, 1.524, zz + sg * 0.012, { sides: 15 });
+    }
+    // mail slot and a name plate outside
+    ext.mat(L.METAL, 0, 0, 0).hex('#9a9a96').box((a + b) / 2 - 0.15, 0.82, t / 2, (a + b) / 2 + 0.15, 0.88, t / 2 + 0.012, { sides: 15 });
+  } else if (mode === 'solid') {
+    const c = look.solid || '#2a2420';
+    both((B, k) => slab(B, L.PAINT, c, a, y0, b, h, -t / 2, t / 2, k));
+    // a round porthole
+    const cx = (a + b) / 2;
+    ext.mat(L.METAL, 0, 0, 0).hex('#b8a070').box(cx - 0.14, 1.42, t / 2, cx + 0.14, 1.7, t / 2 + 0.01, { sides: 15 });
+    gl.mat(0).hex('#302820').alpha(0.85).quad(cx - 0.11, 1.45, t / 2 + 0.012, cx + 0.11, 1.45, t / 2 + 0.012, cx + 0.11, 1.67, t / 2 + 0.012, cx - 0.11, 1.67, t / 2 + 0.012);
+    const hx = s > 0 ? b - 0.09 : a + 0.09;
+    ext.mat(L.METAL, 0, 0, 0).hex('#c8b070').box(hx - 0.015, 0.9, t / 2, hx + 0.015, 1.25, t / 2 + 0.05);
+    int.mat(L.METAL, 0, 0, amb).hex('#c8b070').box(hx - 0.015, 0.9, -t / 2 - 0.05, hx + 0.015, 1.25, -t / 2);
+  } else {
+    // wooden shop door with a glazed upper half
+    const wc = look.wood || '#7a5a3a';
+    both((B, k) => {
+      slab(B, L.WOOD, wc, a, y0, b, y0 + 0.9, -t / 2, t / 2, k);
+      slab(B, L.WOOD, wc, a, h - 0.12, b, h, -t / 2, t / 2, k);
+      slab(B, L.WOOD, wc, a, y0, a + 0.1, h, -t / 2, t / 2, k);
+      slab(B, L.WOOD, wc, b - 0.1, y0, b, h, -t / 2, t / 2, k);
+    });
+    gl.mat(0).hex('#c0d0d4').alpha(0.16).quad(a + 0.1, y0 + 0.9, 0, b - 0.1, y0 + 0.9, 0, b - 0.1, h - 0.12, 0, a + 0.1, h - 0.12, 0);
+    const hx = s > 0 ? b - 0.07 : a + 0.07;
+    ext.mat(L.METAL, 0, 0, 0).hex('#c8a860').box(hx - 0.02, 0.92, t / 2, hx + 0.02, 1.12, t / 2 + 0.05);
+    int.mat(L.METAL, 0, 0, amb).hex('#c8a860').box(hx - 0.02, 0.92, -t / 2 - 0.05, hx + 0.02, 1.12, -t / 2);
+  }
+  return { ext, int, gl };
+}
+
+// ---------------------------------------------------------------- meshes
+// Turn a finished build into three.js objects. mats: { int, ext, sign, decal, glass }
+export function makeMeshes(ib, doors, mats) {
+  const group = new THREE.Group();
+  group.matrixAutoUpdate = false;
+  const meshes = [];
+  const add = (b, mat, parent = group, o = {}) => {
+    if (!b || b.empty) return null;
+    const m = new THREE.Mesh(b.toGeometry(), mat);
+    m.castShadow = false;
+    m.receiveShadow = !!o.recv;
+    m.matrixAutoUpdate = false;
+    m.updateMatrix();
+    if (o.order) m.renderOrder = o.order;
+    parent.add(m);
+    meshes.push(m);
+    return m;
+  };
+  add(ib.mb, mats.int);
+  add(ib.xb, mats.ext, group, { recv: true });
+  add(ib.sb, mats.sign);
+  add(ib.dm, mats.decal);
+  add(ib.gl, mats.glass, group, { order: 3 });
+  const togs = {};
+  for (const k in ib.togs) togs[k] = add(ib.togs[k], mats.int);
+  // door leaves: a group per leaf, placed at its pivot
+  const F = ib.F;
+  for (const door of doors) {
+    for (const lf of door.leaves) {
+      const g = new THREE.Group();
+      g.matrixAutoUpdate = false;
+      add(lf.geo.ext, mats.ext, g, { recv: true });
+      add(lf.geo.int, mats.int, g);
+      add(lf.geo.gl, mats.glass, g, { order: 3 });
+      lf.geo = null;
+      lf.group = g;
+      lf.base = { x: F.wx(lf.px, lf.pz), z: F.wz(lf.px, lf.pz), y: F.oy + door.d.y0, yaw: F.yaw };
+      group.add(g);
+    }
+  }
+  return { group, meshes, togs };
+}

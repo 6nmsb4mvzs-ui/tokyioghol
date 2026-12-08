@@ -17,6 +17,7 @@ export const F_WALKCUT = 128;  // discard on a curved road and its pavements
 export const F_BASECUT = 256;  // discard where the street grid covers the ground (land base)
 export const F_CUTOUT = 512;
 export const F_FLAP = 1024;    // with a flex weight: flaps away from its surface (loose posters)
+export const F_PLUG = 2048;    // a wall an interior can open up (discarded inside the active hole boxes)
 // Flex weight 0..1 (MeshBuilder.flex / flexFn), stored as 4 bits from bit 12 of the flags:
 // a vertex with a weight moves in the wind by that much (cables mid-span, banner tails,
 // lanterns, the free corners of a poster); weight 0 keeps the plain foliage sway.   // see-through where the texture is dark (chain-link, mesh)
@@ -39,7 +40,7 @@ export class MeshBuilder {
     this.dat = new Float32Array(cap * 4);
     this.idx = new Uint32Array(this.icap);
     this.ox = 0; this.oy = 0; this.oz = 0; this.c = 1; this.s = 0;
-    this.cr = 255; this.cg = 255; this.cb = 255;
+    this.cr = 255; this.cg = 255; this.cb = 255; this.ca = 255;
     this.layer = 0; this.emis = 0; this.flags = 0; this.occ = 0;
     // terrain lift (see setLift)
     this.liftFn = null; this.liftTess = false; this.liftTop = 0; this.anch = false; this.anchDy = 0;
@@ -47,6 +48,8 @@ export class MeshBuilder {
     this.groundRef = null;
     // wind flex: a constant weight, or fn(x, y, z) of the local position before the transform
     this.flex = 0; this.flexFn = null;
+    // flags OR-ed into every vertex (F_PLUG on the shells of accessible buildings)
+    this.orFlags = 0;
   }
 
   // Terrain: from now on every vertex is raised by fn(x, y, z) (world position before the
@@ -112,6 +115,8 @@ export class MeshBuilder {
     this.cr = S2L[(h >> 16) & 255]; this.cg = S2L[(h >> 8) & 255]; this.cb = S2L[h & 255]; return this;
   }
   white() { this.cr = this.cg = this.cb = 255; return this; }
+  // vertex alpha (glass panes: clear, tinted or frosted)
+  alpha(a) { this.ca = clampByte(a * 255); return this; }
   mat(layer, emis = 0, flags = 0, occ = 0) { this.layer = layer; this.emis = emis; this.flags = flags; this.occ = occ; return this; }
 
   // --- low level
@@ -145,8 +150,8 @@ export class MeshBuilder {
     this.uv[i * 2] = u;
     this.uv[i * 2 + 1] = v;
     const i4 = i * 4;
-    this.col[i4] = this.cr; this.col[i4 + 1] = this.cg; this.col[i4 + 2] = this.cb; this.col[i4 + 3] = 255;
-    let fl = this.flags;
+    this.col[i4] = this.cr; this.col[i4 + 1] = this.cg; this.col[i4 + 2] = this.cb; this.col[i4 + 3] = this.ca;
+    let fl = this.flags | this.orFlags;
     const fx = this.flexFn ? this.flexFn(x, y, z) : this.flex;
     if (fx > 0) { const q = Math.min(15, Math.round(fx * 15)); if (q) fl = (fl | F_SWAY) + q * 4096; }
     this.dat[i4] = this.layer; this.dat[i4 + 2] = fl; this.dat[i4 + 3] = this.occ;
@@ -720,7 +725,7 @@ export class MeshBuilder {
     g.computeBoundingBox();
     return g;
   }
-  clear() { this.n = 0; this.ni = 0; this.liftFn = null; this.anch = false; this.groundRef = null; this.flex = 0; this.flexFn = null; this.reset(); }
+  clear() { this.n = 0; this.ni = 0; this.ca = 255; this.liftFn = null; this.anch = false; this.groundRef = null; this.flex = 0; this.flexFn = null; this.orFlags = 0; this.reset(); }
 }
 
 // Split an indexed geometry into square cells (by triangle centroid in x/z) so each part can be

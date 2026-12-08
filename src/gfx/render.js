@@ -5,7 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { U } from './materials.js';
+import { U, INDOOR_DECAY } from './materials.js';
 import { LAYER_REFLECT } from '../world/world.js';
 
 const GradeShader = {
@@ -109,25 +109,38 @@ export class Renderer {
   // choose the brightest nearby lamps for real point lights. Slots keep their lamp while it
   // stays in the chosen set and fade in and out (fadeLights), so walking past lamps never
   // makes walls and props snap from dark to lit.
-  updateLights(cands, cam, night, lamps) {
+  updateLights(cands, cam, night, lamps, indoor = null) {
     const n = this.quality.lights;
     const px = cam.position.x, pz = cam.position.z;
     const best = [];
+    const offer = (L, score) => {
+      if (best.length < n) { best.push([score, L]); if (best.length === n) best.sort((a, b) => a[0] - b[0]); }
+      else if (score < best[n - 1][0]) {
+        let k = n - 1;
+        while (k > 0 && best[k - 1][0] > score) { best[k] = best[k - 1]; k--; }
+        best[k] = [score, L];
+      }
+    };
     if (night > 0.05 && n > 0) {
       for (const L of cands) {
         if (!L.always && L.thr > lamps) continue;
         const dx = L.x - px, dz = L.z - pz;
         const d2 = dx * dx + dz * dz;
         if (d2 > 90 * 90) continue;
-        const score = d2 / (L.i * L.range);
-        if (best.length < n) { best.push([score, L]); if (best.length === n) best.sort((a, b) => a[0] - b[0]); }
-        else if (score < best[n - 1][0]) {
-          let k = n - 1;
-          while (k > 0 && best[k - 1][0] > score) { best[k] = best[k - 1]; k--; }
-          best[k] = [score, L];
-        }
+        offer(L, d2 / (L.i * L.range));
       }
     }
+    // lights inside buildings burn day and night; those of the room the camera is in come first
+    if (indoor && n > 0) {
+      for (const L of indoor) {
+        if (L.off) continue;
+        const dx = L.x - px, dz = L.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 45 * 45) continue;
+        offer(L, d2 / (L.i * L.range) * (L.pri || 1));
+      }
+    }
+    if (best.length < n) best.sort((a, b) => a[0] - b[0]);
     const want = new Set(best.map((e) => e[1]));
     const placed = new Set();
     for (let i = 0; i < this.lights.length; i++) {
@@ -158,11 +171,12 @@ export class Renderer {
       pl.position.set(L.x, L.y - 0.15, L.z);
       pl.color.setRGB(L.r, L.g, L.b);
       // machines and shop fronts sit right against walls: keep them gentle
-      const dim = L.always ? 0.55 * Math.max(0.35, night) : night;
+      const dim = L.indoor ? (L.off ? 0 : 1) : L.always ? 0.55 * Math.max(0.35, night) : night;
       const f = u.f * u.f * (3 - 2 * u.f);
       pl.intensity = L.i * this.lightScale * dim * f;
       pl.distance = L.range * 1.5;
-      pl.decay = 2;
+      // (the decay marks a room light: see INDOOR_DECAY in materials.js)
+      pl.decay = L.indoor ? INDOOR_DECAY : 2;
     }
   }
 

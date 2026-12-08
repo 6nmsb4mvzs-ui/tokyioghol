@@ -57,9 +57,21 @@ function faceClaim(ctx, q, a0, y0, n0, a1, y1, n1) {
   ctx.busy.push(r); ctx.obs.push(r);
 }
 
+// Boxes (world x/z, pad-space y) no wall decal may touch: the storefront and doors of the
+// accessible building being dressed (they open up when it is near).
+let NO_DECAL = null;
+function decalBlocked(cx, cy, cz, nx, nz, w, h) {
+  const rx = Math.abs(nz) * w / 2 + 0.02, rz = Math.abs(nx) * w / 2 + 0.02;
+  for (const q of NO_DECAL) {
+    if (cx + rx > q.x0 && cx - rx < q.x1 && cz + rz > q.z0 && cz - rz < q.z1 && cy + h / 2 > q.y0 && cy - h / 2 < q.y1) return true;
+  }
+  return false;
+}
+
 // Decal on a wall with outward normal (nx, nz); (cx, cy, cz) is the centre on the wall plane.
 function wallDecal(b, e, cx, cy, cz, nx, nz, w, h, k = 1, off = 0.012, flags = 0) {
   if (!e) return;
+  if (NO_DECAL && decalBlocked(cx, cy, cz, nx, nz, w, h)) return;
   const rx = nz * w / 2, rz = -nx * w / 2;
   const px = cx + nx * off, pz = cz + nz * off;
   b.mat(0, 0, flags, k);
@@ -183,6 +195,15 @@ function pierArt(ch, d, city) {
 // ============================================================ buildings
 function dressBuilding(b, d, city) {
   if (!b.shells.length) return;
+  NO_DECAL = null;
+  if (b.venue) {
+    // the whole opening (pad-space heights), a little proud of the wall
+    const v = b.venue, p = v.plug, P = v.P;
+    NO_DECAL = [{ x0: p.x0 - 0.1, z0: p.z0 - 0.1, x1: p.x1 + 0.1, z1: p.z1 + 0.1, y0: p.y0 - P, y1: p.y1 - P + 0.05 }];
+  }
+  try { dressBuildingInner(b, d, city); } finally { NO_DECAL = null; }
+}
+function dressBuildingInner(b, d, city) {
   const rng = new RNG(b.seed ^ 0x6d2b);
   const old = clamp((OLD[b.type] ?? 0.5) + rng.range(-0.15, 0.15), 0, 1);
   const small = SMALL.has(b.type);
@@ -225,6 +246,7 @@ function dressBuilding(b, d, city) {
       q.hidden = hiddenSpan(ctx, s, q);
       if (q.hidden >= 0.99) continue;
       ctx.obs = faceObstacles(ctx, s, q);
+      if (b.venue && s === b.venue.s) { for (const r of b.venue.keep) ctx.obs.push(r); ctx.obs.push(NO_DECAL[0]); }
       const meta = q.M.meta;
       if (meta.curtain) curtainFins(ctx, s, q);
       else if (meta.ribbons) ribbonLedges(ctx, s, q);

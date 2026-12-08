@@ -1175,6 +1175,239 @@ def('SAND', { tile: 5 }, (p) => {
   weather(p, { mottle: 0.14, grain: 0.08, dirt: 0.08, streak: 0, protect: false });
 });
 
+// ---------------------------------------------------------------- interiors
+// Surfaces inside the accessible buildings (world/interiors). The goods layers hold four
+// 0.25-high bands each (shelf rows), mapped onto shelf fronts one band at a time.
+
+// scribbled pseudo-characters: menus, price cards, book spines (never real words)
+function glyphs(p, x, y, w, h, col, vertical = false, size = 10) {
+  const r = p.rng, a = p.a;
+  a.strokeStyle = col; a.lineWidth = Math.max(1, size * 0.14); a.lineCap = 'round';
+  const step = size * 1.15;
+  const n = Math.max(1, Math.floor((vertical ? h : w) / step));
+  for (let i = 0; i < n; i++) {
+    const cx = vertical ? x + w / 2 : x + step * (i + 0.5), cy = vertical ? y + step * (i + 0.5) : y + h / 2;
+    if (r.chance(0.08)) continue;
+    const k = r.int(2, 4);
+    for (let j = 0; j < k; j++) {
+      a.beginPath();
+      const x0 = cx + r.range(-0.45, 0.45) * size, y0 = cy + r.range(-0.45, 0.45) * size;
+      const hor = r.chance(0.5);
+      a.moveTo(x0, y0);
+      a.lineTo(hor ? x0 + r.range(0.3, 0.8) * size * (r.chance(0.5) ? 1 : -1) : x0 + r.range(-0.15, 0.15) * size, hor ? y0 + r.range(-0.1, 0.1) * size : y0 + r.range(0.3, 0.8) * size);
+      a.stroke();
+    }
+  }
+}
+// rows of packaged goods (boxes, bags, bottles) standing on a shelf lip
+function goodsRow(p, y0, h, pal, kind) {
+  const r = p.rng;
+  p.rect(0, y0, S, h, '#d8d6d0', 20);
+  p.rect(0, y0, S, h * 0.12, 'rgba(0,0,0,0.25)');
+  let x = 2;
+  while (x < S - 4) {
+    const bw = kind === 'bottle' ? r.range(18, 30) : kind === 'snack' ? r.range(34, 60) : r.range(22, 44);
+    const bh = (kind === 'bottle' ? r.range(0.62, 0.86) : r.range(0.45, 0.78)) * h;
+    const c = r.pick(pal);
+    const n = kind === 'snack' ? 1 : r.int(2, 4);
+    for (let k = 0; k < n && x < S - 4; k++) {
+      const by = y0 + h - h * 0.1 - bh;
+      if (kind === 'bottle') {
+        p.rect(x + bw * 0.3, by, bw * 0.4, bh * 0.25, shade(c, 0.8), 160);
+        p.rect(x + 1, by + bh * 0.22, bw - 2, bh * 0.78, c, 150);
+        p.rect(x + 1, by + bh * 0.45, bw - 2, bh * 0.25, r.pick(['#ffffff', '#f4e8c8', '#202020']), 90);
+      } else {
+        p.rect(x + 1, by, bw - 2, bh, c, kind === 'snack' ? 120 : 60);
+        p.rect(x + 1, by + bh * r.range(0.2, 0.5), bw - 2, bh * 0.2, r.pick(['#ffffff', '#ffe040', '#e83a2a', '#202020']), 80);
+        if (r.chance(0.6)) { p.a.fillStyle = 'rgba(255,255,255,0.5)'; p.a.beginPath(); p.a.arc(x + bw / 2, by + bh * 0.72, bw * 0.18, 0, 7); p.a.fill(); }
+      }
+      p.rect(x + 1, by, 2, bh, 'rgba(255,255,255,0.25)');
+      p.rect(x + bw - 3, by, 2, bh, 'rgba(0,0,0,0.18)');
+      x += bw;
+    }
+    x += r.range(1, 5);
+  }
+  // shelf lip with price cards
+  p.rect(0, y0 + h - h * 0.1, S, h * 0.1, '#e8e6e0', 90);
+  for (let k = 0; k < S; k += r.range(40, 80)) { p.rect(k + 4, y0 + h - h * 0.09, 26, h * 0.07, r.chance(0.2) ? '#f8d020' : '#ffffff', 60); glyphs(p, k + 6, y0 + h - h * 0.085, 22, h * 0.06, '#333', false, 5); }
+}
+
+def('I_VINYL', { tile: 2.4 }, (p) => {
+  // commercial vinyl tiles, 60 cm squares (konbini, laundries, shops)
+  units(p, { w: 128, h: 128, grout: 2, groutCol: '#9a9890', cols: ['#e4e2dc', '#dedcd4', '#e8e6e0', '#d8d6ce'], vary: 0.025, gloss: 120, bevel: false });
+  dots(p, 2400, ['#b8b4aa', '#c8c4ba', '#f4f2ec', '#a8a49c'], 0.6, 1.6, 0.6);
+  weather(p, { mottle: 0.06, grain: 0.04, dirt: 0.12, streak: 0, protect: false });
+});
+def('I_WOODFLOOR', { tile: 2 }, (p) => {
+  // narrow oak planks with staggered joints
+  const r = p.rng;
+  const rows = 10, rh = S / rows;
+  for (let j = 0; j < rows; j++) {
+    let x = -r.range(0, 200);
+    while (x < S) {
+      const w = r.range(140, 300);
+      const c = r.pick(['#b08a5c', '#a67f52', '#bb9466', '#9c7448', '#b38c60']);
+      p.rect(x, j * rh, w - 2, rh - 2, c, 95);
+      p.rect(x + w - 2, j * rh, 2, rh, '#4a3420', 20);
+      x += w;
+    }
+    p.rect(0, j * rh + rh - 2, S, 2, '#4a3420', 20);
+  }
+  woodGrain(p, 0.3);
+  weather(p, { mottle: 0.06, grain: 0.04, dirt: 0.08, streak: 0, protect: false });
+});
+def('I_TATAMI', { tile: 1.8 }, (p) => {
+  // two mats side by side: woven rush with dark cloth edges along the long sides
+  const r = p.rng;
+  for (let m = 0; m < 2; m++) {
+    const x0 = m * 256;
+    p.rect(x0, 0, 256, S, '#b9b77c', 25);
+    for (let y = 0; y < S; y += 4) p.rect(x0, y, 256, 2, r.chance(0.5) ? 'rgba(90,90,40,0.18)' : 'rgba(255,255,220,0.12)');
+    p.rect(x0, 0, 14, S, '#2e3a2a', 40); p.rect(x0 + 242, 0, 14, S, '#2e3a2a', 40);
+    p.rect(x0 + 3, 0, 2, S, 'rgba(255,255,255,0.12)');
+  }
+  weather(p, { mottle: 0.08, grain: 0.05, dirt: 0.06, streak: 0, tint: [0.85, 0.82, 0.6], protect: false });
+});
+def('I_CEILING', { tile: 2.4 }, (p) => {
+  // acoustic ceiling tiles in a white T-bar grid
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#e8e6e0', 10);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    p.rect(i * 128 + 3, j * 128 + 3, 122, 122, r.pick(['#eceae4', '#e6e4de', '#efede8']), 8);
+  }
+  dots(p, 5000, ['#c8c6c0', '#d4d2cc'], 0.5, 1.1, 0.7);
+  for (let i = 0; i <= 4; i++) { p.rect(i * 128 - 3, 0, 6, S, '#f4f4f2', 60); p.rect(0, i * 128 - 3, S, 6, '#f4f4f2', 60); }
+  weather(p, { mottle: 0.05, grain: 0.03, dirt: 0.08, streak: 0, protect: false });
+});
+def('I_PLASTER', { tile: 3 }, (p) => {
+  // painted plaster / wallpaper: faint texture, tinted by the vertex colour
+  groundTex(p, '#ecebe6', { speck: 9000, lo: 0.95, hi: 1.04, size: 1.6, gloss: 18 });
+  weather(p, { mottle: 0.05, grain: 0.04, dirt: 0.06, streak: 0, protect: false });
+});
+def('I_GOODS', { tile: 1 }, (p) => {
+  goodsRow(p, 0, 128, ['#e83a2a', '#f8c020', '#3a7ad8', '#f4f4f0', '#2a2a2a', '#e86aa8'], 'snack');
+  goodsRow(p, 128, 128, ['#2a8a48', '#f4f4f0', '#e8382e', '#283c8c', '#f0a020', '#8a5ad8'], 'box');
+  goodsRow(p, 256, 128, ['#f4f4f0', '#d8d8d8', '#e8b020', '#5ab84a', '#e85a3a', '#3a9ad8'], 'bottle');
+  goodsRow(p, 384, 128, ['#c83028', '#f4e8c8', '#202020', '#f8d020', '#3a6ad8', '#e8e0d0'], 'box');
+});
+def('I_DRINKS', { tile: 1 }, (p) => {
+  const pal = ['#2a6ad8', '#e83a2a', '#f4f4f0', '#2a9a58', '#f8c020', '#202020', '#e87a2a', '#8ad0f0'];
+  for (let k = 0; k < 4; k++) goodsRow(p, k * 128, 128, pal, k === 1 ? 'box' : 'bottle');
+  p.a.globalAlpha = 0.18; p.rect(0, 0, S, S, '#ffffff'); p.a.globalAlpha = 1;
+});
+def('I_CLOTHES', { tile: 1 }, (p) => {
+  // garments on a rail seen from the front: hangers, shoulders, folds (two bands)
+  const r = p.rng;
+  for (let band = 0; band < 2; band++) {
+    const y0 = band * 256;
+    p.rect(0, y0, S, 256, '#3a3a3c', 10);
+    p.a.globalAlpha = 0.0; p.a.globalAlpha = 1;
+    let x = 0;
+    const pal = band ? ['#2a2a30', '#6a5a4a', '#c8c0b0', '#3a4a6a', '#8a2a2a', '#e8e4dc', '#4a5a3a', '#b89a6a'] : ['#e8e4dc', '#d84a5a', '#3a6aa8', '#f0c84a', '#2a2a2a', '#7ab8a0', '#e88ab0', '#9a9aa0'];
+    while (x < S) {
+      const w = r.range(10, 22), c = r.pick(pal), len = r.range(150, 240);
+      p.rect(x, y0 + 14, w, len, c, 20);
+      p.rect(x, y0 + 14, 2, len, 'rgba(255,255,255,0.18)');
+      p.rect(x + w - 3, y0 + 14, 3, len, 'rgba(0,0,0,0.3)');
+      if (r.chance(0.3)) p.rect(x, y0 + 14 + len * 0.45, w, 6, shade(c, 0.7));
+      p.rect(x + w / 2 - 1, y0, 2, 16, '#c8c8c8', 160);
+      x += w * r.range(0.55, 0.8);
+    }
+    p.rect(0, y0 + 2, S, 5, '#d0d0d0', 200);
+  }
+  weather(p, { mottle: 0.05, grain: 0.05, dirt: 0.04, streak: 0, protect: false });
+});
+def('I_BOTTLES', { tile: 1 }, (p) => {
+  // back bar: liquor bottles on glass shelves, lit from behind
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#1c140e', 40);
+  for (let k = 0; k < 4; k++) {
+    const y0 = k * 128;
+    let x = 4;
+    while (x < S - 20) {
+      const w = r.range(20, 34), h = r.range(70, 112), c = r.pick(['#8a4a12', '#c87a22', '#2a5a2a', '#e8e0c8', '#5a2a1a', '#a8b8c0', '#3a2a12', '#d8a040']);
+      const by = y0 + 122 - h;
+      p.rect(x + w * 0.36, by, w * 0.28, h * 0.32, shade(c, 0.7), 180);
+      p.rect(x, by + h * 0.3, w, h * 0.7, c, 190);
+      p.rect(x + 2, by + h * 0.5, w - 4, h * 0.26, r.pick(['#f4ecd8', '#202020', '#e8d8a0', '#ffffff']), 60);
+      p.rect(x + 3, by + h * 0.3, 3, h * 0.7, 'rgba(255,255,255,0.35)');
+      x += w + r.range(2, 8);
+    }
+    p.rect(0, y0 + 122, S, 6, '#a0b0b0', 220);
+  }
+});
+def('I_BOOKS', { tile: 1 }, (p) => {
+  const r = p.rng;
+  for (let k = 0; k < 4; k++) {
+    const y0 = k * 128;
+    p.rect(0, y0, S, 128, '#2a2018', 10);
+    let x = 0;
+    while (x < S) {
+      const w = r.range(8, 20), h = r.range(80, 120), c = r.pick(['#7a2a22', '#22305a', '#2a4a2a', '#d8ccb0', '#a87a3a', '#1a1a1a', '#e8e0d0', '#6a5a8a', '#c84a2a']);
+      const lean = r.chance(0.05);
+      p.rect(x, y0 + 124 - h, w - 1, h, c, 40);
+      if (w > 11) glyphs(p, x + 1, y0 + 128 - h, w - 3, h * 0.7, r.chance(0.5) ? '#e8d8a0' : '#f4f4f0', true, w * 0.55);
+      p.rect(x, y0 + 124 - h + 6, w - 1, 2, 'rgba(255,220,150,0.4)');
+      x += w + (lean ? 6 : 0);
+    }
+    p.rect(0, y0 + 122, S, 6, '#5a4028', 30);
+  }
+});
+def('I_MARBLE', { tile: 3 }, (p) => {
+  // polished stone with soft veins (lobbies, atriums, counters)
+  const r = p.rng;
+  groundTex(p, '#e6e2da', { speck: 3000, lo: 0.95, hi: 1.04, size: 2.5, gloss: 210 });
+  p.a.lineCap = 'round';
+  for (let k = 0; k < 14; k++) {
+    p.a.strokeStyle = `rgba(${r.int(90, 140)},${r.int(90, 130)},${r.int(90, 120)},${r.range(0.08, 0.22).toFixed(2)})`;
+    p.a.lineWidth = r.range(0.8, 3);
+    p.a.beginPath();
+    let x = r.next() * S, y = r.next() * S;
+    p.a.moveTo(x, y);
+    for (let i = 0; i < 12; i++) { x += r.range(-20, 50); y += r.range(-30, 30); p.a.lineTo(x, y); }
+    p.a.stroke();
+  }
+  for (let i = 0; i <= 2; i++) { p.rect(i * 256 - 1, 0, 2, S, 'rgba(0,0,0,0.12)'); p.rect(0, i * 256 - 1, S, 2, 'rgba(0,0,0,0.12)'); }
+});
+def('I_CARPET', { tile: 2 }, (p) => {
+  // dark patterned carpet (clubs, arcades, lounges)
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#1a1624', 5);
+  for (let k = 0; k < 60; k++) {
+    const c = r.pick(['#5a2a6a', '#2a4a7a', '#7a2a4a', '#2a6a6a', '#6a5a2a']);
+    const x = r.next() * S, y = r.next() * S, s2 = r.range(8, 30);
+    p.a.fillStyle = c; p.a.globalAlpha = 0.6;
+    if (r.chance(0.5)) { p.a.beginPath(); p.a.arc(x, y, s2 / 2, 0, 7); p.a.fill(); }
+    else { p.a.save(); p.a.translate(x, y); p.a.rotate(r.next() * 3); p.a.fillRect(-s2 / 2, -2, s2, 4); p.a.restore(); }
+  }
+  p.a.globalAlpha = 1;
+  dots(p, 9000, ['#221e2e', '#16121e', '#2a2436'], 0.5, 1.2, 0.8);
+});
+def('I_MENU', { tile: 1 }, (p) => {
+  // top half: a row of wooden menu strips; bottom half: a printed board with photos
+  const r = p.rng;
+  p.rect(0, 0, S, 256, '#3a2614', 20);
+  for (let x = 6; x < S - 40; x += 42) {
+    p.rect(x, 10, 36, 236, r.chance(0.15) ? '#f8e8a0' : '#f4ead0', 20);
+    glyphs(p, x + 4, 18, 28, 170, '#1a1410', true, 16);
+    glyphs(p, x + 6, 200, 24, 40, '#a8281e', true, 10);
+  }
+  p.rect(0, 256, S, 256, '#f4f0e6', 40);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+    const x = 16 + i * 166, y = 270 + j * 118;
+    p.rect(x, y, 70, 60, r.pick(['#c87a3a', '#e8c070', '#a8482a', '#d89a50', '#7a8a3a']), 60);
+    p.rect(x + 8, y + 14, 54, 30, r.pick(['#f4e0b0', '#e8a060', '#fff4d8']), 60);
+    glyphs(p, x + 76, y + 6, 70, 18, '#1a1a1a', false, 12);
+    glyphs(p, x + 76, y + 36, 50, 16, '#c8281e', false, 10);
+  }
+  weather(p, { mottle: 0.06, grain: 0.04, dirt: 0.12, streak: 0, protect: false });
+});
+def('I_TILE_WHITE', { tile: 0.6 }, (p) => {
+  // 15 cm glazed tiles (kitchens, bathrooms, noodle counters)
+  units(p, { w: 128, h: 128, grout: 5, groutCol: '#a8a8a2', cols: ['#f4f4f0', '#eeeeea', '#f8f8f6'], vary: 0.02, gloss: 190, bevel: false });
+  weather(p, { mottle: 0.05, grain: 0.03, dirt: 0.12, streak: 0, protect: false });
+});
+
 // ---------------------------------------------------------------- build
 export async function buildTextureArrays(renderer, onProgress) {
   const n = defs.length;

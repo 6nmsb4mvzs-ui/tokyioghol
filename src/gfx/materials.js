@@ -21,6 +21,8 @@ export function updateWindowKinds() {
   });
 }
 
+export const HOLES = 8;
+
 export const U = {
   uAlbedoArr: { value: null },
   uEmissiveArr: { value: null },
@@ -46,6 +48,12 @@ export const U = {
   uGrid: { value: GRID },
   uDetail: { value: null },     // world-space weathering map (see weathering.js)
   uWeathering: { value: 1 },
+  // Open storefronts and doors: F_PLUG faces are discarded inside these world boxes (slots of
+  // closed interiors hold an empty box). See world/interiors.
+  uHoleMin: { value: Array.from({ length: HOLES }, () => new THREE.Vector3(1e9, 1e9, 1e9)) },
+  uHoleMax: { value: Array.from({ length: HOLES }, () => new THREE.Vector3(-1e9, -1e9, -1e9)) },
+  // ambient light inside buildings (interior materials ignore the sky and the sun)
+  uInAmb: { value: new THREE.Color(0.6, 0.57, 0.52) },
 };
 
 // Wind on flexible parts: cables, banners, lanterns and loose posters carry a weight 0..1 in
@@ -68,6 +76,42 @@ float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h12(i), h12(i+vec2(1,0)), f.x), mix(h12(i+vec2(0,1)), h12(i+vec2(1,1)), f.x), f.y); }
 `;
+
+// Interiors: no sun or moon, no sky light. Ambient comes from uInAmb (times a per-vertex level),
+// the room is lit by its own point lights and glowing fixtures; glossy surfaces keep a trace of
+// the environment so floors and counters still shine.
+// Pooled point lights inside rooms carry a decay a hair over 2 (see Renderer.fadeLights): they
+// light interiors only, and street lamps light the outside only, so no lamp shines through a wall.
+export const INDOOR_DECAY = 2.002;
+const PL_INFO = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+const LIGHTS_BEGIN_OUT = THREE.ShaderChunk.lights_fragment_begin.replace(PL_INFO,
+  PL_INFO + ' if ( pointLight.decay > 2.001 ) directLight.color = vec3( 0.0 );');
+const LIGHTS_BEGIN_IN = THREE.ShaderChunk.lights_fragment_begin.replace(
+  'getDirectionalLightInfo( directionalLight, directLight );',
+  'getDirectionalLightInfo( directionalLight, directLight ); directLight.color = vec3( 0.0 );').replace(PL_INFO,
+  PL_INFO + ' if ( pointLight.decay < 2.001 ) directLight.color = vec3( 0.0 );');
+function outdoorLighting(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_OUT);
+}
+function interiorLighting(shader, ambExpr, nrmExpr) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_IN)
+    .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      {
+        vec3 wn = normalize(${nrmExpr});
+        irradiance = uInAmb * (${ambExpr}) * (0.74 + 0.26 * wn.y) * PI;
+        #if defined( USE_ENVMAP )
+          iblIrradiance = vec3(0.0);
+          radiance *= 0.14;
+        #endif
+      }`);
+}
+const PLUG_GLSL = /* glsl */`
+  if ((fl & 2048) != 0) {
+    for (int hi = 0; hi < ${HOLES}; hi++) {
+      if (all(greaterThan(vWPos, uHoleMin[hi])) && all(lessThan(vWPos, uHoleMax[hi]))) discard;
+    }
+  }`;
 
 function cityCompile(shader, material) {
   for (const k in U) shader.uniforms[k] = U[k];
@@ -99,6 +143,12 @@ function cityCompile(shader, material) {
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
       uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uCutTex; uniform vec4 uCutRect; uniform float uFadeFar; uniform float uFadeClose;
       uniform vec3 uGrid[${NL}]; uniform float uOffice; uniform sampler2D uDetail; uniform float uWeathering;
+      uniform vec3 uHoleMin[${HOLES}]; uniform vec3 uHoleMax[${HOLES}]; uniform vec3 uInAmb;
+      #ifdef INTERIOR
+        const bool INSIDE = true;
+      #else
+        const bool INSIDE = false;
+      #endif
       varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;
       ${GLSL_UTIL}
       // Curtains and blinds of a window cell: how much of the pane they cover at this point.
@@ -254,6 +304,7 @@ function cityCompile(shader, material) {
       }`)
     .replace('#include <map_fragment>', `
       int fl = int(vData.z + 0.5);
+      ${PLUG_GLSL}
       ${detail ? `{
         float dd = distance(vWPos.xz, cameraPosition.xz);
         float fade = smoothstep(${fadeU} - 30.0, ${fadeU}, dd);
@@ -277,7 +328,7 @@ function cityCompile(shader, material) {
       float gloss = tA.a;
       // --- windows: glass that reflects the sky and looks into a room behind it
       vec4 tEw = texture(uEmissiveArr, vec3(vTUv, vData.x));
-      vec3 wGrid = uGrid[int(vData.x + 0.5)];
+      vec3 wGrid = INSIDE ? vec3(0.0) : uGrid[int(vData.x + 0.5)];
       vec2 wCf = vTUv * max(wGrid.xy, vec2(1.0));
       vec3 wDpx = dFdx(vWPos), wDpy = dFdy(vWPos);
       vec2 wDux = dFdx(wCf), wDuy = dFdy(wCf);
@@ -346,7 +397,7 @@ function cityCompile(shader, material) {
         vec2 tdir = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));
         vec2 tu = flatS ? vWPos.xz : vec2(dot(vWPos.xz, tdir), vWPos.y);
         float dist = distance(vWPos, cameraPosition);
-        float k = uWeathering * (1.0 - gloss * 0.8) * ((fl & 8) != 0 ? 0.3 : 1.0) * (1.0 - 0.85 * glassM);
+        float k = uWeathering * (1.0 - gloss * 0.8) * ((fl & 8) != 0 ? 0.3 : 1.0) * (1.0 - 0.85 * glassM) * (INSIDE ? 0.4 : 1.0);
         vec4 d1 = texture2D(uDetail, tu * 0.59);
         vec4 d2 = texture2D(uDetail, tu * 0.107 + 0.37);
         vec4 d3 = texture2D(uDetail, tu * 0.0175 + 0.71);
@@ -354,7 +405,7 @@ function cityCompile(shader, material) {
         float g1 = 1.0 + (d1.r - 0.5) * 0.34 * k * (1.0 - smoothstep(25.0, 80.0, dist));
         vec3 dirtTint = vec3(0.76, 0.72, 0.64);
         float dirt = smoothstep(0.5, 0.82, blot) * 0.5;
-        if (!flatS) {
+        if (!flatS && !INSIDE) {
           float st = texture2D(uDetail, vec2(tu.x * 0.21, tu.y * 0.045) + 0.13).b;
           dirt += smoothstep(0.55, 0.9, st) * 0.42;
           float edge = 0.3 + 1.0 * d2.g;
@@ -381,7 +432,7 @@ function cityCompile(shader, material) {
         // small patches in the low spots, only while it rains and for a while after
         puddle = smoothstep(0.75, 0.785, n1 + 0.06 * uWet) * smoothstep(0.35, 0.85, uWet);
         diffuseColor.rgb *= mix(1.0, 0.8, damp) * mix(1.0, 0.82, puddle);
-      } else if (uWet > 0.0) {
+      } else if (uWet > 0.0 && !INSIDE) {
         // rain darkens leaves and gives them a sheen; walls and roofs darken a little,
         // most toward their foot where splash and run-off soak them
         float wv = smoothstep(0.05, 0.6, uWet);
@@ -409,9 +460,11 @@ function cityCompile(shader, material) {
         float selfE = vData.y;
         if (selfE > 0.0) {
           bool always = (fl & 4) != 0;
-          float on = always ? 1.0 : smoothstep(vData.w, vData.w + 0.06, uLamps);
-          float dim = always ? mix(0.35, 1.0, uNight) : mix(0.15, 1.0, uNight);
+          float on = always || INSIDE ? 1.0 : smoothstep(vData.w, vData.w + 0.06, uLamps);
+          float dim = INSIDE ? 1.0 : always ? mix(0.35, 1.0, uNight) : mix(0.15, 1.0, uNight);
           totalEmissiveRadiance = diffuseColor.rgb * selfE * on * dim;
+        } else if (INSIDE) {
+          totalEmissiveRadiance = vec3(0.0);
         } else {
           totalEmissiveRadiance = windowLight(tEw, vData.w * uOcc, int(vData.x + 0.5)) * winMul * uNight * 1.6
             + roomDay * glassM;
@@ -439,6 +492,7 @@ function cityCompile(shader, material) {
 }
 
 export function makeCityMaterial(detail = false, opts = {}) {
+  if (opts.interior) return makeInteriorMaterial();
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.92,
@@ -448,17 +502,28 @@ export function makeCityMaterial(detail = false, opts = {}) {
   });
   m.defines = detail ? { DETAIL: 1 } : {};
   if (opts.close) m.defines.CLOSE = 1;
-  m.onBeforeCompile = (s) => cityCompile(s, m);
+  m.onBeforeCompile = (s) => { cityCompile(s, m); outdoorLighting(s); };
   m.customProgramCacheKey = () => 'city' + (detail ? 'D' : 'S') + (opts.doubleSide ? '2' : '1') + (opts.close ? 'C' : '');
   return m;
 }
 
+// Inside buildings: the city shader without weather, window rooms or sky light (see
+// interiorLighting). aData.w of a non-glowing vertex is its ambient level (1 = normal).
+export function makeInteriorMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0, envMapIntensity: 1.0 });
+  m.defines = { INTERIOR: 1 };
+  m.onBeforeCompile = (s) => { cityCompile(s, m); interiorLighting(s, 'max(vData.w, 0.0)', 'vWNrm'); };
+  m.customProgramCacheKey = () => 'cityIN';
+  return m;
+}
+
 // Signs: atlas texture, emissive at night
-export function makeSignMaterial(atlas, detail = false) {
+export function makeSignMaterial(atlas, detail = false, interior = false) {
   const m = new THREE.MeshStandardMaterial({
     map: atlas, vertexColors: true, roughness: 0.55, metalness: 0, alphaTest: 0.5, side: THREE.FrontSide,
   });
   m.defines = detail ? { DETAIL: 1 } : {};
+  if (interior) m.defines.INTERIOR = 1;
   m.onBeforeCompile = (shader) => {
     for (const k in U) shader.uniforms[k] = U[k];
     shader.vertexShader = shader.vertexShader
@@ -468,10 +533,14 @@ export function makeSignMaterial(atlas, detail = false) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         if (aData.z > 4095.5) transformed += windFlex(position, objectNormal, int(aData.z + 0.5), uTime, uWind);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWNrmI = mat3(modelMatrix) * objectNormal;`)
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWNrmI;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uLamps; uniform float uTime; uniform float uFadeFar; uniform float uSignBoost;
+        uniform vec3 uInAmb; varying vec3 vWNrmI;
         varying vec4 vData; varying vec3 vWPos;
         ${GLSL_UTIL}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -489,10 +558,14 @@ export function makeSignMaterial(atlas, detail = false) {
           float fk = 1.0;
           if (vData.y > 2.5) { float t = floor(uTime * 12.0 + vWPos.x * 3.0); fk = h12(vec2(t, vWPos.z)) > 0.985 ? 0.25 : 1.0; }
           float dim = always ? mix(0.4, 1.0, uNight) : mix(0.08, 1.0, uNight);
+          #ifdef INTERIOR
+            on = 1.0; dim = 0.8; fk = 1.0;
+          #endif
           totalEmissiveRadiance = diffuseColor.rgb * max(vData.y, 0.0) * on * dim * fk * uSignBoost;
         }`);
+    if (interior) interiorLighting(shader, '1.0', 'vWNrmI'); else outdoorLighting(shader);
   };
-  m.customProgramCacheKey = () => 'sign' + (detail ? 'D' : 'S');
+  m.customProgramCacheKey = () => 'sign' + (detail ? 'D' : 'S') + (interior ? 'I' : '');
   return m;
 }
 
@@ -594,11 +667,12 @@ export function makeGrimeMaterial(atlas) {
 }
 
 // Cut-out decals: lit, alpha tested (posters, stickers, graffiti, manholes, litter, leaves)
-export function makeDecalMaterial(atlas) {
+export function makeDecalMaterial(atlas, interior = false) {
   const m = new THREE.MeshStandardMaterial({
     map: atlas, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   });
+  if (interior) m.defines = { INTERIOR: 1 };
   m.onBeforeCompile = (shader) => {
     for (const k in U) shader.uniforms[k] = U[k];
     shader.vertexShader = shader.vertexShader
@@ -614,10 +688,13 @@ export function makeDecalMaterial(atlas) {
           transformed.z += cos(uTime * 1.4 + position.x * 0.5) * 0.035 * (0.4 + uWind);
         }`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWNrmI = mat3(modelMatrix) * objectNormal;`)
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWNrmI;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uFadeClose; uniform float uWet;
+        uniform float uFadeClose; uniform float uWet; uniform vec3 uInAmb; varying vec3 vWNrmI;
         varying vec4 vData; varying vec3 vWPos;
         ${GLSL_UTIL}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -629,7 +706,8 @@ export function makeDecalMaterial(atlas) {
       .replace('#include <roughnessmap_fragment>', `
         float roughnessFactor = roughness;
         if ((int(vData.z + 0.5) & 1) != 0) { float dmp = smoothstep(0.0, 0.55, uWet); roughnessFactor = mix(max(roughness, 0.72), 0.62, dmp * 0.6); diffuseColor.rgb *= mix(1.0, 0.8, dmp); }`);
+    if (interior) interiorLighting(shader, '1.0', 'vWNrmI'); else outdoorLighting(shader);
   };
-  m.customProgramCacheKey = () => 'decal';
+  m.customProgramCacheKey = () => 'decal' + (interior ? 'I' : '');
   return m;
 }

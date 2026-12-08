@@ -1,7 +1,8 @@
 // Building planning (layout time), shells (always visible), and near detail.
 import { RNG, clamp, hashF } from '../core/rng.js';
 import { L, LAYER_META } from '../gfx/textures.js';
-import { F_ALWAYS, F_GLASS, F_SWAY, F_CUTOUT } from '../gfx/builder.js';
+import { F_ALWAYS, F_GLASS, F_SWAY, F_CUTOUT, F_PLUG } from '../gfx/builder.js';
+import { carve } from './interiors/plan.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
 import { KONBINI } from './data.js';
 import { Frame, lin, isClear, claim } from './kit.js';
@@ -808,9 +809,12 @@ function planSigns(b, rng, h, big = false, small = false) {
 export function buildShell(b, mb, lod = false) {
   // whole-tile uv offsets make every window cell of the city unique (for the light schedule)
   const ou = 1 + (b.seed % 389), ov = 1 + ((b.seed >>> 9) % 47);
+  const plug = !lod && b.venue ? b.venue.s : null;
   b.shells.forEach((s, si) => {
     const tint = s.tint || '#ffffff';
     mb.reset().hex(tint);
+    // the walls of an accessible building open up where its interior is shown (see F_PLUG)
+    mb.orFlags = s === plug ? F_PLUG : 0;
     const occ = b.occ;
     const fo = [0, 1, 2, 3].map((k) => [ou + k * 97 + si * 13, ov + si * 7]);
     if (s.rc && !s.pitched) {
@@ -833,6 +837,7 @@ export function buildShell(b, mb, lod = false) {
       mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
     }
   });
+  mb.orFlags = 0;
   roofStatic(b, mb, lod);
   if (b.saw || b.chimney || b.tanks || b.boxes || b.bund || b.field) worksStatic(b, mb);
 }
@@ -1262,6 +1267,8 @@ export function settleSigns(b) {
 // space before the near detail and the close dressing are placed around them.
 function claimStatic(b) {
   b.busy = [];
+  // an accessible building's storefront and the way to its door
+  if (b.venue) for (const r of b.venue.keep) claim(b, r);
   for (const s of b.farSigns) {
     const F = s.F || b.F;
     if (!F) continue;
@@ -2216,7 +2223,7 @@ function konbiniDetail(b, ctx, rng) {
   // the sign board must stand clear of the buildings next door
   const signAt = (x) => isClear(b, Fl.wbox(x - 0.95, 0, -0.6, x + 0.95, 7.7, -0.2), { own: false });
   if (!signAt(px)) px = px < Fl.W / 2 ? Fl.W - 0.4 : 0.4;
-  if (!signAt(px)) { ctx.box(b.fp.x0, 0, b.fp.z0, b.fp.x1, 4.8, b.fp.z1); return; }
+  if (!signAt(px)) { konbiniBox(b, ctx); return; }
   Fl.use(mb).mat(L.METAL).hex('#d8d8d8').cyl(px, 0, -0.4, 0.12, 0.12, 6.5, 6, 1);
   mb.mat(L.PAINT).hex(k.stripes[0]).box(px - 0.9, 6.0, -0.55, px + 0.9, 7.6, -0.25);
   mb.reset();
@@ -2224,7 +2231,12 @@ function konbiniDetail(b, ctx, rng) {
   ctx.sb.sign(px, 6.1, -0.24, 1.7, 1.4, 0, { u0: e.u0, v0: e.v0 + (e.v1 - e.v0) * 0.45, u1: e.u0 + (e.u1 - e.u0) * 0.34, v1: e.v1 }, false);
   ctx.sb.sign(px, 6.1, -0.56, 1.7, 1.4, PI, { u0: e.u0, v0: e.v0 + (e.v1 - e.v0) * 0.45, u1: e.u0 + (e.u1 - e.u0) * 0.34, v1: e.v1 }, false);
   ctx.sb.reset();
-  ctx.box(b.fp.x0, 0, b.fp.z0, b.fp.x1, 4.8, b.fp.z1);
+  konbiniBox(b, ctx);
+}
+// the shop's solid volume (hollowed out where it can be walked into)
+function konbiniBox(b, ctx) {
+  const box = { x0: b.fp.x0, y0: 0, z0: b.fp.z0, x1: b.fp.x1, y1: 4.8, z1: b.fp.z1 };
+  for (const c of b.venue ? carve(box, b.venue.holes) : [box]) ctx.box(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1);
 }
 
 // ------------------------------------------------ automated tower car park

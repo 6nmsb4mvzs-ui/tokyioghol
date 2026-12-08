@@ -5,6 +5,7 @@ import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
 import { buildNatural, gradeCity } from './terrain.js';
 import { buildGeo, stampCoverage, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
 import { planBuilding, settleSigns } from './buildings.js';
+import { planVenues } from './interiors/plan.js';
 
 export const ROAD_W = { arterial: 24, street: 8, lane: 4.4, alley: 2.7 };
 
@@ -232,6 +233,8 @@ export function generateLayout(seed = 1337) {
   gradeCity(city);
   // with every building on its pad: blade signs clear of the buildings next door
   for (const b of city.buildings) settleSigns(b);
+  // the buildings one can walk into (their rooms are carved out of the shells' colliders)
+  planVenues(city);
   stampCoverage(city.geo, [
     ...city.blocks,
     ...city.roads,
