@@ -9,9 +9,14 @@
   - the start-up warm-up compiled the on-screen shader variants, while the game renders
     into the post-processing target, which needs different variants;
   - the number of visible point lights changed as the player moved;
-  - shadows and the reflection clipping plane were switched on and off.
+  - shadows and the reflection clipping plane were switched on and off;
+  - the shadow map's depth shaders for the character and the hand-held props were compiled
+    the first time they were drawn into it (a 0.6 s frame on the first night shadow pass).
   - Fixes:
     - the warm-up now compiles for the real render targets (main and reflection);
+    - the warm-up also runs one shadow pass with every shadow caster in it, once for each
+      light setup the shadow pass can follow in play (dry and wet streets), because a depth
+      shader's key includes the light counts;
     - all light slots stay in the scene, and idle lights are set to zero brightness;
     - the reflection uses an oblique projection instead of a clipping plane.
   - Result: no shader compiles at all during play, at dusk, in rain or with any prop out.

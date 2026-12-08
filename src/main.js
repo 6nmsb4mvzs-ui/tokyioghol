@@ -161,10 +161,41 @@ class Game {
     try {
       r.setRenderTarget(this.rnd.composer.renderTarget1);
       r.compile(this.scene, this.camera);
-      if (this.rnd.reflRT) { r.setRenderTarget(this.rnd.reflRT); r.compile(this.scene, this.rnd.reflCam); }
+      this.warmShadowShaders();
+      if (this.rnd.reflRT) { r.setRenderTarget(this.rnd.reflRT); r.compile(this.scene, this.rnd.reflCam); this.warmShadowShaders(); }
     } finally {
       r.setRenderTarget(rt);
       for (const o of hidden) o.visible = false;
+    }
+  }
+
+  // The shadow map's depth shaders are compiled the first time each kind of caster (skinned,
+  // textured, ...) is drawn into it, which would stall a frame in play: run one shadow pass now
+  // with every caster in it, through a camera on a layer no mesh uses (so the pass itself
+  // draws nothing on screen). A depth shader's key also holds the light counts of the light
+  // setup before it: in play that is the main camera's (dry streets) or the reflection
+  // camera's (wet streets, which sees no lights), so this runs after each of those compiles.
+  // The warm camera sees the main camera's lights, so it leaves that same setup behind.
+  warmShadowShaders() {
+    const r = this.rnd.r, sun = this.lighting.sun, main = this.camera.layers;
+    if (!r.shadowMap.enabled || !sun.castShadow) return;
+    const saved = [];
+    this.scene.traverse((o) => {
+      if (o.isLight) { if (o.layers.test(main)) { saved.push(o, o.layers.mask, o.frustumCulled); o.layers.enable(31); } return; }
+      if (!o.isMesh || !o.castShadow) return;
+      saved.push(o, o.layers.mask, o.frustumCulled);
+      o.layers.enable(0); o.frustumCulled = false;
+    });
+    const cam = this.warmCam || (this.warmCam = new THREE.PerspectiveCamera());
+    const rt = this.warmRT || (this.warmRT = new THREE.WebGLRenderTarget(4, 4));
+    cam.layers.set(31);
+    try {
+      r.shadowMap.needsUpdate = true;
+      r.setRenderTarget(rt);
+      r.render(this.scene, cam);
+    } finally {
+      for (let i = 0; i < saved.length; i += 3) { saved[i].layers.mask = saved[i + 1]; saved[i].frustumCulled = saved[i + 2]; }
+      r.shadowMap.needsUpdate = true;   // redraw the real shadow map next frame
     }
   }
 
