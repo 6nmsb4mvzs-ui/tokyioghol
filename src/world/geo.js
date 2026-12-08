@@ -416,10 +416,10 @@ function computeFields(geo) {
       const z = z0 + (j + 0.5) * cs;
       for (let i = i0; i <= i1; i++) {
         const x = x0 + (i + 0.5) * cs;
-        let t = ((x - ax) * dx + (z - az) * dz) / l2;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const tr = ((x - ax) * dx + (z - az) * dz) / l2;
+        const t = tr < 0 ? 0 : tr > 1 ? 1 : tr;
         const qx = ax + dx * t - x, qz = az + dz * t - z;
-        cb(j * nx + i, Math.sqrt(qx * qx + qz * qz), t);
+        cb(j * nx + i, Math.sqrt(qx * qx + qz * qz), t, tr, x, z);
       }
     }
   };
@@ -480,15 +480,28 @@ function computeFields(geo) {
       if (sd < waterSD[k]) { waterSD[k] = sd; waterId[k] = p.id; }
     }
   }
-  // ways: carriageway signed distance + nearest way
+  // ways: carriageway signed distance + nearest way. The cut texture gets its own copy with
+  // square ends: a way's surface stops square at its last point, and ground cut away in a
+  // round cap beyond it would leave a hole (the layout keeps the round field: no lots there)
+  const cutSD = new Float32Array(N).fill(40);
+  const cutId = new Uint8Array(N);
   for (const w of geo.ways) {
     const P = w.pts, half = w.w / 2;
-    const off = w.offset || 0;
-    for (let i = 0; i < P.length - 1; i++) {
-      const a = P[i], b = P[i + 1];
-      let ax = a[0], az = a[1], bx = b[0], bz = b[1];
-      if (off) { ax += w.nrm[i].nx * off; az += w.nrm[i].nz * off; bx += w.nrm[i + 1].nx * off; bz += w.nrm[i + 1].nz * off; }
-      brush(ax, az, bx, bz, half + 24, (k, d) => { const sd = d - half; if (sd < waySD[k]) { waySD[k] = sd; wayId[k] = w.idx; } });
+    const off = w.offset || 0, n = P.length - 1;
+    const C = (k) => [P[k][0] + w.nrm[k].nx * off, P[k][1] + w.nrm[k].nz * off];
+    // the two end planes: nothing past them is cut (near the ends, so that a way curling
+    // back on itself is not clipped), also where a short end segment would let the round
+    // joint at the next vertex poke out
+    const ends = [[C(0), C(1)], [C(n), C(n - 1)]].map(([e, f]) => { const dx = e[0] - f[0], dz = e[1] - f[1], l = Math.hypot(dx, dz) || 1; return [e[0], e[1], dx / l, dz / l]; });
+    const reach = half + (w.sw || 0) + 30;
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = C(i), [bx, bz] = C(i + 1);
+      brush(ax, az, bx, bz, half + 24, (k, d, t, tr, x, z) => {
+        const sd = d - half;
+        if (sd < waySD[k]) { waySD[k] = sd; wayId[k] = w.idx; }
+        for (const [ex, ez, ux, uz] of ends) if ((x - ex) * ux + (z - ez) * uz > 0 && Math.hypot(x - ex, z - ez) < reach) return;
+        if (sd < cutSD[k]) { cutSD[k] = sd; cutId[k] = w.idx; }
+      });
     }
   }
   const toI16 = (f) => { const o = new Int16Array(N); for (let k = 0; k < N; k++) o[k] = Math.round(clamp(f[k], -1000, 1000) * FS); return o; };
@@ -508,7 +521,7 @@ function computeFields(geo) {
   for (let k = 0; k < N; k++) {
     const st = coastT[k];
     const W = st ? SHORE_BY_ID[st].W : 0;
-    const wd = waySD[k], wy = geo.wayByIdx[wayId[k]];
+    const wd = cutSD[k], wy = geo.wayByIdx[cutId[k]];
     // railway corridors sit in 1..3: they open the blocks but not the streets they cross
     const rail = wy && wy.kind !== 'road';
     const b = !wy ? wd : rail ? (wd < 0 ? 1 : 1 + wd * (2 / Math.max(0.5, wy.sw))) : wd < 0 ? wd : wd * (3 / Math.max(0.5, wy.sw));

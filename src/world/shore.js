@@ -26,6 +26,52 @@ function onGrid(city, x, z, m = 0) {
   for (const r of ch.roads) if (x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m) return true;
   return false;
 }
+// Split segment i of a way (at(k, d) gives the point at offset d across from vertex k) into
+// pieces along it that are either wholly on a street of the grid or not: [t0, t1, onStreet].
+// Clear of the grid, one piece; where a street crosses, 1 m pieces, each on the street only
+// when all four of its corners are (the street surface carries on there); anything else
+// is drawn by the way, so the ground the way cuts away is always covered.
+function gridPieces(city, at, i, d0, d1) {
+  const A0 = at(i, d0), A1 = at(i, d1), B0 = at(i + 1, d0), B1 = at(i + 1, d1);
+  const g = [A0, A1, B0, B1].map((q) => onGrid(city, q[0], q[1]));
+  if (!g[0] && !g[1] && !g[2] && !g[3]) return [[0, 1, false]];
+  const L = Math.max(Math.hypot(B0[0] - A0[0], B0[1] - A0[1]), Math.hypot(B1[0] - A1[0], B1[1] - A1[1]));
+  const n = Math.max(1, Math.ceil(L));
+  // on the street across the band at t (both edges and the middle)
+  const across = (t) => {
+    const p0 = [A0[0] + (B0[0] - A0[0]) * t, A0[1] + (B0[1] - A0[1]) * t], p1 = [A1[0] + (B1[0] - A1[0]) * t, A1[1] + (B1[1] - A1[1]) * t];
+    return onGrid(city, p0[0], p0[1]) && onGrid(city, p1[0], p1[1]) && onGrid(city, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2);
+  };
+  const on = [];
+  for (let q = 0; q <= 2 * n; q++) on.push(across(q / (2 * n)));
+  const out = [];
+  for (let q = 0; q < n; q++) {
+    const st = on[2 * q] && on[2 * q + 1] && on[2 * q + 2], t0 = q / n, t1 = (q + 1) / n;
+    const last = out[out.length - 1];
+    if (last && last[2] === st) last[1] = t1; else out.push([t0, t1, st]);
+  }
+  return out;
+}
+// A short apron past each end of a way. The cut texture is filtered: the ground it opens
+// for the way reaches a few tenths of a metre past the way's last point, so the way's
+// surfaces go on 0.6 m further, a little proud of the ground beyond so the two never fight.
+function wayAprons(city, mb, w, bands) {
+  const P = w.pts, at = wayFrame(w), n = P.length - 1;
+  for (const [k, k2] of [[0, 1], [n, n - 1]]) {
+    const dx = P[k][0] - P[k2][0], dz = P[k][1] - P[k2][1], l = Math.hypot(dx, dz) || 1, ux = (dx / l) * 0.6, uz = (dz / l) * 0.6;
+    if (overWater(city, P[k][0], P[k][1])) continue;
+    for (const [d0, d1, y, setMat] of bands) {
+      const a = at(k, d0), b = at(k, d1);
+      if (onGrid(city, a[0], a[1]) && onGrid(city, b[0], b[1])) continue;
+      setMat();
+      const c = [b[0] + ux, b[1] + uz], d = [a[0] + ux, a[1] + uz];
+      // upward winding
+      const ny = (b[1] - a[1]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[1] - a[1]);
+      if (ny > 0) mb.quad(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], d[0], y, d[1], 0, 0, 1, 0.1);
+      else mb.quad(a[0], y, a[1], d[0], y, d[1], c[0], y, c[1], b[0], y, b[1], 0, 0, 0.1, 1);
+    }
+  }
+}
 function onStreetBridge(city, x, z, m = 0) {
   for (const b of city.bridges) if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) return true;
   return false;
@@ -240,14 +286,18 @@ function roadWay(city, ctx, w) {
   const hw = w.w / 2, sw = w.sw;
   const up = upward(P, N, 0);
   // quad in the (along, across) frame with the right winding
+  // points over the part t0..t1 of segment i
+  let T0 = 0, T1 = 1;
+  const pa = (i, d) => { const p = at(i, d), q = at(i + 1, d); return [p[0] + (q[0] - p[0]) * T0, p[1] + (q[1] - p[1]) * T0]; };
+  const pb = (i, d) => { const p = at(i, d), q = at(i + 1, d); return [p[0] + (q[0] - p[0]) * T1, p[1] + (q[1] - p[1]) * T1]; };
   const strip = (i, d0, d1, y0, y1, tile) => {
-    const a = at(i, d0), b = at(i + 1, d0), c = at(i + 1, d1), d = at(i, d1);
-    const u0 = (i * 6) / tile, u1 = ((i + 1) * 6) / tile;
+    const a = pa(i, d0), b = pb(i, d0), c = pb(i, d1), d = pa(i, d1);
+    const u0 = ((i + T0) * 6) / tile, u1 = ((i + T1) * 6) / tile;
     if (up) mb.quad(a[0], y0, a[1], b[0], y0, b[1], c[0], y1, c[1], d[0], y1, d[1], u0, d0 / tile, u1, d1 / tile);
     else mb.quad(a[0], y0, a[1], d[0], y1, d[1], c[0], y1, c[1], b[0], y0, b[1], d0 / tile, u0, d1 / tile, u1);
   };
   const vstrip = (i, d, y0, y1, facePos) => {
-    const a = at(i, d), b = at(i + 1, d);
+    const a = pa(i, d), b = pb(i, d);
     // vertical face along the way at offset d, facing +normal (facePos) or -normal
     const fwd = up ? facePos : !facePos;
     if (fwd) mb.quad(b[0], y0, b[1], a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1], 0, 0, 1, 0.1);
@@ -271,16 +321,23 @@ function roadWay(city, ctx, w) {
       strip(i, hw - 0.5, hw - 0.35, 0.012, 0.012, 4);
       strip(i, -hw + 0.35, -hw + 0.5, 0.012, 0.012, 4);
     }
-    // pavements with kerbs, broken where a street of the grid crosses
+    // pavements with kerbs, broken where a street of the grid crosses (only where the
+    // street really is: the ground under the rest of the pavement band is cut away)
     for (const side of [1, -1]) {
-      const pin = at(i, side * hw), pout = at(i, side * (hw + sw)), pin1 = at(i + 1, side * hw), pout1 = at(i + 1, side * (hw + sw));
-      if (!wet && (onGrid(city, pin[0], pin[1]) || onGrid(city, pout[0], pout[1]) || onGrid(city, pin1[0], pin1[1]) || onGrid(city, pout1[0], pout1[1]))) continue;
       const d0 = side > 0 ? hw : -hw - sw, d1 = side > 0 ? hw + sw : -hw;
-      mb.mat(L.SIDEWALK, 0, F_GROUND).white();
-      strip(i, d0, d1, CURB, CURB, 3);
-      mb.mat(L.CONCRETE).hex('#b8b4ac');
-      vstrip(i, side * hw, 0, CURB, side < 0);                 // kerb facing the carriageway
-      vstrip(i, side * (hw + sw), -0.1, CURB, side > 0);       // edge facing outwards (land base is lower)
+      for (const [t0, t1, street] of wet ? [[0, 1, false]] : gridPieces(city, at, i, side * hw, side * (hw + sw))) {
+        if (street) continue;
+        T0 = t0; T1 = t1;
+        mb.mat(L.SIDEWALK, 0, F_GROUND).white();
+        strip(i, d0, d1, CURB, CURB, 3);
+        mb.mat(L.CONCRETE).hex('#b8b4ac');
+        vstrip(i, side * hw, 0, CURB, side < 0);                 // kerb facing the carriageway
+        // edge facing outwards, deep enough to be a low embankment wall where the road runs
+        // along a steep slope (the hillside there is drawn in 4 m triangles that can lie well
+        // below the road's edge); on level ground it is buried
+        vstrip(i, side * (hw + sw), -1.9, CURB, side > 0);
+      }
+      T0 = 0; T1 = 1;
       if (wet) {
         // parapet on the bridge + collider
         mb.mat(L.CONCRETE).hex('#b8b4ac');
@@ -306,20 +363,26 @@ function roadWay(city, ctx, w) {
       }
     }
   }
+  const asphalt = () => mb.mat(L.ASPHALT, 0, F_GROUND).white(), walk = () => mb.mat(L.SIDEWALK, 0, F_GROUND).white();
+  wayAprons(city, mb, w, [[-hw, hw, 0.03, asphalt], [hw, hw + sw, CURB, walk], [-hw - sw, -hw, CURB, walk]]);
 }
 
 function railWay(city, ctx, w) {
   const mb = ctx.mb, P = w.pts, N = w.nrm, at = wayFrame(w);
   const hw = w.w / 2, sw = w.sw;
   const up = upward(P, N, 0);
+  // points over the part T0..T1 of segment i
+  let T0 = 0, T1 = 1;
+  const pa = (i, d) => { const p = at(i, d), q = at(i + 1, d); return [p[0] + (q[0] - p[0]) * T0, p[1] + (q[1] - p[1]) * T0]; };
+  const pb = (i, d) => { const p = at(i, d), q = at(i + 1, d); return [p[0] + (q[0] - p[0]) * T1, p[1] + (q[1] - p[1]) * T1]; };
   const strip = (i, d0, d1, y0, y1, tile) => {
-    const a = at(i, d0), b = at(i + 1, d0), c = at(i + 1, d1), d = at(i, d1);
-    const u0 = (i * 2) / tile, u1 = ((i + 1) * 2) / tile;
+    const a = pa(i, d0), b = pb(i, d0), c = pb(i, d1), d = pa(i, d1);
+    const u0 = ((i + T0) * 2) / tile, u1 = ((i + T1) * 2) / tile;
     if (up) mb.quad(a[0], y0, a[1], b[0], y0, b[1], c[0], y1, c[1], d[0], y1, d[1], u0, d0 / tile, u1, d1 / tile);
     else mb.quad(a[0], y0, a[1], d[0], y1, d[1], c[0], y1, c[1], b[0], y0, b[1], d0 / tile, u0, d1 / tile, u1);
   };
   const vstrip = (i, d, y0, y1, facePos) => {
-    const a = at(i, d), b = at(i + 1, d);
+    const a = pa(i, d), b = pb(i, d);
     const fwd = up ? facePos : !facePos;
     if (fwd) mb.quad(b[0], y0, b[1], a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1], 0, 0, 1, 0.1);
     else mb.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], 0, 0, 1, 0.1);
@@ -334,44 +397,49 @@ function railWay(city, ctx, w) {
     const m = at(i, 0), m1 = at(i + 1, 0);
     const mx = (m[0] + m1[0]) / 2, mz = (m[1] + m1[1]) / 2;
     const wet = overWater(city, mx, mz);
-    const grid = !wet && onGrid(city, mx, mz);
-    if (!grid) {
-      // verges and ballast
-      mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82');
-      strip(i, -hw - sw, hw + sw, wet ? 0 : 0.02, wet ? 0 : 0.02, 3);
-      mb.mat(L.GRAVEL).hex('#7a7468');
-      for (const t of tracks) {
-        strip(i, t - 1.6, t - 1.3, 0.02, 0.22, 2);
-        strip(i, t - 1.3, t + 1.3, 0.22, 0.22, 2);
-        strip(i, t + 1.3, t + 1.6, 0.22, 0.02, 2);
-        // sleepers
-        {
-          mb.mat(L.CONCRETE).hex('#9a968e');
-          const a = at(i, t - 1.25), b = at(i, t + 1.25);
-          const tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1], tl = Math.hypot(tx, tz) || 1;
-          const ex = (tx / tl) * 0.12, ez = (tz / tl) * 0.12;
-          mb.quad(a[0] - ex, 0.27, a[1] - ez, b[0] - ex, 0.27, b[1] - ez, b[0] + ex, 0.27, b[1] + ez, a[0] + ex, 0.27, a[1] + ez);
-          mb.quad(a[0] - ex, 0.27, a[1] - ez, a[0] + ex, 0.27, a[1] + ez, b[0] + ex, 0.27, b[1] + ez, b[0] - ex, 0.27, b[1] - ez);
-          mb.mat(L.GRAVEL).hex('#7a7468');
+    // ballast wherever the corridor is not wholly on a street: the blocks either side are
+    // cut away over the whole corridor, so it must be covered right up to the street
+    for (const [t0, t1, grid] of wet ? [[0, 1, false]] : gridPieces(city, at, i, -hw - sw, hw + sw)) {
+      T0 = t0; T1 = t1;
+      if (!grid) {
+        // verges and ballast
+        mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82');
+        strip(i, -hw - sw, hw + sw, wet ? 0 : 0.02, wet ? 0 : 0.02, 3);
+        mb.mat(L.GRAVEL).hex('#7a7468');
+        for (const t of tracks) {
+          strip(i, t - 1.6, t - 1.3, 0.02, 0.22, 2);
+          strip(i, t - 1.3, t + 1.3, 0.22, 0.22, 2);
+          strip(i, t + 1.3, t + 1.6, 0.22, 0.02, 2);
+          // sleepers (one per segment, at its start)
+          if (t0 === 0) {
+            mb.mat(L.CONCRETE).hex('#9a968e');
+            const a = at(i, t - 1.25), b = at(i, t + 1.25);
+            const tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1], tl = Math.hypot(tx, tz) || 1;
+            const ex = (tx / tl) * 0.12, ez = (tz / tl) * 0.12;
+            mb.quad(a[0] - ex, 0.27, a[1] - ez, b[0] - ex, 0.27, b[1] - ez, b[0] + ex, 0.27, b[1] + ez, a[0] + ex, 0.27, a[1] + ez);
+            mb.quad(a[0] - ex, 0.27, a[1] - ez, a[0] + ex, 0.27, a[1] + ez, b[0] + ex, 0.27, b[1] + ez, b[0] - ex, 0.27, b[1] - ez);
+            mb.mat(L.GRAVEL).hex('#7a7468');
+          }
         }
+        // corridor edges (the blocks either side are kerb height)
+        mb.mat(L.CONCRETE).hex('#a8a49c');
+        vstrip(i, -hw - sw, 0.02, CURB, true);
+        vstrip(i, hw + sw, 0.02, CURB, false);
+      } else {
+        // level crossing: rubber panels between the rails
+        mb.mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#5a5a5a');
+        for (const t of tracks) strip(i, t - 1.0, t + 1.0, 0.03, 0.03, 2);
       }
-      // corridor edges (the blocks either side are kerb height)
-      mb.mat(L.CONCRETE).hex('#a8a49c');
-      vstrip(i, -hw - sw, 0.02, CURB, true);
-      vstrip(i, hw + sw, 0.02, CURB, false);
-    } else {
-      // level crossing: rubber panels between the rails
-      mb.mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#5a5a5a');
-      for (const t of tracks) strip(i, t - 1.0, t + 1.0, 0.03, 0.03, 2);
+      // rails
+      mb.mat(L.METAL, 0, F_GLASS).hex('#a8a8a4');
+      const yr = grid ? 0.05 : 0.37;
+      for (const t of tracks) for (const g of [-0.75, 0.75]) {
+        strip(i, t + g - 0.035, t + g + 0.035, yr, yr, 1);
+        vstrip(i, t + g - 0.035, yr - 0.12, yr, false);
+        vstrip(i, t + g + 0.035, yr - 0.12, yr, true);
+      }
     }
-    // rails
-    mb.mat(L.METAL, 0, F_GLASS).hex('#a8a8a4');
-    const yr = grid ? 0.05 : 0.37;
-    for (const t of tracks) for (const g of [-0.75, 0.75]) {
-      strip(i, t + g - 0.035, t + g + 0.035, yr, yr, 1);
-      vstrip(i, t + g - 0.035, yr - 0.12, yr, false);
-      vstrip(i, t + g + 0.035, yr - 0.12, yr, true);
-    }
+    T0 = 0; T1 = 1;
     if (wet) {
       // girder bridge: deck, steel side girders, piers
       mb.mat(L.CONCRETE).hex('#a8a49c');
@@ -387,6 +455,7 @@ function railWay(city, ctx, w) {
       if (i % 12 === 0) mb.mat(L.CONCRETE).hex('#a29e96').cyl(m[0], BED - 2, m[1], 1.6, 1.4, -1.2 - (BED - 2), 10, 0);
     }
   }
+  wayAprons(city, mb, w, [[-hw - sw, hw + sw, 0.03, () => mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82')]]);
 }
 
 // ------------------------------------------------------------------ land base

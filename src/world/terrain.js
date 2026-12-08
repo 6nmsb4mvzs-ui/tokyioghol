@@ -14,7 +14,7 @@
 // meet lower and higher ground with retaining walls. Ground off the street grid (shore strips,
 // the land below the mountains) blends from the nearest graded height into the natural relief.
 import { valueNoise, fbm, clamp, smoothstep } from '../core/rng.js';
-import { FIELD, LOOP, SHORE_BY_ID } from './geo.js';
+import { FIELD, LOOP, SHORE_BY_ID, wayCorridorSD } from './geo.js';
 
 const X0 = FIELD.x0, Z0 = FIELD.z0, WX = FIELD.w, WZ = FIELD.h;
 const CURB_T = 0.14;
@@ -498,9 +498,10 @@ export function gradeCity(city) {
   // the mountains, 8 m cells of 4 m triangles between surface samples (the walker stands on
   // those triangles, not on the smoother surface between them); elsewhere the surface.
   T.wildish = (x, z) => T.M(x, z) > 0.4 || T.wildSD(x, z) < 24;
+  // (a curved road through the hills cuts the triangles away and lies on the surface)
   T.meshY = (x, z) => {
     const ci = Math.floor((x - FIELD.x0) / 8), cj = Math.floor((z - FIELD.z0) / 8);
-    if (!T.wildish(FIELD.x0 + ci * 8 + 4, FIELD.z0 + cj * 8 + 4)) return og.sample(x, z);
+    if (!T.wildish(FIELD.x0 + ci * 8 + 4, FIELD.z0 + cj * 8 + 4) || wayCorridorSD(city.geo, x, z) < 0.5) return og.sample(x, z);
     const xa = FIELD.x0 + Math.floor((x - FIELD.x0) / 4) * 4, za = FIELD.z0 + Math.floor((z - FIELD.z0) / 4) * 4;
     const u = (x - xa) / 4, v = (z - za) / 4;
     // split along the (xa, za + 4) - (xa + 4, za) diagonal, as heightCell draws it
