@@ -170,6 +170,7 @@ export class World {
       // the landmark parks are flat (their streets are pinned to street level)
       for (const sp of city.specials) buildSpecialStatic(sp, ctx, city);
       // viaduct piers stand on the ground, the decks stay level
+      this.poolGround(gb);
       ctx.setLift(T.liftS, { top: 8.5 });
       buildRailStatic(city, ctx);
       ctx.setLift(T.liftS, { tess: true });
@@ -194,6 +195,30 @@ export class World {
       for (const c of ctx.cols) this.collision.addStatic(c);
       this.staticLights = ctx.lights;
     }
+  }
+
+  // Light pools on the ground drape over what is drawn there (GlowBuilder.groundPool): the
+  // streets, kerbs, pads and shores the walker stands on, bridge decks over the water, and
+  // nothing on open water or inside a building's ground floor.
+  poolGround(gb) {
+    const col = this.collision, city = this.city, T = city.terrain;
+    // (collision.baseHeight, but nothing on open water, and telling the kerbs apart)
+    gb.groundFn = (x, z, o) => {
+      const cs = city.coastSD(x, z);
+      if (cs < 0.6 || city.waterSD(x, z) < 0.3) return col.onBridge(x, z) ? col.bridgeDeck(x, z) : NaN;
+      if (cs < city.shoreAt(x, z).W) return col.baseHeight(x, z);   // the shore's profile
+      // blocks and pads stand a kerb over the streets, but not where their slab is cut away
+      const cut = col.slabCut(x, z);
+      if (o && !cut) { const q = T.find(x, z); if (q && q.kindT === 2) o.k = CURB; }
+      return T.groundY(x, z, cut);
+    };
+    gb.blockFn = (x, z) => {
+      const l = T.lotAt(x, z);
+      if (!l || !l.b) return false;
+      for (const s of l.b.shells) if (s.y0 < 1.5 && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) return true;
+      return false;
+    };
+    return gb;
   }
 
   // a static box collider on the graded street surface (long boxes on a slope span its range)
@@ -699,6 +724,7 @@ export class World {
     ctx.signals = [];
     ctx.chunk = ch;
     const city = this.city, T = city.terrain;
+    this.poolGround(gb);
     // each building's detail sits on its pad
     for (const lot of ch.lots) if (lot.b) { ctx.setLift(T.liftLot(lot)); buildDetail(lot.b, ctx); yield; }
     // steps, railings and weep holes where the pads stand above the street

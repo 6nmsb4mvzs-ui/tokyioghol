@@ -99,12 +99,122 @@ export class GlowBuilder {
   constructor() {
     this.pos = []; this.uv = []; this.col = []; this.glow = []; this.idx = []; this.n = 0;
     this.liftFn = null;
+    // Pools on the ground drape over it when these are set (see groundPool): groundFn(x, z, o)
+    // is the height of the surface there (NaN: no pool, e.g. over water) and puts the part
+    // of it that is a kerb's step up into o.k; blockFn(x, z) is true where none may be
+    // drawn (inside a building's ground floor).
+    this.groundFn = null;
+    this.blockFn = null;
   }
   get empty() { return this.n === 0; }
   _v(x, y, z, u, v, r, g, b, a0, a1, a2, a3) {
     if (this.liftFn) y += this.liftFn(x, y, z);
+    return this._raw(x, y, z, u, v, r, g, b, a0, a1, a2, a3);
+  }
+  _raw(x, y, z, u, v, r, g, b, a0, a1, a2, a3) {
     this.pos.push(x, y, z); this.uv.push(u, v); this.col.push(r, g, b); this.glow.push(a0, a1, a2, a3);
     return this.n++;
+  }
+  // A horizontal pool draped over the ground (groundFn): a grid of cells that follows the
+  // slopes under it. A kerb (groundFn's o.k: how much of the height is a kerb's step up)
+  // lifts the light over the road beside it, so it ramps up onto the pavement instead of
+  // dipping under the kerb stones. A cell across a step (a retaining wall, a pad edge) keeps
+  // to the lower side, tucked under the higher surface, so the light runs up to the wall
+  // rather than hanging in the air between the two. Cells over water or in a building are
+  // left out; even ground stays one quad.
+  groundPool(x, z, rad, color, inten, thr, always = false, sx = 1, sz = 1) {
+    const f = this.groundFn, blk = this.blockFn, k = always ? 2 : 0, o = { k: 0 };
+    const UP = 0.03, STEP = 0.35, rx = rad * sx, rz = rad * sz;
+    const cell = Math.max(0.85, Math.max(rx, rz) / 5.5);
+    const nx = Math.min(16, Math.max(1, Math.ceil(2 * rx / cell))), nz = Math.min(16, Math.max(1, Math.ceil(2 * rz / cell)));
+    const W = nx + 1, N = W * (nz + 1), X = (i) => x - rx + 2 * rx * i / nx, Z = (j) => z + rz - 2 * rz * j / nz;
+    // the cells with some of the disc in them (outside it the shader discards anyway), and
+    // the grid points they need (plus the outer corners, for the single quad)
+    const live = new Uint8Array(nx * nz), need = new Uint8Array(N);
+    for (let j = 0; j < nz; j++) {
+      const v0 = j / nz * 2 - 1, v1 = (j + 1) / nz * 2 - 1, dv = v0 > 0 ? v0 : v1 < 0 ? v1 : 0;
+      for (let i = 0; i < nx; i++) {
+        const u0 = i / nx * 2 - 1, u1 = (i + 1) / nx * 2 - 1, du = u0 > 0 ? u0 : u1 < 0 ? u1 : 0;
+        if (du * du + dv * dv >= 1) continue;
+        live[j * nx + i] = 1;
+        need[j * W + i] = need[j * W + i + 1] = need[(j + 1) * W + i] = need[(j + 1) * W + i + 1] = 1;
+      }
+    }
+    need[0] = need[nx] = need[nz * W] = need[nz * W + nx] = 1;
+    // H: the surface, S: the same without kerbs (smooth across them), K: the kerb part
+    const H = new Float64Array(N), S = new Float64Array(N), K = new Float64Array(N);
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      const q = j * W + i;
+      if (!need[q]) continue;
+      o.k = 0; H[q] = f(X(i), Z(j), o); K[q] = o.k; S[q] = H[q] - o.k;
+    }
+    const cr = color.r, cg = color.g, cb = color.b;
+    const h00 = H[0], h10 = H[nx], h01 = H[nz * W], h11 = H[nz * W + nx];
+    // flat (or one even slope) and nothing in the way: a single quad
+    let plain = true;
+    for (let j = 0; j <= nz && plain; j++) for (let i = 0; i <= nx; i++) {
+      if (!need[j * W + i]) continue;
+      const u = i / nx, v = j / nz, h = H[j * W + i];
+      const b = (h00 * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
+      if (!(Math.abs(h - b) < 0.02)) { plain = false; break; }
+    }
+    if (plain && blk) for (let j = 0; j < nz && plain; j++) for (let i = 0; i < nx; i++) if (live[j * nx + i] && blk((X(i) + X(i + 1)) / 2, (Z(j) + Z(j + 1)) / 2)) { plain = false; break; }
+    if (plain) {
+      const a = this._raw(x - rx, h00 + UP, z + rz, 0, 0, cr, cg, cb, inten, thr, k, 0);
+      this._raw(x + rx, h10 + UP, z + rz, 1, 0, cr, cg, cb, inten, thr, k, 0);
+      this._raw(x + rx, h11 + UP, z - rz, 1, 1, cr, cg, cb, inten, thr, k, 0);
+      this._raw(x - rx, h01 + UP, z - rz, 0, 1, cr, cg, cb, inten, thr, k, 0);
+      this.idx.push(a, a + 1, a + 2, a, a + 2, a + 3);
+      return;
+    }
+    // where the light lies: the smooth surface, plus the highest kerb at or next to the point
+    // (a cell across a kerb lies on the kerb top, the road cell beside it ramps down)
+    const Y = new Float64Array(N);
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      if (!need[j * W + i]) continue;
+      let km = 0;
+      for (let b = Math.max(0, j - 1); b <= Math.min(nz, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(nx, i + 1); a++) {
+        const q = b * W + a;
+        if (need[q] && K[q] > km && Math.abs(S[q] - S[j * W + i]) < STEP) km = K[q];
+      }
+      Y[j * W + i] = S[j * W + i] + km + UP;
+    }
+    const at = new Int32Array(N).fill(-1);
+    const vert = (i, j) => {
+      const q = j * W + i;
+      if (at[q] < 0) at[q] = this._raw(X(i), Y[q], Z(j), i / nx, j / nz, cr, cg, cb, inten, thr, k, 0);
+      return at[q];
+    };
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        if (!live[j * nx + i]) continue;
+        const qa = j * W + i, qb = qa + 1, qc = qa + W + 1, qd = qa + W;
+        const lo = Math.min(S[qa], S[qb], S[qc], S[qd]), hi = Math.max(S[qa], S[qb], S[qc], S[qd]);
+        if (!(hi - lo < 50)) continue;   // NaN: water
+        if (blk && blk((X(i) + X(i + 1)) / 2, (Z(j) + Z(j + 1)) / 2)) continue;
+        // a steep slope and a step both spread a cell's corners: on a slope the middle lies
+        // near the corners' mean, at a step it sits on one side of the drop
+        let gap = 0, cut = 0;
+        if (hi - lo > STEP) {
+          o.k = 0;
+          const sm = f((X(i) + X(i + 1)) / 2, (Z(j) + Z(j + 1)) / 2, o) - o.k;
+          if (!(Math.abs(sm - (S[qa] + S[qb] + S[qc] + S[qd]) / 4) < 0.085)) {
+            // split the corners at the widest gap between their heights
+            const hs = [Y[qa], Y[qb], Y[qc], Y[qd]].sort((p, q) => p - q);
+            for (let q = 0; q < 3; q++) if (hs[q + 1] - hs[q] > gap) { gap = hs[q + 1] - hs[q]; cut = hs[q]; }
+          }
+        }
+        if (gap < 0.25) {
+          const a = vert(i, j), b = vert(i + 1, j), c = vert(i + 1, j + 1), d = vert(i, j + 1);
+          this.idx.push(a, b, c, a, c, d);
+          continue;
+        }
+        // a step: a cell of its own on the lower side, its high corners tucked under the top
+        const a = this.n;
+        for (const [ii, jj] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) this._raw(X(ii), Math.min(Y[jj * W + ii], cut), Z(jj), ii / nx, jj / nz, cr, cg, cb, inten, thr, k, 0);
+        this.idx.push(a, a + 1, a + 2, a, a + 2, a + 3);
+      }
+    }
   }
   // horizontal pool. kind: 0 night-gated, 2 always on
   pool(x, y, z, rad, color, inten, thr, always = false, sx = 1, sz = 1) {
@@ -224,8 +334,11 @@ export class BuildCtx {
     this.lights.push({ x, y: this.liftFn ? y + this.liftFn(x, y, z) : y, z, r: c.r, g: c.g, b: c.b, i: inten, range, thr, always: !!o.always });
     const groundY = o.groundY !== undefined ? o.groundY : 0.16;
     if (o.pool !== 0) {
-      const rad = o.pool || range * 0.55;
-      this.gb.pool(x + (o.px || 0), groundY + 0.02, z + (o.pz || 0), rad, c, (o.poolI || 0.3) * Math.min(1.6, inten / 3), thr, !!o.always, o.sx || 1, o.sz || 1);
+      const rad = o.pool || range * 0.55, pi = (o.poolI || 0.3) * Math.min(1.6, inten / 3);
+      // a pool on the ground drapes over it where the builder knows the terrain; one on a
+      // floor, deck or platform (groundY well above the ground) stays a flat quad
+      if (this.gb.groundFn && groundY < 0.25) this.gb.groundPool(x + (o.px || 0), z + (o.pz || 0), rad, c, pi, thr, !!o.always, o.sx || 1, o.sz || 1);
+      else this.gb.pool(x + (o.px || 0), groundY + 0.02, z + (o.pz || 0), rad, c, pi, thr, !!o.always, o.sx || 1, o.sz || 1);
     }
     if (o.halo !== 0) this.gb.halo(x, y, z, o.halo || 0.6, c, o.haloI || 0.7, thr, !!o.always);
   }

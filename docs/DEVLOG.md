@@ -1,5 +1,40 @@
 # Tokyo Nights: development log
 
+## v0.11.1: street light pools lie on the ground again
+
+### What changed
+
+**The bug: light pools floating as flat sheets**
+- Every light that shines on the ground (street lamps, lanterns, shop fronts, signs) draws
+  a soft pool of light under it. That pool was one flat square up to 13 m across, and only
+  its four corners were lifted onto the terrain.
+- Since the map gained hills, a square that reached a raised lot, the street below a
+  retaining wall, a slope or the water tilted between its corners. It hung in the air as a
+  lit sheet beside the lamp, or sank out of sight under the pavement.
+- Of 2,350 street-lamp-sized lights sampled over 155 chunks, 598 had a pool floating more
+  than 0.5 m above the ground somewhere, and 147 more than 1.5 m.
+
+**The fix: pools draped over the ground (`GlowBuilder.groundPool` in `src/world/kit.js`)**
+- A pool on the ground is now a grid of cells, about 0.85 to 1.2 m each. Each grid point
+  stands on the surface you walk on, as the collision has it: the street, the kerbed
+  pavement, the lot pad, the shore or a bridge deck (`World.poolGround`).
+- **Kerbs:** the light is raised over the road beside a kerb and ramps up onto the
+  pavement. Without this it dipped under the kerb stones and left dark wedges along the
+  kerb.
+- **Steps:** a cell across a retaining wall or a pad edge keeps to the lower side, tucked
+  under the higher surface. The light runs up to the wall rather than bridging the drop.
+  Slopes and steps are told apart by sampling the middle of the cell.
+- **Left out:** cells over open water and cells inside a building's ground floor, so
+  street light no longer shows on shop floors.
+- Even ground still gets a single quad, and cells outside the round pool are skipped.
+- Pools on raised floors (platforms, decks, footbridges, rooftops) stay flat quads as
+  before. Interiors are unchanged.
+
+**Cost**
+- About 3 to 5 ms more to build each chunk, spread over the time-sliced chunk build.
+- About 3,100 more glow vertices per chunk, and about 3% more triangles in a city frame.
+  Frame times while walking and running are unchanged within measurement noise.
+
 ## v0.11.0: buildings you can walk into
 
 ### What changed

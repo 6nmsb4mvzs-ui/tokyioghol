@@ -1,13 +1,11 @@
 {
-  "version": "0.11.0",
-  "build": 13,
+  "version": "0.11.1",
+  "build": 14,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-08",
+  "released": "2026-12-14",
   "notes": [
-    "Walk into 2,872 buildings: convenience stores, clothing, vintage and boutique shops, cafés, restaurants, bars, nightclubs, game centres, coin laundries, office lobbies, department store halls, apartment halls and flats",
-    "Each kind has two or three layouts that change with the district, with furniture, shelving, counters, fridges, lights, posters, windows and clutter",
-    "Working doors (automatic, sliding, hinged, lifts), room lighting, light switches, seats to sit on, and machines to use with E",
-    "Interior sound: muffled street, humming fridges and machines, door sounds, footsteps on each floor and original background music per venue"
+    "Street lamp, lantern and shop light pools lie on the ground again: they follow slopes, kerbs, raised lots and retaining walls instead of floating as flat sheets",
+    "No light pools over open water or on shop floors inside buildings"
   ]
 }
