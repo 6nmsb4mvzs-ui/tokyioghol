@@ -1,5 +1,217 @@
 # Tokyo Nights: development log
 
+## v0.12.0: trains and buses you can ride
+
+### What changed
+
+**Routes (`src/world/transit/network.js`)**
+- The network runs on the railways, stations and roads the city already had. No new
+  corridors were cut through blocks.
+- **Railways (13 trains):**
+  - **LP Loop Line** (環状線), elevated, both directions (3 trains each way):
+    Ikebukuro, Akihabara, Tokyo, Hamamatsuchō, Ebisu, Shibuya and Shinjuku. About
+    5.2 km round.
+  - **CH Chūō Line**, elevated (2 trains): Mitaka, Nakano and Shinjuku West.
+  - **KG Kaigan Line**, at street level with level crossings (2 trains): Shibuya,
+    Shimokitazawa, Seijō and Kaigan.
+  - **BY Bayside Transit**, an elevated automated line (2 trains): Shiodome, Shibaura
+    and Odaiba.
+  - **FR Rinkai Freight Line** (1 train): a freight shuttle between the port yard and
+    the north end. It does not take passengers.
+- **Buses (15 buses, 62 stops, all on the city's own streets):**
+  - **渋01** Shibuya – Roppongi – Hamamatsuchō (3 buses, 11 stops);
+  - **宿02** Shinjuku – Kabukichō – Ikebukuro (7 stops);
+  - **東03** Tokyo Sta. – Akihabara – Asakusa (11 stops);
+  - **渋04** Shibuya – Harajuku – Nakano (10 stops);
+  - **銀05** Ginza – Tsukiji – Fukagawa (7 stops);
+  - **恵06** Ebisu – Meguro – Shinagawa (10 stops);
+  - **渋07** Shibuya – Shimokitazawa – Setagaya (8 stops).
+  - Routes 宿02 to 渋07 run 2 buses each.
+  - Each route runs out to its far end and back along the same streets.
+  - Stops are named after the station when one is beside them (e.g. 渋谷駅前),
+    otherwise after the district and its chōme.
+
+**Railway infrastructure (`src/world/lines.js`, `src/world/rail.js`)**
+- **Level crossings:** 40 crossings on the Kaigan and freight lines. Their barrier arms
+  now move and their lamps flash. Bells start when a train approaches, and the arms come
+  down 3 s later. Buses wait at the stop line until the arms are up again.
+- **Covered way:** the freight line runs through an 84 m cut-and-cover tunnel at
+  Kita-Futō (北埠頭), with portals, a dark interior with wall lamps, and a grassed deck
+  with railings on top. A site search placed it: no stations, streets, water or yard
+  tracks nearby.
+- **Platform signs:**
+  - the station nameboards on every platform show the previous and next stations in
+    the line colour, with arrows (◀ 前 / 次 ▶);
+  - ground-level stations have yellow 出口 Exit signs over the platform ends.
+- **Bus lanes and stops:**
+  - on the arterial roads the buses use, the kerb lane is a bus lane, marked with a
+    solid line and バス専用 painted on the road;
+  - each stop has a pole with its name board, route number plates and a lit timetable,
+    plus a glass shelter where the pavement is wide enough;
+  - parked cars and roadworks are kept off the kerbs where buses pull in.
+
+**Vehicles (`src/world/transit/models.js`, `src/world/transit/system.js`)**
+- **Train stock:** Loop, Chūō, Kaigan and Bayside trains each have their own livery,
+  car length and door layout. The freight train has a locomotive and container wagons.
+- **Bus:** one design with front and middle doors on the kerb side and a raised rear
+  section.
+- **Inside:** bench or bus seats, standing room, grab rails and hanging straps, windows
+  and door glass, ceiling lights, lit displays over the train doors, and lit destination
+  signs in front and on the side.
+- **Movement along a path (`src/world/transit/path.js`):**
+  - each vehicle follows its route path with acceleration and braking limits;
+  - each axle is placed on the path, so cars follow curves without cutting corners;
+  - trains keep a safe gap to the train in front (block spacing);
+  - buses stop at red traffic lights;
+  - vehicles stop for the player in their way, and sound the horn.
+- **At stops:**
+  - trains stop with their doors along the platform and open on the platform side;
+  - buses pull in to the kerb on the left, since Japan drives on the left, and pull out
+    again;
+  - doors open, stay open (buses 11 s, trains 24 s, 38 s at a terminus), chime and
+    close, then the vehicle moves off.
+- **Collision:** while you are aboard with the doors shut, only the car's own walls,
+  seats and doors collide with you. The car's walls hold you in as it moves.
+- **Pooling and level of detail:**
+  - cars near the camera get the full model with its interior;
+  - distant cars use a low-detail body;
+  - cars further away are not drawn but are still simulated;
+  - full models, colliders, crossing gear and sound voices all come from small pools.
+- **No passengers:** there are no other passengers or drivers. The city stays static,
+  as asked earlier, so you ride alone.
+
+**Riding**
+- At a stop or a platform with a vehicle's doors open, the prompt reads e.g.
+  "Board · 渋01 bus for Shibuya Sta.". Press **E**, or walk in through the doors.
+- **Aboard:**
+  - walk around the car, sit down (**E** at a seat) and stand up again;
+  - the camera stays under the ceiling, and first person looks out of the windows.
+- **Getting off:** at each stop the prompt offers "Get off · <stop>". You can also walk
+  out of the open doors.
+- After that you are back on the street or the platform, free to walk.
+
+**Route information**
+- **Transit panel (top right):**
+  - at a stop or a platform it lists the next departures with route colour, code,
+    destination and minutes, or "boarding";
+  - aboard it shows "Next stop" or "Now stopping at" (in Japanese and English), the
+    time to the stop and the door state.
+- **Map (M):**
+  - railway lines and stations as before;
+  - bus routes in their colours, with bus stops as ringed dots;
+  - live trains and buses;
+  - the covered way drawn as a dashed line.
+  - Hover over a stop or station to see its name, the routes serving it, where they go
+    and when the next one comes. Clicking still moves you there.
+- **Minimap:** shows trains and buses near you.
+
+**Audio (`src/audio/transit.js`)**
+- **Train sounds:** a motor whine that rises with speed, rumble, a clack at each rail
+  joint, brake squeal on arrival, and a horn.
+- **Bus sounds:** a diesel engine with gear changes, a brake hiss at stops, its own door
+  chimes and a horn.
+- **Doors:** a chime as they open and close.
+- **Departure melodies:** each station has its own short melody, generated (pentatonic)
+  rather than copied from any real station.
+- **Crossings:** bells at level crossings.
+- **Platforms:** a low ambience while you stand on one.
+- **Announcements:** spoken in Japanese and English through the browser's speech voices,
+  where the system has them (e.g. "次は、新宿です。" / "The next station is Shinjuku.").
+  They play aboard as the next stop approaches, and on platforms as a train comes in.
+- **Your own vehicle:** it is heard from inside, muffled. Other vehicles are muffled when
+  you are indoors.
+- The old fake train sound in `audio.js` was removed.
+
+### Files
+- **New:**
+  - `src/world/transit/network.js` (routes, stop placement, bus lanes);
+  - `src/world/transit/path.js` (paths with arc length);
+  - `src/world/transit/stops.js` (stop placement along roads and platforms);
+  - `src/world/transit/models.js` (train and bus models, interiors, seats, doors);
+  - `src/world/transit/system.js` (simulation, pooling, boarding, collisions, crossings,
+    signs, passenger information);
+  - `src/world/transit/boards.js` (nameboard neighbours);
+  - `src/audio/transit.js` (vehicle sounds, chimes, melodies, bells, announcements).
+- **Changed:**
+  - `src/main.js` (wiring, update order, lights, fast travel leaves the vehicle);
+  - `src/ui/hud.js` and `game/index.html` (transit panel, map and minimap);
+  - `src/world/lines.js` and `src/world/rail.js` (crossing sites, covered way,
+    nameboards, exit signs);
+  - `src/world/world.js` (bus lanes, stops, stop lines, kerb furniture kept clear);
+  - `src/world/props.js` (stop pole);
+  - `src/world/collision.js` (filter for riding);
+  - `src/player/player.js` (camera ceiling);
+  - `src/gfx/signs.js` (bus plates, stop boards, destination signs, nameboards and exit
+    signs; the sign atlas grew from 4096×5760 to 4096×6272);
+  - `src/audio/audio.js` (the transit sounds, indoor muffling).
+
+### Testing
+- **Headless simulation, 600 s, all 28 vehicles:**
+  - no errors and no deadlocks;
+  - every route kept running. Arrivals per route: Bayside 16, Kaigan 20, Loop 20 and
+    19, Chūō 18, 渋01 17, 東03 14, 宿02 14, 渋04 13, 銀05 13, 渋07 12, 恵06 11.
+- **Bus alignment:** 22,848 samples of bus body corners against the kerbs and buildings
+  on all routes. One sample overlapped a kerb, by 0.13 m (渋01, on a tight corner). No
+  bus crossed a building or a pavement.
+- **Level crossings:** over 600 s the arms were down 108 s on average. 渋07 crosses the
+  Kaigan line 4 times and waited 54 s in all. Nothing was stuck.
+- **In the browser, through the real input, player, collision and vehicle code:**
+  - a Loop Line train stopped with its doors along the platform;
+  - the prompt offered to board, boarding worked, and the camera stayed under the car
+    ceiling;
+  - the train carried the player 190 m to the next station;
+  - the first-person view looked out of the windows;
+  - a 渋01 bus at Roppongi 2-chōme offered "Board · 渋01 bus for Hamamatsuchō Kōen-mae"
+    and took the player aboard.
+- **Whole trips:**
+  - **Kaigan Line:** walked up, boarded, sat down, rode from Shimokitazawa to Seijō
+    (56 s), stood up, got off, and walked away on the platform (2.5 m).
+  - **東03 bus:** boarded, rode to Akihabara Sta. (79 s), got off onto the pavement, and
+    walked away (2.8 m).
+- **Walls:** pushing into both side walls of a train at 4.9 m/s for several seconds while
+  it ran: the player stopped at 1.04 m from the centre line (inner half-width 1.38 m)
+  and stayed aboard.
+- **Crossing:** screenshot of a lowered arm and lit lamps across a street.
+- **Covered way:** screenshots of the portal, the lamp-lit interior and the deck.
+- **Transit panel:** at Nakano it listed both Chūō trains boarding. Aboard the Loop Line
+  it showed "Next stop 新宿 Shinjuku".
+- **Map:** hovering over 銀座4丁目 showed "渋01 for Shibuya Sta. · 3 min".
+- **Audio:** the context ran, vehicle voices were assigned to nearby routes, and the
+  announcement for Shinjuku was spoken.
+- **Existing systems:** the game loads. Walking, collision, the map, the minimap and
+  the HUD work as before. No console errors in any of the runs.
+
+### Performance
+- **Headless simulation:**
+  - building the transit system takes 84 ms at load;
+  - simulating 28 vehicles costs about 0.07 ms per frame, with the worst frame at 3 ms.
+- **In the page (SwiftShader), transit plus player update per frame:**
+  - 0.2–0.4 ms on average on the street, at a station and riding a train;
+  - 95th percentile 0.4–0.8 ms;
+  - occasional single frames of 4–10 ms, from garbage collection and first-time
+    geometry builds.
+- **Drawing:**
+  - 6–12 cars at full detail and 35–56 at low detail at a time;
+  - up to 150 car colliders near the player;
+  - level crossing gear is drawn only within 260 m;
+  - at most 5 vehicle sound voices.
+
+### Limitations and remaining issues
+- **No other passengers or drivers.** The city is static by design.
+- **Kerb gaps:** a few bus stops on short arterial runs (on 渋01, 宿02, 渋04, 銀05, 恵06 and
+  渋07) leave the bus 1–2 m out from the kerb. There isn't room to pull in fully between
+  the junctions.
+- **Seats on buses:** while the doors are open, **E** offers "Get off" first, so sit down
+  after the bus moves off.
+- **Tunnels:** the Kaigan Line has no tunnel. No stretch of it is clear of streets and
+  stations for long enough.
+- **Freight crossing:** the freight train's short wait at its north end still closes the
+  nearest crossing briefly.
+- **Announcements:** they need speech voices installed on the system. Without them there
+  are only the chimes.
+- **Nameboards:** a station where two lines meet shows the previous and next stations
+  of only one of its lines.
+
 ## v0.11.1: street light pools lie on the ground again
 
 ### What changed

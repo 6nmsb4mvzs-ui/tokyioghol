@@ -1,11 +1,14 @@
 {
-  "version": "0.11.1",
-  "build": 14,
+  "version": "0.12.0",
+  "build": 15,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-14",
   "notes": [
-    "Street lamp, lantern and shop light pools lie on the ground again: they follow slopes, kerbs, raised lots and retaining walls instead of floating as flat sheets",
-    "No light pools over open water or on shop floors inside buildings"
+    "Trains and buses you can ride: the Loop, Chūō, Kaigan and Bayside lines, and seven bus routes with 62 stops on the city's own streets",
+    "Walk up to an open door or press E to board; sit, stand, and get off at any stop",
+    "Moving level crossings, a covered way on the freight line, platform nameboards with next and previous stations, exit signs and bus lanes",
+    "Departures and next-stop information in a transit panel; bus routes, stops and live vehicles on the map",
+    "Train and bus sounds, door chimes, departure melodies, crossing bells and spoken announcements where the system has voices"
   ]
 }
