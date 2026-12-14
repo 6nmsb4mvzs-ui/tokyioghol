@@ -46,6 +46,7 @@ export class Player {
     this.seat = null;         // a chair, stool, sofa or cushion the player sits on (interiors)
     this.wantStand = false;
     this.distCap = 99;        // camera distance limit (small rooms)
+    this.camCeil = Infinity;  // the camera stays under this height (the roof of a train car)
   }
 
   // sit on a seat ({ x, z feet point, y floor, h seat height, yaw, cx, cz centre, sx, sz })
@@ -383,7 +384,8 @@ export class Player {
     const dx = Math.sin(this.yaw) * cp, dy = -Math.sin(this.pitch), dz = Math.cos(this.yaw) * cp;
     // swept sphere from the pivot back to the wanted distance; it ignores poles, thin rails and
     // low clutter, which only flicker past
-    const want = free ? this.distS : col.cast(ox, py, oz, dx, dy, dz, Math.min(this.distS, this.distCap), nearR);
+    let want = free ? this.distS : col.cast(ox, py, oz, dx, dy, dz, Math.min(this.distS, this.distCap), nearR);
+    if (!free && dy > 0 && this.camCeil < Infinity) want = Math.min(want, Math.max(0, (this.camCeil - nearR - py) / dy));
     // pull in at once (never show the inside of a wall); hold a moment before easing back out so
     // passing a pillar or a doorway doesn't pump the view in and out
     if (want < this.camDist) { this.camDist = want; this.camHold = 0.3; }

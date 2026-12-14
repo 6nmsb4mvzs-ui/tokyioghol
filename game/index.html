@@ -58,6 +58,19 @@
   #note { position: absolute; bottom: 168px; left: 50%; transform: translateX(-50%); max-width: min(520px, 80vw); background: var(--glass); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px;
     font-size: 13px; line-height: 1.5; text-align: center; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
   #note.on { opacity: 1; }
+  /* transit: departures at a stop / platform, the next stop while riding */
+  #transit { position: absolute; top: 96px; right: 22px; width: 250px; background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 8px;
+    font-size: 12px; line-height: 1.45; opacity: 0; transform: translateX(12px); transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+  #transit.on { opacity: 1; transform: none; }
+  #transit .hd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  #transit .hd .jp { font-size: 17px; font-weight: 700; }
+  #transit .hd .en { font-size: 11px; color: #abc; letter-spacing: 0.04em; }
+  #transit .tag { font-size: 10px; letter-spacing: 0.14em; color: #8ab; text-transform: uppercase; margin-bottom: 2px; }
+  #transit .rw { display: flex; align-items: center; gap: 7px; padding: 2px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  #transit .chip { min-width: 30px; padding: 1px 5px; border-radius: 4px; color: #fff; font-weight: 800; font-size: 11px; text-align: center; }
+  #transit .ds { flex: 1; color: #dde; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #transit .tm { color: #ffd27a; font-variant-numeric: tabular-nums; }
+  #transit .tm.now { color: #7cf0a8; }
   @keyframes toast { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
   /* update banner */
@@ -120,6 +133,7 @@
   <div id="toast"></div>
   <div id="note"></div>
   <div id="prompt"></div>
+  <div id="transit"></div>
 </div>
 
 <div id="update">

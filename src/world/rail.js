@@ -6,6 +6,7 @@ import { RAIL } from './layout.js';
 import { SEA } from './geo.js';
 import { Frame, lin } from './kit.js';
 import { tree, bench, streetLamp, bollard } from './props.js';
+import { boardKey } from './transit/boards.js';
 
 export const TRACK_OFF = 2.4;   // track centre offset from the viaduct axis
 export const DECK_Y = RAIL.y;    // top of deck (sleepers)
@@ -255,7 +256,11 @@ function buildStation(city, ctx, st) {
     if (e) {
       sb.at(st.x, 0, st.z, yaw).mat(0, 1.6, 0, 0.05).white();
       for (const x of [-40, -16, 24, 48]) {
-        sb.sign(x, PLAT_Y + 2.35, sg * 8.9, 2.4, 0.6, sg > 0 ? Math.PI : 0, e, true);
+        // one face each way, the neighbouring stations on the sides they lie
+        for (const yl of [sg > 0 ? Math.PI : 0, sg > 0 ? 0 : Math.PI]) {
+          const ra = Math.cos(yl), en = SIGN_BY_KEY[boardKey(city.transit, st, dx * ra, dz * ra)] || e;
+          sb.sign(x, PLAT_Y + 2.3, sg * 8.9, 2.4, 0.66, yl, en, false);
+        }
         mb.mat(L.METAL).hex('#555');
         mb.box(x - 0.9, PLAT_Y + 2.95, sg * 8.9 - 0.02, x - 0.88, PLAT_Y + 3.6, sg * 8.9 + 0.02);
         mb.box(x + 0.88, PLAT_Y + 2.95, sg * 8.9 - 0.02, x + 0.9, PLAT_Y + 3.6, sg * 8.9 + 0.02);

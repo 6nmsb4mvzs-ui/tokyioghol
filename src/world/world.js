@@ -14,6 +14,8 @@ import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
 import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
 import { buildSpecialStatic, buildSpecialDetail, shrub, flowerBed } from './specials.js';
 import { buildLinesStatic, placeSubwayEntrances } from './lines.js';
+import { buildTransit } from './transit/network.js';
+import { routeStop } from './transit/stops.js';
 import { buildRailStatic, buildRailDetail } from './rail.js';
 import { dressChunkJob } from './dress.js';
 import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks, signalController, delineator, parkingMeter } from './props2.js';
@@ -69,8 +71,25 @@ export class World {
     this.nearRadius = 230;
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.planFootbridges();
-    city.subwayEntrances = placeSubwayEntrances(city);
+    World.plan(city);
+  }
+
+  // Planning that only needs the city layout (done once, before the signs are written: the
+  // bus stops and routes have name boards of their own): footbridges, subway stair halls,
+  // and the trains and buses with their routes and stops
+  static plan(city) {
+    if (city.transit) return;
+    if (!city.footbridges) World.prototype.planFootbridges.call({ city, onBridgeXZ: World.prototype.onBridgeXZ });
+    if (!city.subwayEntrances) city.subwayEntrances = placeSubwayEntrances(city);
+    buildTransit(city);
+    const lbe = city.transit.lanesByEdge = new Map();
+    for (const ln of city.transit.busLanes) { let a = lbe.get(ln.e.id); if (!a) lbe.set(ln.e.id, (a = [])); a.push(ln); }
+    // no parking or roadworks against the kerbs the buses pull in to
+    for (const r of city.transit.buses) for (const [e, from] of r.seq) {
+      const to = e.a === from ? e.b : e.a, d = e.road.axis === 'x' ? Math.sign(to.x - from.x) : Math.sign(to.z - from.z);
+      const side = e.road.axis === 'x' ? -d : d;
+      (e.road.busKerb || (e.road.busKerb = {}))[side] = true;
+    }
   }
 
   // Pedestrian footbridges over the arterials: mid-block, where both pavements are wide
@@ -350,6 +369,33 @@ export class World {
       stripe(s0 + 1, s1 - 1, r.w / 2 - 1.05, r.w / 2 - 0.92, '#e8e8e4');
       stripe(s0 + 1, s1 - 1, -r.w / 2 + 0.92, -r.w / 2 + 1.05, '#e8e8e4');
     }
+    // bus lanes: the kerb lane of an arterial a bus route runs, a solid line and バス専用
+    const T = this.city.transit;
+    const lanes = T && T.lanesByEdge && T.lanesByEdge.get(e.id);
+    if (lanes) {
+      const txt = SIGN_BY_KEY['roadtext_バス専用'];
+      for (const ln of lanes) {
+        const d = r.axis === 'x' ? ln.A.dx : ln.A.dz;            // heading along the axis
+        const off = (r.axis === 'x' ? -d : d) * ln.o;              // lane centre from the road's centre line
+        const sg = Math.sign(off), inner = off - sg * 1.75;
+        mk.mat(L.WHITE, 0, fl);
+        stripe(s0 + 7, s1 - 7, Math.min(inner, inner + sg * 0.3), Math.max(inner, inner + sg * 0.3), '#ececea');
+        if (!txt) continue;
+        sb.reset().white().mat(0, 0, F_GROUND);
+        const len = 4.4, wid = 1.5, yy = Y + 0.002;
+        for (let a = s0 + 16; a < s1 - 12; a += 46) {
+          const a0 = a, a1 = a + len, o0 = off - wid / 2, o1 = off + wid / 2;
+          // reads from the bottom of the text upward for a driver heading d
+          if (r.axis === 'x') {
+            if (d < 0) sb.quad(a1, yy, r.c + o0, a1, yy, r.c + o1, a0, yy, r.c + o1, a0, yy, r.c + o0, txt.u0, txt.v0, txt.u1, txt.v1);
+            else sb.quad(a0, yy, r.c + o1, a0, yy, r.c + o0, a1, yy, r.c + o0, a1, yy, r.c + o1, txt.u0, txt.v0, txt.u1, txt.v1);
+          } else {
+            if (d < 0) sb.quad(r.c + o0, yy, a0, r.c + o1, yy, a0, r.c + o1, yy, a1, r.c + o0, yy, a1, txt.u0, txt.v0, txt.u1, txt.v1);
+            else sb.quad(r.c + o1, yy, a1, r.c + o0, yy, a1, r.c + o0, yy, a0, r.c + o1, yy, a0, txt.u0, txt.v0, txt.u1, txt.v1);
+          }
+        }
+      }
+    }
     // crosswalks and stop lines at the ends
     for (const [n, dir, sEdge] of [[r.axis === 'x' ? (a.x < b.x ? a : b) : (a.z < b.z ? a : b), 1, s0], [r.axis === 'x' ? (a.x < b.x ? b : a) : (a.z < b.z ? b : a), -1, s1]]) {
       if (alley) continue;
@@ -361,10 +407,8 @@ export class World {
         for (let o = -r.w / 2 + 0.5; o < r.w / 2 - 0.4; o += 0.9) stripe(Math.min(c0, c1), Math.max(c0, c1), o, o + 0.45, '#ececea');
         // stop line on the approaching (left-hand traffic) half
         const sl = sEdge + dir * 6.5;
-        const side = r.axis === 'x' ? (dir === 1 ? -1 : 1) : (dir === 1 ? 1 : -1);
-        // approaching vehicles drive toward the node: heading = -dir along axis
-        void side;
-        const appr = r.axis === 'x' ? (dir === 1 ? 1 : -1) * -1 : (dir === 1 ? -1 : 1) * -1;
+        // approaching vehicles drive toward the node (heading -dir along the axis), on the left
+        const appr = r.axis === 'x' ? (dir === 1 ? 1 : -1) : (dir === 1 ? -1 : 1);
         const o0 = appr > 0 ? 0.2 : -r.w / 2 + 0.5, o1 = appr > 0 ? r.w / 2 - 0.5 : -0.2;
         stripe(Math.min(sl, sl + dir * 0.45), Math.max(sl, sl + dir * 0.45), o0, o1, '#ececea');
         this.crossings.push({ n, road: r, s: (c0 + c1) / 2, axis: r.axis });
@@ -857,6 +901,8 @@ export class World {
       const pos = (a, o) => (sd.ax === 'x' ? [a, sd.edge + sd.inward * o] : [sd.edge + sd.inward * o, a]);
       // yaw facing the road (outward)
       const yawOut = sd.k === 'n' ? Math.PI : sd.k === 's' ? 0 : sd.k === 'w' ? -Math.PI / 2 : Math.PI / 2;
+      // the bus stops of the routes along this kerb (before anything else claims the pavement)
+      if (blk.busStops) for (const q of blk.busStops) if (q.k === sd.k) routeStop(ctx, q, sd, sw, pos, yawOut, take);
       const thr = () => rng.range(0.02, 0.35);
       if (e.kind === 'arterial' || (e.kind === 'street' && sw > 0)) {
         // lamps + trees along the curb
@@ -894,12 +940,7 @@ export class World {
             guardrail(ctx.mb, x0, z0, x1, z1);
             ctx.seg(x0, z0, x1, z1, 0, 0.9, 0.08);
           }
-          // occasional bus stop, phone booth, mailbox
-          if (rng.chance(0.25)) {
-            const a = sd.a0 + len * rng.range(0.3, 0.7);
-            const [x, z] = pos(a, sw * 0.55), [xa, za] = pos(a - 2, sw * 0.55), [xb, zb] = pos(a + 2.6, sw * 0.55);
-            if (free(x, z, 1.1) && free(xa, za, 1.1) && free(xb, zb, 0.8)) { busStop(ctx, x, z, yawOut + Math.PI); take(x, z, 1.2); take(xa, za, 1.1); take(xb, zb, 0.8); }
-          }
+          // occasional phone booth, mailbox (the bus stops are the routes' own, placed first)
           if (rng.chance(0.15)) { const [x, z] = pos(sd.a0 + len * rng.range(0.2, 0.8), sw - 0.8); if (free(x, z, 0.6)) { phoneBooth(ctx, x, z, yawOut); take(x, z, 0.6); } }
           if (rng.chance(0.2)) { const [x, z] = pos(sd.a0 + len * rng.range(0.2, 0.8), sw - 0.6); if (free(x, z, 0.4)) { mailbox(ctx.mb, x, z, yawOut); take(x, z, 0.4); } }
         }
@@ -1227,7 +1268,9 @@ export class World {
       }
     }
     // vehicles parked against the kerb: delivery vans, kei trucks, a taxi rank by stations
-    if (e.kind !== 'alley' && e.w >= 6) {
+    // (never where the buses run)
+    const busKerb = e.busKerb && e.busKerb[sd.k === 'n' || sd.k === 'w' ? 1 : -1];
+    if (e.kind !== 'alley' && e.w >= 6 && !busKerb) {
       if (nearSt && (e.kind === 'arterial' || e.kind === 'street') && prng.chance(0.45)) {
         const n = prng.int(2, 5);
         const a0 = sd.a0 + prng.range(10, Math.max(10.1, len - 10 - n * 5.4));

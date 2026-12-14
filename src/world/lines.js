@@ -16,6 +16,7 @@ import { SEA } from './geo.js';
 import { lin } from './kit.js';
 import { bench, streetLamp } from './props.js';
 import { closedGate } from './modern.js';
+import { boardKey } from './transit/boards.js';
 
 const CURB = 0.14;
 const TREAD = 0.34, RISE = 0.19;
@@ -93,6 +94,7 @@ export function buildLinesStatic(city, ctx) {
       const stations = l.stations.map((st) => ({ st, a0: st.s - 52, a1: st.s + 52 }));
       for (const s of stations) groundStation(city, ctx, l, s.st);
       crossings(city, ctx, l, stations);
+      for (const t of tunnelSites(city)) if (t.line === l) coveredWay(city, ctx, l, t);
       if (l.yard) yard(city, ctx, l);
     }
   }
@@ -310,7 +312,7 @@ function elevStation(city, ctx, l, st) {
     if (e) {
       for (const a of [-28, 0, 28]) {
         sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.6, 0, 0.05).white();
-        sb.sign(a, PLAT + 2.35, sg * (p0 + 1.4), 2.4, 0.6, sg > 0 ? Math.PI : 0, e, true);
+        boardFaces(sb, city, st, F, a, PLAT + 2.3, sg * (p0 + 1.4), sg, e);
         sb.reset();
       }
     }
@@ -483,8 +485,19 @@ function groundStation(city, ctx, l, st) {
     const e = SIGN_BY_KEY['station_' + st.id];
     if (e) for (const a of [-10, 10]) {
       sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.6, 0, 0.05).white();
-      sb.sign(a, PH + 2.1, sg * (p0 + 0.9), 2.4, 0.6, sg > 0 ? Math.PI : 0, e, true);
+      boardFaces(sb, city, st, F, a, PH + 2.05, sg * (p0 + 0.9), sg, e);
       sb.reset();
+    }
+    // exit signs over both ends of the platform, toward the ramps
+    const ex = SIGN_BY_KEY.exitsign;
+    if (ex) for (const end of [-1, 1]) {
+      const a = end * (A - 5), o = sg * (p0 + 1.9);
+      sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.4, 0, 0.05).white();
+      sb.sign(a, PH + 2.35, o, 1.1, 1.1 / ex.aspect, end > 0 ? -Math.PI / 2 : Math.PI / 2, ex, true);
+      sb.reset();
+      F.use(mb).mat(L.METAL).hex('#555');
+      for (const d of [-0.45, 0.45]) mb.box(a - 0.015, PH + 2.35 + 1.1 / ex.aspect, o + d - 0.015, a + 0.015, PH + 2.95, o + d + 0.015);
+      mb.reset();
     }
     mb.mat(L.WOOD).hex('#8a6a4a');
     for (const a of [-8, 8]) box(a - 1.1, PH, sg * (p1 - 0.9) - 0.22, a + 1.1, PH + 0.45, sg * (p1 - 0.9) + 0.22);
@@ -515,6 +528,16 @@ function groundStation(city, ctx, l, st) {
       sb.reset();
     }
     F.light(ctx, 0, 3.2, bs * (p1 + 10.4), lin('#fff0d8'), 1.6, 9, 0.05, { pool: 4, halo: 0.3, haloI: 0.3 });
+  }
+}
+
+// a station nameboard hung across the platform edge: one face each way, each with the
+// neighbouring stations on the sides where they lie
+function boardFaces(sb, city, st, F, a, y, o, sg, fallback) {
+  for (const yl of [sg > 0 ? Math.PI : 0, sg > 0 ? 0 : Math.PI]) {
+    const ra = Math.cos(yl);
+    const e = SIGN_BY_KEY[boardKey(city.transit, st, F.dx * ra, F.dz * ra)] || fallback;
+    sb.sign(a, y, o, 2.4, 0.66, yl, e, false);
   }
 }
 
@@ -600,13 +623,131 @@ function crossingGear(ctx, F, o, dir, arm) {
   const ob = o + sg * 0.6;
   mb.mat(L.PAINT).hex('#d8d0b0').box(-0.25, 0, ob - 0.2, 0.25, 1.1, ob + 0.2);
   mb.mat(L.PAINT);
-  const seg = 0.6, n = Math.ceil(arm / seg);
-  for (let k = 0; k < n; k++) mb.hex(k % 2 ? '#e8c020' : '#1a1a1a').box(-0.05, 1.1 + k * seg, ob - 0.05, 0.05, 1.1 + (k + 1) * seg, ob + 0.05);
+  // (the striped arm itself moves: the transit system raises and lowers it with the trains)
+  void arm;
   mb.reset();
   const [x, z] = F.p(0, o), [bx, bz] = F.p(0, ob);
   ctx.box(x - 0.12, 0, z - 0.12, x + 0.12, 3.8, z + 0.12);
   ctx.box(bx - 0.25, 0, bz - 0.25, bx + 0.25, 1.1, bz + 0.25);
   void dir;
+}
+
+// The level crossings of the ground lines, for the transit system: where each crossing is
+// (the middle of the run through the street) and its two sets of gear, the barrier arm's pivot
+// in a frame along the line and the way it comes down across the carriageway.
+export function crossingSites(city) {
+  if (city._xings) return city._xings;
+  const out = [];
+  for (const l of city.lines) {
+    if (l.kind === 'elevated') continue;
+    const runs = [];
+    let cur = null;
+    for (let s = 0; s <= l.total; s += 1) {
+      const p = at(l, s), g = inGrid(city, p.x, p.z, 0);
+      if (g && !cur) cur = { s0: s };
+      if (!g && cur) { cur.s1 = s - 1; runs.push(cur); cur = null; }
+    }
+    for (const r of runs) {
+      if (r.s1 - r.s0 < 3) continue;
+      const pa = at(l, r.s0 - 1.2), pb = at(l, r.s1 + 1.2), pm = at(l, (r.s0 + r.s1) / 2);
+      const span = r.s1 - r.s0 + 2.4;
+      const X = { line: l, x: pm.x, z: pm.z, dx: pm.dx, dz: pm.dz, span, gears: [] };
+      for (const [p, side, dir] of [[pa, 1, 1], [pb, -1, -1]]) {
+        const F = new LF(p.x, p.z, p.dx, p.dz);
+        const o = side * (l.half + 0.9);
+        const [x, z] = F.p(0, o);
+        if (city.waterSD(x, z) < 1 || city.coastSD(x, z) < 1) continue;
+        const ob = o + Math.sign(o) * 0.6, [bx, bz] = F.p(0, ob);
+        X.gears.push({ yaw: F.yaw, px: p.x, pz: p.z, o, ob, dir, arm: Math.min(span / 2 + 0.5, 7.5), x, z, bx, bz, y: city.terrain.liftS(bx, 0, bz) });
+      }
+      if (X.gears.length) out.push(X);
+    }
+  }
+  return (city._xings = out);
+}
+
+// ------------------------------------------------------------------ covered ways
+// One cut-and-cover box per ground line where it runs longest between streets, clear of the
+// stations and the water: the trains run through it, dark but for its wall lamps, and a
+// planted deck on top. (The ground lines stay level: the box is built over the corridor.)
+export function tunnelSites(city) {
+  if (city._tunnels) return city._tunnels;
+  const out = [];
+  for (const l of city.lines) {
+    if (l.kind === 'elevated') continue;
+    const way = city.geo.ways.find((w) => w.line === l);
+    const half = way ? way.w / 2 + (way.sw || 0) : l.half + 1;
+    const yardW = city.geo.ways.find((w) => w.kind === 'yard');
+    const good = (s) => {
+      if (l.stations.some((st) => Math.abs(st.s - s) < 62)) return false;
+      const p = at(l, s);
+      if (yardW && yardW.pts.some((q) => Math.abs(q[0] - p.x) + Math.abs(q[1] - p.z) < 60)) return false;
+      for (const o of [-half - 3, 0, half + 3]) {
+        const x = p.x - p.dz * o, z = p.z + p.dx * o;
+        if (inGrid(city, x, z, 4) || city.waterSD(x, z) < 6 || city.coastSD(x, z) < 8) return false;
+      }
+      return true;
+    };
+    let best = null, run = null;
+    for (let s = 40; s <= l.total - 40; s += 2) {
+      if (good(s)) { if (!run) run = { s0: s }; run.s1 = s; }
+      else if (run) { if (!best || run.s1 - run.s0 > best.s1 - best.s0) best = run; run = null; }
+    }
+    if (run && (!best || run.s1 - run.s0 > best.s1 - best.s0)) best = run;
+    if (!best || best.s1 - best.s0 < 52) continue;
+    const len = Math.min(120, best.s1 - best.s0 - 10), mid = (best.s0 + best.s1) / 2;
+    out.push({ line: l, s0: mid - len / 2, s1: mid + len / 2, half, name: TUNNEL_NAMES[out.length % TUNNEL_NAMES.length] });
+  }
+  return (city._tunnels = out);
+}
+const TUNNEL_NAMES = ['北町', '桜丘', '緑坂', '旭台'];
+
+function coveredWay(city, ctx, l, t) {
+  const mb = ctx.mb, H = t.half, Wt = 0.55, ROOF = 6.6, TOP = 7.3, STEP = 3;
+  const n = Math.max(2, Math.ceil((t.s1 - t.s0) / STEP));
+  // walls and roof, segment by segment along the line (overlapping a little on the curves)
+  for (let i = 0; i < n; i++) {
+    const sa = t.s0 + (t.s1 - t.s0) * i / n, sb = t.s0 + (t.s1 - t.s0) * (i + 1) / n;
+    const p = at(l, (sa + sb) / 2), F = new LF(p.x, p.z, p.dx, p.dz), h = (sb - sa) / 2 + 0.06;
+    F.use(mb);
+    // inside: dark, sooty concrete
+    mb.mat(L.CONCRETE, 0, 0, 0.16).hex('#6a6862');
+    mb.box(-h, 0, H - Wt, h, ROOF, H - Wt + 0.02, { sides: 1 | 4, top: false });
+    mb.box(-h, 0, -H + Wt - 0.02, h, ROOF, -H + Wt, { sides: 1 | 4, top: false });
+    mb.box(-h, ROOF - 0.02, -H + Wt, h, ROOF, H - Wt, { sides: 0, top: false, bottom: true });
+    // outside: the walls, the deck edge and the planted top with its railing
+    mb.mat(L.CONCRETE).hex('#a8a49c');
+    mb.box(-h, 0, H - Wt + 0.02, h, TOP, H, { sides: 1 | 4, top: false });
+    mb.box(-h, 0, -H, h, TOP, -H + Wt - 0.02, { sides: 1 | 4, top: false });
+    mb.box(-h, TOP - 0.05, -H, h, TOP + 0.12, -H + 0.3); mb.box(-h, TOP - 0.05, H - 0.3, h, TOP + 0.12, H);
+    mb.mat(L.GRASS, 0, F_GROUND).hex('#6a8a4a').box(-h, TOP - 0.02, -H + 0.3, h, TOP, H - 0.3, { sides: 0 });
+    mb.mat(L.METAL).hex('#6a7076');
+    for (const o of [-H + 0.15, H - 0.15]) mb.box(-h, TOP + 1.0, o - 0.03, h, TOP + 1.06, o + 0.03);
+    if (i % 2 === 0) for (const o of [-H + 0.15, H - 0.15]) mb.box(-0.03, TOP, o - 0.03, 0.03, TOP + 1.06, o + 0.03);
+    // the wall lamps, warm, every other segment on alternate sides
+    if (i % 2 === 1) {
+      mb.mat(L.WHITE, 1.8, F_ALWAYS).hex('#ffc070');
+      const o = (i % 4 === 1 ? 1 : -1) * (H - Wt - 0.02);
+      mb.box(-0.35, 4.3, o - 0.04, 0.35, 4.45, o + 0.04);
+    }
+    mb.reset();
+    F.col(ctx, -h, 0, H - Wt, h, TOP, H);
+    F.col(ctx, -h, 0, -H, h, TOP, -H + Wt);
+    F.col(ctx, -h, ROOF, -H + Wt, h, TOP, H - Wt);
+  }
+  // the portals: a headwall round the opening, the line's colour band and a name plate
+  for (const [sp, dir] of [[t.s0, -1], [t.s1, 1]]) {
+    const p = at(l, sp), F = new LF(p.x, p.z, p.dx, p.dz);
+    const a0 = dir > 0 ? 0 : -0.7, a1 = dir > 0 ? 0.7 : 0, W2 = H + 1.6;
+    F.use(mb).mat(L.CONCRETE).hex('#b4b0a8');
+    mb.box(a0, 0, H - Wt, a1, TOP + 0.6, W2); mb.box(a0, 0, -W2, a1, TOP + 0.6, -H + Wt);
+    mb.box(a0, ROOF, -H + Wt, a1, TOP + 0.6, H - Wt);
+    mb.mat(L.PAINT).hex(l.color || '#8a8a8a').box(dir > 0 ? a1 : a0 - 0.01, ROOF + 0.25, -H + Wt, dir > 0 ? a1 + 0.01 : a0, ROOF + 0.45, H - Wt, { sides: dir > 0 ? 2 : 8 });
+    mb.mat(L.PAINT).hex('#2a3a4a').box(dir > 0 ? a1 : a0 - 0.02, ROOF + 0.6, -1.3, dir > 0 ? a1 + 0.02 : a0, ROOF + 1.15, 1.3);
+    mb.reset();
+    F.col(ctx, a0, 0, H - Wt, a1, TOP + 0.6, W2);
+    F.col(ctx, a0, 0, -W2, a1, TOP + 0.6, -H + Wt);
+  }
 }
 
 // ------------------------------------------------------------------ freight yard

@@ -20,6 +20,9 @@ export class Collision {
     this.stamp = 1;
     this.tmp = [];
     this.decks = [];      // walkable structures over the water (piers, pontoons): { x0, z0, x1, z1 }
+    // riding a train or bus with its doors shut: only that car's colliders exist (its floor,
+    // walls and seats; no ground and no water below it), wherever it is going
+    this.only = null;
   }
   _cellRange(c) {
     const i0 = Math.max(0, Math.floor((c.x0 - GX0) / CELL)), i1 = Math.min(GNX - 1, Math.floor((c.x1 - GX0) / CELL));
@@ -69,6 +72,7 @@ export class Collision {
         if (c._s === s) continue;
         c._s = s;
         if (c.x1 < x0 || c.x0 > x1 || c.z1 < z0 || c.z0 > z1) continue;
+        if (this.only !== null && c.veh !== this.only) continue;
         out.push(c);
       }
     }
@@ -85,6 +89,7 @@ export class Collision {
 
   // base terrain height (in deep water: where a swimmer's feet are)
   baseHeight(x, z) {
+    if (this.only !== null) return -1e3;
     const city = this.city;
     const ws = city.waterSD(x, z);
     const cs = city.coastSD(x, z);
@@ -120,6 +125,7 @@ export class Collision {
   }
   // water surface at a point (null = dry land or a bridge / pier above it)
   waterLevel(x, z) {
+    if (this.only !== null) return null;
     const city = this.city;
     const ws = city.waterSD(x, z);
     if (ws < 0) {

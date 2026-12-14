@@ -21,6 +21,7 @@ import { HUD } from './ui/hud.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
+import { Transit } from './world/transit/system.js';
 
 const $ = (id) => document.getElementById(id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -66,13 +67,15 @@ class Game {
     U.uEmissiveArr.value = tex.emissive;
     updateWindowKinds();
     U.uDetail.value = buildDetailTexture();
-    await this.progress(0.18, 'Writing signs…');
-    const atlas = await buildSignAtlas(r, P(0.18, 0.3, 'Writing signs…'));
+    await this.progress(0.18, 'Planning streets…');
+    this.city = generateLayout(1337);
+    // footbridges, subway entrances, train services and bus routes (the stops have name boards)
+    World.plan(this.city);
+    await this.progress(0.2, 'Writing signs…');
+    const atlas = await buildSignAtlas(r, P(0.2, 0.3, 'Writing signs…'), this.city.transit);
     this.atlas = atlas.texture;
     this.signs = SIGNS;
     this.decals = buildDecalAtlas(r);
-    await this.progress(0.3, 'Planning streets…');
-    this.city = generateLayout(1337);
     // geography cut texture (water, shore, curved roads, street-grid coverage) for the city shader
     const geo = this.city.geo;
     const ctex = new THREE.DataTexture(geo.tex, FIELD.nx, FIELD.nz, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -105,6 +108,8 @@ class Game {
     this.audio = new Audio();
     // explorable venues: planned with the city, built lazily near the player
     this.interiors = new Interiors(this);
+    // trains and buses running their routes (the player can ride them)
+    this.transit = new Transit(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -279,6 +284,7 @@ class Game {
 
   travel(x, z) {
     if (this.interiors && this.interiors.seated) this.interiors.standUp(this.player);
+    if (this.transit) this.transit.leave();
     // snap to the nearest street corner that is dry and clear
     let best = null, bd = Infinity;
     for (const n of this.city.nodes) {
@@ -302,17 +308,29 @@ class Game {
       const petal = Math.max(0, 1 - (this.city.waterSD(this.player.pos.x, this.player.pos.z) + 9) / 60);
       this.weather.update(dt, this.camera, this.tod, petal, this.rnd.r.getPixelRatio());
       if (this.world.emitters) this.weather.drips(dt, this.camera, this.world.emitters, this._dropGround || (this._dropGround = (x, z, y) => this.collision.groundAt(x, z, y)), this.tod.night);
-      const I = this.interiors;
-      // no rain on the player indoors
-      this.player.update(dt, this.camera, this.weather.rain * (1 - I.indoorK));
+      const I = this.interiors, TR = this.transit;
+      // the trains and buses move first, carrying a rider with them
+      TR.update(dt);
+      // no rain on the player indoors (a venue, a train, a bus)
+      this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK)));
+      TR.after(dt);
       this.player.umbrellaOpen = this.player.char.umb.visible;
-      // venues: E uses the door, seat or thing in front; walking off a seat stands up
-      if (this.input.pressed('KeyE') && !this.hud.open && !warm) { const t = I.use(this.player); if (t) this.hud.note(t); }
-      if (this.player.wantStand) { this.player.wantStand = false; I.standUp(this.player); }
+      // E: board, get off, sit in a train or bus; in the venues the door, seat or thing in
+      // front; walking off a seat stands up
+      if (this.input.pressed('KeyE') && !this.hud.open && !warm) {
+        if (TR.focus) { const t = TR.use(); if (t) this.hud.note(t); }
+        else { const t = I.use(this.player); if (t) this.hud.note(t); }
+      }
+      if (this.player.wantStand) {
+        this.player.wantStand = false;
+        if (this.player.seat && this.player.seat.transit) TR.standUp(); else I.standUp(this.player);
+      }
       I.update(dt, this.player);
-      // a shorter camera boom in small rooms
+      // a shorter camera boom in small rooms and inside a car
       const iv = I.inside;
-      this.player.distCap = iv && I.indoorK > 0.3 ? clampN(Math.min(iv.room.x1 - iv.room.x0, iv.room.z1 - iv.room.z0) * 0.75, 2.2, 4.5) : 99;
+      this.player.distCap = iv && I.indoorK > 0.3 ? clampN(Math.min(iv.room.x1 - iv.room.x0, iv.room.z1 - iv.room.z0) * 0.75, 2.2, 4.5) : TR.ride ? 3.4 : 99;
+      // no rain inside the car either
+      TR.dryBox(this.weather);
       this.signalTime += dt;
     }
     // free camera for screenshots / debugging: game.debugCam = { x, y, z, yaw, pitch }
@@ -332,7 +350,8 @@ class Game {
     this.lightT -= dt;
     if (this.lightT <= 0 || warm) {
       this.lightT = 0.15;
-      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, this.interiors.activeLights());
+      const ind = this.interiors.activeLights(), trl = this.transit.activeLights();
+      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length ? ind.concat(trl) : ind);
     }
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
@@ -357,6 +376,8 @@ class Game {
       }
     }
     this.camera.updateMatrixWorld();
+    // trains and buses near the camera get their meshes (after the camera has moved)
+    this.transit.present(this.camera);
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
     this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);

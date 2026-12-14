@@ -8,8 +8,9 @@ import {
 } from '../world/data.js';
 import { drawAd, ADS, PORTRAIT, WIDE } from './ads.js';
 import { RAIL_LINES, SUBWAYS } from '../world/geo.js';
+import { stationNeighbours } from '../world/transit/boards.js';
 
-const W = 4096, H = 5760;
+const W = 4096, H = 6272; // transit boards pack into the last rows
 export const GOTHIC = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif';
 export const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif';
 export const LATIN = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
@@ -85,7 +86,7 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export async function buildSignAtlas(renderer, onProgress) {
+export async function buildSignAtlas(renderer, onProgress, transit = null) {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -97,6 +98,7 @@ export async function buildSignAtlas(renderer, onProgress) {
   const begin = (w, h, sc = SC) => {
     const rc = pk.alloc(Math.ceil(w * sc), Math.ceil(h * sc));
     if (!rc) throw new Error('sign atlas full');
+    pk.used = rc.y + rc.h;
     ctx.save(); ctx.translate(rc.x, rc.y); ctx.scale(sc, sc);
     return rc;
   };
@@ -291,8 +293,11 @@ export async function buildSignAtlas(renderer, onProgress) {
     add('konbini', rc, 'konbini_' + k.name);
   }
 
-  // --- station name boards
+  // --- station name boards (only where the transit network has none with the neighbouring
+  // stations on: those are made with the transit signs below)
+  const NB0 = transit ? stationNeighbours(transit) : {};
   for (const s of STATIONS) {
+    if (NB0[s.id]) continue;
     const w = 512, h = 128;
     const rc = begin(w, h);
     ctx.fillStyle = '#f8f8f6'; ctx.fillRect(0, 0, w, h);
@@ -308,14 +313,16 @@ export async function buildSignAtlas(renderer, onProgress) {
     if (l.loop) continue;
     for (const s of l.stations || []) {
       const w = 512, h = 128;
-      const rc = begin(w, h);
-      ctx.fillStyle = '#f8f8f6'; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = l.color; ctx.fillRect(0, h - 26, w, 10);
-      ctx.fillStyle = '#111';
-      hText(ctx, s.jp, w / 2, 46, 64, w - 60, GOTHIC);
-      hText(ctx, s.name, w / 2, 98, 26, w - 60, LATIN, '600');
-      ctx.restore();
-      add('station', rc, 'station_' + s.id);
+      if (!NB0[s.id]) {
+        const rc = begin(w, h);
+        ctx.fillStyle = '#f8f8f6'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = l.color; ctx.fillRect(0, h - 26, w, 10);
+        ctx.fillStyle = '#111';
+        hText(ctx, s.jp, w / 2, 46, 64, w - 60, GOTHIC);
+        hText(ctx, s.name, w / 2, 98, 26, w - 60, LATIN, '600');
+        ctx.restore();
+        add('station', rc, 'station_' + s.id);
+      }
       // station building sign
       const rb = begin(512, 112);
       ctx.fillStyle = '#20242a'; ctx.fillRect(0, 0, 512, 112);
@@ -395,7 +402,7 @@ export async function buildSignAtlas(renderer, onProgress) {
   }
 
   // --- painted road text (white on transparent)
-  for (const t of ['止まれ', '徐行', 'スクールゾーン', '通学路', 'バス', 'タクシー']) {
+  for (const t of ['止まれ', '徐行', 'スクールゾーン', '通学路', 'バス', 'タクシー', 'バス専用']) {
     const w = 128, h = 384;
     const rc = begin(w, h);
     ctx.clearRect(0, 0, w, h);
@@ -552,8 +559,109 @@ export async function buildSignAtlas(renderer, onProgress) {
     ctx.restore();
     add('shrineplaque', rc);
   }
+  // --- trains and buses: route plates, stop boards, destination displays
+  if (transit) {
+    const amber = '#ffb21e';
+    for (const r of transit.buses) {
+      // route number plate (the line colour, the route code)
+      const rc = begin(192, 96, 0.6);
+      ctx.fillStyle = '#f4f4f0'; ctx.fillRect(0, 0, 192, 96);
+      ctx.fillStyle = r.color; roundRect(ctx, 6, 6, 180, 84, 14); ctx.fill();
+      ctx.fillStyle = '#fff'; hText(ctx, r.code, 96, 50, 54, 166, GOTHIC);
+      ctx.restore();
+      add('busplate', rc, 'busplate_' + r.id);
+      // the amber LED destination over the windscreen, for each way round
+      r.ends.forEach((end, k) => {
+        const rd = begin(512, 64, 0.6);
+        ctx.fillStyle = '#0c0b08'; ctx.fillRect(0, 0, 512, 64);
+        ctx.fillStyle = amber;
+        hText(ctx, r.code, 66, 34, 44, 116, GOTHIC);
+        hText(ctx, end.jp + ' 行', 250, 24, 30, 250, GOTHIC);
+        hText(ctx, 'for ' + end.name, 250, 51, 17, 250, LATIN, '700');
+        hText(ctx, '市バス', 458, 34, 24, 80, GOTHIC);
+        ctx.restore();
+        add('busdest', rd, 'busdest_' + r.id + '_' + k);
+      });
+    }
+    // bus stop name boards: the stop's name in both scripts and the routes calling there
+    for (const q of transit.busStops) {
+      const w = 320, h = 200;
+      const rc = begin(w, h, 0.45);
+      ctx.fillStyle = '#fbfbf8'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#1d5fbf'; ctx.fillRect(0, 0, w, 44);
+      ctx.fillStyle = '#fff'; hText(ctx, 'バス停  BUS STOP', w / 2, 23, 24, w - 30, GOTHIC);
+      ctx.fillStyle = '#111'; hText(ctx, q.name.jp, w / 2, 86, 40, w - 26, GOTHIC);
+      ctx.fillStyle = '#333'; hText(ctx, q.name.name, w / 2, 122, 19, w - 26, LATIN, '700');
+      const rs = q.routes, bw = Math.min(92, (w - 20) / rs.length - 6);
+      rs.forEach((r, i) => {
+        const bx = w / 2 - (rs.length * (bw + 6) - 6) / 2 + i * (bw + 6);
+        ctx.fillStyle = r.color; roundRect(ctx, bx, 144, bw, 44, 8); ctx.fill();
+        ctx.fillStyle = '#fff'; hText(ctx, r.code, bx + bw / 2, 167, 26, bw - 8, GOTHIC);
+      });
+      ctx.restore();
+      add('busstop', rc, 'busstop_' + q.id);
+    }
+    // station nameboards with the stations either side: two faces per station, the next
+    // station on the right (k 0) or on the left (k 1), whichever way the board is read
+    const NB = stationNeighbours(transit);
+    for (const id in NB) {
+      const { st, prev, next, color } = NB[id];
+      const nm = (q) => q ? { jp: q.jp || '', en: q.name && q.name.name !== undefined ? q.name.name : q.name || '' } : null;
+      const me = nm(st);
+      for (const k of [0, 1]) {
+        const w = 512, h = 140;
+        const rc = begin(w, h, 0.55);
+        ctx.fillStyle = '#f8f8f6'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#111';
+        hText(ctx, me.jp, w / 2, 44, 60, w - 70, GOTHIC);
+        hText(ctx, me.en, w / 2, 86, 22, w - 70, LATIN, '600');
+        ctx.fillStyle = color; ctx.fillRect(0, 104, w, 36);
+        const R = nm(k === 0 ? next : prev), Lf = nm(k === 0 ? prev : next);
+        ctx.fillStyle = '#fff';
+        if (Lf) { ctx.textAlign = 'left'; ctx.font = `bold 15px ${GOTHIC}`; ctx.textBaseline = 'middle'; ctx.fillText('◀ ' + Lf.jp, 10, 114); ctx.font = `600 12px ${LATIN}`; ctx.fillText(Lf.en, 26, 131); }
+        if (R) { ctx.textAlign = 'right'; ctx.font = `bold 15px ${GOTHIC}`; ctx.textBaseline = 'middle'; ctx.fillText(R.jp + ' ▶', w - 10, 114); ctx.font = `600 12px ${LATIN}`; ctx.fillText(R.en, w - 26, 131); }
+        ctx.textAlign = 'center';
+        ctx.restore();
+        const e = add('stationnb', rc, 'stationnb_' + id + '_' + k);
+        if (!SIGN_BY_KEY['station_' + id]) SIGN_BY_KEY['station_' + id] = e;
+      }
+    }
+    // the yellow exit sign over the platform ends
+    {
+      const w = 256, h = 72;
+      const rc = begin(w, h, 0.6);
+      ctx.fillStyle = '#f2c618'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#111';
+      hText(ctx, '出口', 74, 38, 40, 110, GOTHIC);
+      hText(ctx, 'Exit', 172, 40, 28, 80, LATIN, '800');
+      ctx.restore();
+      add('exit', rc, 'exitsign');
+    }
+    // the destination displays of the trains, one per service leg
+    for (const r of transit.trains) {
+      if (r.freight) continue;
+      r.legs.forEach((L, i) => {
+        const rd = begin(512, 80, 0.6);
+        ctx.fillStyle = '#0c0b08'; ctx.fillRect(0, 0, 512, 80);
+        ctx.fillStyle = r.color; ctx.fillRect(0, 0, 110, 80);
+        ctx.fillStyle = '#fff'; hText(ctx, r.code, 55, 42, 40, 96, LATIN, '800');
+        ctx.fillStyle = amber;
+        if (r.closed) {
+          hText(ctx, r.dirJp, 310, 30, 36, 380, GOTHIC);
+          hText(ctx, r.name.toUpperCase() + ' · ' + r.dirName.toUpperCase(), 310, 64, 18, 380, LATIN, '700');
+        } else {
+          hText(ctx, (L.dest.jp || L.dest.name) + ' 行', 310, 30, 36, 380, GOTHIC);
+          hText(ctx, 'FOR ' + L.dest.name.toUpperCase(), 310, 64, 18, 380, LATIN, '700');
+        }
+        ctx.restore();
+        add('traindest', rd, 'traindest_' + r.id + '_' + i);
+      });
+    }
+  }
+
   await tick(0.9);
 
+  if (typeof window !== 'undefined') window.__atlasUsed = pk.used;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());

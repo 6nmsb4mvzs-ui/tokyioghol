@@ -109,6 +109,28 @@ export class HUD {
     // piers
     x.strokeStyle = '#8a7a64'; x.lineWidth = 4.5 * MS;
     for (const p of city.piers || []) { x.beginPath(); x.moveTo(X(p.sx), Z(p.sz)); x.lineTo(X(p.ex), Z(p.ez)); x.stroke(); }
+    // bus routes in their colours along the streets they use, and the stops
+    const TN = city.transit;
+    if (TN) {
+      x.globalAlpha = 0.85; x.lineWidth = 2.6;
+      TN.buses.forEach((r, i) => {
+        const P = r.legs[0].path, o = (i % 3 - 1) * 1.6;
+        x.strokeStyle = r.color; x.beginPath();
+        for (let k = 0; k < P.n; k++) {
+          const a = Math.max(0, k - 1), b = Math.min(P.n - 1, k + 1);
+          const dx = P.x[b] - P.x[a], dz = P.z[b] - P.z[a], l = Math.hypot(dx, dz) || 1;
+          const px = P.x[k] - dz / l * o, pz = P.z[k] + dx / l * o;
+          k ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz));
+        }
+        if (P.closed) x.closePath();
+        x.stroke();
+      });
+      x.globalAlpha = 1;
+      for (const q of TN.busStops) {
+        x.fillStyle = '#fff'; x.strokeStyle = '#1d5fbf'; x.lineWidth = 2;
+        x.beginPath(); x.arc(X(q.x), Z(q.z), 3.6, 0, Math.PI * 2); x.fill(); x.stroke();
+      }
+    }
     // subways (dashed, below the surface lines)
     x.setLineDash([10, 8]);
     for (const sw of geo.subways) { x.strokeStyle = sw.color; x.globalAlpha = 0.75; x.lineWidth = 3; line(sw.pts); }
@@ -119,6 +141,12 @@ export class HUD {
         x.strokeStyle = '#111'; x.lineWidth = 6; line(l.pts);
         x.setLineDash([12, 12]); x.strokeStyle = '#eee'; x.lineWidth = 3; line(l.pts); x.setLineDash([]);
       } else { x.strokeStyle = '#e8803a'; x.lineWidth = 5; line(l.pts); }
+    }
+    // covered ways: the line drawn dark and dashed where it runs under its deck
+    for (const t of city._tunnels || []) {
+      const l = t.line, pts = l.pts.filter((p, i) => l.s[i] >= t.s0 && l.s[i] <= t.s1);
+      x.strokeStyle = '#2a2e36'; x.lineWidth = 9; line(pts);
+      x.setLineDash([6, 6]); x.strokeStyle = '#9aa0a8'; x.lineWidth = 3; line(pts); x.setLineDash([]);
     }
     x.strokeStyle = '#6abf3a'; x.lineWidth = 5;
     x.beginPath();
@@ -185,6 +213,18 @@ export class HUD {
         x.beginPath(); x.arc((ax - px) * MS, (az - pz) * MS, 1.5, 0, Math.PI * 2); x.fill();
       }
     }
+    // trains and buses nearby
+    const T = this.g.transit;
+    if (T) {
+      for (const v of T.vehicles) {
+        if (!v.head) continue;
+        const hx = v.head.x - px, hz = v.head.z - pz;
+        if (hx * hx + hz * hz > 260 * 260) continue;
+        x.strokeStyle = v.route.color || '#ccc';
+        x.lineWidth = v.route.kind === 'bus' ? 2.6 : 3.2; x.lineCap = 'round';
+        x.beginPath(); x.moveTo(hx * MS, hz * MS); x.lineTo((v.tail.x - px) * MS, (v.tail.z - pz) * MS); x.stroke();
+      }
+    }
     x.restore();
     // player arrow
     x.save();
@@ -214,14 +254,62 @@ export class HUD {
     x.drawImage(this.mapImg, 0, 0);
     const p = this.g.player.pos;
     x.setTransform(1, 0, 0, 1, 0, 0);
+    const toS = (wx, wz) => [c.width / 2 + (wx - v.x) * MS * s, c.height / 2 + (wz - v.z) * MS * s];
+    // trains and buses where they are now
+    const T = this.g.transit;
+    if (T) {
+      x.lineCap = 'round';
+      for (const q of T.vehicles) {
+        if (!q.head) continue;
+        const [ax, az] = toS(q.head.x, q.head.z), [bx, bz] = toS(q.tail.x, q.tail.z);
+        if (Math.max(ax, bx) < -20 || Math.min(ax, bx) > c.width + 20 || Math.max(az, bz) < -20 || Math.min(az, bz) > c.height + 20) continue;
+        const bus = q.route.kind === 'bus', w = Math.max(bus ? 4 : 5, (bus ? 2.6 : 3.2) * MS * s);
+        x.strokeStyle = 'rgba(0,0,0,0.75)'; x.lineWidth = w + 3 * dpr;
+        x.beginPath(); x.moveTo(ax, az); x.lineTo(bx, bz); x.stroke();
+        x.strokeStyle = q.route.color || '#ccc'; x.lineWidth = w;
+        x.beginPath(); x.moveTo(ax, az); x.lineTo(bx, bz); x.stroke();
+      }
+    }
     const sx = c.width / 2 + (p.x - v.x) * MS * s, sz = c.height / 2 + (p.z - v.z) * MS * s;
     x.fillStyle = '#ff4fa0'; x.strokeStyle = '#fff'; x.lineWidth = 3 * dpr;
     x.beginPath(); x.arc(sx, sz, 8 * dpr, 0, Math.PI * 2); x.fill(); x.stroke();
     if (this.hoverWorld) {
       x.fillStyle = 'rgba(255,255,255,0.9)'; x.font = `${13 * dpr}px -apple-system, sans-serif`;
       const d = this.g.city.districtAt(this.hoverWorld.x, this.hoverWorld.z);
-      x.fillText(`${d.jp}  ${d.name}  — click to travel`, this.hoverPx.x * dpr + 14, this.hoverPx.y * dpr - 10);
+      const hx = this.hoverPx.x * dpr + 14, hy = this.hoverPx.y * dpr - 10;
+      // a stop or station under the pointer: its name, the routes calling there and when
+      const st = T && this.stopAtMap(this.hoverWorld, 12 / (MS * v.zoom));
+      if (st) {
+        x.font = `600 ${14 * dpr}px -apple-system, "Hiragino Sans", sans-serif`;
+        x.fillText(`${st.jp}  ${st.name}${st.bus ? ' (bus stop)' : ' station'}`, hx, hy);
+        x.font = `${12 * dpr}px -apple-system, sans-serif`;
+        st.rows.forEach((r, i) => {
+          const y = hy + (i + 1) * 17 * dpr;
+          const cw = x.measureText(r.code).width + 8 * dpr;
+          x.fillStyle = r.color; x.fillRect(hx, y - 10 * dpr, cw, 13 * dpr);
+          x.fillStyle = '#fff'; x.fillText(r.code, hx + 4 * dpr, y);
+          const t = r.now ? '  · boarding' : !isFinite(r.eta) ? '' : r.eta < 60 ? '  · due' : '  · ' + Math.round(r.eta / 60) + ' min';
+          x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillText((r.closed ? r.name + ' · ' + r.dest : 'for ' + r.dest) + t, hx + cw + 6 * dpr, y);
+        });
+        x.fillStyle = 'rgba(255,255,255,0.6)'; x.fillText('click to travel here', hx, hy + (st.rows.length + 1) * 17 * dpr);
+      } else x.fillText(`${d.jp}  ${d.name}  — click to travel`, hx, hy);
     }
+  }
+  // the stop or station nearest a map point (within r metres), with its departures
+  stopAtMap(p, r) {
+    const T = this.g.transit;
+    let best = null, bd = r;
+    for (const w of T.waitPoints()) {
+      const sx = w.bus ? w.x : w.st.x ?? w.x, sz = w.bus ? w.z : w.st.z ?? w.z;
+      const d = Math.hypot(p.x - sx, p.z - sz);
+      if (d < bd) { bd = d; best = w; }
+    }
+    if (!best) return null;
+    if (this.stopCache && this.stopCache.key === best.key && performance.now() - this.stopCache.t < 1000) return this.stopCache.info;
+    const info = T.stopInfo({ x: best.x, y: best.y ?? 0, z: best.z });
+    if (info) info.bus = best.bus;
+    this.stopCache = { key: best.key, t: performance.now(), info };
+    return info;
   }
   screenToWorld(px, py) {
     const c = this.big, r = c.getBoundingClientRect(), v = this.mapView;
@@ -249,7 +337,7 @@ export class HUD {
     if (this.open === 'map') this.drawBig();
     $('fps').textContent = g.fpsText || '';
     // what E would do now (doors, seats, counters, machines in the venues)
-    const f = g.interiors && !this.open && g.started ? g.interiors.focus : null;
+    const f = !this.open && g.started ? (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) : null;
     const pl = f ? f.label : '';
     if (pl !== this.promptLabel) {
       this.promptLabel = pl;
@@ -258,6 +346,32 @@ export class HUD {
       el.classList.toggle('on', !!pl);
     }
     if (this.noteT > 0) { this.noteT -= dt; if (this.noteT <= 0) $('note').classList.remove('on'); }
+    this.trT = (this.trT || 0) - dt;
+    if (this.trT <= 0 && g.transit) { this.trT = 0.5; this.drawTransit(); }
+  }
+  // the departures board of the stop or platform the player stands at, or the next stop aboard
+  drawTransit() {
+    const T = this.g.transit, el = $('transit');
+    const esc = (t) => String(t).replace(/[<>&"]/g, '');
+    const tm = (s) => !isFinite(s) ? '—' : s < 20 ? 'now' : s < 60 ? '<1 min' : Math.round(s / 60) + ' min';
+    const chip = (r) => `<span class="chip" style="background:${esc(r.color)}">${esc(r.code)}</span>`;
+    let html = '';
+    if (!this.open && this.g.started && !this.hidden) {
+      const ri = T.rideInfo();
+      if (ri) {
+        html = `<div class="tag">${ri.at ? 'Now stopping at' : ri.end ? 'Next stop · terminus' : 'Next stop'}</div>`
+          + `<div class="hd"><span class="jp">${esc(ri.jp)}</span><span class="en">${esc(ri.next)}</span></div>`
+          + `<div class="rw">${chip(ri)}<span class="ds">${esc(ri.title)}</span><span class="tm${ri.at ? ' now' : ''}">${ri.at ? (ri.doors ? 'doors open' : 'departing') : tm(ri.eta)}</span></div>`;
+      } else {
+        const si = T.stopInfo(this.g.player.pos);
+        if (si && si.rows.length) {
+          html = `<div class="tag">${si.bus ? 'Bus stop · departures' : 'Platform · departures'}</div>`
+            + `<div class="hd"><span class="jp">${esc(si.jp)}</span><span class="en">${esc(si.name)}</span></div>`
+            + si.rows.slice(0, 6).map((r) => `<div class="rw">${chip(r)}<span class="ds">${r.closed ? esc(r.name) + ' · ' + esc(r.dest) : 'for ' + esc(r.dest)}</span><span class="tm${r.now ? ' now' : ''}">${r.now ? 'boarding' : tm(r.eta)}</span></div>`).join('');
+        }
+      }
+    }
+    if (html !== this.trHtml) { this.trHtml = html; if (html) el.innerHTML = html; el.classList.toggle('on', !!html); }
   }
   // a short text about what just happened (a can from the machine, a round of arcade)
   note(msg) {

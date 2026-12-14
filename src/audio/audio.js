@@ -1,8 +1,8 @@
 // Procedural city soundscape: traffic hum, rain, footsteps, crossing chirps, crows by day,
 // insects by night, thunder; and spatial sources placed in the world: vending machines,
 // outdoor AC units and transformers humming where they stand (a few pooled voices follow
-// the nearest ones), rain dripping off awnings, trains passing along the real lines in the
-// distance, and water lapping near canals, rivers and the sea.
+// the nearest ones), rain dripping off awnings and water lapping near canals, rivers and the
+// sea. The trains and buses have their own sounds (transit.js).
 //
 // Indoors (interiors/manager.js reports how far inside the player is): the street goes
 // through a muffling bus (lowpass and quieter), the venue's own machines (fridges, the air
@@ -11,6 +11,7 @@
 // short room reverb, and the venue plays its background music (music.js).
 import { signalState } from '../world/signals.js';
 import { Music, styleFor } from './music.js';
+import { TransitSound } from './transit.js';
 
 // spatial sources: voices per kind, audible range, distance falloff, level
 const KINDS = {
@@ -99,8 +100,7 @@ export class Audio {
     }
     this.scanT = 0;
     this.dripT = 0;
-    this.trainT = 12 + Math.random() * 20;
-    this.train = null;
+    this.tr = new TransitSound(this);
   }
   // a looping positional voice of one kind: sound graph -> gain -> panner -> master
   voice(kind) {
@@ -205,8 +205,10 @@ export class Audio {
     // indoors: the street muffled, the room's reverb, tone and music
     const ik = I ? I.indoorK : 0, inV = I && I.inside;
     this.indoorK = ik; this.insideId = inV ? inV.id : -1;
-    this.outF.frequency.setTargetAtTime(mufF(ik), now, 0.12);
-    this.outG.gain.setTargetAtTime(mufG(ik), now, 0.12);
+    // (aboard a train or bus the street comes through the car's windows and walls)
+    const tk = g.transit ? g.transit.indoorK * 0.75 : 0, ok = Math.max(ik, tk);
+    this.outF.frequency.setTargetAtTime(mufF(ok), now, 0.12);
+    this.outG.gain.setTargetAtTime(mufG(ok), now, 0.12);
     this.verbIn.gain.setTargetAtTime(ik * (inV && (inV.kind === 'lobby' || inV.kind === 'atrium' || inV.kind === 'walkup') ? 0.5 : 0.28), now, 0.2);
     this.room.gain.setTargetAtTime(ik * 0.018, now, 0.3);
     this.music.update(inV && ik > 0.01 ? styleFor(inV.kind, inV.variant) : null, ik);
@@ -265,6 +267,7 @@ export class Audio {
       }
     }
     this.spatial(dt, g);
+    this.tr.update(dt, g);
     // thunder
     if (g.weather.thunderAt !== undefined) {
       g.weather.thunderAt -= dt;
@@ -419,79 +422,5 @@ export class Audio {
     const city = g.city, px = g.player.pos.x, pz = g.player.pos.z;
     const wd = Math.min(Math.max(0, city.waterSD(px, pz)), Math.max(0, city.coastSD(px, pz)));
     this.water.gain.setTargetAtTime(Math.max(0, 1 - wd / 45) * (0.05 + 0.02 * Math.sin(now * 0.7)), now, 0.5);
-    // a train passing along a line now and then, heard from wherever it runs
-    this.trainT -= dt;
-    if (!this.train && this.trainT <= 0) { this.trainT = 35 + Math.random() * 60; this.startTrain(g); }
-    if (this.train) this.runTrain(dt, g);
-  }
-  railPaths(city) {
-    if (this._rails) return this._rails;
-    const out = [];
-    const add = (pts, elev, closed) => {
-      const P = pts.map((q) => [q[0], q[1]]);
-      if (closed) P.push(P[0]);
-      const cum = [0];
-      for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-      out.push({ P, cum, elev, closed });
-    };
-    if (city.rail) add(city.rail.pts, true, true);
-    for (const l of city.lines || []) add(l.pts, l.kind === 'elevated', false);
-    return (this._rails = out);
-  }
-  startTrain(g) {
-    const p = g.player.pos;
-    let best = null;
-    for (const r of this.railPaths(g.city)) {
-      for (let i = 0; i < r.P.length - 1; i++) {
-        const a = r.P[i], b = r.P[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-        const t = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.z - a[1]) * dz) / l2));
-        const d = Math.hypot(a[0] + dx * t - p.x, a[1] + dz * t - p.z);
-        if (!best || d < best.d) best = { d, r, s: r.cum[i] + Math.sqrt(l2) * t };
-      }
-    }
-    if (!best || best.d > 650) return;
-    const dir = Math.random() < 0.5 ? 1 : -1, v = 14 + Math.random() * 6;
-    const c = this.ctx, pan = c.createPanner();
-    pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 25; pan.rolloffFactor = 1.1;
-    const out = c.createGain(); out.gain.value = 0;
-    const s = c.createBufferSource(); s.buffer = this.brown; s.loop = true;
-    const f = this.lp(380); s.connect(f); f.connect(out);
-    const s2 = c.createBufferSource(); s2.buffer = this.noise; s2.loop = true;
-    const f2 = this.bp(1800, 3), g2 = c.createGain(); g2.gain.value = 0.05; s2.connect(f2); f2.connect(g2); g2.connect(out);
-    out.connect(pan); pan.connect(this.outF);
-    s.start(); s2.start();
-    this.train = { r: best.r, s: best.s - dir * 260, dir, v, life: 520 / v, t: 0, out, pan, srcs: [s, s2], clack: 0 };
-  }
-  runTrain(dt, g) {
-    const T = this.train, now = this.ctx.currentTime;
-    T.t += dt; T.s += T.dir * T.v * dt;
-    const r = T.r, L = r.cum[r.cum.length - 1];
-    let s = T.s;
-    if (r.closed) s = ((s % L) + L) % L;
-    if (s < 0 || s > L || T.t > T.life) {
-      T.out.gain.setTargetAtTime(0, now, 0.6);
-      for (const q of T.srcs) q.stop(now + 3);
-      setTimeout(() => T.pan.disconnect(), 3500);
-      this.train = null;
-      return;
-    }
-    let i = 1;
-    while (i < r.cum.length - 1 && r.cum[i] < s) i++;
-    const a = r.P[i - 1], b = r.P[i], k = (s - r.cum[i - 1]) / ((r.cum[i] - r.cum[i - 1]) || 1);
-    const x = a[0] + (b[0] - a[0]) * k, z = a[1] + (b[1] - a[1]) * k;
-    const y = g.city.terrain.s(x, z) + (r.elev ? 8.5 : 1);
-    this.place(T.pan, x, y, z);
-    // fade in and out at the ends of its run, steady in between
-    const e = Math.max(0, Math.min(1, T.t / 4, (T.life - T.t) / 4));
-    T.out.gain.setTargetAtTime(0.32 * e, now, 0.3);
-    // wheels over rail joints: pairs of clacks
-    T.clack -= dt;
-    if (T.clack <= 0) {
-      T.clack = 18 / T.v;
-      if (Math.hypot(x - g.player.pos.x, z - g.player.pos.z) < 260) {
-        this.burst(420, 1.5, 0.06, 0.18 * e, 'bandpass', 0, T.pan);
-        this.burst(420, 1.5, 0.06, 0.16 * e, 'bandpass', 0.11, T.pan);
-      }
-    }
   }
 }

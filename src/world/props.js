@@ -319,7 +319,7 @@ export function mailbox(mb, x, z, yaw) {
   mb.reset();
 }
 
-export function busStop(ctx, x, z, yaw) {
+export function busStop(ctx, x, z, yaw, o = {}) {
   // modern glass shelter: local +z points at the buildings (back panel), people face the road
   const mb = ctx.mb, sb = ctx.sb;
   const s = Math.sin(yaw), c = Math.cos(yaw);
@@ -344,11 +344,13 @@ export function busStop(ctx, x, z, yaw) {
   { const [px, pz] = L0(-2.01, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw + Math.PI / 2, e, false); }
   sb.reset();
   bench(mb, x + s * 0.35, z + c * 0.35, yaw + Math.PI);
-  // bus stop sign on its own pole
-  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8ccce').cyl(2.7, 0, -0.6, 0.05, 0.05, 2.7, 6, 1);
-  mb.mat(L.PAINT).hex('#2a6ad8').cyl(2.7, 2.35, -0.6, 0.3, 0.3, 0.05, 10, 0);
-  mb.mat(L.WHITE, 1.2, 0, 0.2).hex('#f0f4f8').box(2.6, 1.3, -0.66, 2.8, 2.0, -0.54);
-  mb.reset();
+  // bus stop sign on its own pole (route stops have theirs by the front door instead)
+  if (o.pole !== false) {
+    mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8ccce').cyl(2.7, 0, -0.6, 0.05, 0.05, 2.7, 6, 1);
+    mb.mat(L.PAINT).hex('#2a6ad8').cyl(2.7, 2.35, -0.6, 0.3, 0.3, 0.05, 10, 0);
+    mb.mat(L.WHITE, 1.2, 0, 0.2).hex('#f0f4f8').box(2.6, 1.3, -0.66, 2.8, 2.0, -0.54);
+    mb.reset();
+  }
   ctx.light(x - s * 0.2, 2.35, z - c * 0.2, COOLW, 1.3, 6, 0.15, { pool: 2.8, halo: 0 });
   ctx.light(x + (-2.4) * c, 1.2, z - (-2.4) * s, COOLW, 0.8, 4, 0, { always: true, pool: 1.4, halo: 0, poolI: 0.5 });
   const [ax, az] = L0(-2.1, 0.72), [bx, bz] = L0(2.1, 0.72);
