@@ -27,7 +27,7 @@ const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4();
 const PA = {}, PB = {};
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function vehicleMat(m) {
+export function vehicleMat(m) {
   const ob = m.onBeforeCompile, key = m.customProgramCacheKey();
   // no world-space weathering on things that move (it would slide over them)
   m.onBeforeCompile = (s, r) => { ob(s, r); s.uniforms.uWeathering = { value: 0 }; };
@@ -206,9 +206,14 @@ export class Transit {
           if (xs.X.on || xs.X.k > 0.02) lim = Math.min(lim, d);
         }
       }
-      if (v.blockT <= 0) { v.blockT = 0.4; v.blockS = this.blockAhead(v, P); v.termHold = stop && v.next === L.stops.length - 1 && this.termHeld(v); }
+      if (v.blockT <= 0) {
+        v.blockT = 0.4; v.blockS = this.blockAhead(v, P); v.termHold = stop && v.next === L.stops.length - 1 && this.termHeld(v);
+        // cars in the road ahead (the ambient traffic and the player's car)
+        v.carS = r.kind === 'bus' && this.g.traffic ? this.g.traffic.aheadOnPath(P, v.s, st.half || 1.25, 45) : Infinity;
+      }
       if (v.termHold) lim = Math.min(lim, this.ahead(P, v.s, stop.s) - r.term.hold);
       if (v.blockS < Infinity) lim = Math.min(lim, v.blockS - (v.s - v.blockAt));
+      if (v.carS < Infinity) lim = Math.min(lim, v.carS - 2.5 - (v.s - v.blockAt));
       if (near) {
         const pd = this.playerAhead(v, P);
         if (pd < lim) { lim = pd; if (pd < 40 && v.v > 2 && v.horn <= 0) { v.horn = 6; this.sounds.push({ type: r.kind === 'bus' ? 'busHorn' : 'trainHorn', v }); } }

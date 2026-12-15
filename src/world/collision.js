@@ -23,6 +23,8 @@ export class Collision {
     // riding a train or bus with its doors shut: only that car's colliders exist (its floor,
     // walls and seats; no ground and no water below it), wherever it is going
     this.only = null;
+    // (the driving camera looks past the cars round it)
+    this.skipVeh = false;
   }
   _cellRange(c) {
     const i0 = Math.max(0, Math.floor((c.x0 - GX0) / CELL)), i1 = Math.min(GNX - 1, Math.floor((c.x1 - GX0) / CELL));
@@ -73,6 +75,7 @@ export class Collision {
         c._s = s;
         if (c.x1 < x0 || c.x0 > x1 || c.z1 < z0 || c.z0 > z1) continue;
         if (this.only !== null && c.veh !== this.only) continue;
+        if (this.skipVeh && c.veh) continue;
         out.push(c);
       }
     }

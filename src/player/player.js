@@ -47,6 +47,8 @@ export class Player {
     this.wantStand = false;
     this.distCap = 99;        // camera distance limit (small rooms)
     this.camCeil = Infinity;  // the camera stays under this height (the roof of a train car)
+    this.car = null;          // the car the player is driving (traffic/drive.js), getting in or out of
+    this.lookIdle = 0;
   }
 
   // sit on a seat ({ x, z feet point, y floor, h seat height, yaw, cx, cz centre, sx, sz })
@@ -89,10 +91,19 @@ export class Player {
     const inp = this.input;
     // --- look
     const look = inp.consumeLook();
+    if (look.x || look.y) this.lookIdle = 0; else this.lookIdle += dt;
     this.yaw -= look.x * inp.sens;
     this.pitch = clamp(this.pitch - look.y * inp.sens * (inp.invertY ? -1 : 1), -1.35, 1.2);
     this.dist = clamp(this.dist + inp.consumeZoom() * 0.004, 1.6, 14);
     if (inp.pressed('KeyV')) this.fp = !this.fp;
+    if (this.car) {
+      // at the wheel (the traffic system moves the car and seats the driver): look round
+      this.vel.set(0, 0, 0); this.vy = 0; this.speed = 0; this.moving = false; this.grounded = true;
+      this.req.board = this.req.phone = this.req.smoke = false;
+      this.animate(dt, 0);
+      if (this.fp) this.updateCamera(dt, camera); else this.driveCamera(dt, camera);
+      return;
+    }
     if (inp.pressed('KeyU')) this.umbrella = this.umbrella === 'auto' ? 'off' : this.umbrella === 'off' ? 'on' : 'auto';
     EMOTE_KEYS.forEach((name, i) => { if (inp.pressed('Digit' + (i + 1))) this.anim.playEmote(name); });
     if (inp.pressed('KeyB')) this.req.board = true;
@@ -315,6 +326,45 @@ export class Player {
     c.root.visible = true;
   }
 
+  // Behind the car: a boom from above its middle, swung round behind it when the mouse has
+  // been left alone a moment, pulled in where something is in the way, a little wider at speed.
+  driveCamera(dt, camera) {
+    const V = this.car, S = V.S, col = this.col;
+    const near = 0.3;
+    const k = Math.tan((camera.fov * Math.PI) / 360) * Math.sqrt(1 + camera.aspect * camera.aspect);
+    const nearR = near * k + 0.03;
+    if (this.lookIdle > 1.2 && Math.abs(V.u) > 1.5) {
+      const e = 1 - Math.exp(-2.2 * dt);
+      this.yaw += wrapA(V.yaw + Math.PI - this.yaw) * e;
+      this.pitch += (-0.2 - this.pitch) * e * 0.6;
+    }
+    const hy = V.y + S.h + 0.5;
+    if (this.drvPivY === undefined || Math.abs(hy - this.drvPivY) > 3) this.drvPivY = hy;
+    this.drvPivY += (hy - this.drvPivY) * (1 - Math.exp(-8 * dt));
+    const px = V.x, py = this.drvPivY, pz = V.z;
+    const base = Math.max(4.8, (S.zMax - S.zMin) + 2.4) * clamp(this.dist / 4.2, 0.55, 2.6);
+    this.drvDist = this.drvDist === undefined ? base : lerp(this.drvDist, base, 1 - Math.exp(-8 * dt));
+    const cp = Math.cos(this.pitch);
+    const dx = Math.sin(this.yaw) * cp, dy = -Math.sin(this.pitch), dz = Math.cos(this.yaw) * cp;
+    col.skipVeh = true;
+    let want = col.cast(px, py, pz, dx, dy, dz, this.drvDist, nearR);
+    col.skipVeh = false;
+    if (want < this.camDist) { this.camDist = want; this.camHold = 0.3; }
+    else if ((this.camHold = (this.camHold || 0) - dt) <= 0) this.camDist = lerp(this.camDist, want, 1 - Math.exp(-4 * dt));
+    const cx = px + dx * this.camDist, cz = pz + dz * this.camDist;
+    let cy = py + dy * this.camDist;
+    const gy = col.groundAt(cx, cz, cy + 0.5);
+    if (isFinite(gy) && cy < gy + 0.4) cy = gy + 0.4;
+    const wl = col.waterLevel(cx, cz);
+    if (wl !== null && cy < wl + 0.25) cy = wl + 0.25;
+    camera.position.set(cx, cy, cz);
+    camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.fitNear(camera, near, k, cx, cy, cz);
+    const fov = (this.baseFov || camera.fov) + clamp((Math.abs(V.u) - 9) * 0.35, 0, 8);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
+    this.char.root.visible = true;
+  }
+
   // the near plane at its normal distance, shortened where the camera sits in a gap narrower
   // than the near plane (it would cut into the walls on both sides)
   fitNear(camera, near, k, x, y, z) {
@@ -472,11 +522,15 @@ export class Input {
   pollGamepad(dt) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads && [...pads].find((p) => p);
-    if (!gp) { this.gpMove.x = this.gpMove.y = 0; this.gpRun = false; return; }
+    if (!gp) { this.gpMove.x = this.gpMove.y = 0; this.gpRun = false; this.gp = null; return; }
     const dz = (v) => (Math.abs(v) < 0.15 ? 0 : v);
     this.gpMove.x = dz(gp.axes[0]); this.gpMove.y = -dz(gp.axes[1]);
     this.lookX += dz(gp.axes[2]) * 900 * dt; this.lookY += dz(gp.axes[3]) * 600 * dt;
     this.gpRun = gp.buttons[10] && gp.buttons[10].pressed || (gp.buttons[7] && gp.buttons[7].value > 0.4);
+    // driving: the triggers are the pedals, the left stick steers, A the handbrake, LB the horn
+    const bv = (i) => (gp.buttons[i] ? gp.buttons[i].value || (gp.buttons[i].pressed ? 1 : 0) : 0);
+    this.gp = this.gp || {};
+    this.gp.rt = bv(7); this.gp.lt = bv(6); this.gp.lx = dz(gp.axes[0]); this.gp.hand = bv(0) > 0.5; this.gp.horn = bv(4) > 0.5;
     const btn = (i, code) => { const b = gp.buttons[i]; const was = this['_gp' + i]; this['_gp' + i] = b && b.pressed; if (b && b.pressed && !was) this.justPressed.add(code); };
     btn(0, 'Space'); btn(2, 'KeyE'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM'); btn(1, 'KeyB'); btn(14, 'Digit7'); btn(15, 'Digit8');
   }

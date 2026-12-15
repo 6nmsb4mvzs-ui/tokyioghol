@@ -475,6 +475,25 @@ export class Animator {
       P.foot(1, 0.13, lerp(ANKLE, fy, d), lerp(0, 0.2, d), 0, 0.12, 1 - d);
       P.k0 = P.k1 = 0.25;
       for (const i of [0, 1]) armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.15, hipY + 0.06, 0.08, 1, 0, -0.5, 0, 0, -0.3, [-0.2, -1, 0.3]);
+    } else if (name === 'drive') {
+      // at the wheel: a low seat, the legs forward to the pedals, both hands on the rim at ten
+      // to two, turning with it (driveAt: seat height, the wheel's centre from the feet point,
+      // its lean, radius and turn)
+      const D = this.driveAt || { h: 0.25, wy: 0.72, wz: 0.18, tilt: 0.42, R: 0.18, steer: 0 };
+      const d = sstep(0, 0.45, t), hipY = D.h + 0.09;
+      P.hx = 0; P.hz = lerp(P.hz, -0.37, d); P.hy = lerp(P.hy, hipY - HIP_Y, d);
+      P.hrx = lerp(P.hrx, -0.2, d); P.hry = 0; P.hrz = 0;
+      P.sx = lerp(P.sx, -0.06, d); P.sy = 0; P.sz = 0; P.cx = lerp(P.cx, 0.02, d); P.cz = 0; P.cy = 0;
+      P.nx = lerp(P.nx, 0.06, d); P.ex = lerp(P.ex, 0.04, d); P.ny = 0; P.ey = clamp(-D.steer * 0.25, -0.3, 0.3);
+      P.foot(0, -0.17, lerp(ANKLE, ANKLE + 0.04, d), lerp(0, 0.06, d), -0.35 * d, -0.08, 1 - d);
+      P.foot(1, 0.15, lerp(ANKLE, ANKLE + 0.04, d), lerp(0, 0.1, d), -0.35 * d, 0.08, 1 - d);
+      P.k0 = P.k1 = 0.3;
+      const ct = Math.cos(D.tilt), st = Math.sin(D.tilt);
+      for (const i of [0, 1]) {
+        const sd = i ? 1 : -1, a = (sd > 0 ? 0.42 : Math.PI - 0.42) - D.steer;
+        const ca = Math.cos(a) * D.R, sa = Math.sin(a) * D.R;
+        armIKRoot(P, P.arm[i], sd, ca, D.wy + sa * ct, D.wz - sa * st, 1, -0.7, -0.2, 0, 0, 0, [-0.6, 0.1, 0.8]);
+      }
     } else if (name === 'selfie') {
       const k = Math.floor((t - 0.6) / 1.7), u = fract((t - 0.6) / 1.7), pose = t < 0.6 ? 0 : k % 3;
       this.flashT = u > 0.55 && u < 0.62 && t > 0.6 ? 1 : 0;
@@ -588,6 +607,7 @@ export const EMOTES = {
   dance: { loop: true },
   sit: { loop: true, fadeIn: 0.9, fadeOut: 0.8 },
   chair: { loop: true, fadeIn: 0.6, fadeOut: 0.45 },
+  drive: { loop: true, fadeIn: 0.35, fadeOut: 0.3 },
   selfie: { loop: true, fadeOut: 0.75 },
   stretch: { loop: false, dur: 4.4 },
   squat: { loop: true, fadeIn: 0.8, fadeOut: 0.8 },

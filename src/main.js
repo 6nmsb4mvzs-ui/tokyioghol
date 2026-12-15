@@ -22,6 +22,7 @@ import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
 import { Transit } from './world/transit/system.js';
+import { Traffic } from './world/traffic/system.js';
 
 const $ = (id) => document.getElementById(id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -110,6 +111,8 @@ class Game {
     this.interiors = new Interiors(this);
     // trains and buses running their routes (the player can ride them)
     this.transit = new Transit(this);
+    // road traffic, and the cars parked at the kerb the player can drive
+    this.traffic = new Traffic(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -139,6 +142,9 @@ class Game {
     await this.progress(0.93, 'Lighting lanterns…');
     this.world.loadAround(this.player.pos.x, this.player.pos.z);
     this.player.teleport(this.player.pos.x, this.player.pos.z);
+    // the player's car where it was left (or with the player in it), the traffic round them
+    if (st && st.car && !this.restoreIn) this.traffic.restore(st.car);
+    this.traffic.prewarm();
     if (this.restoreIn) {
       // build and open the venue first so its floor and furniture are there to stand on
       const R = this.restoreIn;
@@ -227,7 +233,8 @@ class Game {
     const p = this.player.pos, I = this.interiors;
     // inside a venue the height and the venue are kept too (a room on an upper floor)
     const venue = I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
-    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, weather: this.weather.state })); } catch (e) { /* ignore */ }
+    const car = this.traffic ? this.traffic.save() : null;
+    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, weather: this.weather.state, car })); } catch (e) { /* ignore */ }
   }
 
   applyPreset(name) {
@@ -285,6 +292,7 @@ class Game {
   travel(x, z) {
     if (this.interiors && this.interiors.seated) this.interiors.standUp(this.player);
     if (this.transit) this.transit.leave();
+    if (this.traffic) this.traffic.leave();
     // snap to the nearest street corner that is dry and clear
     let best = null, bd = Infinity;
     for (const n of this.city.nodes) {
@@ -308,17 +316,21 @@ class Game {
       const petal = Math.max(0, 1 - (this.city.waterSD(this.player.pos.x, this.player.pos.z) + 9) / 60);
       this.weather.update(dt, this.camera, this.tod, petal, this.rnd.r.getPixelRatio());
       if (this.world.emitters) this.weather.drips(dt, this.camera, this.world.emitters, this._dropGround || (this._dropGround = (x, z, y) => this.collision.groundAt(x, z, y)), this.tod.night);
-      const I = this.interiors, TR = this.transit;
-      // the trains and buses move first, carrying a rider with them
+      const I = this.interiors, TR = this.transit, TF = this.traffic;
+      // the trains and buses move first, carrying a rider with them; then the player's car
+      // and the traffic
       TR.update(dt);
-      // no rain on the player indoors (a venue, a train, a bus)
-      this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK)));
+      TF.update(dt);
+      // no rain on the player indoors (a venue, a train, a bus, a car)
+      this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK)));
       TR.after(dt);
+      TF.after(dt);
       this.player.umbrellaOpen = this.player.char.umb.visible;
       // E: board, get off, sit in a train or bus; in the venues the door, seat or thing in
       // front; walking off a seat stands up
       if (this.input.pressed('KeyE') && !this.hud.open && !warm) {
-        if (TR.focus) { const t = TR.use(); if (t) this.hud.note(t); }
+        if (TF.focus) { const t = TF.use(); if (t) this.hud.note(t); }
+        else if (TR.focus) { const t = TR.use(); if (t) this.hud.note(t); }
         else { const t = I.use(this.player); if (t) this.hud.note(t); }
       }
       if (this.player.wantStand) {
@@ -331,6 +343,7 @@ class Game {
       this.player.distCap = iv && I.indoorK > 0.3 ? clampN(Math.min(iv.room.x1 - iv.room.x0, iv.room.z1 - iv.room.z0) * 0.75, 2.2, 4.5) : TR.ride ? 3.4 : 99;
       // no rain inside the car either
       TR.dryBox(this.weather);
+      TF.dryBox(this.weather);
       this.signalTime += dt;
     }
     // free camera for screenshots / debugging: game.debugCam = { x, y, z, yaw, pitch }
@@ -350,8 +363,8 @@ class Game {
     this.lightT -= dt;
     if (this.lightT <= 0 || warm) {
       this.lightT = 0.15;
-      const ind = this.interiors.activeLights(), trl = this.transit.activeLights();
-      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length ? ind.concat(trl) : ind);
+      const ind = this.interiors.activeLights(), trl = this.transit.activeLights(), tfl = this.traffic.activeLights();
+      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length || tfl.length ? ind.concat(trl, tfl) : ind);
     }
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
@@ -378,6 +391,7 @@ class Game {
     this.camera.updateMatrixWorld();
     // trains and buses near the camera get their meshes (after the camera has moved)
     this.transit.present(this.camera);
+    this.traffic.present(this.camera);
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
     this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
@@ -402,7 +416,8 @@ class Game {
       this.fpsText = Math.round(fps) + ' fps';
       if (this.settings.showFps) {
         const v = this.world.vis.stats, ri = this.rnd.r.info.render;
-        this.fpsText += ` · ${v.inView} cells · ${v.occluded} hidden · ${v.lod} far · ${ri.calls} calls`;
+        const ts = this.traffic.stats;
+        this.fpsText += ` · ${v.inView} cells · ${v.occluded} hidden · ${v.lod} far · ${ri.calls} calls · ${ts.cars} cars`;
       }
       this.fpsAcc = 0; this.fpsN = 0;
       if (this.started && !this.paused && fps < 26) this.slowT++; else this.slowT = 0;

@@ -78,6 +78,12 @@ the game window uses its own separate profile.
 | Phone out of the pocket / away | 7 |
 | Cigarette from the backpack: light up / flick it away | 8 |
 | Emotes: wave, dance, sit, selfie, stretch, squat | 1 – 6 (any movement cancels) |
+| Get into a parked car (walk up to the driver's door) / get out | E |
+| Drive: accelerate / brake, then reverse from a standstill | W / S (or RT / LT) |
+| Steer | A / D (or the left stick) |
+| Handbrake / horn | Space / Q (or A / LB) |
+| Headlights auto / on / off · cruise control | L · C |
+| Cabin view from the driver's seat | V |
 | Map (click to travel) | M |
 | Skip one hour ahead | T |
 | Cycle weather | R |

@@ -337,7 +337,7 @@ export class HUD {
     if (this.open === 'map') this.drawBig();
     $('fps').textContent = g.fpsText || '';
     // what E would do now (doors, seats, counters, machines in the venues)
-    const f = !this.open && g.started ? (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) : null;
+    const f = !this.open && g.started ? (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) : null;
     const pl = f ? f.label : '';
     if (pl !== this.promptLabel) {
       this.promptLabel = pl;
@@ -345,9 +345,22 @@ export class HUD {
       if (pl) el.innerHTML = '<kbd>E</kbd>' + pl.replace(/[<>&]/g, '');
       el.classList.toggle('on', !!pl);
     }
+    this.drawDrive(g);
     if (this.noteT > 0) { this.noteT -= dt; if (this.noteT <= 0) $('note').classList.remove('on'); }
     this.trT = (this.trT || 0) - dt;
     if (this.trT <= 0 && g.transit) { this.trT = 0.5; this.drawTransit(); }
+  }
+  // speed, gear and what is switched on, while the player drives (written only when it changes)
+  drawDrive(g) {
+    const V = g.traffic && g.traffic.drive, on = !!V && !this.open && g.started && !this.hidden && !(g.traffic.seq);
+    if (on !== this.drvOn) { this.drvOn = on; $('drive').classList.toggle('on', on); }
+    if (!on) return;
+    const kmh = String(Math.round(Math.abs(V.u) * 3.6));
+    const gear = !V.engine ? 'OFF' : Math.abs(V.u) < 0.3 && V.hand ? 'P' : V.reverse ? 'R' : 'D' + V.gear;
+    const x = [V.cruise > 0 ? 'CRUISE ' + Math.round(V.cruise * 3.6) : '', V.lightMode === 'on' ? 'LIGHTS ON' : V.lightMode === 'off' ? 'LIGHTS OFF' : '', V.hand && Math.abs(V.u) > 0.3 ? 'HANDBRAKE' : ''].filter(Boolean).join(' · ');
+    if (kmh !== this.drvV) { this.drvV = kmh; $('drv-v').textContent = kmh; }
+    if (gear !== this.drvG) { this.drvG = gear; $('drv-g').textContent = gear; }
+    if (x !== this.drvX) { this.drvX = x; $('drv-x').textContent = x; }
   }
   // the departures board of the stop or platform the player stands at, or the next stop aboard
   drawTransit() {

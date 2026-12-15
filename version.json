@@ -1,12 +1,13 @@
 {
-  "version": "0.12.1",
-  "build": 16,
+  "version": "0.13.0",
+  "build": 17,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-15",
   "notes": [
-    "No more seeing through stations: the elevated station decks, stairs and canopies are solid from below, and the gap where the Bayside stations sit on a curve is closed",
-    "Footbridges, bus shelters, balconies, corridors, lamps, signal heads and wall-mounted AC units all have undersides now",
-    "Pitched roofs and shop eaves no longer show sky from the street"
+    "Drive any parked car: walk up to the driver's door and press E. W/S drive, brake and reverse, A/D steer, Space handbrake, Q horn, L lights, C cruise, V cabin view",
+    "Ambient traffic follows lanes and coherent routes, stops at red lights, gives way at junctions, keeps its distance and steers round parked cars",
+    "Busier business and nightlife districts, quieter residential streets, vans and trucks in industrial areas, taxis at night",
+    "Engines, tyres, horns, doors and rain on the roof, with the street muffled inside the car"
   ]
 }

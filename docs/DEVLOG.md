@@ -1,5 +1,151 @@
 # Tokyo Nights: development log
 
+## v0.13.0: drivable cars and ambient traffic
+
+### What changed
+
+**Cars you can drive**
+- Every car parked in the city can be driven: kerbside cars, driveways, coin parking, shop
+  lots, the taxi ranks and the roadworks truck. Walk up to the driver's door (on the right,
+  as in Japan) and press E. You step to the door, it opens, you sit, it closes and the engine
+  starts. E again at walking pace gets you out on the kerb side that is free. The car stays
+  where you left it ("Drive your …"), and it is saved with the game, with you in it if you
+  were driving.
+- **Controls:** W / S accelerate and brake, and S at a standstill selects reverse. A / D
+  steer, Space is the handbrake, Q the horn, L cycles the headlights (auto, on, off), C sets
+  cruise control and V switches to the cabin view. On a gamepad: RT / LT, the left stick, A
+  for the handbrake and LB for the horn. A HUD shows speed, gear and what is switched on.
+- **The cabin:** seats, a dashboard with a lit gauge, a steering wheel that turns with the
+  front wheels (and your hands on it), mirrors, door panels, glass, a dome light at night
+  and a taxi meter in the taxis. The camera sits at the driver's eye. The chase camera
+  swings in behind the car when you have not moved the mouse for a moment, widens with
+  speed and keeps clear of walls.
+
+**Vehicle physics (`src/world/traffic/drive.js`)**
+- A bicycle model with a tyre force on each axle that saturates at the grip limit, at
+  120 steps a second.
+- An engine with a torque curve and an automatic gearbox (4 to 6 gears). The clutch slips
+  while pulling away and the engine brakes off the throttle.
+- Mass and power per kind, from an 860 kg kei car to a 3.6 t box truck.
+- Springs for pitch under braking and acceleration and roll in the turns. The wheels follow
+  kerbs and ramps.
+- **Grip:** wet roads have 72 % of the dry grip. The steering lock depends on speed: full
+  lock at a crawl, and at speed only what the tyres can hold. The rear has a little more
+  grip than the front, so at the limit the car pushes wide and does not spin. The handbrake
+  takes the rear grip away for a slide.
+- **Collisions:** the car is pushed out of buildings, poles, other cars and parked cars and
+  bounces off them, and an off-centre hit turns it. Retaining walls and drops of more than
+  a metre (river banks, the edges of cuttings) stop it, as does deep water.
+- **Measured (dry, flat road):**
+
+  | Vehicle | 0–50 km/h | 0–100 km/h | Top speed | 50–0 km/h dry / wet | Turning circle |
+  | --- | --- | --- | --- | --- | --- |
+  | kei car | 5.1 s | 17.3 s | 130 km/h | 10.0 / 13.7 m | 6.7 m |
+  | sedan | 3.5 s | 10.9 s | 183 km/h | 10.0 / 13.8 m | 7.7 m |
+  | taxi | 5.1 s | 16.0 s | 163 km/h | 10.0 / 13.7 m | 6.5 m |
+  | box truck | 7.1 s | 37.4 s | 108 km/h | 13.3 / 18.2 m | 9.3 m |
+
+  The turning circle is measured at the body's centre. Full steering at 60 km/h holds
+  about 0.9 g, or 0.7 g in the tall vans and trucks.
+
+**Ambient traffic (`src/world/traffic/system.js`, `lanes.js`)**
+- **Lanes:** cars drive in lanes built from the road graph, on the left. Corners are fillet
+  arcs, with a speed limit from the curve's radius.
+- **Routes:** each car follows a coherent route (A* to a destination at least 160 m away)
+  and indicates before it turns.
+- **Following:** the intelligent driver model, with a following time per car and longer
+  gaps and gentler braking in the rain.
+- **Junctions:**
+  - Cars stop for red lights, and for amber when there is room to stop.
+  - Minor roads give way at junctions without lights, and stop signs mean a full stop.
+  - All traffic stops for the scramble crossings' pedestrian phase.
+  - A car only enters a junction once nothing in it crosses its path. Cars claim the
+    junction, and conflict points between paths are worked out once.
+  - Right turns wait in the box for a gap in oncoming traffic.
+  - No car stops inside a junction without room on the far side. Junctions a few metres
+    apart are taken as one.
+- **Other road users:** cars steer round parked cars and roadworks. They cross the centre
+  line only when the oncoming lane is clear. They stop for the player on foot, the
+  player's car and buses, and honk when kept waiting. Level crossings hold them while the
+  bells ring. Buses now stop for cars ahead of them too.
+- **Testing:** headless simulations at six locations, 180–240 s each, by day and night, dry
+  and in rain. They had no cars overlapping and no cars stuck. 1–2 % of stop-line crossings
+  were on red, all in the last instant of amber.
+
+**Vehicle variety**
+- Twelve low-poly kinds: kei car, compact, sedan, wagon, minivan, taxi, tall taxi, van, kei
+  van, kei truck, utility truck and box truck.
+- Eight colour and detail variants each, with fleet liveries made of plain colours and shapes
+  (no text, no real brands).
+
+**District-aware traffic**
+- The number of cars follows the district and the hour. Median cars round the player
+  (high preset):
+
+  | District | 03:00 | 08:00 | 13:00 | 18:00 | 23:00 |
+  | --- | --- | --- | --- | --- | --- |
+  | nightlife (neon, entertainment) | 43 | 50 | 41 | 50 | 44 |
+  | business (office, towers) | 9 | 50 | 45 | 50 | 14 |
+  | mixed and shopping streets | 8 | 38 | 31 | 38 | 12 |
+  | industrial and port | 5 | 41 | 33 | 41 | 8 |
+  | residential | 6 | 27 | 21 | 27 | 8 |
+
+- The mix follows the district too. Industrial areas get vans, kei vans, kei trucks and box
+  trucks. Nightlife areas get taxis, more of them at night. Narrow lanes take only kei cars,
+  kei vans, compacts and kei trucks, and few of them.
+- Rain thins the traffic by 15 % and slows it.
+
+**Pedestrian hooks:** nothing walks yet (the city stays static). A `peds` list in the traffic
+system is checked at junction entry and along every car's path, ready for an NPC system.
+
+**Audio (`src/audio/cars.js`)**
+- **Your car:** an engine that follows the revs and throttle through the gears, intake
+  noise, the tyres' roll and squeal, brake squeal at a crawl, wind at speed, the hiss of a
+  wet road, rain drumming on the roof and the horn.
+- **Other cars:** the six nearest each have an engine note that climbs as they pull away,
+  plus tyre roll and wet hiss.
+- **Events:** doors, the starter, the engine going off, crashes and horns.
+- **Inside:** with the doors shut the street is muffled through the cabin, much more in the
+  cabin view.
+
+**Lights and weather:** headlights come on at dusk and in rain, with a pool of light on the
+road ahead. Tail lights brighten under braking, and reverse lights and indicators work. All
+of them show in the wet-road reflections. From the driver's seat your own lamp halos are
+hidden.
+
+**Performance**
+- Cars are pooled, with three levels of detail by distance. Wheels and lamps are instanced.
+- Cars more than 180 m away think every third frame. Junctions use a spatial grid, and
+  colliders exist only near the player.
+- The simulation costs 0.14–0.20 ms a frame for 50 cars.
+- Traffic adds about 90 draw calls to a frame of about 950, and about 2 % more triangles.
+- All car shaders are compiled at load: 114 programs before and after a night drive in rain.
+
+### Changed files
+- New: `src/world/traffic/{system,lanes,drive,models}.js`, `src/audio/cars.js`.
+- Changed:
+  - `src/main.js`: traffic in the loop, E priority, lights, saving;
+  - `src/player/player.js`: drive camera, gamepad triggers, driving state;
+  - `src/player/anim.js`: driving pose;
+  - `src/ui/hud.js`: drive HUD, car prompts;
+  - `game/index.html`: HUD and controls help;
+  - `src/audio/audio.js`: car sounds, cabin muffling;
+  - `src/world/world.js` and `vehicles.js`: parked cars handed to the traffic system;
+  - `src/world/collision.js`: vehicles skipped for the car camera;
+  - `src/world/transit/system.js`: buses stop for cars.
+
+### Limitations
+- No pedestrians (by design for now). The hooks are in place.
+- AI cars do not change lanes on multi-lane roads. They keep the lane they need for their
+  next turn.
+- Collisions between AI cars are prevented rather than simulated. A car the player hits
+  stops and honks but is not pushed.
+- There is no damage model.
+- The driving model is tuned for keyboard play. With an analogue stick, steering at speed
+  is still limited to what the tyres can hold.
+- Performance was measured in a software renderer (SwiftShader). Real GPUs will differ, but
+  the relative costs above hold.
+
 ## v0.12.1: no more seeing through stations, bridges and overhangs
 
 ### What changed

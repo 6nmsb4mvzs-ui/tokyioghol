@@ -19,7 +19,10 @@ import { routeStop } from './transit/stops.js';
 import { buildRailStatic, buildRailDetail } from './rail.js';
 import { dressChunkJob } from './dress.js';
 import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks, signalController, delineator, parkingMeter } from './props2.js';
-import { vehicle, scooter } from './vehicles.js';
+import { scooter, parking } from './vehicles.js';
+
+// the traffic's car kinds for the kerbside kinds of the street dressing
+const PARK_KINDS = { taxi: ['taxi', 'taxi', 'tallTaxi'], truck: ['keitruck', 'keitruck', 'utility'], kei: ['kei', 'kei', 'keivan'], van: ['keivan', 'van', 'van'], sedan: ['sedan', 'compact', 'sedan', 'minivan', 'compact'], wagon: ['wagon', 'wagon', 'minivan'] };
 import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
 import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
 import { slopeDetail } from './slopes.js';
@@ -50,6 +53,11 @@ export class World {
     this.matD2 = makeCityMaterial(true, { doubleSide: true });
     this.signMat = makeSignMaterial(signTex, false);
     this.signMatD = makeSignMaterial(signTex, true);
+    // cars parked at the kerb: recorded here as the streets are dressed, shown (and made
+    // drivable) by the traffic system; a car the player has driven away stays gone
+    this.parked = new Map();
+    this.parkedNew = [];
+    parking.hook = (x, z, yaw, kind, rng) => this.parkCar(x, z, yaw, kind, rng);
     this.glowMat = makeGlowMaterial(true);
     this.glowMatS = makeGlowMaterial(false);
     // close tier: fine dressing + decals
@@ -1276,18 +1284,30 @@ export class World {
         const a0 = sd.a0 + prng.range(10, Math.max(10.1, len - 10 - n * 5.4));
         for (let k = 0; k < n; k++) {
           const [x, z] = pos(a0 + k * 5.4, -1.15);
-          if (!city.blockedAt(x, z, 3) && !this.onBridgeXZ(x, z)) vehicle(ctx, x, z, drive, 'taxi', prng);
+          if (!city.blockedAt(x, z, 3) && !this.onBridgeXZ(x, z)) this.parkCar(x, z, drive, 'taxi', prng);
         }
       } else if (prng.chance(e.kind === 'arterial' ? 0.06 : quiet ? 0.18 : 0.1)) {
         const [x, z] = pos(sd.a0 + prng.range(10, Math.max(10.1, len - 10)), lane ? -1.0 : -1.15);
         const kind = dt === 'oldtown' || dt === 'residential' ? prng.pick(['truck', 'truck', 'kei', 'van']) : prng.pick(['van', 'van', 'truck', 'sedan']);
-        if (!city.blockedAt(x, z, 3) && !this.onBridgeXZ(x, z)) vehicle(ctx, x, z, drive, kind, prng);
+        if (!city.blockedAt(x, z, 3) && !this.onBridgeXZ(x, z)) this.parkCar(x, z, drive, kind, prng);
       }
       if (e.kind === 'street' && e.w >= 7 && prng.chance(0.05)) {
         const [x, z] = pos(sd.a0 + len * prng.range(0.3, 0.7), -0.45);
         if (!city.blockedAt(x, z, 6) && !this.onBridgeXZ(x, z)) roadworks(ctx, x, z, yawOut, prng);
       }
     }
+  }
+
+  // a car parked at (x, z) facing yaw: one of the traffic's kinds for the old kerbside kind,
+  // a paint variant (the random stream is used as the old static cars used it)
+  parkCar(x, z, yaw, kind, prng) {
+    const kinds = PARK_KINDS[kind] || PARK_KINDS.sedan;
+    const a = prng.int(0, 1000), b = prng.int(0, 1000);
+    const key = Math.round(x * 2) + ',' + Math.round(z * 2);
+    if (this.parked.has(key)) return;
+    const sp = { key, x, z, yaw, kind: kinds[a % kinds.length], seed: b % 8, gone: false };
+    this.parked.set(key, sp);
+    this.parkedNew.push(sp);
   }
 
   onBridgeXZ(x, z) {

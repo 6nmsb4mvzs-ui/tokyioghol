@@ -41,7 +41,12 @@ function plates(mb, zf, zr, y, kei) {
 }
 
 // kind: sedan | kei | van | truck | taxi | wagon
+// Where the world records its parked cars instead of building them (the traffic system shows
+// them and lets the player drive them): set by the world, hook(x, z, yaw, kind, rng)
+export const parking = { hook: null };
+
 export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
+  if (parking.hook) { parking.hook(x, z, yaw, kind, rng); return; }
   const mb = ctx.mb;
   mb.at(x, 0, z, yaw);
   let hw, hl, h;

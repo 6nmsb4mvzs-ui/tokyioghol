@@ -2,7 +2,7 @@
 // insects by night, thunder; and spatial sources placed in the world: vending machines,
 // outdoor AC units and transformers humming where they stand (a few pooled voices follow
 // the nearest ones), rain dripping off awnings and water lapping near canals, rivers and the
-// sea. The trains and buses have their own sounds (transit.js).
+// sea. The trains and buses have their own sounds (transit.js), and so do the cars (cars.js).
 //
 // Indoors (interiors/manager.js reports how far inside the player is): the street goes
 // through a muffling bus (lowpass and quieter), the venue's own machines (fridges, the air
@@ -12,6 +12,7 @@
 import { signalState } from '../world/signals.js';
 import { Music, styleFor } from './music.js';
 import { TransitSound } from './transit.js';
+import { CarSound } from './cars.js';
 
 // spatial sources: voices per kind, audible range, distance falloff, level
 const KINDS = {
@@ -101,6 +102,7 @@ export class Audio {
     this.scanT = 0;
     this.dripT = 0;
     this.tr = new TransitSound(this);
+    this.cars = new CarSound(this);
   }
   // a looping positional voice of one kind: sound graph -> gain -> panner -> master
   voice(kind) {
@@ -206,7 +208,9 @@ export class Audio {
     const ik = I ? I.indoorK : 0, inV = I && I.inside;
     this.indoorK = ik; this.insideId = inV ? inV.id : -1;
     // (aboard a train or bus the street comes through the car's windows and walls)
-    const tk = g.transit ? g.transit.indoorK * 0.75 : 0, ok = Math.max(ik, tk);
+    // (in a car with the doors shut: through its cabin, much more so in the cabin view)
+    const tk = g.transit ? g.transit.indoorK * 0.75 : 0;
+    const ck = g.traffic ? g.traffic.indoorK * (g.player.fp ? 0.62 : 0.22) : 0, ok = Math.max(ik, tk, ck);
     this.outF.frequency.setTargetAtTime(mufF(ok), now, 0.12);
     this.outG.gain.setTargetAtTime(mufG(ok), now, 0.12);
     this.verbIn.gain.setTargetAtTime(ik * (inV && (inV.kind === 'lobby' || inV.kind === 'atrium' || inV.kind === 'walkup') ? 0.5 : 0.28), now, 0.2);
@@ -268,6 +272,7 @@ export class Audio {
     }
     this.spatial(dt, g);
     this.tr.update(dt, g);
+    this.cars.update(dt, g);
     // thunder
     if (g.weather.thunderAt !== undefined) {
       g.weather.thunderAt -= dt;
