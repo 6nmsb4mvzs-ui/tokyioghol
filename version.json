@@ -1,14 +1,12 @@
 {
-  "version": "0.12.0",
-  "build": 15,
+  "version": "0.12.1",
+  "build": 16,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-14",
+  "released": "2026-12-15",
   "notes": [
-    "Trains and buses you can ride: the Loop, Chūō, Kaigan and Bayside lines, and seven bus routes with 62 stops on the city's own streets",
-    "Walk up to an open door or press E to board; sit, stand, and get off at any stop",
-    "Moving level crossings, a covered way on the freight line, platform nameboards with next and previous stations, exit signs and bus lanes",
-    "Departures and next-stop information in a transit panel; bus routes, stops and live vehicles on the map",
-    "Train and bus sounds, door chimes, departure melodies, crossing bells and spoken announcements where the system has voices"
+    "No more seeing through stations: the elevated station decks, stairs and canopies are solid from below, and the gap where the Bayside stations sit on a curve is closed",
+    "Footbridges, bus shelters, balconies, corridors, lamps, signal heads and wall-mounted AC units all have undersides now",
+    "Pitched roofs and shop eaves no longer show sky from the street"
   ]
 }

@@ -134,8 +134,10 @@ function shadeHex(hex, f) {
 }
 
 // Air-conditioner outdoor unit with a rounded body. Local frame: back at z=0, front faces +z.
-export function acUnit2(mb, x, y, z, yaw, s = 1, col = '#e6e6e0') {
-  mb.at(x, y, z, yaw).mat(L.PAINT).hex(col).rbox(-0.42 * s, 0, 0, 0.42 * s, 0.62 * s, 0.3 * s, 0.035, 2, 0.03);
+// under: give it an underside (units on wall brackets are seen from the street below; units
+// standing on a roof are not)
+export function acUnit2(mb, x, y, z, yaw, s = 1, col = '#e6e6e0', under = false) {
+  mb.at(x, y, z, yaw).mat(L.PAINT).hex(col).rbox(-0.42 * s, 0, 0, 0.42 * s, 0.62 * s, 0.3 * s, 0.035, 2, 0.03, under);
   mb.mat(L.GRATING).hex('#8e908c').cyl(0.12 * s, 0.31 * s, 0.302 * s, 0.21 * s, 0.21 * s, 0.001, 10, 0);
   mb.at(x, y, z, yaw).mat(L.LOUVER).hex('#d0d0ca').box(-0.38 * s, 0.08 * s, 0.301 * s, -0.16 * s, 0.54 * s, 0.305 * s, { sides: 4, top: false });
   mb.mat(L.METAL).hex('#3c3e40').box(-0.4 * s, -0.04, 0.04, -0.32 * s, 0, 0.26 * s).box(0.32 * s, -0.04, 0.04, 0.4 * s, 0, 0.26 * s);
@@ -191,7 +193,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       const dx = r.x0 + 0.3;
       const da = toN ? ez : r.z1, db = toN ? r.z0 : ez;
       const free = (q) => !(dx + 0.1 > q.x0 - 0.05 && dx - 0.1 < q.x1 + 0.05 && db > q.z0 - 0.05 && da < q.z1 + 0.05);
-      if (taken.every((q) => q === r || free(q)) && above.every(free)) mb.rbox(dx - 0.09, y, da, dx + 0.09, y + 0.16, db, 0.03, 1, 0.02);
+      if (taken.every((q) => q === r || free(q)) && above.every(free)) mb.rbox(dx - 0.09, y, da, dx + 0.09, y + 0.16, db, 0.03, 1, 0.02, false);
       ctx.box(r.x0, y, r.z0, r.x1, y + 0.8, r.z1);
     } else if (k < 0.42) {
       // exhaust fan with a conical hood
@@ -210,7 +212,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       if (!r) continue;
       mb.reset().mat(L.METAL).hex('#a8acb0');
       const hgt = rng.range(0.5, 1.0);
-      mb.rbox(r.x0, y + hgt - 0.25, r.z0, r.x1, y + hgt + 0.25, r.z1, 0.06, 2, 0.04);
+      mb.rbox(r.x0, y + hgt - 0.25, r.z0, r.x1, y + hgt + 0.25, r.z1, 0.06, 2, 0.04, false);
       // supports
       const L0 = alongX ? r.x0 : r.z0, L1 = alongX ? r.x1 : r.z1;
       mb.hex('#6a6e72');
@@ -227,7 +229,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       // electrical cabinet
       const r = place(1.0, 0.6);
       if (!r) continue;
-      mb.reset().mat(L.PAINT).hex(rng.pick(['#d8d4c4', '#c8ccc8', '#b8bcb8'])).rbox(r.x0, y, r.z0, r.x1, y + 1.4, r.z1, 0.05, 2, 0.04);
+      mb.reset().mat(L.PAINT).hex(rng.pick(['#d8d4c4', '#c8ccc8', '#b8bcb8'])).rbox(r.x0, y, r.z0, r.x1, y + 1.4, r.z1, 0.05, 2, 0.04, false);
       mb.mat(L.METAL).hex('#5a5e62').box(r.x0 + 0.05, y + 1.4, r.z0 - 0.05, r.x1 - 0.05, y + 1.46, r.z1 + 0.05);
       ctx.box(r.x0, y, r.z0, r.x1, y + 1.4, r.z1);
     } else if (k < 0.68) {
@@ -297,7 +299,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       // rooftop garden planters
       const r = place(rng.range(2, 4), rng.range(0.9, 1.4));
       if (!r) continue;
-      mb.reset().mat(L.WOOD).hex('#8a6a48').rbox(r.x0, y, r.z0, r.x1, y + 0.5, r.z1, 0.06, 2, 0.04);
+      mb.reset().mat(L.WOOD).hex('#8a6a48').rbox(r.x0, y, r.z0, r.x1, y + 0.5, r.z1, 0.06, 2, 0.04, false);
       mb.mat(L.DIRT).hex('#5a4a38').flat(r.x0 + 0.08, r.z0 + 0.08, r.x1 - 0.08, r.z1 - 0.08, y + 0.45, 2);
       mb.mat(L.FOLIAGE, 0, F_SWAY);
       for (let x = r.x0 + 0.4; x < r.x1 - 0.2; x += rng.range(0.5, 0.8)) mb.hex(rng.pick(['#4a7a3a', '#5a8a42', '#3a6a32'])).blob(x, y + 0.75, (r.z0 + r.z1) / 2, 0.4, 0.35, 0.35, 6, 4, 0.25, (x * 31) | 0);

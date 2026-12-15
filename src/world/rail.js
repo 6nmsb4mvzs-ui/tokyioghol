@@ -177,19 +177,21 @@ function buildStation(city, ctx, st) {
   const yaw = Math.atan2(-dz, dx);
   const F = new Frame(st.x, st.z, yaw);
   const use = (y = 0) => { mb.at(st.x, y, st.z, yaw); return mb; };
-  const box = (x0, y0, z0, x1, y1, z1, col = true) => { mb.box(x0, y0, z0, x1, y1, z1); if (col) F.box(ctx, x0, y0, z0, x1, y1, z1); };
+  const box = (x0, y0, z0, x1, y1, z1, col = true, o = null) => { mb.box(x0, y0, z0, x1, y1, z1, o); if (col) F.box(ctx, x0, y0, z0, x1, y1, z1); };
   const X = ST_HALF;
   use().white();
-  // widened deck: side slabs between |o| 7 and 13, with stair holes
+  // widened deck: side slabs between |o| 7 and 13, with stair holes (seen from the street
+  // below, so they need their undersides)
   mb.mat(L.CONCRETE).hex('#aaa69e');
+  const SLAB = { bottom: true };
   for (const sg of [-1, 1]) {
     const o0 = sg > 0 ? 7 : -13, o1 = sg > 0 ? 13 : -7;
     const h0 = sg > 0 ? STAIR.o0 : -STAIR.o1, h1 = sg > 0 ? STAIR.o1 : -STAIR.o0;
     // pieces around the hole
-    box(-X, UNDER, o0, STAIR.x0, DECK_Y, o1);
-    box(STAIR.x1, UNDER, o0, X, DECK_Y, o1);
-    box(STAIR.x0, UNDER, o0, STAIR.x1, DECK_Y, Math.min(h0, h1) === h0 ? h0 : h1);
-    if (sg > 0) box(STAIR.x0, UNDER, STAIR.o1, STAIR.x1, DECK_Y, 13); else box(STAIR.x0, UNDER, -STAIR.o0, STAIR.x1, DECK_Y, -7);
+    box(-X, UNDER, o0, STAIR.x0, DECK_Y, o1, true, SLAB);
+    box(STAIR.x1, UNDER, o0, X, DECK_Y, o1, true, SLAB);
+    box(STAIR.x0, UNDER, o0, STAIR.x1, DECK_Y, Math.min(h0, h1) === h0 ? h0 : h1, true, SLAB);
+    if (sg > 0) box(STAIR.x0, UNDER, STAIR.o1, STAIR.x1, DECK_Y, 13, true, SLAB); else box(STAIR.x0, UNDER, -STAIR.o0, STAIR.x1, DECK_Y, -7, true, SLAB);
   }
   // platforms (top at PLAT_Y) with the stair openings
   mb.mat(L.PLAZA).hex('#c8c6c0');
@@ -233,6 +235,8 @@ function buildStation(city, ctx, st) {
       if (outward < 0) mb.quad(STAIR.x1, ya, o, STAIR.x0, ya, o, STAIR.x0, ya + 0.3, o, STAIR.x1, yb, o);
       else mb.quad(STAIR.x0, ya, o, STAIR.x1, ya, o, STAIR.x1, yb, o, STAIR.x0, ya + 0.3, o);
     }
+    // the high end of the stair, under the stair hole: closes the space under the steps
+    mb.quad(STAIR.x1, ya, r1, STAIR.x1, ya, r0, STAIR.x1, yb, r0, STAIR.x1, yb, r1);
     F.ramp(ctx, STAIR.x0, r0, STAIR.x1, r1, ya, yb, '+x');
     // handrails
     mb.mat(L.METAL).hex('#b8c0c6');

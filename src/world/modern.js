@@ -23,7 +23,7 @@ export function footbridge(ctx, fb, rng) {
   const stairs = [{ o: fb.oA, dir: 1 }, { o: fb.oB, dir: -1 }]; // dir: side of the deck the flight leaves from
   F.use(mb);
   // deck: girder box with a concrete walking surface
-  mb.mat(L.PAINT).hex(col).box(x0, DY - 0.55, -H, x1, DY - 0.05, H);
+  mb.mat(L.PAINT).hex(col).box(x0, DY - 0.55, -H, x1, DY - 0.05, H, { bottom: true });
   mb.mat(L.CONCRETE).hex('#a8a49c').box(x0 + 0.05, DY - 0.05, -H + 0.05, x1 - 0.05, DY, H - 0.05, { tile: 2 });
   F.box(ctx, x0, DY - 0.55, -H, x1, DY, H);
   // parapet panels along both edges, open where a flight leaves the deck
@@ -79,7 +79,7 @@ export function footbridge(ctx, fb, rng) {
   }
   F.use(mb).mat(L.WHITE, 2.2, 0, 0.1).hex('#f4f8ff');
   for (const x of [-(x1 - x0) / 4, (x1 - x0) / 4]) {
-    mb.box(x - 0.3, DY - 0.58, -0.08, x + 0.3, DY - 0.55, 0.08);
+    mb.box(x - 0.3, DY - 0.58, -0.08, x + 0.3, DY - 0.55, 0.08, { top: false, bottom: true });
     F.light(ctx, x, DY - 0.7, 0, LEDW, 1.6, 9, 0.1, { pool: 3.2, halo: 0 });
   }
   mb.reset();

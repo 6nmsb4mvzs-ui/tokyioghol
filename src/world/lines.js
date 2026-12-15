@@ -252,10 +252,24 @@ function elevStation(city, ctx, l, st) {
   const TO = transit ? 2.2 : 2.4;
   const W = H + 6, A = 50;                 // half width of the widened deck, half length
   const p0 = TO + 1.65, p1 = W - 0.4;      // platform band
-  const box = (a0, y0, o0, a1, y1, o1, col = true) => { F.use(mb).box(a0, y0, o0, a1, y1, o1); mb.reset(); if (col) F.col(ctx, a0, y0, o0, a1, y1, o1); };
-  // widened deck slabs either side
+  const box = (a0, y0, o0, a1, y1, o1, col = true, opt = null) => { F.use(mb).box(a0, y0, o0, a1, y1, o1, opt); mb.reset(); if (col) F.col(ctx, a0, y0, o0, a1, y1, o1); };
+  // widened deck slabs either side (seen from the street below: they need their undersides)
   mb.reset().mat(L.CONCRETE).hex('#aaa69e');
-  for (const sg of [-1, 1]) box(-A, UNDER, sg > 0 ? H : -W, A, DECK, sg > 0 ? W : -H);
+  for (const sg of [-1, 1]) box(-A, UNDER, sg > 0 ? H : -W, A, DECK, sg > 0 ? W : -H, true, { bottom: true });
+  // the slabs are straight but a station on a curve has its viaduct bending away under
+  // them (up to 3 m at the ends): fill the gap between a slab and the deck edge (top kept
+  // 2 cm under the deck, bottom 3 cm under its underside, so no faces fight where they overlap)
+  {
+    let lo = 0, hi = 0;
+    for (const p of l.pts) {
+      const dx = p[0] - st.x, dz = p[1] - st.z, a = dx * F.dx + dz * F.dz;
+      if (Math.abs(a) > A + 2) continue;
+      const o = -dx * F.dz + dz * F.dx;
+      lo = Math.min(lo, o); hi = Math.max(hi, o);
+    }
+    if (hi > 0.05) box(-A, UNDER - 0.03, -H - 0.05, A, DECK - 0.02, -H + hi + 0.3, true, { bottom: true });
+    if (lo < -0.05) box(-A, UNDER - 0.03, H + lo - 0.3, A, DECK - 0.02, H + 0.05, true, { bottom: true });
+  }
   // stairs: pick a free spot on each side (the street below must be open ground)
   const run = Math.ceil((PLAT - CURB) / RISE) * TREAD;
   const SW = 2.6;
@@ -300,7 +314,7 @@ function elevStation(city, ctx, l, st) {
     // pale soffit panels (catch the bounce light from the platform)
     mb.mat(L.PAINT, 0.32, F_ALWAYS).hex('#dfe3e6').box(-40, PLAT + 3.56, cA + 0.1, 40, PLAT + 3.59, cB - 0.1, { sides: 0, top: false, bottom: true });
     // line-colour fascia
-    mb.mat(L.PAINT).hex(l.color).box(-40, PLAT + 3.3, sg > 0 ? cB - 0.08 : cA, 40, PLAT + 3.6, sg > 0 ? cB : cA + 0.08);
+    mb.mat(L.PAINT).hex(l.color).box(-40, PLAT + 3.3, sg > 0 ? cB - 0.08 : cA, 40, PLAT + 3.6, sg > 0 ? cB : cA + 0.08, { bottom: true });
     mb.reset();
     for (let a = -32; a <= 32; a += 8) {
       F.use(mb).mat(L.WHITE, 1.5, 0, 0.05).hex('#f4f8ff').box(a - 1.4, PLAT + 3.5, sg * (p0 + 2.6) - 0.1, a + 1.4, PLAT + 3.58, sg * (p0 + 2.6) + 0.1, { bottom: true });
@@ -368,9 +382,9 @@ function stair(ctx, F, sp, W, SW, PLAT, l) {
   for (let k = 0; k < n; k++) {
     const aa = aAt(k), ab = aAt(k + 1), y0 = CURB + k * rise, y1 = CURB + (k + 1) * rise;
     const [p, q] = sg > 0 ? [aa, ab] : [ab, aa];
-    // riser facing down the stair, tread on top
-    if (sg > 0) mb.quad(aa, y0, hi, aa, y0, lo, aa, y1, lo, aa, y1, hi);
-    else mb.quad(aa, y0, lo, aa, y0, hi, aa, y1, hi, aa, y1, lo);
+    // riser facing down the stair (towards -a on the +o side), tread on top
+    if (sg > 0) mb.quad(aa, y0, lo, aa, y0, hi, aa, y1, hi, aa, y1, lo);
+    else mb.quad(aa, y0, hi, aa, y0, lo, aa, y1, lo, aa, y1, hi);
     mb.flat(p, lo, q, hi, y1, 2);
     const c0 = F.p((aa + ab) / 2, (lo + hi) / 2 - 0.0);
     // tread collider: a short bar across the stair
@@ -380,17 +394,21 @@ function stair(ctx, F, sp, W, SW, PLAT, l) {
   }
   // landing at the top, joined to the platform through the wall opening
   const la0 = sg > 0 ? a1 : a0 - 3.2, la1 = sg > 0 ? a1 + 3.2 : a0;
-  F.use(mb).mat(L.PLAZA).hex('#c8c6c0').box(la0, PLAT - 0.35, Math.min(lo, sg * (W - 0.6)), la1, PLAT, Math.max(hi, sg * (W - 0.6)));
+  F.use(mb).mat(L.PLAZA).hex('#c8c6c0').box(la0, PLAT - 0.35, Math.min(lo, sg * (W - 0.6)), la1, PLAT, Math.max(hi, sg * (W - 0.6)), { bottom: true });
   mb.reset();
   F.col(ctx, la0, PLAT - 0.35, Math.min(lo, sg * (W - 0.4)), la1, PLAT, Math.max(hi, sg * (W - 0.4)));
   // stringers (solid side walls under the stair), handrail on the outside, roof
   F.use(mb).mat(L.CONCRETE).hex('#a8a49c');
   const sA = sg > 0 ? a0 : a1, sB = sg > 0 ? a1 : a0;
+  // the high end, under the landing: closes the space under the steps (facing the landing)
+  if (sg > 0) mb.quad(sB, CURB, hi, sB, CURB, lo, sB, PLAT, lo, sB, PLAT, hi);
+  else mb.quad(sB, CURB, lo, sB, CURB, hi, sB, PLAT, hi, sB, PLAT, lo);
   for (const o of [lo, hi]) {
     const outward = (o === hi) === (sg > 0);
     const yA = CURB, yB = PLAT;
-    if (outward) mb.quad(sB, CURB, o, sA, CURB, o, sA, yA + 0.3, o, sB, yB, o);
-    else mb.quad(sA, CURB, o, sB, CURB, o, sB, yB, o, sA, yA + 0.3, o);
+    // each panel faces away from the stair
+    if (outward) mb.quad(sA, CURB, o, sB, CURB, o, sB, yB, o, sA, yA + 0.3, o);
+    else mb.quad(sB, CURB, o, sA, CURB, o, sA, yA + 0.3, o, sB, yB, o);
   }
   mb.mat(L.METAL).hex('#b8c0c6');
   const oo = sg > 0 ? hi - 0.08 : lo + 0.08;
@@ -475,7 +493,7 @@ function groundStation(city, ctx, l, st) {
     for (let a = -18; a <= 18; a += 9) box(a - 0.12, PH, sg * (p1 - 0.8) - 0.12, a + 0.12, PH + 3.1, sg * (p1 - 0.8) + 0.12);
     F.use(mb).mat(L.ROOF_METAL).hex('#8e969c').box(-20, PH + 3.1, sg > 0 ? p0 + 0.2 : -p1 - 0.3, 20, PH + 3.3, sg > 0 ? p1 + 0.3 : -p0 - 0.2, { bottom: true });
     mb.mat(L.PAINT, 0.32, F_ALWAYS).hex('#dfe3e6').box(-20, PH + 3.07, sg > 0 ? p0 + 0.3 : -p1 - 0.2, 20, PH + 3.09, sg > 0 ? p1 + 0.2 : -p0 - 0.3, { sides: 0, top: false, bottom: true });
-    mb.mat(L.PAINT).hex(l.color).box(-20, PH + 2.95, sg > 0 ? p0 + 0.2 : -p0 - 0.28, 20, PH + 3.1, sg > 0 ? p0 + 0.28 : -p0 - 0.2);
+    mb.mat(L.PAINT).hex(l.color).box(-20, PH + 2.95, sg > 0 ? p0 + 0.2 : -p0 - 0.28, 20, PH + 3.1, sg > 0 ? p0 + 0.28 : -p0 - 0.2, { bottom: true });
     mb.reset();
     for (const a of [-12, 0, 12]) {
       F.use(mb).mat(L.WHITE, 1.5, 0, 0.05).hex('#f4f8ff').box(a - 1.2, PH + 3.02, sg * (p0 + 1.6) - 0.08, a + 1.2, PH + 3.08, sg * (p0 + 1.6) + 0.08, { bottom: true });
@@ -518,7 +536,7 @@ function groundStation(city, ctx, l, st) {
     // glazed entrance and a canopy towards the street
     const of = bs > 0 ? hi + 0.02 : lo - 0.02;
     mb.mat(L.G_LOBBY, 1.2, 0, 0.6).hex('#ffffff').box(-5, 0.14, Math.min(of, of + bs * 0.04), 5, 3.2, Math.max(of, of + bs * 0.04));
-    mb.mat(L.PAINT).hex(l.color).box(-6, 3.4, Math.min(of, of + bs * 2.4), 6, 3.7, Math.max(of, of + bs * 2.4));
+    mb.mat(L.PAINT).hex(l.color).box(-6, 3.4, Math.min(of, of + bs * 2.4), 6, 3.7, Math.max(of, of + bs * 2.4), { bottom: true });
     mb.reset();
     F.col(ctx, -9, 0, lo, 9, 7.5, hi);
     const big = SIGN_BY_KEY['stationbig_' + st.id];

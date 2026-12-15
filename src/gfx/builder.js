@@ -245,11 +245,15 @@ export class MeshBuilder {
   }
 
   // Axis-aligned box in local space. o: { tile, top, bottom, sides (bitmask NESW = 1,2,4,8), topLayer, sideLayer }
+  // Without an explicit `bottom`, a box gets its underside when it starts AUTO_BOTTOM or more
+  // above the builder's ground (origin height + y0): anything hanging overhead (canopies,
+  // balconies, decks, lamp heads, signal heads, AC units) is seen from below, and an open
+  // underside lets you look straight through it. Boxes standing on the ground stay open.
   box(x0, y0, z0, x1, y1, z1, o = null) {
     const tile = (o && o.tile) || defaultTile(this.layer);
     const sides = o && o.sides !== undefined ? o.sides : 15;
     const top = !o || o.top !== false;
-    const bottom = o && o.bottom;
+    const bottom = o && o.bottom !== undefined ? o.bottom : MeshBuilder.autoBottom !== null && this.oy + Math.min(y0, y1) >= MeshBuilder.autoBottom;
     const L0 = this.layer;
     const sl = o && o.sideLayer !== undefined ? o.sideLayer : L0;
     const tl = o && o.topLayer !== undefined ? o.topLayer : L0;
@@ -386,20 +390,32 @@ export class MeshBuilder {
       const r = d / 2;
       const rx0 = x0 + r, rx1 = x1 - r, zm = (z0 + z1) / 2;
       // south slope
-      this.quad(x0, y, z1, x1, y, z1, rx1, yt, zm, rx0, yt, zm, 0, 0, w / tile, r / tile * 1.3);
+      this.quad2(x0, y, z1, x1, y, z1, rx1, yt, zm, rx0, yt, zm, 0, 0, w / tile, r / tile * 1.3);
       // north slope
-      this.quad(x1, y, z0, x0, y, z0, rx0, yt, zm, rx1, yt, zm, 0, 0, w / tile, r / tile * 1.3);
+      this.quad2(x1, y, z0, x0, y, z0, rx0, yt, zm, rx1, yt, zm, 0, 0, w / tile, r / tile * 1.3);
       // east/west triangles
-      this.triFace(x1, y, z1, x1, y, z0, rx1, yt, zm, d / tile, r / tile);
-      this.triFace(x0, y, z0, x0, y, z1, rx0, yt, zm, d / tile, r / tile);
+      this.triFace2(x1, y, z1, x1, y, z0, rx1, yt, zm, d / tile, r / tile);
+      this.triFace2(x0, y, z0, x0, y, z1, rx0, yt, zm, d / tile, r / tile);
     } else {
       const r = w / 2;
       const rz0 = z0 + r, rz1 = z1 - r, xm = (x0 + x1) / 2;
-      this.quad(x1, y, z1, x1, y, z0, xm, yt, rz0, xm, yt, rz1, 0, 0, d / tile, r / tile * 1.3);
-      this.quad(x0, y, z0, x0, y, z1, xm, yt, rz1, xm, yt, rz0, 0, 0, d / tile, r / tile * 1.3);
-      this.triFace(x0, y, z1, x1, y, z1, xm, yt, rz1, w / tile, r / tile);
-      this.triFace(x1, y, z0, x0, y, z0, xm, yt, rz0, w / tile, r / tile);
+      this.quad2(x1, y, z1, x1, y, z0, xm, yt, rz0, xm, yt, rz1, 0, 0, d / tile, r / tile * 1.3);
+      this.quad2(x0, y, z0, x0, y, z1, xm, yt, rz1, xm, yt, rz0, 0, 0, d / tile, r / tile * 1.3);
+      this.triFace2(x0, y, z1, x1, y, z1, xm, yt, rz1, w / tile, r / tile);
+      this.triFace2(x1, y, z0, x0, y, z0, xm, yt, rz0, w / tile, r / tile);
     }
+    return this;
+  }
+  // Roof slopes overhang their walls: from the street under the eaves their undersides show,
+  // so they are drawn from both sides
+  quad2(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0 = 0, v0 = 0, u1 = 1, v1 = 1) {
+    this.quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1);
+    this.quad(ax, ay, az, dx, dy, dz, cx, cy, cz, bx, by, bz, u0, v1, u1, v0);
+    return this;
+  }
+  triFace2(ax, ay, az, bx, by, bz, cx, cy, cz, us = 1, vs = 1) {
+    this.triFace(ax, ay, az, bx, by, bz, cx, cy, cz, us, vs);
+    this.triFace(ax, ay, az, cx, cy, cz, bx, by, bz, us, vs);
     return this;
   }
   // Gable roof; ridge along x if alongX
@@ -408,16 +424,16 @@ export class MeshBuilder {
     const yt = y + h;
     if (alongX) {
       const zm = (z0 + z1) / 2, w = x1 - x0, r = (z1 - z0) / 2;
-      this.quad(x0, y, z1, x1, y, z1, x1, yt, zm, x0, yt, zm, 0, 0, w / tile, r / tile * 1.3);
-      this.quad(x1, y, z0, x0, y, z0, x0, yt, zm, x1, yt, zm, 0, 0, w / tile, r / tile * 1.3);
+      this.quad2(x0, y, z1, x1, y, z1, x1, yt, zm, x0, yt, zm, 0, 0, w / tile, r / tile * 1.3);
+      this.quad2(x1, y, z0, x0, y, z0, x0, yt, zm, x1, yt, zm, 0, 0, w / tile, r / tile * 1.3);
       const L0 = this.layer; if (gableLayer !== null) this.layer = gableLayer;
       this.triFace(x1 - overhang, y, z1 - overhang, x1 - overhang, y, z0 + overhang, x1 - overhang, yt, zm, 1, 1);
       this.triFace(x0 + overhang, y, z0 + overhang, x0 + overhang, y, z1 - overhang, x0 + overhang, yt, zm, 1, 1);
       this.layer = L0;
     } else {
       const xm = (x0 + x1) / 2, d = z1 - z0, r = (x1 - x0) / 2;
-      this.quad(x1, y, z1, x1, y, z0, xm, yt, z0, xm, yt, z1, 0, 0, d / tile, r / tile * 1.3);
-      this.quad(x0, y, z0, x0, y, z1, xm, yt, z1, xm, yt, z0, 0, 0, d / tile, r / tile * 1.3);
+      this.quad2(x1, y, z1, x1, y, z0, xm, yt, z0, xm, yt, z1, 0, 0, d / tile, r / tile * 1.3);
+      this.quad2(x0, y, z0, x0, y, z1, xm, yt, z1, xm, yt, z0, 0, 0, d / tile, r / tile * 1.3);
       const L0 = this.layer; if (gableLayer !== null) this.layer = gableLayer;
       this.triFace(x0 + overhang, y, z1 - overhang, x1 - overhang, y, z1 - overhang, xm, yt, z1 - overhang, 1, 1);
       this.triFace(x1 - overhang, y, z0 + overhang, x0 + overhang, y, z0 + overhang, xm, yt, z0 + overhang, 1, 1);
@@ -593,7 +609,9 @@ export class MeshBuilder {
     return this;
   }
   // Box with rounded vertical edges and a bevelled top edge
-  rbox(x0, y0, z0, x1, y1, z1, r = 0.08, seg = 2, bevel = -1, bottom = false) {
+  // (bottom: null follows the same rule as box(): an underside when it hangs overhead)
+  rbox(x0, y0, z0, x1, y1, z1, r = 0.08, seg = 2, bevel = -1, bottom = null) {
+    if (bottom === null) bottom = MeshBuilder.autoBottom !== null && this.oy + Math.min(y0, y1) >= MeshBuilder.autoBottom;
     r = Math.max(0, Math.min(r, (x1 - x0) * 0.49, (z1 - z0) * 0.49));
     if (bevel < 0) bevel = Math.min(r, (y1 - y0) * 0.4);
     const tile = defaultTile(this.layer);
@@ -727,6 +745,8 @@ export class MeshBuilder {
   }
   clear() { this.n = 0; this.ni = 0; this.ca = 255; this.liftFn = null; this.anch = false; this.groundRef = null; this.flex = 0; this.flexFn = null; this.orFlags = 0; this.reset(); }
 }
+// boxes starting this high above their builder's ground get an underside by default (null: never)
+MeshBuilder.autoBottom = 0.3;
 
 // Split an indexed geometry into square cells (by triangle centroid in x/z) so each part can be
 // culled on its own. Returns [{ key, i, j, geometry }]; attributes keep their types.

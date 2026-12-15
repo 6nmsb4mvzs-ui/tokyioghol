@@ -32,8 +32,8 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     mb.cbox(0, 0, 0, 0.4, 0.5, 0.4);
     mb.beam(-0.7, 4.5, 0, 0.7, 4.5, 0, 0.06, 0.06);
     for (const sx of [-0.7, 0.7]) {
-      mb.mat(L.WHITE, 3, 0, thr).hex('#fff1d0').cyl(sx, 4.05, 0, 0.18, 0.22, 0.45, 6, 1);
-      mb.mat(L.METAL).hex('#2c2f33').cyl(sx, 4.5, 0, 0.26, 0.04, 0.18, 6, 0);
+      mb.mat(L.WHITE, 3, 0, thr).hex('#fff1d0').cyl(sx, 4.05, 0, 0.18, 0.22, 0.45, 6, 3);
+      mb.mat(L.METAL).hex('#2c2f33').cyl(sx, 4.5, 0, 0.26, 0.04, 0.18, 6, 2);
       const wx = x + Math.cos(yaw) * sx, wz = z - Math.sin(yaw) * sx;
       light(wx, 4.3, wz, WARM, 2.2, 10, thr, { pool: 4.2, halo: 0.7 });
     }
@@ -236,6 +236,7 @@ export function trafficMirror(ctx, x, z, yaw) {
   mb.cbox(0, 2.75, 0.05, 0.1, 0.1, 0.12);
   mb.hex('#e86a1a').cyl(0, 2.55, 0.18, 0.42, 0.42, 0.06, 10, 0);
   mb.mat(L.METAL, 0, F_GLASS).hex('#d8e0e8').disc(0, 2.58, 0.25, 0.36, 10, false);
+  mb.mat(L.PAINT).hex('#e86a1a').disc(0, 2.55, 0.18, 0.42, 10, true);   // its back, seen from below
   mb.reset();
 }
 
@@ -305,7 +306,7 @@ export function phoneBooth(ctx, x, z, yaw) {
   mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#e0e0dc').box(-0.5, 0, -0.5, 0.5, 0.15, 0.5);
   mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#a8c8c0').box(-0.48, 0.15, -0.48, 0.48, 2.2, 0.48, { top: false });
   mb.mat(L.PAINT).hex('#2a8a5a').box(-0.52, 2.2, -0.52, 0.52, 2.4, 0.52);
-  mb.mat(L.WHITE, 2, 0, 0.3).hex('#ffffff').box(-0.3, 2.2, -0.3, 0.3, 2.22, 0.3, { top: false, bottom: true });
+  mb.mat(L.WHITE, 2, 0, 0.3).hex('#ffffff').box(-0.3, 2.18, -0.3, 0.3, 2.2, 0.3, { top: false, bottom: true });
   mb.mat(L.PAINT).hex('#3aa86a').box(-0.2, 1.0, -0.45, 0.2, 1.5, -0.3);
   mb.reset();
   { const s = Math.sin(yaw), c = Math.cos(yaw); ctx.spot(x - s * 0.53, 2.3, z - c * 0.53, -s, -c, 0.9, 0.16, 'box'); }
@@ -328,13 +329,15 @@ export function busStop(ctx, x, z, yaw, o = {}) {
   mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#a8c4d0').box(-2.06, 0.12, 0.7, 2.06, 2.35, 0.74);
   mb.box(2.08, 0.12, -0.4, 2.12, 2.35, 0.7);
   // glass roof on a steel edge frame, lit soffit strip
-  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#c0d4dc').box(-2.3, 2.45, -1.05, 2.3, 2.5, 0.92);
-  mb.mat(L.METAL).hex('#3a3e44').box(-2.3, 2.42, -1.08, 2.3, 2.52, -1.0).box(-2.3, 2.42, 0.86, 2.3, 2.52, 0.94);
+  // (people stand under it: everything overhead needs its underside)
+  const UP = { bottom: true };
+  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#c0d4dc').box(-2.3, 2.45, -1.05, 2.3, 2.5, 0.92, UP);
+  mb.mat(L.METAL).hex('#3a3e44').box(-2.3, 2.42, -1.08, 2.3, 2.52, -1.0, UP).box(-2.3, 2.42, 0.86, 2.3, 2.52, 0.94, UP);
   mb.mat(L.WHITE, 2.2, 0, 0.15).hex('#f4f8ff').box(-1.6, 2.4, -0.25, 1.6, 2.42, -0.1, { sides: 0, top: false, bottom: true });
   // advertising lightbox closing the left end, timetable display under the roof
   mb.mat(L.METAL).hex('#2a2e34').box(-2.22, 0.05, -0.35, -2.02, 2.3, 0.74);
-  mb.mat(L.WHITE, 1.4, F_ALWAYS, 0).hex('#ffb030').box(1.2, 2.06, -0.82, 1.9, 2.34, -0.78);
-  mb.mat(L.METAL).hex('#1a1a1a').box(1.18, 2.04, -0.78, 1.92, 2.36, -0.74);
+  mb.mat(L.WHITE, 1.4, F_ALWAYS, 0).hex('#ffb030').box(1.2, 2.06, -0.82, 1.9, 2.34, -0.78, UP);
+  mb.mat(L.METAL).hex('#1a1a1a').box(1.18, 2.04, -0.78, 1.92, 2.36, -0.74, UP);
   mb.reset();
   const ads = SIGNS.adv || SIGNS.poster;
   const e = ads[Math.floor(Math.abs(x * 3 + z * 7)) % ads.length];

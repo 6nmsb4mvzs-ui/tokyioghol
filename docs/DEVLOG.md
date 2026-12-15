@@ -1,5 +1,68 @@
 # Tokyo Nights: development log
 
+## v0.12.1: no more seeing through stations, bridges and overhangs
+
+### What changed
+
+**The bug: surfaces you could look straight through**
+- Under the elevated stations of the Bayside and Chūō lines you could see the sky and
+  the platform canopies through the deck. Floating beams and strips of sky showed where
+  the station floor should have been.
+- The cause: a box built by the mesh builder had no underside unless one was asked for.
+  Every overhead box drawn without one was open from below. That covered station slabs,
+  footbridge girders, canopies, balconies, corridors, lamp heads, signal heads and
+  wall-mounted AC units.
+- **Stair flights at the stations:** the risers and side panels faced inwards, so from the
+  street you looked through the stair into the landing.
+- **Bayside stations on curves:** the station slabs are straight but the viaduct bends
+  away under them, up to 3.3 m at the ends at Odaiba. That left a long slot of sky between
+  the slab and the deck.
+
+**The fixes**
+- **Undersides by default (`src/gfx/builder.js`):** a box or rounded box that starts 0.3 m
+  or more above its builder's ground now gets an underside unless it says otherwise. Boxes
+  on the ground stay open. Rooftop items and parked car cabins opt out, since nobody can
+  see under them.
+- **Pitched roofs** draw both sides of their slopes and hips, so the eaves no longer show
+  sky from the street. The hisashi eaves over shop fronts do the same.
+- **Elevated stations (`lines.js`, `rail.js`):** the deck slabs, landings and line-colour
+  canopy fascias get undersides. Stair risers and side panels now face out. A new end
+  wall closes the space under each flight, and a filler strip closes the curve gap at the
+  Bayside stations.
+- **Ground stations, footbridges and bus shelters:** the canopy bands, footbridge girders
+  and deck lights, and the shelter roofs, frames and timetable displays now have
+  undersides.
+- **Small parts:** classic lamp globes and hats are closed, convex mirrors have a back,
+  and wall-mounted AC units have a bottom.
+- **Faces that fought:** on a front-corridor apartment block, the top corridor slab was
+  drawn twice and both copies flickered against each other. The phone booth light panel
+  and the parking sign stripes also shared planes with other faces. All three are fixed.
+
+### Testing
+- **Back-face render scan:** each viewpoint is drawn with every back face that reaches the
+  screen marked in red, and the red pixels are counted per structure. Old and fixed builds
+  used the same viewpoints:
+  - footbridges: 3.34M → 0.27M red pixels (162 points);
+  - Chūō Line stations: 3.13M → 0.30M;
+  - Bayside stations: 4.05M → 1.14M. Most of what remains comes from viewpoints at the
+    water's surface looking up through the canal cut in the terrain, a known artefact of
+    the scan.
+- **Headless audits:**
+  - Over 275 chunks, overhead boxes left open went from 48,884 to 14. Those 14 are boxes
+    on retaining-wall edges.
+  - A triangle-level check found every up-facing surface 2.2 m or more above walkable
+    ground with nothing under it. It dropped from 98,388 triangles to 7,810. Most of the
+    rest are tower crowns 140 m up and the insides of tree crowns.
+- **Screenshots from below:** Odaiba, Shibaura, Shiodome, Nakano and a footbridge, with
+  their back-face dumps.
+
+### Cost
+- About 5.8% more triangles in a city frame (7.98M → 8.45M over 275 sampled chunks).
+
+### Limitations
+- Signs are still single-sided where they hang flat against a wall.
+- Tree crowns are closed blobs and correct, but the triangle audit still lists them.
+
 ## v0.12.0: trains and buses you can ride
 
 ### What changed

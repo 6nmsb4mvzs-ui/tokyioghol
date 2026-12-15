@@ -1333,7 +1333,7 @@ function wallACs(ctx, b, s, rng, count) {
     const r = F.wbox(side ? -0.4 : F.W, 0, z - 0.65, side ? 0 : F.W + 0.4, y + 0.68, z + 0.65);
     if (!isClear(b, r, { skip: s })) continue;
     claim(b, r);
-    acUnit2(mb, wx, y, wz, yaw);
+    acUnit2(mb, wx, y, wz, yaw, 1, '#e6e6e0', true);
     if (i === 0 || rng.chance(0.4)) ctx.emit('ac', wx, y + 0.3, wz);
     // bracket arms
     mb.at(wx, y, wz, yaw).mat(L.METAL).hex('#6a6e72');
@@ -1590,7 +1590,7 @@ const DETAIL = {
     if (ev) {
       const k = ev.d / 1.05, e0 = ev.x0, e1 = ev.x1;
       F.use(mb).mat(L.ROOF_TILE_GREY).hex('#ffffff');
-      mb.quad(e0, 3.5, 0, e1, 3.5, 0, e1, 3.5 - 0.4 * k, k, e0, 3.5 - 0.4 * k, k, 0, 0, (e1 - e0) / 2.5, 0.4);
+      mb.quad2(e0, 3.5, 0, e1, 3.5, 0, e1, 3.5 - 0.4 * k, k, e0, 3.5 - 0.4 * k, k, 0, 0, (e1 - e0) / 2.5, 0.4);
       mb.mat(L.WOOD).hex('#3a2818').box(e0, 3.5 - 0.5 * k, 0.9 * k, e1, 3.5 - 0.38 * k, ev.d);
       mb.reset();
       claim(b, F.wbox(e0, 3.0, 0, e1, 3.5, ev.d));
@@ -1761,10 +1761,10 @@ function apartmentDetail(b, ctx, rng) {
     // slab
     F.use(mb).mat(L.CONCRETE).hex(concrete);
     const xEnd = top && stair ? W - stair : W;
-    if (!top || true) {
-      mb.box(0, y - 0.22, corrZ0, W, y, corrZ1, { tile: 3 });
-      F.box(ctx, 0, y - 0.22, corrZ0, W, y, corrZ1);
-    }
+    // (on the top floor of a front-corridor block the roof slab below is the same slab: drawing
+    // both made their faces fight)
+    if (!(top && cf)) mb.box(0, y - 0.22, corrZ0, W, y, corrZ1, { tile: 3 });
+    F.box(ctx, 0, y - 0.22, corrZ0, W, y, corrZ1);
     // parapet wall along the outside edge (concrete, 1.1m)
     mb.mat(L.CONCRETE).hex(concrete).box(0, y, pz0, W, y + 1.1, pz1, { tile: 3 });
     F.box(ctx, 0, y, pz0, W, y + 1.1, pz1);
@@ -2261,7 +2261,7 @@ function towerParkDetail(b, ctx, rng) {
   mb.mat(L.WHITE, 2.2, F_ALWAYS, 0).hex('#ffb020').blob(cx + 1.2, 3.5, 0.06, 0.1, 0.1, 0.1, 6, 3, 0, 2);
   mb.mat(L.PAINT).hex('#e8e8e0').box(0.4, 0.95, 1.4, W - 0.4, 1.0, 1.45);
   mb.mat(L.PAINT).hex('#d82020');
-  for (let x = 0.6; x < W - 0.5; x += 0.8) mb.box(x, 0.95, 1.4, x + 0.4, 1.0, 1.452);
+  for (let x = 0.6; x < W - 0.5; x += 0.8) mb.box(x, 0.95, 1.4, x + 0.4, 1.0, 1.452, { bottom: false });
   // tall lit "P" blade at the front corner with a vacancy panel underneath
   const pe = SIGNS.parking && SIGNS.parking[0], ve = SIGNS.coinparking && SIGNS.coinparking[0];
   const bx = rng.chance(0.5) ? 0.35 : W - 0.35;

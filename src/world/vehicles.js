@@ -50,8 +50,9 @@ export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
     const col = rng.pick(KEI_COLS);
     mb.mat(L.PAINT, 0, F_GLASS).hex(col);
     mb.rbox(-hw, 0.28, -hl, hw, 0.98, hl, 0.22, 2, 0.08);
-    mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex(GLASS).rbox(-hw + 0.02, 0.98, -hl + 0.06, hw - 0.02, 1.5, hl - 0.25, 0.18, 2, 0.04);
-    mb.mat(L.PAINT, 0, F_GLASS).hex(col).rbox(-hw + 0.03, 1.5, -hl + 0.08, hw - 0.03, h, hl - 0.4, 0.17, 2, 0.08);
+    // (cabins and roofs stacked on the body need no underside of their own)
+    mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex(GLASS).rbox(-hw + 0.02, 0.98, -hl + 0.06, hw - 0.02, 1.5, hl - 0.25, 0.18, 2, 0.04, false);
+    mb.mat(L.PAINT, 0, F_GLASS).hex(col).rbox(-hw + 0.03, 1.5, -hl + 0.08, hw - 0.03, h, hl - 0.4, 0.17, 2, 0.08, false);
     mb.hex('#2a2a2a').rbox(-hw + 0.02, 0.24, hl - 0.18, hw - 0.02, 0.5, hl + 0.03, 0.12, 1, 0.04);
     wheels(mb, hw, hl - 0.5, -hl + 0.45, 0.28, 0.17);
     lamps(mb, hw, hl - 0.05, -hl, 0.75, 0.75);
@@ -77,8 +78,8 @@ export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
     const col = rng.chance(0.85) ? '#f2f2f0' : '#c8c8cc';
     mb.mat(L.PAINT, 0, F_GLASS).hex(col);
     mb.rbox(-hw, 0.3, 0.55, hw, 1.05, hl, 0.16, 2, 0.06);
-    mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex(GLASS).rbox(-hw + 0.02, 1.05, 0.6, hw - 0.02, 1.52, hl - 0.12, 0.14, 2, 0.04);
-    mb.mat(L.PAINT, 0, F_GLASS).hex(col).rbox(-hw + 0.03, 1.52, 0.62, hw - 0.03, h, hl - 0.25, 0.14, 2, 0.06);
+    mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex(GLASS).rbox(-hw + 0.02, 1.05, 0.6, hw - 0.02, 1.52, hl - 0.12, 0.14, 2, 0.04, false);
+    mb.mat(L.PAINT, 0, F_GLASS).hex(col).rbox(-hw + 0.03, 1.52, 0.62, hw - 0.03, h, hl - 0.25, 0.14, 2, 0.06, false);
     mb.mat(L.METAL).hex('#3a3c3e').box(-hw + 0.05, 0.4, -hl, hw - 0.05, 0.6, 0.55);
     mb.mat(L.PAINT).hex(col).box(-hw, 0.6, -hl, hw, 0.68, 0.5);
     mb.box(-hw, 0.68, -hl, -hw + 0.04, 0.98, 0.5).box(hw - 0.04, 0.68, -hl, hw, 0.98, 0.5);
@@ -101,8 +102,8 @@ export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
     mb.rbox(-hw, 0.3, -hl, hw, 0.92, hl, 0.3, 2, 0.14);
     if (taxi) mb.hex(scheme[1]).box(-hw - 0.006, 0.7, -hl + 0.5, hw + 0.006, 0.78, hl - 0.6, { sides: 2 | 8, top: false });
     const back = kind === 'wagon' ? -hl + 0.15 : -1.25;
-    mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex(GLASS).rbox(-hw + 0.06, 0.92, back, hw - 0.06, 1.3, 0.95, 0.24, 2, 0.06);
-    mb.mat(L.PAINT, 0, F_GLASS).hex(col).rbox(-hw + 0.1, 1.3, back + 0.12, hw - 0.1, h, 0.75, 0.22, 2, 0.08);
+    mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex(GLASS).rbox(-hw + 0.06, 0.92, back, hw - 0.06, 1.3, 0.95, 0.24, 2, 0.06, false);
+    mb.mat(L.PAINT, 0, F_GLASS).hex(col).rbox(-hw + 0.1, 1.3, back + 0.12, hw - 0.1, h, 0.75, 0.22, 2, 0.08, false);
     mb.hex('#2a2a2a').rbox(-hw + 0.02, 0.26, hl - 0.12, hw - 0.02, 0.5, hl + 0.04, 0.14, 1, 0.04);
     mb.rbox(-hw + 0.02, 0.26, -hl - 0.04, hw - 0.02, 0.5, -hl + 0.12, 0.14, 1, 0.04);
     // side mirrors
@@ -112,7 +113,7 @@ export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
     plates(mb, hl + 0.04, -hl - 0.04, 0.3, false);
     if (taxi) {
       // roof lamp (andon) glows at night, vacancy sign behind the windscreen
-      mb.mat(L.WHITE, 1.6, 0, 0.05 + rng.next() * 0.2).hex('#fff0c8').rbox(-0.22, h, -0.15, 0.22, h + 0.16, 0.1, 0.05, 1, 0.03);
+      mb.mat(L.WHITE, 1.6, 0, 0.05 + rng.next() * 0.2).hex('#fff0c8').rbox(-0.22, h, -0.15, 0.22, h + 0.16, 0.1, 0.05, 1, 0.03, false);
       mb.mat(L.WHITE, 2.2, F_ALWAYS).hex(rng.chance(0.6) ? '#ff3020' : '#30d040').box(0.25, 0.98, 0.86, 0.5, 1.06, 0.88);
     }
   }
