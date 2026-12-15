@@ -935,7 +935,6 @@ export class World {
           if (city.blockedAt(x, z, 2) || !free(x, z, 0.4) || !this.lampFits(x, z, sd.ax === 'x', style)) continue;
           streetLamp(ctx, x, z, yawOut, style, thr());
           take(x, z, 0.5);
-          ctx.box(x - 0.15, 0, z - 0.15, x + 0.15, 6, z + 0.15);
         }
         if (P.trees > 0.1 && sw >= 3) {
           const kind = blk.dtype === 'upscale' ? 'zelkova' : rng.chance(0.25) ? 'ginkgo' : rng.chance(0.3) ? 'cherry' : 'zelkova';
@@ -1115,14 +1114,18 @@ export class World {
         const st = rng.int(1, 4);
         for (let j = 0; j < st; j++) mb.box(x - 0.22, j * 0.3, z - 0.18, x + 0.22, j * 0.3 + 0.28, z + 0.18);
         mb.reset();
+        F.box(ctx, x - 0.22, 0, z - 0.18, x + 0.22, st * 0.3, z + 0.18);
       } else if (k < 0.7 && W > 2.2) bicycle(mb, F.wx(x, z), F.wz(x, z), F.yaw + Math.PI / 2 + rng.range(-0.1, 0.1), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030']));
       else if (k < 0.85) {
         // blue plastic drum / bucket
         F.use(mb).mat(L.PAINT).hex(rng.pick(['#2a5ab8', '#3a7a3a', '#c8c8c0'])).cyl(x, 0, z, 0.25, 0.22, 0.7, 8, 1);
         mb.reset();
+        F.box(ctx, x - 0.25, 0, z - 0.25, x + 0.25, 0.7, z + 0.25);
       } else {
-        F.use(mb).mat(L.PAINT).hex('#b08a5a').box(x - 0.3, 0, z - 0.25, x + 0.3, rng.range(0.3, 0.6), z + 0.25);
+        const h = rng.range(0.3, 0.6);
+        F.use(mb).mat(L.PAINT).hex('#b08a5a').box(x - 0.3, 0, z - 0.25, x + 0.3, h, z + 0.25);
         mb.reset();
+        F.box(ctx, x - 0.3, 0, z - 0.25, x + 0.3, h, z + 0.25);
       }
     }
     // a standing sign at the mouth
@@ -1415,6 +1418,7 @@ export class World {
     const sx = cx - 5, sz = cz + 4;
     mb.beam(sx - 2, CURB, sz, sx - 1.5, CURB + 2.4, sz, 0.08, 0.08).beam(sx + 2, CURB, sz, sx + 1.5, CURB + 2.4, sz, 0.08, 0.08);
     mb.beam(sx - 1.5, CURB + 2.4, sz, sx + 1.5, CURB + 2.4, sz, 0.08, 0.08);
+    ctx.seg(sx - 2, sz, sx - 1.5, sz, 0, CURB + 2.4, 0.08); ctx.seg(sx + 1.5, sz, sx + 2, sz, 0, CURB + 2.4, 0.08);
     mb.hex('#333').box(sx - 1, CURB + 0.45, sz - 0.2, sx - 0.4, CURB + 0.5, sz + 0.2).box(sx + 0.4, CURB + 0.45, sz - 0.2, sx + 1, CURB + 0.5, sz + 0.2);
     mb.mat(L.DIRT).hex('#d8c8a0').box(cx + 3, CURB, cz - 5, cx + 6, CURB + 0.2, cz - 2, { tile: 2 });
     mb.reset();
@@ -1511,7 +1515,6 @@ export class World {
         const x = n.x + sx * (n.wx / 2 + 0.4), z = n.z + sz * (n.wz / 2 + 0.4);
         if (!this.city.blockedAt(x, z, 1) && !this.hitsBuilding(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 0, 3)) {
           trafficMirror(ctx, x, z, Math.atan2(-sx, -sz));
-          ctx.box(x - 0.1, 0, z - 0.1, x + 0.1, 3, z + 0.1);
         }
       }
       // delineator posts guarding a corner of narrow junctions

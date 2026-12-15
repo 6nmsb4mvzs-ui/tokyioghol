@@ -204,6 +204,8 @@ export class Vehicle {
     let cx = 0, cz = 0, nHit = 0, best = 0, bnx = 0, bnz = 0, hx = 0, hz = 0;
     const f = this.fwd();
     const p = this._p || (this._p = { x: 0, z: 0 });
+    // (people and animals round the car are solid too: it stops against them)
+    col.withBodies = true; col.hitBody = null;
     for (const lz of [z0, (z0 + z1) / 2, z1]) {
       const px = this.x + f[0] * lz, pz = this.z + f[1] * lz;
       p.x = px; p.z = pz;
@@ -214,6 +216,9 @@ export class Vehicle {
         if (d > best) { best = d; bnx = dx / d; bnz = dz / d; hx = px - this.x; hz = pz - this.z; }
       }
     }
+    col.withBodies = false;
+    const body = col.hitBody;
+    col.hitBody = null;
     // water (its banks are walls) and retaining walls (the pad above is no step up)
     const wl = col.waterLevel(this.x, this.z);
     const lead = this.u >= 0 ? S.zMax - 0.3 : S.zMin + 0.3;
@@ -250,7 +255,8 @@ export class Vehicle {
       this.r += (hz * bnx - hx * bnz) * J / this.Iz * 0.6;
       this.u = vx * f2[0] + vz * f2[1];
       this.w = vx * l2[0] + vz * l2[1];
-      if (-vn > 1.2) this.impact(-vn);
+      if (body) this.sys.event('bump', this, -vn, body);
+      else if (-vn > 1.2) this.impact(-vn);
     }
   }
   impact(v) {

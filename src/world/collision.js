@@ -25,6 +25,25 @@ export class Collision {
     this.only = null;
     // (the driving camera looks past the cars round it)
     this.skipVeh = false;
+    // Bodies: people and animals near the player, as upright cylinders (t2 capsules with both
+    // ends at one point, a .body back to their owner). They move every frame, so they are not
+    // in the grid: each system keeps its own list (registered once) and refreshes it in place.
+    // Only the calls that opt in (withBodies: the player's feet, the driven car) collide with
+    // them; navigation, the camera and the builders never see them.
+    this.bodyLists = [];
+    this.withBodies = false;
+    this.hitBody = null;      // the last body a pushOut moved something out of
+  }
+  addBodyList(list) { if (!this.bodyLists.includes(list)) this.bodyLists.push(list); }
+  // the body overlapping a circle at (x, z), between heights y0 and y1 (null if none)
+  bodyAt(x, z, r, y0, y1, skip = null) {
+    for (const L of this.bodyLists) for (let i = 0; i < L.n; i++) {
+      const c = L[i];
+      if (c.body === skip || c.y1 <= y0 || c.y0 >= y1) continue;
+      const R = c.r + r, dx = x - c.ax, dz = z - c.az;
+      if (dx * dx + dz * dz < R * R) return c;
+    }
+    return null;
   }
   _cellRange(c) {
     const i0 = Math.max(0, Math.floor((c.x0 - GX0) / CELL)), i1 = Math.min(GNX - 1, Math.floor((c.x1 - GX0) / CELL));
@@ -78,6 +97,11 @@ export class Collision {
         if (this.skipVeh && c.veh) continue;
         out.push(c);
       }
+    }
+    if (this.withBodies) for (const L of this.bodyLists) for (let i = 0; i < L.n; i++) {
+      const c = L[i];
+      if (c.x1 < x0 || c.x0 > x1 || c.z1 < z0 || c.z0 > z1) continue;
+      out.push(c);
     }
     return out;
   }
@@ -173,7 +197,7 @@ export class Collision {
     const cut = this.slabCut(x, z);
     for (const c of cols) {
       if (c.t === 2) {
-        if (c.y1 > maxY) continue;
+        if (c.y1 > maxY || c.body || c.soft) continue;
         const d = segDistSq(x, z, c.ax, c.az, c.bx, c.bz);
         if (d > (c.r + r) * (c.r + r)) continue;
         if (c.y1 > g) g = c.y1;
@@ -201,11 +225,11 @@ export class Collision {
       let any = false;
       for (const c of cols) {
         if (c.t === 2) {
-          if (c.y1 <= feet + step || c.y0 >= feet + h) continue;
+          if (c.y1 <= feet + (c.body ? 0.02 : step) || c.y0 >= feet + h) continue;
           const q = segClosest(p.x, p.z, c.ax, c.az, c.bx, c.bz);
           const dx = p.x - q[0], dz = p.z - q[1];
           const d = Math.hypot(dx, dz), R = r + c.r;
-          if (d < R && d > 1e-6) { p.x = q[0] + (dx / d) * R; p.z = q[1] + (dz / d) * R; any = true; }
+          if (d < R && d > 1e-6) { p.x = q[0] + (dx / d) * R; p.z = q[1] + (dz / d) * R; any = true; if (c.body) this.hitBody = c.body; }
           continue;
         }
         if (cut && c.m === 9) continue;
@@ -255,7 +279,7 @@ export class Collision {
     let worst = 0;
     for (const c of this.query(p.x - r, p.z - r, p.x + r, p.z + r)) {
       if (c.t === 2) {
-        if (c.y1 <= feet + step || c.y0 >= feet + h) continue;
+        if (c.y1 <= feet + (c.body ? 0.02 : step) || c.y0 >= feet + h) continue;
         const q = segClosest(p.x, p.z, c.ax, c.az, c.bx, c.bz);
         const k = r + c.r - Math.hypot(p.x - q[0], p.z - q[1]);
         if (k > worst) worst = k;
@@ -324,6 +348,17 @@ export class Collision {
   }
 }
 
+// a body list: entries reused in place, the first n in use
+export function bodyList() { const L = []; L.n = 0; return L; }
+// put the next body of list L at (x, z): an upright cylinder of radius r from y0 to y1
+export function pushBody(L, owner, x, z, r, y0, y1) {
+  const c = L[L.n] || (L[L.n] = { t: 2, m: 0, body: null, ax: 0, az: 0, bx: 0, bz: 0, r: 0, y0: 0, y1: 0, x0: 0, x1: 0, z0: 0, z1: 0 });
+  L.n++;
+  c.body = owner; c.ax = c.bx = x; c.az = c.bz = z; c.r = r; c.y0 = y0; c.y1 = y1;
+  c.x0 = x - r; c.x1 = x + r; c.z0 = z - r; c.z1 = z + r;
+  return c;
+}
+
 // the builders' terrain lift fades out below street level down to the sea bed
 function liftRamp(y) { return y >= 0 ? 1 : y <= -3.6 ? 0 : 1 + y / 3.6; }
 
@@ -367,6 +402,7 @@ function segDistSq(px, pz, ax, az, bx, bz) {
 // what the camera ignores: thin rails, poles and trunks, curbs and low clutter, posts and
 // bollards (they only flicker past; pulling the camera in for each would make it pump)
 function camSkip(c) {
+  if (c.body) return true;
   if (c.t === 2) return c.r < 0.1 || (c.r < 0.35 && Math.hypot(c.bx - c.ax, c.bz - c.az) < 0.3);
   if (c.t === 0) return c.y1 - c.y0 < 0.3 || (c.x1 - c.x0 < 0.45 && c.z1 - c.z0 < 0.45);
   return false;

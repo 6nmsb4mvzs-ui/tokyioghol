@@ -85,6 +85,8 @@ export function shrub(ctx, x, z, rng, s = 1, y = CURB, flowering = 0) {
     }
   }
   mb.reset();
+  // (a little inside the leaves; nothing to stand on)
+  ctx.seg(x, z, x, z, y, y + 0.75 * s, 0.6 * s).soft = true;
 }
 // flower bed with a stone kerb: rows of low colourful blooms
 export function flowerBed(ctx, x0, z0, x1, z1, rng, y = CURB) {

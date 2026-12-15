@@ -1382,6 +1382,7 @@ function shopfront(ctx, b, F, rng, gh = 4, stepX1 = Infinity) {
   if (x1 - 0.3 > 0.8 && isClear(b, F.wbox(0.3, 0, 0.02, x1, 0.12, 0.6))) {
     F.use(ctx.mb).mat(L.CONCRETE).hex('#9a9890').box(0.3, 0, 0, x1, 0.12, 0.6);
     ctx.mb.reset();
+    F.box(ctx, 0.3, 0, 0, x1, 0.12, 0.6);
     claim(b, F.wbox(0.3, 0, 0, x1, 0.12, 0.6));
   }
 }
@@ -1626,12 +1627,13 @@ const DETAIL = {
       const v = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
       F.use(ctx.sb).mat(0, 2.4, 0, 0.1).white().sign(F.W - 0.5, 0.1, 0.9, 0.35, 1.4, 0, v, true, false);
       ctx.sb.reset();
+      F.box(ctx, F.W - 0.7, 0, 0.84, F.W - 0.3, 1.5, 0.96);
     }
     if (rng.chance(0.4)) {
       // beer crates stacked
       F.use(ctx.mb).mat(L.PAINT).hex(rng.pick(['#d8262e', '#f2c21a', '#1d5fbf']));
       const nk = rng.int(1, 4);
-      if (isClear(b, F.wbox(0.3, 0, 0.3, 0.75, nk * 0.32, 0.65))) for (let k = 0; k < nk; k++) ctx.mb.box(0.3, k * 0.32, 0.3, 0.75, k * 0.32 + 0.3, 0.65);
+      if (isClear(b, F.wbox(0.3, 0, 0.3, 0.75, nk * 0.32, 0.65))) { for (let k = 0; k < nk; k++) ctx.mb.box(0.3, k * 0.32, 0.3, 0.75, k * 0.32 + 0.3, 0.65); F.box(ctx, 0.3, 0, 0.3, 0.75, nk * 0.32, 0.65); }
       ctx.mb.reset();
     }
     F.light(ctx, F.W / 2, 2.4, 0.8, lin('#ffb070'), 1.8, 7, 0.1, { pool: 2.8, halo: 0, poolI: 0.55 });
@@ -1739,6 +1741,9 @@ function fence(ctx, r, color) {
   mb.mat(L.GRATING).hex('#8a8e92');
   mb.box(r.x0, 0.1, r.z0, r.x1, h - 0.06, r.z0 + 0.02, { top: false });
   mb.reset();
+  // (the whole run: a garden or a field is fenced off)
+  ctx.box(r.x0, 0, r.z0, r.x1, h, r.z0 + 0.05); ctx.box(r.x0, 0, r.z1 - 0.05, r.x1, h, r.z1);
+  ctx.box(r.x0, 0, r.z0, r.x0 + 0.05, h, r.z1); ctx.box(r.x1 - 0.05, 0, r.z0, r.x1, h, r.z1);
 }
 
 // ------------------------------------------------ apartment (walkable corridors + switchback stairs)
@@ -2039,6 +2044,7 @@ function apaatoDetail(b, ctx, rng) {
   mb.reset();
   F.use(mb).mat(L.METAL).hex('#b8b8b0').box(0.3, 0.8, -0.3, 1.5, 1.4, -0.05);
   mb.reset();
+  F.box(ctx, 0.3, 0.8, -0.3, 1.5, 1.4, -0.05);
   for (let i = 0; i < rng.int(1, 3); i++) {
     const col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#e8e8e0']);
     const x = 2 + i * 0.7;
@@ -2309,9 +2315,11 @@ function parkingDetail(b, ctx, rng) {
   const e = SIGNS.coinparking[0];
   F.use(mb).mat(L.METAL).hex('#cfd2d4').cyl(0.4, 0, -0.3, 0.06, 0.06, 3.2, 6, 1);
   mb.reset();
+  F.box(ctx, 0.33, 0, -0.37, 0.47, 3.2, -0.23);
   F.use(ctx.sb).mat(0, 2.2, F_ALWAYS, 0).white().sign(0.4, 2.6, -0.24, 1.6, 0.8, 0, e, true, false);
   ctx.sb.reset();
   F.use(mb).mat(L.PAINT).hex('#e8c020').box(F.W - 1.2, 0, -0.6, F.W - 0.6, 1.5, -0.2);
+  F.box(ctx, F.W - 1.2, 0, -0.6, F.W - 0.6, 1.5, -0.2);
   mb.mat(L.WHITE, 1.6, F_ALWAYS).hex('#e0f0ff').box(F.W - 1.15, 1.0, -0.21, F.W - 0.65, 1.35, -0.19);
   mb.reset();
   F.light(ctx, F.W / 2, 4, -F.D / 2, lin('#e8f0ff'), 1.4, 12, 0.1, { pool: Math.min(F.W, F.D) * 0.45, halo: 0 });

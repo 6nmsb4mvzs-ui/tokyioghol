@@ -266,6 +266,8 @@ export function lin(hex) { _c.set(hex).convertSRGBToLinear(); return { r: _c.r, 
 export class BuildCtx {
   constructor(mb, sb, gb, rng) {
     this.mb = mb; this.sb = sb; this.gb = gb; this.rng = rng;
+    // (props handed only the builder find their colliders' home through it)
+    mb.ctx = this;
     this.cols = [];
     this.lights = [];
     this.spots = [];
@@ -326,7 +328,9 @@ export class BuildCtx {
       const f = this.liftFn, a0 = f(ax, y0, az), b0 = f(bx, y0, bz), a1 = f(ax, y1, az), b1 = f(bx, y1, bz);
       y0 += Math.min(a0, b0); y1 += Math.max(a1, b1, Math.min(a0, b0));
     }
-    this.cols.push({ t: 2, ax, az, bx, bz, x0: Math.min(ax, bx) - r, x1: Math.max(ax, bx) + r, z0: Math.min(az, bz) - r, z1: Math.max(az, bz) + r, y0, y1, r, m: mat });
+    const c = { t: 2, ax, az, bx, bz, x0: Math.min(ax, bx) - r, x1: Math.max(ax, bx) + r, z0: Math.min(az, bz) - r, z1: Math.max(az, bz) + r, y0, y1, r, m: mat };
+    this.cols.push(c);
+    return c;
   }
   // A light source: shows as point light when near + ground pool + halo
   light(x, y, z, color, inten, range, thr, o = {}) {

@@ -101,8 +101,6 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
             if (rng.chance(0.25)) mb.at(x, 0, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#5a8a3a', '#3f6b2e', '#6a9a40'])).blob(0, 0.9 * s, 0, 0.22 * s, 0.4 * s, 0.22 * s, 6, 4, 0.35, Math.round(x * 13));
             take(x, z, 0.28);
           }
-          const [xa, za] = pts[0], [xb, zb] = pts[pts.length - 1];
-          ctx.seg(xa, za, xb, zb, 0, 0.5, 0.22);
           mb.reset();
         } else if (kind === 'styro') {
           // polystyrene fish boxes reused as vegetable planters
@@ -127,7 +125,6 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
             if (!ok(x, z, many ? 0.3 : 0.5)) continue;
             bicycle(mb, x, z, (many ? yawPar + Math.PI / 2 : yawPar) + (rng.chance(0.5) ? Math.PI : 0) + rng.range(-0.08, 0.08), rng.pick(BIKE));
             take(x, z, many ? 0.3 : 0.5);
-            ctx.box(x - 0.3, 0, z - 0.3, x + 0.3, 0.9, z + 0.3);
           }
           mb.reset();
         } else if (kind === 'scooter') {
@@ -163,7 +160,6 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           }
           mb.reset();
           take(x, z, 0.5);
-          ctx.box(x - 0.4, 0, z - 0.4, x + 0.4, 0.6, z + 0.4);
         } else if (kind === 'tank') {
           // blue poly water tank or a rain barrel
           const [x, z] = at(0, 0.6);
@@ -220,6 +216,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           if (rng.chance(0.6)) mb.mat(L.NETTING).hex('#3a8a4a').box(-0.6, 0.55, -0.35, 0.6, 0.57, 0.35, { sides: 0, bottom: false });
           mb.reset();
           take(x, z, 0.6);
+          ctx.box(x - 0.55, 0, z - 0.55, x + 0.55, 0.55, z + 0.55);
         } else if (kind === 'sign') {
           const [x, z] = at(0, 0.5);
           if (!ok(x, z, 0.45)) return;
@@ -246,6 +243,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
             mb.at(x, 0, z, yawOut + rng.range(-0.4, 0.4)).mat(L.PAINT).hex(rng.pick(CRATE)).box(-0.18, 0, -0.18, 0.18, 0.4, 0.18);
             mb.hex(rng.pick(['#c83028', '#2a2a2a', '#2a58b0'])).box(-0.16, 0.4, -0.16, 0.16, 0.45, 0.16);
             take(x, z, 0.28);
+            ctx.box(x - 0.2, 0, z - 0.2, x + 0.2, 0.45, z + 0.2);
           }
           mb.reset();
         } else if (kind === 'boxes') {

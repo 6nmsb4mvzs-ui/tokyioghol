@@ -1,5 +1,166 @@
 # Tokyo Nights: development log
 
+## v0.15.1: collision fixes
+
+### What changed
+
+**The player's parked car is solid to the traffic (`src/world/traffic/system.js`)**
+- AI cars used to see the player's parked car only as a kerb-side obstacle on straight
+  stretches, so anything parked in a lane, across the road, in a junction or on a bend was
+  driven through.
+- Now the parked car is an obstacle along its whole length, wherever it was left:
+  - a car that would touch it stops and, after a few seconds, honks;
+  - when it is parked at the kerb, traffic steers round it as round any parked car.
+- **Steering round parked cars near junctions:**
+  - The offset now carries on through the junction instead of starting at the edge of the
+    next stretch of road. Before, a car parked just past a junction made the passing car's
+    rear jump sideways.
+  - The stop check now tests where the body will actually be, between its axles.
+  - The closest kerb-side pass went from 0.06 m to 0.28 m.
+- Restoring a saved parked car rebuilds the lane obstacles round it.
+
+**People and animals are solid (`src/world/collision.js`, `src/player/player.js`,
+`src/world/traffic/drive.js`)**
+- **A new body layer in the collision world:** people and animals within 70 m of the player
+  are round bodies.
+  - The player on foot and the car the player drives collide with them.
+  - Cats are lower than the step height but cannot be stepped over.
+  - Nobody stands on a body, and the camera ignores them.
+- **Walking into someone:** the player stops against them and no longer walks through people,
+  cats or dogs.
+- **Driving into someone:** the car stops against them with a dull knock (`src/audio/cars.js`).
+  This is a bump, not a crash:
+  - a person jumps out of the way, or gasps if seated;
+  - a cat or dog bolts with a meow or a bark.
+
+**People keep out of the way (`src/world/npc/system.js`)**
+- People treat animals and the player's car (parked or driven) as obstacles:
+  - they slow, wait or step round them on the pavement;
+  - they no longer choose a shop-front stop on top of a sleeping cat;
+  - waiting at a crossing, someone blocked by one moves to another line after 1.2 s.
+- They now jump aside from the player's car at walking pace (0.6 m/s instead of 2.5 m/s).
+
+**Animals walk round people (`src/world/wildlife/system.js`)**
+- Cats and dogs walking somewhere steer round the player, people and other animals.
+  - They turn aside by about 40° or 80°, toward the side away from whoever is in the way.
+  - With no room, they stand and wait, and give up after 3.5 s.
+- **Cats and passers-by:**
+  - cats get out from under the feet of people walking by;
+  - sleeping cats wake when someone passes close;
+  - cats only purr for the player.
+
+**Hitboxes for street furniture and clutter (`src/world/props.js`, `props2.js`,
+`vehicles.js`, `clutter.js`, `world.js`, `roof.js`, `buildings.js`, `specials.js`, `kit.js`)**
+- **Bicycles:** a collider the full length of the bike on every bicycle. Before, only
+  clutter bicycles had one, and it was a 0.6 m square.
+- **Scooters:** a collider along their full length.
+- **On the street:**
+  - all four street-lamp styles;
+  - bollards, delineators and traffic mirrors;
+  - nobori flags and sign poles;
+  - benches, bins and plant pots;
+  - postboxes and traffic cones;
+  - the sign pole by fire hydrants;
+  - bus stop posts, sign poles and side glass;
+  - ground-level AC units;
+  - bags, stools, crates, drums and boxes in the passages;
+  - playground swing frames.
+- **Building fronts:**
+  - shop doorsteps;
+  - izakaya beer crates and standing signs;
+  - apartment wall mailboxes;
+  - car park sign poles and pay machines;
+  - garden and field fences.
+- **On the roofs:** antenna masts, satellite dishes, laundry poles, drains, water-tank legs,
+  and the ladders of huts and tanks.
+- **Bushes and shrubs:** a soft core you cannot walk through or stand on.
+- **Duplicates removed:** lamps, mirrors, bicycles, pots, AC units and park benches each had
+  a second collider in places. Each now has one.
+- **Measured:** body-height geometry with no collider within 40 m of the neon test point
+  (−592, 228) went from 204 cells to 47. The rest is above head height or decorative.
+
+### Testing
+- **Collider audit (headless):** every visible surface 0.35–1.5 m above the ground with no
+  collider, grouped by the code that built it.
+  - At the neon test point: 204 uncovered cells before, 47 after.
+  - Seven more districts were checked at a 55 m radius. What remains is listed under
+    Limitations.
+- **People, animals and a walking player together (headless, 90–150 s per run):**
+  - **Where:** residential, alternative, shotengai (noon and evening), old town (night) and
+    neon (night). The player kept walking at the nearest animal.
+  - **First runs:** people walked over sleeping cats and stopped on top of them, up to 45
+    samples a run. There were two causes:
+    - bodies only reached 40 m;
+    - shop-front stops did not check for animals.
+  - **After both fixes:** no overlaps of animal and player, animal and person, or two animals.
+- **Wildlife (headless, residential, 150 s):** no cat, dog or bird floating, sunk or inside
+  anything.
+- **People (headless, 45 s each, neon, shotengai and entertainment):**
+  - nobody inside geometry;
+  - 0–2 overlapping pairs;
+  - no crossing on red;
+  - the 2 people floating in the entertainment run float in v0.15.0 too.
+- **The parked car (headless, the game's own traffic code, 60–90 s each):**
+  - **Where:** two places (neon and entertainment), with the car parked three ways: at the
+    kerb, in the middle of the lane and across the road.
+  - **Contacts:** no AI car touched it in any run.
+  - **Parked in the lane or across it:** the traffic stopped and honked (10–27 horns in
+    90 s).
+  - **Parked at the kerb:** up to 12 cars squeezed past.
+- **Traffic regression (headless, 150 s, two places):** no overlapping cars. The counts of
+  stuck cars and red-light entries are identical to v0.15.0.
+- **Browser (SwiftShader):** the game loads and starts with no console errors. With the
+  simulation stepped by hand:
+  - the player placed on a standing person ends up 0.57 m away;
+  - walking into a person with W held stops at 0.57 m, the sum of the two radii;
+  - driving into a standing person at 3 m/s gives bump events, not crashes; the person
+    dodges and the car stops.
+
+### Changed files
+- `src/world/collision.js`: the body layer (`addBodyList`, `bodyAt`, `bodyList`,
+  `pushBody`). It also keeps bodies and soft colliders out of `groundAt`.
+- `src/player/player.js`: the player collides with bodies.
+- `src/world/traffic/system.js`:
+  - the parked car as an obstacle;
+  - offsets carried through junctions (`latOn`);
+  - the stop check between the axles;
+  - the bump event.
+- `src/world/traffic/drive.js`: the driven car collides with bodies and reports bumps.
+- `src/audio/cars.js`: the bump sound.
+- `src/world/npc/system.js`:
+  - people as bodies;
+  - animals and the player's car as obstacles (`gatherObst`, `obstNear`);
+  - `bumped`.
+- `src/world/wildlife/system.js`:
+  - animals as bodies;
+  - walking round the player and people (`blockedBy`);
+  - people as threats;
+  - `bumped`.
+- `src/world/kit.js`: props can add colliders (`mb.ctx`), and `seg()` returns its collider.
+- Colliders for props:
+  - `src/world/props.js`, `props2.js` and `vehicles.js`;
+  - `src/world/clutter.js` and `world.js`;
+  - `src/world/roof.js`, `buildings.js`, `specials.js` and `centralpark.js`.
+
+### Limitations
+- **Range:** bodies exist only within 70 m of the player. Further out, people and animals
+  can pass through each other.
+- **Bodies are simple:** people and animals are round. You stop against them; you cannot
+  shove them or knock them over.
+- **A blocked road stays blocked:** a car left across a lane makes the traffic wait and
+  honk. Cars do not reverse or turn round. A car stuck for 40 s is removed once it is out of
+  sight, as before.
+- **Fences:** garden and field fences now fully enclose the garden or field, with no gate.
+- **Gaps left in the collision:** what has no collider is mostly overhead or decorative:
+  - wall and balcony AC units above 1.2 m;
+  - balcony laundry, overhead wires and guy wires;
+  - tree crowns over walls and slopes;
+  - signal controller boxes;
+  - the outer leaves of shrubs beyond their soft core;
+  - upper corridor railings of apartment blocks.
+- **The parked-car test was headless:** it used the game's own traffic code, but the
+  software-rendered browser could not run it in real time.
+
 ## v0.15.0: people in the streets
 
 ### What changed

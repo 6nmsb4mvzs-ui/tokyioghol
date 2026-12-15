@@ -382,7 +382,6 @@ export function centralPark(blk, ctx, city) {
       if (((t - 10) / 9) % 2 === 1) for (const side of [-1, 1]) {
         const x = ax + tx * t + nx * side * 5.6, z = az + tz * t + nz * side * 5.6;
         bench(mb, x, z, Math.atan2(-nx * side, -nz * side));
-        ctx.seg(x - tx * 0.9, z - tz * 0.9, x + tx * 0.9, z + tz * 0.9, 0, 0.85, 0.3);
       }
     }
   }
@@ -504,7 +503,6 @@ export function centralPark(blk, ctx, city) {
     const x = q.x + q.nx * s * 2.8, z = q.z + q.nz * s * 2.8;
     if (city.waterSD(x, z) < 1.5) continue;
     bench(mb, x, z, Math.atan2(q.nx * s, q.nz * s));
-    ctx.seg(x - q.tx * 0.9, z - q.tz * 0.9, x + q.tx * 0.9, z + q.tz * 0.9, 0, 0.85, 0.3);
   }
   mb.reset().white();
 }

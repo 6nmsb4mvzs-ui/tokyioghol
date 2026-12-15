@@ -251,6 +251,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       }
       // guy wires
       for (const a of [0.3, 2.4, 4.5]) wireLine(mb, x, y + hgt * 0.7, z, x + Math.cos(a) * 1.4, y, z + Math.sin(a) * 1.4);
+      ctx.box(x - 0.06, y, z - 0.06, x + 0.06, y + hgt, z + 0.06);
     } else if (k < 0.74) {
       // satellite dish on a bracket
       const r = place(0.8, 0.8);
@@ -259,6 +260,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       mb.reset().mat(L.PAINT).hex('#e8e8e8').pipe(x, y, z, x, y + 0.9, z, 0.04, 5);
       mb.at(x, y + 0.9, z, rng.next() * 6).cyl(0, -0.02, 0.06, 0.04, 0.45, 0.2, 10, 1);
       mb.reset();
+      ctx.box(x - 0.3, y, z - 0.3, x + 0.3, y + 1.15, z + 0.3);
     } else if (k < 0.8 && (resid || rng.chance(0.3))) {
       // solar panel array
       const cols = rng.int(2, 4), rows = rng.int(1, 2);
@@ -280,7 +282,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       if (!r) continue;
       const zc = (r.z0 + r.z1) / 2;
       mb.reset().mat(L.METAL).hex('#b0b4b8');
-      for (const x of [r.x0, r.x1]) { mb.pipe(x, y, zc, x, y + 1.8, zc, 0.03, 4); mb.pipe(x, y + 1.7, zc - 0.3, x, y + 1.7, zc + 0.3, 0.02, 4); }
+      for (const x of [r.x0, r.x1]) { mb.pipe(x, y, zc, x, y + 1.8, zc, 0.03, 4); mb.pipe(x, y + 1.7, zc - 0.3, x, y + 1.7, zc + 0.3, 0.02, 4); ctx.box(x - 0.05, y, zc - 0.05, x + 0.05, y + 1.8, zc + 0.05); }
       for (const dz of [-0.25, 0.25]) mb.pipe(r.x0, y + 1.7, zc + dz, r.x1, y + 1.7, zc + dz, 0.012, 3);
       laundry(mb, r.x0 + 0.2, r.x1 - 0.2, y + 1.69, zc - 0.25, rng);
       laundry(mb, r.x0 + 0.3, r.x1 - 0.3, y + 1.69, zc + 0.25, rng);
@@ -310,6 +312,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       if (!r) continue;
       mb.reset().mat(L.METAL).hex('#4a4e52').cyl(r.x0 + 0.15, y, r.z0 + 0.15, 0.08, 0.08, 0.5, 6, 1);
       mb.hex('#6a6e72').cyl(r.x0 + 0.15, y + 0.5, r.z0 + 0.15, 0.12, 0.12, 0.08, 6, 1);
+      ctx.box(r.x0 + 0.03, y, r.z0 + 0.03, r.x0 + 0.27, y + 0.58, r.z0 + 0.27);
     }
   }
   // tall buildings: red aviation warning lights on the corners and a lightning rod
@@ -369,6 +372,7 @@ function hutDetail(ctx, it, y, rng) {
   const lsx = side === 3 ? it.x0 - 0.25 : side === 2 ? it.x1 + 0.25 : cx + (it.x1 - it.x0) * 0.25;
   const lsz = side === 1 ? it.z0 - 0.25 : side === 0 ? it.z1 + 0.25 : cz + (it.z1 - it.z0) * 0.25;
   ladder(mb, lsx, y, lsz, y + it.h + 1.0, side <= 1 ? 0 : PI / 2);
+  ladderCol(ctx, lsx, y, lsz, side <= 1 ? 0 : PI / 2);
   // vent pipe and small antenna on the hut roof
   mb.reset().mat(L.METAL).hex('#8a9096').cyl(it.x0 + 0.4, y + it.h + 0.12, it.z0 + 0.4, 0.07, 0.07, 0.8, 6, 1);
   if (rng.chance(0.5)) mb.pipe(it.x1 - 0.3, y + it.h + 0.12, it.z1 - 0.3, it.x1 - 0.3, y + it.h + 2.2, it.z1 - 0.3, 0.02, 4);
@@ -384,15 +388,23 @@ function tankDetail(ctx, it, y, rng) {
   for (let i = 0; i < 4; i++) {
     const a = P[i], b = P[(i + 1) % 4];
     mb.box(a[0] - 0.05, y, a[1] - 0.05, a[0] + 0.05, y + it.leg, a[1] + 0.05);
+    ctx.box(a[0] - 0.06, y, a[1] - 0.06, a[0] + 0.06, y + it.leg, a[1] + 0.06);
     mb.beam(a[0], y + 0.15, a[1], b[0], y + it.leg - 0.1, b[1], 0.04, 0.04);
     mb.beam(a[0], y + it.leg - 0.05, a[1], b[0], y + it.leg - 0.05, b[1], 0.07, 0.07);
   }
   ladder(mb, it.x1 + 0.22, y, (it.z0 + it.z1) / 2, y + it.leg + it.h + 0.3, PI / 2);
+  ladderCol(ctx, it.x1 + 0.22, y, (it.z0 + it.z1) / 2, PI / 2);
   mb.reset().mat(L.METAL).hex('#8a9aa6');
   const px = it.x0 + 0.3, pz = it.z1 + 0.15;
   mb.pipeLine([[px, y + it.leg + 0.2, pz - 0.15], [px, y + it.leg + 0.2, pz], [px, y + 0.15, pz], [px - 1.2, y + 0.15, pz]], 0.05, 6);
   mb.reset();
   void rng;
+}
+
+// a ladder's rails, as far up as a body (it is climbed by nobody, but nobody walks through it)
+function ladderCol(ctx, x, y, z, yaw, w = 0.45) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  ctx.seg(x - c * w / 2, z + s * w / 2, x + c * w / 2, z - s * w / 2, y, y + 2, 0.04);
 }
 
 // Steel ladder with side rails (local yaw: rails along local x)

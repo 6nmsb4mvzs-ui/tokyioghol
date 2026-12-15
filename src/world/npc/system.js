@@ -26,6 +26,7 @@ import { posePerson, fk, compose } from './pose.js';
 import { NB, buildCatalogue } from './body.js';
 import { makeLook, styleWeights, alike } from './look.js';
 import { blockAt } from '../cables.js';
+import { bodyList, pushBody } from '../collision.js';
 
 const TAU = Math.PI * 2;
 const SIM_R = 74;            // people are kept within this of the camera
@@ -35,6 +36,7 @@ const FAR_PARTS = 48;        // the small things are left off beyond this
 const CAPS = { ultra: 230, high: 180, medium: 130, low: 80 };
 const DRAW_CAP = 200;
 const CELL = 2;              // the people grid (avoidance)
+const BODY_R = 70;           // people this close to the player are solid bodies
 
 // people per 100 m of block side, by district
 const DENS = { neon: 10, entertainment: 9, shotengai: 9, towers: 6, office: 6.5, upscale: 6.5, mixed: 4.5, alt: 6.5, oldtown: 4.5, seaside: 4.5, harbor: 1.6, residential: 2.2, suburb: 1.3, industrial: 0.9, port: 0.55, park: 3 };
@@ -96,6 +98,12 @@ export class People {
     this.grid = new Map();
     this.peds = [];               // people on a carriageway (for the traffic)
     this.pedPool = [];
+    // the people near the player as solid bodies (the player and the driven car run into them)
+    this.bodies = bodyList();
+    if (this.col && this.col.addBodyList) this.col.addBodyList(this.bodies);
+    // what people step round besides each other: animals on the ground, the player's car
+    // (parked, or standing): [{ x, y, z, r, vx, vz, obj }], the first nObst in use
+    this.obst = []; this.nObst = 0;
     this.sounds = [];             // events for the audio: { type, x, y, z, ... }
     this.talkers = [];            // people talking near the camera (for the audio)
     this.benches = new Map();     // chunk id -> benches
@@ -231,6 +239,7 @@ export class People {
     this.sounds.length = 0;
     this.talkers.length = 0;
     this.threats();
+    this.gatherObst();
     for (let i = this.people.length - 1; i >= 0; i--) {
       const p = this.people[i];
       p.dist = Math.hypot(p.x - P.x, p.z - P.z);
@@ -251,6 +260,7 @@ export class People {
     for (const G of this.groups) this.groupStep(G, dt);
     this.groups = this.groups.filter((G) => G.members.length > 0);
     this.pushPlayer();
+    this.updateBodies();
     this.stats.people = this.people.length;
     this.stats.target = this.target;
     this.stats.groups = this.groups.length;
@@ -259,6 +269,38 @@ export class People {
   clearAll() {
     for (let i = this.people.length - 1; i >= 0; i--) this.remove(this.people[i]);
     this.groups.length = 0;
+    this.bodies.n = 0;
+  }
+  // the bodies round the player, where everyone is now (people on a bench are the bench's)
+  updateBodies() {
+    const B = this.bodies, pl = this.g.player;
+    B.n = 0;
+    if (!pl || !pl.pos) return;
+    const X = pl.pos.x, Z = pl.pos.z;
+    for (const p of this.people) {
+      if (p.gone || p.st === 'sit' || p.st === 'shift') continue;
+      if (Math.abs(p.x - X) > BODY_R || Math.abs(p.z - Z) > BODY_R) continue;
+      pushBody(B, p, p.x, p.z, 0.25, p.y + 0.05, p.y + (p.st === 'gsit' ? 1.0 : 1.7));
+    }
+  }
+  // animals on the ground and the player's car: in the way of people walking
+  gatherObst() {
+    let n = 0;
+    const O = this.obst, pl = this.g.player;
+    const add = (x, y, z, r, vx, vz, kind) => {
+      const o = O[n] || (O[n] = { x: 0, y: 0, z: 0, r: 0, vx: 0, vz: 0, obj: true, kind: '' });
+      o.x = x; o.y = y; o.z = z; o.r = r; o.vx = vx; o.vz = vz; o.kind = kind; n++;
+    };
+    const W = this.g.wildlife;
+    if (W && W.bodies) for (let i = 0; i < W.bodies.n; i++) { const c = W.bodies[i]; add(c.ax, c.y0, c.az, c.r, c.body.vx || 0, c.body.vz || 0, 'animal'); }
+    const T = this.g.traffic;
+    if (T && pl) for (const V of [T.mine, T.drive]) {
+      if (!V || Math.abs(V.x - pl.pos.x) > 80 || Math.abs(V.z - pl.pos.z) > 80) continue;
+      const S = V.S, fx = Math.sin(V.yaw), fz = Math.cos(V.yaw), r = S.hw + 0.05;
+      const sp = V === T.drive ? (V.u || 0) : 0;
+      for (let k = 0; k < 4; k++) { const z = S.zMin + r + (S.zMax - S.zMin - 2 * r) * k / 3; add(V.x + fx * z, V.y || 0, V.z + fz * z, r, fx * sp, fz * sp, 'car'); }
+    }
+    this.nObst = n;
   }
 
   // ------------------------------------------------------------------ population
@@ -425,7 +467,15 @@ export class People {
   }
   crowded(x, z, r, skip = null) {
     for (const q of this.people) if (q !== skip && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r) return true;
-    return false;
+    return !!this.obstNear(x, z, BODY.r + 0.12);
+  }
+  // an animal or a car (this.obst) touching a person standing at (x, z)
+  obstNear(x, z, r) {
+    for (let i = 0; i < this.nObst; i++) {
+      const o = this.obst[i], R = r + o.r, dx = o.x - x, dz = o.z - z;
+      if (dx * dx + dz * dz < R * R) return o;
+    }
+    return null;
   }
   canUseDoor(v, P) {
     const I = this.g.interiors;
@@ -806,7 +856,7 @@ export class People {
     this.car = null;
     if (!d) return;
     const sp = Math.abs(d.u || 0);
-    if (sp < 2.5) return;
+    if (sp < 0.6) return;
     this.car = { x: d.x, z: d.z, fx: Math.sin(d.yaw) * Math.sign(d.u), fz: Math.cos(d.yaw) * Math.sign(d.u), v: sp, hw: (d.S && d.S.hw) || 0.9, len: 2.4 };
   }
   danger(p) {
@@ -851,6 +901,16 @@ export class People {
       const along = rx * fx + rz * fz;
       if (along > 0.05 && along < best && Math.abs(rx * fz - rz * fx) < w + 0.1 && Math.abs(pl.pos.y - p.y) < 1.5) { best = along; who = 'player'; }
     }
+    // an animal, a car: as far as its near edge (as if a person stood there)
+    for (let i = 0; i < this.nObst; i++) {
+      const o = this.obst[i];
+      const rx = o.x - p.x, rz = o.z - p.z, e = o.r - BODY.r;
+      if (Math.abs(rx) > r + o.r + 1 || Math.abs(rz) > r + o.r + 1 || Math.abs(o.y - p.y) > 1.2) continue;
+      const along = rx * fx + rz * fz - e;
+      if (along <= 0.05 || along >= best) continue;
+      if (Math.abs(rx * fz - rz * fx) > w + e) continue;
+      best = along; who = o;
+    }
     this._who = who;
     return best;
   }
@@ -865,7 +925,7 @@ export class People {
       const a = this.grid.get(i * 65536 + j);
       if (a) for (const q of a) if (q !== p && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r) return true;
     }
-    return false;
+    return !!this.obstNear(x, z, BODY.r + 0.04);
   }
   // the player is solid: pushed out of anyone they walk into (and they step back a little)
   pushPlayer() {
@@ -1431,7 +1491,17 @@ export class People {
         const nx = x.lanes[clamp(i + side, 0, x.lanes.length - 1)] !== p.xl ? x.lanes[clamp(i + side, 0, x.lanes.length - 1)] : x.lanes[clamp(i - side, 0, x.lanes.length - 1)];
         if (nx && nx !== p.xl) p.xl = nx;
       } else if (vin > 0.1) vT = Math.min(vT, Math.max(0, vin) * clamp((da - 0.5) / 0.4, 0, 1) + 0.05);
-      else if (da < 0.8) vT = Math.max(0.2, vT * 0.4);
+      else if (w.obj && da < 0.7) {
+        vT = 0;
+        // a car standing on the crossing: round it by another line
+        p.xWait = (p.xWait || 0) + (this.dt || 0.016);
+        if (p.xWait > 1.2 && x.lanes.length > 1) {
+          p.xWait = 0;
+          const i = x.lanes.indexOf(p.xl), side = ((w.x - p.x) * sd.tx + (w.z - p.z) * sd.tz) > 0 ? -1 : 1;
+          const nl = x.lanes[clamp(i + side, 0, x.lanes.length - 1)];
+          p.xl = nl !== p.xl ? nl : x.lanes[clamp(i - side, 0, x.lanes.length - 1)];
+        }
+      } else if (da < 0.8) vT = Math.max(0.2, vT * 0.4);
     }
     p.v += clamp(vT - p.v, -3 * dt, 2 * dt);
     p.xp += p.v * dt;
@@ -1541,7 +1611,7 @@ export class People {
     const vT = (p.st === 'roam' ? 0.85 : 1) * p.vp * (p.dodge > 0 ? 2 : 1);
     // somebody right in front: wait a moment
     const da = d > 0.05 ? this.ahead(p, dx / d, dz / d, 1.1, 0.35) : 9;
-    let v = da < 0.9 && this._who !== 'player' ? 0 : vT;
+    let v = da < 0.9 ? 0 : vT;
     p.stuck = v === 0 ? (p.stuck || 0) + dt : 0;
     if (p.stuck > 3) {
       p.stuck = 0;
@@ -1631,6 +1701,20 @@ export class People {
     p.v = Math.max(p.v, 2);
     p.kt.phone = 0;
     if (p.dist < 30) this.sounds.push({ type: 'gasp', x: p.x, y: p.y + 1.5, z: p.z, voice: p.L.voice, pres: p.L.pres });
+  }
+  // the player's car ran into p (they had nowhere to go, or it crept up on them): a start,
+  // and out of its way
+  bumped(p, V) {
+    if (!p || p.gone || p.st === 'dodge' || this.people.indexOf(p) < 0) return;
+    if (p.st === 'sit' || p.st === 'gsit' || p.st === 'enter' || p.st === 'shift') {
+      if (this.time - (p.gaspAt || -9) > 3 && p.dist < 30) { p.gaspAt = this.time; this.sounds.push({ type: 'gasp', x: p.x, y: p.y + 1.5, z: p.z, voice: p.L.voice, pres: p.L.pres }); }
+      return;
+    }
+    const sg = (V.u || 0) < 0 ? -1 : 1, keep = this.car;
+    this.car = { x: V.x, z: V.z, fx: Math.sin(V.yaw) * sg, fz: Math.cos(V.yaw) * sg, v: Math.max(1, Math.abs(V.u || 0)), hw: V.S.hw, len: 2.4 };
+    p.gaspAt = this.time;
+    this.dodge(p);
+    this.car = keep;
   }
   dodgeStep(p, dt) {
     const q = p.path && p.path[p.pi];

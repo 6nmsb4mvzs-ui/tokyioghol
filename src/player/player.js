@@ -191,6 +191,12 @@ export class Player {
   }
 
   step(h) {
+    const col = this.col;
+    // (people and animals round the player are solid: walked into, not through)
+    col.withBodies = true;
+    try { this.move(h); } finally { col.withBodies = false; }
+  }
+  move(h) {
     const col = this.col, p = this.pos;
     const ox = p.x, oz = p.z;
     p.x += this.vel.x * h; p.z += this.vel.z * h;

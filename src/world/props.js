@@ -14,6 +14,17 @@ const PINK = lin('#ffb0c8');
 const LANTERN_RED = lin('#ff7a3c');
 const BOLT = { sides: 15 };
 
+// Colliders of a prop drawn into a chunk's builder (mb.ctx is its BuildCtx; a prop drawn
+// anywhere else has none): a post standing at (x, z), or a capsule between two points of the
+// prop's own frame (x, z, yaw as given to mb.at)
+function post(mb, x, z, r, y1, y0 = 0) { const C = mb.ctx; if (C) C.box(x - r, y0, z - r, x + r, y1, z + r); }
+function segL(mb, x, z, yaw, ax, az, bx, bz, r, y1, y0 = 0) {
+  const C = mb.ctx;
+  if (!C) return;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  C.seg(x + ax * c + az * s, z - ax * s + az * c, x + bx * c + bz * s, z - bx * s + bz * c, y0, y1, r);
+}
+
 export function streetLamp(ctx, x, z, yaw, style, thr) {
   const mb = ctx.mb;
   // per-neighbourhood brightness / colour plus a little lamp-to-lamp variation
@@ -29,9 +40,11 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     const wx = x + Math.sin(yaw) * 1.6, wz = z + Math.cos(yaw) * 1.6;
     light(wx, 7.4, wz, LED, 4, 16, thr, { pool: 6.5, halo: 0.9, haloI: 0.5 });
     perch(mb, 'top', wx, 7.73, wz, yaw);
+    post(mb, x, z, 0.14, 6);
   } else if (style === 'classic') {
     mb.hex('#2c2f33').cyl(0, 0, 0, 0.14, 0.09, 4.6, 8, 1);
     mb.cbox(0, 0, 0, 0.4, 0.5, 0.4);
+    post(mb, x, z, 0.2, 4.4);
     mb.beam(-0.7, 4.5, 0, 0.7, 4.5, 0, 0.06, 0.06);
     perch(mb, 'top', x, 4.6, z, yaw);
     for (const sx of [-0.7, 0.7]) {
@@ -49,6 +62,7 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     ctx.sb.white().sign(0.45, 2.8, 0, 0.6, 1.9, Math.PI / 2, e, true);
     light(x, 5.6, z, COOLW, 2.6, 12, thr, { pool: 4.5, halo: 0.8 });
     perch(mb, 'top', x, 6.02, z, yaw);
+    post(mb, x, z, 0.12, 5.4);
   } else if (style === 'pole') {
     // small lamp arm on a concrete utility pole (pole drawn separately)
     mb.hex('#b9b6ae').beam(0, 5.2, 0, 0, 5.4, 1.0, 0.06, 0.06);
@@ -62,6 +76,7 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     mb.mat(L.WOOD).hex('#3a2818').cbox(0, 3.15, 0, 0.55, 0.08, 0.55);
     light(x, 2.85, z, WARM2, 1.6, 8, thr, { pool: 3.2, halo: 0.6 });
     perch(mb, 'top', x, 3.23, z, yaw);
+    post(mb, x, z, 0.12, 2.6);
   }
   mb.reset();
 }
@@ -148,6 +163,7 @@ export function acUnit(mb, x, y, z, yaw) {
   mb.mat(L.GRATING).hex('#9a9a96').cyl(0.08, 0.3, 0.005, 0.2, 0.2, 0.001, 8, 0);
   mb.mat(L.METAL).hex('#4a4c4e').box(-0.36, 0.06, 0, 0.28, 0.54, 0.01, { sides: 4, top: false });
   mb.reset();
+  if (y < 1.2) segL(mb, x, z, yaw, -0.26, -0.14, 0.26, -0.14, 0.15, y + 0.6, y);
 }
 
 // Trees. kind: cherry | zelkova | ginkgo | pine | bush | maple
@@ -158,6 +174,8 @@ export function tree(ctx, x, z, kind, s = 1, y = 0) {
   if (kind === 'bush') {
     mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#3f6b2e', '#4a7a34', '#365f28'])).blob(0, 0.45 * s, 0, 0.8 * s, 0.55 * s, 0.8 * s, 6, 4, 0.2, seed);
     mb.reset();
+    // (a little inside the leaves: one brushes into a bush before stopping)
+    ctx.seg(x, z, x, z, y, y + 0.9 * s, 0.6 * s).soft = true;
     return;
   }
   const h = (kind === 'pine' ? 5 : kind === 'cherry' ? 3.2 : 5.5) * s;
@@ -236,6 +254,8 @@ export function bicycle(mb, x, z, yaw, color) {
   mb.beam(0.45, 0.95, -0.25, 0.45, 0.95, 0.25, 0.04, 0.04);
   mb.hex('#9a9a9a').cbox(0.62, 0.7, 0, 0.3, 0.2, 0.3); // basket
   mb.reset();
+  // wheel to wheel (and the bars): a parked bicycle is in the way along its whole length
+  segL(mb, x, z, yaw, -0.68, 0, 0.66, 0, 0.21, 1.0);
 }
 
 export function bollard(mb, x, z) {
@@ -243,6 +263,7 @@ export function bollard(mb, x, z) {
   mb.blob(0, 0.85, 0, 0.11, 0.08, 0.11, 8, 3, 0, 1);
   mb.hex('#2a2a2a').cyl(0, 0.55, 0, 0.115, 0.115, 0.05, 8, 0);
   mb.reset();
+  post(mb, x, z, 0.12, 0.93);
 }
 
 export function trafficMirror(ctx, x, z, yaw) {
@@ -253,6 +274,7 @@ export function trafficMirror(ctx, x, z, yaw) {
   mb.mat(L.METAL, 0, F_GLASS).hex('#d8e0e8').disc(0, 2.58, 0.25, 0.36, 10, false);
   mb.mat(L.PAINT).hex('#e86a1a').disc(0, 2.55, 0.18, 0.42, 10, true);   // its back, seen from below
   mb.reset();
+  post(mb, x, z, 0.07, 2.9);
 }
 
 export function nobori(ctx, x, z, yaw) {
@@ -264,6 +286,7 @@ export function nobori(ctx, x, z, yaw) {
   ctx.sb.at(x, 0, z, yaw).mat(0, 0.25, 0, 0.5).white().sign(0.26, 0.6, 0, 0.5, 1.9, 0, e, true, false);
   ctx.sb.flexFn = null;
   ctx.mb.reset();
+  post(ctx.mb, x, z, 0.05, 2.6);
 }
 
 export function bench(mb, x, z, yaw) {
@@ -272,6 +295,7 @@ export function bench(mb, x, z, yaw) {
   mb.mat(L.METAL).hex('#3a3c3e').box(-0.8, 0, -0.2, -0.72, 0.42, 0.2).box(0.72, 0, -0.2, 0.8, 0.42, 0.2);
   perch(mb, 'bench', x, 0.48, z, yaw, 0.9, 0.3);
   mb.reset();
+  segL(mb, x, z, yaw, -0.68, -0.03, 0.68, -0.03, 0.27, 0.85);
 }
 
 export function trashBins(mb, x, z, yaw) {
@@ -283,12 +307,14 @@ export function trashBins(mb, x, z, yaw) {
   });
   perch(mb, 'bins', x, 0.89, z, yaw, 0.63, 0.21);
   mb.reset();
+  segL(mb, x, z, yaw, -0.42, 0, 0.42, 0, 0.21, 0.89);
 }
 
 export function plantPot(mb, x, z, s = 1, rng) {
   mb.at(x, 0, z, 0).mat(L.CONCRETE).hex(rng.pick(['#8a5a3a', '#6a6a6a', '#b8b0a0', '#a04a2a'])).cyl(0, 0, 0, 0.2 * s, 0.26 * s, 0.38 * s, 7, 1);
   mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#4a7a34', '#3f6b2e', '#5a8a3a'])).blob(0, 0.6 * s, 0, 0.32 * s, 0.32 * s, 0.32 * s, 6, 4, 0.3, Math.round(x * 10));
   mb.reset();
+  post(mb, x, z, 0.26 * s, Math.max(0.6, 0.9 * s));
 }
 
 export function roadSignPole(ctx, x, z, yaw, idx) {
@@ -296,6 +322,7 @@ export function roadSignPole(ctx, x, z, yaw, idx) {
   ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8cccf').cyl(0, 0, 0, 0.04, 0.04, 2.9, 5, 1);
   ctx.sb.at(x, 0, z, yaw).mat(0, 0.15, 0, 1).white().sign(0, 2.25, 0.05, 0.62, 0.62, 0, e, true, false);
   ctx.mb.reset();
+  post(ctx.mb, x, z, 0.06, 2.9);
 }
 
 export function guardrail(mb, x0, z0, x1, z1) {
@@ -335,6 +362,7 @@ export function mailbox(mb, x, z, yaw) {
   mb.box(-0.25, 0.7, -0.22, 0.25, 1.35, 0.22);
   mb.hex('#111').box(-0.15, 1.15, 0.22, 0.15, 1.2, 0.23, { sides: 4 });
   mb.reset();
+  post(mb, x, z, 0.25, 1.35);
 }
 
 export function busStop(ctx, x, z, yaw, o = {}) {
@@ -375,6 +403,9 @@ export function busStop(ctx, x, z, yaw, o = {}) {
   ctx.light(x + (-2.4) * c, 1.2, z - (-2.4) * s, COOLW, 0.8, 4, 0, { always: true, pool: 1.4, halo: 0, poolI: 0.5 });
   const [ax, az] = L0(-2.1, 0.72), [bx, bz] = L0(2.1, 0.72);
   ctx.seg(ax, az, bx, bz, 0, 2.4, 0.06);
+  for (const px of [-2.1, 2.1]) { const [fx, fz] = L0(px, -0.75); post(mb, fx, fz, 0.06, 2.45); }
+  { const [gx0, gz0] = L0(2.1, -0.4), [gx1, gz1] = L0(2.1, 0.7); ctx.seg(gx0, gz0, gx1, gz1, 0, 2.4, 0.04); }
+  if (o.pole !== false) { const [qx, qz] = L0(2.7, -0.6); post(mb, qx, qz, 0.07, 2.7); }
   const [cx0, cz0] = L0(-2.12, -0.35), [cx1, cz1] = L0(-2.12, 0.74);
   ctx.seg(cx0, cz0, cx1, cz1, 0, 2.4, 0.12);
 }
@@ -384,6 +415,7 @@ export function trafficCone(mb, x, z) {
   mb.hex('#f0f0f0').cyl(0, 0.3, 0, 0.115, 0.09, 0.12, 6, 0);
   mb.hex('#222').box(-0.22, 0, -0.22, 0.22, 0.04, 0.22);
   mb.reset();
+  post(mb, x, z, 0.18, 0.7);
 }
 
 export { WARM, WARM2, COOLW, LED, SODIUM, PINK };

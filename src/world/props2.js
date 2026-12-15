@@ -24,6 +24,7 @@ export function hydrant(ctx, x, z, yaw) {
   mb.mat(L.WHITE).hex('#f4f4f0').box(0.37, 2.12, -0.04, 0.73, 2.2, -0.035, { sides: 4, top: false });
   mb.reset();
   ctx.box(x - 0.2, 0, z - 0.2, x + 0.2, 0.7, z + 0.2);
+  { const c = Math.cos(yaw), s = Math.sin(yaw), px = x + 0.55 * c - 0.1 * s, pz = z - 0.55 * s - 0.1 * c; ctx.box(px - 0.05, 0, pz - 0.05, px + 0.05, 2.4, pz + 0.05); }
 }
 
 export function utilityCabinet(ctx, x, z, yaw, rng) {
@@ -247,6 +248,7 @@ export function delineator(mb, x, z, col = '#f06a1a') {
   mb.hex(col).cyl(0, 0.05, 0, 0.04, 0.035, 0.75, 6, 1);
   mb.mat(L.WHITE, 0, F_GLASS).hex('#f4f4f4').cyl(0, 0.55, 0, 0.042, 0.042, 0.05, 6, 0).cyl(0, 0.66, 0, 0.04, 0.04, 0.05, 6, 0);
   mb.reset();
+  if (mb.ctx) mb.ctx.box(x - 0.06, 0, z - 0.06, x + 0.06, 0.8, z + 0.06);
 }
 
 // Coin-parking meter on the kerb: post, head with a small screen and a numbered bay plate

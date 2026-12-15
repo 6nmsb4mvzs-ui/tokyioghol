@@ -1,14 +1,14 @@
 {
-  "version": "0.15.0",
-  "build": 19,
+  "version": "0.15.1",
+  "build": 20,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-15",
   "notes": [
-    "People in the streets: a district- and time-aware population on every pavement near the player, from busy neon and shopping streets to quiet late-night residential roads",
-    "13 coherent clothing styles (streetwear, alternative, vintage, Y2K, skate, oversized, dark, casual and everyday wear) with varied garments, hair, hats, bags and accessories; no lookalikes side by side",
-    "Walking, browsing shop fronts, sitting, looking round, waiting for the green man, crossing, going in and out of open venues, and groups of friends walking and gathering",
-    "Pedestrian navigation along pavements, lanes, corners and crossings, clear of buildings, parked cars and traffic; cars wait for people crossing",
-    "Crowd sound: a murmur that follows the crowd, synthesised overheard speech, laughter, gasps and footsteps"
+    "Your parked car is solid to the traffic wherever you leave it: cars squeeze past at the kerb, or stop and honk if they cannot get by",
+    "People and animals are solid: you stop against them on foot, and your car stops against them with a bump; they get out of the way",
+    "Cats and dogs walk round you, people and each other, and people step round animals and your car",
+    "Hitboxes for bicycles, scooters, lamps, bollards, benches, bins, pots, signs, bus stops, fences, rooftop clutter and more",
+    "Smoother steering round parked cars just past junctions"
   ]
 }

@@ -37,6 +37,7 @@ import { hashF, hashInt, clamp } from '../../core/rng.js';
 import { makeCityMaterial, U } from '../../gfx/materials.js';
 import { LAYER_REFLECT } from '../visibility.js';
 import { blockAt } from '../cables.js';
+import { bodyList, pushBody } from '../collision.js';
 import { animalGeoms, animalMaterial, partMesh, CAT, DOG, BIRD, CAT_COATS, DOG_COATS, BIRDS, pickCoat } from './models.js';
 
 const C_CAT = 1, C_DOG = 2, C_PERCH = 4, C_GROUND = 8;
@@ -108,6 +109,10 @@ export class Wildlife {
     this.active = [];             // animals and flocks being simulated
     this.sounds = [];             // events for the audio (type, x, y, z, ...)
     this.peds = [];               // cats and dogs on a carriageway (for the traffic)
+    // the cats and dogs near the player as solid bodies (the player and the driven car run
+    // into them; people step round them)
+    this.bodies = bodyList();
+    if (this.col && this.col.addBodyList) this.col.addBodyList(this.bodies);
     this.loops = new Map();       // block id -> walking loop round it
     this.frame = 0;
     this.actT = 0;
@@ -525,10 +530,38 @@ export class Wildlife {
       o.acc = 0;
       if (o.birds) this.stepFlock(o, d); else this.stepQuad(o, d);
     }
+    this.updateBodies();
     this.soundsUpdate(dt);
     this.stats.ms = this.stats.ms * 0.95 + (performance.now() - t0) * 0.05;
   }
 
+  // the cats and dogs round the player, where they are now
+  updateBodies() {
+    const B = this.bodies, pl = this.g.player;
+    B.n = 0;
+    if (!pl || !pl.pos) return;
+    for (const a of this.active) {
+      if (a.birds || Math.abs(a.x - pl.pos.x) > 70 || Math.abs(a.z - pl.pos.z) > 70) continue;
+      const k = a.scale || 1;
+      pushBody(B, a, a.x, a.z, (a.sp === 'cat' ? 0.17 : 0.24) * k, a.y, a.y + ROOM[a.sp].h * k + 0.05);
+    }
+  }
+  // in the way of a cat or dog stepping to (x, z): the player, a person, another animal
+  blockedBy(a, x, z, r) {
+    const P = this.g.player, h = ROOM[a.sp].h * (a.scale || 1);
+    if (P && P.pos && !P.car && !(this.g.transit && this.g.transit.ride)) {
+      const dx = x - P.pos.x, dz = z - P.pos.z, R = r + 0.34;
+      if (dx * dx + dz * dz < R * R && P.pos.y < a.y + h && P.pos.y + 1.75 > a.y) return P.pos;
+    }
+    const c = this.col.bodyAt ? this.col.bodyAt(x, z, r + 0.04, a.y + 0.02, a.y + h, a) : null;
+    return c ? (this._bp || (this._bp = { x: 0, z: 0 }), this._bp.x = c.ax, this._bp.z = c.az, this._bp) : null;
+  }
+  // the player's car ran into it: off, quickly
+  bumped(a, V) {
+    if (!a || a.birds || !a.active || a.st === 'jump') return;
+    this.flee(a, { x: V.x, y: V.y || a.y, z: V.z, v: 3, r: 2, car: true });
+    if (a.sp === 'cat') this.emit('meow', a, { pitch: 1.25 }); else this.emit('bark', a, { small: a.scale < 0.9 });
+  }
   // the player (on foot or in a car) and the cars nearby: what animals keep away from
   threatsUpdate() {
     const g = this.g, T = this.threats || (this.threats = []);
@@ -541,6 +574,18 @@ export class Wildlife {
     }
     const TF = g.traffic;
     if (TF && TF.cars) for (const c of TF.cars) if (c.v > 1.5 && Math.abs(c.x - P.pos.x) < 90 && Math.abs(c.z - P.pos.z) < 90) T.push({ x: c.x, y: c.y || 0, z: c.z, v: c.v, r: 2, car: true });
+    // people walking by (a cat watches them, and gets out from under their feet)
+    const N = g.people;
+    if (N && N.people && P && P.pos) {
+      const tp = this._tp || (this._tp = []);
+      let k = 0;
+      for (const p of N.people) {
+        if (p.gone || p.v < 0.3 || Math.abs(p.x - P.pos.x) > 35 || Math.abs(p.z - P.pos.z) > 35) continue;
+        const t = tp[k] || (tp[k] = { x: 0, y: 0, z: 0, v: 0, r: 0.25, person: true });
+        t.x = p.x; t.y = p.y; t.z = p.z; t.v = p.v; k++;
+        T.push(t);
+      }
+    }
   }
   // the nearest threat to (x, z) within r: { t, d } or null
   threat(x, y, z, r) {
@@ -681,11 +726,12 @@ export class Wildlife {
     if (th) {
       const t = th.t;
       if (th.d < 7) a.look = t;
-      const scare = cat ? (th.d < 1.1 || (th.d < 3.2 && t.v > 3) || (t.car && th.d < 4 && t.v > 1.5)) : (t.car && th.d < 2.5 && t.v > 1.5);
+      const scare = t.person ? cat && th.d < 0.55 && a.y < t.y + 0.4
+        : cat ? (th.d < 1.1 || (th.d < 3.2 && t.v > 3) || (t.car && th.d < 4 && t.v > 1.5)) : (t.car && th.d < 2.5 && t.v > 1.5);
       if (scare && a.st !== 'jump' && !(a.path && a.fast)) { if (this.canThink()) this.flee(a, t); }
-      else if (!awake && th.d < 2.2 && t.v > 0.3) { a.st = cat ? 'loaf' : 'lie'; a.t = 6 + rnd(a) * 8; }
+      else if (!awake && th.d < (t.person ? 0.9 : 2.2) && t.v > 0.3) { a.st = cat ? 'loaf' : 'lie'; a.t = 6 + rnd(a) * 8; }
       if (!cat && a.barky && th.d < 6 && t.me && (a.barkT || 0) <= 0 && a.st !== 'sleep' && rnd(a) < dt * 0.3) { a.barkT = 25 + rnd(a) * 30; this.emit('bark', a, { small: a.scale < 0.9 }); }
-      if (cat && th.d < 1.4 && t.v < 0.6 && (a.st === 'sit' || a.st === 'loaf') && (a.purrT || 0) <= 0) { a.purrT = 30; this.emit('purr', a); }
+      if (cat && t.me && th.d < 1.4 && t.v < 0.6 && (a.st === 'sit' || a.st === 'loaf') && (a.purrT || 0) <= 0) { a.purrT = 30; this.emit('purr', a); }
     } else a.look = null;
     if (a.barkT > 0) a.barkT -= dt;
     if (a.purrT > 0) a.purrT -= dt;
@@ -892,9 +938,33 @@ export class Wildlife {
       const base = cat ? (a.fast ? 1.9 : 0.5) : (a.fast ? 2.2 : 0.95);
       const v = base * clamp(1 - Math.abs(turn) / 1.6, 0.15, 1) * (this.env.rain > 0.25 ? 1.35 : 1);
       a.speed = v;
+      // someone in the way (the player, a person, another animal): round them where there is
+      // room, else wait for them to go by
+      const bodyR = (cat ? 0.17 : 0.24) * a.scale;
+      let yawStep = a.yaw;
+      const by = this.blockedBy(a, a.x + Math.sin(a.yaw) * Math.max(0.12, v * dt), a.z + Math.cos(a.yaw) * Math.max(0.12, v * dt), bodyR);
+      if (by) {
+        const sd = (by.x - a.x) * Math.cos(a.yaw) - (by.z - a.z) * Math.sin(a.yaw) > 0 ? -1 : 1;
+        let found = false;
+        for (const da of [0.75 * sd, 1.35 * sd, -0.75 * sd, -1.35 * sd]) {
+          const yy = a.yaw + da, mx = a.x + Math.sin(yy) * Math.max(0.12, v * dt), mz = a.z + Math.cos(yy) * Math.max(0.12, v * dt);
+          if (this.blockedBy(a, mx, mz, bodyR)) continue;
+          const g2 = this.groundNear(mx, mz, a.y, 0.36, 0.4);
+          if (g2 === null || !this.roomAt(mx, g2, mz, ROOM[a.sp].r * 0.9, ROOM[a.sp].h)) continue;
+          yawStep = yy; found = true; break;
+        }
+        if (!found) {
+          a.speed = 0; a.vx = a.vz = 0; a.st = 'stand';
+          a.waitB = (a.waitB || 0) + dt;
+          if (a.waitB > 3.5) { a.waitB = 0; this.abort(a); }
+          return;
+        }
+        a.yaw += wrapA(yawStep - a.yaw) * Math.min(1, dt * 6);
+      }
+      a.waitB = 0;
       if (d < 0.08 + v * dt) { a.x = p.x; a.z = p.z; if (p.y !== undefined) a.y = this.groundNear(a.x, a.z, a.y, 0.4, 0.6) ?? a.y; a.pi++; }
       else {
-        const nx = a.x + Math.sin(a.yaw) * v * dt, nz = a.z + Math.cos(a.yaw) * v * dt;
+        const nx = a.x + Math.sin(yawStep) * v * dt, nz = a.z + Math.cos(yawStep) * v * dt;
         const g = this.groundNear(nx, nz, a.y, 0.36, 0.4);
         const R = ROOM[a.sp], nose = BODY[a.sp].pts[0] * a.scale;
         const hx = nx + Math.sin(a.yaw) * nose, hz = nz + Math.cos(a.yaw) * nose;

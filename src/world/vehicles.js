@@ -153,7 +153,9 @@ export function scooter(ctx, x, z, yaw, rng) {
   mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#e8ecf0').box(-0.07, 0.98, 0.6, 0.07, 1.06, 0.66);
   if (rng.chance(0.5)) mb.mat(L.PAINT).hex('#2a2a2a').box(-0.2, 0.72, -0.78, 0.2, 1.0, -0.42); // top box
   mb.reset();
-  ctx.box(x - 0.45, 0, z - 0.45, x + 0.45, 1.0, z + 0.45);
+  // nose to tail (its length runs along local z)
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  ctx.seg(x - s * 0.55, z - c * 0.55, x + s * 0.42, z + c * 0.42, 0, 1.05, 0.25);
 }
 
 export const VEH_LIGHT = lin('#fff0c8');

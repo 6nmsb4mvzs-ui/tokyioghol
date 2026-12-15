@@ -197,6 +197,12 @@ export class CarSound {
         if (v > 0.5) for (let i = 0; i < 5; i++) B(5200 + Math.random() * 2500, 6, 0.08, 0.05 * v, 'bandpass', 0.06 + i * 0.05 + Math.random() * 0.04);
         break;
       }
+      case 'bump': {
+        // a body against the bumper: a dull knock
+        const v = clamp(e.v / 4, 0.2, 1);
+        B(150, 0.8, 0.18, 0.3 * v, 'lowpass'); B(700, 1.5, 0.06, 0.06 * v, 'bandpass', 0.005);
+        break;
+      }
       case 'doorOpen':
         B(1900, 2, 0.05, 0.1); B(520, 1.4, 0.09, 0.12, 'bandpass', 0.03); B(3800, 0.8, 0.25, 0.02, 'highpass', 0.08);
         break;

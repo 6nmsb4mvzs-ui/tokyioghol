@@ -724,6 +724,18 @@ export class Traffic {
     for (const q of out) q.cross = twoWay && R.nl === 1 && q.shift + 0.9 > o + 0.15;
     return out;
   }
+  // the sideways offset at ps on piece k of a plan: through a junction too, easing into the
+  // offset round something just past the mouth of the next run (or out of one just before the
+  // end of the last), so the body does not jump sideways where the pieces meet
+  latOn(plan, k, ps) {
+    const P = plan[k];
+    if (P.run) return this.latAt(P, ps);
+    let v = 0;
+    const N = plan[k + 1], B = plan[k - 1];
+    if (N && N.run && N.obs && N.obs.length) v = this.latAt(N, ps - P.total);
+    if (B && B.run && B.obs && B.obs.length) { const w = this.latAt(B, B.total + ps); if (Math.abs(w) > Math.abs(v)) v = w; }
+    return v;
+  }
   // the sideways offset of a car's axle at s on run R
   latAt(R, s) {
     const obs = R.obs;
@@ -1030,7 +1042,19 @@ export class Traffic {
         if (m.owner === car) continue;
         const ex = m.x - car.x, ez = m.z - car.z;
         if (ex * ex + ez * ez > (look + 6) ** 2 || ex * car.fx + ez * car.fz < 0) continue;
-        if (!pts) { pts = this._pts || (this._pts = []); pts.length = 0; for (let ds = S.zMax; ds < look; ds += 1.6) { this.planAt(car, ds, PC); const lt = PC.k >= 0 && plan[PC.k].run ? this.latAt(plan[PC.k], PC.ps) : 0; pts.push(PC.x - PC.dz * lt, PC.z + PC.dx * lt, ds); } }
+        if (!pts) {
+          // where our body will be as it goes by (between its axles, as place() puts it: the
+          // rear one still coming over when the front has moved out)
+          pts = this._pts || (this._pts = []); pts.length = 0;
+          const W = S.wheel, tw = -W.zr / (W.zf - W.zr);
+          for (let ds = S.zMax; ds < look; ds += 1.6) {
+            this.planAt(car, ds + W.zr, PC); const lr = this.latOn(plan, PC.k, PC.ps);
+            this.planAt(car, ds + W.zf, PC); const lf = this.latOn(plan, PC.k, PC.ps);
+            const lt = lr + (lf - lr) * tw;
+            this.planAt(car, ds, PC);
+            pts.push(PC.x - PC.dz * lt, PC.z + PC.dx * lt, ds);
+          }
+        }
         const lim = lim0 + m.r;
         for (let i = 0; i < pts.length; i += 3) {
           const qx = m.x - pts[i], qz = m.z - pts[i + 1];
@@ -1097,7 +1121,7 @@ export class Traffic {
   place(car, dt) {
     const S = car.S, W = S.wheel, plan = car.plan;
     this.planAt(car, W.zf, PA); this.planAt(car, W.zr, PB);
-    const lf = plan[PA.k].run ? this.latAt(plan[PA.k], PA.ps) : 0, lr = plan[PB.k].run ? this.latAt(plan[PB.k], PB.ps) : 0;
+    const lf = this.latOn(plan, PA.k, PA.ps), lr = this.latOn(plan, PB.k, PB.ps);
     const fx = PA.x - PA.dz * lf, fz = PA.z + PA.dx * lf, rx = PB.x - PB.dz * lr, rz = PB.z + PB.dx * lr;
     const t = -W.zr / (W.zf - W.zr);
     const x = rx + (fx - rx) * t, z = rz + (fz - rz) * t, y = PB.y + (PA.y - PB.y) * t;
@@ -1135,6 +1159,18 @@ export class Traffic {
     if (V) {
       const f = V.fwd(), l = V.left(), S = V.S, vx = f[0] * V.u + l[0] * V.w, vz = f[1] * V.u + l[1] * V.w;
       for (const z of [S.zMin + S.hw, (S.zMin + S.zMax) / 2, S.zMax - S.hw]) this.mover(V.x + f[0] * z, V.z + f[1] * z, S.hw + 0.05, vx, vz, 'player', null);
+    }
+    // the player's car, parked wherever it was left: across a lane, in a junction, on a bend.
+    // A little narrower than the body, so the traffic steering round it at the kerb (the lane
+    // obstacles) still fits past; anything that would touch it stops (and honks).
+    const M = this.mine;
+    if (M && Math.abs(M.x - P.pos.x) < SIM_R + 30 && Math.abs(M.z - P.pos.z) < SIM_R + 30) {
+      const S = M.S, fx = Math.sin(M.yaw), fz = Math.cos(M.yaw), r = S.hw - 0.1;
+      const n = Math.max(3, Math.ceil((S.zMax - S.zMin) / (r * 1.6)));
+      for (let k = 0; k < n; k++) {
+        const z = S.zMin + r + (S.zMax - S.zMin - 2 * r) * k / (n - 1);
+        this.mover(M.x + fx * z, M.z + fz * z, r, 0, 0, 'player', null);
+      }
     }
     if (g.transit) for (const b of g.transit.vehicles) {
       if (b.route.kind !== 'bus' || !b.head || !b.tail) continue;
@@ -1206,7 +1242,7 @@ export class Traffic {
   }
 
   // ---------------------------------------------------------------- events from the car
-  event(type, veh, v) {
+  event(type, veh, v, body = null) {
     if (type === 'crash') {
       this.sounds.push({ type: 'crash', x: veh.x, z: veh.z, v });
       // the car we hit stops (and says so)
@@ -1216,6 +1252,13 @@ export class Traffic {
         if (v > 2.5 && (c.horn > 1.5 || c.horn < 0)) { c.horn = 1; this.sounds.push({ type: 'horn', x: c.x, z: c.z, kind: c.kind, long: true }); }
       }
     } else if (type === 'shift') this.sounds.push({ type: 'shift', x: veh.x, z: veh.z });
+    else if (type === 'bump') {
+      // into a person or an animal: a soft knock (now and then), and they get out of the way
+      if (v > 0.4 && this.clock - (this.bumpAt || -9) > 0.6) { this.bumpAt = this.clock; this.sounds.push({ type: 'bump', x: veh.x, z: veh.z, v }); }
+      const g = this.g;
+      if (body && body.sp) { if (g.wildlife && g.wildlife.bumped) g.wildlife.bumped(body, veh); }
+      else if (body && g.people && g.people.bumped) g.people.bumped(body, veh);
+    }
   }
 
   // ---------------------------------------------------------------- the player's car
@@ -1537,6 +1580,7 @@ export class Traffic {
     }
     V.rig = this.takeRig(V.model);
     this.mine = V;
+    this.spotGen++;
     if (st.in) {
       const P = this.g.player;
       this.mine = null; this.drive = V;
