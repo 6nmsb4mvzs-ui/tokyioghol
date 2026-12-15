@@ -24,6 +24,7 @@ import { Interiors } from './world/interiors/manager.js';
 import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
 import { Wildlife } from './world/wildlife/system.js';
+import { People } from './world/npc/system.js';
 
 const $ = (id) => document.getElementById(id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -116,6 +117,8 @@ class Game {
     this.traffic = new Traffic(this);
     // stray cats, dogs and city birds, living where they are found (nothing to do with them)
     this.wildlife = new Wildlife(this);
+    // the people of the city: walking its pavements, browsing, sitting, crossing, in groups
+    this.people = new People(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -188,6 +191,7 @@ class Game {
   // different program variants than the screen: compile with that target bound.
   warmShaders() {
     const r = this.rnd.r, hidden = [];
+    if (this.people) this.people.warm();
     this.scene.traverse((o) => { if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; } });
     const rt = r.getRenderTarget();
     try {
@@ -329,6 +333,15 @@ class Game {
       TR.after(dt);
       TF.after(dt);
       this.wildlife.update(dt);
+      this.people.update(dt);
+      // what the traffic yields to on the carriageway: people crossing, and animals
+      {
+        const peds = this._peds || (this._peds = []);
+        peds.length = 0;
+        for (const p of this.people.peds) peds.push(p);
+        for (const p of this.wildlife.peds) peds.push(p);
+        TF.peds = peds;
+      }
       this.player.umbrellaOpen = this.player.char.umb.visible;
       // E: board, get off, sit in a train or bus; in the venues the door, seat or thing in
       // front; walking off a seat stands up
@@ -397,6 +410,7 @@ class Game {
     this.transit.present(this.camera);
     this.traffic.present(this.camera);
     this.wildlife.present(this.camera);
+    this.people.present(this.camera);
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
     this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
@@ -423,7 +437,8 @@ class Game {
         const v = this.world.vis.stats, ri = this.rnd.r.info.render;
         const ts = this.traffic.stats;
         const ws = this.wildlife.stats;
-        this.fpsText += ` · ${v.inView} cells · ${v.occluded} hidden · ${v.lod} far · ${ri.calls} calls · ${ts.cars} cars · ${ws.cats + ws.dogs} animals, ${ws.birds} birds`;
+        const ps = this.people.stats;
+        this.fpsText += ` · ${v.inView} cells · ${v.occluded} hidden · ${v.lod} far · ${ri.calls} calls · ${ts.cars} cars · ${ps.people} people · ${ws.cats + ws.dogs} animals, ${ws.birds} birds`;
       }
       this.fpsAcc = 0; this.fpsN = 0;
       if (this.started && !this.paused && fps < 26) this.slowT++; else this.slowT = 0;

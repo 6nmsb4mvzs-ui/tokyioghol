@@ -525,7 +525,6 @@ export class Wildlife {
       o.acc = 0;
       if (o.birds) this.stepFlock(o, d); else this.stepQuad(o, d);
     }
-    if (g.traffic) g.traffic.peds = this.peds;
     this.soundsUpdate(dt);
     this.stats.ms = this.stats.ms * 0.95 + (performance.now() - t0) * 0.05;
   }

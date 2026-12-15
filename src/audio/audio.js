@@ -3,8 +3,8 @@
 // outdoor AC units and transformers humming where they stand (a few pooled voices follow
 // the nearest ones), rain dripping off awnings and water lapping near canals, rivers and the
 // sea. The trains and buses have their own sounds (transit.js), and so do the cars (cars.js)
-// and the cats, dogs and birds (animals.js); the crows heard without a place are only a
-// distant few now that the real ones call from where they sit.
+// and the cats, dogs and birds (animals.js), and the people in the streets (crowd.js); the crows
+// heard without a place are only a distant few now that the real ones call from where they sit.
 //
 // Indoors (interiors/manager.js reports how far inside the player is): the street goes
 // through a muffling bus (lowpass and quieter), the venue's own machines (fridges, the air
@@ -16,6 +16,7 @@ import { Music, styleFor } from './music.js';
 import { TransitSound } from './transit.js';
 import { CarSound } from './cars.js';
 import { AnimalSound } from './animals.js';
+import { CrowdSound } from './crowd.js';
 
 // spatial sources: voices per kind, audible range, distance falloff, level
 const KINDS = {
@@ -107,6 +108,7 @@ export class Audio {
     this.tr = new TransitSound(this);
     this.cars = new CarSound(this);
     this.animals = new AnimalSound(this);
+    this.crowd = new CrowdSound(this);
   }
   // a looping positional voice of one kind: sound graph -> gain -> panner -> master
   voice(kind) {
@@ -279,6 +281,7 @@ export class Audio {
     this.tr.update(dt, g);
     this.cars.update(dt, g);
     this.animals.update(dt, g);
+    this.crowd.update(dt, g);
     // thunder
     if (g.weather.thunderAt !== undefined) {
       g.weather.thunderAt -= dt;

@@ -1,5 +1,231 @@
 # Tokyo Nights: development log
 
+## v0.15.0: people in the streets
+
+### What changed
+
+**A population that fits the place and the hour (`src/world/npc/system.js`)**
+- People walk every pavement within 74 m of the camera. Each block side gets a share by its
+  length, its district and the hour, through 24-hour curves for 7 profiles: neon, commercial,
+  night-time, office, home, work and park.
+- **Commercial and neon streets:** dense through the afternoon and evening, browsing shop
+  fronts and going into shops, cafés and konbini.
+- **Residential streets:** quiet. People come out of and go into the houses' walk-up doors,
+  and the streets empty late at night.
+- **Entertainment and alternative districts:** busiest after dark, with alternative and dark
+  clothing and groups outside the bars, clubs and izakaya.
+- **Shopping streets (shotengai):** steady daytime browsing, with many older shoppers.
+- **Industrial areas and the port:** a few workers.
+- **Parks and waterfronts:** strolling, sitting on benches and the grass, and small
+  gatherings. People enter and leave by the paths.
+- **Measured** (headless, 45 s after arriving):
+
+  | Place | Hour | People |
+  | --- | --- | --- |
+  | neon | 13:00 / 21:30 / 03:00 | 72 / 77 / 22 |
+  | entertainment | 14:00 / 23:00 | 51 / 107 |
+  | shotengai | 11:00 / 21:00 | 78 / 60 |
+  | office | 08:30 / 20:00 | 50 / 26 |
+  | alternative | 22:00 | 82 |
+  | residential | 08:00 / 01:30 | 17 / 2 |
+  | harbour | 17:00 | 15 |
+  | park | 15:00 | 21 |
+  | industrial | 10:00 | 3 |
+  | neon in heavy rain | 19:00 | 44 |
+
+- **Caps by graphics preset:** 230 people on ultra, 180 on high, 130 on medium and 80 on low.
+  At most 200 are drawn.
+
+**Clothes (`src/world/npc/look.js`, `body.js`)**
+- **13 styles**, each a coherent set of garments, combinations, colour palette, patterns,
+  hair, hats, bags and accessories:
+  - Japanese streetwear, alternative, vintage, Y2K, skate, oversized and dark alternative;
+  - contemporary casual;
+  - conventional everyday: office wear and suits, school uniforms, older people's clothes,
+    work clothes and sportswear.
+- **District and hour decide the mix:** suits in the office towers by day; alternative and
+  dark looks in the night-time districts; older shoppers on the shotengai.
+- **Garments:**
+  - 17 tops: tees, oversized tees, shirts, hoodies, knits, jackets, bombers, blazers, coats,
+    puffers, track tops, cardigans and more;
+  - 13 bottoms: slim, straight, wide, cargo and track trousers, shorts, and four skirts;
+  - 5 shoes, 13 hairstyles and 6 hats;
+  - bags: backpack, tote, sling, messenger, handbag and shopper;
+  - 6 accessories: glasses, sunglasses, a face mask, headphones, a scarf and a chain;
+  - in hand: an umbrella, a phone or a skateboard.
+- **Patterns:** stripes, checks, plaid, dots, camouflage, chest prints, denim and knit.
+- **Bags fit the clothes:** the bags with straps come in three sizes. Each strap follows the
+  outside of the top under it, so straps never sink into a thick jacket.
+- **No clipping at the waist:** trousers and skirts stay inside the tightest top above its
+  hem. A check of every bottom against every top finds no overlap.
+- **Rain:** people put on longer clothes and open an umbrella, which replaces a hand-held bag.
+
+**Appearance**
+- Each person also gets a presentation, an age (teen to older), a height and build, skin
+  tone, hair colour (natural, dyed or grey) and a walking pace and gait.
+- **No obvious duplicates nearby:** each new person is the least similar of three
+  candidates to everyone already within 30 m.
+
+**Behaviour**
+- **Walking:** people walk at their own pace and gait phase, so nobody walks in step. They
+  slow behind slower people, pass them, and change lane when the way is blocked.
+- **Stopping:**
+  - stopping to look at their phone, or to look round;
+  - standing at shop fronts and konbini windows;
+  - sitting on benches, and on the grass in parks.
+- **At crossings:** people wait at the kerb for the green man, in rows, then cross within
+  the zebra. They look for cars at unsignalled crossings and lanes. They sidestep someone
+  coming the other way.
+- **Doors:** people go into and come out of the open venues: shops, restaurants, bars,
+  clubs, arcades, konbini, lobbies and walk-ups. An open venue's door opens for them and
+  does not close on them (`npcDoor` in the interiors manager).
+- **Cars:** a car coming too close makes people jump aside with a gasp.
+  - Anyone on a carriageway is in the traffic's pedestrian list, so cars wait for them.
+  - The list now merges people and animals.
+- **The player:** people step aside for the player, and the player is gently pushed out of
+  anyone they walk into.
+
+**Groups**
+- **Friends walking together:** 2–4 people. Each member keeps their own place beside or
+  behind the others and their own pace, rather than a rigid formation.
+- **Gatherings:** groups stand outside konbini, venues and doorways (leaving the doorway
+  clear), and in parks.
+- **Conversation:** group members take turns to speak, with gestures, looks between them and
+  occasional laughter.
+- **How often:** groups make up about 30% of people in the night-time districts, about 22%
+  on commercial streets and less in residential and industrial areas.
+
+**Navigation (`src/world/npc/nav.js`)**
+- **Lanes along each block side:** pavements, or the edge of alleys and lanes where there
+  is no pavement.
+- **Sampled every 0.5 m** against the collision world, the ground height, the water and
+  the curved roads and railways. A sample with no clear neighbour along the side is dropped,
+  so there are no gaps between posts.
+- **Parked cars:** the samples under them are blocked.
+- **Corners** join the sides of a block. **Crossings** join blocks: zebras at the signals
+  and on major roads, and unmarked crossings on lanes. Each crossing's lines are checked
+  from kerb to kerb.
+- **Shop fronts and venue doors** are found along each side.
+- **Built lazily**, nearest side first, in 0.5 ms slices within 0.7 ms a frame, or 3 ms
+  while nothing near is ready yet.
+- **Off the lanes** (to a shop front, a door or a kerb place), each step is checked against
+  the colliders.
+- **Measured:**
+  - across the 16-run sweep, nobody was inside geometry in 15 runs and one person in the
+    other;
+  - 0–1 overlapping pairs in each run;
+  - no crossing started against a red light.
+
+**Sound (`src/audio/crowd.js`)**
+- **Crowd murmur:** as loud as the people near the camera are many and close. It is quieter
+  in the rain and muffled indoors.
+- **Talking:** up to three voices follow the nearest people who are speaking. Each voice is
+  synthesised at the person's own pitch, through moving vowel formants, with consonant hiss.
+  - Syllables, vowels, phrase lengths, pauses and intonation are drawn fresh each time, with
+    questions rising at the end.
+  - It reads as speech overheard in passing, never words, and never loops.
+- **One-shots:**
+  - laughter, one group at a time;
+  - a gasp when a car comes too close;
+  - footsteps of the nearest people: clicks for hard soles, scuffs for trainers, a thump
+    for heavy steps and splashes on wet ground. They are rate-limited and go through
+    pooled panners.
+
+**Rendering and animation (`render.js`, `pose.js`)**
+- **One shared 18-bone rig.** Every garment is an instanced mesh skinned on the GPU from a
+  bone texture with one row per person. That is 78 meshes in all.
+- **Per person:** three colours per garment, the pattern and its scale, and skin and hair
+  colour.
+- **Procedural poses:** walking (pace, stride, arm swing, bounce, lean), standing weight
+  shifts, sitting on benches and on the ground, talking gestures, laughing, holding a phone,
+  an umbrella or a bag, hands in pockets, and head and eye turns toward what they look at.
+
+**Performance**
+- **Simulation:**
+  - pooled people and records;
+  - simulated within 74 m and kept to 92 m;
+  - updated every frame within 40 m, every second frame within 60 m and every third beyond;
+  - a grid for neighbour queries;
+  - a time budget for spawning.
+- **Drawing:**
+  - drawn within 95 m, culled to the view;
+  - posed every frame within 20 m, every second frame within 42 m and every fourth beyond;
+  - small parts (shoes, accessories, small bags, the phone) dropped beyond 48 m;
+  - only the larger garments cast shadows.
+- **Measured headless:**
+  - the update averages 0.02–0.51 ms a frame across the sweep;
+  - after warm-up, 3 frames in 749 took over 2 ms and 1 over 4 ms;
+  - the spike was outside the instrumented parts (garbage collection).
+- **Measured in the page** (software renderer):
+  - posing and upload: 0.2–0.7 ms;
+  - people add 76–94 draw calls to 480–1,670 (about 5%) and 85–120k triangles.
+
+### Testing
+- **Headless simulation:** a 16-run sweep of 45 simulated seconds each, covering:
+  - neon (day, night, 3 am, heavy rain);
+  - entertainment (day, late night);
+  - shotengai (morning, evening);
+  - residential (morning, 1:30 am);
+  - office (morning, evening);
+  - alternative (night), harbour, park and industrial.
+
+  Each run checks:
+  - people inside colliders;
+  - people floating or sunk;
+  - overlapping pairs;
+  - crossings started against the signal;
+  - the update time.
+
+  Results: one person inside geometry in the whole sweep, 0–1 overlapping pairs per run, no
+  crossing on red.
+- **Outfit checks:**
+  - lineups of every style in daylight, close up and at 5 m;
+  - an exact test of every bottom against every top for poke-through, now clean.
+- **Browser (SwiftShader):** the game loads and starts with no console errors, and the audio
+  context runs with the crowd module.
+  - Street screenshots were taken in:
+    - neon (afternoon, night, rain);
+    - shotengai (noon, afternoon);
+    - entertainment (late night);
+    - alternative (night);
+    - office (morning);
+    - residential (evening).
+  - **Doors:** with the nearby venues built, people opened open venues' doors 55 times
+    across three districts in 2 simulated minutes each (restaurants, bars, clubs, arcades).
+- **Audio:** the crowd module was rendered offline in the browser with a staged scene. The
+  murmur, voices, laughter and footsteps each played at the intended level, with no errors.
+
+### Changed files
+- New:
+  - `src/world/npc/body.js`: rig and garment catalogue;
+  - `look.js`: styles and outfits;
+  - `pose.js`: procedural animation;
+  - `render.js`: instanced GPU skinning;
+  - `nav.js`: pedestrian network;
+  - `system.js`: population and behaviour;
+  - `src/audio/crowd.js`.
+- Changed:
+  - `src/main.js`: people in the loop and the shader warm-up, a merged pedestrian list for
+    the traffic, the people count in the FPS line;
+  - `src/audio/audio.js`: crowd sounds;
+  - `src/world/interiors/manager.js`: `npcDoor`, doors opening for passers-by;
+  - `src/world/wildlife/system.js`: the traffic's pedestrian list is now merged in
+    `main.js`.
+
+### Limitations
+- **Venues:** people go in and come out of venues, but nobody is drawn inside: the rooms the
+  player enters stay empty.
+- **Where they walk:** people use pavements, lane edges, crossings and park paths and lawns.
+  They do not use pedestrian bridges, stairs, station platforms, trains or buses, and they
+  do not cross the middle of big plazas.
+- **Voices** are deliberately unintelligible. Faces have simple painted features, and there
+  is no lip movement.
+- **Doors:** a venue whose door does not face a block side gets no door stop, so nobody
+  enters it from the street. One konbini in the entertainment test area is like this.
+- **Performance** was measured on one CPU core with a software renderer, which ran the full
+  scene at about 1.5 fps. Behaviour in the page was therefore tested by stepping the
+  simulation directly. The GPU cost on real hardware is not measured.
+
 ## v0.14.0: ambient wildlife
 
 ### What changed

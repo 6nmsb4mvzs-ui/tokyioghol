@@ -362,7 +362,9 @@ export class Interiors {
     const level = q.up > -1.2 && q.up < 2.2;
     const w = d.x1 - d.x0;
     // somebody in the doorway (or in the sweep of a hinged leaf): it must not close
-    const busy = level && q.along < PR + 0.05 && Math.abs(q.across) < (d.kind === 'swing' ? w + PR + 0.1 : d.kind === 'elev' ? 2.0 : PR + 0.35);
+    // (or a passer-by from the street going in or out a moment ago)
+    if (s.npcT > 0) s.npcT -= dt;
+    const busy = s.npcT > 0 || (level && q.along < PR + 0.05 && Math.abs(q.across) < (d.kind === 'swing' ? w + PR + 0.1 : d.kind === 'elev' ? 2.0 : PR + 0.35));
     // automatic doors see people coming
     const sees = d.kind === 'auto2' && level && q.along < 0.7 && Math.abs(q.across) < 1.8;
     // walking into a manual door pushes it open
@@ -392,6 +394,16 @@ export class Interiors {
       if (box && !this.overlapsBoxes(box, p)) { this.col.addChunk(s.id + 'o', box); s.openIn = true; }
     }
     if (s.openIn && s.target === 0) { this.col.removeChunk(s.id + 'o'); s.openIn = false; }
+  }
+  // a passer-by (the street population) going in or coming out: an open venue's door opens for
+  // them and stays open while they are in its way
+  npcDoor(v, k = 0) {
+    if (!this.open.has(v) || !v.rt) return false;
+    const s = v.rt.doors[k];
+    if (!s || s.d.kind === 'elev') return false;
+    s.npcT = 1.6;
+    this.setDoor(s, 1);
+    return true;
   }
   // the door's outward normal (toward +local z) in world space
   normal(s) { const F = s.v.F; return [F.s, F.c]; }
