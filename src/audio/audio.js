@@ -2,7 +2,9 @@
 // insects by night, thunder; and spatial sources placed in the world: vending machines,
 // outdoor AC units and transformers humming where they stand (a few pooled voices follow
 // the nearest ones), rain dripping off awnings and water lapping near canals, rivers and the
-// sea. The trains and buses have their own sounds (transit.js), and so do the cars (cars.js).
+// sea. The trains and buses have their own sounds (transit.js), and so do the cars (cars.js)
+// and the cats, dogs and birds (animals.js); the crows heard without a place are only a
+// distant few now that the real ones call from where they sit.
 //
 // Indoors (interiors/manager.js reports how far inside the player is): the street goes
 // through a muffling bus (lowpass and quieter), the venue's own machines (fridges, the air
@@ -13,6 +15,7 @@ import { signalState } from '../world/signals.js';
 import { Music, styleFor } from './music.js';
 import { TransitSound } from './transit.js';
 import { CarSound } from './cars.js';
+import { AnimalSound } from './animals.js';
 
 // spatial sources: voices per kind, audible range, distance falloff, level
 const KINDS = {
@@ -103,6 +106,7 @@ export class Audio {
     this.dripT = 0;
     this.tr = new TransitSound(this);
     this.cars = new CarSound(this);
+    this.animals = new AnimalSound(this);
   }
   // a looping positional voice of one kind: sound graph -> gain -> panner -> master
   voice(kind) {
@@ -253,12 +257,13 @@ export class Audio {
         } else this.chirpT = 0.5;
       } else this.chirpT = 1;
     }
-    // crows by day, insects at night in green areas
+    // distant crows by day (the near ones call from their perches), insects at night in green
+    // areas
     this.crowT -= dt;
     if (this.crowT <= 0) {
-      this.crowT = 6 + Math.random() * 18;
+      this.crowT = 25 + Math.random() * 40;
       if (g.tod.night < 0.3 && g.weather.rain < 0.2) {
-        const v = 0.05 + Math.random() * 0.04;
+        const v = 0.02 + Math.random() * 0.02;
         for (let k = 0; k < 2 + (Math.random() * 2 | 0); k++) { this.tone(620, 420, 0.28, v, 'sawtooth', k * 0.42, this.outF); this.burst(900, 3, 0.25, v * 0.6, 'bandpass', k * 0.42, this.outF); }
       }
     }
@@ -273,6 +278,7 @@ export class Audio {
     this.spatial(dt, g);
     this.tr.update(dt, g);
     this.cars.update(dt, g);
+    this.animals.update(dt, g);
     // thunder
     if (g.weather.thunderAt !== undefined) {
       g.weather.thunderAt -= dt;

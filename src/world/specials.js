@@ -9,6 +9,7 @@ import { Frame, lin } from './kit.js';
 import { tree, streetLamp, chochin, bench, vending, wire } from './props.js';
 import { torii, stoneLantern } from './buildings.js';
 import { centralPark } from './centralpark.js';
+import { perchAt } from './wildlife/spots.js';
 
 const CURB = 0.14;
 const VERM = '#c8402a';
@@ -48,11 +49,22 @@ export function forestTree(ctx, x, z, rng, kind, y = CURB) {
   const cols = kind === 'pine' ? ['#2c4628', '#35502e', '#28402a'] : kind === 'cherry' ? ['#f6c6d3', '#f2b6c8', '#f9d6e0'] : ['#3e6a2c', '#4a7834', '#36602a', '#527f3a', '#2f5426'];
   mb.mat(kind === 'cherry' ? L.BLOSSOM : L.FOLIAGE, 0, F_SWAY);
   const n = kind === 'pine' ? 3 : 2;
+  // (the highest top of the crown's blobs: where a bird can sit on the tree)
+  let top = null;
   for (let i = 0; i < n; i++) {
     const a = rng.next() * 6.28, r = i === 0 ? 0 : rng.range(0.8, 1.6) * s;
-    if (kind === 'pine') mb.hex(rng.pick(cols)).blob(Math.cos(a) * r, h - 0.6 + i * 1.1 * s, Math.sin(a) * r, 2.2 * s, 0.8 * s, 2.0 * s, 6, 3, 0.25, (x * 7 + z * 3 + i) | 0);
-    else mb.hex(rng.pick(cols)).blob(Math.cos(a) * r, h + rng.range(0, 1.2) * s, Math.sin(a) * r, rng.range(2.4, 3.2) * s, rng.range(2.0, 2.8) * s, rng.range(2.4, 3.2) * s, 6, 4, 0.28, (x * 7 + z * 3 + i) | 0);
+    let cy, rx, ry;
+    if (kind === 'pine') { cy = h - 0.6 + i * 1.1 * s; rx = 2.0 * s; ry = 0.8 * s; mb.hex(rng.pick(cols)).blob(Math.cos(a) * r, cy, Math.sin(a) * r, 2.2 * s, 0.8 * s, 2.0 * s, 6, 3, 0.25, (x * 7 + z * 3 + i) | 0); }
+    else {
+      const col = rng.pick(cols);
+      cy = h + rng.range(0, 1.2) * s; rx = rng.range(2.4, 3.2) * s; ry = rng.range(2.0, 2.8) * s;
+      const rz = rng.range(2.4, 3.2) * s;
+      mb.hex(col).blob(Math.cos(a) * r, cy, Math.sin(a) * r, rx, ry, rz, 6, 4, 0.28, (x * 7 + z * 3 + i) | 0);
+      rx = Math.min(rx, rz);
+    }
+    if (!top || cy + ry > top[1]) top = [Math.cos(a) * r, cy + ry, Math.sin(a) * r, rx, ry];
   }
+  perchAt(mb, 'tree', top[0], top[1], top[2], top[3], top[4]);
   mb.reset();
   ctx.box(x - 0.3 * s, y, z - 0.3 * s, x + 0.3 * s, y + h, z + 0.3 * s);
 }

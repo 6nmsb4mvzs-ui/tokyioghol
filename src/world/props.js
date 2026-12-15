@@ -3,6 +3,7 @@ import { L } from '../gfx/textures.js';
 import { F_ALWAYS, F_SWAY, F_GLASS } from '../gfx/builder.js';
 import { SIGNS } from '../gfx/signs.js';
 import { lin } from './kit.js';
+import { perch, perchAt } from './wildlife/spots.js';
 
 const WARM = lin('#ffcf8f');
 const WARM2 = lin('#ffb870');
@@ -27,10 +28,12 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     mb.mat(L.METAL).hex('#5a6066').cbox(0, 7.63, 1.6, 0.42, 0.1, 0.8);
     const wx = x + Math.sin(yaw) * 1.6, wz = z + Math.cos(yaw) * 1.6;
     light(wx, 7.4, wz, LED, 4, 16, thr, { pool: 6.5, halo: 0.9, haloI: 0.5 });
+    perch(mb, 'top', wx, 7.73, wz, yaw);
   } else if (style === 'classic') {
     mb.hex('#2c2f33').cyl(0, 0, 0, 0.14, 0.09, 4.6, 8, 1);
     mb.cbox(0, 0, 0, 0.4, 0.5, 0.4);
     mb.beam(-0.7, 4.5, 0, 0.7, 4.5, 0, 0.06, 0.06);
+    perch(mb, 'top', x, 4.6, z, yaw);
     for (const sx of [-0.7, 0.7]) {
       mb.mat(L.WHITE, 3, 0, thr).hex('#fff1d0').cyl(sx, 4.05, 0, 0.18, 0.22, 0.45, 6, 3);
       mb.mat(L.METAL).hex('#2c2f33').cyl(sx, 4.5, 0, 0.26, 0.04, 0.18, 6, 2);
@@ -45,6 +48,7 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     ctx.sb.at(x, 0, z, yaw).mat(0, 1.2, 0, thr);
     ctx.sb.white().sign(0.45, 2.8, 0, 0.6, 1.9, Math.PI / 2, e, true);
     light(x, 5.6, z, COOLW, 2.6, 12, thr, { pool: 4.5, halo: 0.8 });
+    perch(mb, 'top', x, 6.02, z, yaw);
   } else if (style === 'pole') {
     // small lamp arm on a concrete utility pole (pole drawn separately)
     mb.hex('#b9b6ae').beam(0, 5.2, 0, 0, 5.4, 1.0, 0.06, 0.06);
@@ -57,6 +61,7 @@ export function streetLamp(ctx, x, z, yaw, style, thr) {
     mb.mat(L.SHOJI, 2.4, 0, thr).hex('#fff2d8').cbox(0, 2.6, 0, 0.42, 0.55, 0.42);
     mb.mat(L.WOOD).hex('#3a2818').cbox(0, 3.15, 0, 0.55, 0.08, 0.55);
     light(x, 2.85, z, WARM2, 1.6, 8, thr, { pool: 3.2, halo: 0.6 });
+    perch(mb, 'top', x, 3.23, z, yaw);
   }
   mb.reset();
 }
@@ -131,6 +136,7 @@ export function vending(ctx, x, z, yaw, count = 1) {
     const s = Math.sin(yaw), c = Math.cos(yaw), hw = count * 0.525 + 0.005;
     ctx.spot(x + c * hw - s * 0.4, 1.0, z - s * hw - c * 0.4, c, -s, 0.7, 1.5, 'box');
     ctx.spot(x - c * hw - s * 0.4, 1.0, z + s * hw - c * 0.4, -c, s, 0.7, 1.5, 'box');
+    perch(mb, 'vend', x - s * 0.4, 1.9, z - c * 0.4, yaw, hw, 0.4);
   }
   ctx.light(x + Math.sin(yaw) * 0.6, 1.2, z + Math.cos(yaw) * 0.6, COOLW, 1.6 * Math.sqrt(count), 6, 0, { always: true, pool: 1.6 + count * 0.5, halo: 0, poolI: 0.8, px: Math.sin(yaw) * 0.5, pz: Math.cos(yaw) * 0.5 });
   ctx.box(Math.min(x - 0.6 * count, x + 0.6 * count), 0, z - 0.6 * count, x + 0.6 * count, 1.9, z + 0.6 * count);
@@ -156,6 +162,9 @@ export function tree(ctx, x, z, kind, s = 1, y = 0) {
   }
   const h = (kind === 'pine' ? 5 : kind === 'cherry' ? 3.2 : 5.5) * s;
   mb.mat(L.BARK).hex(kind === 'cherry' ? '#4a3430' : '#5a4636').cyl(0, 0, 0, 0.22 * s, 0.13 * s, h, 6, 0);
+  // (the highest top of the crown's blobs: where a bird can sit on the tree)
+  let top = null;
+  const crown = (cx, cy, cz, rx, ry) => { if (!top || cy + ry > top[1]) top = [cx, cy + ry, cz, rx, ry]; };
   if (kind === 'cherry') {
     // spreading branches with clouds of blossom
     const n = 5;
@@ -169,13 +178,16 @@ export function tree(ctx, x, z, kind, s = 1, y = 0) {
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + rng.next() * 0.5;
       const r = (i === 0 ? 0 : rng.range(1.3, 2.4)) * s;
-      mb.hex(rng.pick(pinks)).blob(Math.cos(a) * r, h + rng.range(0.6, 1.6) * s, Math.sin(a) * r, rng.range(1.3, 1.9) * s, rng.range(0.9, 1.3) * s, rng.range(1.3, 1.9) * s, 7, 5, 0.25, seed + i);
+      const col = rng.pick(pinks), cy = h + rng.range(0.6, 1.6) * s, rx = rng.range(1.3, 1.9) * s, ry = rng.range(0.9, 1.3) * s, rz = rng.range(1.3, 1.9) * s;
+      mb.hex(col).blob(Math.cos(a) * r, cy, Math.sin(a) * r, rx, ry, rz, 7, 5, 0.25, seed + i);
+      crown(Math.cos(a) * r, cy, Math.sin(a) * r, Math.min(rx, rz), ry);
     }
   } else if (kind === 'pine') {
     mb.mat(L.FOLIAGE, 0, F_SWAY);
     for (let i = 0; i < 4; i++) {
       const a = rng.next() * 6.28, r = rng.range(0.5, 1.6) * s;
       mb.hex(rng.pick(['#2f4a2a', '#3a5530', '#29402a'])).blob(Math.cos(a) * r, h - 0.5 + i * 0.7 * s, Math.sin(a) * r, 1.4 * s, 0.45 * s, 1.2 * s, 7, 3, 0.2, seed + i);
+      crown(Math.cos(a) * r, h - 0.5 + i * 0.7 * s, Math.sin(a) * r, 1.2 * s, 0.45 * s);
     }
   } else {
     const cols = kind === 'ginkgo' ? ['#9cb43c', '#a9be48', '#8aa634'] : kind === 'maple' ? ['#b8462a', '#c85a2a', '#a33a22'] : ['#4c7a34', '#58873c', '#41692c', '#5f8f42'];
@@ -183,9 +195,12 @@ export function tree(ctx, x, z, kind, s = 1, y = 0) {
     const tall = kind === 'ginkgo';
     for (let i = 0; i < 4; i++) {
       const a = rng.next() * 6.28, r = (i === 0 ? 0 : rng.range(0.7, 1.3)) * s;
-      mb.hex(rng.pick(cols)).blob(Math.cos(a) * r, h + (tall ? i * 0.9 : rng.range(-0.3, 0.8)) * s, Math.sin(a) * r, (tall ? 1.3 : 1.9) * s, (tall ? 1.6 : 1.5) * s, (tall ? 1.3 : 1.9) * s, 7, 5, 0.22, seed + i);
+      const col = rng.pick(cols), cy = h + (tall ? i * 0.9 : rng.range(-0.3, 0.8)) * s;
+      mb.hex(col).blob(Math.cos(a) * r, cy, Math.sin(a) * r, (tall ? 1.3 : 1.9) * s, (tall ? 1.6 : 1.5) * s, (tall ? 1.3 : 1.9) * s, 7, 5, 0.22, seed + i);
+      crown(Math.cos(a) * r, cy, Math.sin(a) * r, (tall ? 1.3 : 1.9) * s, (tall ? 1.6 : 1.5) * s);
     }
   }
+  if (top) perchAt(mb, 'tree', top[0], top[1], top[2], top[3], top[4]);
   mb.reset();
   ctx.box(x - 0.25 * s, y, z - 0.25 * s, x + 0.25 * s, y + h, z + 0.25 * s);
 }
@@ -255,6 +270,7 @@ export function bench(mb, x, z, yaw) {
   mb.at(x, 0, z, yaw).mat(L.WOOD).hex('#8a6a4a').box(-0.9, 0.42, -0.22, 0.9, 0.48, 0.22);
   mb.box(-0.9, 0.5, -0.3, 0.9, 0.85, -0.24);
   mb.mat(L.METAL).hex('#3a3c3e').box(-0.8, 0, -0.2, -0.72, 0.42, 0.2).box(0.72, 0, -0.2, 0.8, 0.42, 0.2);
+  perch(mb, 'bench', x, 0.48, z, yaw, 0.9, 0.3);
   mb.reset();
 }
 
@@ -265,6 +281,7 @@ export function trashBins(mb, x, z, yaw) {
     mb.hex(c).cyl((i - 1) * 0.42, 0, 0, 0.18, 0.2, 0.85, 8, 1);
     mb.hex('#222').cyl((i - 1) * 0.42, 0.85, 0, 0.21, 0.21, 0.04, 8, 1);
   });
+  perch(mb, 'bins', x, 0.89, z, yaw, 0.63, 0.21);
   mb.reset();
 }
 

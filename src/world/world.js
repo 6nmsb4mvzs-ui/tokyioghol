@@ -27,6 +27,7 @@ import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
 import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
 import { slopeDetail } from './slopes.js';
 import { frontClutter } from './clutter.js';
+import { WILD, perch, perchWire } from './wildlife/spots.js';
 
 const CURB = 0.14;
 // street lamps per district: [brightness, colour] (null keeps each lamp's own colour)
@@ -194,6 +195,10 @@ export class World {
     {
       const mb = new MeshBuilder(65536), sb = new MeshBuilder(4096), gb = new GlowBuilder();
       const ctx = new BuildCtx(mb, sb, gb, new RNG(99));
+      // (the places animals can use in these are noted too, by chunk: the wildlife reads a
+      // chunk's notes when it comes near)
+      const wild = [];
+      WILD.rec = wild;
       // the landmark parks are flat (their streets are pinned to street level)
       for (const sp of city.specials) buildSpecialStatic(sp, ctx, city);
       // viaduct piers stand on the ground, the decks stay level
@@ -205,6 +210,8 @@ export class World {
       ctx.setLift(T.liftS, { tess: true, top: 8.5 });
       buildLinesStatic(city, ctx);
       ctx.setLift(null);
+      WILD.rec = null;
+      this.staticWild = binWild(wild, city);
       const CS = 160;
       const cells = (b, fn, cs = CS) => { if (b.empty) return; const geo = b.toGeometry(); for (const p of splitGeometry(geo, cs)) fn(p); geo.dispose(); };
       cells(mb, (p) => vis.add('s' + p.key, this.addMesh(p.geometry, this.mat, true, true, P), { shadowD: 'shadow' }));
@@ -686,10 +693,14 @@ export class World {
         while (k < cand.length && this.near.has(cand[k][1].id)) k++;
         if (k >= cand.length) break;
         const ch = cand[k++][1];
-        this.job = { ch, it: this.loadJob(ch) };
+        const wild = [];
+        this.job = { ch, wild, it: this.loadJob(ch, wild) };
       }
       let done = false;
+      // (what the street dressing offers the animals is noted while the chunk is built)
+      WILD.rec = this.job.wild;
       do { done = this.job.it.next().done; } while (!done && performance.now() - t0 < budgetMs);
+      WILD.rec = null;
       if (!done) break;
       this.job = null;
       left--;
@@ -767,9 +778,9 @@ export class World {
 
   // Build one chunk's near tier. A generator so the streamer can spread the work over
   // several frames (a dense chunk takes tens of milliseconds); load() runs it to the end.
-  load(ch) { const it = this.loadJob(ch); while (!it.next().done); }
+  load(ch) { const wild = []; WILD.rec = wild; const it = this.loadJob(ch, wild); while (!it.next().done); WILD.rec = null; }
 
-  *loadJob(ch) {
+  *loadJob(ch, wild = []) {
     const mb = new MeshBuilder(16384), sb = new MeshBuilder(2048), gb = new GlowBuilder();
     const rng = new RNG(ch.id * 7919 + 13);
     const ctx = new BuildCtx(mb, sb, gb, rng);
@@ -826,8 +837,9 @@ export class World {
     }
     this.group.add(group);
     const handle = this.collision.addChunk(ch.id, ctx.cols);
-    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, emitters: ctx.emitters, handle };
+    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, emitters: ctx.emitters, handle, wild };
     this.near.set(ch.id, nc);
+    if (this.onLoad) this.onLoad(ch, nc);
     this.dirtyLights = true;
   }
 
@@ -837,6 +849,7 @@ export class World {
     for (const m of nc.meshes) this.trash.push(m.geometry);
     this.collision.removeChunk(id);
     this.near.delete(id);
+    if (this.onUnload) this.onUnload(id);
     this.dirtyLights = true;
   }
 
@@ -1160,7 +1173,9 @@ export class World {
       const m = crng.int(1, 3);
       for (let j = 0; j < m; j++) {
         mb.reset().mat(L.WHITE).hex('#141517');
-        catenary(mb, { x: p.x + p.tx * j * 0.15, y: p.y - j * 0.12, z: p.z + p.tz * j * 0.15 }, { x: q.x + q.tx * j * 0.15, y: q.y - j * 0.1, z: q.z + q.tz * j * 0.15 }, crng.range(0.2, 0.55) + d * 0.02, crng.range(0.01, 0.018));
+        const sag = crng.range(0.2, 0.55) + d * 0.02;
+        const pts = catenary(mb, { x: p.x + p.tx * j * 0.15, y: p.y - j * 0.12, z: p.z + p.tz * j * 0.15 }, { x: q.x + q.tx * j * 0.15, y: q.y - j * 0.1, z: q.z + q.tz * j * 0.15 }, sag, crng.range(0.01, 0.018));
+        if (j === 0) perchWire(mb, pts, sag);
       }
       mb.mat(L.METAL).hex('#4a4c4e').pipe(p.x - p.nx * 0.1, p.y, p.z - p.nz * 0.1, p.x, p.y, p.z, 0.02, 4).pipe(q.x - q.nx * 0.1, q.y, q.z - q.nz * 0.1, q.x, q.y, q.z, 0.02, 4);
     }
@@ -1262,7 +1277,7 @@ export class World {
       if (prng.chance(lane ? 0.35 : 0.15)) {
         const a = sd.a0 + prng.range(5, len - 5);
         const [x, z] = sw > 1.8 ? pos(a, sw - 0.6) : pos(a, -0.75);
-        if (okAt(x, z, 1.0)) { garbagePoint(ctx, x, z, yawOut + Math.PI, prng); take(x, z, 1.0); }
+        if (okAt(x, z, 1.0)) { garbagePoint(ctx, x, z, yawOut + Math.PI, prng); perch(ctx.mb, 'bins', x, 0, z, yawOut + Math.PI, 0.85, 0.85); take(x, z, 1.0); }
       }
       if (prng.chance(dt === 'oldtown' ? 0.3 : 0.15)) {
         const a = sd.a0 + prng.range(5, len - 5);
@@ -1556,4 +1571,18 @@ export class World {
     for (const r of ch.roads) if (x > r.x0 - 1.5 && x < r.x1 + 1.5 && z > r.z0 - 1.5 && z < r.z1 + 1.5) return true;
     return false;
   }
+}
+
+// notes of places for animals, by the chunk they are in
+function binWild(list, city) {
+  const out = new Map();
+  for (const r of list) {
+    const p = r.pts ? r.pts[r.pts.length >> 1] : null;
+    const ch = city.chunkAt(p ? p[0] : r.x, p ? p[2] : r.z);
+    if (!ch) continue;
+    let a = out.get(ch.id);
+    if (!a) out.set(ch.id, (a = []));
+    a.push(r);
+  }
+  return out;
 }

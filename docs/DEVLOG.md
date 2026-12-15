@@ -1,5 +1,159 @@
 # Tokyo Nights: development log
 
+## v0.14.0: ambient wildlife
+
+### What changed
+
+**A small, fixed population**
+- The city now has 1,146 stray cats, 195 dogs and 5,126 birds in 1,165 flocks: 2,867
+  pigeons, 1,633 sparrows, 466 crows and 160 gulls.
+- **Reproducible:** each animal is given a home when the city is generated, from the block's
+  seed and its district. That home is its block, or a 60 m cell of one of the big parks.
+- **Persistent:** nothing spawns or despawns around the player. A distant animal is only
+  paused and not drawn. The same animals are in the same streets every time.
+- **Distribution** (per hectare of each district):
+
+  | District | Cats | Dogs | Birds |
+  | --- | --- | --- | --- |
+  | old town | 4.8 | 0.13 | 21 |
+  | residential | 4.1 | 0.65 | 12 |
+  | suburb | 3.9 | 1.0 | 9 |
+  | shotengai | 3.5 | 0.12 | 21 |
+  | seaside | 2.9 | 0.52 | 9 (gulls) |
+  | pocket parks | 1.7 | 1.8 | 20 |
+  | entertainment | 1.3 | 0 | 9 |
+  | industrial | 0.9 | 0 | 1.6 |
+  | neon / office / towers | 0–0.4 | 0 | 1–8 |
+
+  The four landmark parks add another 38 cats, 42 dogs and 454 birds. Gulls keep to the
+  coast, the harbour and the rivers. Sparrows keep to the wires of the low-rise streets.
+  Pigeons gather at shrines, shopping streets and plazas, and crows round the houses, the
+  parks and the garbage points.
+
+**Places to be (`src/world/wildlife/system.js`, `spots.js`)**
+- When a chunk loads, its street dressing notes what it offers animals:
+  - overhead wires and pole and lamp tops;
+  - garbage points, bins and vending machines;
+  - benches and tree crowns.
+- The chunk's colliders add more:
+  - low garden walls and fence bases, which cats jump onto;
+  - parapets and balcony fronts, for birds;
+  - waterfront railings, for gulls.
+- Open ground is sampled in parks, shrine and temple courts, house yards, wide pavements and
+  quays. Nooks are found at the foot of the facades and walls along every street.
+- Every spot is tested against the collision world:
+  - the animal's whole body must fit there at the facing it will use;
+  - the ground must be under it, or a real top it stands on;
+  - there must be room overhead;
+  - each spot is marked as roofed or not, so animals can find shelter from the rain.
+
+**Cats**
+- Walk along the pavements round their block.
+- Sit and loaf in nooks by the buildings and doorways.
+- Doze and sleep curled up, more often somewhere sheltered.
+- Rest by bins and vending machines.
+- Jump up to sit on garden walls, with the tail hanging down, and jump back down.
+- Explore the gaps and alleys at the edge of their block.
+- Stop to look round, groom and watch the player or a passing car.
+- They are out at dusk and at night and doze through the middle of the day. In the rain
+  they head for cover.
+
+**Dogs:** stand, sit, lie down, sleep and move between nearby places in yards, on lawns and
+in nooks, mainly in residential streets, the suburbs and the parks. Some will bark at you
+(about a third of them).
+
+**Birds**
+- Perch on wires (swaying with the wire in the wind), pole and lamp tops, parapets, rails,
+  benches and tree crowns.
+- Forage on the ground: hopping, pecking and pottering about.
+- Preen, and turn round on their perch.
+- Fly between buildings on curved paths that clear the roofs, with flapping and gliding
+  that differ by species. They flare to land and take off again.
+- Each flock moves as a group but its birds act on their own. At night they roost.
+
+**Behaviour:** a few calm states: idle, standing, looking round, walking, sitting, loafing,
+lying, sleeping, grooming, moving to another place and flying.
+- Durations are long and random per animal, and shaped by the hour and the weather.
+- Postures blend into each other, and turns go the way round that has room.
+- **Walks:** checked for the whole body before they start. A cat arrives at a place facing
+  the way it will sit, so it does not have to turn round against a wall or a machine.
+- **Startling:** a running player, a very close one or a car makes cats slip away and
+  flocks lift off and settle elsewhere.
+- **Traffic:** a cat or dog on the carriageway joins the traffic's pedestrian list, so cars
+  wait for it.
+- **No interaction:** there is nothing to collect, command, fight or own.
+
+**Animation**
+- Procedural, on instanced parts:
+  - cats and dogs: body, head, four legs and a two-piece tail;
+  - birds: body and two wings.
+- **Cats and dogs:** walk and trot gaits, crouch and jump, sitting, loafing, lying and
+  curled sleep, grooming, head turns that track what they are watching, and a tail that
+  hangs off walls and benches.
+- **Birds:** flapping, gliding, banking, the landing flare, pecking, preening, and fluffing
+  up when asleep.
+
+**Sounds (`src/audio/animals.js`)**
+- Short synthesised spatial one-shots:
+  - cats: a meow, and a purr right next to a contented cat;
+  - dogs: barks, and yaps from the small dogs;
+  - birds: pigeon coos, crow caws, sparrow chirps, gull cries and the clatter of wings at
+    take-off.
+- Each is rate-limited per type, with at least 0.7 s between any two sounds.
+- Birds are silent at night and quieter in the rain.
+- Measured: 1–5 animal sounds a minute in a busy area.
+- The old non-spatial ambient crow is now rarer and quieter, since real crows call.
+
+**Performance**
+- **Distance activation:** cats are simulated within 100 m, dogs within 110 m and flocks
+  within 150 m, so typically 12–57 are active. Beyond 55 m they update every third frame.
+  Waking animals has a 2 ms budget per pass, nearest first.
+- **Decisions** (new routes, flights, scatters) share a budget of 1.5 ms a frame. The spot
+  pass for new chunks is cut into 0.4 ms slices within 1.2 ms a frame.
+- **Drawing:**
+  - 13 instanced meshes shared by every animal, capped at 56 cats, 18 dogs and 160 birds
+    on screen;
+  - culled by frustum and by distance (birds from 50 m for sparrows to 130 m for gulls);
+  - only the cats' and dogs' bodies, heads and legs cast shadows.
+- **Measured in the page:** the update costs 0.2–0.3 ms a frame and drawing 0.06–0.18 ms.
+  The occasional spike also appeared, at the same size, in a fixed-cost control loop, so
+  it is the single-core test machine.
+
+### Testing
+- **Headless simulation:** 2–4 simulated minutes in each of eight districts, by day, at
+  night and in rain. Each sample checks that:
+  - no cat or dog floats, sinks or overlaps a collider with any part of its body;
+  - no bird floats or sits inside geometry.
+
+  Final runs: zero cases, apart from crows on the old-style street lamps. Those lamps'
+  colliders reach 6 m, above the drawn 4.6 m post, and the birds sit on the drawn top.
+  Walks: 0 aborted in seven districts, 1 in the entertainment district.
+- **Browser (SwiftShader):** the game loads and starts with no console errors.
+  - Screenshots by day, at dusk, at night and in rain show grounded cats and dogs in
+    alleys, yards and parks, sparrows on wires, a crow on a pole top, pigeons and crows on
+    the ground and a crow in flight.
+  - Each of the eight sounds was rendered offline and produces a signal of the expected
+    length and level.
+
+### Changed files
+- New: `src/world/wildlife/system.js`, `models.js`, `spots.js` and `src/audio/animals.js`.
+- Changed:
+  - `src/main.js`: wildlife in the loop, animal counts in the FPS line;
+  - `src/audio/audio.js`: animal sounds, a quieter ambient crow;
+  - `src/world/world.js`: spot notes from the static landmark parks;
+  - `src/world/props.js`, `specials.js` and `cables.js`: perch notes on lamps, poles,
+    wires, bins, vending machines, benches and trees.
+
+### Limitations
+- No perches on pitched house roofs (ridges), only flat-roof parapets and the street
+  furniture.
+- Cats only jump onto walls and benches, and no animal climbs stairs.
+- Animals stay out of interiors, stations and vehicles.
+- Benches, trees and wires have no colliders. Their perches are checked against the drawn
+  heights instead.
+- Wires and very thin signs are not obstacles to flight.
+- Performance was measured in a software renderer on one CPU core.
+
 ## v0.13.0: drivable cars and ambient traffic
 
 ### What changed

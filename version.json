@@ -1,13 +1,13 @@
 {
-  "version": "0.13.0",
-  "build": 17,
+  "version": "0.14.0",
+  "build": 18,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-15",
   "notes": [
-    "Drive any parked car: walk up to the driver's door and press E. W/S drive, brake and reverse, A/D steer, Space handbrake, Q horn, L lights, C cruise, V cabin view",
-    "Ambient traffic follows lanes and coherent routes, stops at red lights, gives way at junctions, keeps its distance and steers round parked cars",
-    "Busier business and nightlife districts, quieter residential streets, vans and trucks in industrial areas, taxis at night",
-    "Engines, tyres, horns, doors and rain on the roof, with the street muffled inside the car"
+    "Ambient wildlife: a fixed, reproducible population of stray cats, dogs and city birds (pigeons, sparrows, crows and gulls), placed by district",
+    "Cats walk the pavements, sit in nooks, sleep under cover, rest by bins, jump onto walls and look round; dogs stand, sit, lie and wander in yards and parks",
+    "Birds perch on wires, poles, parapets, rails and trees, forage on the ground and fly between buildings; they roost at night",
+    "Occasional spatial meows, purrs, barks, coos, caws, chirps, gull cries and wingbeats. Animals are purely environmental"
   ]
 }

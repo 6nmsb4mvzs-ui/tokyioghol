@@ -3,6 +3,7 @@
 // to the facades; cables strung across alleys from building to building.
 import { L } from '../gfx/textures.js';
 import { clamp } from '../core/rng.js';
+import { perch, perchWire } from './wildlife/spots.js';
 
 const CABLE = '#141517';
 const BOLT = { sides: 15 };
@@ -36,6 +37,7 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
   const yaw = alongYaw + Math.PI / 2; // local x = across the line, local z = along it
   const H = o.h || rng.range(9.0, 10.2);
   mb.at(x, 0, z, yaw).mat(L.CONCRETE).hex(rng.pick(['#bdbab2', '#b4b2ac', '#c4c0b6'])).cyl(0, 0, 0, 0.17, 0.12, H, 8, 1);
+  perch(mb, 'top', x, H, z);
   // yellow/black hazard sleeve at the foot
   for (let i = 0; i < 4; i++) mb.mat(L.PAINT).hex(i % 2 ? '#1a1a1a' : '#f0c020').cyl(0, 0.3 + i * 0.35, 0, 0.176, 0.172, 0.35, 8, 0);
   // step bolts, alternating sides
@@ -125,13 +127,14 @@ export function span(ctx, A, B, rng) {
     if (i === 1 && rng.chance(0.5)) continue;
     catenary(mb, A.hv[i], B.hv[i], (0.32 + i * 0.03) * k + rng.range(0, 0.05), 0.011);
   }
-  for (let i = 0; i < 3; i++) if (i !== 1 || rng.chance(0.6)) catenary(mb, A.lv[i], B.lv[i], (0.45 + rng.range(0, 0.1)) * k, 0.014);
+  for (let i = 0; i < 3; i++) if (i !== 1 || rng.chance(0.6)) { const sag = (0.45 + rng.range(0, 0.1)) * k; perchWire(mb, catenary(mb, A.lv[i], B.lv[i], sag, 0.014), sag); }
   // telecom: thicker black cables that sag more, sometimes bundled in pairs
   const nT = rng.int(1, 3);
   for (let i = 0; i < nT; i++) {
     const a = A.tel[i], b = B.tel[i];
     const sag = rng.range(0.6, 1.05) * k;
     const pts = catenary(mb, a, b, sag, rng.range(0.022, 0.034), 4);
+    if (i === 0) perchWire(mb, pts, sag);
     if (rng.chance(0.35)) catenary(mb, { x: a.x, y: a.y - 0.07, z: a.z }, { x: b.x, y: b.y - 0.07, z: b.z }, sag * 1.04, 0.016, 3);
     if (rng.chance(0.3)) {
       // cable closure (splice box) somewhere along the line

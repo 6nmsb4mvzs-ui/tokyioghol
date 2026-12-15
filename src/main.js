@@ -23,6 +23,7 @@ import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
 import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
+import { Wildlife } from './world/wildlife/system.js';
 
 const $ = (id) => document.getElementById(id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -113,6 +114,8 @@ class Game {
     this.transit = new Transit(this);
     // road traffic, and the cars parked at the kerb the player can drive
     this.traffic = new Traffic(this);
+    // stray cats, dogs and city birds, living where they are found (nothing to do with them)
+    this.wildlife = new Wildlife(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -325,6 +328,7 @@ class Game {
       this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK)));
       TR.after(dt);
       TF.after(dt);
+      this.wildlife.update(dt);
       this.player.umbrellaOpen = this.player.char.umb.visible;
       // E: board, get off, sit in a train or bus; in the venues the door, seat or thing in
       // front; walking off a seat stands up
@@ -392,6 +396,7 @@ class Game {
     // trains and buses near the camera get their meshes (after the camera has moved)
     this.transit.present(this.camera);
     this.traffic.present(this.camera);
+    this.wildlife.present(this.camera);
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
     this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
@@ -417,7 +422,8 @@ class Game {
       if (this.settings.showFps) {
         const v = this.world.vis.stats, ri = this.rnd.r.info.render;
         const ts = this.traffic.stats;
-        this.fpsText += ` · ${v.inView} cells · ${v.occluded} hidden · ${v.lod} far · ${ri.calls} calls · ${ts.cars} cars`;
+        const ws = this.wildlife.stats;
+        this.fpsText += ` · ${v.inView} cells · ${v.occluded} hidden · ${v.lod} far · ${ri.calls} calls · ${ts.cars} cars · ${ws.cats + ws.dogs} animals, ${ws.birds} birds`;
       }
       this.fpsAcc = 0; this.fpsN = 0;
       if (this.started && !this.paused && fps < 26) this.slowT++; else this.slowT = 0;
