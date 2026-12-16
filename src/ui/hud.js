@@ -337,7 +337,7 @@ export class HUD {
     if (this.open === 'map') this.drawBig();
     $('fps').textContent = g.fpsText || '';
     // what E would do now (doors, seats, counters, machines in the venues)
-    const f = !this.open && g.started ? (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) : null;
+    const f = !this.open && g.started ? (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) : null;
     const pl = f ? f.label : '';
     if (pl !== this.promptLabel) {
       this.promptLabel = pl;
@@ -346,9 +346,36 @@ export class HUD {
       el.classList.toggle('on', !!pl);
     }
     this.drawDrive(g);
+    this.drawSkate(g);
     if (this.noteT > 0) { this.noteT -= dt; if (this.noteT <= 0) $('note').classList.remove('on'); }
     this.trT = (this.trT || 0) - dt;
     if (this.trT <= 0 && g.transit) { this.trT = 0.5; this.drawTransit(); }
+  }
+  // skateboarding: the trick line (the combo so far, then its score) and the balance meter on
+  // a rail or a manual
+  drawSkate(g) {
+    const SK = g.player && g.player.sk;
+    if (!SK) return;
+    const sh = !this.open && !this.hidden ? SK.show : null;
+    const key = sh ? sh.text + '|' + sh.pts + '|' + sh.live + '|' + sh.bad : '';
+    if (key !== this.skKey) {
+      this.skKey = key;
+      const el = $('trick');
+      if (sh) {
+        el.innerHTML = '<div class="t">' + sh.text.replace(/[<>&]/g, '') + '</div>' + (sh.bad ? '' : '<div class="p">' + sh.pts.toLocaleString('en-US') + (sh.live ? '' : ' pts') + '</div>');
+        el.classList.toggle('bad', sh.bad); el.classList.toggle('live', sh.live);
+      }
+      el.classList.toggle('on', !!sh);
+    }
+    const bal = !this.open && SK.on && (SK.mode === 'grind' || SK.mode === 'manual') ? SK.bal : null;
+    if ((bal === null) !== (this.balOn === false)) { this.balOn = bal !== null; $('balance').classList.toggle('on', this.balOn); }
+    if (bal !== null) {
+      const el = this.balEl || (this.balEl = $('balance').firstElementChild);
+      const v = Math.max(-1, Math.min(1, bal));
+      el.style.left = (50 + v * 46) + '%';
+      $('balance').classList.toggle('vert', SK.mode === 'manual');
+      el.classList.toggle('warn', Math.abs(v) > 0.7);
+    }
   }
   // speed, gear and what is switched on, while the player drives (written only when it changes)
   drawDrive(g) {

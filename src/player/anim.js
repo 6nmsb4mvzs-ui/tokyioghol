@@ -10,6 +10,11 @@ import {
 } from './ik.js';
 import { BoardCtl } from './board.js';
 import { Gear } from './gear.js';
+import { Items } from './items.js';
+
+// emotes that are a way of standing or sitting somewhere: the hands stay free for the phone, a
+// cigarette, a drink or food
+const POSED = new Set(['sit', 'chair', 'lean', 'rail']);
 
 // ----------------------------------------------------------------- the animator
 export class Animator {
@@ -40,16 +45,39 @@ export class Animator {
     this.facing = 0; this.boardW = 0;
     this.board = new BoardCtl(this);
     this.gear = new Gear(this);
+    this.items = new Items(this);
     this.pendingPhone = false; this.pendingSmoke = false;
+    this.notes = [];          // short messages for the player (hands full, not while running...)
+    // weight transfer: speed lagged behind the real one (starting leans forward, stopping
+    // sits back), a spring for the lean, and how out of breath a sprint has left her
+    this.vLag = 0; this.accL = 0; this.accLV = 0; this.tired = 0;
+    this.takeoffT = -1; this.wasGrounded = true;
+    // the pose drawn this far off the root (root space x, z) while it eases back: getting up
+    // from a seat moves the player, the body follows over a moment instead of jumping
+    this.shift = new THREE.Vector2();
+    this.leanVar = 0; this.railH = 1.0; this.railD = 0.42; this.seatH = 0.45;
+  }
+  note(msg) { if (msg && this.notes[this.notes.length - 1] !== msg) this.notes.push(msg); }
+  // the player was moved by (dx, dz) in the world: draw the body where it was and let it follow
+  shiftRoot(dx, dz, facing) {
+    const c = Math.cos(facing), s = Math.sin(facing);
+    this.shift.x -= dx * c - dz * s; this.shift.y -= dx * s + dz * c;
   }
 
-  playEmote(name) {
-    if (this.board.active || this.board.want) return;
-    if (this.emote === name && this.emoteOut === 0) { this.emoteOut = 1e-4; return; }
-    if (this.gear.smoking) this.gear.stopSmoke(this.lastS || {}, 'instant');
-    this.gear.stopPhone(true);
+  // force: a pose the game puts her in (a seat, a wall to lean on) rather than a key press
+  playEmote(name, force = false) {
+    if (this.board.active || this.board.want) return false;
+    if (this.emote === name && this.emoteOut === 0 && !force) { this.emoteOut = 1e-4; return true; }
+    const posed = POSED.has(name);
+    if (!force && (this.items.held || this.items.busy)) { this.note('Your hands are full. Put it away first (G).'); return false; }
+    if (!posed) {
+      if (this.gear.smoking) this.gear.stopSmoke(this.lastS || {}, 'instant');
+      this.gear.stopPhone(true);
+    }
     this.emote = name; this.emoteT = 0; this.emoteOut = 0; this.emoteFast = false;
     this.action = null;
+    if (name === 'lean' || name === 'rail') this.leanVar = Math.floor(Math.random() * 3);
+    return true;
   }
   get emoting() { return !!this.emote; }
   stopEmote() { if (this.emote && this.emoteOut === 0) this.emoteOut = 1e-4; }
@@ -63,8 +91,9 @@ export class Animator {
     this.handleRequests(s, dt);
     const riding = this.board.active;
     // --- derived motion state
-    const turnRate = clamp(wrap(s.facing - this.prevFacing) / Math.max(dt, 1e-3), -8, 8);
-    this.prevFacing = s.facing;
+    const hd = s.heading ?? s.facing;
+    const turnRate = clamp(wrap(hd - this.prevFacing) / Math.max(dt, 1e-3), -8, 8);
+    this.prevFacing = hd;
     this.speedS = damp(this.speedS, s.speed, 10, dt);
     const v = this.speedS;
     const cf = Math.cos(s.facing), sf = Math.sin(s.facing);
@@ -73,6 +102,10 @@ export class Animator {
     const air = !s.grounded && s.inWater <= 0;
     this.airT = air ? this.airT + dt : 0;
     const airOn = air && (this.airT > 0.12 || s.vy > 0.5) && !riding;
+    // take-off: the moment the feet leave the ground going up
+    if (air && this.wasGrounded && s.vy > 3) this.takeoffT = 0;
+    else if (this.takeoffT >= 0) { this.takeoffT += dt; if (this.takeoffT > 0.4 || !air) this.takeoffT = -1; }
+    this.wasGrounded = !air;
     this.airW = damp(this.airW, airOn ? 1 : 0, airOn ? 14 : 22, dt);
     this.wadeW = damp(this.wadeW, s.inWater > 0 ? clamp(s.depth / 0.9, 0.35, 1) : 0, 4, dt);
     this.fpW = s.fp ? 1 : 0;
@@ -82,6 +115,14 @@ export class Animator {
     this.runK = damp(this.runK, sstep(2.3, 5.2, v), 6, dt);
     this.sprintK = damp(this.sprintK, sstep(6.6, 8.6, v), 4, dt);
     const runK = this.runK, spK = this.sprintK;
+    // starting and stopping: the lagged speed runs behind the real one, the body leans into
+    // the change (forward when setting off, back when pulling up) through a springy lean
+    this.vLag = damp(this.vLag, s.speed, 4, dt);
+    const leadT = riding || air || this.emote ? 0 : clamp((s.speed - this.vLag) * 0.035, -0.24, 0.14);
+    this.accLV += ((leadT - this.accL) * 70 - this.accLV * 12) * dt;
+    this.accL += this.accLV * dt;
+    // out of breath after sprinting: the chest heaves for a while once she stops
+    this.tired = clamp(this.tired + (spK > 0.5 ? dt * 0.12 : runK > 0.5 ? dt * 0.04 : -dt * 0.05), 0, 1);
     if (s.landed) {
       const imp = clamp((-s.landV - 1.5) / 11, 0, 1.4);
       this.landV += imp * 2.9 + 0.3;
@@ -92,7 +133,8 @@ export class Animator {
     // --- idle bookkeeping: weight shifts, random actions, emotes
     const still = v < 0.25 && !air && shuffle === 0 && !riding;
     this.idleT = still ? this.idleT + dt : 0;
-    if (s.moving && this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
+    // (a fall plays out while the body skids to a stop)
+    if (s.moving && this.emote && this.emote !== 'fall' && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
     if (!still && this.action) this.action = null;
     this.weightTimer -= dt;
     if (this.weightTimer < 0) { this.weightT = -this.weightT; this.weightTimer = 5 + Math.random() * 6; }
@@ -113,7 +155,7 @@ export class Animator {
     if (this.airW > 0.001) { Q.copy(P); this.poseAir(Q, s); P.blend(Q, this.airW); }
     // ====== skateboard
     const B = this.board;
-    this.boardW = B.state === 'mount' ? sstep(0, 0.25, B.t) : B.active ? 1 : 0;
+    this.boardW = B.state === 'mount' ? sstep(0, 0.25, B.t) : B.active ? 1 : B.fade > 0 ? B.fade / 0.3 : 0;
     if (this.boardW > 0) { Q.copy(P); B.pose(Q, s, t); P.blend(Q, this.boardW); }
     // ====== first-person arms
     if (this.fpW > 0 && !riding) { Q.copy(P); this.poseFP(Q, s, v, runK); P.blend(Q, this.fpW); }
@@ -123,8 +165,6 @@ export class Animator {
       Q.copy(P); this.poseAction(Q, a.name, this.actionT, a.dur, a.side);
       P.blend(Q, env(this.actionT, a.dur, 0.4, 0.5));
     }
-    // ====== umbrella, phone, cigarette
-    this.gear.pose(P, s);
     // ====== emote
     if (this.emote) {
       this.emoteT += dt;
@@ -134,7 +174,24 @@ export class Animator {
       const fo = this.emoteFast ? 0.22 : (d.fadeOut || 0.45);
       const w = sstep(0, d.fadeIn || 0.35, this.emoteT) * (1 - sstep(0, fo, this.emoteOut));
       if (this.emoteOut > fo) this.emote = null;
-      else { Q.copy(P); this.poseEmote(Q, this.emote, this.emoteT); P.blend(Q, w); }
+      else {
+        Q.copy(P); this.poseEmote(Q, this.emote, this.emoteT);
+        if (this.emoteOut > 0 && (this.emote === 'chair' || this.emote === 'sit' || this.emote === 'fall')) {
+          const u = Math.sin(Math.PI * sstep(0, fo, this.emoteOut));
+          Q.sx += 0.45 * u; Q.cx += 0.12 * u; Q.nx -= 0.2 * u;
+        }
+        P.blend(Q, w);
+      }
+    }
+    // ====== umbrella, phone, cigarette; drinks, food, headphones (over a seat or a lean too)
+    this.gear.pose(P, s);
+    this.items.pose(P, s);
+    // ====== stumbling out of a bail, crouching for a standing jump
+    if (s.stumble > 0.001) this.poseStumble(P, s.stumble);
+    if (s.jumpPrep > 0.001) {
+      const k = s.jumpPrep;
+      P.hy -= 0.11 * k; P.sx += 0.16 * k; P.hrx += 0.12 * k; P.cx += 0.05 * k; P.nx -= 0.1 * k;
+      for (const i of [0, 1]) { Q.arm[i].copy(P.arm[i]); armFK(Q.arm[i], i ? 1 : -1, 0.6, 0.14, 0.35, 0.1); P.arm[i].blend(Q.arm[i], 0.75 * k); }
     }
     // ====== additive: landing, look, lean
     P.hy -= this.land; P.sx += this.land * 2.2; P.cx += this.land * 0.8; P.nx -= this.land * 1.2;
@@ -145,9 +202,19 @@ export class Animator {
         P.arm[i].up.copy(_q1);
       }
     }
+    // weight transfer when starting and stopping
+    if (Math.abs(this.accL) > 1e-4) {
+      const a = this.accL;
+      P.sx += a * 0.9; P.cx += a * 0.35; P.hrx += a * 0.3; P.hz -= a * 0.05; P.hy -= Math.max(0, -a) * 0.1;
+      P.nx -= a * 0.5; P.ex -= a * 0.3;
+    }
+    // breathing hard after a sprint
+    if (this.tired > 0.01) { const b = Math.sin(this.t * 5.2) * this.tired * (1 - this.locoW * 0.7); P.cx += b * 0.025; P.sx += b * 0.012 + this.tired * 0.04 * (1 - this.locoW); P.nx -= b * 0.02; }
+    // the head leads a turn
+    if (!riding && !air) { const tl = clamp(turnRate * 0.06, -0.22, 0.22) * (this.emote ? 0 : 1); P.ny += tl; P.ey += tl * 0.6; }
     // head turns to look where the camera looks (third person)
     const rel = wrap(s.yaw + Math.PI - s.facing);
-    const look = !s.fp && Math.abs(rel) < 2.1 && !this.emote && !riding && !this.gear.mouthBusy ? clamp(rel, -0.85, 0.85) : 0;
+    const look = !s.fp && Math.abs(rel) < 2.1 && (!this.emote || POSED.has(this.emote)) && !riding && !this.gear.mouthBusy && !this.items.mouthBusy ? clamp(rel, -0.85, 0.85) : 0;
     this.headYaw = damp(this.headYaw, look * (1 - this.locoW * 0.4), 4, dt);
     this.headPitch = damp(this.headPitch, s.fp ? 0 : clamp(-s.pitch * 0.35, -0.3, 0.35), 4, dt);
     P.ny += this.headYaw * 0.35; P.ey += this.headYaw * 0.55; P.cy += this.headYaw * 0.12;
@@ -175,26 +242,39 @@ export class Animator {
       if (this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
       this.action = null;
     } else {
+      const I = this.items;
       if (s.phoneReq) {
-        if (G.ph.state === 'on') G.stopPhone(); else { if (G.smoking) G.stopSmoke(s); this.pendingPhone = true; this.pendingSmoke = false; }
+        if (G.ph.state === 'on') G.stopPhone();
+        else if (I.usesArm(0)) this.note('Your hands are full.');
+        else { if (G.smoking) G.stopSmoke(s); this.pendingPhone = true; this.pendingSmoke = false; }
       }
       if (s.smokeReq) {
         if (G.smoking && G.sm.state !== 'flick' && G.sm.state !== 'drop') G.stopSmoke(s);
-        else if (!G.smoking) { if (G.phoneOn) G.stopPhone(); this.pendingSmoke = true; this.pendingPhone = false; }
+        else if (!G.smoking) {
+          if (I.usesArm(0)) this.note('Your hands are full.');
+          else if (s.where === 'indoor' || s.where === 'transit') this.note(s.where === 'transit' ? 'No smoking on board.' : 'No smoking in here.');
+          else { if (G.phoneOn) G.stopPhone(); this.pendingSmoke = true; this.pendingPhone = false; }
+        }
       }
       if ((this.pendingPhone || this.pendingSmoke) && this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; }
       if (this.pendingPhone && !G.smoking && !this.emote) { G.startPhone(); this.pendingPhone = false; }
       if (this.pendingSmoke && !G.phoneOn && !this.emote) { G.startSmoke(); this.pendingSmoke = false; this.action = null; }
     }
+    if (s.itemReq) this.note(this.items.tryStart(s.itemReq, s));
     if (s.speed > 3.6 || s.inWater > 0 || !s.grounded && s.vy < -6) {
       G.stopPhone(true);
       if (G.smoking) G.stopSmoke(s, 'flick');
     }
     if ((G.smoking || G.phoneOn) && this.action) this.action = null;
-    const canStart = !G.umbBusy && !G.smoking && !G.phoneOn && s.grounded && s.inWater <= 0 && !this.emote;
+    const I = this.items;
+    // the board needs both hands: whatever is held goes in the bag first
+    if (B.want && B.state === 'off' && I.held && !I.busy) I.tryStart('bag', s);
+    if (I.held || I.busy) this.action = null;
+    const canStart = !G.umbBusy && !G.smoking && !G.phoneOn && s.grounded && s.inWater <= 0 && !this.emote && !I.held && !I.busy;
     B.update(s, dt, canStart);
-    G.umb.want = !!s.umbrella && !B.want && !B.active;
+    G.umb.want = !!s.umbrella && !B.want && !B.active && !I.usesArm(1);
     G.update(s, dt);
+    I.update(s, dt);
   }
 
   // ---------------------------------------------------------------- layers
@@ -307,21 +387,43 @@ export class Animator {
   }
 
   poseAir(P, s) {
-    const up = clamp(s.vy / 5, -1, 1), t = this.t, fall = sstep(0.7, 1.4, this.airT) * sstep(-6, -12, s.vy);
-    // rising: one knee up; falling: legs reach down for the landing; long falls: flail
+    const up = clamp(s.vy / 5, -1, 1), t = this.t, at = this.airT, fall = sstep(0.7, 1.4, at) * sstep(-6, -12, s.vy);
+    // rising: one knee up; at the top of a jump the knees tuck; falling: legs reach down for
+    // the landing; long falls: flail
     const k = sstep(0.3, -0.6, up);
+    // the push-off: legs straight under the body, toes pointed, for a moment after take-off
+    const ext = this.takeoffT >= 0 ? 1 - sstep(0.04, 0.2, this.takeoffT) : 0;
+    const tuck = (1 - ext) * Math.max(0, 1 - Math.abs(s.vy) / 3.4) * sstep(0.1, 0.28, at) * (1 - fall);
     const fl = Math.sin(t * 9), fl2 = Math.cos(t * 9);
-    P.hx = 0; P.hz = 0; P.hy = 0.05;
-    P.hrx = lerp(0.12, 0, k); P.hry = 0; P.hrz = 0;
-    P.sx = lerp(-0.06, 0.04, k) + fall * 0.1; P.sy = 0; P.sz = fall * fl * 0.08;
-    P.cx = lerp(-0.05, 0, k); P.cy = 0; P.cz = 0;
-    P.nx = 0.06; P.ny = 0; P.nz = 0; P.ex = lerp(-0.05, 0.12, k) + fall * 0.1; P.ey = 0; P.ez = 0;
-    P.foot(0, -0.1, lerp(0.42, 0.2, k) + fall * fl * 0.12, lerp(0.22, 0.1, k) + fall * fl2 * 0.12, lerp(0.25, -0.1, k), -0.06, 0);
-    P.foot(1, 0.11, lerp(0.25, 0.18, k) - fall * fl * 0.12, lerp(-0.14, 0.02, k) - fall * fl2 * 0.12, lerp(0.5, 0.1, k), 0.06, 0);
+    P.hx = 0; P.hz = 0; P.hy = 0.05 + ext * 0.03 - tuck * 0.03;
+    P.hrx = lerp(0.12, 0, k) + tuck * 0.1; P.hry = 0; P.hrz = 0;
+    P.sx = lerp(-0.06, 0.04, k) + fall * 0.1 + tuck * 0.12 - ext * 0.05; P.sy = 0; P.sz = fall * fl * 0.08;
+    P.cx = lerp(-0.05, 0, k) + tuck * 0.05; P.cy = 0; P.cz = 0;
+    P.nx = 0.06 - tuck * 0.08; P.ny = 0; P.nz = 0; P.ex = lerp(-0.05, 0.12, k) + fall * 0.1; P.ey = 0; P.ez = 0;
+    let y0 = lerp(0.42, 0.2, k) + fall * fl * 0.12, z0 = lerp(0.22, 0.1, k) + fall * fl2 * 0.12, p0 = lerp(0.25, -0.1, k);
+    let y1 = lerp(0.25, 0.18, k) - fall * fl * 0.12, z1 = lerp(-0.14, 0.02, k) - fall * fl2 * 0.12, p1 = lerp(0.5, 0.1, k);
+    if (ext > 0) { y0 = lerp(y0, 0.03, ext); z0 = lerp(z0, -0.02, ext); p0 = lerp(p0, 0.75, ext); y1 = lerp(y1, 0.05, ext); z1 = lerp(z1, -0.08, ext); p1 = lerp(p1, 0.8, ext); }
+    if (tuck > 0) { y0 += 0.12 * tuck; z0 += 0.05 * tuck; y1 += 0.2 * tuck; z1 += 0.12 * tuck; }
+    P.foot(0, -0.1, y0, z0, p0, -0.06, 0);
+    P.foot(1, 0.11, y1, z1, p1, 0.06, 0);
     P.k0 = 0.15; P.k1 = 0.15;
     for (const i of [0, 1]) {
       const sd = i ? 1 : -1, f = fall * (i ? fl : -fl);
-      armFK(P.arm[i], sd, lerp(i ? -0.65 : 0.25, -0.35, k) + f * 1.2, lerp(0.4, 0.95, k) + fall * 0.3, lerp(0.7, 0.35, k), 0.2, -0.1);
+      // arms swing up with the push-off, out to the sides on the way down
+      const ax = lerp(lerp(i ? -0.65 : 0.25, -0.35, k), -0.95, ext * 0.8) + f * 1.2;
+      armFK(P.arm[i], sd, ax, lerp(0.4, 0.95, k) + fall * 0.3 - ext * 0.2, lerp(0.7, 0.35, k) + tuck * 0.25, 0.2, -0.1);
+    }
+  }
+
+  // running on after a fall off the board: bent forward, arms thrown out
+  poseStumble(P, k) {
+    const t = this.t, fl = Math.sin(t * 11);
+    P.sx += 0.42 * k; P.cx += 0.12 * k; P.hrx += 0.12 * k; P.hy -= 0.05 * k; P.nx -= 0.3 * k; P.ex -= 0.15 * k;
+    for (const i of [0, 1]) {
+      const sd = i ? 1 : -1;
+      this.Q.arm[i].copy(P.arm[i]);
+      armFK(this.Q.arm[i], sd, -0.9 + (i ? fl : -fl) * 0.35, 0.75, 0.5, 0.1, -0.1);
+      P.arm[i].blend(this.Q.arm[i], k);
     }
   }
 
@@ -355,6 +457,7 @@ export class Animator {
     if (!still || this.emote || s.fp) return;
     this.nextAction -= dt;
     if (this.nextAction > 0 || this.idleT < 2.5) return;
+    if (this.items.held || this.items.busy) return;
     const busy = s.umbrella || this.gear.smoking || this.gear.phoneOn || this.gear.umbBusy;
     const pool = busy ? ['look', 'tap', 'neck', 'kick', 'look2'] : ['phone', 'hair', 'straps', 'stretch', 'tap', 'look', 'neck', 'nails', 'kick', 'phone', 'look2'];
     let name = pool[Math.floor(Math.random() * pool.length)];
@@ -506,6 +609,12 @@ export class Animator {
       if (pose === 1) armIK(P.arm[1], 1, 0.05, 0.27, 0.2, 1, -1.2, -0.3, 0, 0, 0.3, [-0.3, 0.5, -0.8]); // hand under the chin
       else if (pose === 2) armIKRoot(P, P.arm[1], 1, 0.2, 0.98, 0.02, 1, -0.2, -0.6, 0, 0, 0.5, [-1, 0, 0]); // hand on hip
       P.flash = tm.k > 0.9 ? this.flashT : 0;
+    } else if (name === 'lean') {
+      this.poseLean(P, t);
+    } else if (name === 'rail') {
+      this.poseRail(P, t);
+    } else if (name === 'fall') {
+      this.poseFall(P, t);
     } else if (name === 'stretch') {
       this.poseAction(P, 'stretch', t * 0.9, 4.2, 0);
     } else if (name === 'squat') {
@@ -523,6 +632,60 @@ export class Animator {
       if (!this.emoteFast) G.phoneVis = Math.max(G.phoneVis, tm.vis);
       armIKRoot(P, P.arm[1], 1, 0.15, 0.47, 0.27, 1, 0, -0.5, 0, 0, -0.3, [-0.3, -1, 0]);
     }
+  }
+
+  // back against a wall (it is behind the root, the backpack touching it): feet out in front,
+  // the weight on the wall; arms crossed, hands in pockets, or one foot up against the wall
+  poseLean(P, t) {
+    const d = sstep(0, 0.6, t), br = Math.sin(this.t * 1.4) * 0.006, v = this.leanVar, lk = Math.sin(t * 0.3);
+    P.hx = 0.01; P.hz = lerp(P.hz, 0.02, d); P.hy = lerp(P.hy, -0.035, d);
+    P.hrx = lerp(P.hrx, -0.06, d); P.hry = lerp(P.hry, 0.06, d); P.hrz = lerp(P.hrz, 0.02, d);
+    P.sx = lerp(P.sx, -0.1, d) + br; P.sy = -0.03; P.sz = 0; P.cx = lerp(P.cx, -0.03, d); P.cy = 0; P.cz = 0;
+    P.nx = lerp(P.nx, 0.12, d); P.ex = lerp(P.ex, 0.05, d) + lk * 0.04; P.ny = lk * 0.3; P.ey = lk * 0.28;
+    P.foot(0, -0.12, ANKLE, lerp(0, 0.16, d), 0, -0.2, 1);
+    if (v === 2) {
+      // one sole flat against the wall, knee forward
+      const u = sstep(0.3, 0.9, t);
+      P.foot(1, 0.08, lerp(ANKLE, 0.36, u), lerp(0, -0.17, u), lerp(0, -1.1, u), 0.25, 1 - u);
+    } else P.foot(1, 0.13, ANKLE, lerp(0, 0.24, d), 0, 0.28, 1);
+    P.k0 = P.k1 = 0.25;
+    if (v === 1) { for (const i of [0, 1]) this.gear.pocketArm(P, i); }
+    else {
+      // forearms folded across the chest, each hand at the other elbow
+      for (const i of [0, 1]) armIK(P.arm[i], i ? 1 : -1, -0.07, -0.14 + i * 0.02, 0.2 - i * 0.015, 1, -0.7, -0.2, 0, 0, 0.2, [0, -0.2, -1]);
+    }
+  }
+  // forearms on a railing in front (top railH above the feet, its axis railD ahead), leaning
+  // over it, looking out; one foot up on the lower bar now and then
+  poseRail(P, t) {
+    const d = sstep(0, 0.7, t), H = this.railH, Dz = this.railD, v = this.leanVar, lk = Math.sin(t * 0.25);
+    const bend = clamp((1.15 - H) * 1.2 + 0.25, 0.15, 0.6);
+    P.hx = 0; P.hz = lerp(P.hz, -0.04, d); P.hy = lerp(P.hy, -0.03, d);
+    P.hrx = lerp(P.hrx, 0.08, d); P.hry = 0; P.hrz = 0;
+    P.sx = lerp(P.sx, bend, d) + Math.sin(this.t * 1.3) * 0.006; P.sy = 0; P.sz = 0; P.cx = lerp(P.cx, 0.08, d); P.cy = 0; P.cz = 0;
+    P.nx = lerp(P.nx, -bend * 0.5, d); P.ex = lerp(P.ex, -bend * 0.45 - 0.05, d); P.ny = lk * 0.35; P.ey = lk * 0.3;
+    P.foot(0, -0.12, ANKLE, 0.0, 0, -0.15, 1);
+    if (v === 2) { const u = sstep(0.4, 1.0, t); P.foot(1, 0.1, lerp(ANKLE, Math.min(0.5, H * 0.45) + ANKLE, u), lerp(0.02, Dz - 0.12, u), 0, 0.15, 1 - u); }
+    else P.foot(1, 0.12, ANKLE, 0.06, 0, 0.2, 1);
+    P.k0 = P.k1 = 0.2;
+    for (const i of [0, 1]) {
+      const sd = i ? 1 : -1;
+      // the hands just over the top bar, one wrist over the other in variant 1
+      const x = v === 1 ? sd * 0.04 : sd * 0.15;
+      armIKRoot(P, P.arm[i], sd, x, H + 0.035, Dz + 0.06, 0.6, -0.8, -0.2, 0, 0.1, 0, [0, -1, 0.2]);
+    }
+  }
+  // down on the ground after a bad fall: sat back on the hands, legs out, a wince
+  poseFall(P, t) {
+    const d = sstep(0, 0.28, t), w = Math.sin(t * 7) * sstep(0.3, 0.5, t) * sstep(1.2, 0.8, t);
+    P.hx = 0; P.hz = lerp(P.hz, -0.18, d); P.hy = lerp(P.hy, -0.8, d);
+    P.hrx = lerp(P.hrx, -0.45, d); P.hry = 0.1; P.hrz = 0.06;
+    P.sx = lerp(P.sx, 0.18, d); P.sy = -0.05; P.sz = 0.04; P.cx = lerp(P.cx, 0.08, d); P.cz = 0;
+    P.nx = lerp(P.nx, 0.15, d) + w * 0.04; P.ex = lerp(P.ex, 0.2, d); P.ny = -0.2 + w * 0.05; P.ey = -0.15;
+    P.foot(0, -0.15, ANKLE, lerp(0, 0.5, d), -0.4, -0.3, 0);
+    P.foot(1, 0.16, lerp(ANKLE, 0.12, d), lerp(0, 0.38, d), -0.2, 0.35, 0);
+    P.k0 = P.k1 = 0.3;
+    for (const i of [0, 1]) armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.24, 0.06, -0.42, 0, -0.4, -1, 0, -0.5, 0, [0, -1, 0]);
   }
 
   // ---------------------------------------------------------------- solve onto the skeleton
@@ -550,6 +713,12 @@ export class Animator {
     // after a mount/dismount the pose sits off the root until the player has been moved
     const rs = this.board.resid;
     if (rs.x || rs.y) { hip.x += rs.x; hip.z += rs.y; for (const f of feet) { f.x += rs.x; f.z += rs.y; } }
+    const sh = this.shift;
+    if (sh.x || sh.y) {
+      hip.x += sh.x; hip.z += sh.y; for (const f of feet) { f.x += sh.x; f.z += sh.y; }
+      const k = Math.exp(-6 * dt); sh.multiplyScalar(k);
+      if (Math.abs(sh.x) + Math.abs(sh.y) < 0.002) sh.set(0, 0);
+    }
     c.hips.position.copy(hip);
     c.hips.quaternion.copy(qh);
     c.torso.quaternion.setFromEuler(_e.set(P.sx, P.sy, P.sz));
@@ -595,6 +764,7 @@ export class Animator {
     if (c.phoneScreen) c.phoneScreen.material.emissiveIntensity = 0.9 + this.flash * 6;
     this.board.place();
     this.gear.place(s, dt);
+    this.items.place(s, dt);
     // eye position for the first-person camera
     c.head.getWorldPosition(this.eye);
     _v2.set(0, 0.125, 0.075).applyQuaternion(c.neck.getWorldQuaternion(_q1));
@@ -606,6 +776,9 @@ export const EMOTES = {
   wave: { loop: false, dur: 3.2 },
   dance: { loop: true },
   sit: { loop: true, fadeIn: 0.9, fadeOut: 0.8 },
+  lean: { loop: true, fadeIn: 0.55, fadeOut: 0.4 },
+  rail: { loop: true, fadeIn: 0.6, fadeOut: 0.45 },
+  fall: { loop: false, dur: 1.5, fadeIn: 0.18, fadeOut: 0.8 },
   chair: { loop: true, fadeIn: 0.6, fadeOut: 0.45 },
   drive: { loop: true, fadeIn: 0.35, fadeOut: 0.3 },
   selfie: { loop: true, fadeOut: 0.75 },

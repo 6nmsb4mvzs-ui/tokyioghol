@@ -154,7 +154,16 @@ export function vending(ctx, x, z, yaw, count = 1) {
     perch(mb, 'vend', x - s * 0.4, 1.9, z - c * 0.4, yaw, hw, 0.4);
   }
   ctx.light(x + Math.sin(yaw) * 0.6, 1.2, z + Math.cos(yaw) * 0.6, COOLW, 1.6 * Math.sqrt(count), 6, 0, { always: true, pool: 1.6 + count * 0.5, halo: 0, poolI: 0.8, px: Math.sin(yaw) * 0.5, pz: Math.cos(yaw) * 0.5 });
-  ctx.box(Math.min(x - 0.6 * count, x + 0.6 * count), 0, z - 0.6 * count, x + 0.6 * count, 1.9, z + 0.6 * count);
+  // the row's footprint (front face at local z 0, 0.8 deep), as an axis-aligned box
+  {
+    const s = Math.sin(yaw), c = Math.cos(yaw), hw = count * 0.525;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const lx of [-hw, hw]) for (const lz of [-0.82, 0.02]) {
+      const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+      x0 = Math.min(x0, wx); x1 = Math.max(x1, wx); z0 = Math.min(z0, wz); z1 = Math.max(z1, wz);
+    }
+    ctx.box(x0, 0, z0, x1, 1.9, z1);
+  }
   ctx.emit('vend', x, 0.9, z);
 }
 

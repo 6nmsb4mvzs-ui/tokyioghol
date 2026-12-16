@@ -174,6 +174,12 @@ export function headFrame(P, outP, outQ) {
   outQ.multiply(qE(_fb, P.ex, P.ey, P.ez));
 }
 // wrist (hand bone) position and hand orientation
+// the neck bone's frame in root space for pose P (its rotation included)
+export function neckFrame(P, outP, outQ) {
+  const f = chestFrame(P);
+  outQ.copy(f.q); outP.copy(f.p).add(_fa.copy(NECK_OFF).applyQuaternion(outQ));
+  outQ.multiply(qE(_fb, P.nx, P.ny, P.nz));
+}
 export function handFrame(P, i, outP, outQ) {
   const f = chestFrame(P);
   outP.copy(SHOULDER[i]).applyQuaternion(f.q).add(f.p);

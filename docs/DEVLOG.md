@@ -1,5 +1,197 @@
 # Tokyo Nights: development log
 
+## v0.16.0: a body in the city — movement, skateboarding, everyday items, street interactions
+
+### What changed
+
+**Movement with weight (`src/player/anim.js`, `src/player/player.js`)**
+- **Starts and stops:** the body leans into a start and rocks back on a stop (weight transfer
+  from the change in speed), instead of sliding between poses.
+- **Breathing:** after a sprint she breathes harder for a while; it shows in the chest and
+  shoulders when she stops.
+- **Jumps:**
+  - From a standstill, a short 0.09 s crouch comes before the take-off.
+  - From a walk or a run the jump leaves at once, with no delay.
+- **Landings:**
+  - Hard landings (falling faster than 10.5 m/s) bend the knees deeper.
+  - Control comes back slowly for a third of a second.
+  - The landing thump now plays. It never did before: the flag was cleared before the audio
+    read it.
+- **Sitting down and standing up:** the body eases between the walking spot and the seat
+  (root shift) rather than snapping onto it.
+- **Turning on the spot:** auto-walks (to a bench, a machine, a board) turn her round before
+  she steps off.
+
+**Skateboarding in the city (`src/player/skate.js` new, `src/player/board.js`)**
+- **Physics:**
+  - Momentum with pushes, rolling resistance and air drag.
+  - Downhill slopes speed the board up, uphill slows it.
+  - Carving gets wider with speed.
+  - The board moves in 10 cm sub-steps against the city's collision.
+- **Controls:**
+  - <kbd>W</kbd> pushes and steers; <kbd>Shift</kbd> pushes up to a faster cruise.
+  - <kbd>S</kbd> drags the back foot. Above 4.5 m/s it turns into a powerslide: the board
+    goes sideways and the speed scrubs off fast.
+- **Ollies and flip tricks:**
+  - <kbd>Space</kbd> ollies.
+  - In the air: <kbd>Q</kbd> kickflip, <kbd>X</kbd> heelflip, <kbd>F</kbd> shove-it.
+  - A trick lands only if it has nearly finished turning when the wheels touch down.
+- **Manuals:** hold <kbd>C</kbd> while rolling or as you land. The balance meter drifts;
+  <kbd>W</kbd> and <kbd>S</kbd> hold it level. Lose it and the nose or tail touches down.
+- **Grinds:**
+  - Come down onto something and the board locks on: guardrails, thin railings, ledges and
+    low walls, bench edges, kerb edges.
+  - Hold <kbd>C</kbd> for a 5-0 or <kbd>F</kbd> for a boardslide; a plain landing gives a
+    50-50.
+  - <kbd>A</kbd> and <kbd>D</kbd> keep the balance.
+  - <kbd>Space</kbd> pops off; otherwise she rolls off the end, or drops off the side if
+    the board stalls.
+  - Guardrails are now marked as grindable (`src/world/world.js`).
+- **Kerbs, steps and ramps:**
+  - Rolling slowly up a kerb pops the front wheels over it.
+  - Hitting a kerb fast trips her.
+  - Stairs trip her, and walls take speed off or slam her.
+  - Rolling off a ledge or down a ramp carries her through the air.
+- **Combos:** tricks, manuals and grinds chain into a combo line with points over the
+  board (`#trick`). A bail shows "Bail" in red and loses the combo.
+- **Bails:**
+  - A trip means she stumbles on running.
+  - A slam (a wall, balance lost on a rail, a botched trick or landing) puts her on the
+    ground for a moment, sat back on her hands. A wall slam knocks her back off it.
+  - The board rolls on by itself, bounces off walls, and comes to rest upright or upside
+    down.
+  - <kbd>B</kbd> or <kbd>E</kbd> walks her over to pick it up, then she gets back on.
+  - A board left more than 40 m behind, or when she goes indoors, goes back on her bag.
+- **No skating indoors or on trains.** Rolling in through a door steps her off.
+- **The camera:** it swings round behind the board when the mouse is left alone. The
+  character turns sideways for slides and boardslides.
+
+**Everyday items (`src/player/items.js` new, `src/player/itemprops.js` new)**
+- **Each item has its own animation:**
+  - **Drinks:** cans click open with a finger; bottles are twisted open. Each sip tilts
+    the head back. Empties are crushed (cans) or recapped (bottles).
+  - **Rice balls and buns** are unwrapped with both hands before the first bite. Each bite
+    takes the food away a piece at a time, then she chews.
+  - **Headphones** come out of the bag to go on the head, and the city goes muffled under
+    lo-fi music (`src/audio/music.js`).
+- **Nine generic drinks and five foods,** each with its own colours and label. There are no
+  real brands.
+- **<kbd>9</kbd> and <kbd>0</kbd>:** the first press takes a drink or food out of the bag;
+  pressing again sips or bites.
+- **<kbd>G</kbd>** puts away whatever is held. <kbd>N</kbd> toggles the headphones.
+- **Context rules:**
+  - Drinks can be had while standing, walking or sitting, but not while running.
+  - Food only standing still or sitting ("Eating on the move is frowned upon here"), and
+    never on a train.
+  - Only one thing in the hands at a time; an empty has to go in a bin or the bag first.
+- **Overlaps:**
+  - Emotes, the phone and the cigarette wait while an item is held.
+  - The cigarette doesn't drag while she sips.
+  - The umbrella stays up in the other hand.
+  - Getting on the board or into a car puts things away first.
+- **Buying:**
+  - Konbini "Buy a snack" now sells food into the bag (up to 6 items).
+  - Street vending machines sell drinks.
+
+**Street interactions (`src/world/street.js` new)**
+- **Contextual <kbd>E</kbd> prompts outdoors:**
+  - "Sit on the bench" (the same benches the people use, with seats reserved);
+  - "Sit on the ledge";
+  - "Lean on the wall" (after standing still by one for a moment);
+  - "Rest on the railing";
+  - "Buy a drink (¥130)";
+  - "Throw away the can";
+  - "Pick up skateboard".
+- **Walking up:** she walks up to the right spot and turns before acting.
+- **The vending machine:** she puts in coins and presses a button; the can drops with a
+  clunk and she bends to the tray.
+- **Leaving:** any movement key leaves a lean or a railing. On a bench, movement stands her
+  up.
+- **Seated:** emotes are off while seated; she can still eat, drink or use the phone. The
+  camera swings round so the wall or bench doesn't hide her.
+- **Vending machine colliders** now fit the machines (`src/world/props.js`).
+- **Benches over a chunk edge (`src/world/npc/system.js`):** a bench standing a few metres
+  past its own chunk's edge was missed by the bench lookup. The people never sat on it and
+  it offered no prompt. The lookup now searches one cell further. The street's
+  vending-machine and bin lookup does the same.
+
+**Player audio (`src/audio/player.js` new)**
+- **Footsteps** change with the surface: asphalt, paving, stone, metal, wood or vinyl floors,
+  grass, sand, puddles.
+- **Board sounds:**
+  - wheel roll and rumble by speed and surface, with clicks over pavement joints;
+  - push scuffs, the ollie pop, landings, kerb bumps;
+  - metal and concrete grind loops, the powerslide scrape;
+  - the board clattering away in a bail, and picking it up.
+- **Item sounds:** can tabs, bottle caps, gulps, wrappers, bites and chewing, crushing,
+  the bin, coins and the vending machine.
+
+### Testing
+- **Movement**, scripted on simulated time:
+  - start lean +0.028 and stop lean −0.028;
+  - the standing jump crouches, then leaves the ground (0.72 m high);
+  - a hard landing at −12 m/s triggers the slow recovery;
+  - run 6.2 m/s, sprint 9 m/s.
+- **Items:**
+  - take, open, sip, stow; unwrap and bite; headphones on;
+  - "Not while running", "Your hands are full" and "Eating on the move" refusals;
+  - emotes refused with hands full;
+  - drinking under an open umbrella;
+  - eating inside a konbini.
+- **Skateboard:**
+  - push to 4.3 m/s;
+  - ollie and kickflip land as "Ollie + Kickflip";
+  - manual;
+  - powerslide (board turned 90°);
+  - 50-50 on a guardrail for 3 s with balance correction, ending in a clean roll-away;
+  - a forced wall slam shows the fall pose and the board rolling off;
+  - pickup and remount;
+  - riding in first person (3.5 m/s, camera at eye height).
+- **Street interactions:**
+  - bench (prompt, walk-up, seat reserved, eating seated, standing up);
+  - vending machine (prompt, sequence, clunk, drink in hand);
+  - wall lean and leaving it;
+  - railing rest;
+  - audit of the 15 loaded benches: all reachable at the right height;
+  - a raised bench over a chunk edge, missing before the lookup fix, now offers the prompt
+    and she sits on it.
+- **Existing controls:**
+  - phone, cigarette, emotes and the umbrella in rain;
+  - first-person toggle;
+  - entering and leaving a parked car with a drink in hand (it is stowed first);
+  - walking into a konbini.
+  - The build launches with no page errors.
+
+### Changed files
+- New:
+  - `src/player/skate.js`, `src/player/items.js`, `src/player/itemprops.js`;
+  - `src/world/street.js`, `src/audio/player.js`.
+- Changed:
+  - `src/player/anim.js`, `src/player/player.js`, `src/player/board.js`,
+    `src/player/gear.js`, `src/player/ik.js`;
+  - `src/main.js`, `src/ui/hud.js`;
+  - `src/audio/audio.js`, `src/audio/music.js`;
+  - `src/world/collision.js`, `src/world/world.js`, `src/world/props.js`,
+    `src/world/npc/system.js`;
+  - `src/world/interiors/layouts.js`, `src/world/interiors/manager.js`;
+  - `game/index.html` (controls, trick line and balance meter).
+
+### Limitations
+- **The animation is procedural, not motion-captured.** Tricks are short and readable rather
+  than accurate to real flip mechanics.
+- **The skateboard:**
+  - There are no purpose-built skate ramps: the board rides the city's own slopes, ramps
+    and drops.
+  - Grinds lock on automatically when the board comes down close to a line; there is no
+    separate grind button.
+  - Kerb grinds need a clear step of 8–30 cm.
+- **Gamepad:** tricks and the manual are on the gamepad, but items (9, 0, G, N) are
+  keyboard-only. D-pad down also toggles cruise control while driving.
+- **Indoor seats** still use the interior system's own sitting; the new street prompts are
+  outdoors only.
+- **First person:** a bottle brought up to drink fills the bottom of the view.
+- **Audio** was checked for errors in the test runs, not by listening.
+
 ## v0.15.1: collision fixes
 
 ### What changed

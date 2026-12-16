@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { IB, roomShell, storefront, doorReveal, doorLeaves, makeMeshes, reachPass } from './build.js';
 import { layout, VARIANT_LABELS } from './layouts.js';
 import { KINDS } from './plan.js';
+import { DRINKS, FOODS } from '../../player/itemprops.js';
 import { U, HOLES, makeInteriorMaterial, makeSignMaterial, makeDecalMaterial } from '../../gfx/materials.js';
 import { MeshBuilder } from '../../gfx/builder.js';
 
@@ -549,7 +550,18 @@ export class Interiors {
         this.sounds.push({ type: 'button', x: f.it.x, y: f.it.y, z: f.it.z });
         return f.it.text;
       }
-      default: return f.it && f.it.text ? f.it.text : null;
+      default:
+        if (f.it && f.it.buy) {
+          // into the bag: a rice ball or a bun from the warmer, a drink from the fridge
+          const its = player.anim.items, n = its.bag.food.length + its.bag.drinks.length;
+          if (n >= 6) return 'Your bag is full.';
+          const pick = (a) => a[Math.floor(rng() * a.length)];
+          const name = f.it.buy === 'food' ? pick(FOODS).name : pick(DRINKS).name;
+          its.give(f.it.buy, name);
+          this.sounds.push({ type: 'button', x: f.it.x, y: f.it.y, z: f.it.z });
+          return 'You buy a ' + name + ' (¥' + (f.it.buy === 'food' ? 160 : 140) + '). It goes in your bag (' + (f.it.buy === 'food' ? '0' : '9') + ' to have it).';
+        }
+        return f.it && f.it.text ? f.it.text : null;
     }
   }
   sitDown(player, st) {

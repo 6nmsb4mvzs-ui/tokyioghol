@@ -193,6 +193,7 @@ export class Collision {
   // highest walkable surface under the point at or below maxY
   groundAt(x, z, maxY, r = 0.18) {
     let g = this.baseHeight(x, z);
+    this.gHit = null;   // the collider the ground is on (null: the terrain)
     const cols = this.query(x - r, z - r, x + r, z + r);
     const cut = this.slabCut(x, z);
     for (const c of cols) {
@@ -200,7 +201,7 @@ export class Collision {
         if (c.y1 > maxY || c.body || c.soft) continue;
         const d = segDistSq(x, z, c.ax, c.az, c.bx, c.bz);
         if (d > (c.r + r) * (c.r + r)) continue;
-        if (c.y1 > g) g = c.y1;
+        if (c.y1 > g) { g = c.y1; this.gHit = c; }
         continue;
       }
       if (x < c.x0 - r || x > c.x1 + r || z < c.z0 - r || z > c.z1 + r) continue;
@@ -208,7 +209,7 @@ export class Collision {
       let top;
       if (c.t === 1) top = Collision.top(c, clampv(x, c.x0, c.x1), clampv(z, c.z0, c.z1));
       else top = c.y1;
-      if (top <= maxY && top > g) g = top;
+      if (top <= maxY && top > g) { g = top; this.gHit = c; }
     }
     return g;
   }

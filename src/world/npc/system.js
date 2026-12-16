@@ -144,7 +144,8 @@ export class People {
   benchesNear(x, z, r, out) {
     out.length = 0;
     const g = this.city.chunkGrid;
-    const i0 = Math.floor((x - r - g.x0) / g.C), i1 = Math.floor((x + r - g.x0) / g.C), j0 = Math.floor((z - r - g.z0) / g.C), j1 = Math.floor((z + r - g.z0) / g.C);
+    // (padded by a cell: a chunk's props can stand a few metres over its edge)
+    const i0 = Math.floor((x - r - g.x0) / g.C) - 1, i1 = Math.floor((x + r - g.x0) / g.C) + 1, j0 = Math.floor((z - r - g.z0) / g.C) - 1, j1 = Math.floor((z + r - g.z0) / g.C) + 1;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const a = this.benches.get(j * g.nx + i);
       if (a) for (const b of a) if (Math.abs(b.x - x) < r && Math.abs(b.z - z) < r) out.push(b);

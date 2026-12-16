@@ -11,7 +11,7 @@ import { headPoint, faceBump } from './rig.js';
 const ease = (t) => t * t * (3 - 2 * t);
 const T_DRAW = 1.55, T_CLOSE = 1.5, T_LIGHT = 4.4;
 // lips in head-bone space (the head is drawn 7% large around y 1.505)
-const LIPS = (() => { const y = 1.573, p = headPoint(0, y), z = p[2] + faceBump(0, y); return new THREE.Vector3(0, 1.505 + (y - 1.505) * 1.07 - 1.5, z * 1.07 + 0.004); })();
+export const LIPS = (() => { const y = 1.573, p = headPoint(0, y), z = p[2] + faceBump(0, y); return new THREE.Vector3(0, 1.505 + (y - 1.505) * 1.07 - 1.5, z * 1.07 + 0.004); })();
 const MOUTH_CIG = new THREE.Matrix4().compose(new THREE.Vector3(0.011, LIPS.y - 0.003, LIPS.z - 0.006),
   new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0.18, -0.3, 1).normalize()), new THREE.Vector3(1, 1, 1));
 // the cigarette between the fingers of the -X hand: filter on the palm side, burning end out the back
@@ -83,7 +83,7 @@ export class Gear {
     if (S.state === 'light' && S.t >= T_LIGHT) { S.state = 'smoke'; S.t = 0; S.dragIn = 4 + Math.random() * 3; }
     if (S.state === 'smoke') {
       if (S.drag >= 0) { S.drag += dt; if (S.drag > 2.0) { S.drag = -1; S.dragIn = 5 + Math.random() * 4; } }
-      else { S.dragIn -= dt; if (S.dragIn < 0) S.drag = 0; }
+      else { S.dragIn -= dt; if (S.dragIn < 0) { if (this.A.items && this.A.items.mouthBusy) S.dragIn = 0.4; else S.drag = 0; } }
       S.flickIn -= dt;
       S.burn -= dt / 80 + (S.drag > 0.55 && S.drag < 1.4 ? dt / 30 : 0);
       if (S.burn < 0.14) this.stopSmoke(s);
@@ -218,7 +218,7 @@ export class Gear {
     const S = this.sm, t = S.t;
     const armBefore = this.armT.copy(P.arm[0]);
     let w = 1;
-    const cupFree = this.umb.state === 'stow' && !this.A.board.active;
+    const cupFree = this.umb.state === 'stow' && !this.A.board.active && !(this.A.items && this.A.items.usesArm(1));
     S.pack = S.lighter = S.flame = false;
     if (S.state === 'light') {
       w = sstep(0, 0.3, t);

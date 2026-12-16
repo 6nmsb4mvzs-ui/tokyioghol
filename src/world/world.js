@@ -958,7 +958,9 @@ export class World {
             for (let t = 0; t <= 1.001 && clear; t += 0.1) clear = free(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0.15);
             if (!clear) continue;
             guardrail(ctx.mb, x0, z0, x1, z1);
-            ctx.seg(x0, z0, x1, z1, 0, 0.9, 0.08);
+            // its top beam can be ground on a skateboard (skate.js)
+            const gc = ctx.seg(x0, z0, x1, z1, 0, 0.9, 0.08);
+            if (gc) { gc.grind = 'rail'; gc.gtop = gc.y1 - 0.11; }
           }
           // occasional phone booth, mailbox (the bus stops are the routes' own, placed first)
           if (rng.chance(0.15)) { const [x, z] = pos(sd.a0 + len * rng.range(0.2, 0.8), sw - 0.8); if (free(x, z, 0.6)) { phoneBooth(ctx, x, z, yawOut); take(x, z, 0.6); } }

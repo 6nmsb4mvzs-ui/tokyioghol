@@ -25,6 +25,7 @@ import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
 import { Wildlife } from './world/wildlife/system.js';
 import { People } from './world/npc/system.js';
+import { Street } from './world/street.js';
 
 const $ = (id) => document.getElementById(id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -119,6 +120,9 @@ class Game {
     this.wildlife = new Wildlife(this);
     // the people of the city: walking its pavements, browsing, sitting, crossing, in groups
     this.people = new People(this);
+    // benches, ledges, walls, railings, vending machines and bins the player can use
+    this.street = new Street(this);
+    this.player.people = this.people;
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -334,6 +338,7 @@ class Game {
       TF.after(dt);
       this.wildlife.update(dt);
       this.people.update(dt);
+      this.street.update(dt);
       // what the traffic yields to on the carriageway: people crossing, and animals
       {
         const peds = this._peds || (this._peds = []);
@@ -348,12 +353,17 @@ class Game {
       if (this.input.pressed('KeyE') && !this.hud.open && !warm) {
         if (TF.focus) { const t = TF.use(); if (t) this.hud.note(t); }
         else if (TR.focus) { const t = TR.use(); if (t) this.hud.note(t); }
+        else if (!I.focus && this.street.focus) { const t = this.street.use(); if (t) this.hud.note(t); }
         else { const t = I.use(this.player); if (t) this.hud.note(t); }
       }
       if (this.player.wantStand) {
         this.player.wantStand = false;
-        if (this.player.seat && this.player.seat.transit) TR.standUp(); else I.standUp(this.player);
+        const st = this.player.seat;
+        if (st && st.transit) TR.standUp(); else if (st && st.street) this.street.standUp(); else I.standUp(this.player);
       }
+      // short notes from the player (hands full, not while running...)
+      const pm = this.player.msgs;
+      if (pm.length) { if (!warm) this.hud.note(pm[pm.length - 1]); pm.length = 0; }
       I.update(dt, this.player);
       // a shorter camera boom in small rooms and inside a car
       const iv = I.inside;

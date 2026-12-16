@@ -230,7 +230,7 @@ function konbiniFill(ib) {
     bx(ib, L.METAL, '#c8c8c4', -0.3, 0, 0.0, 0.3, 0.42, 0.5, { sides: 15 });
     glow(ib, '#fff0c8', 1.0, -0.27, 0.04, 0.5, 0.27, 0.38, 0.505, { sides: 4 });
     for (let k = 0; k < 6; k++) { ib.m(L.PAINT, 0.2).hex(rng.pick(['#c88a40', '#a86030', '#e8c070'])); ib.mb.box(-0.22 + k * 0.08, 0.06, 0.2, -0.16 + k * 0.08, 0.12, 0.4); }
-    hp.item(0, 0.3, 0.9, { label: 'Hot snacks', text: rng.pick(['Fried chicken, croquettes and a corn dog under the lamp.', 'Steamed buns in a little glass steamer. The pork ones are gone.']), r: 1.0 });
+    hp.item(0, 0.3, 0.9, { label: 'Buy a snack', buy: 'food', text: rng.pick(['Fried chicken, croquettes and a corn dog under the lamp.', 'Steamed buns in a little glass steamer. The pork ones are gone.']), r: 1.0 });
     hp.end();
     // coffee machine on its own small counter by the window
     const xq = left ? r.x1 - 0.6 : r.x0 + 0.6;

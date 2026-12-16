@@ -17,6 +17,7 @@ import { TransitSound } from './transit.js';
 import { CarSound } from './cars.js';
 import { AnimalSound } from './animals.js';
 import { CrowdSound } from './crowd.js';
+import { PlayerSound } from './player.js';
 
 // spatial sources: voices per kind, audible range, distance falloff, level
 const KINDS = {
@@ -109,6 +110,7 @@ export class Audio {
     this.cars = new CarSound(this);
     this.animals = new AnimalSound(this);
     this.crowd = new CrowdSound(this);
+    this.pl = new PlayerSound(this);
   }
   // a looping positional voice of one kind: sound graph -> gain -> panner -> master
   voice(kind) {
@@ -206,7 +208,9 @@ export class Audio {
   update(dt, g) {
     const I = g.interiors;
     // one-shots from the venues (doors, switches, machines): dropped while there is no sound
-    const shots = I && I.sounds.length ? I.sounds.splice(0) : null;
+    let shots = I && I.sounds.length ? I.sounds.splice(0) : null;
+    const St = g.street;
+    if (St && St.sounds.length) { const ss = St.sounds.splice(0); shots = shots ? shots.concat(ss) : ss; }
     if (!this.ctx || this.ctx.state !== 'running') return;
     const c = this.ctx, now = c.currentTime;
     const p = g.player.pos;
@@ -216,7 +220,9 @@ export class Audio {
     // (aboard a train or bus the street comes through the car's windows and walls)
     // (in a car with the doors shut: through its cabin, much more so in the cabin view)
     const tk = g.transit ? g.transit.indoorK * 0.75 : 0;
-    const ck = g.traffic ? g.traffic.indoorK * (g.player.fp ? 0.62 : 0.22) : 0, ok = Math.max(ik, tk, ck);
+    const ck = g.traffic ? g.traffic.indoorK * (g.player.fp ? 0.62 : 0.22) : 0;
+    // (headphones on: the street dulled under the music)
+    const hk = g.player.anim.items.hp.w * 0.5, ok = Math.max(ik, tk, ck, hk);
     this.outF.frequency.setTargetAtTime(mufF(ok), now, 0.12);
     this.outG.gain.setTargetAtTime(mufG(ok), now, 0.12);
     this.verbIn.gain.setTargetAtTime(ik * (inV && (inV.kind === 'lobby' || inV.kind === 'atrium' || inV.kind === 'walkup') ? 0.5 : 0.28), now, 0.2);
@@ -234,15 +240,8 @@ export class Audio {
     set(this.rainG, g.weather.rain * 0.22 * under);
     set(this.rainHeavy, Math.max(0, g.weather.rain - 0.5) * 0.25);
     set(this.wind, (indoorPark ? 0.03 : 0.012) + g.weather.overcast * 0.02 + (p.y > 20 ? 0.06 : 0));
-    // footsteps (indoors with the floor's own sound)
-    if (g.player.stepEvent !== this.lastStep) {
-      this.lastStep = g.player.stepEvent;
-      const wet = g.weather.wet * (1 - ik);
-      const run = g.player.speed > 4;
-      this.footstep(I ? I.surface() : null, run ? 1.6 : 1);
-      if (wet > 0.3) this.burst(3500 + Math.random() * 1500, 0.8, 0.12, 0.08 * wet, 'bandpass', 0, this.steps);
-    }
-    if (g.player.landed) { g.player.landed = false; this.burst(500, 1, 0.15, 0.3, 'lowpass', 0, this.steps); }
+    // the player's footsteps, landings, skateboard, items and headphones (player.js)
+    this.pl.update(dt, g);
     // pedestrian crossing chirps near signals with walk phase
     this.chirpT -= dt;
     if (this.chirpT <= 0) {

@@ -61,24 +61,44 @@ export class BoardCtl {
     this.deckTop = D.H;
     this.stowNose = new THREE.Vector3();
     this.catchP = new THREE.Vector3();
+    // the skate physics (skate.js, set by the player): tricks, manuals, grinds, slides, the
+    // board loose after a bail
+    this.sk = null;
+    this.manK = 0; this.grK = 0; this.k50 = 0; this.bsK = 0; this.slK = 0; this.tuck = 0;
+    this.flipA = 0; this.shuvA = 0; this.bal = 0; this.flick = 0;
+    this.fade = 0;              // after a bail: the stance lets go over a moment
+    this.loose = new THREE.Matrix4();
+    this.pickP = new THREE.Vector3();
   }
 
   get active() { return this.state !== 'off'; }
   get riding() { return this.state === 'ride'; }
-  get locked() { return this.state === 'mount' || this.state === 'dismount'; }
+  get locked() { return this.state === 'mount' || this.state === 'dismount' || this.state === 'pickup'; }
   consumeShift(out) { out.copy(this.pending); this.pending.set(0, 0); this.resid.set(0, 0); return out; }
 
   // instantly put the board away (falling in the river etc.)
   stowNow() {
+    if (this.sk) this.sk.loose = null;
     if (this.state === 'off') return;
     this.state = 'off'; this.anchorA = this.anchorB = 'stow'; this.anchorW = 0;
   }
+  // thrown off: the board goes its own way (skate.js moves it), the stance lets go
+  bailOut() {
+    this.state = 'off'; this.t = 0; this.want = false; this.fade = 0.3;
+    this.ollieT = -1; this.pushPh = -1; this.pushK = 0; this.brakeK = 0; this.contact = 0;
+    this.anchorA = this.anchorB = 'loose'; this.anchorW = 0;
+  }
+  // pick the loose board up off the ground and put it on the bag
+  startPickup() { this.state = 'pickup'; this.t = 0; }
 
   update(s, dt, canStart) {
     this.t += dt;
     const t = this.t;
     if (this.state === 'off') {
-      if (this.want && canStart) { this.state = 'mount'; this.t = 0; }
+      this.fade = Math.max(0, this.fade - dt);
+      if (this.want && canStart && !(this.sk && this.sk.loose)) { this.state = 'mount'; this.t = 0; }
+    } else if (this.state === 'pickup') {
+      if (t >= 1.25) { this.state = 'off'; this.t = 0; if (this.sk) this.sk.loose = null; }
     } else if (this.state === 'mount') {
       if (s.inWater > 0) { this.stowNow(); return; }
       if (t >= T_MOUNT) {
@@ -88,7 +108,7 @@ export class BoardCtl {
       }
     } else if (this.state === 'ride') {
       if (s.inWater > 0) { this.stowNow(); return; }
-      if (!this.want && s.speed < 1.3 && s.grounded && this.ollieT < 0) { this.state = 'dismount'; this.t = 0; }
+      if (!this.want && s.speed < 1.3 && s.grounded && this.ollieT < 0 && (!this.sk || this.sk.mode === 'roll')) { this.state = 'dismount'; this.t = 0; }
       this.updateRide(s, dt);
     } else if (this.state === 'dismount') {
       if (s.inWater > 0) { this.stowNow(); return; }
@@ -98,6 +118,18 @@ export class BoardCtl {
 
   updateRide(s, dt) {
     const v = s.speed;
+    // what the skate physics is doing, eased for the pose
+    const sk = this.sk && this.sk.on ? this.sk : null, md = sk ? sk.mode : 'roll';
+    const gk = sk && sk.grind ? sk.grind.kind : null;
+    this.manK = damp(this.manK, md === 'manual' ? 1 : 0, 12, dt);
+    this.grK = damp(this.grK, gk ? 1 : 0, 16, dt);
+    this.k50 = damp(this.k50, gk === '5-0' ? 1 : 0, 14, dt);
+    this.bsK = damp(this.bsK, gk === 'board' ? 1 : 0, 14, dt);
+    this.slK = damp(this.slK, sk ? sk.slide : 0, 10, dt);
+    this.tuck = sk && sk.trick ? Math.sin(Math.PI * Math.min(1, sk.trick.k * 1.15)) : damp(this.tuck, 0, 14, dt);
+    this.flipA = sk ? sk.flip : 0; this.shuvA = sk ? sk.shuv : 0;
+    this.bal = damp(this.bal, sk ? sk.bal : 0, 12, dt);
+    if (sk && sk.trick) this.flick = sk.trick.def.roll;
     // ollie: the take-off is the player's jump
     if (!s.grounded && this.wasGrounded && s.vy > 2) this.ollieT = 0;
     this.wasGrounded = s.grounded;
@@ -133,22 +165,29 @@ export class BoardCtl {
   // stance on a board standing at (bx, bz) in root space; writes the board's root placement
   ridePose(P, bx, bz, s, t, full = true) {
     const v = s.speed, tk = full ? this.turnK : 0, ct = full ? this.contact : 0, bk = full ? this.brakeK : 0;
-    const xf = this.ride.ground(bx, bz, full ? this.pitch : 0, full ? this.lift : 0, this.H, this.TRUCK);
+    const mk = full ? this.manK : 0, gk = full ? this.grK : 0, k5 = full ? this.k50 : 0, bs = full ? this.bsK : 0, sl = full ? this.slK : 0, tu = full ? this.tuck : 0;
+    // nose up on a manual or a 5-0 (about the back wheels), the deck down on the rail in a
+    // boardslide, the board up under the feet while it flips
+    const pitch0 = (full ? this.pitch : 0) + 0.24 * mk + 0.27 * k5;
+    const xf = this.ride.ground(bx, bz, pitch0, (full ? this.lift : 0) - 0.055 * bs + 0.13 * tu, this.H, this.TRUCK);
     const hipYaw = lerp(STANCE_YAW, -0.3, tk);
     const vib = Math.sin(t * 17) * 0.0025 * Math.min(1, v / 6);
     const air = full ? this.lift : 0;
-    P.hx = bx + lerp(-0.01, -0.09, tk); P.hz = bz + lerp(0, 0.05, tk);
-    P.hy = this.H + this.deckTop - 0.1 - 0.075 * ct - 0.03 * bk + vib + air * 0.55;
+    const bal = full ? this.bal : 0, side = this.sk ? this.sk.slideSide : 1;
+    P.hx = bx + lerp(-0.01, -0.09, tk) + bal * 0.05 * gk + 0.07 * sl * side; P.hz = bz + lerp(0, 0.05, tk) - 0.06 * mk + bal * 0.05 * mk;
+    P.hy = this.H + this.deckTop - 0.1 - 0.075 * ct - 0.03 * bk + vib + air * 0.55 - 0.05 * gk - 0.1 * sl - 0.03 * mk + 0.13 * tu - 0.055 * bs;
     P.hrx = 0; P.hry = hipYaw; P.hrz = 0;
     const tw = (-hipYaw) / TWISTS;
-    P.sx = lerp(0.12, 0.2, tk) + 0.08 * bk; P.sy = 0.28 * tw; P.sz = -0.04 * tk;
+    P.sx = lerp(0.12, 0.2, tk) + 0.08 * bk - 0.12 * mk + 0.1 * gk + 0.12 * tu + 0.1 * sl; P.sy = 0.28 * tw; P.sz = -0.04 * tk - bal * 0.16 * (gk + mk * 0.3) - 0.14 * sl * side;
     P.cx = 0.05; P.cy = 0.22 * tw; P.cz = 0;
     P.nx = -0.06; P.ny = 0.35 * tw; P.nz = 0;
     P.ex = 0.04; P.ey = 0.38 * tw; P.ez = 0;
     // feet
     const deck = (lx, lz, out) => out.set(lx, this.deckTop + this.kick(lz) + ANKLE, lz).applyQuaternion(xf.q).add(xf.p);
     deck(FRONT.x, FRONT.z + (full && this.ollieT >= 0 && this.ollieT < 0.2 ? 0.07 * Math.sin(Math.PI * this.ollieT / 0.2) : 0), _a);
-    P.foot(1, _a.x, _a.y, _a.z, 0, lerp(-1.2, -0.22, tk), 1);
+    // a flip: the front foot flicks off the toe or heel edge, both feet lift to let it turn
+    const fl = tu * (full ? this.flick : 0);
+    P.foot(1, _a.x - 0.09 * fl, _a.y + 0.11 * tu, _a.z + 0.04 * tu, -0.3 * tu, lerp(-1.2, -0.22, tk), tu > 0.2 ? 0 : 1);
     deck(BACK.x, BACK.z, _b);
     let fx = _b.x, fy = _b.y, fz = _b.z, fw = -1.5, fc = 1, fp = 0;
     const ph = full ? this.pushPh : -1;
@@ -171,13 +210,18 @@ export class BoardCtl {
       fx = lerp(_b.x, bx - 0.2, bk); fy = lerp(_b.y, ANKLE + 0.005, bk); fz = lerp(_b.z, bz - 0.33, bk); fw = lerp(-1.5, -0.6, bk); fc = 1 - bk; fp = -0.1 * bk;
     }
     if (full) this.pushFoot.set(fx, fy, fz);
+    if (tu > 0.01) { fy += 0.13 * tu; fc = tu > 0.2 ? 0 : fc; }
     P.foot(0, fx, fy, fz, fp, fw, fc);
-    P.k0 = 0.14; P.k1 = 0.14;
+    P.k0 = 0.14 + 0.1 * tu; P.k1 = 0.14 + 0.1 * tu;
     // arms out for balance; they swing a little with the push
-    const sw = ph >= 0 ? Math.sin(ph * Math.PI * 2) * 0.35 : 0, bal = Math.sin(t * 1.3) * 0.06;
-    armFK(P.arm[1], 1, lerp(-0.25, -0.1, tk) + sw, lerp(0.45, 0.2, tk) + bal + air, 0.55, 0.3, -0.05, 0.1);
-    armFK(P.arm[0], -1, lerp(0.22, -0.05, tk) - sw, lerp(0.34, 0.18, tk) - bal + air, 0.6, 0.2, -0.05, 0.1);
+    const sw = ph >= 0 ? Math.sin(ph * Math.PI * 2) * 0.35 : 0, wb = Math.sin(t * 1.3) * 0.06;
+    // arms: out wide on a rail or a manual (working against the balance), up in a flip
+    const wide = 0.35 * Math.max(gk, mk) + 0.25 * tu + 0.2 * sl;
+    armFK(P.arm[1], 1, lerp(-0.25, -0.1, tk) + sw, lerp(0.45, 0.2, tk) + wb + air + wide + bal * 0.4 * (gk + mk), 0.55, 0.3, -0.05, 0.1);
+    armFK(P.arm[0], -1, lerp(0.22, -0.05, tk) - sw, lerp(0.34, 0.18, tk) - wb + air + wide - bal * 0.4 * (gk + mk), 0.6, 0.2, -0.05, 0.1);
     P.phone = 0; P.flash = 0;
+    // the board turns under the feet (after they are placed): flip about its length, spin
+    if (full && (this.flipA || this.shuvA)) xf.q.multiply(_hq.setFromEuler(_e.set(0, this.shuvA, this.flipA, 'YXZ')));
     return xf;
   }
 
@@ -186,6 +230,8 @@ export class BoardCtl {
 
   pose(P, s, t) {
     const A = this.A, T = this.t;
+    if (this.state === 'off') { this.ridePose(P, 0, 0, s, t, false); return; }
+    if (this.state === 'pickup') { this.posePickup(P, s, T); return; }
     if (this.state === 'ride') {
       this.ridePose(P, 0, 0, s, t);
       this.anchorA = this.anchorB = 'ride'; this.anchorW = 0;
@@ -299,13 +345,56 @@ export class BoardCtl {
     }
   }
 
+  // Crouch beside the loose board, take it by the nose with the +X hand, swing it up over the
+  // shoulder onto the bag. The player has walked up so it lies in front and to the +X side.
+  posePickup(P, s, T) {
+    const L = this.sk && this.sk.loose;
+    if (L) {
+      // the board's middle in root space
+      const c = Math.cos(s.facing), sn = Math.sin(s.facing), dx = L.x - s.x, dz = L.z - s.z;
+      this.pickP.set(dx * c - dz * sn, L.y - s.y + 0.05, dx * sn + dz * c);
+    }
+    const k = sstep(0, 0.38, T) * (1 - sstep(0.55, 0.95, T));
+    P.hy -= 0.36 * k; P.hrx += 0.3 * k; P.sx += 0.5 * k; P.cx += 0.18 * k; P.nx += 0.3 * k; P.ex += 0.15 * k;
+    P.hz -= 0.06 * k; P.hx += 0.04 * k;
+    P.f1z += 0.14 * k; P.f1x += 0.03 * k; P.f0z -= 0.06 * k; P.k0 = P.k1 = 0.2 + 0.2 * k;
+    const G = this.pickP;
+    let tx, ty, tz, pole, palm;
+    if (T < 0.55) {
+      const u = ease(sstep(0.05, 0.42, T));
+      tx = lerp(0.22, G.x, u); ty = lerp(0.85, G.y + 0.03, u); tz = lerp(0.1, G.z, u);
+      pole = [1, 0.3, -0.2]; palm = [-0.3, -1, 0.2];
+    } else {
+      this.grabTarget(P, _d);
+      bez(_a.set(G.x, G.y + 0.03, G.z), _b.set(0.3, 1.8, 0.05), _d, ease(sstep(0.55, 1.12, T)), _c); tx = _c.x; ty = _c.y; tz = _c.z;
+      pole = T < 0.85 ? [1, -0.3, -0.3] : [0.4, 1, 0.5]; palm = T < 0.85 ? [-1, 0, 0.1] : [0, -0.3, 1];
+    }
+    placeHand(P, 1, HAND_NOSE, tx, ty, tz, pole, palm, 0, T < 0.85 ? 0 : -0.2, 0);
+    if (T < 0.45) { this.anchorA = this.anchorB = 'loose'; this.anchorW = 0; }
+    else if (T < 0.95) { this.anchorA = 'loose'; this.anchorB = 'hand'; this.anchorW = sstep(0.45, 0.6, T); }
+    else { this.anchorA = 'hand'; this.anchorB = 'stow'; this.anchorW = sstep(0.95, 1.12, T); }
+  }
+
+  // the loose board's world matrix
+  looseMatrix(out) {
+    const L = this.sk && this.sk.loose;
+    if (!L) return out.multiplyMatrices(this.c.chest.matrixWorld, this.c.stow.board);
+    _q1.setFromEuler(_e.set(L.pitch, L.yaw, L.roll, 'YXZ'));
+    const up = L.air ? 0.1 : L.flipped ? 0.045 : this.H;
+    return out.compose(_p1.set(L.x, L.y + up, L.z), _q1, _s.set(1, 1, 1));
+  }
+
   // world placement of the board mesh (after the skeleton has been posed)
   place() {
     const c = this.c, b = c.board;
-    if (this.state === 'off') { this.anchorA = this.anchorB = 'stow'; this.anchorW = 0; }
+    if (this.state === 'off') {
+      const loose = this.sk && this.sk.loose;
+      this.anchorA = this.anchorB = loose ? 'loose' : 'stow'; this.anchorW = 0;
+    }
     const M = (name, out) => {
       if (name === 'stow') return out.multiplyMatrices(c.chest.matrixWorld, c.stow.board);
       if (name === 'hand') return out.multiplyMatrices(c.armR.hand.matrixWorld, GRIP);
+      if (name === 'loose') return this.looseMatrix(out);
       const xf = name === 'free' ? this.free : this.ride;
       xf.toMatrix(_m2); _m2.elements[12] += this.resid.x; _m2.elements[14] += this.resid.y;
       return out.multiplyMatrices(c.root.matrixWorld, _m2);

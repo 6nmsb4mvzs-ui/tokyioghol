@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/rng.js';
 import { buildCharacter } from './model.js';
 import { Animator, EMOTE_KEYS } from './anim.js';
+import { Skate } from './skate.js';
 import { U } from '../gfx/materials.js';
 
 export { buildCharacter };
@@ -49,14 +50,33 @@ export class Player {
     this.camCeil = Infinity;  // the camera stays under this height (the roof of a train car)
     this.car = null;          // the car the player is driving (traffic/drive.js), getting in or out of
     this.lookIdle = 0;
+    // skateboarding physics (the board's animation is in anim.board)
+    this.sk = new Skate(this);
+    this.anim.board.sk = this.sk;
+    this.req.item = null;      // 'drink' | 'food' | 'bag' | 'phones'
+    this.msgs = [];            // short notes for the HUD
+    this.auto = null;          // walking up to something: { target(), then(), t }
+    this.stumbleT = 0;         // running out of a fall off the board
+    this.downT = 0;            // on the ground after a slam
+    this.hardT = 0;            // legs taking a hard landing
+    this.jumpT = -1;           // crouching for a standing jump
+    this.yawOff = 0;           // the body turned off the heading (boardslides, powerslides)
+    this.where = 'out';        // 'out' | 'indoor' | 'transit' (set by the game)
+    this.people = null;        // the pedestrian system (benches to grind)
   }
 
   // sit on a seat ({ x, z feet point, y floor, h seat height, yaw, cx, cz centre, sx, sz })
   sitAt(st) {
     this.seat = st;
+    this.auto = null;
     this.vel.set(0, 0, 0); this.vy = 0; this.grounded = true; this.speed = 0;
+    const ox = this.pos.x, oz = this.pos.z;
     this.facing = st.yaw;
     this.pos.set(st.x, st.y, st.z);
+    // the body eases onto the seat rather than jumping there
+    if (Math.hypot(st.x - ox, st.z - oz) < 1.5) this.anim.shiftRoot(st.x - ox, st.z - oz, this.facing);
+    // a street seat: the camera swings round in front (unless the view is held)
+    if (st.street && !this.fp) this.camSwing = st.yaw + 0.55;
     if (st.h < 0.25) { this.pos.y = st.y + st.h; this.anim.seatH = 0; this.anim.playEmote('sit'); }
     else { this.anim.seatH = st.h; this.anim.playEmote('chair'); }
   }
@@ -67,12 +87,14 @@ export class Player {
     const c = Math.cos(st.yaw), s = Math.sin(st.yaw);
     const fx = s, fz = c, rx = c, rz = -s;
     const tries = [[fx, fz, 0.62], [-fx, -fz, 0.55], [rx, rz, 0.6], [-rx, -rz, 0.6], [fx, fz, 0.95], [-fx, -fz, 0.85]];
+    const ox = this.pos.x, oz = this.pos.z;
     for (const [dx, dz, k] of tries) {
       const x = st.cx + dx * k, z = st.cz + dz * k;
       const y = this.col.groundAt(x, z, st.y + 0.45);
       if (Math.abs(y - st.y) > 0.45) continue;
       if (this.col.penetration({ x, z }, y, HEIGHT, R, STEP) > 0.01) continue;
       this.pos.set(x, y, z);
+      if (Math.hypot(x - ox, z - oz) < 1.5) this.anim.shiftRoot(x - ox, z - oz, this.facing);
       return;
     }
     this.pos.set(st.sx, this.col.groundAt(st.sx, st.sz, st.y + 0.45), st.sz);
@@ -96,98 +118,225 @@ export class Player {
     this.pitch = clamp(this.pitch - look.y * inp.sens * (inp.invertY ? -1 : 1), -1.35, 1.2);
     this.dist = clamp(this.dist + inp.consumeZoom() * 0.004, 1.6, 14);
     if (inp.pressed('KeyV')) this.fp = !this.fp;
+    const Bd = this.anim.board, I = this.anim.items, SK = this.sk;
     if (this.car) {
       // at the wheel (the traffic system moves the car and seats the driver): look round
+      if (I.held || I.busy) I.stowNow();
+      SK.loose = null; this.auto = null;
       this.vel.set(0, 0, 0); this.vy = 0; this.speed = 0; this.moving = false; this.grounded = true;
-      this.req.board = this.req.phone = this.req.smoke = false;
+      this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;
       this.animate(dt, 0);
       if (this.fp) this.updateCamera(dt, camera); else this.driveCamera(dt, camera);
       return;
     }
+    this.stumbleT = Math.max(0, this.stumbleT - dt); this.downT = Math.max(0, this.downT - dt); this.hardT = Math.max(0, this.hardT - dt);
     if (inp.pressed('KeyU')) this.umbrella = this.umbrella === 'auto' ? 'off' : this.umbrella === 'off' ? 'on' : 'auto';
-    EMOTE_KEYS.forEach((name, i) => { if (inp.pressed('Digit' + (i + 1))) this.anim.playEmote(name); });
-    if (inp.pressed('KeyB')) this.req.board = true;
+    // emotes: standing only (a lean is let go of first), not while down after a fall
+    if ((!this.seat || this.seat.lean) && this.downT <= 0) {
+      EMOTE_KEYS.forEach((name, i) => {
+        if (!inp.pressed('Digit' + (i + 1))) return;
+        if (this.seat) this.leaveLean();
+        this.anim.playEmote(name);
+      });
+    }
+    if (inp.pressed('KeyB')) this.boardKey();
     if (inp.pressed('Digit7')) this.req.phone = true;
     if (inp.pressed('Digit8')) this.req.smoke = true;
+    if (inp.pressed('Digit9')) this.req.item = 'drink';
+    if (inp.pressed('Digit0')) this.req.item = 'food';
+    if (inp.pressed('KeyG')) this.req.item = 'bag';
+    if (inp.pressed('KeyN')) this.req.item = 'phones';
+    // the loose board after a bail: it rolls on; back on the bag if left far behind or
+    // when going indoors
+    if (SK.loose) {
+      SK.updateLoose(dt);
+      if (SK.loose && (this.where !== 'out' || Math.hypot(SK.loose.x - this.pos.x, SK.loose.z - this.pos.z) > 40)) SK.loose = null;
+    }
+    SK.tick(dt);
+    // the camera comes round to show her face when she sits down or leans on a wall (until the
+    // mouse moves it)
+    if (this.camSwing !== undefined) {
+      if (this.lookIdle === 0 || this.fp || !this.seat) this.camSwing = undefined;
+      else { const d = wrapA(this.camSwing - this.yaw); this.yaw += d * (1 - Math.exp(-3.5 * dt)); if (Math.abs(d) < 0.02) this.camSwing = undefined; }
+    }
     // --- move
-    const Bd = this.anim.board;
-    const mv = inp.moveVec();
+    let mv = inp.moveVec();
+    // walking up to something (a bench, a wall, the board): any input takes over again
+    if (this.auto && (mv.len > 0.3 || inp.pressed('Space') || Bd.riding)) this.auto = null;
+    if (this.seat && this.seat.lean && (mv.len > 0.3 || inp.pressed('Space'))) this.leaveLean();
     if (this.seat) {
-      // seated: look around; walking off (or jumping) gets up
-      if (mv.len > 0.3 || inp.pressed('Space')) this.wantStand = true;
+      // seated (or leaning): look around; walking off (or jumping) gets up
+      if (!this.seat.lean && (mv.len > 0.3 || inp.pressed('Space'))) this.wantStand = true;
       this.vel.set(0, 0, 0); this.speed = 0; this.moving = false;
       this.req.board = false;
       this.animate(dt, 0);
       this.updateCamera(dt, camera);
       return;
     }
+    if (this.downT > 0) mv = { x: 0, y: 0, len: 0 };
     const run = inp.down('ShiftLeft') || inp.down('ShiftRight') || inp.gpRun;
     const sprint = run && inp.down('ControlLeft');
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const rx = -fz, rz = fx;
-    let dx = 0, dz = 0;
+    let dx = 0, dz = 0, mlen = mv.len;
     if (mv.len > 0.01) { dx = (fx * mv.y + rx * mv.x) / mv.len; dz = (fz * mv.y + rz * mv.x) / mv.len; }
+    let auto = null;
+    if (this.auto && !Bd.active) { auto = this.autoStep(dt); if (auto) { dx = auto.dx; dz = auto.dz; mlen = auto.len; } }
     this.ride = { throttle: false, brake: false, pushTarget: run ? BOMB : CRUISE };
+    // rolled in through a door: step off the board
+    if (Bd.riding && this.where !== 'out' && SK.mode === 'roll' && Bd.want) { Bd.want = false; this.msgs.push('You step off the board.'); }
     if (Bd.riding) {
-      // skateboard: carve towards the camera-relative input direction, push when roughly
-      // facing it, S (or getting off) brakes
-      const brake = inp.down('KeyS') || inp.down('ArrowDown');
-      const steerIn = (mv.y > 0.01 || Math.abs(mv.x) > 0.01) && !brake;
-      if (steerIn) {
-        const d = wrapA(Math.atan2(dx, dz) - this.facing);
-        const rate = lerp(2.8, 1.5, clamp(this.boardSpeed / 10, 0, 1));
-        this.facing += clamp(d, -rate * dt, rate * dt);
-        this.ride.throttle = Math.abs(d) < 1.3;
+      // skateboard: skate.js moves the board and the rider
+      SK.ride(dt, inp, mv, dx, dz, run);
+      if (!SK.on) { this.animate(dt, rain); this.updateCamera(dt, camera); return; } // bailed
+      this.speed = Math.hypot(this.vel.x, this.vel.z);
+      this.moving = true;
+      // the camera swings round behind the board when the mouse is left alone
+      if (this.lookIdle > 0.8 && SK.v > 1.5 && !this.fp) {
+        const e = 1 - Math.exp(-1.6 * dt);
+        this.yaw += wrapA(SK.heading + Math.PI - this.yaw) * e;
       }
-      this.ride.brake = brake;
-      let sp = this.boardSpeed;
-      if (Bd.pushK > 0 && sp < this.ride.pushTarget) sp += 4.6 * dt;
-      sp -= (0.14 + 0.0016 * sp * sp) * dt;
-      sp -= 5.5 * Bd.brakeK * dt;
-      this.boardSpeed = Math.max(0, sp);
-      this.vel.x = Math.sin(this.facing) * this.boardSpeed;
-      this.vel.z = Math.cos(this.facing) * this.boardSpeed;
-      if (inp.pressed('Space') && this.grounded) { this.vy = 4.7; this.grounded = false; }
-    } else if (Bd.locked) {
-      // getting on or off: stand still
+      this.animate(dt, rain);
+      this.updateCamera(dt, camera);
+      return;
+    }
+    if (SK.on) SK.end();
+    if (Bd.locked) {
+      // getting on or off, picking the board up: stand still
       this.boardSpeed = Math.max(0, this.boardSpeed - 6 * dt);
       const k = 1 - Math.exp(-10 * dt);
       this.vel.x = lerp(this.vel.x, 0, k); this.vel.z = lerp(this.vel.z, 0, k);
     } else {
       this.boardSpeed = 0;
-      const target = mv.len > 0.01 ? (sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mv.len) : 0;
+      // stumbling out of a bail or taking a hard landing: the legs answer slowly
+      const ctl = this.stumbleT > 0 ? 0.35 : this.hardT > 0 ? 0.4 : 1;
+      const target = mlen > 0.01 ? (auto ? WALK : sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mlen) : 0;
       const water = this.inWater > 0 ? 0.45 : 1;
-      const accel = this.grounded ? 12 : 3;
+      const accel = this.grounded ? 12 * ctl : 3;
       this.vel.x = lerp(this.vel.x, dx * target * water, 1 - Math.exp(-accel * dt));
       this.vel.z = lerp(this.vel.z, dz * target * water, 1 - Math.exp(-accel * dt));
-      if (this.fp) this.facing = this.yaw + Math.PI;
-      else if (mv.len > 0.01) {
+      if (this.fp && !auto) this.facing = this.yaw + Math.PI;
+      else if (mlen > 0.01) {
         const want = Math.atan2(dx, dz);
         let d = want - this.facing;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        this.facing += d * (1 - Math.exp(-12 * dt));
+        this.facing += d * (1 - Math.exp(-12 * ctl * dt));
       }
-      if (inp.pressed('Space') && (this.grounded || this.inWater > 0)) {
+      if (inp.pressed('Space') && (this.grounded || this.inWater > 0) && this.downT <= 0 && this.jumpT < 0) {
         if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }
-        else if (this.grounded) { this.vy = 5.2; this.grounded = false; }
+        // from a standstill the knees bend first (a moment); on the move she just goes
+        else if (this.grounded) { if (this.speed < 1.2) this.jumpT = 0; else { this.vy = 5.2; this.grounded = false; } }
+      }
+      if (this.jumpT >= 0) {
+        this.jumpT += dt;
+        if (!this.grounded || this.inWater > 0) this.jumpT = -1;
+        else if (this.jumpT >= 0.09) { this.vy = 5.4; this.grounded = false; this.jumpT = -1; }
       }
     }
     // --- integrate with substeps
-    const ox = this.pos.x, oz = this.pos.z;
     const sub = Math.max(1, Math.ceil((Math.hypot(this.vel.x, this.vel.z) * dt) / 0.25));
     const h = dt / sub;
     for (let k = 0; k < sub; k++) this.step(h);
-    if (Bd.riding && dt > 0) {
-      // bumping into things costs speed
-      const along = ((this.pos.x - ox) * Math.sin(this.facing) + (this.pos.z - oz) * Math.cos(this.facing)) / dt;
-      if (along < this.boardSpeed - 0.05) this.boardSpeed = Math.max(0, along);
-    }
+    if (this.landed && this.landV < -10.5) this.hardT = 0.35;
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     // --- animate
-    this.moving = (mv.len > 0.01 && !Bd.locked) || !this.grounded;
+    this.moving = (mlen > 0.01 && !Bd.locked) || !this.grounded;
     this.animate(dt, rain);
     // --- camera
     this.updateCamera(dt, camera);
+  }
+
+  // B: on or off the board; with the board lying about, go and pick it up (and get on)
+  boardKey() {
+    const Bd = this.anim.board, L = this.sk.loose;
+    if (L && Bd.state === 'off') {
+      const d = Math.hypot(L.x - this.pos.x, L.z - this.pos.z);
+      if (d < 12) this.pickUpBoard(true);
+      else this.msgs.push('Your board is back there (' + Math.round(d) + ' m).');
+      return;
+    }
+    // no skating in shops, stations' insides or on a train
+    if (Bd.state === 'off' && !Bd.want && this.where !== 'out') { this.msgs.push(this.where === 'transit' ? 'Not on board, please.' : 'Not in here.'); return; }
+    this.req.board = true;
+  }
+  // walk up beside the loose board (it lies in front, to the left hand), pick it up
+  pickUpBoard(thenRide) {
+    const Bd = this.anim.board;
+    if (!this.sk.loose || Bd.active || this.seat) return false;
+    this.anim.stopEmote();
+    this.auto = {
+      t: 0,
+      target: () => {
+        const L = this.sk.loose;
+        if (!L) return null;
+        const p = this.pos;
+        let yaw = Math.atan2(L.x - p.x, L.z - p.z);
+        const d = Math.hypot(L.x - p.x, L.z - p.z);
+        if (d < 0.6 && this.auto && this.auto.yaw !== undefined) yaw = this.auto.yaw;
+        else if (this.auto) this.auto.yaw = yaw;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        // board = feet + forward 0.42 + left 0.22: the left (+X) of the root is (c, -s)
+        return { x: L.x - s * 0.42 - c * 0.22, z: L.z - c * 0.42 + s * 0.22, yaw, wait: L.air || L.speed > 0.5 };
+      },
+      then: () => { if (this.sk.loose && !Bd.active) { Bd.startPickup(); Bd.want = !!thenRide; } },
+    };
+    return true;
+  }
+  // a step of walking up to a spot and turning to face the way given
+  autoStep(dt) {
+    const A = this.auto, p = this.pos;
+    A.t += dt;
+    const T = A.target();
+    if (!T || A.t > 7) { this.auto = null; return null; }
+    const dx = T.x - p.x, dz = T.z - p.z, d = Math.hypot(dx, dz);
+    if (!A.arrived) {
+      // stuck against something: close enough will do, else give up
+      if (A.best === undefined || d < A.best - 0.05) { A.best = d; A.bestT = A.t; }
+      else if (A.t - A.bestT > 0.8) {
+        if (d < 0.7) A.arrived = true;
+        else { this.auto = null; this.msgs.push("Can't get there from here."); return null; }
+      }
+      if (d > 0.08 && !A.arrived) return { dx: dx / d, dz: dz / d, len: clamp(d / 0.6, 0.3, 1) };
+      A.arrived = true;
+    }
+    if (T.wait) return { dx: 0, dz: 0, len: 0 };
+    // turn on the spot to face the right way, then do the thing
+    const dy = wrapA(T.yaw - this.facing);
+    this.facing += clamp(dy, -5 * dt, 5 * dt);
+    if (Math.abs(dy) < 0.1 || A.t > 6) {
+      // the last few centimetres: the body follows over a moment
+      if (d > 0.005 && d < 0.8) { this.anim.shiftRoot(dx, dz, this.facing); p.x = T.x; p.z = T.z; }
+      const fn = A.then; this.auto = null; fn();
+    }
+    return { dx: 0, dz: 0, len: 0 };
+  }
+  // walk to (x, z), face yaw, then call fn
+  walkTo(x, z, yaw, fn) {
+    this.auto = { t: 0, target: () => ({ x, z, yaw }), then: fn };
+  }
+  // let go of a wall or a railing
+  leaveLean() {
+    if (!this.seat || !this.seat.lean) return;
+    const st = this.seat;
+    this.seat = null;
+    this.anim.stopEmote();
+    if (st.release) st.release();
+  }
+  // thrown off the board (skate.js): run it out, or down on the ground for a moment
+  bailed(kind, v, heading) {
+    this.facing = heading; this.yawOff = 0;
+    if (kind === 'trip') {
+      const s = Math.min(v * 0.75, 6.5);
+      this.vel.set(Math.sin(heading) * s, 0, Math.cos(heading) * s);
+      this.stumbleT = 0.9;
+    } else {
+      // into a wall: knocked back off it; off a rail or a bad landing: skidding on
+      const s = this.sk.why === 'slam:wall' ? -Math.min(0.6 + v * 0.12, 1.6) : Math.min(v * 0.35, 3);
+      this.vel.set(Math.sin(heading) * s, 0, Math.cos(heading) * s);
+      this.downT = 1.25;
+      this.anim.playEmote('fall', true);
+    }
+    this.boardSpeed = 0;
   }
 
   step(h) {
@@ -245,7 +394,7 @@ export class Player {
         const c = col.ceilingAt(p.x, p.z, p.y + HEIGHT - 0.3);
         if (p.y + HEIGHT > c) { p.y = c - HEIGHT; this.vy = 0; }
       }
-      if (p.y <= g) { p.y = g; this.landV = this.vy; this.vy = 0; this.grounded = true; this.landed = true; }
+      if (p.y <= g) { p.y = g; this.landV = this.vy; this.vy = 0; this.grounded = true; this.landed = true; this.landEvent = (this.landEvent || 0) + 1; }
     }
     const wl = col.waterLevel(p.x, p.z);
     this.waterY = wl === null ? -99 : wl;
@@ -300,15 +449,24 @@ export class Player {
     const umb = this.umbrella === 'on' || (this.umbrella === 'auto' && rain > 0.15);
     const steps = A.stepCount;
     const r = this.ride || {};
+    // the body turned across the board's heading in a boardslide or a powerslide
+    const SK = this.sk;
+    const yt = !SK.on ? 0 : SK.grind && SK.grind.kind === 'board' ? Math.PI / 2 : SK.slide > 0 ? SK.slideSide * (Math.PI / 2) * Math.min(1, SK.slide * 1.2) : 0;
+    this.yawOff += (yt - this.yawOff) * (1 - Math.exp(-14 * dt));
+    if (Math.abs(this.yawOff) < 1e-4) this.yawOff = 0;
     A.update({
       dt, x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, vy: this.vy,
       grounded: this.grounded, landed: !!this.landed, landV: this.landV, inWater: this.inWater, depth: (this.waterY ?? -99) - this.pos.y,
-      facing: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
-      boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke,
+      facing: this.facing + this.yawOff, heading: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
+      boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke, itemReq: this.req.item,
       throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,
+      posed: !!this.seat, seat: this.seat, where: this.where, car: !!this.car,
+      stumble: this.stumbleT > 0 ? Math.min(1, this.stumbleT / 0.3) : 0,
+      jumpPrep: this.jumpT >= 0 ? Math.min(1, this.jumpT / 0.07) : 0,
     });
-    this.req.board = this.req.phone = this.req.smoke = false;
+    this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;
     this.landed = false;
+    if (A.notes.length) { for (const n of A.notes) this.msgs.push(n); A.notes.length = 0; }
     // root motion at the end of getting on / off the board
     A.board.consumeShift(_sh);
     if (_sh.x || _sh.y) {
@@ -539,5 +697,9 @@ export class Input {
     this.gp.rt = bv(7); this.gp.lt = bv(6); this.gp.lx = dz(gp.axes[0]); this.gp.hand = bv(0) > 0.5; this.gp.horn = bv(4) > 0.5;
     const btn = (i, code) => { const b = gp.buttons[i]; const was = this['_gp' + i]; this['_gp' + i] = b && b.pressed; if (b && b.pressed && !was) this.justPressed.add(code); };
     btn(0, 'Space'); btn(2, 'KeyE'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM'); btn(1, 'KeyB'); btn(14, 'Digit7'); btn(15, 'Digit8');
+    // on the board: RB kickflip, LB shove-it, d-pad up heelflip, d-pad down held for a manual
+    btn(5, 'KeyQ'); btn(4, 'KeyF'); btn(12, 'KeyX');
+    const hold = (i, code) => { const b = gp.buttons[i], on = !!(b && b.pressed), was = this['_gh' + i]; this['_gh' + i] = on; if (on && !was) { this.keys.add(code); this.justPressed.add(code); } else if (!on && was) this.keys.delete(code); };
+    hold(13, 'KeyC');
   }
 }

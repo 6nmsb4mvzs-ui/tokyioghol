@@ -17,6 +17,8 @@ const STYLES = {
   club: { bpm: 124, swing: 0.5, vol: 0.15, keys: [45, 47, 50], prog: [[0, 3, 7], [8, 12, 15], [10, 14, 17], [0, 3, 7]], beats: 8 },
   chip: { bpm: 150, swing: 0.5, vol: 0.06, keys: [60, 62, 64], prog: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], beats: 4 },
   pad: { bpm: 60, swing: 0.5, vol: 0.05, keys: [52, 55, 57], prog: [[0, 7, 11, 14, 16], [9, 12, 16, 19, 23], [5, 12, 16, 19, 21], [7, 12, 14, 17, 21]], beats: 8 },
+  // in the player's headphones: slow dusty beats under soft seventh chords
+  lofi: { bpm: 76, swing: 0.6, vol: 0.11, keys: [50, 53, 55], prog: [[0, 4, 7, 11, 14], [9, 12, 16, 19], [2, 5, 9, 12, 16], [7, 11, 14, 17]], beats: 4 },
 };
 // which style plays where (per venue kind, and per variant where it differs)
 const BY_KIND = {
@@ -172,6 +174,17 @@ export class Music {
         if (!off) this.bass(root - 12, t, spb * 0.45, 0.25, 'square');
         if (off) this.noise(t, 0.03, 0.08, 'highpass', 6000, 0.5);
         if (!off && Math.random() < 0.55) this.pluck(k + 24 + pick(PENT), t, spb * 0.8, 0.05, 'square');
+        break;
+      }
+      case 'lofi': {
+        // kick on 1 and the and of 3, a soft rim on 2 and 4, lazy chords, a little crackle
+        if (e === 0 || e === 5) this.kick(t, 0.55);
+        if (!off && (beat === 1 || beat === 3)) this.noise(t, 0.09, 0.18, 'bandpass', 2200, 1.2);
+        this.hat(t + (off ? 0.012 : 0), off ? 0.04 : 0.07, 0.025);
+        if (e === 0 || e === 3) for (const n of chord) this.epiano(n, t + Math.random() * 0.02, spb * (e ? 1.4 : 2.2), 0.05);
+        if (!off && beat % 2 === 0) this.bass(root - 24, t, spb * 1.6, 0.4, 'sine');
+        if (Math.random() < 0.22) this.epiano(k + 12 + pick(PENT), t, spb * 0.9, 0.045);
+        if (Math.random() < 0.5) this.noise(t + Math.random() * spb * 0.5, 0.008, 0.12, 'highpass', 3500, 0.5);
         break;
       }
       case 'pad': {
