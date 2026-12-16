@@ -1,5 +1,51 @@
 # Tokyo Nights: development log
 
+## v0.16.1: skateboarding without the game layer
+
+### What changed
+
+**No score, no meter, no falling off (`src/player/skate.js`, `src/ui/hud.js`, `game/index.html`)**
+- **The trick line is gone:** no combo text, no points, no "Bail" over the board.
+- **The balance meter is gone,** and the balance it measured with it:
+  - a manual lasts while <kbd>C</kbd> is held, until the board slows to a walk;
+  - a grind runs until <kbd>Space</kbd> hops off, the line ends or the board stalls;
+  - <kbd>A</kbd> and <kbd>D</kbd> no longer do anything on a rail.
+- **Bails are gone.** The rider stays on the board, and the physics answer instead:
+  - **A wall:** the board stops against it with a knock, or scrapes along it at an angle.
+  - **A kerb at speed:** the wheels knock up onto it and lose more of the speed.
+  - **Stairs going up:** a wall. **Going down:** she rolls down them, with a knock on each
+    step.
+  - **A flip still turning at touchdown:** it finishes quickly under her feet.
+  - **A big drop:** the landing takes more of the speed.
+  - **Something in the way on a rail:** she drops off the side.
+- **No loose board:** with no falls, the board never rolls away on its own. The "Pick up
+  skateboard" prompt, the pickup animation, the fall pose and the stumble went with it
+  (`src/player/board.js`, `src/player/anim.js`, `src/player/player.js`,
+  `src/world/street.js`).
+- **On a rail or a manual** the body still sways a little; it is only animation now.
+- **Sounds:** the bail and loose-board sounds are gone (`src/audio/player.js`); the wall
+  knock stays.
+
+### Testing
+- **HUD:** the trick line and balance meter no longer exist in the page.
+- **Flips and manuals:**
+  - a kickflip pressed late in an ollie lands without a fall and the flip finishes;
+  - a manual held for 2.5 s stays up, and ends when <kbd>C</kbd> is let go.
+- **Walls:** riding into a wall at 7.5 m/s stops the board with the rider still on; she
+  pushes away again to 4.7 m/s.
+- **Grinds:** a 50-50 on a guardrail with no input runs to the end and rolls away.
+- **The build** launches with no errors.
+
+### Changed files
+- `src/player/skate.js`, `src/player/board.js`, `src/player/anim.js`, `src/player/player.js`
+- `src/world/street.js`, `src/ui/hud.js`, `src/audio/player.js`
+- `game/index.html` (the trick line, the balance meter and their styles removed; controls
+  text updated)
+
+### Limitations
+- Nothing stops her at a wall except the wall: there is no stumble or jolt in the body when
+  the board stops dead.
+
 ## v0.16.0: a body in the city — movement, skateboarding, everyday items, street interactions
 
 ### What changed

@@ -66,17 +66,6 @@
   #note { position: absolute; bottom: 168px; left: 50%; transform: translateX(-50%); max-width: min(520px, 80vw); background: var(--glass); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px;
     font-size: 13px; line-height: 1.5; text-align: center; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
   #note.on { opacity: 1; }
-  /* skateboarding: the trick line and the balance meter */
-  #trick { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); text-align: center; color: #fff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9); opacity: 0; transition: opacity 0.3s; pointer-events: none; max-width: 80vw; }
-  #trick.on { opacity: 1; }
-  #trick .t { font: 600 17px -apple-system, 'Helvetica Neue', sans-serif; letter-spacing: 0.02em; }
-  #trick .p { font: 700 24px -apple-system, 'Helvetica Neue', sans-serif; color: #ffd76a; margin-top: 2px; }
-  #trick.live .p { color: #cfe6ff; font-size: 18px; }
-  #trick.bad .t { color: #ff8a7a; font-size: 22px; font-weight: 700; }
-  #balance { position: absolute; top: calc(30% + 70px); left: 50%; width: 180px; height: 8px; margin-left: -90px; border-radius: 4px; background: linear-gradient(90deg, rgba(255, 90, 70, 0.7), rgba(255, 255, 255, 0.25) 30%, rgba(255, 255, 255, 0.25) 70%, rgba(255, 90, 70, 0.7)); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
-  #balance.on { opacity: 1; }
-  #balance i { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 6px rgba(0, 0, 0, 0.8); }
-  #balance i.warn { background: #ff7a6a; }
   /* transit: departures at a stop / platform, the next stop while riding */
   #transit { position: absolute; top: 96px; right: 22px; width: 250px; background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 8px;
     font-size: 12px; line-height: 1.45; opacity: 0; transform: translateX(12px); transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
@@ -140,7 +129,7 @@
     <kbd>Mouse</kbd> look &nbsp; <kbd>Wheel</kbd> zoom &nbsp; <kbd>V</kbd> first person &nbsp; <kbd>U</kbd> umbrella<br>
     <kbd>B</kbd> skateboard &nbsp; <kbd>7</kbd> phone &nbsp; <kbd>8</kbd> smoke &nbsp; <kbd>E</kbd> at a parked car: drive it<br>
     <kbd>9</kbd> drink &nbsp; <kbd>0</kbd> food &nbsp; <kbd>G</kbd> put away &nbsp; <kbd>N</kbd> headphones &nbsp; <kbd>E</kbd> benches, walls, railings, vending machines<br>
-    On the board: <kbd>Space</kbd> ollie &nbsp; <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flip tricks &nbsp; <kbd>C</kbd> manual &nbsp; <kbd>S</kbd> brake / powerslide &nbsp; land on rails and kerbs to grind<br>
+    On the board: <kbd>Space</kbd> ollie &nbsp; <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flips &nbsp; <kbd>C</kbd> manual &nbsp; <kbd>S</kbd> brake / powerslide &nbsp; come down on rails and kerbs to grind<br>
     <kbd>1</kbd> wave &nbsp; <kbd>2</kbd> dance &nbsp; <kbd>3</kbd> sit &nbsp; <kbd>4</kbd> selfie &nbsp; <kbd>5</kbd> stretch &nbsp; <kbd>6</kbd> squat<br>
     <kbd>M</kbd> map &amp; travel &nbsp; <kbd>T</kbd> +1 hour &nbsp; <kbd>R</kbd> weather &nbsp; <kbd>P</kbd> photo mode &nbsp; <kbd>Esc</kbd> menu
   </div>
@@ -150,12 +139,10 @@
   <div id="district"><div id="dname-jp" class="jp"></div><div id="dname-en"></div></div>
   <div id="topright"><div id="clock">--:--</div><div id="weather"></div><div id="fps"></div></div>
   <canvas id="minimap" width="380" height="380"></canvas>
-  <div id="help" class="hidden"><kbd>E</kbd> use · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>R</kbd> weather · <kbd>V</kbd> camera · <kbd>B</kbd> board · <kbd>E</kbd> at a car: drive · <kbd>7</kbd> phone · <kbd>8</kbd> smoke · <kbd>9</kbd> drink · <kbd>0</kbd> food · <kbd>G</kbd> bag · <kbd>N</kbd> headphones · board: <kbd>Space</kbd> ollie, <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> tricks, <kbd>C</kbd> manual · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>P</kbd> photo · <kbd>H</kbd> hide</div>
+  <div id="help" class="hidden"><kbd>E</kbd> use · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>R</kbd> weather · <kbd>V</kbd> camera · <kbd>B</kbd> board · <kbd>E</kbd> at a car: drive · <kbd>7</kbd> phone · <kbd>8</kbd> smoke · <kbd>9</kbd> drink · <kbd>0</kbd> food · <kbd>G</kbd> bag · <kbd>N</kbd> headphones · board: <kbd>Space</kbd> ollie, <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flips, <kbd>C</kbd> manual · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>P</kbd> photo · <kbd>H</kbd> hide</div>
   <div id="toast"></div>
   <div id="note"></div>
   <div id="prompt"></div>
-  <div id="trick"></div>
-  <div id="balance"><i></i></div>
   <div id="transit"></div>
   <div id="drive"><div class="spd"><b id="drv-v">0</b><span>km/h</span></div><div id="drv-g">P</div><div id="drv-x"></div>
     <div class="keys"><kbd>W</kbd><kbd>S</kbd> drive/brake/reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>Q</kbd> horn · <kbd>L</kbd> lights · <kbd>C</kbd> cruise · <kbd>V</kbd> view · <kbd>E</kbd> out</div></div>
@@ -216,10 +203,10 @@
     <span><kbd>Mouse</kbd> / <kbd>Wheel</kbd></span><span>Look around / zoom camera</span>
     <span><kbd>V</kbd></span><span>Toggle first person</span>
     <span><kbd>U</kbd></span><span>Umbrella: auto / off / on</span>
-    <span><kbd>B</kbd></span><span>Skateboard on / off · picks the board up again after a fall</span>
+    <span><kbd>B</kbd></span><span>Skateboard on / off</span>
     <span>On the board</span><span><kbd>W</kbd> push &amp; steer · <kbd>Shift</kbd> push harder · <kbd>S</kbd> foot brake, powerslide when fast · <kbd>Space</kbd> ollie (on a rail: pop off)</span>
-    <span>Tricks</span><span>In the air: <kbd>Q</kbd> kickflip · <kbd>X</kbd> heelflip · <kbd>F</kbd> shove-it · hold <kbd>C</kbd> for a manual</span>
-    <span>Grinds</span><span>Come down on a rail, kerb, ledge or bench edge: 50-50 · hold <kbd>C</kbd> for a 5-0 · hold <kbd>F</kbd> for a boardslide · <kbd>A</kbd> <kbd>D</kbd> keep your balance</span>
+    <span>Flips</span><span>In the air: <kbd>Q</kbd> kickflip · <kbd>X</kbd> heelflip · <kbd>F</kbd> shove-it · hold <kbd>C</kbd> for a manual</span>
+    <span>Grinds</span><span>Come down on a rail, kerb, ledge or bench edge: 50-50 · hold <kbd>C</kbd> for a 5-0 · hold <kbd>F</kbd> for a boardslide · <kbd>Space</kbd> to hop off</span>
     <span><kbd>9</kbd> / <kbd>0</kbd></span><span>A drink / something to eat from the bag (again: sip, bite)</span>
     <span><kbd>G</kbd> / <kbd>N</kbd></span><span>Put away what you hold / headphones on or off</span>
     <span><kbd>E</kbd> at a car</span><span>Get in a parked car and drive it · <kbd>E</kbd> again to get out</span>

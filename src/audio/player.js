@@ -1,7 +1,7 @@
 // The player's own sounds: footsteps by the ground underfoot outdoors (asphalt, paving,
 // grass, sand, decks, metal), the skateboard (the wheels rolling by surface and speed,
-// pavement joints, pushes, pops, landings, kerb bumps, grinds and slides, flips, bails and the
-// loose board clattering), the everyday items (the bag's zip, cans, caps, wrappers, bites,
+// pavement joints, pushes, pops, landings, kerb bumps, wall knocks, grinds and slides, flips),
+// the everyday items (the bag's zip, cans, caps, wrappers, bites,
 // headphones, coins), the seats, walls and railings used, and music in the headphones, with
 // the street turned down while they are on.
 import { Music } from './music.js';
@@ -33,8 +33,6 @@ export class PlayerSound {
     this.grM2 = loop(a.noise, [bp(5300, 9)], out);
     this.grC = loop(a.noise, [bp(650, 0.8), lp(2600)], out);
     this.slideS = loop(a.noise, [bp(2300, 2.5)], out);
-    // the loose board rolling off on its own
-    this.looseR = loop(a.noise, [bp(1000, 1), lp(3000)], out);
     // music in the headphones
     this.hp = new Music(a, a.master);
     this.joint = 0; this.lastStep = 0; this.landN = 0;
@@ -120,21 +118,15 @@ export class PlayerSound {
     set(this.grC, G && !metal ? (G.surf === 'bench' ? 0.1 : 0.16) * gv : 0);
     if (G && !metal) this.grC.f.frequency.setTargetAtTime(G.surf === 'bench' ? 420 : 650 + v * 40, now, 0.1);
     set(this.slideS, riding ? SK.slide * 0.14 * clamp(v / 5, 0.2, 1) : 0);
-    const L = SK.loose;
-    if (L && !L.air && L.speed > 0.2) {
-      const dd = Math.hypot(L.x - P.pos.x, L.z - P.pos.z);
-      set(this.looseR, (L.flipped ? 0.06 : 0.1) * clamp(L.speed / 6, 0, 1) / (1 + dd / 3));
-    } else set(this.looseR, 0);
     // pushing off: the shoe scuffs the ground
     if (Bd.pushK > 0 && this.prevPush === 0) a.burst(1700, 0.6, 0.22, 0.07, 'bandpass', 0, d);
     this.prevPush = Bd.pushK;
-    // getting on and off, picking it up
+    // getting on and off
     if (Bd.state !== this.bdState) { this.bdState = Bd.state; this.bdT = 0; }
     const t0 = this.bdT; this.bdT += dt;
     const at = (x) => t0 < x && this.bdT >= x;
     if (Bd.state === 'mount' && at(1.25)) this.clack(0.7);
     if (Bd.state === 'dismount') { if (at(0.62)) this.pop(0.7); if (at(0.8)) a.burst(900, 1, 0.05, 0.08, 'bandpass', 0, d); }
-    if (Bd.state === 'pickup' && at(0.48)) { a.burst(1100, 1, 0.08, 0.08, 'bandpass', 0, d); a.burst(300, 1, 0.06, 0.06, 'lowpass', 0, d); }
     for (const e of SK.ev.splice(0)) this.board(e);
     // --- items
     const its = A.items;
@@ -146,7 +138,6 @@ export class PlayerSound {
       this.emote = A.emote;
       if (A.emote === 'lean') a.burst(2600, 0.5, 0.3, 0.03, 'highpass', 0.15, d);
       if (A.emote === 'rail') { a.burst(2800, 5, 0.04, 0.05, 'bandpass', 0.35, d); a.tone(1850, 1840, 0.35, 0.012, 'triangle', 0.35, d); }
-      if (A.emote === 'fall') { a.burst(260, 1, 0.25, 0.35, 'lowpass', 0, d); a.burst(1800, 0.6, 0.2, 0.05, 'highpass', 0.02, d); }
     }
   }
 
@@ -174,14 +165,8 @@ export class PlayerSound {
         break;
       case 'unlock': a.burst(1200, 2, 0.04, 0.1, 'bandpass', 0, d); break;
       case 'hit': a.burst(300, 1, 0.12, 0.3 * k, 'lowpass', 0, d); this.clack(0.5 * k); break;
-      case 'bail':
-        a.burst(260, 1, 0.22, 0.35, 'lowpass', 0, d);
-        for (let i = 0; i < 3; i++) a.burst(1200 + Math.random() * 900, 2, 0.04, 0.12 / (i + 1), 'bandpass', 0.12 + i * 0.17 + Math.random() * 0.05, d);
-        break;
-      case 'clack': this.clack(0.6 * k); break;
       case 'slide': a.burst(2600, 2, 0.12, 0.06, 'bandpass', 0, d); break;
       case 'manual': a.burst(900, 1.5, 0.03, 0.05, 'bandpass', 0, d); break;
-      case 'nose': case 'tail': a.burst(1100, 1.2, 0.18, 0.09, 'bandpass', 0, d); a.burst(3000, 2, 0.12, 0.03, 'bandpass', 0, d); break;
     }
   }
 

@@ -66,7 +66,7 @@ export class Street {
   pick() {
     const g = this.g, P = g.player, Bd = P.anim.board, Its = P.anim.items;
     if (P.seat && P.seat.street) return { label: P.seat.lean ? (P.seat.kind === 'rail' ? 'Step back from the railing' : 'Step away from the wall') : 'Stand up', act: 'stand' };
-    if (P.seat || P.car || P.where !== 'out' || Bd.active || P.auto || P.downT > 0 || !P.grounded || P.inWater > 0) return null;
+    if (P.seat || P.car || P.where !== 'out' || Bd.active || P.auto || !P.grounded || P.inWater > 0) return null;
     if (g.traffic && g.traffic.seq) return null;
     const p = P.pos, fx = Math.sin(P.facing), fz = Math.cos(P.facing);
     let best = null, bs = Infinity;
@@ -78,9 +78,6 @@ export class Street {
       const sc = dist - dot * 0.6 + bias;
       if (sc < bs) { bs = sc; best = o; }
     };
-    // the skateboard after a fall
-    const L = P.sk.loose;
-    if (L) offer({ label: 'Pick up skateboard', act: 'board' }, L.x, L.z, 2.6, -3);
     // an empty to throw away
     const H = Its.held, empty = H && H.empty && !Its.busy;
     for (const n of this.notesNear(p.x, p.z, 3, this._nn || (this._nn = []))) {
@@ -152,7 +149,7 @@ export class Street {
           const a = Math.max(along[0] + 0.25, Math.min(along[1] - 0.25, along[2]));
           const ex = nx ? (nx > 0 ? cc.x1 : cc.x0) : a, ez = nz ? (nz > 0 ? cc.z1 : cc.z0) : a;
           offer({ label: 'Rest on the railing', act: 'rail', qx: ex, qz: ez, nx, nz, h, r: 0.02 }, ex, ez, 1.3, 0.2);
-        } else if (h >= 1.9 && Math.min(w, dpt) >= 0.35 && this.stillT > 0.35 && d < 0.85 && !L) {
+        } else if (h >= 1.9 && Math.min(w, dpt) >= 0.35 && this.stillT > 0.35 && d < 0.85) {
           // a wall to lean on: it has to carry on to either side of her
           const a = along[2];
           if (a - along[0] < 0.3 || along[1] - a < 0.3) continue;
@@ -170,7 +167,6 @@ export class Street {
     this.focus = null; this.t = 0;
     switch (f.act) {
       case 'stand': this.standUp(); return null;
-      case 'board': P.pickUpBoard(false); return null;
       case 'toss': {
         const n = f.n;
         const yaw = Math.atan2(n.x - P.pos.x, n.z - P.pos.z);

@@ -61,44 +61,27 @@ export class BoardCtl {
     this.deckTop = D.H;
     this.stowNose = new THREE.Vector3();
     this.catchP = new THREE.Vector3();
-    // the skate physics (skate.js, set by the player): tricks, manuals, grinds, slides, the
-    // board loose after a bail
+    // the skate physics (skate.js, set by the player): tricks, manuals, grinds, slides
     this.sk = null;
     this.manK = 0; this.grK = 0; this.k50 = 0; this.bsK = 0; this.slK = 0; this.tuck = 0;
     this.flipA = 0; this.shuvA = 0; this.bal = 0; this.flick = 0;
-    this.fade = 0;              // after a bail: the stance lets go over a moment
-    this.loose = new THREE.Matrix4();
-    this.pickP = new THREE.Vector3();
   }
 
   get active() { return this.state !== 'off'; }
   get riding() { return this.state === 'ride'; }
-  get locked() { return this.state === 'mount' || this.state === 'dismount' || this.state === 'pickup'; }
+  get locked() { return this.state === 'mount' || this.state === 'dismount'; }
   consumeShift(out) { out.copy(this.pending); this.pending.set(0, 0); this.resid.set(0, 0); return out; }
 
   // instantly put the board away (falling in the river etc.)
   stowNow() {
-    if (this.sk) this.sk.loose = null;
     if (this.state === 'off') return;
     this.state = 'off'; this.anchorA = this.anchorB = 'stow'; this.anchorW = 0;
   }
-  // thrown off: the board goes its own way (skate.js moves it), the stance lets go
-  bailOut() {
-    this.state = 'off'; this.t = 0; this.want = false; this.fade = 0.3;
-    this.ollieT = -1; this.pushPh = -1; this.pushK = 0; this.brakeK = 0; this.contact = 0;
-    this.anchorA = this.anchorB = 'loose'; this.anchorW = 0;
-  }
-  // pick the loose board up off the ground and put it on the bag
-  startPickup() { this.state = 'pickup'; this.t = 0; }
-
   update(s, dt, canStart) {
     this.t += dt;
     const t = this.t;
     if (this.state === 'off') {
-      this.fade = Math.max(0, this.fade - dt);
-      if (this.want && canStart && !(this.sk && this.sk.loose)) { this.state = 'mount'; this.t = 0; }
-    } else if (this.state === 'pickup') {
-      if (t >= 1.25) { this.state = 'off'; this.t = 0; if (this.sk) this.sk.loose = null; }
+      if (this.want && canStart) { this.state = 'mount'; this.t = 0; }
     } else if (this.state === 'mount') {
       if (s.inWater > 0) { this.stowNow(); return; }
       if (t >= T_MOUNT) {
@@ -128,7 +111,9 @@ export class BoardCtl {
     this.slK = damp(this.slK, sk ? sk.slide : 0, 10, dt);
     this.tuck = sk && sk.trick ? Math.sin(Math.PI * Math.min(1, sk.trick.k * 1.15)) : damp(this.tuck, 0, 14, dt);
     this.flipA = sk ? sk.flip : 0; this.shuvA = sk ? sk.shuv : 0;
-    this.bal = damp(this.bal, sk ? sk.bal : 0, 12, dt);
+    // a little sway over the back wheels or along a rail (just the body finding its balance)
+    const sway = sk && (sk.mode === 'grind' || sk.mode === 'manual') ? Math.sin(sk.t * 1.9) * 0.16 + Math.sin(sk.t * 3.3 + 1) * 0.07 : 0;
+    this.bal = damp(this.bal, sway, 6, dt);
     if (sk && sk.trick) this.flick = sk.trick.def.roll;
     // ollie: the take-off is the player's jump
     if (!s.grounded && this.wasGrounded && s.vy > 2) this.ollieT = 0;
@@ -230,8 +215,7 @@ export class BoardCtl {
 
   pose(P, s, t) {
     const A = this.A, T = this.t;
-    if (this.state === 'off') { this.ridePose(P, 0, 0, s, t, false); return; }
-    if (this.state === 'pickup') { this.posePickup(P, s, T); return; }
+    if (this.state === 'off') return;
     if (this.state === 'ride') {
       this.ridePose(P, 0, 0, s, t);
       this.anchorA = this.anchorB = 'ride'; this.anchorW = 0;
@@ -345,56 +329,13 @@ export class BoardCtl {
     }
   }
 
-  // Crouch beside the loose board, take it by the nose with the +X hand, swing it up over the
-  // shoulder onto the bag. The player has walked up so it lies in front and to the +X side.
-  posePickup(P, s, T) {
-    const L = this.sk && this.sk.loose;
-    if (L) {
-      // the board's middle in root space
-      const c = Math.cos(s.facing), sn = Math.sin(s.facing), dx = L.x - s.x, dz = L.z - s.z;
-      this.pickP.set(dx * c - dz * sn, L.y - s.y + 0.05, dx * sn + dz * c);
-    }
-    const k = sstep(0, 0.38, T) * (1 - sstep(0.55, 0.95, T));
-    P.hy -= 0.36 * k; P.hrx += 0.3 * k; P.sx += 0.5 * k; P.cx += 0.18 * k; P.nx += 0.3 * k; P.ex += 0.15 * k;
-    P.hz -= 0.06 * k; P.hx += 0.04 * k;
-    P.f1z += 0.14 * k; P.f1x += 0.03 * k; P.f0z -= 0.06 * k; P.k0 = P.k1 = 0.2 + 0.2 * k;
-    const G = this.pickP;
-    let tx, ty, tz, pole, palm;
-    if (T < 0.55) {
-      const u = ease(sstep(0.05, 0.42, T));
-      tx = lerp(0.22, G.x, u); ty = lerp(0.85, G.y + 0.03, u); tz = lerp(0.1, G.z, u);
-      pole = [1, 0.3, -0.2]; palm = [-0.3, -1, 0.2];
-    } else {
-      this.grabTarget(P, _d);
-      bez(_a.set(G.x, G.y + 0.03, G.z), _b.set(0.3, 1.8, 0.05), _d, ease(sstep(0.55, 1.12, T)), _c); tx = _c.x; ty = _c.y; tz = _c.z;
-      pole = T < 0.85 ? [1, -0.3, -0.3] : [0.4, 1, 0.5]; palm = T < 0.85 ? [-1, 0, 0.1] : [0, -0.3, 1];
-    }
-    placeHand(P, 1, HAND_NOSE, tx, ty, tz, pole, palm, 0, T < 0.85 ? 0 : -0.2, 0);
-    if (T < 0.45) { this.anchorA = this.anchorB = 'loose'; this.anchorW = 0; }
-    else if (T < 0.95) { this.anchorA = 'loose'; this.anchorB = 'hand'; this.anchorW = sstep(0.45, 0.6, T); }
-    else { this.anchorA = 'hand'; this.anchorB = 'stow'; this.anchorW = sstep(0.95, 1.12, T); }
-  }
-
-  // the loose board's world matrix
-  looseMatrix(out) {
-    const L = this.sk && this.sk.loose;
-    if (!L) return out.multiplyMatrices(this.c.chest.matrixWorld, this.c.stow.board);
-    _q1.setFromEuler(_e.set(L.pitch, L.yaw, L.roll, 'YXZ'));
-    const up = L.air ? 0.1 : L.flipped ? 0.045 : this.H;
-    return out.compose(_p1.set(L.x, L.y + up, L.z), _q1, _s.set(1, 1, 1));
-  }
-
   // world placement of the board mesh (after the skeleton has been posed)
   place() {
     const c = this.c, b = c.board;
-    if (this.state === 'off') {
-      const loose = this.sk && this.sk.loose;
-      this.anchorA = this.anchorB = loose ? 'loose' : 'stow'; this.anchorW = 0;
-    }
+    if (this.state === 'off') { this.anchorA = this.anchorB = 'stow'; this.anchorW = 0; }
     const M = (name, out) => {
       if (name === 'stow') return out.multiplyMatrices(c.chest.matrixWorld, c.stow.board);
       if (name === 'hand') return out.multiplyMatrices(c.armR.hand.matrixWorld, GRIP);
-      if (name === 'loose') return this.looseMatrix(out);
       const xf = name === 'free' ? this.free : this.ride;
       xf.toMatrix(_m2); _m2.elements[12] += this.resid.x; _m2.elements[14] += this.resid.y;
       return out.multiplyMatrices(c.root.matrixWorld, _m2);

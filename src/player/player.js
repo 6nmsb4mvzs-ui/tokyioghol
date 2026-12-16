@@ -56,8 +56,6 @@ export class Player {
     this.req.item = null;      // 'drink' | 'food' | 'bag' | 'phones'
     this.msgs = [];            // short notes for the HUD
     this.auto = null;          // walking up to something: { target(), then(), t }
-    this.stumbleT = 0;         // running out of a fall off the board
-    this.downT = 0;            // on the ground after a slam
     this.hardT = 0;            // legs taking a hard landing
     this.jumpT = -1;           // crouching for a standing jump
     this.yawOff = 0;           // the body turned off the heading (boardslides, powerslides)
@@ -122,17 +120,17 @@ export class Player {
     if (this.car) {
       // at the wheel (the traffic system moves the car and seats the driver): look round
       if (I.held || I.busy) I.stowNow();
-      SK.loose = null; this.auto = null;
+      this.auto = null;
       this.vel.set(0, 0, 0); this.vy = 0; this.speed = 0; this.moving = false; this.grounded = true;
       this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;
       this.animate(dt, 0);
       if (this.fp) this.updateCamera(dt, camera); else this.driveCamera(dt, camera);
       return;
     }
-    this.stumbleT = Math.max(0, this.stumbleT - dt); this.downT = Math.max(0, this.downT - dt); this.hardT = Math.max(0, this.hardT - dt);
+    this.hardT = Math.max(0, this.hardT - dt);
     if (inp.pressed('KeyU')) this.umbrella = this.umbrella === 'auto' ? 'off' : this.umbrella === 'off' ? 'on' : 'auto';
-    // emotes: standing only (a lean is let go of first), not while down after a fall
-    if ((!this.seat || this.seat.lean) && this.downT <= 0) {
+    // emotes: standing only (a lean is let go of first)
+    if (!this.seat || this.seat.lean) {
       EMOTE_KEYS.forEach((name, i) => {
         if (!inp.pressed('Digit' + (i + 1))) return;
         if (this.seat) this.leaveLean();
@@ -146,13 +144,6 @@ export class Player {
     if (inp.pressed('Digit0')) this.req.item = 'food';
     if (inp.pressed('KeyG')) this.req.item = 'bag';
     if (inp.pressed('KeyN')) this.req.item = 'phones';
-    // the loose board after a bail: it rolls on; back on the bag if left far behind or
-    // when going indoors
-    if (SK.loose) {
-      SK.updateLoose(dt);
-      if (SK.loose && (this.where !== 'out' || Math.hypot(SK.loose.x - this.pos.x, SK.loose.z - this.pos.z) > 40)) SK.loose = null;
-    }
-    SK.tick(dt);
     // the camera comes round to show her face when she sits down or leans on a wall (until the
     // mouse moves it)
     if (this.camSwing !== undefined) {
@@ -173,7 +164,6 @@ export class Player {
       this.updateCamera(dt, camera);
       return;
     }
-    if (this.downT > 0) mv = { x: 0, y: 0, len: 0 };
     const run = inp.down('ShiftLeft') || inp.down('ShiftRight') || inp.gpRun;
     const sprint = run && inp.down('ControlLeft');
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
@@ -188,7 +178,6 @@ export class Player {
     if (Bd.riding) {
       // skateboard: skate.js moves the board and the rider
       SK.ride(dt, inp, mv, dx, dz, run);
-      if (!SK.on) { this.animate(dt, rain); this.updateCamera(dt, camera); return; } // bailed
       this.speed = Math.hypot(this.vel.x, this.vel.z);
       this.moving = true;
       // the camera swings round behind the board when the mouse is left alone
@@ -209,7 +198,7 @@ export class Player {
     } else {
       this.boardSpeed = 0;
       // stumbling out of a bail or taking a hard landing: the legs answer slowly
-      const ctl = this.stumbleT > 0 ? 0.35 : this.hardT > 0 ? 0.4 : 1;
+      const ctl = this.hardT > 0 ? 0.4 : 1;
       const target = mlen > 0.01 ? (auto ? WALK : sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mlen) : 0;
       const water = this.inWater > 0 ? 0.45 : 1;
       const accel = this.grounded ? 12 * ctl : 3;
@@ -222,7 +211,7 @@ export class Player {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         this.facing += d * (1 - Math.exp(-12 * ctl * dt));
       }
-      if (inp.pressed('Space') && (this.grounded || this.inWater > 0) && this.downT <= 0 && this.jumpT < 0) {
+      if (inp.pressed('Space') && (this.grounded || this.inWater > 0) && this.jumpT < 0) {
         if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }
         // from a standstill the knees bend first (a moment); on the move she just goes
         else if (this.grounded) { if (this.speed < 1.2) this.jumpT = 0; else { this.vy = 5.2; this.grounded = false; } }
@@ -246,41 +235,12 @@ export class Player {
     this.updateCamera(dt, camera);
   }
 
-  // B: on or off the board; with the board lying about, go and pick it up (and get on)
+  // B: on or off the board
   boardKey() {
-    const Bd = this.anim.board, L = this.sk.loose;
-    if (L && Bd.state === 'off') {
-      const d = Math.hypot(L.x - this.pos.x, L.z - this.pos.z);
-      if (d < 12) this.pickUpBoard(true);
-      else this.msgs.push('Your board is back there (' + Math.round(d) + ' m).');
-      return;
-    }
+    const Bd = this.anim.board;
     // no skating in shops, stations' insides or on a train
     if (Bd.state === 'off' && !Bd.want && this.where !== 'out') { this.msgs.push(this.where === 'transit' ? 'Not on board, please.' : 'Not in here.'); return; }
     this.req.board = true;
-  }
-  // walk up beside the loose board (it lies in front, to the left hand), pick it up
-  pickUpBoard(thenRide) {
-    const Bd = this.anim.board;
-    if (!this.sk.loose || Bd.active || this.seat) return false;
-    this.anim.stopEmote();
-    this.auto = {
-      t: 0,
-      target: () => {
-        const L = this.sk.loose;
-        if (!L) return null;
-        const p = this.pos;
-        let yaw = Math.atan2(L.x - p.x, L.z - p.z);
-        const d = Math.hypot(L.x - p.x, L.z - p.z);
-        if (d < 0.6 && this.auto && this.auto.yaw !== undefined) yaw = this.auto.yaw;
-        else if (this.auto) this.auto.yaw = yaw;
-        const c = Math.cos(yaw), s = Math.sin(yaw);
-        // board = feet + forward 0.42 + left 0.22: the left (+X) of the root is (c, -s)
-        return { x: L.x - s * 0.42 - c * 0.22, z: L.z - c * 0.42 + s * 0.22, yaw, wait: L.air || L.speed > 0.5 };
-      },
-      then: () => { if (this.sk.loose && !Bd.active) { Bd.startPickup(); Bd.want = !!thenRide; } },
-    };
-    return true;
   }
   // a step of walking up to a spot and turning to face the way given
   autoStep(dt) {
@@ -299,7 +259,6 @@ export class Player {
       if (d > 0.08 && !A.arrived) return { dx: dx / d, dz: dz / d, len: clamp(d / 0.6, 0.3, 1) };
       A.arrived = true;
     }
-    if (T.wait) return { dx: 0, dz: 0, len: 0 };
     // turn on the spot to face the right way, then do the thing
     const dy = wrapA(T.yaw - this.facing);
     this.facing += clamp(dy, -5 * dt, 5 * dt);
@@ -322,23 +281,6 @@ export class Player {
     this.anim.stopEmote();
     if (st.release) st.release();
   }
-  // thrown off the board (skate.js): run it out, or down on the ground for a moment
-  bailed(kind, v, heading) {
-    this.facing = heading; this.yawOff = 0;
-    if (kind === 'trip') {
-      const s = Math.min(v * 0.75, 6.5);
-      this.vel.set(Math.sin(heading) * s, 0, Math.cos(heading) * s);
-      this.stumbleT = 0.9;
-    } else {
-      // into a wall: knocked back off it; off a rail or a bad landing: skidding on
-      const s = this.sk.why === 'slam:wall' ? -Math.min(0.6 + v * 0.12, 1.6) : Math.min(v * 0.35, 3);
-      this.vel.set(Math.sin(heading) * s, 0, Math.cos(heading) * s);
-      this.downT = 1.25;
-      this.anim.playEmote('fall', true);
-    }
-    this.boardSpeed = 0;
-  }
-
   step(h) {
     const col = this.col;
     // (people and animals round the player are solid: walked into, not through)
@@ -461,7 +403,6 @@ export class Player {
       boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke, itemReq: this.req.item,
       throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,
       posed: !!this.seat, seat: this.seat, where: this.where, car: !!this.car,
-      stumble: this.stumbleT > 0 ? Math.min(1, this.stumbleT / 0.3) : 0,
       jumpPrep: this.jumpT >= 0 ? Math.min(1, this.jumpT / 0.07) : 0,
     });
     this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;

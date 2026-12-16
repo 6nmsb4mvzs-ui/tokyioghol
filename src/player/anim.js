@@ -133,8 +133,7 @@ export class Animator {
     // --- idle bookkeeping: weight shifts, random actions, emotes
     const still = v < 0.25 && !air && shuffle === 0 && !riding;
     this.idleT = still ? this.idleT + dt : 0;
-    // (a fall plays out while the body skids to a stop)
-    if (s.moving && this.emote && this.emote !== 'fall' && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
+    if (s.moving && this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
     if (!still && this.action) this.action = null;
     this.weightTimer -= dt;
     if (this.weightTimer < 0) { this.weightT = -this.weightT; this.weightTimer = 5 + Math.random() * 6; }
@@ -155,7 +154,7 @@ export class Animator {
     if (this.airW > 0.001) { Q.copy(P); this.poseAir(Q, s); P.blend(Q, this.airW); }
     // ====== skateboard
     const B = this.board;
-    this.boardW = B.state === 'mount' ? sstep(0, 0.25, B.t) : B.active ? 1 : B.fade > 0 ? B.fade / 0.3 : 0;
+    this.boardW = B.state === 'mount' ? sstep(0, 0.25, B.t) : B.active ? 1 : 0;
     if (this.boardW > 0) { Q.copy(P); B.pose(Q, s, t); P.blend(Q, this.boardW); }
     // ====== first-person arms
     if (this.fpW > 0 && !riding) { Q.copy(P); this.poseFP(Q, s, v, runK); P.blend(Q, this.fpW); }
@@ -176,7 +175,7 @@ export class Animator {
       if (this.emoteOut > fo) this.emote = null;
       else {
         Q.copy(P); this.poseEmote(Q, this.emote, this.emoteT);
-        if (this.emoteOut > 0 && (this.emote === 'chair' || this.emote === 'sit' || this.emote === 'fall')) {
+        if (this.emoteOut > 0 && (this.emote === 'chair' || this.emote === 'sit')) {
           const u = Math.sin(Math.PI * sstep(0, fo, this.emoteOut));
           Q.sx += 0.45 * u; Q.cx += 0.12 * u; Q.nx -= 0.2 * u;
         }
@@ -186,8 +185,7 @@ export class Animator {
     // ====== umbrella, phone, cigarette; drinks, food, headphones (over a seat or a lean too)
     this.gear.pose(P, s);
     this.items.pose(P, s);
-    // ====== stumbling out of a bail, crouching for a standing jump
-    if (s.stumble > 0.001) this.poseStumble(P, s.stumble);
+    // ====== crouching for a standing jump
     if (s.jumpPrep > 0.001) {
       const k = s.jumpPrep;
       P.hy -= 0.11 * k; P.sx += 0.16 * k; P.hrx += 0.12 * k; P.cx += 0.05 * k; P.nx -= 0.1 * k;
@@ -415,17 +413,6 @@ export class Animator {
     }
   }
 
-  // running on after a fall off the board: bent forward, arms thrown out
-  poseStumble(P, k) {
-    const t = this.t, fl = Math.sin(t * 11);
-    P.sx += 0.42 * k; P.cx += 0.12 * k; P.hrx += 0.12 * k; P.hy -= 0.05 * k; P.nx -= 0.3 * k; P.ex -= 0.15 * k;
-    for (const i of [0, 1]) {
-      const sd = i ? 1 : -1;
-      this.Q.arm[i].copy(P.arm[i]);
-      armFK(this.Q.arm[i], sd, -0.9 + (i ? fl : -fl) * 0.35, 0.75, 0.5, 0.1, -0.1);
-      P.arm[i].blend(this.Q.arm[i], k);
-    }
-  }
 
   poseFP(P, s, v, runK) {
     // first person: hands sit in the lower part of the view, backs of the hands up,
@@ -613,8 +600,6 @@ export class Animator {
       this.poseLean(P, t);
     } else if (name === 'rail') {
       this.poseRail(P, t);
-    } else if (name === 'fall') {
-      this.poseFall(P, t);
     } else if (name === 'stretch') {
       this.poseAction(P, 'stretch', t * 0.9, 4.2, 0);
     } else if (name === 'squat') {
@@ -674,18 +659,6 @@ export class Animator {
       const x = v === 1 ? sd * 0.04 : sd * 0.15;
       armIKRoot(P, P.arm[i], sd, x, H + 0.035, Dz + 0.06, 0.6, -0.8, -0.2, 0, 0.1, 0, [0, -1, 0.2]);
     }
-  }
-  // down on the ground after a bad fall: sat back on the hands, legs out, a wince
-  poseFall(P, t) {
-    const d = sstep(0, 0.28, t), w = Math.sin(t * 7) * sstep(0.3, 0.5, t) * sstep(1.2, 0.8, t);
-    P.hx = 0; P.hz = lerp(P.hz, -0.18, d); P.hy = lerp(P.hy, -0.8, d);
-    P.hrx = lerp(P.hrx, -0.45, d); P.hry = 0.1; P.hrz = 0.06;
-    P.sx = lerp(P.sx, 0.18, d); P.sy = -0.05; P.sz = 0.04; P.cx = lerp(P.cx, 0.08, d); P.cz = 0;
-    P.nx = lerp(P.nx, 0.15, d) + w * 0.04; P.ex = lerp(P.ex, 0.2, d); P.ny = -0.2 + w * 0.05; P.ey = -0.15;
-    P.foot(0, -0.15, ANKLE, lerp(0, 0.5, d), -0.4, -0.3, 0);
-    P.foot(1, 0.16, lerp(ANKLE, 0.12, d), lerp(0, 0.38, d), -0.2, 0.35, 0);
-    P.k0 = P.k1 = 0.3;
-    for (const i of [0, 1]) armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.24, 0.06, -0.42, 0, -0.4, -1, 0, -0.5, 0, [0, -1, 0]);
   }
 
   // ---------------------------------------------------------------- solve onto the skeleton
@@ -778,7 +751,6 @@ export const EMOTES = {
   sit: { loop: true, fadeIn: 0.9, fadeOut: 0.8 },
   lean: { loop: true, fadeIn: 0.55, fadeOut: 0.4 },
   rail: { loop: true, fadeIn: 0.6, fadeOut: 0.45 },
-  fall: { loop: false, dur: 1.5, fadeIn: 0.18, fadeOut: 0.8 },
   chair: { loop: true, fadeIn: 0.6, fadeOut: 0.45 },
   drive: { loop: true, fadeIn: 0.35, fadeOut: 0.3 },
   selfie: { loop: true, fadeOut: 0.75 },
