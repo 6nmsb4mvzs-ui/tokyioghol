@@ -185,9 +185,10 @@ class Game {
       this.started = true;
       this.audio.start();
       this.audio.setVolume(this.settings.volume);
-      this.input.requestLock();
+      this.input.requestLock(true);
     };
-    this.input.onDragMode = () => this.hud.toast('Hold the mouse button and drag to look around');
+    this.input.wantLock = () => this.started && !this.hud.open;
+    this.input.onFreeMode = () => this.hud.toast('Mouse capture is not available here: move the mouse to look, hold it at the edge to keep turning');
     $('start').addEventListener('click', go, { once: true });
     setInterval(() => this.saveState(), 8000);
     addEventListener('beforeunload', () => this.saveState());

@@ -116,7 +116,7 @@ export class Player {
     const SFX = this.fx;
     this.anim.fx = SFX;
     // --- look
-    const look = inp.consumeLook();
+    const look = inp.consumeLook(dt);
     if (look.x || look.y) this.lookIdle = 0; else this.lookIdle += dt;
     this.yaw -= look.x * inp.sens;
     this.pitch = clamp(this.pitch - look.y * inp.sens * (inp.invertY ? -1 : 1), -1.35, 1.2);
@@ -582,7 +582,6 @@ export class Input {
     this.lookX = 0; this.lookY = 0; this.zoom = 0;
     this.sens = 0.0022;
     this.invertY = false;
-    this.locked = false;
     this.enabled = true;
     this.gpRun = false;
     this.gpMove = { x: 0, y: 0 };
@@ -597,33 +596,67 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
-    // mouse look: pointer lock, or click-and-drag where the window won't capture the mouse
-    this.lockFails = 0; this.dragging = false; this.onDragMode = null;
-    const lockFailed = () => { if (this.locked) return; if (++this.lockFails === 1 && this.onDragMode) this.onDragMode(); };
-    this.requestLock = () => {
-      if (this.locked || this.lockFails >= 3 || !el.requestPointerLock) { if (!el.requestPointerLock) lockFailed(); return; }
-      try { const p = el.requestPointerLock(); if (p && p.catch) p.catch(lockFailed); } catch (e) { lockFailed(); }
-      clearTimeout(this.lockT);
-      this.lockT = setTimeout(() => { if (!this.locked && this.enabled) lockFailed(); }, 900);
+    // mouse look: the mouse alone turns the camera, no button held. In the Mac player the
+    // window captures the mouse itself (macos/player/main.c: the cursor is hidden and held, and
+    // its movements arrive through window.__tnLook); in a browser, pointer lock. Where neither
+    // is granted, every movement over the game turns it and the cursor is hidden; holding it at
+    // the window's edge keeps turning.
+    const NB = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tnMouse;
+    this.native = !!NB;
+    this.captured = false;     // the mouse is ours: native capture or pointer lock
+    this.free = false;         // the fallback (neither works)
+    this.lockFails = 0; this.onFreeMode = null;
+    this.edge = { x: 0, y: 0 };
+    window.__tnLook = (dx, dy) => { if (this.captured && this.enabled) { this.lookX += dx / 100; this.lookY += dy / 100; } };
+    window.__tnLookLost = () => { this.captured = false; };
+    const goFree = () => {
+      if (this.free) return;
+      this.free = true; document.body.classList.add('freelook');
+      if (this.onFreeMode) this.onFreeMode();
     };
-    document.addEventListener('pointerlockerror', lockFailed);
-    el.addEventListener('mousedown', (e) => {
-      if (!this.enabled) return;
-      if (!this.locked) this.requestLock();
-      if (e.button === 0 || e.button === 2) this.dragging = true;
-    });
-    addEventListener('mouseup', () => { this.dragging = false; });
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === el; if (this.locked) clearTimeout(this.lockT); });
+    // gesture: asked from a click or a key press (a browser refuses pointer lock otherwise, which
+    // is no reason to give up on it)
+    this.requestLock = (gesture = false) => {
+      if (!this.enabled || this.captured) return;
+      if (NB) { NB.postMessage('lock'); this.captured = true; return; }
+      if (this.free) return;
+      if (!el.requestPointerLock) { goFree(); return; }
+      const failed = () => { if (!this.captured && gesture && ++this.lockFails >= 2) goFree(); };
+      try { const p = el.requestPointerLock(); if (p && p.catch) p.catch(failed); } catch (e) { failed(); }
+      clearTimeout(this.lockT);
+      if (gesture) this.lockT = setTimeout(() => { if (!this.captured && this.enabled) failed(); }, 1500);
+    };
+    this.release = () => {
+      if (NB) { if (this.captured) NB.postMessage('unlock'); this.captured = false; return; }
+      if (document.pointerLockElement) document.exitPointerLock();
+    };
+    document.addEventListener('pointerlockerror', () => {});
+    document.addEventListener('pointerlockchange', () => { this.captured = document.pointerLockElement === el; if (this.captured) clearTimeout(this.lockT); });
+    el.addEventListener('mousedown', () => { if (this.enabled && !this.captured) this.requestLock(true); });
+    // a key press counts as a gesture too (not Escape, which opens the menu)
+    addEventListener('keydown', (e) => { if (this.enabled && !this.captured && !this.free && e.code !== 'Escape' && this.wantLock && this.wantLock()) this.requestLock(true); });
     addEventListener('mousemove', (e) => {
-      if (this.locked || (this.dragging && this.lockFails > 0 && this.enabled)) { this.lookX += e.movementX; this.lookY += e.movementY; }
+      if (!this.enabled) return;
+      if (this.captured && !NB) { this.lookX += e.movementX; this.lookY += e.movementY; }
+      else if (this.free) {
+        this.lookX += e.movementX || 0; this.lookY += e.movementY || 0;
+        const w = innerWidth, h = innerHeight, m = 0.035;
+        this.edge.x = e.clientX < w * m ? -1 : e.clientX > w * (1 - m) ? 1 : 0;
+        this.edge.y = e.clientY < h * m ? -1 : e.clientY > h * (1 - m) ? 1 : 0;
+      }
     });
+    document.addEventListener('mouseleave', () => { this.edge.x = this.edge.y = 0; });
+    // no browser or system menu on right click, anywhere in the game
+    addEventListener('contextmenu', (e) => e.preventDefault(), true);
+    addEventListener('dragstart', (e) => e.preventDefault(), true);
     addEventListener('wheel', (e) => { if (this.enabled) this.zoom += e.deltaY; }, { passive: true });
   }
   down(c) { return this.keys.has(c); }
   pressed(c) { return this.justPressed.has(c); }
   endFrame() { this.justPressed.clear(); }
-  consumeLook() {
+  consumeLook(dt = 1 / 60) {
+    // the fallback: the cursor held at the window's edge keeps turning
+    if (this.free && this.enabled) { this.lookX += this.edge.x * 900 * dt; this.lookY += this.edge.y * 450 * dt; }
     const l = { x: this.lookX, y: this.lookY };
     this.lookX = 0; this.lookY = 0;
     return l;

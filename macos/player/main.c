@@ -18,12 +18,15 @@ typedef struct { double w, h; } NSSize;
 
 // libSystem
 void *dlopen(const char *path, int mode);
+void *dlsym(void *handle, const char *symbol);
 char *dlerror(void);
 char *getenv(const char *name);
 long write(int fd, const void *buf, unsigned long n);
 unsigned long strlen(const char *s);
 // libobjc
 id objc_msgSend(void);
+id objc_msgSendSuper(void);
+struct objc_super { id receiver; Class super_class; };
 Class objc_getClass(const char *name);
 SEL sel_registerName(const char *name);
 Class objc_allocateClassPair(Class super, const char *name, unsigned long extra);
@@ -52,6 +55,71 @@ static BOOL responds(id o, const char *sel) { return o && MSG(BOOL, SEL)(o, S("r
 static id alloc_init(const char *cls) { return MSG(id)(MSG(id)(C(cls), S("alloc")), S("init")); }
 
 static id g_web, g_win, g_marker;
+
+// ---------------------------------------------------------------- mouse capture
+// Mouse look without pointer lock (which WebKit's window does not reliably grant): when the
+// page asks (webkit.messageHandlers.tnMouse.postMessage('lock')), the cursor is hidden and
+// held still, and every mouse movement is passed to the page as a delta (window.__tnLook,
+// in hundredths of a point). 'unlock', or the app losing focus, gives the cursor back.
+typedef int (*AssocFn)(int);
+static AssocFn g_assoc;
+static int g_captured;
+static char *put_long(char *p, long v) {
+  char t[24]; int n = 0;
+  if (v < 0) { *p++ = '-'; v = -v; }
+  do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 22);
+  while (n) *p++ = t[--n];
+  return p;
+}
+static void run_js(const char *js) {
+  if (g_web) MSG(void, id, id)(g_web, S("evaluateJavaScript:completionHandler:"), str(js), nil);
+}
+static void send_look(double dx, double dy) {
+  char buf[96], *p = buf;
+  const char *a = "window.__tnLook&&window.__tnLook(";
+  while (*a) *p++ = *a++;
+  p = put_long(p, (long)(dx * 100.0)); *p++ = ',';
+  p = put_long(p, (long)(dy * 100.0)); *p++ = ')'; *p = 0;
+  run_js(buf);
+}
+static void capture(int on) {
+  if (on == g_captured) return;
+  g_captured = on;
+  if (g_assoc) g_assoc(on ? 0 : 1);
+  MSG(void)(C("NSCursor"), S(on ? "hide" : "unhide"));
+}
+static void lose_capture(void) {
+  if (!g_captured) return;
+  capture(0);
+  run_js("window.__tnLookLost&&window.__tnLookLost()");
+}
+// every event of the window passes here: while captured, mouse movements become look deltas
+static void win_send(id self, SEL _cmd, id ev) {
+  if (g_captured) {
+    unsigned long t = MSG(unsigned long)(ev, S("type"));
+    if (t == 5 || t == 6 || t == 7 || t == 27) { // moved, left / right / other dragged
+      double dx = MSG(double)(ev, S("deltaX")), dy = MSG(double)(ev, S("deltaY"));
+      if (dx != 0.0 || dy != 0.0) send_look(dx, dy);
+    }
+  }
+  struct objc_super sup = { self, (Class)objc_getClass("NSWindow") };
+  ((void (*)(struct objc_super *, SEL, id))objc_msgSendSuper)(&sup, _cmd, ev);
+}
+// the page's requests: 'lock' / 'unlock'
+static void script_msg(id self, SEL _cmd, id ucc, id msg) {
+  (void)self; (void)_cmd; (void)ucc;
+  id body = MSG(id)(msg, S("body"));
+  if (!responds(body, "UTF8String")) return;
+  const char *b = cstr(body);
+  if (b[0] == 'l') capture(1); else if (b[0] == 'u') capture(0);
+}
+static void app_resign(id self, SEL _cmd, id note) { (void)self; (void)_cmd; (void)note; lose_capture(); }
+// no right-click menu (Reload, Inspect Element...) over the game
+static void wv_menu(id self, SEL _cmd, id menu, id ev) {
+  struct objc_super sup = { self, (Class)objc_getClass("WKWebView") };
+  ((void (*)(struct objc_super *, SEL, id, id))objc_msgSendSuper)(&sup, _cmd, menu, ev);
+  MSG(void)(menu, S("removeAllItems"));
+}
 
 // ---------------------------------------------------------------- delegate methods
 // blocks: call the invoke pointer of the block literal
@@ -143,6 +211,9 @@ static void fail(const char *msg) {
 int main(int argc, char **argv) {
   if (!dlopen("/System/Library/Frameworks/AppKit.framework/AppKit", RTLD_NOW)) { logs("no AppKit: ", dlerror()); return 3; }
   if (!dlopen("/System/Library/Frameworks/WebKit.framework/WebKit", RTLD_NOW)) { logs("no WebKit: ", dlerror()); return 3; }
+  void *cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW);
+  g_assoc = (AssocFn)dlsym(cg ? cg : (void *)-2, "CGAssociateMouseAndMouseCursorPosition");
+  if (!g_assoc) logs("no mouse capture: ", dlerror());
   id pool = alloc_init("NSAutoreleasePool");
   id app = MSG(id)(C("NSApplication"), S("sharedApplication"));
   MSG(BOOL, long)(app, S("setActivationPolicy:"), 0); // regular app: dock icon and menu bar
@@ -172,8 +243,11 @@ int main(int argc, char **argv) {
   class_addMethod(D, S("_webViewDidLosePointerLock:"), (IMP)plock_lost, "v@:@");
   class_addMethod(D, S("webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:"), (IMP)js_alert, "v@:@@@@?");
   class_addMethod(D, S("webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:"), (IMP)js_confirm, "v@:@@@@?");
-  const char *protos[] = { "NSApplicationDelegate", "WKNavigationDelegate", "WKUIDelegate" };
-  for (int i = 0; i < 3; i++) { void *p = objc_getProtocol(protos[i]); if (p) class_addProtocol(D, p); }
+  class_addMethod(D, S("userContentController:didReceiveScriptMessage:"), (IMP)script_msg, "v@:@@");
+  class_addMethod(D, S("applicationDidResignActive:"), (IMP)app_resign, "v@:@");
+  class_addMethod(D, S("applicationWillTerminate:"), (IMP)app_resign, "v@:@");
+  const char *protos[] = { "NSApplicationDelegate", "WKNavigationDelegate", "WKUIDelegate", "WKScriptMessageHandler" };
+  for (int i = 0; i < 4; i++) { void *p = objc_getProtocol(protos[i]); if (p) class_addProtocol(D, p); }
   objc_registerClassPair(D);
   id del = MSG(id)(MSG(id)((id)D, S("alloc")), S("init"));
   MSG(void, id)(app, S("setDelegate:"), del);
@@ -182,7 +256,12 @@ int main(int argc, char **argv) {
   Class Wc = objc_allocateClassPair(objc_getClass("NSWindow"), "TNWindow", 0);
   class_addMethod(Wc, S("keyDown:"), (IMP)noop_event, "v@:@");
   class_addMethod(Wc, S("noResponderFor:"), (IMP)noop_sel, "v@::");
+  class_addMethod(Wc, S("sendEvent:"), (IMP)win_send, "v@:@");
   objc_registerClassPair(Wc);
+  // web view without the right-click menu
+  Class Vc = objc_allocateClassPair(objc_getClass("WKWebView"), "TNWebView", 0);
+  class_addMethod(Vc, S("willOpenMenu:withEvent:"), (IMP)wv_menu, "v@:@@");
+  objc_registerClassPair(Vc);
 
   build_menu(app);
 
@@ -198,6 +277,7 @@ int main(int argc, char **argv) {
     id dark = MSG(id, id)(C("NSAppearance"), S("appearanceNamed:"), str("NSAppearanceNameDarkAqua"));
     if (dark) MSG(void, id)(win, S("setAppearance:"), dark);
   }
+  MSG(void, BOOL)(win, S("setAcceptsMouseMovedEvents:"), YES);
   MSG(void)(win, S("center"));
   MSG(BOOL, id)(win, S("setFrameAutosaveName:"), str("TokyoNightsWindow"));
 
@@ -209,8 +289,10 @@ int main(int argc, char **argv) {
   if (responds(prefs, "_setAllowFileAccessFromFileURLs:")) MSG(void, BOOL)(prefs, S("_setAllowFileAccessFromFileURLs:"), YES);
   if (responds(prefs, "_setDeveloperExtrasEnabled:")) MSG(void, BOOL)(prefs, S("_setDeveloperExtrasEnabled:"), YES);
   if (responds(cfg, "setMediaTypesRequiringUserActionForPlayback:")) MSG(void, NSUInteger)(cfg, S("setMediaTypesRequiringUserActionForPlayback:"), 0);
-  if (responds(cfg, "setApplicationNameForUserAgent:")) MSG(void, id)(cfg, S("setApplicationNameForUserAgent:"), str("TokyoNightsApp/1"));
-  id web = MSG(id, NSRect, id)(MSG(id)(C("WKWebView"), S("alloc")), S("initWithFrame:configuration:"), frame, cfg);
+  if (responds(cfg, "setApplicationNameForUserAgent:")) MSG(void, id)(cfg, S("setApplicationNameForUserAgent:"), str("TokyoNightsApp/2"));
+  // the page's channel for mouse capture (see capture() above)
+  MSG(void, id, id)(MSG(id)(cfg, S("userContentController")), S("addScriptMessageHandler:name:"), del, str("tnMouse"));
+  id web = MSG(id, NSRect, id)(MSG(id)((id)Vc, S("alloc")), S("initWithFrame:configuration:"), frame, cfg);
   if (!web) { fail("WebKit could not create the game view."); return 4; }
   g_web = web;
   MSG(void, NSUInteger)(web, S("setAutoresizingMask:"), 2 | 16);

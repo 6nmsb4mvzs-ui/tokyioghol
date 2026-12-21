@@ -450,7 +450,8 @@ export class HUD {
     for (const id of ['pause', 'map', 'settings', 'controls']) $(id).classList.toggle('open', id === which);
     const inMenu = !!which;
     this.g.input.enabled = !inMenu;
-    if (inMenu && document.pointerLockElement) document.exitPointerLock();
+    if (inMenu) this.g.input.release();
+    else if (this.g.started) this.g.input.requestLock();
     this.g.paused = which === 'pause' || which === 'settings' || which === 'controls';
     if (which === 'map') { this.mapView.x = this.g.player.pos.x; this.mapView.z = this.g.player.pos.z; }
     if (which === 'settings') this.syncSettings();
@@ -475,7 +476,7 @@ export class HUD {
         this.toast('Weather: ' + g.weather.state);
       }
     });
-    $('btn-resume').onclick = () => this.show(null);
+    $('btn-resume').onclick = () => { this.show(null); g.input.requestLock(true); };
     $('btn-map').onclick = () => this.show('map');
     $('btn-settings').onclick = () => this.show('settings');
     $('btn-controls').onclick = () => this.show('controls');
