@@ -933,3 +933,42 @@ export const ROOMS = {
   vending: { n: 1, style: vendingStyle, fill: vendingFill },
 };
 export { th, tstyle, far, near, till, sayItem, themeWalls, islands, walls, gondola, ceilingLights };
+
+// ================================================================ theme finish (the older kinds)
+// Bars, cafés, clothing shops and the rest keep their own layouts; their theme adds its
+// look (style()), its wall decals and a few things of its own, wherever there is still room.
+export function themeFinish(ib) {
+  const T = ib.T;
+  if (!T) return;
+  const { r, d, W, D, H, cx } = geo(ib), rng = ib.rng, lk = T.look || {}, m = T.mode, acc = lk.accent || '#c82820';
+  const k = ib.kind, sides = ['l', 'r'];
+  const onWall = (ws, uw, dd, fn, o = {}) => { for (const w of ws) if (run(ib, w, w === 'b' ? r.x0 + 0.3 : r.z0 + 0.3, w === 'b' ? r.x1 - 0.3 : r.z1 - 1.6, uw, dd, fn, { max: 1, ...o })) return true; return false; };
+  if (k === 'bar') {
+    if (m === 'punk') { dressWalls(ib, 14, ['sticker', 'stickers', 'flyer', 'tag', 'graffiti', 'poster'], { free: false }); onWall(['b', ...sides], 0.7, 0.5, (x, z, a) => { P.speaker(ib, x, z, a, 1.3); }); }
+    if (m === 'listening') { let n = 0; for (const w of ['b']) run(ib, w, r.x0 + 0.3, r.x1 - 0.3, 0.8, 0.6, (x, z, a) => { if (n++ < 2) { P.speaker(ib, x, z, a, 1.4); const p = ib.at(x, z, a); ib.m(L.METAL).hex('#c8a050'); ib.mb.cyl(0, 1.4, 0.3, 0.05, 0.28, 0.45, 14, 0); p.end(); } }, { max: 2, gap: Math.max(0.2, W - 2.4) }); onWall(sides, 1.4, 0.32, (x, z, a) => P.bookshelf(ib, x, z, a, 1.4, Math.min(2.1, H - 0.3), 0.32, { col: '#2a1a10', text: 'Thousands of LPs, spine out, floor to ceiling. The owner pulls one without looking.' })); }
+    if (m === 'jazz') onWall(['b', ...sides], 1.6, 1.6, (x, z, a) => Q.piano(ib, ...pt(x, z, a, 0, 0.9), a + PI));
+    if (m === 'hidden') onWall(sides, 1.2, 0.35, (x, z, a) => P.bookshelf(ib, x, z, a, 1.2, Math.min(2.1, H - 0.3), 0.35, { col: '#3a2418', text: 'One of the books is a lever. The bartender pretends not to have seen you look.' }));
+  } else if (k === 'club' && m === 'techno') {
+    for (let q = 0; q < 3; q++) ib.light(r.x0 + W * (q + 0.5) / 3, r.y1 - 0.3, (r.z0 + r.z1) / 2, rng.pick(['#ff2a2a', '#ffffff', '#2a4aff']), 0.7, 6, { grp: 'deco' });
+    dressWalls(ib, 6, ['flyer', 'sticker', 'tag'], { free: false });
+  } else if (k === 'clothing' || k === 'vintage' || k === 'boutique') {
+    if (m === 'skatewear') onWall(['b', ...sides], 1.4, 0.15, (x, z, a) => Q.deckWall(ib, x, z, a, 1.4, H > 2.9 ? 2 : 1));
+    if (m === 'surf') onWall(sides, 1.2, 0.15, (x, z, a) => { const p = ib.at(x, z, a); for (let q = 0; q < 3; q++) { ib.m(L.WHITE_GLOSS).hex(rng.pick(['#f4f0e0', '#8ad8e8', '#f8c848', '#e86a4a'])); ib.mb.rbox(-0.5 + q * 0.38, 0.3, 0.02 + q * 0.035, -0.22 + q * 0.38, Math.min(2.4, H - 0.2), 0.05 + q * 0.035, 0.12, 2, 0.01, true); } p.take(-0.6, 0, 0.6, 0.15); p.item(0, 1.2, 0.6, { label: 'Surfboards', text: 'Longboards and a single fin, wax still on the decks. Not for sale, says a card.', r: 0.9 }); p.end(); });
+    if (m === 'goth') { P.pendant(ib, cx, (r.z0 + r.z1) / 2, Math.min(2.3, H - 0.4), { shade: 'globe', col: '#1a1a1a', light: '#ff9a6a', i: 0.8, range: 5 }); onWall(sides, 0.7, 0.1, (x, z, a) => P.mirror(ib, x, z, a, 0.6, 1.8, 0.15)); }
+    if (m === 'boxlogo' && H > 2.6) neonSign(ib, cx, r.z0, 0, Math.min(2.3, H - 0.5));
+    if (m === 'y2k') { dressWalls(ib, 8, ['sticker', 'stickers', 'poster'], { free: false }); onWall(sides, 1.0, 0.5, (x, z, a) => Q.gacha(ib, x, z, a, 2)); }
+  } else if (k === 'arcade' && m === 'esports') {
+    onWall(['b'], Math.min(3.0, W - 1.0), 0.3, (x, z, a) => Q.tvWall(ib, x, z, a, Math.min(2.8, W - 1.2), 2, 1.1));
+  } else if (k === 'lobby' && m === 'hotel') {
+    onWall(sides, 1.1, 0.6, (x, z, a) => { const p = ib.at(...pt(x, z, a, 0, 0.3), a + PI / 2); ib.m(L.METAL).hex('#c8a050'); ib.mb.box(-0.45, 0.15, -0.25, 0.45, 0.18, 0.25); for (const s of [-0.43, 0.43]) ib.mb.box(s - 0.015, 0.15, -0.015, s + 0.015, 1.7, 0.015); ib.mb.box(-0.45, 1.68, -0.02, 0.45, 1.72, 0.02); ib.m(L.PAINT).hex('#2a2a2a'); ib.mb.rbox(-0.35, 0.18, -0.2, 0.1, 0.75, 0.2, 0.04, 2, 0.02, true); ib.m(L.PAINT).hex('#8a4a2a'); ib.mb.rbox(0.12, 0.18, -0.18, 0.4, 0.55, 0.18, 0.04, 2, 0.02, true); p.solid(-0.47, 0, -0.27, 0.47, 1.72, 0.27); p.take(-0.5, -0.3, 0.5, 0.3); p.item(0, 1.0, 0.7, { label: 'Luggage cart', text: 'A brass luggage cart with two suitcases and a garment bag, waiting for the lift.', r: 0.9 }); p.end(); });
+  } else if (k === 'laundry' && m === 'shared') {
+    onWall(sides, 1.2, 0.05, (x, z, a) => Q.board(ib, x, z, a, 1.0, 0.8, 1.1, 'pin'));
+  } else if (k === 'cafe' && (m === 'third' || m === 'matcha')) {
+    for (let q = 0; q < 2; q++) { const [x, z] = wallAt(ib, rng.pick(sides), rng.range(r.z0 + 0.6, r.z1 - 1.8), 0.35); if (ib.free(x - 0.25, z - 0.25, x + 0.25, z + 0.25, 0.5)) P.plant(ib, x, z, rng.range(0.8, 1.2), m === 'matcha' ? 'tall' : 'leafy'); }
+  }
+  // the theme's own posters, its neon, and what it is like
+  if (lk.decals && k !== 'bar') dressWalls(ib, 3, lk.decals, { free: false });
+  if (lk.neon && H > 2.6) { const w = rng.pick(sides), [t0, t1] = span(ib, w); if (t1 - t0 > 2) neonSign(ib, ...wallAt(ib, w, rng.range(t0 + 0.8, t1 - 0.8), 0.004), Math.min(2.2, H - 0.5)); }
+  sayItem(ib, 1.3);
+  void d; void D; void acc;
+}

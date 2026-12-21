@@ -70,7 +70,7 @@ t('minimalchain', 'clothing', 'Minimal fashion store', 'モードチェーン', 
   look: { wallCol: '#f4f2ee', floor: 'I_MARBLE', floorCol: '#f0eee8', accent: '#1a1a1a', amb: 1.1, light: '#fff4e4', pal: ['#1a1a1a', '#e8e4dc', '#c8b89a', '#8a7a6a', '#f4f4f0'] },
   say: 'Black, camel, cream. Blazers on a long rail under spotlights. The staff all wear black.' });
 t('swoosh', 'store', 'Sports shoe store', 'スポーツシューズ', ['VELOCITA', 'Stride Lab', 'AIRLINE ATHLETICS'], { shop: 0.9 }, { dt: BUSY, mode: 'sneaker', min: [5, 6],
-  look: { wallCol: '#2a2a2c', floor: 'I_RUBBER', floorCol: '#3a3a3c', accent: '#ff5a1f', amb: 0.95, light: '#f4f8ff', ext: '#1a1a1a' },
+  look: { wallCol: '#2e2e30', floor: 'I_CONCRETE', floorCol: '#b8b8b4', accent: '#ff5a1f', amb: 1.05, light: '#f4f8ff', ext: '#1a1a1a' },
   say: 'A wall of running shoes lit from inside each cubby. A treadmill to try them on.' });
 t('threestripe', 'store', 'Retro sportswear store', 'レトロスポーツ', ['RETRO TRACK', 'Old School Stripe', 'TERRACE CLUB'], { shop: 0.7 }, { dt: STREET, mode: 'sneaker', min: [5, 6],
   look: { wallCol: '#f2f2ee', floor: 'I_WOODFLOOR', floorCol: '#c89a68', accent: '#1d4fbf', amb: 1.05 },
@@ -137,7 +137,7 @@ t('tattooremoval', 'clinic', 'Tattoo removal clinic', 'タトゥー除去', ['Cl
   look: { wallCol: '#f8f8f8', floor: 'I_VINYL', floorCol: '#eeeeee', accent: '#29d8ff', amb: 1.2 },
   say: 'A treatment bed, a laser on an arm, goggles on a hook. Before-and-after photos line the wall.' });
 t('gym', 'gym', 'Private gym', 'パーソナルジム', ['IRON TEMPLE', 'Gym Kinniku', 'FORM 24', 'Lift Lab'], { shop: 0.5, shutter: 0.4, garage: 0.3, door: 0.4 }, { dt: { ...BUSY, alt: 1 }, mode: 'weights', min: [5, 7],
-  look: { wallCol: '#2a2a2c', floor: 'I_RUBBER', floorCol: '#3a3a3c', accent: '#f0c020', amb: 0.95, light: '#f4f8ff' },
+  look: { wallCol: '#c8c8c4', floor: 'I_RUBBER', floorCol: '#3a3a3c', accent: '#f0c020', amb: 1.05, light: '#f4f8ff' },
   say: 'Squat racks, a dumbbell wall, a mirror the length of the room. Someone has left chalk on the bar.' });
 t('boxing', 'gym', 'Boxing gym', 'ボクシングジム', ['Kobushi Boxing', 'Arakawa Boxing Club', 'SOUTHPAW GYM'], { shutter: 0.6, garage: 0.6, shop: 0.2, door: 0.3 }, { dt: { ...LOCAL, alt: 1.6, industrial: 1, harbor: 1 }, mode: 'boxing', min: [6, 8],
   look: { wallCol: '#c8c0b0', floor: 'I_RUBBER', floorCol: '#4a4a48', accent: '#c83030', amb: 1, light: '#f4f0e4', decals: ['poster', 'notice'] },
@@ -319,7 +319,7 @@ t('mangacafe', 'booths', 'Manga café', '漫画喫茶', ['Manga Kissa Tsundoku',
 t('esports', 'arcade', 'Gaming centre', 'ゲーミングセンター', ['E-SPORTS ARENA KAI', 'Frag Hall', 'Respawn Room'], { shop: 0.4 }, { dt: { ...NIGHT, neon: 2.5 }, v: 1, mode: 'esports',
   look: { wallCol: '#1a1a2a', floor: 'I_CARPET', floorCol: '#1a1a2a', accent: '#29d8ff', amb: 0.6, light: '#b8d8ff' } });
 t('bowling', 'parlor', 'Bowling alley', 'ボウリング', ['Star Bowl', 'Strike Lanes Ōji', 'Pin Palace'], { shop: 0.3, dept: 0.5, garage: 0.3 }, { dt: { ...BUSY, suburb: 1 }, mode: 'bowling', min: [9, 16],
-  look: { wallCol: '#2a2a4a', floor: 'I_CARPET', floorCol: '#2a2a5a', accent: '#ff4fd8', amb: 0.9, light: '#e8e8ff' },
+  look: { wallCol: '#2a2a4a', floor: 'I_CARPET', floorCol: '#4a4a8a', accent: '#ff4fd8', amb: 1.0, light: '#e8e8ff' },
   say: 'Lanes polished like glass, the crash of pins, rental shoes in cubbies, a score screen over each lane.' });
 t('poolhall', 'parlor', 'Pool hall', 'ビリヤード', ['Billiards Eight', 'Cue Club Yoru', 'Pool Bar Rack'], { shop: 0.3, shutter: 0.3, walkup: 0.2 }, { dt: NIGHT, mode: 'pool', min: [6, 7],
   look: { wall: 'WOOD', wallCol: '#4a3428', floor: 'I_CARPET', floorCol: '#2a3a2a', accent: '#2a6a3a', amb: 0.55, light: '#ffe8c0' },
@@ -344,7 +344,7 @@ t('livevenue', 'stage', 'Live music venue', 'ライブハウス', ['Live Spot Me
   say: 'A proper stage with lighting trusses, a bar at the back, a merch table with tour shirts.' });
 
 // ================================================================ offices and services
-t('jpoffice', 'office', 'Company office', 'オフィス', null, { lobby: 1.2, door: 0.6, walkup: 0.3 }, { dt: WORK, mode: 'corporate',
+t('jpoffice', 'office', 'Company office', 'オフィス', ['Daiwa Shōji Co.', 'Tōto Denkō K.K.', 'Hinode Kōgyō Co.', 'Sakura Trading', 'Fuji Giken Co.', 'Tōhō Sangyō K.K.'], { lobby: 1.2, door: 0.6, walkup: 0.3 }, { dt: WORK, mode: 'corporate',
   look: { wallCol: '#eceae4', floor: 'I_CARPET', floorCol: '#5a6068', accent: '#1d4fbf', amb: 1.2, light: '#f4f8ff' },
   say: 'Desks pushed together in islands, a section chief at the window end, a whiteboard with everyone\'s whereabouts.' });
 t('startup', 'office', 'Tech startup office', 'スタートアップ', ['Hyperloop Labs', 'Kumo.ai', 'Pivot & Co.', 'Moonshot Kabushiki'], { lobby: 0.6, shutter: 0.3, garage: 0.4, door: 0.4 }, { dt: CREATIVE, mode: 'startup',
@@ -391,7 +391,7 @@ t('embassy', 'service', 'Embassy', '大使館', ['Embassy of the Republic of Val
 t('coworking', 'office', 'Co-working office', 'コワーキング', ['WorkHub Kōen', 'Desk & Co.', 'The Commons', 'BASE CAMP'], { lobby: 0.6, shop: 0.4, door: 0.4 }, { dt: CREATIVE, mode: 'cowork',
   look: { wallCol: '#f4f2ee', floor: 'I_WOODFLOOR', floorCol: '#b89a78', accent: '#f0a020', amb: 1.15, light: '#fff0dc' },
   say: 'Long shared tables, phone booths, a coffee machine with a queue. Everyone has headphones on.' });
-t('warehouse', 'workshop', 'Warehouse', '倉庫', null, { garage: 2 }, { dt: { harbor: 3, port: 3, industrial: 2, _: 0.5 }, mode: 'warehouse',
+t('warehouse', 'workshop', 'Warehouse', '倉庫', ['Kaigan Logistics No. 3', 'Tōkai Warehousing', 'Minato Butsuryū', 'Harbour Freight Depot'], { garage: 2 }, { dt: { harbor: 3, port: 3, industrial: 2, _: 0.5 }, mode: 'warehouse',
   say: 'Pallet racking to the roof, shrink-wrapped stock, a forklift parked with its forks down.' });
 t('carworkshop', 'workshop', 'Car workshop', '自動車整備工場', ['Mori Motors', 'Garage Hayate', 'Auto Service Kaneko'], { garage: 1.4, shutter: 0.6 }, { dt: { industrial: 2, harbor: 1.4, suburb: 1.4, residential: 0.8, alt: 1, _: 0.5 }, mode: 'garage', min: [5.5, 7],
   say: 'A car up on a lift with its wheels off, tool chests, an oil drain, a radio playing enka.' });
@@ -399,7 +399,7 @@ t('bikeshop', 'workshop', 'Bicycle shop', '自転車屋', ['Cycle Shop Hayashi',
   say: 'Mamachari bicycles in rows, inner tubes hanging from hooks, a tub of water for finding punctures.' });
 t('factoryfloor', 'workshop', 'Workshop', '町工場', ['Kaneko Seisakusho', 'Precision Works Ōta', 'Yamada Kinzoku'], { garage: 1, shutter: 1 }, { dt: { industrial: 3, harbor: 1, oldtown: 1, shotengai: 0.8, residential: 0.6, alt: 0.8, _: 0.4 }, mode: 'machines', min: [4.5, 6],
   say: 'A lathe and a milling machine, swarf on the floor, a calendar from a bearing supplier.' });
-t('storage', 'workshop', 'Storage room', '倉庫', null, { shutter: 1.2, garage: 0.5 }, { dt: {}, mode: 'storage', say: 'Shelves of boxes, a folded table, old shop fittings under a dust sheet.' });
+t('storage', 'workshop', 'Storage room', '倉庫', ['Storage', 'Stockroom', 'Back store'], { shutter: 1.2, garage: 0.5 }, { dt: {}, mode: 'storage', say: 'Shelves of boxes, a folded table, old shop fittings under a dust sheet.' });
 t('loftapt', 'home', 'Industrial loft', 'ロフト', null, { garage: 0.4, shutter: 0.4 }, { dt: CREATIVE, mode: 'loft', min: [6, 7] });
 
 // ================================================================ building features
@@ -408,7 +408,7 @@ t('neonstair', 'walkup', 'Neon-lit stairwell', 'ネオン階段', ['Building Neo
 t('vending', 'vending', 'Vending machine corner', '自販機コーナー', null, { hall: 1, shutter: 0.3, walkup: 0.4, door: 0.3 }, { dt: {}, mode: 'vend', min: [2.4, 3] });
 t('sharedlaundry', 'laundry', 'Shared laundry room', '共用ランドリー', null, { hall: 1 }, { dt: {}, v: 1, mode: 'shared' });
 t('reception', 'lobby', 'Building reception', '受付', null, { lobby: 1.4, hall: 0.4 }, { dt: WORK, v: 1 });
-t('smoking', 'vending', 'Smoking room', '喫煙所', null, { lobby: 0.15, hall: 0.2, door: 0.2 }, { dt: { office: 2, towers: 2, neon: 1.5, _: 0.5 }, mode: 'smoke', min: [2.4, 3] });
+t('smoking', 'vending', 'Smoking room', '喫煙所', ['Smoking area', 'Smoking room'], { lobby: 0.15, hall: 0.2, door: 0.2 }, { dt: { office: 2, towers: 2, neon: 1.5, _: 0.5 }, mode: 'smoke', min: [2.4, 3] });
 t('lobby', 'lobby', 'Office lobby', 'ロビー', null, { lobby: 2 }, { dt: WORK, v: 0 });
 t('glasslift', 'lobby', 'Glass-lift atrium', 'ガラスエレベーター', ['Crystal Court', 'Lumière Tower', 'Prism Building'], { lobby: 0.6 }, { dt: LUX, v: 0, mode: 'glass' });
 t('atrium', 'atrium', 'Department store', '百貨店', ['Hanamichi Department Store', 'Kōyō Department Store', 'Department Store Tsubaki'], { dept: 4 }, {});
@@ -427,7 +427,7 @@ const HOMES = [
   ['y2k', 'Y2K-style apartment', 'Y2Kの部屋', { unit: 0.8, house: 0.2 }, STREET],
   ['rundown', 'Run-down apartment', 'ボロアパート', { unit: 1.2, house: 0.6 }, { ...OLD, industrial: 2, harbor: 1.4 }],
   ['condo', 'Modern luxury condo', '高級マンション', { unit: 1, house: 0.4 }, LUX],
-  ['penthouse', 'Luxury penthouse', 'ペントハウス', { unit: 0.4 }, LUX],
+  ['penthouse', 'Luxury penthouse', 'ペントハウス', { unit: 0.7 }, { mixed: 2, seaside: 2, residential: 0.8, suburb: 0.8, alt: 0.6, _: 0.3 }],
   ['rooftop', 'Rooftop apartment', '屋上の部屋', { unit: 0.5 }, STREET],
   ['suite', 'Hotel-style serviced suite', 'サービスアパート', { unit: 0.4 }, { towers: 3, office: 2, upscale: 2, _: 0.1 }],
   ['artist', "Artist's house", 'アトリエ付き住宅', { house: 0.5, unit: 0.3 }, CREATIVE],

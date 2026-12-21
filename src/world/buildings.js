@@ -2125,6 +2125,13 @@ function houseDetail(b, ctx, rng) {
       if (x !== undefined) { car = { x, z: cz, kind, open: [Math.max(0.1, x - 1.3), Math.min(Fw.W - 0.1, x + 1.3)] }; break; }
     }
   }
+  // a house with a venue: the gate opens in front of its door (and the car port gives way)
+  if (b.venue && b.venue.F && b.venue.doors && b.venue.doors[0]) {
+    const v = b.venue, d = v.doors[0], dc = (d.x0 + d.x1) / 2;
+    const xw = Fw.local(v.F.wx(dc, 0), v.F.wz(dc, 0))[0];
+    gx0 = Math.max(0.4, Math.min(Fw.W - 0.4 - gate.w, xw - gate.w / 2)); gx1 = gx0 + gate.w;
+    if (car && gx1 > car.open[0] - 0.5 && gx0 < car.open[1] + 0.5) car = null;
+  }
   // the gate stays out of the car port opening (or becomes part of it)
   let merged = false;
   if (car) {
@@ -2160,7 +2167,10 @@ function houseDetail(b, ctx, rng) {
   // front door with its canopy and lamp, between the ground-floor windows
   const dx = doorSpot(b, s, F, F.W * 0.3, 1.6);
   F.use(mb).mat(L.PAINT).hex('#5a5048').box(dx, 2.3, 0, dx + 1.6, 2.4, 0.8);
+  // (the door of a house with a venue is cut away with the wall while the venue is open)
+  if (b.venue) mb.orFlags = F_PLUG;
   mb.mat(L.WOOD).hex(rng.pick(['#6a4a32', '#3a3a3a', '#8a6a4a', '#5a3a2a'])).box(dx + 0.3, 0, -0.02, dx + 1.3, 2.1, 0.02);
+  mb.orFlags = 0;
   mb.mat(L.WHITE, 1.8, 0, 0.05 + rng.next() * 0.2).hex('#fff0d0').box(dx + 1.4, 1.8, 0, dx + 1.55, 2.0, 0.12);
   mb.reset();
   F.light(ctx, dx + 1.0, 2.0, 0.6, lin('#ffd8a0'), 0.8, 4.5, 0.1, { pool: 1.6, halo: 0.3 });

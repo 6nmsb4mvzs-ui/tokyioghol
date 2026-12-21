@@ -11,7 +11,7 @@ import { F_ALWAYS } from '../../gfx/builder.js';
 import * as P from './parts.js';
 import { variantName, FRONT_T } from './plan.js';
 import { RNG } from '../../core/rng.js';
-import { ROOMS } from './rooms.js';
+import { ROOMS, themeFinish } from './rooms.js';
 import { homeStyle, homeFill } from './homes.js';
 
 const PI = Math.PI;
@@ -1575,8 +1575,10 @@ export const VARIANT_LABELS = {
 export function layout(ib) {
   const v = ib.v;
   ib.variant = chooseVariant(v);
-  const Lk = LAYOUTS[v.kind];
+  let Lk = LAYOUTS[v.kind];
   const st = Lk.style(ib) || {};
+  // the older kinds get their theme's extras after their own fill
+  if (ib.T && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
   return { Lk, S: st.S, Fs: st.Fs, look: st.look || {} };
 }
 export { FRONT_T };

@@ -30,12 +30,17 @@ export const LAYERS = [
   { id: 'cafe', name: 'Cafés', icon: 'cafe', col: '#e8b47e', on: false },
   { id: 'food', name: 'Restaurants', icon: 'restaurant', col: '#ff9a5c', on: false },
   { id: 'shop', name: 'Shops', icon: 'shop', col: '#ffd65a', on: false },
+  { id: 'fun', name: 'Entertainment', icon: 'dance', col: '#ff7a8a', on: false },
+  { id: 'service', name: 'Services', icon: 'pin', col: '#8fd6c4', on: false },
   { id: 'laundry', name: 'Coin laundries', icon: 'laundry', col: '#9fb6d6', on: false },
   { id: 'bus', name: 'Bus stops', icon: 'bus', col: '#4a9dff', on: false },
   { id: 'district', name: 'Area names', icon: 'map', col: '#c9cfdb', on: true },
 ];
 const LAYER = Object.fromEntries(LAYERS.map((l, i) => [l.id, Object.assign(l, { rank: i })]));
-const VENUE_LAYER = { bar: 'bar', club: 'club', konbini: 'konbini', restaurant: 'food', cafe: 'cafe', clothing: 'shop', vintage: 'shop', boutique: 'shop', arcade: 'arcade', laundry: 'laundry' };
+const VENUE_LAYER = {
+  bar: 'bar', club: 'club', konbini: 'konbini', restaurant: 'food', cafe: 'cafe', clothing: 'shop', vintage: 'shop', boutique: 'shop', arcade: 'arcade', laundry: 'laundry',
+  store: 'shop', food: 'food', booths: 'fun', parlor: 'fun', stage: 'fun', lounge: 'fun', gallery: 'fun', salon: 'service', clinic: 'service', gym: 'service', service: 'service',
+};
 const DCOL = {
   towers: '#232c40', office: '#232a3a', neon: '#2c2336', entertainment: '#33222f', upscale: '#2c2a38',
   mixed: '#242734', residential: '#20242c', oldtown: '#2b261f', harbor: '#1f282f', park: '#183323',
@@ -184,7 +189,8 @@ export class CityMap {
       if (!layer || v.broken) continue;
       const a = v.approach || v.box, K = KINDS[v.kind] || {};
       const vx = a.x !== undefined ? a.x : (a.x0 + a.x1) / 2, vz = a.z !== undefined ? a.z : (a.z0 + a.z1) / 2;
-      P.push({ layer, icon: LAYER[layer].icon, name: v.name || K.label, short: v.name || '', jp: K.jp || '', kind: K.label || v.kind, x: vx, z: vz, venue: v, named: !!v.name });
+      const T = v.theme || {}, kl = T.label || K.label || v.kind;
+      P.push({ layer, icon: LAYER[layer].icon, name: v.name || kl, short: v.name || '', jp: T.jp || K.jp || '', kind: kl, x: vx, z: vz, venue: v, named: !!v.name });
     }
     for (const d of city.districts) P.push({ layer: 'district', name: d.name, short: d.name, jp: d.jp, kind: 'Area', x: d.x, z: d.z, district: d });
     this.places = P;

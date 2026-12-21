@@ -233,7 +233,7 @@ export class Audio {
     this.outG.gain.setTargetAtTime(mufG(ok), now, 0.12);
     this.verbIn.gain.setTargetAtTime(ik * (inV && (inV.kind === 'lobby' || inV.kind === 'atrium' || inV.kind === 'walkup') ? 0.5 : 0.28), now, 0.2);
     this.room.gain.setTargetAtTime(ik * 0.018, now, 0.3);
-    this.music.update(inV && ik > 0.01 ? styleFor(inV.kind, inV.variant) : null, ik);
+    this.music.update(inV && ik > 0.01 ? styleFor(inV.kind, inV.variant, inV.theme && inV.theme.mode) : null, ik);
     if (shots) for (const s of shots) this.oneShot(s, g);
     // the substances: the city's ambience louder or quieter, swelling (perception.js does the rest)
     const so = g.subs ? g.subs.stack.out : null;

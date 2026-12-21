@@ -25,11 +25,33 @@ const BY_KIND = {
   cafe: ['jazz', 'pop', 'jazz'], bar: ['jazz', 'radio', 'jazz'], vintage: ['radio', 'radio', 'jazz'], restaurant: ['radio', 'radio', 'radio'],
   laundry: ['radio', 'radio'], konbini: ['pop', 'radio'], clothing: ['club', 'pop', 'pop'], boutique: ['lounge', 'lounge', 'lounge'],
   club: ['club', 'club'], arcade: ['chip', 'chip'], lobby: ['pad', 'pad'], atrium: ['pad'],
+  store: ['pop'], food: ['radio'], salon: ['lounge'], clinic: ['pad'], gym: ['club'], booths: ['pop'], parlor: ['chip'], office: ['pad'],
+  studio: ['lofi'], service: ['pad'], stage: ['club'], lounge: ['lounge'], workshop: ['radio'], gallery: ['pad'],
 };
-export function styleFor(kind, variant) {
+// the theme's mode has the last word (themes.js): null is silence
+const BY_MODE = {
+  records: 'jazz', cds: 'radio', spray: 'club', deck: 'club', sneaker: 'club', resale: 'club', watches: 'lounge', cases: 'lounge', books: 'jazz', zines: 'lofi', games: 'chip', figures: 'chip', manga: 'pop', super: 'pop', pharmacy: 'pop', discount: 'pop', flowers: 'jazz', furniture: 'lounge', pets: 'pop', cameras: 'jazz',
+  burger: 'pop', chicken: 'pop', boba: 'pop', donuts: 'pop', dessert: 'pop', bakery: 'jazz', pizza: 'radio', kebab: 'radio', kaiten: 'pop', bbq: 'radio', sushi: null, udon: 'radio',
+  barber: 'radio', tattoo: 'club', piercing: 'club', nails: 'pop',
+  yoga: 'pad', boxing: 'radio', weights: 'club',
+  karaoke: 'pop', netcafe: 'pad', mangacafe: 'pad', capsule: null,
+  pachinko: 'chip', bowling: 'pop', pool: 'radio', mahjong: 'radio',
+  startup: 'lofi', cowork: 'lofi', corporate: null, architect: 'jazz', agency: 'lofi',
+  recording: 'lofi', photo: 'pop', fashion: 'lounge', lecture: null, language: null, art: 'lofi',
+  police: null, post: null, bank: 'pad', embassy: null, realestate: 'pad', cleaner: 'radio', phone: 'radio', camera: 'radio',
+  live: 'club', cinema: 'pad', lovehotel: 'lounge', host: 'club', hostess: 'lounge', vip: 'lounge',
+  garage: 'radio', bikes: 'radio', warehouse: 'radio', machines: 'radio', storage: null,
+  vend: null, smoke: null,
+  punk: 'club', listening: 'jazz', jazz: 'jazz', hidden: 'jazz', cocktail: 'lounge', techno: 'club', goth: 'club', camo: 'club', boxlogo: 'club', skatewear: 'club', surf: 'pop', fast: 'pop', minimal: 'pad',
+  chain: 'pop', third: 'lofi', matcha: 'pad', esports: 'club', hotel: 'pad', glass: 'pad', shared: 'radio', neon: null, yakitori: 'radio', booths: 'radio',
+  family: null, oldhouse: 'radio', elderly: 'radio', sharehouse: 'pop', student: 'lofi', studio: 'lofi', y2k: 'pop', rundown: 'radio', condo: 'jazz', penthouse: 'jazz', rooftop: 'lofi', suite: 'pad', artist: 'jazz', gamer: 'chip', loft: 'jazz',
+};
+export function styleFor(kind, variant, mode) {
+  if (mode && mode in BY_MODE) return BY_MODE[mode];
   const s = BY_KIND[kind];
   return s ? s[variant || 0] || s[0] : null;
 }
+
 
 export class Music {
   constructor(audio, dest) {

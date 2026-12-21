@@ -19,7 +19,8 @@ import { MeshBuilder } from '../../gfx/builder.js';
 const BUILD_R = 85;      // build venues this close (in the background, nearest first)
 const OPEN_R = 60;       // open (draw, cut the facade, collide) the nearest venues this close
 const OPEN_HYST = 12;
-const CACHE = 28;        // built venues kept (least recently used ones are dropped)
+const CACHE = 28;        // built venues kept (the farthest are dropped first)
+const KEEP = 20;         // only the nearest this many venues are built (no build-evict churn)
 const PR = 0.32;         // player radius (see player.js)
 const AMB = U.uInAmb.value.clone();
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4();
@@ -115,7 +116,8 @@ export class Interiors {
     if (this.scanT <= 0) { this.scanT = 0.3; this.scan(p.x, p.y, p.z); }
     // build the nearest unbuilt venue, one phase of it per frame
     if (this.job) this.stepJob();
-    else for (const [d, v] of this.near) {
+    else for (let k = 0; k < this.near.length && k < KEEP; k++) {
+      const [d, v] = this.near[k];
       if (d > BUILD_R) break;
       if (this.built.has(v.id)) continue;
       this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 };
@@ -277,7 +279,7 @@ export class Interiors {
     this.stats.buildMs = J.ms; this.stats.maxBuildMs = Math.max(this.stats.maxBuildMs, J.max);
     const lg = this.stats.log || (this.stats.log = []);
     lg.push([v.kind, Math.round(J.ms * 10) / 10, Math.round(J.max * 10) / 10]); if (lg.length > 64) lg.shift();
-    this.evict();
+    this.evict(v);
     return B;
   }
   *makeSteps(v) {
@@ -312,12 +314,20 @@ export class Interiors {
       inner, slot: -1, floor: ib.floor || KINDS[v.kind].floor,
     };
   }
-  // drop the least recently used builds beyond the cache size (never an open one)
-  evict() {
+  // drop builds beyond the cache size, farthest first (never an open one, nor one of the
+  // nearest KEEP, which would only be built again)
+  // (keep: the venue just built, which may not be among the near ones yet: ensure() builds
+  // venues for a restored save or a hall the player stands in)
+  evict(keep = null) {
     if (this.built.size <= CACHE) return;
-    const list = [...this.built.entries()].filter(([id]) => !this.open.has(this.venues[id])).sort((a, b) => this.venues[a[0]].rt.used - this.venues[b[0]].rt.used);
+    const rank = new Map();
+    this.near.forEach(([, v], i) => rank.set(v.id, i));
+    const far = (id) => rank.get(id) ?? 1e9;
+    const list = [...this.built.entries()].filter(([id]) => !this.open.has(this.venues[id]) && this.venues[id] !== this.inside && this.venues[id] !== keep)
+      .sort((a, b) => far(b[0]) - far(a[0]) || this.venues[a[0]].rt.used - this.venues[b[0]].rt.used);
     while (this.built.size > CACHE && list.length) {
       const [id, B] = list.shift();
+      if (far(id) < KEEP) break;
       this.dispose(this.venues[id], B);
     }
   }

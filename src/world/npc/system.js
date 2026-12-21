@@ -60,9 +60,14 @@ const HOURS = {
   bar: [17, 28], club: [20, 29], izakaya: [16, 27], restaurant: [11, 23], ramen: [11, 26], teishoku: [11, 21], cafe: [7, 21],
   konbini: [0, 24], laundry: [0, 24], minimart: [8, 21], clothing: [10, 21], vintage: [11, 21], boutique: [11, 20], arcade: [10, 24],
   lobby: [7, 21], atrium: [10, 20], walkup: [0, 24],
+  store: [10, 21], food: [11, 23], salon: [10, 20], clinic: [9, 18], gym: [7, 23], booths: [11, 29], parlor: [10, 23], office: [8, 20],
+  studio: [10, 22], classroom: [9, 19], service: [9, 18], stage: [18, 27], lounge: [19, 29], workshop: [8, 19], gallery: [11, 19], vending: [0, 24], home: [6, 24],
 };
-const DOOR_P = { bar: 0.16, club: 0.2, izakaya: 0.14, restaurant: 0.1, ramen: 0.14, teishoku: 0.1, cafe: 0.1, konbini: 0.14, laundry: 0.04, minimart: 0.08, clothing: 0.07, vintage: 0.07, boutique: 0.05, arcade: 0.1, lobby: 0.12, atrium: 0.12, walkup: 0.22 };
-const NIGHT_SPOT = { bar: 1, club: 1, izakaya: 1, konbini: 1, arcade: 1, ramen: 1 };
+const DOOR_P = {
+  bar: 0.16, club: 0.2, izakaya: 0.14, restaurant: 0.1, ramen: 0.14, teishoku: 0.1, cafe: 0.1, konbini: 0.14, laundry: 0.04, minimart: 0.08, clothing: 0.07, vintage: 0.07, boutique: 0.05, arcade: 0.1, lobby: 0.12, atrium: 0.12, walkup: 0.22,
+  store: 0.07, food: 0.12, salon: 0.04, clinic: 0.05, gym: 0.05, booths: 0.1, parlor: 0.1, office: 0.08, studio: 0.03, classroom: 0.06, service: 0.06, stage: 0.12, lounge: 0.08, workshop: 0.03, gallery: 0.04, vending: 0.06, home: 0.02,
+};
+const NIGHT_SPOT = { bar: 1, club: 1, izakaya: 1, konbini: 1, arcade: 1, ramen: 1, booths: 1, stage: 1, lounge: 1, parlor: 1, food: 1 };
 const PARKISH = { park: 1, pocketpark: 1, temple: 1 };
 // where the friends of a group walk, by their place in it: [behind the first, beside]
 const GROUP_AT = [[0, 0], [0.1, 0.55], [0.95, -0.35], [1.05, 0.5]];
