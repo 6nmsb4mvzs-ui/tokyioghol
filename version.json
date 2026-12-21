@@ -1,12 +1,12 @@
 {
-  "version": "0.16.1",
-  "build": 22,
+  "version": "0.17.0",
+  "build": 23,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-16",
+  "released": "2026-12-21",
   "notes": [
-    "Skateboarding is just riding now: no points, no combo line, no Bail and no balance meter",
-    "No falling off: walls stop the board, kerbs and stairs knock it about, and the rider stays on",
-    "Manuals last while C is held; grinds run until you hop off or the line ends"
+    "Nine real drugs, each taken its own way (smoked, swallowed, on the tongue, chewed or snorted) with real onset and duration on the game clock",
+    "Each changes how the city looks, sounds and moves differently; effects overlap, peak and fade slowly, and stimulants end in a comedown",
+    "J picks from your stash, K takes it; konbini, bar, vintage and club counters sell them; nothing is saved"
   ]
 }

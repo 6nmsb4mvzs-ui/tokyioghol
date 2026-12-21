@@ -90,7 +90,9 @@ export class AudioPerception {
     // stereo width: the right channel a few milliseconds late
     N.split = node(c.createChannelSplitter(2)); N.merge = node(c.createChannelMerger(2));
     N.haas = node(c.createDelay(0.05)); N.haas.delayTime.value = 0;
-    N.trem.connect(N.split); N.split.connect(N.merge, 0, 0); N.split.connect(N.haas, 1); N.haas.connect(N.merge, 0, 1);
+    // (upmixed to two channels first: a splitter fed mono would leave the right side silent)
+    N.up = gain(1); N.up.channelCount = 2; N.up.channelCountMode = 'explicit'; N.up.channelInterpretation = 'speakers';
+    N.trem.connect(N.up); N.up.connect(N.split); N.split.connect(N.merge, 0, 0); N.split.connect(N.haas, 1); N.haas.connect(N.merge, 0, 1);
     // auto-pan
     N.pan = node(c.createStereoPanner()); N.panLfo = osc(0.15); N.panD = gain(0); N.panLfo.connect(N.panD); N.panD.connect(N.pan.pan);
     N.merge.connect(N.pan);

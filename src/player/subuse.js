@@ -9,12 +9,14 @@
 // (the prop appears or goes back, sounds, the moment it is taken). The smoked ones (kretek,
 // joints) go through the cigarette system instead (gear.js), a dose with each drag.
 import * as THREE from 'three';
-import { clamp, sstep, armIK, armIKRoot, placeHand, chestPoint, Arm } from './ik.js';
+import { clamp, sstep, armIK, armIKRoot, placeHand, chestPoint, headFrame, Arm } from './ik.js';
+import { LIPS } from './gear.js';
 import { SUB, STASHABLE, START_STASH } from '../subs/defs.js';
 import { buildSubProps } from './subprops.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
 const IDENT = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _o = new THREE.Vector3();
 const pinch = (sd, o) => o.set(-sd * 0.036, -0.09, 0.026);
 const tip = (sd, o) => o.set(-sd * 0.01, -0.125, 0.022);
@@ -27,14 +29,14 @@ const pocket = (sd, o) => o.set(sd * 0.172, 0.02, -0.195);
 const SCRIPTS = {
   // a tablet pressed out of the foil, to the mouth, swallowed with the head back
   pill: { prop: 'blister', dur: 3.1,
-    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'front'], [1.6, 'front'], [1.98, 'mouth', 0.0], [2.18, 'mouth', 0.0], [2.6, 'pocket'], [2.74, 'pocket'], [3.1, 'rest']],
+    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'front'], [1.6, 'front'], [1.98, 'lips', 0.0], [2.18, 'lips', 0.0], [2.6, 'pocket'], [2.74, 'pocket'], [3.1, 'rest']],
     help: [[1.0, 'rest'], [1.2, 'press'], [1.5, 'press'], [1.7, 'rest']],
     head: [[0.95, 1.7, 0.16, 0.12, 0], [2.0, 2.65, -0.05, -0.26, 0]],
     ev: [[0.5, 'show'], [0.55, 'zip'], [1.34, 'foil'], [2.02, 'dose'], [2.3, 'swallow'], [2.64, 'hide'], [2.66, 'zip']],
     mouth: [1.85, 2.45] },
   // a tab torn off the sheet and laid on the tongue
   tab: { prop: 'tabs', dur: 3.2,
-    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'look'], [1.75, 'look'], [2.1, 'mouth', -0.02], [2.4, 'mouth', -0.02], [2.8, 'pocket'], [2.92, 'pocket'], [3.2, 'rest']],
+    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'look'], [1.75, 'look'], [2.1, 'lips', -0.01], [2.4, 'lips', -0.01], [2.8, 'pocket'], [2.92, 'pocket'], [3.2, 'rest']],
     help: [[1.05, 'rest'], [1.2, 'tear'], [1.6, 'tear'], [1.8, 'rest']],
     head: [[0.95, 1.8, 0.14, 0.12, 0], [2.0, 2.5, 0.06, 0.04, 0]],
     ev: [[0.5, 'show'], [0.55, 'zip'], [1.38, 'tear'], [1.4, 'tab'], [2.15, 'dose'], [2.3, 'untab'], [2.84, 'hide'], [2.86, 'zip']],
@@ -49,7 +51,7 @@ const SCRIPTS = {
     mouth: [1.85, 4.2] },
   // a pill shaken from the zip bag into the mouth, swallowed with the head back
   bagpill: { prop: 'baggie', dur: 3.1,
-    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'front'], [1.6, 'front'], [1.95, 'mouth', 0.0, 0.6], [2.2, 'mouth', 0.0, 0.6], [2.6, 'pocket'], [2.74, 'pocket'], [3.1, 'rest']],
+    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'front'], [1.6, 'front'], [1.95, 'lips', 0.0, -0.35], [2.2, 'lips', 0.0, -0.35], [2.6, 'pocket'], [2.74, 'pocket'], [3.1, 'rest']],
     help: [[1.0, 'rest'], [1.15, 'open'], [1.5, 'open'], [1.65, 'rest']],
     head: [[0.95, 1.7, 0.16, 0.12, 0], [2.0, 2.65, -0.05, -0.26, 0]],
     ev: [[0.5, 'show'], [0.55, 'zip'], [1.2, 'rustle'], [2.02, 'dose'], [2.3, 'swallow'], [2.64, 'hide'], [2.66, 'zip']],
@@ -200,12 +202,22 @@ export class SubUse {
         else armIK(P.arm[h], sd, 0.06, -0.04, 0.3, 0.8, -0.7, -0.2, 0, 0.1, 0, [-1, 0.2, 0]);
         break;
       case 'mouth': I.mouthArm(P, s, h, (I.held ? I.held.mesh.userData.top : 0.03) + (a0 || 0), a1 || 0); break;
-      case 'nose': {
-        // the vial's open mouth held to one nostril, just above the lip
+      case 'lips': {
+        // a pill, a tab, the bag's corner: pinched, the fingertips pointing in between the lips,
+        // the hand low in front of the chin (so it does not cover the eyes); a1 tips it up
         I.mouth(P, s, _a);
+        const top = (I.held ? I.held.mesh.userData.top : 0.03) + (a0 || 0);
+        pinch(sd, _o); _o.z += (I.held ? I.held.mesh.userData.gz : 0) + top;
+        placeHand(P, h, _o, _a.x, _a.y - 0.004, _a.z + 0.012, [0.7, -0.7, 0.3], [-1, 0, 0], 0, a1 || 0, 0);
+        break;
+      }
+      case 'nose': {
+        // the vial upright, its open mouth at one nostril, the hand beside the face at lip height
+        if (s.fp) I.fpPt(P, s, sd * 0.012, -0.095, 0.17, _a);
+        else { headFrame(P, _b, _q); _a.set(LIPS.x + sd * 0.006, LIPS.y + 0.026, LIPS.z + 0.012).applyQuaternion(_q).add(_b); } // a nostril
         const top = I.held ? I.held.mesh.userData.top : 0.03;
         pinch(sd, _o); _o.z += (I.held ? I.held.mesh.userData.gz : 0) + top;
-        placeHand(P, h, _o, _a.x + sd * 0.006, _a.y + 0.033, _a.z + 0.006, [0.9, -0.25, 0.45], [-1, 0, 0.25], 0, 0.15, 0);
+        placeHand(P, h, _o, _a.x, _a.y, _a.z, [0.9, -0.8, -0.2], [-1, 0, -1], 0, 0.6, 0);
         break;
       }
       default: break;

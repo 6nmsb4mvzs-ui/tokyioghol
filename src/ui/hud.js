@@ -381,7 +381,7 @@ export class HUD {
         if (!S.stash.length) sh = '<span class="e">Nothing special in your bag</span>';
         else sh = S.stash.map((e, i) => {
           const d = SUB[e.id], c = (CATS[d.cat] || CATS.after).col, on = i === S.sel;
-          return `<span class="it${on ? ' on' : ''}" style="--c:${c}"><span class="jp">${esc(d.jp)}</span>${esc(d.name)}<em>×${e.left}</em></span>`;
+          return `<span class="it${on ? ' on' : ''}" style="--c:${c}">${d.jp && d.jp !== d.name ? `<span class="jp">${esc(d.jp)}</span>` : ''}${esc(d.name)}<em>×${e.left}</em></span>`;
         }).join('') + '<span class="k"><kbd>J</kbd> next <kbd>K</kbd> take</span>';
         const d = S.selected();
         if (d) sh += `<div class="ds">${esc(d.desc)}</div>`;

@@ -1,5 +1,213 @@
 # Tokyo Nights: development log
 
+## v0.17.0: drugs — real substances, how they are taken, and how the city looks, sounds and moves on them
+
+### What changed
+
+**Real drugs, modelled on the real thing (`src/subs/defs.js`)**
+- **Nine drugs in the bag,** each with its usual way of being taken, its onset, peak and duration on the
+  game clock (a game hour is a real minute), and the character of its effects:
+
+  | Drug | Taken | Comes on | Lasts | What it does |
+  |---|---|---|---|---|
+  | Kretek (clove cigarettes) | smoked, a dose per drag | at once | ~50 min | a warm nicotine rush, a slight sway |
+  | Nicotine gum | chewed | ~15 min | ~1 h | barely anything; a little stamina |
+  | Joint (cannabis) | smoked, a dose per drag | minutes | ~3 h | warm colour, soft halos, slow camera, a lazier walk |
+  | Amphetamine | a tablet from a foil strip | ~45 min | ~6 h | crisp and sharp, a heartbeat, faster, then a comedown |
+  | Cocaine | a bump from a screw-top vial | 2–5 min | ~1 h | hard, bright and fast, a racing heart and a whine, a comedown |
+  | MDMA | a pill from a zip bag | ~45 min | ~5 h | warm pink glow, lights pulsing to the music, a clenched jaw, a comedown |
+  | LSD | a blotter tab on the tongue | ~45 min | ~10 h | colour flowing through the city, breathing walls, trails, shimmering sound |
+  | Magic mushrooms | a handful, chewed | ~30 min | ~5 h | green, earthy, melting and breathing, muffled and dreamy |
+  | Ketamine | a bump from an amber vial | ~5 min | ~75 min | dark, numb, detached: tunnel vision, double images, heavy slow steps |
+- **Doses are abstract** (a drag, a tablet, a tab, a pill, a bump): there are no amounts and no
+  way of getting them outside the game's counters.
+- **A comedown** (low, grey, heavy legs) follows amphetamine, cocaine and MDMA when they begin
+  to fade.
+- **Tolerance:** each dose of the same drug is weaker for a while. LSD and mushrooms share it,
+  and so do amphetamine and cocaine, and the three kinds of nicotine.
+
+**An effect stack, not one controller (`src/subs/effects.js`, `src/subs/system.js`)**
+- **Every dose is its own wave,** with a delay, a rise, a sustain (some with slow swells) and a
+  fade, smooth or with a long tail. Strengths ease toward the envelope, so nothing ever
+  switches on or off at once.
+- **Waves of one drug add up with diminishing returns,** up to that drug's cap.
+- **Different drugs blend per parameter:** some add, some take the strongest, some average by
+  priority, colours mix by weight.
+- **Overlaps are stronger:** a synergy of up to 1.6× for the combinations that build on each
+  other (LSD and mushrooms, MDMA and LSD, a joint with anything psychedelic).
+- **Hard limits keep it usable:**
+  - every parameter has a ceiling;
+  - groups of distortions share a cap (warps, blurs, patterns, camera motion, glare, neon);
+  - movement changes stay within ±20 %.
+- **Phase notes** ("coming on", "strong", "fading") appear as the usual HUD notes.
+- **The time skip (<kbd>T</kbd>)** moves every effect on by an hour and starts a comedown that
+  would have begun in the skipped time, as far along as it would be.
+
+**Seeing the city differently (`src/gfx/perception.js`, `src/gfx/render.js`, `src/gfx/materials.js`, `src/gfx/screens.js`)**
+- **One pass, no extra screens:** the perception effects sit in the existing colour-grade
+  pass, with these effects, each used by different drugs:
+  - colour: saturation, hue shifts and flowing hue;
+  - contrast and sharpening;
+  - chromatic aberration, prisms, edge glow;
+  - warps, drips, swirl, breathing, kaleidoscope, fractal and cell patterns;
+  - ghosting and double images, a tunnel, blur, jitter, pulse.
+- **Trails** use a half-resolution history pass that exists only while something needs it.
+- **A highlight roll-off** keeps a night street from washing out to white under heavy bloom.
+- **The world itself, through shared uniforms** (never changed for good, never saved):
+  - neon brightness and halos around lights;
+  - hue drifting across buildings and signs, and walls that breathe;
+  - lights pulsing with the music (MDMA);
+  - reflections in wet streets;
+  - fog tint and density.
+- **The camera:** field of view, breathing zoom, lag, sway, roll and shake. All of it is
+  restored after every frame, so the real camera never drifts.
+- **Bloom** strength and threshold change within bounds and are put back each frame.
+
+**Hearing it (`src/audio/perception.js`, `src/audio/audio.js`)**
+- **A processing chain over the whole mix,** built only while something is audible and torn
+  down 4 s after it stops:
+  - muffling, thinning, drive, distance;
+  - pitch, vibrato, tremolo;
+  - stereo width, auto-pan;
+  - delay with feedback, reverb.
+- **It crossfades with the dry mix** at equal power, so it is never louder or quieter as it
+  comes in.
+- **Sound layers of their own:**
+  - a heartbeat (stimulants, MDMA);
+  - a high whine (cocaine);
+  - a shimmer (LSD);
+  - an earthy hum (mushrooms);
+  - a hollow drone (ketamine).
+- **Ambience swells and recedes;** MDMA follows the music.
+
+**Moving on it (`src/player/player.js`, `src/player/anim.js`)**
+- **Speed, acceleration and turning** scale with the effects:
+  - faster on stimulants;
+  - slower and heavier on ketamine, mushrooms, a joint or a comedown.
+- **Ketamine** adds a short input lag.
+- **Stamina** drains faster on stimulants and recovers faster when relaxed.
+- **The jaw clenches and grinds on MDMA,** and chews after gum.
+- **Physics and controls are unchanged;** only the targets they aim for move.
+
+**Taking them (`src/player/subuse.js`, `src/player/subprops.js`, `src/player/gear.js`, `src/player/items.js`, `src/audio/player.js`)**
+- **Each method has its own animation,** in third and first person:
+  - **a tablet:** pressed out of the foil, to the lips, swallowed;
+  - **a pill from the zip bag:** the bag opened and its corner tipped to the lips;
+  - **a tab:** torn off the sheet and laid on the tongue;
+  - **mushrooms:** the pouch opened, a handful bitten and chewed, a grimace;
+  - **a bump:** the vial's cap off, held upright to a nostril, a sharp sniff, the head back,
+    the cap back on;
+  - **gum:** a piece slid out of the pack and chewed.
+- **Smoked drugs** go through the cigarette system, a dose with each drag; kretek crackles.
+- **The other hand helps,** the head moves, and the sounds follow the motion (zip, foil, tear,
+  rustle, cap, sniff, swallow, bite, chew).
+- **The dose lands at the right moment.** Running off before it puts everything back in the
+  bag with nothing taken.
+- **Rules:** not while running; not with the hands full.
+
+**Getting and choosing them (`src/world/interiors/layouts.js`, `src/world/interiors/manager.js`, `src/ui/hud.js`, `game/index.html`)**
+- **<kbd>J</kbd> picks from the stash, <kbd>K</kbd> takes it.** A strip at the bottom shows
+  the bag's contents, the selection and a line about it.
+- **Counters sell them:**
+  - konbini: kretek and nicotine gum;
+  - vintage shops: joints and mushrooms;
+  - bars: kretek, joints, amphetamine;
+  - clubs: MDMA, cocaine, ketamine and LSD.
+- **Prices are shown** (yen); up to three packs of each can be carried.
+- **Active effects** are listed under the clock with a category colour, their phase and a
+  strength bar.
+- **The HUD itself drifts a little** on the heavier ones.
+
+**Nothing of this is saved.** A reload starts sober with the usual stash; the save still holds
+only position, venue, time, weather and car.
+
+### Testing
+- **Effect stack (Node):** for every drug:
+  - its peak and its end match its definition to within a second;
+  - the phases run onset → peak → fade → end, and the comedown follows where it should;
+  - everything goes back to neutral.
+- **Stack limits and blending:**
+  - six drugs at once stay under every parameter's ceiling, with synergy at its 1.6 cap;
+  - cross tolerance: LSD after mushrooms peaks at 0.68 instead of 1.0;
+  - a re-dose never moves the strength more than 0.0065 in a frame;
+  - smoking a joint drag by drag builds to 1.11 within its cap.
+- **Time skip:**
+  - skipping past a fade starts the comedown at the right point;
+  - skipping straight after a dose still starts it;
+  - skipping through MDMA gives exactly one comedown.
+- **Visuals (browser, night street):** each drug at its peak, four combinations, rain, day and
+  a storm.
+  - Each looks distinct.
+  - Dark areas stay dark under the heaviest combination.
+  - Field of view and fog are back to normal after every frame.
+- **Consumption:** every animation in third and first person, with its sound sequence:
+  - tablet: zip, foil, swallow, zip;
+  - bump: zip, cap, sniff, cap, zip;
+  - zip bag: zip, rustle, swallow, zip;
+  - mushrooms: rustle, bite, chew;
+  - smoking a joint doses per drag and is put out with <kbd>8</kbd>.
+- **Positions measured against the face:** the vial's mouth ends at a nostril, held upright,
+  and a tablet ends at the lips, with the hand below the eyes.
+- **Rules and stock:** refusals while running and with full hands; aborting before the dose
+  keeps the stash; <kbd>J</kbd> cycles; an empty drug leaves the strip; buying works at all four
+  counter kinds (207 konbini, 140 vintage shops, 476 bars, 26 clubs).
+- **Movement:**
+
+  | State | Walk (m/s) | Run (m/s) |
+  |---|---|---|
+  | Sober | 1.90 | 6.20 |
+  | Cocaine | 2.24 | 7.32 |
+  | Ketamine | 1.56 | 5.08 |
+  | Joint | 1.75 | 5.70 |
+  | Comedown | 1.71 | 5.58 |
+
+  - Ketamine's input lag shows: 1.07 m/s after 0.25 s, against 1.82 sober.
+  - Once everything has worn off, movement is identical to sober.
+- **Restoration:** after a heavy evening runs out, everything is back:
+  - no effects, the audio chain torn down, its layers stopped, the dry mix at 1;
+  - the trail history freed and the trail pass off;
+  - the HUD cleared;
+  - bloom 0.34/1.0, field of view 62, fog at its base.
+- **Audio (offline render):** each drug's sound is distinct in brightness, pitch, stereo
+  width, pulse and reverb:
+  - ketamine: 931 Hz centroid, −9 % pitch;
+  - cocaine: +4.6 % pitch;
+  - mushrooms: a strong slow pulse.
+- **Audio fix found by that test:** a mono signal reaching the stereo-width stage left the
+  right channel silent. It is now upmixed first, and left and right are balanced.
+- **Performance and memory (software renderer in the test browser):**
+  - CPU time for a frame: ~14 ms sober, 14–16 ms with effects;
+  - the JS heap and shader programs stay flat across repeated cycles.
+- **Saves:** the save keys are unchanged; a reload is sober with the default stash.
+- **The build** launches with no errors.
+
+### Changed files
+- **New:**
+  - `src/subs/defs.js`, `src/subs/effects.js`, `src/subs/system.js`;
+  - `src/gfx/perception.js`, `src/audio/perception.js`;
+  - `src/player/subuse.js`, `src/player/subprops.js`.
+- **Changed:**
+  - `src/main.js`, `src/gfx/render.js`, `src/gfx/materials.js`, `src/gfx/screens.js`;
+  - `src/audio/audio.js`, `src/audio/player.js`;
+  - `src/player/player.js`, `src/player/anim.js`, `src/player/items.js`, `src/player/gear.js`,
+    `src/player/props.js`;
+  - `src/ui/hud.js`;
+  - `src/world/interiors/layouts.js`, `src/world/interiors/manager.js`;
+  - `game/index.html`.
+- **Rebuilt:** `game/game.js`, `game/version.js`, from `version.json`.
+
+### Limitations
+- **The game now depicts real, named illegal drugs and their use.** That matters for where it
+  is shared and for any age rating.
+- **The stash and any active effect are not saved;** a reload is always sober.
+- **Prices are shown but there is no money:** buying is limited only by the three-pack cap.
+- **In first person a bump is mostly out of view:** the hand at the nose sits just under the
+  camera, as it would.
+- **Frame rate could not be measured** in the test browser (software WebGL at under 1 fps).
+  The CPU time per frame rose by about 10–15 % with effects active.
+- **Screenshots taken in a tight loop** make the test browser's memory balloon. The same
+  happens on v0.16.1, so it is a test-harness effect, not the game.
+
 ## v0.16.1: skateboarding without the game layer
 
 ### What changed

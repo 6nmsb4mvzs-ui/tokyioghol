@@ -162,7 +162,11 @@ export class EffectStack {
       }
       A.phase = ph;
       const r = RANK[ph];
-      if (r > A.said && r >= RANK.onset && r <= RANK.fade) { A.said = r; this.events.push({ type: ph, id }); }
+      if (r > A.said && r >= RANK.onset && r <= RANK.fade) {
+        // something joined past its start (after a time skip) still announces itself
+        if (A.said < RANK.onset && r > RANK.onset) this.events.push({ type: 'onset', id });
+        A.said = r; this.events.push({ type: ph, id });
+      }
       // the aftereffect starts when the last wave begins to fade
       const d = SUB[id];
       if (ph === 'fade' && d.after && !A.after) { A.after = true; this.dose(d.after.id, (d.after.dose || 1) * Math.min(1, w)); }
@@ -173,7 +177,24 @@ export class EffectStack {
 
   // jump ahead (the time skip): the envelopes move on, the strengths still ease over
   skip(sec) {
+    // an aftereffect whose start (the last wave of what causes it beginning to fade) falls in
+    // the skipped time begins then, so it is as far along as it would have been
+    const late = {}, amt = {};
+    for (const I of this.list) {
+      const d = SUB[I.id], A = this.agg[I.id];
+      if (!d.after || !A || A.after) continue;
+      const over = I.t + sec - (d.time.delay + d.time.rise + d.time.sustain);
+      late[I.id] = Math.min(late[I.id] === undefined ? Infinity : late[I.id], over);
+      amt[I.id] = (amt[I.id] || 0) + I.dose;
+    }
     for (const I of this.list) I.t += sec;
+    for (const id in late) {
+      if (late[id] < 0) continue;
+      const d = SUB[id], A = this.agg[id];
+      A.after = true;
+      const W = this.dose(d.after.id, (d.after.dose || 1) * Math.min(1, amt[id]));
+      if (W) W.t = late[id];
+    }
     const tk = Math.pow(0.5, sec / 600);
     for (const id in this.tol) this.tol[id] *= tk;
   }

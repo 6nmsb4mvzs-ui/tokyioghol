@@ -77,6 +77,7 @@ the game window uses its own separate profile.
 | On the board: push and steer / brake / ollie | W A S D / S / Space (Shift pushes harder) |
 | Phone out of the pocket / away | 7 |
 | Cigarette from the backpack: light up / flick it away | 8 |
+| Drugs: pick one from your stash / take it (more at konbini, bar, vintage and club counters) | J / K |
 | Emotes: wave, dance, sit, selfie, stretch, squat | 1 – 6 (any movement cancels) |
 | Get into a parked car (walk up to the driver's door) / get out | E |
 | Drive: accelerate / brake, then reverse from a standstill | W / S (or RT / LT) |
