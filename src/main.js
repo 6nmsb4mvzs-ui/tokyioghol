@@ -18,6 +18,7 @@ import { Renderer } from './gfx/render.js';
 import { Player, Input } from './player/player.js';
 import { SignalLamps } from './world/signals.js';
 import { HUD } from './ui/hud.js';
+import { Wheels } from './ui/wheel.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
@@ -112,6 +113,7 @@ class Game {
     // applied around each frame's render and put back after it
     this.perc = new Perception(this.rnd, this.camera, this.scene);
     this.hud = new HUD(this);
+    this.wheel = new Wheels(this);
     this.hud.renderMap(this.city);
     this.updater = new Updater(this.hud);
     this.audio = new Audio();
@@ -308,13 +310,14 @@ class Game {
     return best || { x: -592, z: 228 };
   }
 
-  travel(x, z) {
+  // exact: the spot given (a venue's door from the map), else the nearest street corner
+  travel(x, z, exact = false) {
     if (this.interiors && this.interiors.seated) this.interiors.standUp(this.player);
     if (this.transit) this.transit.leave();
     if (this.traffic) this.traffic.leave();
     // snap to the nearest street corner that is dry and clear
     let best = null, bd = Infinity;
-    for (const n of this.city.nodes) {
+    if (!exact) for (const n of this.city.nodes) {
       const d = (n.x - x) ** 2 + (n.z - z) ** 2;
       if (d >= bd || n.wx <= 0) continue;
       if (this.city.blockedAt(n.x + n.wx / 2 + 2.5, n.z + n.wz / 2 + 2.5, 1)) continue;
@@ -340,6 +343,8 @@ class Game {
       // and the traffic
       TR.update(dt);
       TF.update(dt);
+      // the selection wheels take their keys (and the mouse, while one is open) first
+      if (!warm) this.wheel.update(dt);
       // no rain on the player indoors (a venue, a train, a bus, a car)
       this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK)));
       TR.after(dt);

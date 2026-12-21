@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/rng.js';
 import { buildCharacter } from './model.js';
-import { Animator, EMOTE_KEYS } from './anim.js';
+import { Animator } from './anim.js';
 import { Skate } from './skate.js';
 import { U } from '../gfx/materials.js';
 
@@ -134,25 +134,8 @@ export class Player {
       return;
     }
     this.hardT = Math.max(0, this.hardT - dt);
-    if (inp.pressed('KeyU')) this.umbrella = this.umbrella === 'auto' ? 'off' : this.umbrella === 'off' ? 'on' : 'auto';
-    // emotes: standing only (a lean is let go of first)
-    if (!this.seat || this.seat.lean) {
-      EMOTE_KEYS.forEach((name, i) => {
-        if (!inp.pressed('Digit' + (i + 1))) return;
-        if (this.seat) this.leaveLean();
-        this.anim.playEmote(name);
-      });
-    }
-    if (inp.pressed('KeyB')) this.boardKey();
-    if (inp.pressed('Digit7')) this.req.phone = true;
-    if (inp.pressed('Digit8')) this.req.smoke = true;
-    if (inp.pressed('Digit9')) this.req.item = 'drink';
-    if (inp.pressed('Digit0')) this.req.item = 'food';
-    if (inp.pressed('KeyG')) this.req.item = 'bag';
-    if (inp.pressed('KeyN')) this.req.item = 'phones';
-    // the substances in the bag: J picks one, K takes it (subuse.js)
-    if (inp.pressed('KeyJ')) this.req.item = 'subSel';
-    if (inp.pressed('KeyK')) this.req.item = 'sub';
+    // the umbrella, the board, the emotes, the items in the bag and the drugs are picked on the
+    // selection wheels (ui/wheel.js), which set the requests below or call boardKey / emote
     // the camera comes round to show her face when she sits down or leans on a wall (until the
     // mouse moves it)
     if (this.camSwing !== undefined) {
@@ -252,7 +235,16 @@ export class Player {
     this.updateCamera(dt, camera);
   }
 
-  // B: on or off the board
+  // an emote from the wheel: standing only (a lean is let go of first)
+  emote(name) {
+    if (this.car) return 'Not while driving.';
+    if (this.seat && !this.seat.lean) return 'Stand up first.';
+    if (this.anim.board.active) return 'Not while skating.';
+    if (this.seat) this.leaveLean();
+    this.anim.playEmote(name);
+    return null;
+  }
+  // on or off the board
   boardKey() {
     const Bd = this.anim.board;
     // no skating in shops, stations' insides or on a train
@@ -654,14 +646,19 @@ export class Input {
   down(c) { return this.keys.has(c); }
   pressed(c) { return this.justPressed.has(c); }
   endFrame() { this.justPressed.clear(); }
+  // the camera's share of the mouse: nothing while a selection wheel has it (frozen)
   consumeLook(dt = 1 / 60) {
+    if (this.frozen) return { x: 0, y: 0 };
+    return this.takeLook(dt);
+  }
+  takeLook(dt = 1 / 60) {
     // the fallback: the cursor held at the window's edge keeps turning
     if (this.free && this.enabled) { this.lookX += this.edge.x * 900 * dt; this.lookY += this.edge.y * 450 * dt; }
     const l = { x: this.lookX, y: this.lookY };
     this.lookX = 0; this.lookY = 0;
     return l;
   }
-  consumeZoom() { const z = this.zoom; this.zoom = 0; return z; }
+  consumeZoom() { if (this.frozen) return 0; const z = this.zoom; this.zoom = 0; return z; }
   moveVec() {
     let x = 0, y = 0;
     if (this.enabled) {
@@ -687,10 +684,13 @@ export class Input {
     this.gp = this.gp || {};
     this.gp.rt = bv(7); this.gp.lt = bv(6); this.gp.lx = dz(gp.axes[0]); this.gp.hand = bv(0) > 0.5; this.gp.horn = bv(4) > 0.5;
     const btn = (i, code) => { const b = gp.buttons[i]; const was = this['_gp' + i]; this['_gp' + i] = b && b.pressed; if (b && b.pressed && !was) this.justPressed.add(code); };
-    btn(0, 'Space'); btn(2, 'KeyE'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM'); btn(1, 'KeyB'); btn(14, 'Digit7'); btn(15, 'Digit8');
+    const hold = (i, code) => { const b = gp.buttons[i], on = !!(b && b.pressed), was = this['_gh' + i]; this['_gh' + i] = on; if (on && !was) { this.keys.add(code); this.justPressed.add(code); } else if (!on && was) this.keys.delete(code); };
+    btn(0, 'Space'); btn(2, 'KeyE'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM');
+    // the wheels (held like the keys): B misc, d-pad left items, d-pad right drugs, right stick
+    // click emotes; the right stick points
+    hold(1, 'KeyB'); hold(14, 'Tab'); hold(15, 'KeyG'); hold(11, 'KeyZ');
     // on the board: RB kickflip, LB shove-it, d-pad up heelflip, d-pad down held for a manual
     btn(5, 'KeyQ'); btn(4, 'KeyF'); btn(12, 'KeyX');
-    const hold = (i, code) => { const b = gp.buttons[i], on = !!(b && b.pressed), was = this['_gh' + i]; this['_gh' + i] = on; if (on && !was) { this.keys.add(code); this.justPressed.add(code); } else if (!on && was) this.keys.delete(code); };
     hold(13, 'KeyC');
   }
 }

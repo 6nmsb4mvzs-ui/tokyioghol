@@ -5,130 +5,243 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tokyo Nights</title>
 <style>
-  :root { --pink: #ff4fa0; --cyan: #3ee6ff; --ink: #0a0d14; --glass: rgba(10, 13, 22, 0.72); --line: rgba(255, 255, 255, 0.12); }
+  /* one look for everything: dark glass panels, one accent, small key caps */
+  :root {
+    --acc: #ff4f9a; --acc2: #46d9ff; --txt: #e9ecf4; --dim: #98a1b3; --faint: #646c7c;
+    --glass: rgba(13, 16, 25, 0.78); --glass2: rgba(20, 24, 36, 0.92); --line: rgba(255, 255, 255, 0.09); --line2: rgba(255, 255, 255, 0.16);
+    --r: 12px; --shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+    --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #eef; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", "Noto Sans JP", sans-serif; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: var(--txt); font: 13px/1.45 var(--sans); user-select: none; -webkit-user-select: none; }
   canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  body.freelook canvas#game { cursor: none; }
   .jp { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", sans-serif; }
+  kbd { display: inline-block; min-width: 19px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--line2); border-bottom-width: 2px; background: rgba(255, 255, 255, 0.07);
+    font: 600 10.5px/16px var(--sans); color: var(--txt); text-align: center; margin: 0 1px; vertical-align: 1px; }
+  .ic { display: inline-block; vertical-align: -3px; }
+  button { font-family: inherit; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.05);
+    color: var(--txt); font-size: 13px; cursor: pointer; transition: background 0.12s, border-color 0.12s; }
+  .btn:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.28); }
+  .btn.pri { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
+  .btn.pri:hover { background: #ff69aa; }
 
   /* loading */
   #loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
-    background: radial-gradient(ellipse at 50% 120%, #3a1438 0%, #120a1e 45%, #05060a 80%); transition: opacity 0.9s ease; }
+    background: radial-gradient(ellipse at 50% 120%, #2c1230 0%, #0e0a18 45%, #05060a 80%); transition: opacity 0.9s ease; }
   #loading.done { opacity: 0; pointer-events: none; }
-  #loading .logo { text-align: center; }
-  #loading .logo .k { font-size: 84px; font-weight: 800; letter-spacing: 0.08em; color: #fff; text-shadow: 0 0 18px var(--pink), 0 0 42px rgba(255, 79, 160, 0.6); }
-  #loading .logo .e { font-size: 15px; letter-spacing: 0.9em; color: var(--cyan); text-shadow: 0 0 12px rgba(62, 230, 255, 0.7); margin-top: 6px; padding-left: 0.9em; }
-  #load-track { width: min(420px, 70vw); height: 3px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden; }
-  #load-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--pink)); box-shadow: 0 0 12px var(--pink); transition: width 0.25s; }
-  #load-text { font-size: 13px; color: #aab; letter-spacing: 0.08em; min-height: 1.2em; }
+  .logo { text-align: center; }
+  .logo .k { font-size: 72px; font-weight: 800; letter-spacing: 0.08em; color: #fff; text-shadow: 0 0 22px rgba(255, 79, 154, 0.7); }
+  .logo .e { font-size: 13px; letter-spacing: 0.9em; color: var(--acc2); margin-top: 4px; padding-left: 0.9em; }
+  #load-track { width: min(360px, 70vw); height: 2px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden; }
+  #load-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--acc2), var(--acc)); transition: width 0.25s; }
+  #load-text { font-size: 12px; color: var(--dim); letter-spacing: 0.06em; min-height: 1.2em; }
   #loading.error #load-text { color: #ff8a8a; max-width: 70vw; text-align: center; }
-  #loading .tip { position: absolute; bottom: 28px; font-size: 12px; color: #778; letter-spacing: 0.05em; }
+  #loading .tip { position: absolute; bottom: 28px; font-size: 12px; color: var(--faint); }
 
   /* click to start */
-  #start { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; cursor: pointer;
-    background: linear-gradient(180deg, rgba(5, 6, 10, 0.1), rgba(5, 6, 10, 0.55)); }
+  #start { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; cursor: pointer;
+    background: radial-gradient(ellipse at 50% 60%, rgba(5, 6, 10, 0.15), rgba(5, 6, 10, 0.7)); }
   #start.open { display: flex; }
-  #start .t { font-size: 46px; font-weight: 800; letter-spacing: 0.06em; text-shadow: 0 0 20px rgba(255, 79, 160, 0.8); }
-  #start .s { font-size: 14px; letter-spacing: 0.3em; color: #cde; animation: pulse 2s infinite; }
-  #start .keys { margin-top: 26px; font-size: 12.5px; color: #bbc; line-height: 1.9; text-align: center; background: var(--glass); padding: 14px 22px; border-radius: 12px; border: 1px solid var(--line); }
-  kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font: 600 11px -apple-system, sans-serif; text-align: center; margin: 0 2px; }
-  @keyframes pulse { 50% { opacity: 0.45; } }
+  #start .t { font-size: 40px; font-weight: 800; letter-spacing: 0.08em; text-shadow: 0 0 22px rgba(255, 79, 154, 0.7); }
+  #start .s { font-size: 12px; letter-spacing: 0.35em; color: var(--acc2); animation: pulse 2s infinite; }
+  #start .keys { margin-top: 28px; display: grid; grid-template-columns: repeat(3, auto); gap: 10px 28px; background: var(--glass); padding: 16px 24px; border-radius: var(--r); border: 1px solid var(--line); font-size: 12.5px; color: var(--dim); }
+  #start .keys div { display: flex; align-items: center; gap: 8px; }
+  #start .keys b { color: var(--txt); font-weight: 500; }
+  @keyframes pulse { 50% { opacity: 0.4; } }
 
   /* HUD */
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-  body.photo #hud { display: none; }
-  #district { position: absolute; top: 9vh; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; }
-  #district.show { animation: dist 5.5s ease forwards; }
-  #dname-jp { font-size: 54px; font-weight: 800; letter-spacing: 0.12em; text-shadow: 0 0 16px rgba(255, 79, 160, 0.75), 0 2px 8px rgba(0, 0, 0, 0.8); }
-  #dname-en { font-size: 14px; letter-spacing: 0.6em; color: var(--cyan); text-transform: uppercase; text-shadow: 0 0 10px rgba(62, 230, 255, 0.7); margin-top: 2px; padding-left: 0.6em; }
-  @keyframes dist { 0% { opacity: 0; transform: translate(-50%, 10px); } 10% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; } }
-  #topright { position: absolute; top: 18px; right: 22px; text-align: right; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); }
-  #clock { font-size: 30px; font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
-  #weather { font-size: 13px; color: #cde; letter-spacing: 0.12em; }
-  #fps { font-size: 11px; color: #9ab; margin-top: 4px; display: none; }
-  #minimap { position: absolute; left: 22px; bottom: 22px; width: 190px; height: 190px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08), 0 8px 30px rgba(0, 0, 0, 0.6); }
-  #help { position: absolute; right: 22px; bottom: 22px; font-size: 11.5px; color: #bcc; line-height: 1.8; text-align: right; background: var(--glass); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); }
-  #help.hidden { display: none; }
-  #toast { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); padding: 9px 18px; border-radius: 20px; font-size: 13px; opacity: 0; white-space: nowrap; }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+  body.photo #hud, body.photo #wheel { display: none !important; }
+  #district { position: absolute; top: 8vh; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; }
+  #district.show { animation: dist 5s ease forwards; }
+  #dname-jp { font-size: 40px; font-weight: 800; letter-spacing: 0.14em; text-shadow: 0 0 16px rgba(255, 79, 154, 0.6), 0 2px 8px rgba(0, 0, 0, 0.8); }
+  #dname-en { font-size: 11px; letter-spacing: 0.6em; color: var(--acc2); text-transform: uppercase; padding-left: 0.6em; }
+  @keyframes dist { 0% { opacity: 0; transform: translate(-50%, 8px); } 10% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; } }
+  #topright { position: absolute; top: 16px; right: 20px; text-align: right; }
+  #clock { font-size: 26px; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  #weather { display: flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: 12px; color: var(--dim); }
+  #fps { font-size: 10.5px; color: var(--faint); margin-top: 3px; display: none; }
+  #effects { position: absolute; top: 16px; left: 20px; width: 190px; }
+  #effects .fx { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 3px; column-gap: 8px; margin-bottom: 7px; font-size: 12px; }
+  #effects .fx .n { color: var(--txt); }
+  #effects .fx .p { color: var(--dim); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; align-self: center; }
+  #effects .fx b { grid-column: 1 / 3; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+  #effects .fx s { display: block; height: 100%; border-radius: 2px; background: var(--c); box-shadow: 0 0 6px var(--c); transition: width 0.4s; }
+  #minimap { position: absolute; left: 20px; bottom: 20px; width: 180px; height: 180px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 30px rgba(0, 0, 0, 0.55); }
+  #wp { position: absolute; left: 20px; bottom: 206px; display: none; align-items: center; gap: 6px; max-width: 240px; padding: 4px 10px; border-radius: 20px; background: var(--glass); border: 1px solid var(--line); font-size: 11.5px; color: #ffd65a; }
+  #wp.on { display: flex; }
+  #wp span { color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wp b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #hints { position: absolute; right: 20px; bottom: 18px; max-width: calc(100vw - 260px); font-size: 11px; color: var(--dim); text-align: right; opacity: 0; transition: opacity 0.3s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hints.on { opacity: 0.85; }
+  #hints kbd { font-size: 9.5px; line-height: 14px; min-width: 16px; }
+  #toast { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); padding: 6px 14px; border-radius: 20px; font-size: 12px; opacity: 0; white-space: nowrap; text-shadow: none; }
   #toast.show { animation: toast 3.2s ease forwards; }
-  #prompt { position: absolute; bottom: 132px; left: 50%; transform: translateX(-50%); font-size: 13px; letter-spacing: 0.04em; color: #eef; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
-    opacity: 0; transition: opacity 0.18s; white-space: nowrap; }
-  #prompt.on { opacity: 1; }
-  #prompt kbd { display: inline-block; min-width: 18px; padding: 1px 6px; margin-right: 8px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.55); background: rgba(10, 14, 24, 0.6); font: 700 12px -apple-system, sans-serif; text-align: center; }
-  #drive { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: none; text-align: center; color: #eef; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); }
-  #drive.on { display: block; }
-  #drive .spd b { font: 700 34px -apple-system, 'Helvetica Neue', sans-serif; letter-spacing: 0.02em; }
-  #drive .spd span { font-size: 11px; color: #aab; margin-left: 5px; letter-spacing: 0.1em; }
-  #drv-g { display: inline-block; font: 700 12px -apple-system, sans-serif; padding: 1px 7px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(10, 14, 24, 0.5); }
-  #drv-x { font-size: 11px; color: #9ab; min-height: 14px; margin-top: 3px; }
-  #drive .keys { font-size: 10.5px; color: #99a; margin-top: 6px; white-space: nowrap; }
-  #drive .keys kbd { font-size: 9.5px; padding: 0 4px; }
-  #note { position: absolute; bottom: 168px; left: 50%; transform: translateX(-50%); max-width: min(520px, 80vw); background: var(--glass); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px;
-    font-size: 13px; line-height: 1.5; text-align: center; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
-  #note.on { opacity: 1; }
-  /* drugs: what is active (top left) and the stash strip (after J / K) */
-  #effects { position: absolute; top: 18px; left: 22px; min-width: 180px; font-size: 12px; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); pointer-events: none; }
-  #effects .fx { display: grid; grid-template-columns: 10px auto 1fr; grid-template-rows: auto 3px; column-gap: 7px; align-items: center; margin-bottom: 7px; }
-  #effects .fx i { width: 8px; height: 8px; border-radius: 50%; grid-row: 1; }
-  #effects .fx .n { color: #eef; letter-spacing: 0.04em; }
-  #effects .fx .p { color: #9ab; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; text-align: right; }
-  #effects .fx b { grid-column: 2 / 4; grid-row: 2; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-  #effects .fx s { display: block; height: 100%; border-radius: 2px; transition: width 0.4s; }
-  #stash { position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 12px; white-space: nowrap;
-    opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
-  #stash.on { opacity: 1; }
-  #stash .it { display: inline-block; padding: 3px 8px; margin: 0 2px; border-radius: 8px; color: #aab; border: 1px solid transparent; }
-  #stash .it .jp { font-size: 10px; margin-right: 5px; opacity: 0.7; }
-  #stash .it em { font-style: normal; margin-left: 5px; color: #889; }
-  #stash .it.on { color: #fff; border-color: var(--c); box-shadow: 0 0 8px -2px var(--c); }
-  #stash .it.on em { color: var(--c); }
-  #stash .k { margin-left: 10px; color: #889; font-size: 11px; }
-  #stash .k kbd { font-size: 10px; padding: 0 4px; }
-  #stash .ds { color: #9ab; font-size: 11px; margin-top: 4px; white-space: normal; }
-  #stash .e { color: #9ab; }
-  /* transit: departures at a stop / platform, the next stop while riding */
-  #transit { position: absolute; top: 96px; right: 22px; width: 250px; background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 8px;
-    font-size: 12px; line-height: 1.45; opacity: 0; transform: translateX(12px); transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
-  #transit.on { opacity: 1; transform: none; }
-  #transit .hd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
-  #transit .hd .jp { font-size: 17px; font-weight: 700; }
-  #transit .hd .en { font-size: 11px; color: #abc; letter-spacing: 0.04em; }
-  #transit .tag { font-size: 10px; letter-spacing: 0.14em; color: #8ab; text-transform: uppercase; margin-bottom: 2px; }
-  #transit .rw { display: flex; align-items: center; gap: 7px; padding: 2px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
-  #transit .chip { min-width: 30px; padding: 1px 5px; border-radius: 4px; color: #fff; font-weight: 800; font-size: 11px; text-align: center; }
-  #transit .ds { flex: 1; color: #dde; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #transit .tm { color: #ffd27a; font-variant-numeric: tabular-nums; }
-  #transit .tm.now { color: #7cf0a8; }
   @keyframes toast { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+  #prompt { position: absolute; bottom: 118px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 14px 6px 8px; border-radius: 20px;
+    background: var(--glass); border: 1px solid var(--line); text-shadow: none; opacity: 0; transition: opacity 0.18s; white-space: nowrap; }
+  #prompt.on { opacity: 1; }
+  #prompt kbd { font-size: 11px; min-width: 20px; }
+  #note { position: absolute; bottom: 160px; left: 50%; transform: translateX(-50%); max-width: min(480px, 80vw); background: var(--glass); border: 1px solid var(--line); padding: 9px 15px; border-radius: var(--r);
+    font-size: 12.5px; text-align: center; opacity: 0; transition: opacity 0.35s; text-shadow: none; }
+  #note.on { opacity: 1; }
+  #drive { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: none; align-items: baseline; gap: 10px; padding: 6px 16px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--line); text-shadow: none; }
+  #drive.on { display: flex; }
+  #drv-v { font: 700 26px/1 var(--sans); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  #drive .u { font-size: 10.5px; color: var(--dim); }
+  #drv-g { font: 700 11px var(--sans); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line2); }
+  #drv-x { font-size: 10.5px; color: var(--dim); }
+  #transit { position: absolute; top: 80px; right: 20px; width: 250px; background: var(--glass); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px 8px;
+    font-size: 12px; opacity: 0; transform: translateX(10px); transition: opacity 0.3s, transform 0.3s; text-shadow: none; }
+  #transit.on { opacity: 1; transform: none; }
+  #transit .tag { font-size: 10px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+  #transit .hd { display: flex; align-items: baseline; gap: 8px; margin: 1px 0 6px; }
+  #transit .hd .en { font-size: 15px; font-weight: 700; }
+  #transit .hd .jp { font-size: 11px; color: var(--dim); }
+  .rw { display: flex; align-items: center; gap: 7px; padding: 3px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  .rw .code { min-width: 28px; padding: 0 5px; border-radius: 4px; color: #fff; font-weight: 700; font-size: 10.5px; text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+  .rw .ds { flex: 1; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rw .tm { color: #ffd27a; font-variant-numeric: tabular-nums; }
+  .rw .tm.now { color: #7cf0a8; }
+
+  /* selection wheels */
+  #wheel { position: fixed; inset: 0; z-index: 15; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, rgba(5, 7, 12, 0.55) 0, rgba(5, 7, 12, 0.25) 320px, transparent 520px); }
+  #wheel.on { display: flex; animation: wIn 0.12s ease-out; }
+  @keyframes wIn { from { opacity: 0; transform: scale(0.96); } }
+  .wtabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--glass); border: 1px solid var(--line); }
+  .wtab { display: flex; align-items: center; gap: 6px; padding: 5px 11px 5px 6px; border-radius: 9px; font-size: 12px; color: var(--dim); }
+  .wtab.on { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  .wtab.on kbd { border-color: var(--acc); color: #fff; }
+  .wring { position: relative; width: 460px; height: 460px; max-width: 90vmin; max-height: 90vmin; }
+  .wring svg { width: 100%; height: 100%; overflow: visible; }
+  .wring .s .bg { fill: rgba(14, 17, 27, 0.86); stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; transition: fill 0.08s; }
+  .wring .s .band { fill: var(--c); opacity: 0.85; }
+  .wring .s .ic { fill: none; stroke: #e9ecf4; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .wring .s .lb { fill: #e9ecf4; font: 600 12px var(--sans); text-anchor: middle; }
+  .wring .s .sb { fill: var(--dim); font: 500 10.5px var(--sans); text-anchor: middle; }
+  .wring .s .nb { fill: var(--faint); font: 600 9.5px var(--sans); text-anchor: middle; }
+  .wring .s.cur .bg { fill: rgba(40, 46, 64, 0.9); }
+  .wring .s.cur .lb { fill: #fff; }
+  .wring .s.off .ic, .wring .s.off .lb { opacity: 0.35; }
+  .wring .s.hi .bg { fill: rgba(255, 79, 154, 0.9); stroke: rgba(255, 255, 255, 0.5); }
+  .wring .s.hi[style] .bg { fill: var(--c); }
+  .wring .s.hi .ic { stroke: #fff; }
+  .wring .s.hi .lb, .wring .s.hi .sb, .wring .s.hi .nb { fill: #fff; }
+  .wring .s.hi[style] .ic { stroke: #10131c; }
+  .wring .s.hi[style] .lb, .wring .s.hi[style] .sb, .wring .s.hi[style] .nb { fill: #10131c; }
+  .wring .s.hi.off .bg { fill: rgba(80, 86, 100, 0.9); }
+  .wring .hub { fill: rgba(10, 12, 20, 0.9); stroke: rgba(255, 255, 255, 0.08); }
+  .wring .ptr { fill: var(--acc); opacity: 0; transition: opacity 0.1s; }
+  .wc { position: absolute; left: 50%; top: 50%; width: 168px; transform: translate(-50%, -50%); text-align: center; }
+  .wc .t { font-size: 15px; font-weight: 700; color: #fff; }
+  .wc .j { font-size: 11px; color: var(--dim); min-height: 1em; }
+  .wc .d { font-size: 11.5px; color: #c9cfdb; margin-top: 6px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .wc .m { font-size: 10.5px; color: var(--c, var(--acc2)); margin-top: 6px; line-height: 1.4; }
+  .whint { font-size: 11px; color: var(--dim); padding: 5px 12px; border-radius: 20px; background: var(--glass); border: 1px solid var(--line); }
+  .whint kbd { font-size: 9.5px; line-height: 14px; }
 
   /* update banner */
-  #update { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -150%); z-index: 30; width: min(460px, 90vw); background: rgba(14, 18, 30, 0.92); border: 1px solid rgba(62, 230, 255, 0.4);
-    border-radius: 14px; padding: 14px 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(62, 230, 255, 0.2); transition: transform 0.6s cubic-bezier(.2, .9, .3, 1.2); pointer-events: auto; }
+  #update { position: fixed; top: 16px; left: 50%; transform: translate(-50%, -150%); z-index: 30; width: min(440px, 90vw); background: var(--glass2); border: 1px solid rgba(70, 217, 255, 0.35);
+    border-radius: 14px; padding: 14px 18px; box-shadow: var(--shadow); transition: transform 0.6s cubic-bezier(.2, .9, .3, 1.2); pointer-events: auto; }
   #update.show { transform: translate(-50%, 0); }
-  #update h3 { margin: 0 0 4px; font-size: 15px; color: var(--cyan); }
+  #update h3 { margin: 0 0 4px; font-size: 14px; color: var(--acc2); }
   #update p { margin: 0 0 6px; font-size: 12.5px; color: #cdd; }
-  #update ul { margin: 4px 0 8px 18px; padding: 0; font-size: 12px; color: #aab; }
-  #upd-close { position: absolute; top: 10px; right: 12px; background: none; border: none; color: #889; font-size: 18px; cursor: pointer; }
+  #update ul { margin: 4px 0 8px 18px; padding: 0; font-size: 12px; color: var(--dim); }
+  #upd-close { position: absolute; top: 8px; right: 10px; background: none; border: none; color: var(--dim); font-size: 18px; cursor: pointer; }
 
   /* menus */
-  .panel { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(4, 5, 10, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .panel { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(4, 5, 10, 0.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .panel.open { display: flex; }
-  .card { background: rgba(12, 15, 26, 0.9); border: 1px solid var(--line); border-radius: 18px; padding: 28px 30px; min-width: 320px; max-height: 86vh; overflow: auto; box-shadow: 0 20px 70px rgba(0, 0, 0, 0.7); }
-  .card h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.06em; }
-  .card .sub { color: #889; font-size: 12px; margin-bottom: 18px; letter-spacing: 0.1em; }
-  .btn { display: block; width: 100%; margin: 8px 0; padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: #eef; font-size: 14px; text-align: left; cursor: pointer; letter-spacing: 0.04em; transition: 0.15s; }
-  .btn:hover { background: rgba(255, 79, 160, 0.18); border-color: rgba(255, 79, 160, 0.6); }
-  .row { display: grid; grid-template-columns: 170px 1fr 46px; align-items: center; gap: 10px; margin: 9px 0; font-size: 13px; color: #ccd; }
-  .row input[type=range] { width: 100%; accent-color: var(--pink); }
-  .row select { background: #1a1e2c; color: #eef; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
-  .row .v { color: #889; font-variant-numeric: tabular-nums; font-size: 12px; }
-  .grp { margin-top: 16px; font-size: 11px; color: var(--cyan); letter-spacing: 0.25em; text-transform: uppercase; }
-  #map .card { width: 92vw; height: 88vh; padding: 14px; display: flex; flex-direction: column; }
-  #mapcanvas { flex: 1; width: 100%; border-radius: 10px; cursor: crosshair; background: #0b1220; }
-  #map .bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 10px; font-size: 12px; color: #99a; }
-  #map .bar b { color: #fff; font-size: 16px; letter-spacing: 0.08em; }
-  .ctl { display: grid; grid-template-columns: 150px 1fr; gap: 8px 16px; font-size: 13px; color: #ccd; }
-  #version { color: #667; font-size: 11px; margin-top: 14px; }
+  .card { background: var(--glass2); border: 1px solid var(--line); border-radius: 16px; padding: 24px 26px; box-shadow: var(--shadow); max-height: 88vh; overflow: auto; }
+  .card h2 { margin: 0; font-size: 20px; font-weight: 700; }
+  .card .sub { color: var(--dim); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; margin: 2px 0 18px; }
+  .back { margin-top: 18px; }
+  #pause .card { width: 300px; }
+  #pause .menu { display: flex; flex-direction: column; gap: 6px; }
+  #pause .menu .btn { justify-content: flex-start; padding: 11px 14px; font-size: 14px; }
+  #pause .menu .btn .ic { color: var(--dim); }
+  #pause .menu .btn.pri .ic { color: #fff; }
+  #version { color: var(--faint); font-size: 11px; margin-top: 14px; }
+  /* settings */
+  #settings .card { width: min(560px, 92vw); }
+  .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); margin-bottom: 14px; }
+  .tab { flex: 1; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--dim); font-size: 12.5px; cursor: pointer; }
+  .tab.on { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  .row { display: grid; grid-template-columns: 160px 1fr 50px; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; color: #cdd3df; }
+  .pane .row:first-child { border-top: 0; }
+  .row input[type=range] { width: 100%; accent-color: var(--acc); }
+  .row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--acc); justify-self: start; }
+  .row select { background: #1b2030; color: var(--txt); border: 1px solid var(--line2); border-radius: 7px; padding: 5px 8px; font-size: 12.5px; }
+  .row .v { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; }
+  /* controls */
+  #controls .card { width: min(780px, 94vw); }
+  .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cbox { border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+  .cbox h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--acc2); }
+  .cbox div { display: grid; grid-template-columns: 116px 1fr; gap: 10px; padding: 3px 0; font-size: 12.5px; color: #cdd3df; }
+  .cbox div > span:first-child { white-space: nowrap; }
+  .cbox.wide { grid-column: 1 / 3; }
+  /* map */
+  #map { padding: 0; background: rgba(4, 5, 10, 0.6); }
+  #map .mwrap { position: absolute; inset: 18px; display: flex; gap: 12px; }
+  .mside { width: 300px; flex: none; display: flex; flex-direction: column; gap: 10px; background: var(--glass2); border: 1px solid var(--line); border-radius: 16px; padding: 14px; overflow: hidden; }
+  .mhead { display: flex; align-items: center; gap: 8px; }
+  .mhead b { font-size: 17px; }
+  .mhead .jp { color: var(--dim); font-size: 12px; flex: 1; }
+  .mhead .btn { padding: 5px 9px; font-size: 12px; }
+  .msearch { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--dim); }
+  .msearch input { flex: 1; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: none; color: var(--txt); font-size: 13px; user-select: text; -webkit-user-select: text; }
+  .msearch:focus-within { border-color: rgba(255, 255, 255, 0.3); }
+  #map-res:empty { display: none; }
+  #map-res { display: flex; flex-direction: column; gap: 1px; margin-top: -4px; }
+  .res { display: grid; grid-template-columns: 24px 1fr; grid-template-rows: auto auto; column-gap: 8px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+  .res:hover { background: rgba(255, 255, 255, 0.07); }
+  .res .pi { grid-row: 1 / 3; align-self: center; }
+  .res .n { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .res .k { font-size: 11px; color: var(--dim); }
+  #map-res .none { font-size: 12px; color: var(--dim); padding: 4px 6px; }
+  .pi { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--c, #fff); color: #10131c; flex: none; }
+  .pi.pt { background: #fff; }
+  #map-card { border-radius: var(--r); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); padding: 12px; }
+  #map-card .empty { color: var(--dim); font-size: 12px; }
+  #map-card .ch { display: flex; gap: 10px; align-items: center; }
+  #map-card .ch .pi { width: 34px; height: 34px; }
+  #map-card .cn { font-size: 15px; font-weight: 700; line-height: 1.2; }
+  #map-card .ck { font-size: 11.5px; color: var(--dim); }
+  #map-card .cl { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 20px; background: rgba(255, 255, 255, 0.07); font-size: 11px; }
+  .chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  #map-card .cdep { margin-top: 8px; }
+  #map-card .cd { margin-top: 8px; font-size: 11.5px; color: var(--dim); }
+  #map-card .cb { display: flex; gap: 6px; margin-top: 10px; }
+  #map-card .cb .btn { flex: 1; padding: 7px 8px; font-size: 12px; }
+  .mlay-h { font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-top: 2px; }
+  #map-layers { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -4px; }
+  .ly { display: flex; align-items: center; gap: 9px; padding: 4px 6px; border-radius: 8px; cursor: pointer; font-size: 12.5px; color: var(--dim); }
+  .ly:hover { background: rgba(255, 255, 255, 0.05); }
+  .ly .pi { width: 22px; height: 22px; background: rgba(255, 255, 255, 0.08); color: var(--dim); }
+  .ly.on .pi { background: var(--c); color: #10131c; }
+  .ly.on { color: var(--txt); }
+  .ly .n { flex: 1; }
+  .ly .ct { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .ly i { width: 26px; height: 15px; border-radius: 8px; background: rgba(255, 255, 255, 0.12); position: relative; transition: background 0.15s; }
+  .ly i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #aab; transition: transform 0.15s, background 0.15s; }
+  .ly.on i { background: var(--acc); }
+  .ly.on i::after { transform: translateX(11px); background: #fff; }
+  .mview { position: relative; flex: 1; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #0c1826; }
+  #mapcanvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  .mtools { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .mtools .btn { width: 34px; height: 34px; padding: 0; background: var(--glass2); font-size: 18px; }
+  .mhelp { position: absolute; bottom: 12px; right: 12px; font-size: 11px; color: var(--dim); background: var(--glass); border: 1px solid var(--line); border-radius: 20px; padding: 4px 11px; pointer-events: none; }
+  #map-tip { position: absolute; left: 0; top: 0; display: none; flex-direction: column; padding: 5px 9px; border-radius: 8px; background: var(--glass2); border: 1px solid var(--line2); pointer-events: none; white-space: nowrap; }
+  #map-tip.on { display: flex; }
+  #map-tip b { font-size: 12.5px; }
+  #map-tip span { font-size: 11px; color: var(--dim); }
 </style>
 </head>
 <body>
@@ -138,21 +251,25 @@
   <div class="logo"><div class="k jp">東京ナイツ</div><div class="e">TOKYO NIGHTS</div></div>
   <div id="load-track"><div id="load-bar"></div></div>
   <div id="load-text">Starting…</div>
-  <div class="tip">Tip: press <b>M</b> for the map — click anywhere on it to travel there.</div>
+  <div class="tip">Hold <b>Tab</b>, <b>G</b>, <b>B</b>, <b>Z</b> or <b>T</b> for the selection wheels · <b>M</b> opens the map</div>
 </div>
 
 <div id="start">
   <div class="t jp">東京へようこそ</div>
-  <div class="s">CLICK TO EXPLORE</div>
+  <div class="s">CLICK TO START</div>
   <div class="keys">
-    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Shift</kbd>+<kbd>Ctrl</kbd> sprint &nbsp; <kbd>Space</kbd> jump<br>
-    <kbd>Mouse</kbd> look &nbsp; <kbd>Wheel</kbd> zoom &nbsp; <kbd>V</kbd> first person &nbsp; <kbd>U</kbd> umbrella<br>
-    <kbd>B</kbd> skateboard &nbsp; <kbd>7</kbd> phone &nbsp; <kbd>8</kbd> smoke &nbsp; <kbd>E</kbd> at a parked car: drive it<br>
-    <kbd>9</kbd> drink &nbsp; <kbd>0</kbd> food &nbsp; <kbd>G</kbd> put away &nbsp; <kbd>N</kbd> headphones &nbsp; <kbd>E</kbd> benches, walls, railings, vending machines<br>
-    <kbd>J</kbd> pick from your stash &nbsp; <kbd>K</kbd> take it &nbsp; (more at konbini, bar, club and vintage counters)<br>
-    On the board: <kbd>Space</kbd> ollie &nbsp; <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flips &nbsp; <kbd>C</kbd> manual &nbsp; <kbd>S</kbd> brake / powerslide &nbsp; come down on rails and kerbs to grind<br>
-    <kbd>1</kbd> wave &nbsp; <kbd>2</kbd> dance &nbsp; <kbd>3</kbd> sit &nbsp; <kbd>4</kbd> selfie &nbsp; <kbd>5</kbd> stretch &nbsp; <kbd>6</kbd> squat<br>
-    <kbd>M</kbd> map &amp; travel &nbsp; <kbd>T</kbd> +1 hour &nbsp; <kbd>R</kbd> weather &nbsp; <kbd>P</kbd> photo mode &nbsp; <kbd>Esc</kbd> menu
+    <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><b>move</b></div>
+    <div><kbd>Mouse</kbd><b>look</b></div>
+    <div><kbd>E</kbd><b>use, sit, drive</b></div>
+    <div><kbd>Shift</kbd><b>run</b></div>
+    <div><kbd>Space</kbd><b>jump</b></div>
+    <div><kbd>V</kbd><b>camera</b></div>
+    <div><kbd>Tab</kbd><b>items wheel</b></div>
+    <div><kbd>G</kbd><b>drugs wheel</b></div>
+    <div><kbd>B</kbd><b>misc wheel</b></div>
+    <div><kbd>Z</kbd><b>emotes wheel</b></div>
+    <div><kbd>T</kbd><b>world wheel</b></div>
+    <div><kbd>M</kbd><b>map</b> · <kbd>Esc</kbd><b>menu</b></div>
   </div>
 </div>
 
@@ -160,15 +277,14 @@
   <div id="district"><div id="dname-jp" class="jp"></div><div id="dname-en"></div></div>
   <div id="topright"><div id="clock">--:--</div><div id="weather"></div><div id="fps"></div></div>
   <div id="effects"></div>
-  <canvas id="minimap" width="380" height="380"></canvas>
-  <div id="help" class="hidden"><kbd>E</kbd> use · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>R</kbd> weather · <kbd>V</kbd> camera · <kbd>B</kbd> board · <kbd>E</kbd> at a car: drive · <kbd>7</kbd> phone · <kbd>8</kbd> smoke · <kbd>9</kbd> drink · <kbd>0</kbd> food · <kbd>G</kbd> bag · <kbd>N</kbd> headphones · <kbd>J</kbd> stash · <kbd>K</kbd> take · board: <kbd>Space</kbd> ollie, <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flips, <kbd>C</kbd> manual · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>P</kbd> photo · <kbd>H</kbd> hide</div>
+  <div id="wp"></div>
+  <canvas id="minimap" width="360" height="360"></canvas>
+  <div id="hints"></div>
   <div id="toast"></div>
   <div id="note"></div>
   <div id="prompt"></div>
-  <div id="stash"></div>
   <div id="transit"></div>
-  <div id="drive"><div class="spd"><b id="drv-v">0</b><span>km/h</span></div><div id="drv-g">P</div><div id="drv-x"></div>
-    <div class="keys"><kbd>W</kbd><kbd>S</kbd> drive/brake/reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>Q</kbd> horn · <kbd>L</kbd> lights · <kbd>C</kbd> cruise · <kbd>V</kbd> view · <kbd>E</kbd> out</div></div>
+  <div id="drive"><b id="drv-v">0</b><span class="u">km/h</span><span id="drv-g">P</span><span id="drv-x"></span></div>
 </div>
 
 <div id="update">
@@ -179,73 +295,105 @@
 </div>
 
 <div id="pause" class="panel"><div class="card">
-  <h2 class="jp">一時停止</h2><div class="sub">PAUSED</div>
-  <button class="btn" id="btn-resume">▶︎ Resume</button>
-  <button class="btn" id="btn-map">🗺 Map &amp; fast travel</button>
-  <button class="btn" id="btn-settings">⚙︎ Settings</button>
-  <button class="btn" id="btn-controls">⌨︎ Controls</button>
-  <button class="btn" id="btn-update">⟳ Check for updates</button>
+  <h2>Paused</h2><div class="sub jp">一時停止</div>
+  <div class="menu">
+    <button class="btn pri" id="btn-resume"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Resume</button>
+    <button class="btn" id="btn-map"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6l6-2.5 6 2.5 6-2.5v14.5l-6 2.5-6-2.5-6 2.5zM9 3.5v14.5M15 6v14.5"/></svg>Map</button>
+    <button class="btn" id="btn-settings"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg>Settings</button>
+    <button class="btn" id="btn-controls"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v10H3zM7 11h.1M11 11h.1M15 11h.1M8 14.5h8"/></svg>Controls</button>
+    <button class="btn" id="btn-update"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></svg>Check for updates</button>
+  </div>
   <div id="version"></div>
 </div></div>
 
-<div id="map" class="panel"><div class="card">
-  <div class="bar"><b class="jp">東京 — Map</b><span>drag to pan · scroll to zoom · click to travel · <kbd>M</kbd> close</span><button class="btn" id="map-close" style="width:auto;margin:0">Close</button></div>
-  <canvas id="mapcanvas"></canvas>
+<div id="map" class="panel"><div class="mwrap">
+  <div class="mside">
+    <div class="mhead"><b>Map</b><span class="jp">地図</span><button class="btn" id="map-close">Close <kbd>M</kbd></button></div>
+    <label class="msearch"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM15.5 15.5L21 21"/></svg><input id="map-q" type="text" placeholder="Search stations, bars, areas…" autocomplete="off" spellcheck="false"></label>
+    <div id="map-res"></div>
+    <div id="map-card"></div>
+    <div class="mlay-h">On the map</div>
+    <div id="map-layers"></div>
+  </div>
+  <div class="mview">
+    <canvas id="mapcanvas"></canvas>
+    <div class="mtools"><button class="btn" id="map-zin" title="Zoom in">+</button><button class="btn" id="map-zout" title="Zoom out">−</button>
+      <button class="btn" id="map-me" title="Where you are"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z"/></svg></button></div>
+    <div class="mhelp">drag to move · scroll to zoom · click: details · double-click: travel · right-click: waypoint</div>
+    <div id="map-tip"></div>
+  </div>
 </div></div>
 
-<div id="settings" class="panel"><div class="card" style="width:min(620px,92vw)">
-  <h2>Settings</h2><div class="sub">GRAPHICS · WORLD · CONTROLS</div>
-  <div class="grp">Graphics</div>
-  <div class="row"><span>Quality preset</span><select id="s-preset"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select><span></span></div>
-  <div class="row"><span>Render scale</span><input id="s-scale" type="range" min="0.4" max="1" step="0.05"><span class="v" id="s-scale-v"></span></div>
-  <div class="row"><span>Detail distance</span><input id="s-draw" type="range" min="140" max="320" step="10"><span class="v" id="s-draw-v"></span></div>
-  <div class="row"><span>Dynamic lights</span><input id="s-lights" type="range" min="0" max="12" step="1"><span class="v" id="s-lights-v"></span></div>
-  <div class="row"><span>Shadows</span><input id="s-shadows" type="checkbox"><span></span></div>
-  <div class="row"><span>Wet reflections</span><input id="s-refl" type="checkbox"><span></span></div>
-  <div class="row"><span>Bloom</span><input id="s-bloom" type="checkbox"><span></span></div>
-  <div class="row"><span>Field of view</span><input id="s-fov" type="range" min="45" max="90" step="1"><span class="v" id="s-fov-v"></span></div>
-  <div class="row"><span>Show FPS</span><input id="s-fps" type="checkbox"><span></span></div>
-  <div class="grp">World</div>
-  <div class="row"><span>Time of day</span><input id="s-time" type="range" min="0" max="23.99" step="0.05"><span></span></div>
-  <div class="row"><span>Time speed</span><input id="s-timespeed" type="range" min="0" max="10" step="0.25"><span class="v" id="s-timespeed-v"></span></div>
-  <div class="row"><span>Weather</span><select id="s-weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="drizzle">Drizzle</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="mist">Mist</option></select><span></span></div>
-  <div class="grp">Controls &amp; sound</div>
-  <div class="row"><span>Mouse sensitivity</span><input id="s-sens" type="range" min="0.2" max="3" step="0.05"><span class="v" id="s-sens-v"></span></div>
-  <div class="row"><span>Invert Y</span><input id="s-invert" type="checkbox"><span></span></div>
-  <div class="row"><span>Volume</span><input id="s-volume" type="range" min="0" max="1" step="0.05"><span class="v" id="s-volume-v"></span></div>
-  <button class="btn" data-back style="margin-top:18px">← Back</button>
+<div id="settings" class="panel"><div class="card">
+  <h2>Settings</h2><div class="sub">saved automatically</div>
+  <div class="tabs"><button class="tab on" data-tab="gfx">Graphics</button><button class="tab" data-tab="world">World</button><button class="tab" data-tab="ctl">Controls &amp; sound</button></div>
+  <div class="pane on" data-pane="gfx">
+    <div class="row"><span>Quality preset</span><select id="s-preset"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select><span></span></div>
+    <div class="row"><span>Render scale</span><input id="s-scale" type="range" min="0.4" max="1" step="0.05"><span class="v" id="s-scale-v"></span></div>
+    <div class="row"><span>Detail distance</span><input id="s-draw" type="range" min="140" max="320" step="10"><span class="v" id="s-draw-v"></span></div>
+    <div class="row"><span>Dynamic lights</span><input id="s-lights" type="range" min="0" max="12" step="1"><span class="v" id="s-lights-v"></span></div>
+    <div class="row"><span>Shadows</span><input id="s-shadows" type="checkbox"><span></span></div>
+    <div class="row"><span>Wet reflections</span><input id="s-refl" type="checkbox"><span></span></div>
+    <div class="row"><span>Bloom</span><input id="s-bloom" type="checkbox"><span></span></div>
+    <div class="row"><span>Field of view</span><input id="s-fov" type="range" min="45" max="90" step="1"><span class="v" id="s-fov-v"></span></div>
+    <div class="row"><span>Show FPS</span><input id="s-fps" type="checkbox"><span></span></div>
+  </div>
+  <div class="pane" data-pane="world">
+    <div class="row"><span>Time of day</span><input id="s-time" type="range" min="0" max="23.99" step="0.05"><span class="v" id="s-time-v"></span></div>
+    <div class="row"><span>Time speed</span><input id="s-timespeed" type="range" min="0" max="10" step="0.25"><span class="v" id="s-timespeed-v"></span></div>
+    <div class="row"><span>Weather</span><select id="s-weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="drizzle">Drizzle</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="mist">Mist</option></select><span></span></div>
+  </div>
+  <div class="pane" data-pane="ctl">
+    <div class="row"><span>Mouse sensitivity</span><input id="s-sens" type="range" min="0.2" max="3" step="0.05"><span class="v" id="s-sens-v"></span></div>
+    <div class="row"><span>Invert Y</span><input id="s-invert" type="checkbox"><span></span></div>
+    <div class="row"><span>Key hints on screen</span><input id="s-hints" type="checkbox"><span></span></div>
+    <div class="row"><span>Volume</span><input id="s-volume" type="range" min="0" max="1" step="0.05"><span class="v" id="s-volume-v"></span></div>
+  </div>
+  <button class="btn back" data-back>← Back</button>
 </div></div>
 
 <div id="controls" class="panel"><div class="card">
-  <h2>Controls</h2><div class="sub">KEYBOARD · MOUSE · GAMEPAD</div>
-  <div class="ctl">
-    <span><kbd>W A S D</kbd></span><span>Walk</span>
-    <span><kbd>Shift</kbd></span><span>Run (add <kbd>Ctrl</kbd> to sprint)</span>
-    <span><kbd>Space</kbd></span><span>Jump · climb out of the river</span>
-    <span><kbd>E</kbd></span><span>Use: doors, seats, machines, light switches · outdoors: sit on benches and ledges, lean on walls, rest on railings, buy from vending machines, throw empties in the bin</span>
-    <span><kbd>Mouse</kbd> / <kbd>Wheel</kbd></span><span>Look around / zoom camera</span>
-    <span><kbd>V</kbd></span><span>Toggle first person</span>
-    <span><kbd>U</kbd></span><span>Umbrella: auto / off / on</span>
-    <span><kbd>B</kbd></span><span>Skateboard on / off</span>
-    <span>On the board</span><span><kbd>W</kbd> push &amp; steer · <kbd>Shift</kbd> push harder · <kbd>S</kbd> foot brake, powerslide when fast · <kbd>Space</kbd> ollie (on a rail: pop off)</span>
-    <span>Flips</span><span>In the air: <kbd>Q</kbd> kickflip · <kbd>X</kbd> heelflip · <kbd>F</kbd> shove-it · hold <kbd>C</kbd> for a manual</span>
-    <span>Grinds</span><span>Come down on a rail, kerb, ledge or bench edge: 50-50 · hold <kbd>C</kbd> for a 5-0 · hold <kbd>F</kbd> for a boardslide · <kbd>Space</kbd> to hop off</span>
-    <span><kbd>9</kbd> / <kbd>0</kbd></span><span>A drink / something to eat from the bag (again: sip, bite)</span>
-    <span><kbd>G</kbd> / <kbd>N</kbd></span><span>Put away what you hold / headphones on or off</span>
-    <span><kbd>E</kbd> at a car</span><span>Get in a parked car and drive it · <kbd>E</kbd> again to get out</span>
-    <span>Driving</span><span><kbd>W</kbd> accelerate · <kbd>S</kbd> brake, then reverse · <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>Q</kbd> horn · <kbd>L</kbd> headlights auto / on / off · <kbd>C</kbd> cruise control · <kbd>V</kbd> cabin view</span>
-    <span><kbd>7</kbd></span><span>Phone out / away</span>
-    <span><kbd>8</kbd></span><span>Light a cigarette / put it out</span>
-    <span><kbd>J</kbd> / <kbd>K</kbd></span><span>Pick a drug from your stash / take it (real drugs, depicted; each comes up, peaks and fades on its own clock, some with a comedown; buy more at counters)</span>
-    <span><kbd>M</kbd></span><span>Map — click to travel</span>
-    <span><kbd>T</kbd></span><span>Skip one hour</span>
-    <span><kbd>R</kbd></span><span>Cycle weather</span>
-    <span><kbd>P</kbd></span><span>Photo mode (hide HUD)</span>
-    <span><kbd>H</kbd></span><span>Show key hints</span>
-    <span><kbd>Esc</kbd></span><span>Pause menu</span>
-    <span>Gamepad</span><span>Left stick move · right stick look · A jump · Y camera · RT run · on the board: RB kickflip, LB shove-it, d-pad up heelflip, d-pad down manual · driving: RT / LT accelerate / brake, A handbrake, LB horn</span>
+  <h2>Controls</h2><div class="sub">keyboard · mouse · gamepad</div>
+  <div class="cgrid">
+    <div class="cbox"><h4>Moving</h4>
+      <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Walk</span></div>
+      <div><span><kbd>Shift</kbd></span><span>Run, add <kbd>Ctrl</kbd> to sprint</span></div>
+      <div><span><kbd>Space</kbd></span><span>Jump, climb out of the river</span></div>
+      <div><span><kbd>Mouse</kbd></span><span>Look around (no button needed)</span></div>
+      <div><span><kbd>Wheel</kbd></span><span>Camera distance</span></div>
+      <div><span><kbd>V</kbd></span><span>First or third person</span></div>
+      <div><span><kbd>E</kbd></span><span>Use: doors, seats, counters, machines, benches, walls to lean on, cars, trains and buses</span></div>
+    </div>
+    <div class="cbox"><h4>Selection wheels</h4>
+      <div><span><kbd>Tab</kbd> Items</span><span>Phone, cigarette, drink, food, headphones, put away</span></div>
+      <div><span><kbd>G</kbd> Drugs</span><span>What is in your bag, with what each does</span></div>
+      <div><span><kbd>B</kbd> Misc</span><span>Skateboard, umbrella (auto, open, shut), camera</span></div>
+      <div><span><kbd>Z</kbd> Emotes</span><span>Wave, dance, sit, selfie, stretch, squat</span></div>
+      <div><span><kbd>T</kbd> World</span><span>Skip an hour, weather, photo mode, map</span></div>
+      <div><span>How</span><span>Hold, point, let go. A tap repeats the last pick (drugs and world stay open to click). <kbd>Q</kbd> <kbd>E</kbd> switch wheels.</span></div>
+    </div>
+    <div class="cbox"><h4>Skateboard</h4>
+      <div><span><kbd>W</kbd> / <kbd>Shift</kbd></span><span>Push, push harder</span></div>
+      <div><span><kbd>S</kbd></span><span>Foot brake, powerslide when fast</span></div>
+      <div><span><kbd>Space</kbd></span><span>Ollie; on a rail: hop off</span></div>
+      <div><span><kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd></span><span>Kickflip, heelflip, shove-it (in the air)</span></div>
+      <div><span><kbd>C</kbd></span><span>Hold for a manual; on a rail a 5-0 (<kbd>F</kbd> boardslide)</span></div>
+      <div><span>Grinds</span><span>Come down on a rail, kerb, ledge or bench edge</span></div>
+    </div>
+    <div class="cbox"><h4>Driving</h4>
+      <div><span><kbd>E</kbd></span><span>Get in a parked car, get out</span></div>
+      <div><span><kbd>W</kbd> <kbd>S</kbd></span><span>Accelerate; brake, then reverse</span></div>
+      <div><span><kbd>A</kbd> <kbd>D</kbd></span><span>Steer</span></div>
+      <div><span><kbd>Space</kbd></span><span>Handbrake</span></div>
+      <div><span><kbd>Q</kbd> <kbd>L</kbd> <kbd>C</kbd></span><span>Horn, headlights, cruise control</span></div>
+    </div>
+    <div class="cbox wide"><h4>Map, menu and gamepad</h4>
+      <div><span><kbd>M</kbd></span><span>Map: search, choose what it shows, click a place for details, double-click to travel, right-click for a waypoint</span></div>
+      <div><span><kbd>Esc</kbd> / <kbd>H</kbd></span><span>Menu / show or hide the key hints</span></div>
+      <div><span>Gamepad</span><span>Left stick move · right stick look (and point on a wheel) · A jump · X use · Y camera · RT run · B misc wheel · d-pad left items, right drugs · R3 emotes · board: RB kickflip, LB shove-it, d-pad up heelflip, down manual · driving: RT / LT pedals, A handbrake, LB horn</span></div>
+    </div>
   </div>
-  <button class="btn" data-back style="margin-top:18px">← Back</button>
+  <button class="btn back" data-back>← Back</button>
 </div></div>
 
 <script src="version.js"></script>
