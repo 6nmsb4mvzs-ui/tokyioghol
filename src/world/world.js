@@ -787,9 +787,12 @@ export class World {
     ctx.signals = [];
     ctx.chunk = ch;
     const city = this.city, T = city.terrain;
-    // the walkable surface (kerbed blocks and pads stand a kerb over the lift base): what
-    // props that must rest exactly on the ground (bicycles) stand on
-    ctx.walkY = T.groundY;
+    // the walkable surface: kerbed blocks and lot pads stand a kerb over the terrain lift
+    // (liftG / liftLot give the base under the kerb). Street furniture, and the props a
+    // building puts out in front, stand on it (ctx.stand)
+    const liftW = this.liftW || (this.liftW = (x, y, z) => T.groundY(x, z, city.slabCut(x, z)));
+    ctx.walkLift = liftW;
+    ctx.walkY = (x, z) => liftW(x, 0, z);
     this.poolGround(gb);
     // each building's detail sits on its pad
     for (const lot of ch.lots) if (lot.b) { ctx.setLift(T.liftLot(lot)); buildDetail(lot.b, ctx); yield; }
@@ -798,7 +801,7 @@ export class World {
     for (const lot of ch.lots) slopeDetail(city, lot, ctx);
     ctx.rng = rng;
     // street furniture stands on the ground (pavements, yards, pads)
-    ctx.setLift(T.liftG);
+    ctx.setLift(liftW);
     for (const blk of ch.blocks) { this.blockDetail(blk, ctx); yield; }
     for (const n of ch.nodes) { this.nodeDetail(n, ctx); yield; }
     ctx.setLift(T.liftS, { tess: true });
@@ -945,8 +948,8 @@ export class World {
             if (!rng.chance(P.trees)) continue;
             const [x, z] = pos(a, Math.min(1.4, sw * 0.35));
             if (city.blockedAt(x, z, 2) || !free(x, z, 0.8)) continue;
-            ctx.mb.reset().mat(L.CONCRETE).hex('#8a8680').box(x - 0.7, CURB, z - 0.7, x + 0.7, CURB + 0.12, z + 0.7);
-            tree(ctx, x, z, kind, rng.range(0.85, 1.1), CURB);
+            ctx.mb.reset().mat(L.CONCRETE).hex('#8a8680').box(x - 0.7, 0, z - 0.7, x + 0.7, 0.12, z + 0.7);
+            tree(ctx, x, z, kind, rng.range(0.85, 1.1), 0);
             take(x, z, 0.9);
           }
         }
@@ -1050,7 +1053,7 @@ export class World {
             if (!srng.chance(blk.dtype === 'oldtown' ? 0.35 : 0.6)) continue;
             const [x, z] = pos(a, -0.32);
             if (!free(x, z, 0.4) || city.blockedAt(x, z, 2)) continue;
-            standSign(ctx, x, z, yawAlong + (srng.chance(0.5) ? 0 : Math.PI) + srng.range(-0.3, 0.3), srng, srng.range(0.02, 0.3));
+            ctx.withLift(this.city.terrain.liftG, () => standSign(ctx, x, z, yawAlong + (srng.chance(0.5) ? 0 : Math.PI) + srng.range(-0.3, 0.3), srng, srng.range(0.02, 0.3)));
             take(x, z, 0.5);
           }
         }
@@ -1235,7 +1238,7 @@ export class World {
           const [x, z] = pts[1];
           const flip = prng.chance(0.5) ? 0 : Math.PI;
           // local +x along the pavement; open end towards the nearer corner
-          subwayEntrance(ctx, x, z, yawOut + flip, prng);
+          ctx.withLift(this.city.terrain.liftG, () => subwayEntrance(ctx, x, z, yawOut + flip, prng));
           for (const [px, pz] of pts) take(px, pz, 1.4);
         }
       }
@@ -1245,7 +1248,7 @@ export class World {
           if (!prng.chance(0.45)) continue;
           const [x, z] = pos(a, sw - 0.35);
           if (!okAt(x, z, 0.4)) continue;
-          standSign(ctx, x, z, yawOut + prng.range(-0.4, 0.4), prng, prng.range(0.02, 0.3));
+          ctx.withLift(this.city.terrain.liftG, () => standSign(ctx, x, z, yawOut + prng.range(-0.4, 0.4), prng, prng.range(0.02, 0.3)));
           take(x, z, 0.5);
         }
       }
@@ -1412,20 +1415,20 @@ export class World {
   pocketPark(blk, ctx, rng) {
     const mb = ctx.mb;
     const r = { x0: blk.x0 + blk.sw.w + 0.3, z0: blk.z0 + blk.sw.n + 0.3, x1: blk.x1 - blk.sw.e - 0.3, z1: blk.z1 - blk.sw.s - 0.3 };
-    mb.reset().white().mat(L.GRASS, 0, F_GROUND).flat(r.x0 + 2, r.z0 + 2, r.x1 - 2, r.z1 - 2, CURB + 0.02, 4);
+    mb.reset().white().mat(L.GRASS, 0, F_GROUND).flat(r.x0 + 2, r.z0 + 2, r.x1 - 2, r.z1 - 2, 0.02, 4);
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
     // playground: slide, swings, sandbox
     mb.mat(L.PAINT).hex('#e8a020');
-    mb.box(cx - 1.2, CURB, cz - 0.6, cx - 0.2, CURB + 2, cz + 0.6);
-    mb.hex('#3a8ae8').quad(cx - 0.2, CURB + 2, cz - 0.5, cx - 0.2, CURB + 2, cz + 0.5, cx + 2.5, CURB + 0.3, cz + 0.5, cx + 2.5, CURB + 0.3, cz - 0.5);
-    ctx.box(cx - 1.2, 0, cz - 0.6, cx - 0.2, CURB + 2, cz + 0.6);
+    mb.box(cx - 1.2, 0, cz - 0.6, cx - 0.2, 2, cz + 0.6);
+    mb.hex('#3a8ae8').quad(cx - 0.2, 2, cz - 0.5, cx - 0.2, 2, cz + 0.5, cx + 2.5, 0.3, cz + 0.5, cx + 2.5, 0.3, cz - 0.5);
+    ctx.box(cx - 1.2, 0, cz - 0.6, cx - 0.2, 2, cz + 0.6);
     mb.mat(L.METAL).hex('#d84a3a');
     const sx = cx - 5, sz = cz + 4;
-    mb.beam(sx - 2, CURB, sz, sx - 1.5, CURB + 2.4, sz, 0.08, 0.08).beam(sx + 2, CURB, sz, sx + 1.5, CURB + 2.4, sz, 0.08, 0.08);
-    mb.beam(sx - 1.5, CURB + 2.4, sz, sx + 1.5, CURB + 2.4, sz, 0.08, 0.08);
-    ctx.seg(sx - 2, sz, sx - 1.5, sz, 0, CURB + 2.4, 0.08); ctx.seg(sx + 1.5, sz, sx + 2, sz, 0, CURB + 2.4, 0.08);
-    mb.hex('#333').box(sx - 1, CURB + 0.45, sz - 0.2, sx - 0.4, CURB + 0.5, sz + 0.2).box(sx + 0.4, CURB + 0.45, sz - 0.2, sx + 1, CURB + 0.5, sz + 0.2);
-    mb.mat(L.DIRT).hex('#d8c8a0').box(cx + 3, CURB, cz - 5, cx + 6, CURB + 0.2, cz - 2, { tile: 2 });
+    mb.beam(sx - 2, 0, sz, sx - 1.5, 2.4, sz, 0.08, 0.08).beam(sx + 2, 0, sz, sx + 1.5, 2.4, sz, 0.08, 0.08);
+    mb.beam(sx - 1.5, 2.4, sz, sx + 1.5, 2.4, sz, 0.08, 0.08);
+    ctx.seg(sx - 2, sz, sx - 1.5, sz, 0, 2.4, 0.08); ctx.seg(sx + 1.5, sz, sx + 2, sz, 0, 2.4, 0.08);
+    mb.hex('#333').box(sx - 1, 0.45, sz - 0.2, sx - 0.4, 0.5, sz + 0.2).box(sx + 0.4, 0.45, sz - 0.2, sx + 1, 0.5, sz + 0.2);
+    mb.mat(L.DIRT).hex('#d8c8a0').box(cx + 3, 0, cz - 5, cx + 6, 0.2, cz - 2, { tile: 2 });
     mb.reset();
     // a ring of trees with shrubs between them, so the park reads as a green island
     const grng = new RNG(blk.seed ^ 0x9a7c);
@@ -1437,25 +1440,25 @@ export class World {
     const busy = (x, z) => (Math.abs(x - cx) < 7.5 && Math.abs(z - cz) < 6.5) || (x > r.x1 - 5 && z < r.z0 + 4.5) || (x < r.x0 + 2.5 && Math.abs(z - cz) < 2) || (Math.abs(x - cx) < 2.2 && z < r.z0 + 4.5) || (Math.abs(x - cx - 3) < 2.2 && z > r.z1 - 4.5);
     for (const [x, z] of ring) {
       if (busy(x, z)) continue;
-      if (grng.chance(0.7)) tree(ctx, x, z, grng.pick(['cherry', 'zelkova', 'ginkgo', 'cherry', 'zelkova']), grng.range(0.8, 1.15), CURB);
-      else shrub(ctx, x, z, grng, grng.range(0.9, 1.3), CURB + 0.02, 0.4);
-      if (grng.chance(0.6)) shrub(ctx, x + grng.range(-1.8, 1.8), z + grng.range(-1.8, 1.8), grng, grng.range(0.6, 1.0), CURB + 0.02, 0.3);
+      if (grng.chance(0.7)) tree(ctx, x, z, grng.pick(['cherry', 'zelkova', 'ginkgo', 'cherry', 'zelkova']), grng.range(0.8, 1.15), 0);
+      else shrub(ctx, x, z, grng, grng.range(0.9, 1.3), 0.02, 0.4);
+      if (grng.chance(0.6)) shrub(ctx, x + grng.range(-1.8, 1.8), z + grng.range(-1.8, 1.8), grng, grng.range(0.6, 1.0), 0.02, 0.3);
     }
     // a couple of trees and flower beds further in
     for (let k = 0; k < 4; k++) {
       const x = grng.range(r.x0 + 4, r.x1 - 4), z = grng.range(r.z0 + 4, r.z1 - 4);
       if (busy(x, z)) continue;
-      tree(ctx, x, z, grng.pick(['zelkova', 'cherry']), grng.range(0.9, 1.2), CURB);
+      tree(ctx, x, z, grng.pick(['zelkova', 'cherry']), grng.range(0.9, 1.2), 0);
     }
-    if (r.x1 - r.x0 > 26) flowerBed(ctx, cx - 2, r.z1 - 6.5, cx + 2, r.z1 - 5.2, grng, CURB + 0.02);
+    if (r.x1 - r.x0 > 26) flowerBed(ctx, cx - 2, r.z1 - 6.5, cx + 2, r.z1 - 5.2, grng, 0.02);
     bench(mb, cx, r.z0 + 3, 0);
     bench(mb, cx + 3, r.z1 - 3, Math.PI);
     streetLamp(ctx, cx - 6, cz - 4, 0, 'classic', 0.1);
     streetLamp(ctx, cx + 6, cz + 4, Math.PI, 'classic', 0.15);
     vending(ctx, r.x0 + 0.9, cz, Math.PI / 2, 2);
     // public toilet hut
-    mb.mat(L.F_BLANK).hex('#d8d0c0').box(r.x1 - 4, CURB, r.z0 + 1, r.x1 - 1, CURB + 2.6, r.z0 + 3.5);
-    mb.mat(L.ROOF_TILE_GREY).hex('#ffffff').hipRoof(r.x1 - 4, r.z0 + 1, r.x1 - 1, r.z0 + 3.5, CURB + 2.6, 0.8, 0.3);
+    mb.mat(L.F_BLANK).hex('#d8d0c0').box(r.x1 - 4, 0, r.z0 + 1, r.x1 - 1, 2.6, r.z0 + 3.5);
+    mb.mat(L.ROOF_TILE_GREY).hex('#ffffff').hipRoof(r.x1 - 4, r.z0 + 1, r.x1 - 1, r.z0 + 3.5, 2.6, 0.8, 0.3);
     mb.reset();
     ctx.box(r.x1 - 4, 0, r.z0 + 1, r.x1 - 1, 3.4, r.z0 + 3.5);
   }
@@ -1510,7 +1513,7 @@ export class World {
       if (n.major) {
         for (const [ox, oz] of corners) {
           const x = n.x + ox * 1.05, z = n.z + oz * 1.05;
-          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff').flat(x - 0.9, z - 0.9, x + 0.9, z + 0.9, CURB + 0.005, 0.6);
+          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff').flat(x - 0.9, z - 0.9, x + 0.9, z + 0.9, 0.005, 0.6);
         }
       }
     } else if (n.roads.length >= 2 && n.roads.every((r) => r.kind === 'lane' || r.kind === 'alley' || r.kind === 'street')) {

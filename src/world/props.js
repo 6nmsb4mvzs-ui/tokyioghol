@@ -310,11 +310,11 @@ export function trashBins(mb, x, z, yaw) {
   segL(mb, x, z, yaw, -0.42, 0, 0.42, 0, 0.21, 0.89);
 }
 
-export function plantPot(mb, x, z, s = 1, rng) {
-  mb.at(x, 0, z, 0).mat(L.CONCRETE).hex(rng.pick(['#8a5a3a', '#6a6a6a', '#b8b0a0', '#a04a2a'])).cyl(0, 0, 0, 0.2 * s, 0.26 * s, 0.38 * s, 7, 1);
+export function plantPot(mb, x, z, s = 1, rng, y = 0) {
+  mb.at(x, y, z, 0).mat(L.CONCRETE).hex(rng.pick(['#8a5a3a', '#6a6a6a', '#b8b0a0', '#a04a2a'])).cyl(0, 0, 0, 0.2 * s, 0.26 * s, 0.38 * s, 7, 1);
   mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#4a7a34', '#3f6b2e', '#5a8a3a'])).blob(0, 0.6 * s, 0, 0.32 * s, 0.32 * s, 0.32 * s, 6, 4, 0.3, Math.round(x * 10));
   mb.reset();
-  post(mb, x, z, 0.26 * s, Math.max(0.6, 0.9 * s));
+  post(mb, x, z, 0.26 * s, y + Math.max(0.6, 0.9 * s), y);
 }
 
 export function roadSignPole(ctx, x, z, yaw, idx) {

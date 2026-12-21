@@ -1437,9 +1437,9 @@ const DETAIL = {
     shopfront(ctx, b, F, rng, 4, nv ? vx() - nv * 0.525 - 0.15 : Infinity);
     if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fireStair ? s : b.fp, sideFront(b)), rng, 4);
     if (b.fireStair) fireStair(ctx, b);
-    if (rng.chance(0.4)) nobori(ctx, F.wx(0.4, 1.2), F.wz(0.4, 1.2), F.yaw);
+    if (rng.chance(0.4)) ctx.stand(() => nobori(ctx, F.wx(0.4, 1.2), F.wz(0.4, 1.2), F.yaw));
     if (rng.chance(0.25)) rng.int(1, 2);
-    if (nv) vending(ctx, F.wx(vx(), 0.85), F.wz(vx(), 0.85), F.yaw, nv);
+    if (nv) ctx.stand(() => vending(ctx, F.wx(vx(), 0.85), F.wz(vx(), 0.85), F.yaw, nv));
     // standing A-frame sign board lit
     if (rng.chance(0.5)) {
       const e = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
@@ -1565,9 +1565,11 @@ const DETAIL = {
     mb.reset();
     // podium plaza: planters, benches, trees
     const F = Frame.forRect(pod, b.front);
-    for (let x = 2; x < F.W - 2; x += rng.range(6, 10)) tree(ctx, F.wx(x, 2), F.wz(x, 2), rng.chance(0.3) ? 'cherry' : 'zelkova', 0.9);
-    bench(mb, F.wx(F.W / 2 - 4, 1.5), F.wz(F.W / 2 - 4, 1.5), F.yaw);
-    bench(mb, F.wx(F.W / 2 + 4, 1.5), F.wz(F.W / 2 + 4, 1.5), F.yaw);
+    ctx.stand(() => {
+      for (let x = 2; x < F.W - 2; x += rng.range(6, 10)) tree(ctx, F.wx(x, 2), F.wz(x, 2), rng.chance(0.3) ? 'cherry' : 'zelkova', 0.9);
+      bench(mb, F.wx(F.W / 2 - 4, 1.5), F.wz(F.W / 2 - 4, 1.5), F.yaw);
+      bench(mb, F.wx(F.W / 2 + 4, 1.5), F.wz(F.W / 2 + 4, 1.5), F.yaw);
+    });
     const cd = fitDepth(b, F, F.W * 0.4, F.W * 0.6, 5.0, 5.3, 3, 1.2);
     if (cd) {
       F.use(mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.4, 5.0, 0, F.W * 0.6, 5.3, cd);
@@ -1607,9 +1609,11 @@ const DETAIL = {
       const x = n === 1 ? (rng.chance(0.5) ? 0.6 : F.W - 0.6) : i ? F.W - 0.6 : 0.6;
       chochin(ctx, F.wx(x, 0.6), 2.05, F.wz(x, 0.6), rng.range(0, 0.3), rng.range(0.9, 1.3));
     }
-    if (rng.chance(0.4)) plantPot(mb, F.wx(F.W * 0.3, 0.5), F.wz(F.W * 0.3, 0.5), 1.1, rng);
-    if (rng.chance(0.3)) bench(mb, F.wx(F.W / 2, 0.6), F.wz(F.W / 2, 0.6), F.yaw);
-    if (rng.chance(0.35)) nobori(ctx, F.wx(F.W - 0.3, 1.1), F.wz(F.W - 0.3, 1.1), F.yaw);
+    ctx.stand(() => {
+      if (rng.chance(0.4)) plantPot(mb, F.wx(F.W * 0.3, 0.5), F.wz(F.W * 0.3, 0.5), 1.1, rng);
+      if (rng.chance(0.3)) bench(mb, F.wx(F.W / 2, 0.6), F.wz(F.W / 2, 0.6), F.yaw);
+      if (rng.chance(0.35)) nobori(ctx, F.wx(F.W - 0.3, 1.1), F.wz(F.W - 0.3, 1.1), F.yaw);
+    });
     F.light(ctx, F.W / 2, 2.2, 0.8, WARM, 1.6, 7, 0.1, { pool: 2.6, halo: 0, poolI: 0.5 });
   },
   izakaya(b, ctx, rng) {
@@ -1876,7 +1880,7 @@ function apartmentDetail(b, ctx, rng) {
       const ux = u * uw;
       if (rng.chance(0.7)) acUnit(mb, F.wx(ux + 0.6, cf ? -D + 0.85 : -0.4), y, F.wz(ux + 0.6, cf ? -D + 0.85 : -0.4), F.yaw + (cf ? PI : 0));
       if (rng.chance(0.45)) laundry(mb, F, ux + 1.4, ux + uw - 0.6, y + 1.9, cf ? -D + 0.6 : -0.55, rng);
-      if (rng.chance(0.3)) plantPot(mb, F.wx(ux + uw - 0.6, cf ? -D + 0.5 : -0.45), F.wz(ux + uw - 0.6, cf ? -D + 0.5 : -0.45), 0.8, rng);
+      if (rng.chance(0.3)) plantPot(mb, F.wx(ux + uw - 0.6, cf ? -D + 0.5 : -0.45), F.wz(ux + uw - 0.6, cf ? -D + 0.5 : -0.45), 0.8, rng, y);
     }
     void outer;
   }
@@ -1889,8 +1893,8 @@ function apartmentDetail(b, ctx, rng) {
     const x = 1 + i * 0.7, yw = rng.range(-0.1, 0.1), col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']);
     if (isClear(b, F.wbox(x - 0.3, 0, zBike - 0.8, x + 0.3, 1.1, zBike + 0.9))) bicycle(mb, F.wx(x, zBike), F.wz(x, zBike), F.yaw + PI / 2 + yw, col);
   }
-  { const srng = new RNG(b.seed ^ 0x5c0); const ns = srng.int(0, 2); for (let i = 0; i < ns; i++) scooter(ctx, F.wx(1.3 + (nb + i) * 0.85, zBike), F.wz(1.3 + (nb + i) * 0.85, zBike), F.yaw + PI / 2 + srng.range(-0.15, 0.15), srng); }
-  if (rng.chance(0.4) && isClear(b, F.wbox(W - 1.35, 0, 0.03, W - 0.25, 1.95, 0.88))) vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1);
+  { const srng = new RNG(b.seed ^ 0x5c0); const ns = srng.int(0, 2); ctx.stand(() => { for (let i = 0; i < ns; i++) scooter(ctx, F.wx(1.3 + (nb + i) * 0.85, zBike), F.wz(1.3 + (nb + i) * 0.85, zBike), F.yaw + PI / 2 + srng.range(-0.15, 0.15), srng); }); }
+  if (rng.chance(0.4) && isClear(b, F.wbox(W - 1.35, 0, 0.03, W - 0.25, 1.95, 0.88))) ctx.stand(() => vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1));
 }
 
 // stair treads as a sequence of boxes from z0 to z1 rising y0->y1 (local frame already applied)
@@ -2154,7 +2158,7 @@ function houseDetail(b, ctx, rng) {
   for (let i = 0; i < rng.int(1, 4); i++) {
     const px = gx1 + 0.4 + i * 0.5, pz = -0.4;
     const prng = new RNG(b.seed ^ (0x907 + i));
-    if (px < Fw.W - 0.3 && isClear(b, Fw.wbox(px - 0.3, 0, pz - 0.3, px + 0.3, 1.0, pz + 0.3))) { plantPot(mb, Fw.wx(px, pz), Fw.wz(px, pz), prng.range(0.6, 1), rng); claim(b, Fw.wbox(px - 0.3, 0, pz - 0.3, px + 0.3, 1.0, pz + 0.3)); }
+    if (px < Fw.W - 0.3 && isClear(b, Fw.wbox(px - 0.3, 0, pz - 0.3, px + 0.3, 1.0, pz + 0.3))) { ctx.stand(() => plantPot(mb, Fw.wx(px, pz), Fw.wz(px, pz), prng.range(0.6, 1), rng)); claim(b, Fw.wbox(px - 0.3, 0, pz - 0.3, px + 0.3, 1.0, pz + 0.3)); }
   }
   // outdoor AC unit against the side wall
   if (isClear(b, F.wbox(F.W + 0.02, 0, -1.95, F.W + 0.34, 0.62, -1.05))) {
@@ -2207,7 +2211,7 @@ function konbiniDetail(b, ctx, rng) {
   mb.reset();
   F.light(ctx, F.W / 2, 3.0, 1.0, lin('#f4f8ff'), 4, 14, 0, { always: true, pool: Math.min(9, F.W * 0.6), halo: 0, poolI: 0.9, sx: 1.4, sz: 0.9, pz: 0 });
   // trash bins, bike rack, standing pole sign
-  trashBins(mb, F.wx(F.W - 1.6, 0.6), F.wz(F.W - 1.6, 0.6), F.yaw);
+  ctx.stand(() => trashBins(mb, F.wx(F.W - 1.6, 0.6), F.wz(F.W - 1.6, 0.6), F.yaw));
   for (let i = 0; i < rng.int(2, 6); i++) bicycle(mb, F.wx(0.8 + i * 0.7, 2.2), F.wz(0.8 + i * 0.7, 2.2), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
   const Fl = Frame.forRect(b.lot, b.front);
   const free = Fl.D - F.D - 0.3;
@@ -2222,7 +2226,7 @@ function konbiniDetail(b, ctx, rng) {
       if (!crng.chance(0.35) || free < 5.2) continue;
       vehicle(ctx, Fl.wx(x + 1.36, -free / 2), Fl.wz(x + 1.36, -free / 2), Fl.yaw + PI + crng.range(-0.03, 0.03), crng.chance(0.5) ? 'kei' : randomCarKind(crng, b.dt), crng);
     }
-    if (crng.chance(0.5)) scooter(ctx, F.wx(F.W - 0.6, 1.4), F.wz(F.W - 0.6, 1.4), F.yaw + PI / 2 + crng.range(-0.2, 0.2), crng);
+    if (crng.chance(0.5)) ctx.stand(() => scooter(ctx, F.wx(F.W - 0.6, 1.4), F.wz(F.W - 0.6, 1.4), F.yaw + PI / 2 + crng.range(-0.2, 0.2), crng));
   }
   // tall pole sign
   let px = rng.chance(0.5) ? 0.4 : Fl.W - 0.4;

@@ -290,6 +290,14 @@ export class BuildCtx {
     if (this.gb) this.gb.liftFn = fn;
     return this;
   }
+  // run cb with another lift, then put the current one (and its options) back
+  withLift(fn, cb) {
+    const f0 = this.liftFn, o0 = { tess: this.mb.liftTess, top: this.mb.liftTop };
+    this.setLift(fn);
+    try { return cb(); } finally { this.setLift(f0, o0); }
+  }
+  // props that stand on the walkable surface (a kerb over a block's or a pad's lift base)
+  stand(cb) { return this.walkLift ? this.withLift(this.walkLift, cb) : cb(); }
   // lift range of a footprint: [min at y0, max at y1] over its corners and centre
   _lr(x0, y0, z0, x1, y1, z1) {
     const f = this.liftFn;
