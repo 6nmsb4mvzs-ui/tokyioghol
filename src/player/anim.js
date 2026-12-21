@@ -6,7 +6,7 @@
 // "L" bones sit at -X (sd = -1), "R" bones at +X (sd = +1).
 import * as THREE from 'three';
 import {
-  TAU, clamp, lerp, sstep, smoother, damp, wrap, fract, wob, env, HIP_Y, UPPER, LEG_J, SHOULDER, SPINE_OFF, HEEL, DOWN, _v1, _q1, _e, qE, KEYS, Arm, Pose, _W, solve2, chainFromDirs, armFK, _T, _pa, armIK, CF, chestFrame, _pr, armIKRoot, stanceFoot, THIGH, SHIN, ANKLE, FORE, CHEST_OFF, BALL, UP, _v2, _v3, _v4, _q2, _q3, _q4, _P, _U, _L, _pd, _pc,
+  TAU, clamp, lerp, sstep, smoother, damp, wrap, fract, wob, env, HIP_Y, UPPER, LEG_J, SHOULDER, SPINE_OFF, HEEL, DOWN, _v1, _q1, _e, qE, KEYS, Arm, Pose, _W, solve2, chainFromDirs, armFK, _T, _pa, armIK, CF, chestFrame, _pr, armIKRoot, stanceFoot, THIGH, SHIN, ANKLE, FORE, CHEST_OFF, BALL, UP, _v2, _v3, _v4, _q2, _q3, _q4, _P, _U, _L, _pd, _pc, SCALE,
 } from './ik.js';
 import { BoardCtl } from './board.js';
 import { Gear } from './gear.js';
@@ -63,7 +63,7 @@ export class Animator {
   note(msg) { if (msg && this.notes[this.notes.length - 1] !== msg) this.notes.push(msg); }
   // the player was moved by (dx, dz) in the world: draw the body where it was and let it follow
   shiftRoot(dx, dz, facing) {
-    const c = Math.cos(facing), s = Math.sin(facing);
+    const c = Math.cos(facing) / SCALE, s = Math.sin(facing) / SCALE;
     this.shift.x -= dx * c - dz * s; this.shift.y -= dx * s + dz * c;
   }
 
@@ -161,8 +161,8 @@ export class Animator {
     const B = this.board;
     this.boardW = B.state === 'mount' ? sstep(0, 0.25, B.t) : B.active ? 1 : 0;
     if (this.boardW > 0) { Q.copy(P); B.pose(Q, s, t); P.blend(Q, this.boardW); }
-    // ====== first-person arms
-    if (this.fpW > 0 && !riding) { Q.copy(P); this.poseFP(Q, s, v, runK); P.blend(Q, this.fpW); }
+    // (first person draws the same body: the arms hang and swing as they do in third person,
+    // out of the view when looking ahead, beside the legs when looking down)
     // ====== idle action
     if (this.action) {
       const a = this.action;
@@ -190,6 +190,7 @@ export class Animator {
     // ====== umbrella, phone, cigarette; drinks, food, headphones (over a seat or a lean too)
     this.gear.pose(P, s);
     this.items.pose(P, s);
+    this.gripFingers(P);
     // ====== crouching for a standing jump
     if (s.jumpPrep > 0.001) {
       const k = s.jumpPrep;
@@ -222,13 +223,25 @@ export class Animator {
     this.headPitch = damp(this.headPitch, s.fp ? 0 : clamp(-s.pitch * 0.35, -0.3, 0.35), 4, dt);
     P.ny += this.headYaw * 0.35; P.ey += this.headYaw * 0.55; P.cy += this.headYaw * 0.12;
     P.ex += this.headPitch * (1 - this.wadeW * 0.5);
-    // first person: the torso follows the view pitch a little
-    if (s.fp) { const pc = clamp(-s.pitch, -0.6, 1.0); P.sx += pc * 0.12; P.cx += pc * 0.18; }
+    // first person: the upper back rounds a touch when looking down (the neck does the rest)
+    if (s.fp) { const pc = clamp(-s.pitch, -0.6, 1.0); P.sx += pc * 0.05; P.cx += pc * 0.07; }
     // lean into turns, and with acceleration
     const leanT = air ? 0 : B.riding ? clamp(-turnRate * v * 0.032, -0.38, 0.38) : clamp(-turnRate * v * 0.022, -0.3, 0.3);
     if (B.riding) { P.ny += clamp(turnRate * 0.06, -0.15, 0.15); P.ey += clamp(turnRate * 0.08, -0.2, 0.2); }
     this.lean = damp(this.lean, leanT, 6, dt);
     this.apply(P, s, dt, turnRate);
+  }
+
+  // the fingers close round whatever the hands hold
+  gripFingers(P) {
+    const G = this.gear, I = this.items, B = this.board, U = G.umb, S = G.sm, H = I.held;
+    const to = (i, g, w) => { if (w > 0.001) P.arm[i].g += (g - P.arm[i].g) * Math.min(1, w); };
+    to(1, 0.95, U.anchorW);                                             // the umbrella's handle
+    to(0, 0.5, G.phoneVis);                                             // the phone, thumb free
+    if (S.state !== 'off' && S.anchor === 'hand') to(0, 0.35, 1);      // a cigarette between two fingers
+    if (H && H.vis) to(H.h, H.kind === 'drink' ? 0.72 : 0.5, 1);
+    const bw = B.anchorA === 'hand' ? 1 - B.anchorW : B.anchorB === 'hand' ? B.anchorW : 0;
+    to(1, 0.9, bw);                                                     // the board by its truck
   }
 
   // board / phone / cigarette requests and who gets the hands
@@ -305,6 +318,7 @@ export class Animator {
     for (const i of [0, 1]) {
       const sd = i ? 1 : -1, side = sd * w;
       armFK(P.arm[i], sd, -0.05 + wob(t * 0.3, 10 + i) * 0.03, 0.1 + br * 0.012 + Math.max(0, side) * 0.04, 0.24 + 0.06 * Math.max(0, -side), 0.1, -0.12, 0.04);
+      P.arm[i].g = 0.18 + wob(t * 0.23, 20 + i) * 0.08;
     }
     P.phone = 0; P.flash = 0;
   }
@@ -318,7 +332,8 @@ export class Animator {
     const beta = lerp(0.58, lerp(0.24, 0.2, spK), runK);      // duty factor (stance fraction)
     const prev = this.cycle;
     this.cycle += f * dt;
-    const range = v * beta / f;
+    // (speeds are world speeds; the feet move in model space, which the world sees scaled)
+    const range = (v / SCALE) * beta / f;
     const mv = this.mv;
     const off = lerp(-0.04, lerp(-0.12, -0.15, spK), runK);      // where under the body the stance sits
     const width = lerp(0.095, 0.06, runK) + Math.abs(mv.x) * 0.1;
@@ -328,10 +343,10 @@ export class Animator {
     for (const i of [0, 1]) {
       const sd = i ? 1 : -1;
       const ph = fract(this.cycle + (i ? 0.5 : 0)), pp = fract(prev + (i ? 0.5 : 0));
-      let y, z, p, contact;
+      let y, z, p, contact, reach;
       if (ph < beta) {
         stanceFoot(ph / beta, range, off, pStrike, pOff, fs);
-        y = fs.y; z = fs.z; p = fs.p; contact = 1;
+        y = fs.y; z = fs.z; p = fs.p; contact = 1; reach = 1;
         if (pp > ph || pp >= beta) { this.stepCount++; } // foot touched down
       } else {
         const w = (ph - beta) / (1 - beta);
@@ -346,18 +361,41 @@ export class Animator {
         p = w < 0.5 ? lerp(fs.p, pm, sstep(0, 0.5, w)) : lerp(pm, fe.p, sstep(0.5, 1, w));
         z += runK * 0.12 * Math.sin(Math.PI * w) * (1 - w) * -1; // heel tucks under the body when running
         contact = 0;
+        // the leg already reaches for the ground as the foot comes down, so the hips settle
+        // into the landing instead of dropping the moment the heel touches
+        reach = sstep(0.7, 1, w);
       }
       this.contact[i] = contact;
       // move the foot along the direction of travel (handles strafing / backpedalling in first person)
       const lx = sd * width;
-      P.foot(i, lx + mv.x * z, y, mv.y * z, p * Math.sign(mv.y || 1), sd * 0.04, contact);
+      P.foot(i, lx + mv.x * z, y, mv.y * z, p * Math.sign(mv.y || 1), sd * 0.04, reach);
       P['k' + i] = lerp(0.12, 0.05, runK);
     }
     const ph = this.cycle * TAU, amp = clamp(vg / 1.4, 0, 1);
     // pelvis: rotation with the stride, drop on the swing side, sway over the stance foot
     P.hx = -Math.sin(ph) * lerp(0.024, 0.01, runK) * amp;
     const bounce = Math.cos(2 * TAU * (this.cycle - (beta * 0.5 + 0.25))); // peaks mid-flight
-    P.hy = lerp(0.015, lerp(-0.05, -0.07, spK) + 0.055 * bounce, runK);
+    // walking: the body rides highest over the standing leg (its knee still a little bent),
+    // lowest as the weight passes from one foot to the other, low enough there for the
+    // leading leg to reach its heel strike: a smooth wave, never the drop a hard leg-length
+    // limit would give the moment the heel lands
+    let hyW = 0.004;
+    if (runK < 0.98 && beta > 0.5) {
+      const reach = (THIGH + SHIN) * 0.985;
+      let low = 9;
+      for (let k = 0; k <= 6; k++) {
+        const ph0 = (beta - 0.5) * k / 6;
+        stanceFoot(ph0 / beta, range, off, pStrike, pOff, fs);
+        stanceFoot((ph0 + 0.5) / beta, range, off, pStrike, pOff, fe);
+        const j = Math.min(fs.y + Math.sqrt(Math.max(0, reach * reach - fs.z * fs.z)), fe.y + Math.sqrt(Math.max(0, reach * reach - fe.z * fe.z)));
+        low = Math.min(low, j);
+      }
+      const high = ANKLE + Math.sqrt(reach * reach - off * off) - 0.018;          // mid-stance, knee soft
+      const lo = low - LEG_J[0].y - HIP_Y - 0.004, hi = Math.max(lo, high + 0.05 - HIP_Y);
+      const bob = Math.cos(2 * TAU * (this.cycle - beta * 0.5));
+      hyW = lerp(0.004, (lo + hi) * 0.5 + (hi - lo) * 0.5 * bob, amp);
+    }
+    P.hy = lerp(hyW, lerp(-0.05, -0.07, spK) + 0.055 * bounce, runK);
     P.hz = 0;
     P.hrx = lerp(0.03, 0.1 + spK * 0.08, runK);
     P.hry = Math.cos(ph) * lerp(0.11, 0.16, runK) * amp;
@@ -369,16 +407,22 @@ export class Animator {
     // head stays level and looks ahead
     P.nx = -(P.hrx + P.sx + P.cx) * 0.45; P.ny = -(P.hry + P.sy + P.cy) * 0.5; P.nz = -(P.hrz + P.sz + P.cz) * 0.5;
     P.ex = -(P.hrx + P.sx + P.cx) * 0.4 + Math.cos(ph * 2) * 0.02 * amp; P.ey = P.ny; P.ez = P.nz;
-    // arms swing against the legs, elbows fold more when running
-    const sw = lerp(0.36, lerp(0.75, 1.0, spK), runK) * amp;
+    // arms swing against the legs from the shoulder; the forearm and the hand trail behind
+    // the upper arm (the elbow folds most just after the arm passes forward, the wrist flops
+    // after that), the forward swing crosses a little towards the middle of the body, and
+    // the fingers close into loose fists as she runs
+    const sw = lerp(0.33, lerp(0.75, 1.0, spK), runK) * amp;
     for (const i of [0, 1]) {
-      const sd = i ? 1 : -1;
-      const a = Math.cos(ph - 0.35 + (i ? Math.PI : 0)); // + = arm back
-      const fwd = Math.max(0, -a);
-      const x = lerp(-0.03, -0.18, runK) + a * sw;
-      const elbow = lerp(0.22 + fwd * 0.35 * amp, 1.45 + fwd * 0.35 - Math.max(0, a) * 0.3 + spK * 0.15, runK);
-      const z = lerp(0.1, 0.17, runK);
-      armFK(P.arm[i], sd, x, z, elbow, lerp(0.1, 0.4, runK), lerp(-0.1, 0.05, runK), 0.04, lerp(0, -0.35, runK));
+      const sd = i ? 1 : -1, o = i ? Math.PI : 0;
+      const a = Math.cos(ph - 0.35 + o);              // + = arm back
+      const al = Math.cos(ph - 0.9 + o);              // the forearm, lagging
+      const fwd = Math.max(0, -a), fwdL = Math.max(0, -al), backL = Math.max(0, al);
+      const x = lerp(-0.02, -0.18, runK) + a * sw;
+      const elbow = lerp(0.2 + (fwdL * 0.42 - backL * 0.05) * amp, 1.45 + fwd * 0.35 - Math.max(0, a) * 0.3 + spK * 0.15, runK);
+      const z = lerp(0.1 + (backL * 0.03 - fwd * 0.04) * amp, 0.17, runK);
+      const hx = lerp(-0.08 + 0.13 * Math.sin(ph - 1.4 + o) * amp, 0.05, runK);
+      armFK(P.arm[i], sd, x, z, elbow, lerp(0.15, 0.4, runK), hx, 0.04, lerp(-0.12 * fwd * amp, -0.35, runK));
+      P.arm[i].g = lerp(0.2 + 0.08 * fwdL * amp, 0.85 + spK * 0.12, runK);
     }
     P.phone = 0; P.flash = 0;
   }
@@ -423,28 +467,10 @@ export class Animator {
   }
 
 
-  poseFP(P, s, v, runK) {
-    // first person: hands sit in the lower part of the view, backs of the hands up,
-    // pumping with the gait when moving
-    const ph = this.cycle * TAU, amp = clamp(v / 1.4, 0, 1) * this.locoW;
-    const pc = clamp(s.pitch, -0.8, 0.35) * 0.8;
-    const eyeY = HIP_Y + P.hy + 0.68, eyeZ = 0.06;
-    const cp = Math.cos(pc), sp = Math.sin(pc);
-    const t = this.t, br = Math.sin(t * 1.55);
-    for (const i of [0, 1]) {
-      const sd = i ? 1 : -1;
-      const sw = Math.cos(ph - 0.35 + (i ? Math.PI : 0)); // + = this arm swinging back
-      // view-space offsets: x outward (screen right for sd = -1), y up, z forward
-      const vx = lerp(0.19, 0.16, runK) - amp * 0.015;
-      const vy = lerp(-0.2, -0.15, runK) + br * 0.003 + (1 - Math.abs(sw)) * 0.012 * amp + Math.max(0, -sw) * lerp(0.01, 0.04, runK) * amp;
-      const vz = 0.39 - sw * lerp(0.035, 0.07, runK) * amp;
-      const y = eyeY + vy * cp + vz * sp, z = eyeZ - vy * sp + vz * cp;
-      armIKRoot(P, P.arm[i], sd, sd * vx, y, z, 0.8, -0.6, -0.3, 0, 0.1, lerp(-0.3, -0.1, runK), [lerp(-0.45, -0.9, runK), -1, 0.15]);
-    }
-  }
-
   // ---------------------------------------------------------------- idle actions
   updateAction(dt, still, s) {
+    // first person: an idle fidget (looking at her nails...) would put a hand in the view
+    if (this.action && s.fp) this.action.dur = Math.min(this.action.dur, this.actionT + 0.45);
     if (this.action) {
       this.actionT += dt;
       if (this.actionT > this.action.dur) { this.action = null; this.nextAction = 4 + Math.random() * 7; }
@@ -519,6 +545,7 @@ export class Animator {
     if (name === 'wave') {
       const w = Math.sin(t * 9) * sstep(0.3, 0.6, t);
       armIK(P.arm[0], -1, 0.36 + w * 0.06, 0.31 - Math.abs(w) * 0.015, 0.14, 1, -1.5, 0, 0, 0.0, 0.3 * w, [0, 0.1, 1]);
+      P.arm[0].g = -0.25;   // an open hand
       P.ez -= 0.1; P.ny -= 0.05; P.cz -= 0.04; P.hx -= 0.01;
     } else if (name === 'dance') {
       const b = t * 2.1 * TAU * 0.5, beat = Math.abs(Math.sin(b)), sideT = Math.sin(b * 0.5);
@@ -536,6 +563,7 @@ export class Animator {
         for (const i of [0, 1]) {
           const u = Math.max(0, Math.sin(b + (i ? Math.PI : 0)));
           armIK(P.arm[i], i ? 1 : -1, 0.2, lerp(0.08, 0.55, u), lerp(0.2, 0.12, u), 1, -0.5, -0.2, 0, 0, -0.3, [-1, 0, 0.2]);
+          P.arm[i].g = 1;
         }
       } else if (move === 1) { // elbows-in shimmy with the shoulders
         for (const i of [0, 1]) {
@@ -547,6 +575,7 @@ export class Animator {
         for (const i of [0, 1]) {
           const u = sideT * (i ? 1 : -1);
           armIK(P.arm[i], i ? 1 : -1, 0.22 + u * 0.12, 0.45 + u * 0.08, 0.12, 1, -0.3, 0, 0, 0.2, 0.2, [0, 0, 1]);
+          P.arm[i].g = -0.1;
         }
       }
     } else if (name === 'sit') {
@@ -559,13 +588,14 @@ export class Animator {
       P.foot(0, -0.16, ANKLE, lerp(0, 0.3, d), 0, -0.2, 0);
       P.foot(1, 0.15, ANKLE, lerp(0, 0.34, d), 0, 0.2, 0);
       P.k0 = P.k1 = 0.25;
-      for (const i of [0, 1]) armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.12, 0.43, 0.36, 1, 0, -0.6, 0, 0, -0.4, [-0.3, -1, 0.2]);
+      for (const i of [0, 1]) { armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.12, 0.43, 0.36, 1, 0, -0.6, 0, 0, -0.4, [-0.3, -1, 0.2]); P.arm[i].g = 0.4; }
     } else if (name === 'chair') {
       // sitting on a chair, a stool or a sofa of seat height seatH: thighs on the seat, feet
       // on the floor (or on the stool's rail), hands resting on the thighs
-      const h = this.seatH || 0.45, d = sstep(0, 0.7, t), br = Math.sin(this.t * 1.4) * 0.008;
+      // (the seat's height and depth are world sizes: in model units they are a little larger)
+      const h = (this.seatH || 0.45) / SCALE, d = sstep(0, 0.7, t), br = Math.sin(this.t * 1.4) * 0.008;
       const hipY = h + 0.09, fy = Math.max(ANKLE, h - 0.42 + ANKLE);
-      P.hx = 0; P.hz = lerp(P.hz, -0.2, d); P.hy = lerp(P.hy, hipY - HIP_Y, d);
+      P.hx = 0; P.hz = lerp(P.hz, -0.2 / SCALE, d); P.hy = lerp(P.hy, hipY - HIP_Y, d);
       P.hrx = lerp(P.hrx, -0.12, d); P.hry = 0; P.hrz = 0;
       P.sx = lerp(P.sx, 0.1, d) + br; P.sy = 0; P.sz = 0; P.cx = lerp(P.cx, 0.04, d); P.cz = 0;
       const lk = Math.sin(t * 0.35);
@@ -573,14 +603,16 @@ export class Animator {
       P.foot(0, -0.13, lerp(ANKLE, fy, d), lerp(0, 0.16, d), 0, -0.12, 1 - d);
       P.foot(1, 0.13, lerp(ANKLE, fy, d), lerp(0, 0.2, d), 0, 0.12, 1 - d);
       P.k0 = P.k1 = 0.25;
-      for (const i of [0, 1]) armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.15, hipY + 0.06, 0.08, 1, 0, -0.5, 0, 0, -0.3, [-0.2, -1, 0.3]);
+      for (const i of [0, 1]) { armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.15, hipY + 0.06, 0.08, 1, 0, -0.5, 0, 0, -0.3, [-0.2, -1, 0.3]); P.arm[i].g = 0.3; }
     } else if (name === 'drive') {
       // at the wheel: a low seat, the legs forward to the pedals, both hands on the rim at ten
       // to two, turning with it (driveAt: seat height, the wheel's centre from the feet point,
       // its lean, radius and turn)
-      const D = this.driveAt || { h: 0.25, wy: 0.72, wz: 0.18, tilt: 0.42, R: 0.18, steer: 0 };
+      const D0 = this.driveAt || { h: 0.25, wy: 0.72, wz: 0.18, tilt: 0.42, R: 0.18, steer: 0 };
+      const D = this._drv || (this._drv = {});
+      D.h = D0.h / SCALE; D.wy = D0.wy / SCALE; D.wz = D0.wz / SCALE; D.R = D0.R / SCALE; D.tilt = D0.tilt; D.steer = D0.steer;
       const d = sstep(0, 0.45, t), hipY = D.h + 0.09;
-      P.hx = 0; P.hz = lerp(P.hz, -0.37, d); P.hy = lerp(P.hy, hipY - HIP_Y, d);
+      P.hx = 0; P.hz = lerp(P.hz, -0.37 / SCALE, d); P.hy = lerp(P.hy, hipY - HIP_Y, d);
       P.hrx = lerp(P.hrx, -0.2, d); P.hry = 0; P.hrz = 0;
       P.sx = lerp(P.sx, -0.06, d); P.sy = 0; P.sz = 0; P.cx = lerp(P.cx, 0.02, d); P.cz = 0; P.cy = 0;
       P.nx = lerp(P.nx, 0.06, d); P.ex = lerp(P.ex, 0.04, d); P.ny = 0; P.ey = clamp(-D.steer * 0.25, -0.3, 0.3);
@@ -592,6 +624,7 @@ export class Animator {
         const sd = i ? 1 : -1, a = (sd > 0 ? 0.42 : Math.PI - 0.42) - D.steer;
         const ca = Math.cos(a) * D.R, sa = Math.sin(a) * D.R;
         armIKRoot(P, P.arm[i], sd, ca, D.wy + sa * ct, D.wz - sa * st, 1, -0.7, -0.2, 0, 0, 0, [-0.6, 0.1, 0.8]);
+        P.arm[i].g = 0.95;   // round the rim
       }
     } else if (name === 'selfie') {
       const k = Math.floor((t - 0.6) / 1.7), u = fract((t - 0.6) / 1.7), pose = t < 0.6 ? 0 : k % 3;
@@ -602,8 +635,8 @@ export class Animator {
       if (!this.emoteFast) G.phoneVis = Math.max(G.phoneVis, tm.vis);
       P.ez += tilt; P.ey -= 0.25; P.ny -= 0.08; P.ex -= 0.06; P.cz -= 0.04;
       P.hx += [0.03, -0.03, 0.04][pose]; P.hrz += [0.06, -0.06, 0.07][pose];
-      if (pose === 1) armIK(P.arm[1], 1, 0.05, 0.27, 0.2, 1, -1.2, -0.3, 0, 0, 0.3, [-0.3, 0.5, -0.8]); // hand under the chin
-      else if (pose === 2) armIKRoot(P, P.arm[1], 1, 0.2, 0.98, 0.02, 1, -0.2, -0.6, 0, 0, 0.5, [-1, 0, 0]); // hand on hip
+      if (pose === 1) { armIK(P.arm[1], 1, 0.05, 0.27, 0.2, 1, -1.2, -0.3, 0, 0, 0.3, [-0.3, 0.5, -0.8]); P.arm[1].g = 0.55; } // hand under the chin
+      else if (pose === 2) { armIKRoot(P, P.arm[1], 1, 0.2, 0.98, 0.02, 1, -0.2, -0.6, 0, 0, 0.5, [-1, 0, 0]); P.arm[1].g = 0.1; } // hand on hip
       P.flash = tm.k > 0.9 ? this.flashT : 0;
     } else if (name === 'lean') {
       this.poseLean(P, t);
@@ -624,7 +657,7 @@ export class Animator {
       const G = this.gear, tm = G.phoneTiming(t - 0.5, this.emoteOut > 0 ? this.emoteOut : -1);
       G.phoneBlend(P, tm.k, (Q) => armIKRoot(Q, Q.arm[0], -1, -0.05, 0.55 + sc, 0.3, 1, -0.3, -0.4, 0, -0.1, 0.1, [0.1, 1, -0.4]));
       if (!this.emoteFast) G.phoneVis = Math.max(G.phoneVis, tm.vis);
-      armIKRoot(P, P.arm[1], 1, 0.15, 0.47, 0.27, 1, 0, -0.5, 0, 0, -0.3, [-0.3, -1, 0]);
+      armIKRoot(P, P.arm[1], 1, 0.15, 0.47, 0.27, 1, 0, -0.5, 0, 0, -0.3, [-0.3, -1, 0]); P.arm[1].g = 0.4;
     }
   }
 
@@ -632,27 +665,29 @@ export class Animator {
   // the weight on the wall; arms crossed, hands in pockets, or one foot up against the wall
   poseLean(P, t) {
     const d = sstep(0, 0.6, t), br = Math.sin(this.t * 1.4) * 0.006, v = this.leanVar, lk = Math.sin(t * 0.3);
-    P.hx = 0.01; P.hz = lerp(P.hz, 0.02, d); P.hy = lerp(P.hy, -0.035, d);
+    // the root stands 0.33 m (world) off the wall: back to it in model units
+    const wb = (0.33 / SCALE - 0.33) * d;
+    P.hx = 0.01; P.hz = lerp(P.hz, 0.02, d) - wb; P.hy = lerp(P.hy, -0.035, d);
     P.hrx = lerp(P.hrx, -0.06, d); P.hry = lerp(P.hry, 0.06, d); P.hrz = lerp(P.hrz, 0.02, d);
     P.sx = lerp(P.sx, -0.1, d) + br; P.sy = -0.03; P.sz = 0; P.cx = lerp(P.cx, -0.03, d); P.cy = 0; P.cz = 0;
     P.nx = lerp(P.nx, 0.12, d); P.ex = lerp(P.ex, 0.05, d) + lk * 0.04; P.ny = lk * 0.3; P.ey = lk * 0.28;
-    P.foot(0, -0.12, ANKLE, lerp(0, 0.16, d), 0, -0.2, 1);
+    P.foot(0, -0.12, ANKLE, lerp(0, 0.16, d) - wb, 0, -0.2, 1);
     if (v === 2) {
       // one sole flat against the wall, knee forward
       const u = sstep(0.3, 0.9, t);
-      P.foot(1, 0.08, lerp(ANKLE, 0.36, u), lerp(0, -0.17, u), lerp(0, -1.1, u), 0.25, 1 - u);
-    } else P.foot(1, 0.13, ANKLE, lerp(0, 0.24, d), 0, 0.28, 1);
+      P.foot(1, 0.08, lerp(ANKLE, 0.36, u), lerp(0, -0.17, u) - wb, lerp(0, -1.1, u), 0.25, 1 - u);
+    } else P.foot(1, 0.13, ANKLE, lerp(0, 0.24, d) - wb, 0, 0.28, 1);
     P.k0 = P.k1 = 0.25;
-    if (v === 1) { for (const i of [0, 1]) this.gear.pocketArm(P, i); }
+    if (v === 1) { for (const i of [0, 1]) { this.gear.pocketArm(P, i); P.arm[i].g = 0.55; } }
     else {
       // forearms folded across the chest, each hand at the other elbow
-      for (const i of [0, 1]) armIK(P.arm[i], i ? 1 : -1, -0.07, -0.14 + i * 0.02, 0.2 - i * 0.015, 1, -0.7, -0.2, 0, 0, 0.2, [0, -0.2, -1]);
+      for (const i of [0, 1]) { armIK(P.arm[i], i ? 1 : -1, -0.07, -0.14 + i * 0.02, 0.2 - i * 0.015, 1, -0.7, -0.2, 0, 0, 0.2, [0, -0.2, -1]); P.arm[i].g = 0.45; }
     }
   }
   // forearms on a railing in front (top railH above the feet, its axis railD ahead), leaning
   // over it, looking out; one foot up on the lower bar now and then
   poseRail(P, t) {
-    const d = sstep(0, 0.7, t), H = this.railH, Dz = this.railD, v = this.leanVar, lk = Math.sin(t * 0.25);
+    const d = sstep(0, 0.7, t), H = this.railH / SCALE, Dz = this.railD / SCALE, v = this.leanVar, lk = Math.sin(t * 0.25);
     const bend = clamp((1.15 - H) * 1.2 + 0.25, 0.15, 0.6);
     P.hx = 0; P.hz = lerp(P.hz, -0.04, d); P.hy = lerp(P.hy, -0.03, d);
     P.hrx = lerp(P.hrx, 0.08, d); P.hry = 0; P.hrz = 0;
@@ -667,6 +702,7 @@ export class Animator {
       // the hands just over the top bar, one wrist over the other in variant 1
       const x = v === 1 ? sd * 0.04 : sd * 0.15;
       armIKRoot(P, P.arm[i], sd, x, H + 0.035, Dz + 0.06, 0.6, -0.8, -0.2, 0, 0.1, 0, [0, -1, 0.2]);
+      P.arm[i].g = 0.25;
     }
   }
 
@@ -726,6 +762,11 @@ export class Animator {
     // arms
     const arms = [c.armL, c.armR];
     for (const i of [0, 1]) { arms[i].g.quaternion.copy(P.arm[i].up); arms[i].low.quaternion.copy(P.arm[i].lo); arms[i].hand.quaternion.copy(P.arm[i].hand); }
+    // fingers: curled at the knuckles and the middle joints, towards the palm (about z)
+    for (const i of [0, 1]) {
+      const g = clamp(P.arm[i].g, -0.35, 1.15), sd = i ? 1 : -1, F = c.fingers[i];
+      qE(F[0].quaternion, 0, 0, -sd * g * 0.95); qE(F[1].quaternion, 0, 0, -sd * g * 1.25);
+    }
     // first person hides the head (and hair) by collapsing the head bone
     c.head.scale.setScalar(s.fp ? 0.001 : 1);
     // hair: a damped spring driven by vertical bounce, speed and turning
@@ -749,7 +790,7 @@ export class Animator {
     this.items.place(s, dt);
     // eye position for the first-person camera
     c.head.getWorldPosition(this.eye);
-    _v2.set(0, 0.125, 0.075).applyQuaternion(c.neck.getWorldQuaternion(_q1));
+    _v2.set(0, 0.125 * SCALE, 0.075 * SCALE).applyQuaternion(c.neck.getWorldQuaternion(_q1));
     this.eye.add(_v2);
   }
 }

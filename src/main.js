@@ -272,6 +272,7 @@ class Game {
     this.lighting.shadowsEnabled = S.shadows;
     if (scaleChanged) this.rnd.resize();
     this.camera.fov = S.fov; this.camera.updateProjectionMatrix();
+    if (this.player) this.player.fovSet = S.fov;
     this.input.sens = 0.0022 * S.sens;
     this.input.invertY = S.invertY;
     this.world.nearRadius = S.draw;

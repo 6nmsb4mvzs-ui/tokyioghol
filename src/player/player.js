@@ -4,16 +4,19 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/rng.js';
 import { buildCharacter } from './model.js';
 import { Animator } from './anim.js';
+import { SCALE } from './ik.js';
 import { Skate } from './skate.js';
 import { U } from '../gfx/materials.js';
 
 export { buildCharacter };
 
-const R = 0.32, HEIGHT = 1.75, STEP = 0.5;
+// the collision capsule: radius, height (she is about 1.58 m), the step she walks up
+const R = 0.32, HEIGHT = 1.64, STEP = 0.5;
 const SHOULDER = 0.35;          // third-person camera offset to the right of the head
 const WALK = 1.9, RUN = 6.2, SPRINT = 9.0;
 const CRUISE = 7.2, BOMB = 10.5;          // skateboard push targets
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const SEATED = new Set(['chair', 'sit', 'drive', 'lean', 'rail', 'squat']);
 const _sh = new THREE.Vector2();
 
 export class Player {
@@ -122,6 +125,12 @@ export class Player {
     this.pitch = clamp(this.pitch - look.y * inp.sens * (inp.invertY ? -1 : 1), -1.35, 1.2);
     this.dist = clamp(this.dist + inp.consumeZoom() * 0.004, 1.6, 14);
     if (inp.pressed('KeyV')) this.fp = !this.fp;
+    // through her own eyes while seated, at the wheel or leaning: the head and shoulders turn
+    // only so far, never round to her own back
+    if (this.fp && (this.seat || this.car || SEATED.has(this.anim.emote))) {
+      const f = this.car ? this.car.yaw : this.facing, r = wrapA(this.yaw - f - Math.PI);
+      if (Math.abs(r) > 1.75) this.yaw = f + Math.PI + Math.sign(r) * 1.75;
+    }
     const Bd = this.anim.board, I = this.anim.items, SK = this.sk;
     if (this.car) {
       // at the wheel (the traffic system moves the car and seats the driver): look round
@@ -420,7 +429,7 @@ export class Player {
     // root motion at the end of getting on / off the board
     A.board.consumeShift(_sh);
     if (_sh.x || _sh.y) {
-      const c = Math.cos(this.facing), s = Math.sin(this.facing);
+      const c = Math.cos(this.facing) * SCALE, s = Math.sin(this.facing) * SCALE;
       this.pos.x += _sh.x * c + _sh.y * s; this.pos.z += -_sh.x * s + _sh.y * c;
       if (!this.noclip) this.col.pushOut(this.pos, this.pos.y, HEIGHT, R, STEP);
     }
@@ -505,8 +514,17 @@ export class Player {
       if (!this.fpEye || this.fpEye.distanceToSquared(e) > 4) this.fpEye = e.clone();
       this.fpEye.x = e.x; this.fpEye.z = e.z;
       this.fpEye.y = lerp(this.fpEye.y, e.y, 1 - Math.exp(-18 * dt));
-      let ex = this.fpEye.x - Math.sin(this.yaw) * 0.02, ez = this.fpEye.z - Math.cos(this.yaw) * 0.02;
-      const ey = this.fpEye.y;
+      // the phone coming out of the pocket: the eyes drop to it, as anyone's do (only on the
+      // way out, only ever down; the mouse is free all along)
+      const ph = this.anim.gear.ph;
+      if (ph.state === 'on' && ph.t > 0.3 && ph.t < 1.4 && this.pitch > -0.62) this.pitch += (-0.62 - this.pitch) * (1 - Math.exp(-5 * dt));
+      // the eyes turn about the neck rather than about themselves: looking down they come a
+      // little forward and drop, as the head bows over the chest
+      const th = -this.pitch, kth = th > 0 ? 1 : 0.4;
+      const fw = 0.025 * Math.sin(th) * kth * SCALE, up = -0.05 * (1 - Math.cos(th)) * kth * SCALE;
+      const fo = 0.02 + fw;
+      let ex = this.fpEye.x - Math.sin(this.yaw) * fo, ez = this.fpEye.z - Math.cos(this.yaw) * fo;
+      const ey = this.fpEye.y + up;
       // the head leans and bobs ahead of the collision capsule: never let the eye into a wall
       const vx = ex - p.x, vz = ez - p.z, l = Math.hypot(vx, vz);
       if (!free && l > 1e-3) {
@@ -515,13 +533,18 @@ export class Player {
       }
       camera.position.set(ex, ey, ez);
       camera.rotation.set(this.pitch, this.yaw, -this.anim.lean * 0.35, 'YXZ');
+      // the view opens up when looking down: the eyes see far below where they point (the
+      // legs, the shoes, the hands at the sides), much more than a game camera's narrow frame
+      const dn = clamp((-this.pitch - 0.25) / 0.85, 0, 1);
+      const fov = (this.fovSet || camera.fov) + 20 * dn * dn * (3 - 2 * dn);
+      if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       this.fitNear(camera, near, k, ex, ey, ez);
       this.camDist = 0;
       return;
     }
     // pivot at head height; its height follows the body with a short lag (at most 0.3 m) so
     // curbs, steps and landings don't jolt the view
-    const hy = p.y + 1.55;
+    const hy = p.y + 1.55 * SCALE;
     if (this.pivY === undefined || Math.abs(hy - this.pivY) > 3) this.pivY = hy;
     this.pivY += (hy - this.pivY) * (1 - Math.exp(-14 * dt));
     this.pivY = clamp(this.pivY, hy - 0.3, hy + 0.3);
@@ -561,6 +584,8 @@ export class Player {
     if (wl !== null && cy < wl + 0.25 && py > wl + 0.25) cy = wl + 0.25;
     camera.position.set(cx, cy, cz);
     camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    // back to the set field of view after first person looked down
+    if (this.fovSet && Math.abs(camera.fov - this.fovSet) > 0.01) { camera.fov = this.fovSet; camera.updateProjectionMatrix(); }
     this.fitNear(camera, near, k, cx, cy, cz);
     this.char.root.visible = this.camDist > 0.7;
   }

@@ -1,12 +1,12 @@
 {
-  "version": "0.18.0",
-  "build": 24,
+  "version": "0.19.0",
+  "build": 25,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-21",
   "notes": [
-    "Selection wheels replace single keys: hold Tab items, G drugs, B misc (board, umbrella), Z emotes, T world",
-    "A new map: stations, bars, clubs and more in switchable layers, search, place cards with departures, travel and waypoints",
-    "Simpler HUD and menus, and the mouse alone turns the camera (no dragging, no right-click menu)"
+    "A smaller player (about 1.58 m, the height of the city's other women), with every seat, wall, railing and the car fitted to her",
+    "First person without hands stuck in the view: look down to see your body, hands and feet as in real life",
+    "Slimmer hands with moving fingers, and more natural walking, running and arm swing with no foot sliding"
   ]
 }

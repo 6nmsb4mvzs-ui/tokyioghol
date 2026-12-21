@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { paintCharacter, REG, SPAN, ATLAS, palUV, PAL_I } from './skin.js';
 import { headPoint, headU, faceBump, HEAD_V0, HEAD_V1, foldPhase, foldAmp } from './rig.js';
 import { buildProps } from './props.js';
+import { SCALE } from './ik.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -42,6 +43,11 @@ const BONE_DEF = [
   ['neck', 'chest', 0, 1.42, -0.008], ['head', 'neck', 0, 1.5, -0.004], ['hair', 'head', 0, 1.63, -0.02],
   ['upL', 'chest', -0.165, 1.375, -0.01], ['loL', 'upL', -0.165, 1.105, -0.01], ['handL', 'loL', -0.165, 0.862, -0.01],
   ['upR', 'chest', 0.165, 1.375, -0.01], ['loR', 'upR', 0.165, 1.105, -0.01], ['handR', 'loR', 0.165, 0.862, -0.01],
+  // the fingers: f1 curls them at the knuckles, f2 at the middle joints (rotations about z)
+  ...[-1, 1].flatMap((sd) => {
+    const s = sd < 0 ? 'L' : 'R', x = sd * 0.165 - sd * 0.0055, a = 0.28 * 0.9 * 0.5, l = 0.45 * 0.078;
+    return [['f1' + s, 'hand' + s, x, 0.786, -0.007], ['f2' + s, 'f1' + s, x - sd * Math.sin(a) * l, 0.786 - Math.cos(a) * l, -0.007]];
+  }),
   ['thL', 'hips', -0.1, 0.9, 0], ['shL', 'thL', -0.1, 0.47, 0], ['ftL', 'shL', -0.1, 0.08, 0],
   ['thR', 'hips', 0.1, 0.9, 0], ['shR', 'thR', 0.1, 0.47, 0], ['ftR', 'shR', 0.1, 0.08, 0],
 ];
@@ -186,6 +192,38 @@ function tube(B, R, rings, o = {}) {
     return { p: q.p, uv: uvR(R, q.u, v), w: r.w ? (typeof r.w === 'function' ? r.w(q.p) : r.w) : o.w(q.p) };
   }, o);
 }
+// a finger hanging from base (arm down, palm facing -sd x): three bones that each bend towards
+// the palm by `curl` times a relaxed hand's angles; `back`/`o` place its strip of the texture
+// (the nail painted near the tip on the back)
+function finger(B, R, sd, s1, base, len, r0, r1, curl, spread, back, o) {
+  const hb = 'hand' + s1, f1 = 'f1' + s1, f2 = 'f2' + s1;
+  const WR = [[[hb, 0.5], [f1, 0.5]], W(f1), [[f1, 0.5], [f2, 0.5]], W(f2), W(f2), W(f2), W(f2)];
+  const segs = [0.45, 0.3, 0.25], bend = [0.28, 0.5, 0.26].map((a) => a * curl);
+  let d = [0, -Math.cos(spread), Math.sin(spread)], n = [-sd, 0, 0];
+  const rot = (a) => { const c = Math.cos(a), s = Math.sin(a); const d2 = add(scl(d, c), scl(n, s)); n = sub(scl(n, c), scl(d, s)); d = d2; };
+  // centreline rings: [point, direction, palm normal, s along the finger, radius scale]
+  const rings = [];
+  let p = base.slice(), s0 = 0;
+  rot(bend[0] * 0.5);
+  for (let k = 0; k < 3; k++) {
+    const L = segs[k] * len;
+    rings.push([p, d, n, s0, k ? 1.07 : 1]);                         // the knuckle
+    const pm = add(p, scl(d, L * 0.5));
+    rings.push([pm, d, n, s0 + segs[k] * 0.5, 1]);
+    p = add(p, scl(d, L)); s0 += segs[k];
+    if (k < 2) rot(bend[k] * 0.5 + bend[k + 1] * 0.5);
+  }
+  rings.push([add(p, scl(d, -r1 * 0.35)), d, n, 1, 0.95]);
+  const tip = add(p, scl(d, r1 * 0.45));
+  const nc = 8;
+  B.grid(rings.length - 1, nc, (i, j) => {
+    const [c, dd, nn, s, k] = rings[i];
+    const pu = scl(nn, -1), pv = cross(pu, dd);
+    const t = -Math.PI + (j / nc) * TAU, r = lerp(r0, r1, s) * k;
+    const q = add(c, add(scl(pu, Math.cos(t) * r), scl(pv, Math.sin(t) * r * 0.92)));
+    return { p: q, uv: uvR(R, back + o + (t / Math.PI) * 0.055, 1 - lerp(0.64, 0.982, s)), w: WR[i] };
+  }, { capEnd: { p: tip, uv: uvR(R, back + o, 1 - 0.992), smooth: true } });
+}
 // a solid of revolution around an arbitrary axis: profile [[h, r], ...] from top to bottom
 function lathe(B, base, ax, prof, seg, uvF, w, o = {}) {
   const [pu, pv] = perp(ax);
@@ -263,12 +301,18 @@ const ARM = [ // y, lateral radius, front/back radius (+ a scrunch amount for th
   ...Array.from({ length: 14 }, (_, k) => { const y = 1.052 - k * 0.0115, t = k / 13; return [y, 0.0445 - 0.006 * t, 0.0465 - 0.006 * t, 1]; }),
   [0.893, 0.0335, 0.0355], [0.885, 0.0345, 0.0365], [0.868, 0.033, 0.035], [0.864, 0.024, 0.026],
 ];
-const HAND = [ // y, rx, rz, inward shift, dz
-  [0.868, 0.022, 0.026, 0, 0], [0.852, 0.019, 0.033, 0.001, 0.002], [0.825, 0.0165, 0.039, 0.002, 0.004],
-  [0.795, 0.0155, 0.041, 0.004, 0.004], [0.77, 0.0148, 0.0405, 0.007, 0.003], [0.746, 0.0135, 0.038, 0.011, 0],
-  [0.726, 0.0115, 0.033, 0.0145, -0.002], [0.711, 0.0085, 0.024, 0.017, -0.003],
+const HAND = [ // the palm, wrist to knuckles: y, rx, rz, inward shift, dz
+  [0.868, 0.021, 0.025, 0, 0], [0.852, 0.018, 0.031, 0.001, 0.002], [0.826, 0.0152, 0.0355, 0.002, 0.004],
+  [0.8, 0.0142, 0.0365, 0.004, 0.004], [0.783, 0.0134, 0.0345, 0.005, 0.003], [0.774, 0.0105, 0.028, 0.006, 0.002],
 ];
-const THUMB = [[0.842, 0.0115, 0.012, 0.026], [0.815, 0.0108, 0.0145, 0.037], [0.792, 0.0095, 0.017, 0.042], [0.777, 0.0075, 0.018, 0.0435]];
+const THUMB = [[0.842, 0.0105, 0.012, 0.025], [0.815, 0.0098, 0.0145, 0.034], [0.794, 0.0088, 0.0175, 0.038], [0.779, 0.0072, 0.0195, 0.039]];
+// fingers from the knuckles: z offset (+ = the thumb side), length, base and tip radius, how far
+// it curls (relaxed: the little finger most), how it fans out, its strip of the hand texture
+// (offset from the back of the hand, left hand)
+const FINGERS = [
+  [0.0245, 0.07, 0.0074, 0.0058, 0.75, 0.06, 0.1875], [0.008, 0.078, 0.0077, 0.006, 0.9, 0.0, 0.0625],
+  [-0.008, 0.073, 0.0073, 0.0057, 1.0, -0.06, -0.0625], [-0.0235, 0.058, 0.0066, 0.0052, 1.15, -0.14, -0.1875],
+];
 const PELV = [ // y, half width, front, back
   [0.992, 0.16, 0.112, 0.108], [0.958, 0.166, 0.118, 0.115], [0.922, 0.174, 0.122, 0.124], [0.872, 0.181, 0.124, 0.13],
   [0.822, 0.178, 0.118, 0.125], [0.782, 0.163, 0.105, 0.11], [0.757, 0.118, 0.07, 0.075],
@@ -332,7 +376,10 @@ function buildBody(B) {
       { seg: 14, span: SPAN.arm, w: (p) => armW(p[1]), capStart: { uv: uvR(REG.ARM, 0.5, 0.99), p: [ax, 1.432, az], smooth: true }, capEnd: { uv: palUV(PAL_I.black) } });
     const HR = sd < 0 ? REG.HANDL : REG.HANDR;
     tube(B, HR, HAND.map(([y, rx, rz, din, dz]) => ({ y, x: ax - sd * din, z: az + dz, rx, rzF: rz, rzB: rz })),
-      { seg: 12, span: SPAN.hand, w: () => W('hand' + s), capEnd: { uv: uvR(HR, 0.5, 0.03), p: [ax - sd * 0.018, 0.703, az - 0.003], smooth: true } });
+      { seg: 12, span: SPAN.hand, w: () => W('hand' + s), capEnd: { uv: uvR(HR, sd < 0 ? 0.75 : 0.25, 0.55), p: [ax - sd * 0.007, 0.77, az + 0.002], smooth: true } });
+    for (const [fz, len, r0, r1, curl, spread, oL] of FINGERS) {
+      finger(B, HR, sd, s, [ax - sd * 0.0055, 0.786, az + 0.003 + fz], len, r0, r1, curl, spread, sd < 0 ? 0.25 : 0.75, sd < 0 ? oL : -oL);
+    }
     const TR = [HR[0] + HR[2] * 0.45, HR[1], HR[2] * 0.1, HR[3]];
     tube(B, TR, THUMB.map(([y, r, din, dz]) => ({ y, x: ax - sd * din, z: az + dz, rx: r * 0.85, rzF: r, rzB: r })),
       { seg: 8, span: SPAN.hand, w: () => W('hand' + s), capEnd: { uv: uvR(TR, 0.5, 0.3), smooth: true } });
@@ -636,6 +683,8 @@ export function buildCharacter() {
   const root = new THREE.Group(); root.add(mesh);
   root.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(list));
+  // drawn at about 1.58 m (see SCALE in ik.js); the animation works in the unscaled model space
+  root.scale.setScalar(SCALE);
   // the skateboard: its own mesh, living in world space (the animator places it every frame)
   const BB = new Builder({ root: 0 });
   buildBoard(BB);
@@ -675,6 +724,7 @@ export function buildCharacter() {
   return {
     root, mesh, hips: bones.hips, torso: bones.spine, chest: bones.chest, neck: bones.neck, head: bones.head, hair: bones.hair,
     armL: { g: bones.upL, low: bones.loL, hand: bones.handL }, armR: { g: bones.upR, low: bones.loR, hand: bones.handR },
+    fingers: [[bones.f1L, bones.f2L], [bones.f1R, bones.f2R]],
     legL: { g: bones.thL, low: bones.shL, foot: bones.ftL }, legR: { g: bones.thR, low: bones.shR, foot: bones.ftR }, umb, phone, phoneScreen: screen,
     board, world, props, stow: STOW, boardDim: BOARD,
     mats: [body, hair],

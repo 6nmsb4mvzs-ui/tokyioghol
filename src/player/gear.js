@@ -137,8 +137,10 @@ export class Gear {
     armIKRoot(P, P.arm[i], sd, _a.x, _a.y, _a.z, 1, 0.2, -0.6, 0, 0.1, -0.15, [-1, 0, 0.1]);
   }
   phoneUseArm(P) {
-    const t = this.A.t, sc = Math.sin(t * 7) * 0.006, pa = Math.sin(t * 0.7) * 0.01;
-    armIK(P.arm[0], -1, 0.04 + pa, 0.0 + sc, 0.27, 1, -0.6, -0.4, 0, -0.1, 0.1, [0.15, 1, -0.4]);
+    // through her own eyes the phone is held up a little higher and nearer the middle, where
+    // the eyes can read it without the head bowed right down
+    const t = this.A.t, sc = Math.sin(t * 7) * 0.006, pa = Math.sin(t * 0.7) * 0.01, f = this.A.fpW;
+    armIK(P.arm[0], -1, 0.04 + pa + 0.06 * f, sc + 0.07 * f, 0.27 + 0.03 * f, 1, -0.6, -0.4, 0, -0.1, 0.1, [0.15, 1, -0.4]);
   }
   // blend arm 0 between "hand in the pocket" (k = 0) and the use pose (k = 1)
   phoneBlend(P, k, useFn) {
@@ -321,9 +323,9 @@ export class Gear {
         const top = _p2.set(0, 2.05, -0.03 + this.A.speedS * 0.03 + this.A.fpW * 0.22).applyMatrix4(c.root.matrixWorld);
         const want = _q1.setFromUnitVectors(UP, top.sub(grip).normalize());
         _m2.decompose(_p, _q, _s); _q.slerp(want, U.k);
-        _m2.compose(_p, _q, _s.set(1, 1, 1));
+        _m2.compose(_p, _q, _s);
       }
-      if (U.anchorW < 0.999) { _m.decompose(_p1, _q1, _s); _m2.decompose(_p2, _q2, _s); _p1.lerp(_p2, U.anchorW); _q1.slerp(_q2, U.anchorW); _m.compose(_p1, _q1, _s.set(1, 1, 1)); }
+      if (U.anchorW < 0.999) { _m.decompose(_p1, _q1, _s); _m2.decompose(_p2, _q2, _s); _p1.lerp(_p2, U.anchorW); _q1.slerp(_q2, U.anchorW); _m.compose(_p1, _q1, _s); }
       else _m.copy(_m2);
     }
     // into the hand bone's space (the umbrella is parented there)

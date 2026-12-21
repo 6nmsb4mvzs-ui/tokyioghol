@@ -345,7 +345,7 @@ export class BoardCtl {
       M(this.anchorB, _m);
       b.matrix.decompose(_p1, _q1, _s); _m.decompose(_p2, _q2, _s);
       _p1.lerp(_p2, this.anchorW); _q1.slerp(_q2, this.anchorW);
-      b.matrix.compose(_p1, _q1, _s.set(1, 1, 1));
+      b.matrix.compose(_p1, _q1, _s);   // (the character's scale, the same at every anchor)
     }
     b.matrixWorldNeedsUpdate = true;
     b.updateMatrixWorld(true);

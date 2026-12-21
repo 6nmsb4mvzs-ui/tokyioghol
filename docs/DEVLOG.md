@@ -1,5 +1,88 @@
 # Tokyo Nights: development log
 
+## v0.19.0: a smaller player, a real first-person view, more natural movement
+
+### What changed
+
+**Her size (`src/player/ik.js`, `model.js`, `player.js`, `skate.js`)**
+- **About 1.58 m instead of 1.73 m.** The whole character is drawn at 0.91 scale, so she now
+  stands at the height of the city's other women, who average about 1.58 m. Her eye height
+  went from 1.60 m to 1.46 m.
+- **Everything that touches the world follows the scale:** chair, bench and stool heights,
+  the car seat and steering wheel, the distance from a wall when leaning, railing height and
+  reach, the board's root motion and the camera pivot. The poses are still worked out in the
+  character's own units, and world sizes are converted on the way in.
+- **Collision capsule** 1.64 m tall on foot (was 1.75), 1.70 m on the board.
+
+**First person (`src/player/player.js`, `anim.js`, `items.js`, `gear.js`)**
+- **No more hands fixed in the view.** The arms hang and swing exactly as in third person, so
+  at a level look you see the street and nothing of yourself. Look down and you see your
+  chest, legs and shoes, with a hand swinging past when you walk and loose fists pumping when
+  you run, as you would looking down in real life.
+- **The view opens up when looking down,** up to 20° wider, the way your eyes take in your
+  feet and hands below where you point them. It narrows back as you look up.
+- **The eyes turn about the neck:** looking down they drop slightly and come forward over the
+  chest. The upper body follows the look much less than before.
+- **Idle fidgets end in first person,** so a hand no longer comes up into the view on its own.
+- **Carried things hang at your side** (a drink, food) instead of floating in front. Sips,
+  bites and drugs still come up to the mouth.
+- **The phone:** taking it out drops your eyes to it, and it is held a little higher and
+  nearer the middle so you can read it. The mouse stays free throughout.
+- **Seated, leaning or driving,** the view turns at most about 100° either way, so you can
+  no longer look back into your own backpack.
+
+**Hands (`src/player/model.js`)**
+- **Slimmer hands with four separate fingers,** each with two joints, rounded tips and painted
+  nails, and a slimmer thumb. The old one-piece paddle hand is gone.
+- **The fingers move:** loosely curled at rest, curling a little on the forward swing, closed
+  into a loose fist when running, gripping the umbrella, the board, the steering wheel, a
+  drink or the phone, open when waving, and resting on the knees when sitting.
+
+**More natural movement (`src/player/anim.js`)**
+- **No more foot sliding:** stride length now matches walking and running speed. Planted feet
+  slip 8 mm/s on average when walking (was several cm/s).
+- **A smooth hip rise and fall** through each step (0.77–0.84 m), worked out from where both
+  feet can actually reach, instead of a jolt at every heel strike. The swing foot takes
+  weight gradually as it lands.
+- **Arms with follow-through:** the forearm lags the upper arm and the wrist lags the
+  forearm, and the forward swing comes slightly across the body. The idle fingers shift a
+  little now and then.
+
+### Testing
+- **Before and after** side, front and first-person views at the same spot, same time and
+  same camera; she now appears about 9% smaller next to the same doors, benches and people.
+- **Foot slip and hip height** measured frame by frame over two seconds: walking 0.008 m/s on
+  average (max 0.022), running 0.033 m/s; the walking hip curve is a smooth wave with no
+  single-frame drop.
+- **Tracking shots** (16 frames from the side, plus front and idle): heel strike, toe-off,
+  trailing forearm, hip sway, the idle weight shift and a hair-tuck fidget.
+- **First person:** level, looking down at 35°, 60° and 75°, walking, running, holding a
+  drink, sipping, using the phone, smoking, under the umbrella, on the board and in the car.
+  The FOV goes back to the setting in third person.
+- **Every interaction at the new size,** with screenshots and measurements:
+  - **bench:** hips 6 cm above the seat, feet on the floor;
+  - **ground sit, squat, wave, dance, selfie:** all checked;
+  - **leaning on a wall:** back against it, all three variants;
+  - **railing:** hands 1.12 m above the feet on a 1.09 m rail, 2–5 cm from the bar;
+  - **car:** both hands on the rim in first person;
+  - **skateboard:** carrying, mounting, riding, getting off;
+  - **umbrella, phone, cigarette and drink:** held in the hand in third and first person.
+
+### Changed files
+- `src/player/ik.js`, `src/player/model.js`, `src/player/anim.js`, `src/player/player.js`.
+- `src/player/items.js`, `src/player/gear.js`, `src/player/board.js`,
+  `src/player/skate.js`, `src/main.js`.
+- `version.json`, `docs/DEVLOG.md`.
+
+### Limitations
+- **The board and props shrank with her.** The skateboard, umbrella, phone and bag scale with
+  her body, so the deck is now about 0.71 m long, the size of a small street deck.
+- **Fingers move together.** Each hand curls as a whole (two joints per finger), so there is
+  no pointing or thumbs-up.
+- **Carried items are out of view at a level look.** A drink or food at your side only shows
+  when you look down, as in life.
+- **The seated view limit** also applies on train and bus seats.
+
 ## v0.18.0: selection wheels, a new map, a simpler HUD, mouse-only look
 
 ### What changed

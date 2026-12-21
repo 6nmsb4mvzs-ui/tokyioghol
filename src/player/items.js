@@ -296,13 +296,12 @@ export class Items {
     headFrame(P, _p, _q);
     return out.copy(LIPS).applyQuaternion(_q).add(_p);
   }
-  // holding the item in front at the waist (in first person: low in the view)
+  // holding the item in front at the waist (in first person a little higher and further out,
+  // where a glance down finds it, as you would carry a cup)
   carryArm(P, s, h) {
     const sd = h ? 1 : -1;
-    if (s.fp) {
-      this.fpPt(P, s, sd * 0.15, -0.2, 0.36, _a);
-      armIKRoot(P, P.arm[h], sd, _a.x, _a.y, _a.z, 0.8, -0.6, -0.3, 0, 0, 0, [-1, 0.1, 0.1]);
-    } else armIK(P.arm[h], sd, 0.13, -0.24, 0.21, 0.8, -0.65, -0.25, 0, 0, 0, [-1, 0, 0]);
+    if (s.fp) armIK(P.arm[h], sd, 0.13, -0.17, 0.27, 0.8, -0.65, -0.25, 0, 0, 0, [-1, 0, 0]);
+    else armIK(P.arm[h], sd, 0.13, -0.24, 0.21, 0.8, -0.65, -0.25, 0, 0, 0, [-1, 0, 0]);
   }
   // the hand with the item's top (or its bitten corner) at the mouth; tilt tips it up
   mouthArm(P, s, h, top, tilt) {
@@ -558,7 +557,7 @@ export class Items {
 function blendM(a, b, w, out) {
   a.decompose(_p, _q, _s); b.decompose(_p2, _q2, _s);
   _p.lerp(_p2, w); _q.slerp(_q2, w);
-  return out.compose(_p, _q, _s.set(1, 1, 1));
+  return out.compose(_p, _q, _s);   // keeps the scale (the character's, in world space)
 }
 
 export { DRINKS, FOODS };

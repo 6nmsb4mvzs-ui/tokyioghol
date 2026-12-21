@@ -16,6 +16,11 @@ export const wob = (t, s) => (Math.sin(t * 1.13 + s) * 0.5 + Math.sin(t * 0.71 +
 // fade in, hold, fade out over a duration
 export const env = (t, d, i = 0.35, o = 0.45) => sstep(0, i, t) * sstep(d, d - o, t);
 
+// the whole character is drawn at this scale: model space is a 1.73 m figure, the world sees
+// her at about 1.58 m (the height of the women in the crowd). Heights and distances that come
+// from the world (seats, railings, the car's seat and wheel) are divided by it before they
+// become pose targets, and root motion from a pose is multiplied by it.
+export const SCALE = 0.91;
 // skeleton dimensions (must match BONE_DEF in model.js)
 export const HIP_Y = 0.95, THIGH = 0.43, SHIN = 0.39, ANKLE = 0.08;
 export const UPPER = 0.27, FORE = 0.243;
@@ -33,10 +38,12 @@ export const qE = (q, x, y, z, o = 'XYZ') => q.setFromEuler(_e.set(x, y, z, o));
 // ----------------------------------------------------------------- pose
 export const KEYS = ['hx', 'hy', 'hz', 'hrx', 'hry', 'hrz', 'sx', 'sy', 'sz', 'cx', 'cy', 'cz', 'nx', 'ny', 'nz', 'ex', 'ey', 'ez',
   'f0x', 'f0y', 'f0z', 'f0p', 'f0w', 'f0c', 'f1x', 'f1y', 'f1z', 'f1p', 'f1w', 'f1c', 'k0', 'k1', 'phone', 'flash'];
+// an arm: shoulder, elbow and wrist rotations, and g, how far the fingers curl (0 = relaxed,
+// 1 = a fist, below 0 = opening out flat)
 export class Arm {
-  constructor() { this.up = new THREE.Quaternion(); this.lo = new THREE.Quaternion(); this.hand = new THREE.Quaternion(); }
-  copy(o) { this.up.copy(o.up); this.lo.copy(o.lo); this.hand.copy(o.hand); return this; }
-  blend(o, w) { this.up.slerp(o.up, w); this.lo.slerp(o.lo, w); this.hand.slerp(o.hand, w); }
+  constructor() { this.up = new THREE.Quaternion(); this.lo = new THREE.Quaternion(); this.hand = new THREE.Quaternion(); this.g = 0.15; }
+  copy(o) { this.up.copy(o.up); this.lo.copy(o.lo); this.hand.copy(o.hand); this.g = o.g; return this; }
+  blend(o, w) { this.up.slerp(o.up, w); this.lo.slerp(o.lo, w); this.hand.slerp(o.hand, w); this.g += (o.g - this.g) * w; }
 }
 export class Pose {
   constructor() { for (const k of KEYS) this[k] = 0; this.arm = [new Arm(), new Arm()]; }

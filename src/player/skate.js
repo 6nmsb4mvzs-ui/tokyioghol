@@ -6,7 +6,7 @@
 import { clamp, lerp } from '../core/rng.js';
 
 const G = 18;                    // the game's gravity
-const R = 0.32, HEIGHT = 1.75;   // the rider's body capsule (as the walker's)
+const R = 0.32, HEIGHT = 1.7;    // the rider's body capsule (the walker's, plus the board)
 const BSTEP = 0.22;              // lower than this the body passes over (kerbs are handled here)
 const POP = 5.0;                 // ollie take-off speed (about 0.7 m of pop at speed)
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
