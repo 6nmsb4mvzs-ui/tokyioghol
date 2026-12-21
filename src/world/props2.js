@@ -137,8 +137,9 @@ export function bikeRack(ctx, x, z, yaw, n, rng) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   for (let i = 0; i < n; i++) {
     if (!rng.chance(0.75)) continue;
-    const a = -len / 2 + 0.3 + i * 0.6;
-    bicycle(mb, x + c * a, z - s * a, yaw + Math.PI / 2 + rng.range(-0.08, 0.08), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0', '#e8c020']));
+    // every other bike stands a little further in, so neighbouring handlebars miss each other
+    const a = -len / 2 + 0.3 + i * 0.6, f = i % 2 ? 0.16 : -0.06;
+    bicycle(mb, x + c * a + s * f, z - s * a + c * f, yaw + Math.PI / 2 + rng.range(-0.05, 0.05), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0', '#e8c020']));
   }
 }
 

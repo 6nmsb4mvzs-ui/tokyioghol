@@ -4,6 +4,7 @@ import { F_ALWAYS, F_SWAY, F_GLASS } from '../gfx/builder.js';
 import { SIGNS } from '../gfx/signs.js';
 import { lin } from './kit.js';
 import { perch, perchAt } from './wildlife/spots.js';
+import { bicycle as drawBicycle } from './bike.js';
 
 const WARM = lin('#ffcf8f');
 const WARM2 = lin('#ffb870');
@@ -250,21 +251,10 @@ export function chochin(ctx, x, y, z, thr, big = 1, kind = 'lantern') {
   ctx.light(x, y + 0.3 * big, z, c, 1.2 * big, 5 * big, thr, { pool: 1.8 * big, halo: 0.55 * big, haloI: 0.9 });
 }
 
+// parked bicycles (bike.js); a parked bicycle is in the way along its whole length
 export function bicycle(mb, x, z, yaw, color) {
-  mb.at(x, 0, z, yaw).mat(L.WHITE).hex('#1a1a1a');
-  mb.cyl(-0.55, 0.33, 0, 0.33, 0.33, 0.04, 8, 0);
-  mb.cyl(0.5, 0.33, 0, 0.33, 0.33, 0.04, 8, 0);
-  mb.hex(color);
-  mb.beam(-0.55, 0.35, 0, 0, 0.6, 0, 0.05, 0.05);
-  mb.beam(0, 0.6, 0, 0.5, 0.35, 0, 0.05, 0.05);
-  mb.beam(0, 0.6, 0, 0.45, 0.85, 0, 0.05, 0.05);
-  mb.beam(-0.55, 0.35, 0, -0.2, 0.85, 0, 0.05, 0.05);
-  mb.hex('#222').cbox(-0.2, 0.85, 0, 0.25, 0.06, 0.12);
-  mb.beam(0.45, 0.95, -0.25, 0.45, 0.95, 0.25, 0.04, 0.04);
-  mb.hex('#9a9a9a').cbox(0.62, 0.7, 0, 0.3, 0.2, 0.3); // basket
-  mb.reset();
-  // wheel to wheel (and the bars): a parked bicycle is in the way along its whole length
-  segL(mb, x, z, yaw, -0.68, 0, 0.66, 0, 0.21, 1.0);
+  drawBicycle(mb, x, z, yaw, color);
+  segL(mb, x, z, yaw, -0.72, 0, 0.72, 0, 0.21, 1.0);
 }
 
 export function bollard(mb, x, z) {
