@@ -54,7 +54,50 @@ export const U = {
   uHoleMax: { value: Array.from({ length: HOLES }, () => new THREE.Vector3(-1e9, -1e9, -1e9)) },
   // ambient light inside buildings (interior materials ignore the sky and the sun)
   uInAmb: { value: new THREE.Color(0.6, 0.57, 0.52) },
+  // the perception layer (substances, see gfx/perception.js): set just for the frame's render
+  // and put back to these neutral values after it, so nothing about the world is ever changed
+  uPHueW: { value: 0 },        // hue swing of lights, neon and signs (0..1 of half a turn)
+  uPPhW: { value: 0 },         // its phase
+  uPNeon: { value: 1 },        // brightness of lights and neon
+  uPHalo: { value: 1 },        // size of the halos round lamps
+  uPBuild: { value: 0 },       // colour shift of the buildings themselves
+  uPBreath: { value: 0 },      // distant geometry breathing (metres)
+  uPPulseW: { value: 0 },      // lights pulsing
+  uPRefl: { value: 0 },        // extra strength of wet reflections
 };
+
+// The perception layer's shader code. Each part returns its input unchanged at the neutral
+// values (a uniform branch, so it costs next to nothing while sober).
+export const GLSL_PERC_V = /* glsl */`
+  uniform float uPBreath;
+  vec3 percBreath(vec3 wp) {
+    if (uPBreath < 0.0005) return vec3(0.0);
+    float d = distance(wp.xz, cameraPosition.xz);
+    float k = uPBreath * smoothstep(10.0, 80.0, d) * (1.0 + clamp(wp.y, 0.0, 200.0) * 0.012);
+    return vec3(sin(uTime * 0.8 + wp.y * 0.07 + wp.x * 0.013), 0.5 * sin(uTime * 0.6 + wp.x * 0.021 + wp.z * 0.017),
+                cos(uTime * 0.7 + wp.y * 0.06 + wp.z * 0.011)) * k;
+  }
+`;
+export const GLSL_PERC_F = /* glsl */`
+  uniform float uPHueW; uniform float uPPhW; uniform float uPNeon; uniform float uPBuild; uniform float uPPulseW; uniform float uPRefl;
+  vec3 pHueRot(vec3 c, float a) {
+    float cs = cos(a), sn = sin(a);
+    vec3 q = vec3(dot(c, vec3(0.299, 0.587, 0.114)), dot(c, vec3(0.596, -0.274, -0.322)), dot(c, vec3(0.211, -0.523, 0.312)));
+    q.yz = vec2(q.y * cs - q.z * sn, q.y * sn + q.z * cs);
+    return vec3(dot(q, vec3(1.0, 0.956, 0.621)), dot(q, vec3(1.0, -0.272, -0.647)), dot(q, vec3(1.0, -1.106, 1.703)));
+  }
+  // light sources, neon and signs: hue swinging through space and time, pulsing, brighter
+  vec3 percLight(vec3 e, vec3 wp) {
+    if (uPHueW > 0.001) e = max(pHueRot(e, uPHueW * 3.1416 * sin(uPPhW + wp.x * 0.045 + wp.z * 0.037 + wp.y * 0.06)), 0.0);
+    if (uPPulseW > 0.001) e *= 1.0 + uPPulseW * sin(uTime * 2.3 + wp.x * 0.13 - wp.z * 0.11 + wp.y * 0.2);
+    return e * uPNeon;
+  }
+  // the buildings' own colours drifting
+  vec3 percBuild(vec3 c, vec3 wp) {
+    if (uPBuild < 0.001) return c;
+    return max(mix(c, pHueRot(c, 2.6 * sin(uPPhW * 0.5 + wp.y * 0.035 + wp.x * 0.012 - wp.z * 0.01)) * 1.15, uPBuild), 0.0);
+  }
+`;
 
 // Wind on flexible parts: cables, banners, lanterns and loose posters carry a weight 0..1 in
 // bits 12-15 of their flags (see MeshBuilder.flex). They swing sideways, with a slow gust
@@ -122,7 +165,8 @@ function cityCompile(shader, material) {
       attribute vec4 aData;
       uniform float uTime; uniform float uWind; uniform mat4 uReflMat;
       varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;
-      ${GLSL_WIND}`)
+      ${GLSL_WIND}
+      ${GLSL_PERC_V}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vTUv = uv;
       if (aData.z > 4095.5) transformed += windFlex(position, objectNormal, int(aData.z + 0.5), uTime, uWind);
@@ -135,7 +179,8 @@ function cityCompile(shader, material) {
       vec4 wp4 = modelMatrix * vec4(transformed, 1.0);
       vWPos = wp4.xyz;
       vWNrm = mat3(modelMatrix) * objectNormal;
-      vReflCoord = uReflMat * wp4;`);
+      vReflCoord = uReflMat * wp4;
+      if (uPBreath > 0.0005) { mvPosition.xyz += mat3(viewMatrix) * percBreath(wp4.xyz); gl_Position = projectionMatrix * mvPosition; }`);
 
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
@@ -151,6 +196,7 @@ function cityCompile(shader, material) {
       #endif
       varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;
       ${GLSL_UTIL}
+      ${GLSL_PERC_F}
       // Curtains and blinds of a window cell: how much of the pane they cover at this point.
       float drapeCover(vec2 cell, vec2 loc) {
         float hb = h12(cell + 5.5);
@@ -456,6 +502,7 @@ function cityCompile(shader, material) {
         normal = normalize(normal + vec3(tilt * 0.14, 0.0) * glassM);
       }`)
     .replace('#include <emissivemap_fragment>', `
+      if (!INSIDE) diffuseColor.rgb = percBuild(diffuseColor.rgb, vWPos);
       {
         float selfE = vData.y;
         if (selfE > 0.0) {
@@ -469,6 +516,7 @@ function cityCompile(shader, material) {
           totalEmissiveRadiance = windowLight(tEw, vData.w * uOcc, int(vData.x + 0.5)) * winMul * uNight * 1.6
             + roomDay * glassM;
         }
+        if (!INSIDE) totalEmissiveRadiance = percLight(totalEmissiveRadiance, vWPos);
       }`)
     .replace('#include <opaque_fragment>', `
       if ((fl & 1) != 0 && uReflOn > 0.5 && damp > 0.001) {
@@ -479,7 +527,7 @@ function cityCompile(shader, material) {
         float ndv = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
         float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
         // a faint sheen on damp asphalt, a real mirror only in the puddles (softer by day)
-        float k = (damp * 0.03 * (1.0 - puddle) + puddle * 0.5 * mix(0.6, 1.0, uNight)) * mix(0.35, 1.0, fres);
+        float k = (damp * 0.03 * (1.0 - puddle) + puddle * 0.5 * mix(0.6, 1.0, uNight)) * mix(0.35, 1.0, fres) * (1.0 + uPRefl);
         outgoingLight = outgoingLight * (1.0 - k * 0.6) + refl * k;
       }
       // glass: stronger sky reflection than a plain dielectric (dark rooms behind the panes)
@@ -529,12 +577,14 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;
-        ${GLSL_WIND}`)
+        ${GLSL_WIND}
+        ${GLSL_PERC_V}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         if (aData.z > 4095.5) transformed += windFlex(position, objectNormal, int(aData.z + 0.5), uTime, uWind);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vWNrmI = mat3(modelMatrix) * objectNormal;`)
+        vWNrmI = mat3(modelMatrix) * objectNormal;
+        if (uPBreath > 0.0005) { mvPosition.xyz += mat3(viewMatrix) * percBreath(vWPos); gl_Position = projectionMatrix * mvPosition; }`)
       .replace('#include <common>', `#include <common>
         varying vec3 vWNrmI;`);
     shader.fragmentShader = shader.fragmentShader
@@ -542,7 +592,8 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
         uniform float uNight; uniform float uLamps; uniform float uTime; uniform float uFadeFar; uniform float uSignBoost;
         uniform vec3 uInAmb; varying vec3 vWNrmI;
         varying vec4 vData; varying vec3 vWPos;
-        ${GLSL_UTIL}`)
+        ${GLSL_UTIL}
+        ${GLSL_PERC_F}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         int fl = int(vData.z + 0.5);
         ${detail ? `{
@@ -562,6 +613,9 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
             on = 1.0; dim = 0.8; fk = 1.0;
           #endif
           totalEmissiveRadiance = diffuseColor.rgb * max(vData.y, 0.0) * on * dim * fk * uSignBoost;
+          #ifndef INTERIOR
+            totalEmissiveRadiance = percLight(totalEmissiveRadiance, vWPos);
+          #endif
         }`);
     if (interior) interiorLighting(shader, '1.0', 'vWNrmI'); else outdoorLighting(shader);
   };
@@ -579,10 +633,13 @@ export function makeGlowMaterial(detail = true) {
       attribute vec4 aGlow;
       attribute vec3 color;
       varying vec2 vUv; varying vec3 vCol; varying float vI; varying float vDist; varying float vKind;
-      uniform float uLamps; uniform float uNight; uniform float uWet;
+      uniform float uLamps; uniform float uNight; uniform float uWet; uniform float uTime; uniform float uPHalo;
+      ${GLSL_PERC_V}
+      ${GLSL_PERC_F}
       void main() {
         vUv = uv;
-        vCol = color;
+        vec3 gw = (modelMatrix * vec4(position, 1.0)).xyz;
+        vCol = percLight(color, gw);
         float kind = aGlow.z;
         bool halo = abs(kind - 1.0) < 0.5 || abs(kind - 3.0) < 0.5;
         bool always = kind > 1.5;
@@ -592,8 +649,9 @@ export function makeGlowMaterial(detail = true) {
         // nothing glows in daylight)
         vI = aGlow.x * on * uNight;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        if (uPBreath > 0.0005) mv.xyz += mat3(viewMatrix) * percBreath(gw);
         if (halo) {
-          mv.xy += (uv * 2.0 - 1.0) * aGlow.w;
+          mv.xy += (uv * 2.0 - 1.0) * aGlow.w * uPHalo;
           mv.z += aGlow.w * 0.5;
         } else {
           vI *= 0.5 * (1.0 + uWet * 0.25);
@@ -634,10 +692,13 @@ export function makeGrimeMaterial(atlas) {
     vertexShader: /* glsl */`
       attribute vec4 aData; attribute vec4 color;
       varying vec2 vUv; varying float vK; varying vec3 vWPos; varying vec3 vTint;
+      uniform float uTime;
+      ${GLSL_PERC_V}
       void main() {
         vUv = uv; vK = aData.w; vTint = color.rgb;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWPos = wp.xyz;
+        wp.xyz += percBreath(wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */`
@@ -678,7 +739,8 @@ export function makeDecalMaterial(atlas, interior = false) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;
-        ${GLSL_WIND}`)
+        ${GLSL_WIND}
+        ${GLSL_PERC_V}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         if (aData.z > 4095.5) transformed += windFlex(position, objectNormal, int(aData.z + 0.5), uTime, uWind);
         else if ((int(aData.z + 0.5) & 16) != 0) {
@@ -689,7 +751,8 @@ export function makeDecalMaterial(atlas, interior = false) {
         }`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vData = aData; vData.z = float(int(aData.z + 0.5) & 4095); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vWNrmI = mat3(modelMatrix) * objectNormal;`)
+        vWNrmI = mat3(modelMatrix) * objectNormal;
+        if (uPBreath > 0.0005) { mvPosition.xyz += mat3(viewMatrix) * percBreath(vWPos); gl_Position = projectionMatrix * mvPosition; }`)
       .replace('#include <common>', `#include <common>
         varying vec3 vWNrmI;`);
     shader.fragmentShader = shader.fragmentShader

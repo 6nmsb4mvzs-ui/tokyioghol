@@ -66,6 +66,26 @@
   #note { position: absolute; bottom: 168px; left: 50%; transform: translateX(-50%); max-width: min(520px, 80vw); background: var(--glass); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px;
     font-size: 13px; line-height: 1.5; text-align: center; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
   #note.on { opacity: 1; }
+  /* substances: what is active (top left) and the stash strip (after J / K) */
+  #effects { position: absolute; top: 18px; left: 22px; min-width: 180px; font-size: 12px; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); pointer-events: none; }
+  #effects .fx { display: grid; grid-template-columns: 10px auto 1fr; grid-template-rows: auto 3px; column-gap: 7px; align-items: center; margin-bottom: 7px; }
+  #effects .fx i { width: 8px; height: 8px; border-radius: 50%; grid-row: 1; }
+  #effects .fx .n { color: #eef; letter-spacing: 0.04em; }
+  #effects .fx .p { color: #9ab; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; text-align: right; }
+  #effects .fx b { grid-column: 2 / 4; grid-row: 2; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+  #effects .fx s { display: block; height: 100%; border-radius: 2px; transition: width 0.4s; }
+  #stash { position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 12px; white-space: nowrap;
+    opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
+  #stash.on { opacity: 1; }
+  #stash .it { display: inline-block; padding: 3px 8px; margin: 0 2px; border-radius: 8px; color: #aab; border: 1px solid transparent; }
+  #stash .it .jp { font-size: 10px; margin-right: 5px; opacity: 0.7; }
+  #stash .it em { font-style: normal; margin-left: 5px; color: #889; }
+  #stash .it.on { color: #fff; border-color: var(--c); box-shadow: 0 0 8px -2px var(--c); }
+  #stash .it.on em { color: var(--c); }
+  #stash .k { margin-left: 10px; color: #889; font-size: 11px; }
+  #stash .k kbd { font-size: 10px; padding: 0 4px; }
+  #stash .ds { color: #9ab; font-size: 11px; margin-top: 4px; white-space: normal; }
+  #stash .e { color: #9ab; }
   /* transit: departures at a stop / platform, the next stop while riding */
   #transit { position: absolute; top: 96px; right: 22px; width: 250px; background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 8px;
     font-size: 12px; line-height: 1.45; opacity: 0; transform: translateX(12px); transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
@@ -129,6 +149,7 @@
     <kbd>Mouse</kbd> look &nbsp; <kbd>Wheel</kbd> zoom &nbsp; <kbd>V</kbd> first person &nbsp; <kbd>U</kbd> umbrella<br>
     <kbd>B</kbd> skateboard &nbsp; <kbd>7</kbd> phone &nbsp; <kbd>8</kbd> smoke &nbsp; <kbd>E</kbd> at a parked car: drive it<br>
     <kbd>9</kbd> drink &nbsp; <kbd>0</kbd> food &nbsp; <kbd>G</kbd> put away &nbsp; <kbd>N</kbd> headphones &nbsp; <kbd>E</kbd> benches, walls, railings, vending machines<br>
+    <kbd>J</kbd> pick from your stash &nbsp; <kbd>K</kbd> take it &nbsp; (more at konbini, bar, club and vintage counters)<br>
     On the board: <kbd>Space</kbd> ollie &nbsp; <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flips &nbsp; <kbd>C</kbd> manual &nbsp; <kbd>S</kbd> brake / powerslide &nbsp; come down on rails and kerbs to grind<br>
     <kbd>1</kbd> wave &nbsp; <kbd>2</kbd> dance &nbsp; <kbd>3</kbd> sit &nbsp; <kbd>4</kbd> selfie &nbsp; <kbd>5</kbd> stretch &nbsp; <kbd>6</kbd> squat<br>
     <kbd>M</kbd> map &amp; travel &nbsp; <kbd>T</kbd> +1 hour &nbsp; <kbd>R</kbd> weather &nbsp; <kbd>P</kbd> photo mode &nbsp; <kbd>Esc</kbd> menu
@@ -138,11 +159,13 @@
 <div id="hud">
   <div id="district"><div id="dname-jp" class="jp"></div><div id="dname-en"></div></div>
   <div id="topright"><div id="clock">--:--</div><div id="weather"></div><div id="fps"></div></div>
+  <div id="effects"></div>
   <canvas id="minimap" width="380" height="380"></canvas>
-  <div id="help" class="hidden"><kbd>E</kbd> use · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>R</kbd> weather · <kbd>V</kbd> camera · <kbd>B</kbd> board · <kbd>E</kbd> at a car: drive · <kbd>7</kbd> phone · <kbd>8</kbd> smoke · <kbd>9</kbd> drink · <kbd>0</kbd> food · <kbd>G</kbd> bag · <kbd>N</kbd> headphones · board: <kbd>Space</kbd> ollie, <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flips, <kbd>C</kbd> manual · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>P</kbd> photo · <kbd>H</kbd> hide</div>
+  <div id="help" class="hidden"><kbd>E</kbd> use · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>R</kbd> weather · <kbd>V</kbd> camera · <kbd>B</kbd> board · <kbd>E</kbd> at a car: drive · <kbd>7</kbd> phone · <kbd>8</kbd> smoke · <kbd>9</kbd> drink · <kbd>0</kbd> food · <kbd>G</kbd> bag · <kbd>N</kbd> headphones · <kbd>J</kbd> stash · <kbd>K</kbd> take · board: <kbd>Space</kbd> ollie, <kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd> flips, <kbd>C</kbd> manual · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>P</kbd> photo · <kbd>H</kbd> hide</div>
   <div id="toast"></div>
   <div id="note"></div>
   <div id="prompt"></div>
+  <div id="stash"></div>
   <div id="transit"></div>
   <div id="drive"><div class="spd"><b id="drv-v">0</b><span>km/h</span></div><div id="drv-g">P</div><div id="drv-x"></div>
     <div class="keys"><kbd>W</kbd><kbd>S</kbd> drive/brake/reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>Q</kbd> horn · <kbd>L</kbd> lights · <kbd>C</kbd> cruise · <kbd>V</kbd> view · <kbd>E</kbd> out</div></div>
@@ -213,6 +236,7 @@
     <span>Driving</span><span><kbd>W</kbd> accelerate · <kbd>S</kbd> brake, then reverse · <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>Q</kbd> horn · <kbd>L</kbd> headlights auto / on / off · <kbd>C</kbd> cruise control · <kbd>V</kbd> cabin view</span>
     <span><kbd>7</kbd></span><span>Phone out / away</span>
     <span><kbd>8</kbd></span><span>Light a cigarette / put it out</span>
+    <span><kbd>J</kbd> / <kbd>K</kbd></span><span>Pick something from your stash / take it (fictional substances; effects build up, peak and fade over minutes; buy more at counters)</span>
     <span><kbd>M</kbd></span><span>Map — click to travel</span>
     <span><kbd>T</kbd></span><span>Skip one hour</span>
     <span><kbd>R</kbd></span><span>Cycle weather</span>

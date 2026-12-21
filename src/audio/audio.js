@@ -18,6 +18,7 @@ import { CarSound } from './cars.js';
 import { AnimalSound } from './animals.js';
 import { CrowdSound } from './crowd.js';
 import { PlayerSound } from './player.js';
+import { AudioPerception } from './perception.js';
 
 // spatial sources: voices per kind, audible range, distance falloff, level
 const KINDS = {
@@ -53,7 +54,11 @@ export class Audio {
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.master.gain.value = this.volume;
     const comp = c.createDynamicsCompressor();
-    this.master.connect(comp); comp.connect(c.destination);
+    // (the plain path to the compressor; the substances' processing chain is crossfaded in
+    // beside it while it is needed, see perception.js)
+    this.comp = comp;
+    this.dry = c.createGain();
+    this.master.connect(this.dry); this.dry.connect(comp); comp.connect(c.destination);
     // the street: everything outdoors goes through this bus, muffled when the player is inside
     this.outF = c.createBiquadFilter(); this.outF.type = 'lowpass'; this.outF.frequency.value = 18000; this.outF.Q.value = 0.5;
     this.outG = c.createGain(); this.outF.connect(this.outG); this.outG.connect(this.master);
@@ -111,6 +116,7 @@ export class Audio {
     this.animals = new AnimalSound(this);
     this.crowd = new CrowdSound(this);
     this.pl = new PlayerSound(this);
+    this.fx = new AudioPerception(this);
   }
   // a looping positional voice of one kind: sound graph -> gain -> panner -> master
   voice(kind) {
@@ -229,7 +235,11 @@ export class Audio {
     this.room.gain.setTargetAtTime(ik * 0.018, now, 0.3);
     this.music.update(inV && ik > 0.01 ? styleFor(inV.kind, inV.variant) : null, ik);
     if (shots) for (const s of shots) this.oneShot(s, g);
-    const set = (node, v) => node.gain.setTargetAtTime(v, now, 0.4);
+    // the substances: the city's ambience louder or quieter, swelling (perception.js does the rest)
+    const so = g.subs ? g.subs.stack.out : null;
+    const amb = so ? Math.max(0.1, (1 + so.amb) * (1 + so.ambSwell * 0.45 * Math.sin(now * 0.23))) : 1;
+    this.ambK = amb;
+    const set = (node, v) => node.gain.setTargetAtTime(v * amb, now, 0.4);
     // distant city rumble, louder in busy districts
     const dist = g.city.districtAt(p.x, p.z);
     const indoorPark = dist.type === 'park';
@@ -286,6 +296,8 @@ export class Audio {
       g.weather.thunderAt -= dt;
       if (g.weather.thunderAt <= 0) { g.weather.thunderAt = undefined; this.burst(90, 0.5, 3.5, 0.7, 'lowpass', 0, this.outF); this.burst(160, 0.5, 2.0, 0.4, 'lowpass', 0.2, this.outF); }
     }
+    // the substances: the processing chain on the whole mix, and their own sound layers
+    if (g.subs) this.fx.update(dt, so, g.subs.stack.audible, g.subs.stack);
   }
 
   // one footstep on a floor (null: the street)
@@ -434,6 +446,6 @@ export class Audio {
     // water lapping near canals, rivers and the shore
     const city = g.city, px = g.player.pos.x, pz = g.player.pos.z;
     const wd = Math.min(Math.max(0, city.waterSD(px, pz)), Math.max(0, city.coastSD(px, pz)));
-    this.water.gain.setTargetAtTime(Math.max(0, 1 - wd / 45) * (0.05 + 0.02 * Math.sin(now * 0.7)), now, 0.5);
+    this.water.gain.setTargetAtTime(Math.max(0, 1 - wd / 45) * (0.05 + 0.02 * Math.sin(now * 0.7)) * (this.ambK || 1), now, 0.5);
   }
 }

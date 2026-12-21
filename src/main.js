@@ -26,6 +26,8 @@ import { Traffic } from './world/traffic/system.js';
 import { Wildlife } from './world/wildlife/system.js';
 import { People } from './world/npc/system.js';
 import { Street } from './world/street.js';
+import { Substances } from './subs/system.js';
+import { Perception } from './gfx/perception.js';
 
 const $ = (id) => document.getElementById(id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -106,6 +108,9 @@ class Game {
     await this.progress(0.9, 'Switching on the signals…');
     this.signalTime = 0;
     this.rnd.init(this.scene, this.camera);
+    // the substances' perception layer: grade-pass effects, world uniforms, camera, fog, bloom,
+    // applied around each frame's render and put back after it
+    this.perc = new Perception(this.rnd, this.camera, this.scene);
     this.hud = new HUD(this);
     this.hud.renderMap(this.city);
     this.updater = new Updater(this.hud);
@@ -123,6 +128,8 @@ class Game {
     // benches, ledges, walls, railings, vending machines and bins the player can use
     this.street = new Street(this);
     this.player.people = this.people;
+    // fictional substances taken from the bag: the effect stack and its blended parameters
+    this.subs = new Substances(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -364,6 +371,10 @@ class Game {
       // short notes from the player (hands full, not while running...)
       const pm = this.player.msgs;
       if (pm.length) { if (!warm) this.hud.note(pm[pm.length - 1]); pm.length = 0; }
+      // the substances: doses from the hands, the effect stack, its notes
+      this.subs.update(dt);
+      const sn = this.subs.notes;
+      if (sn.length) { if (!warm) this.hud.note(sn[sn.length - 1]); sn.length = 0; }
       I.update(dt, this.player);
       // a shorter camera boom in small rooms and inside a car
       const iv = I.inside;
@@ -423,9 +434,15 @@ class Game {
     this.people.present(this.camera);
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
+    // the substances change how this frame is seen (camera, fog, bloom, world and grade
+    // uniforms) and nothing else: end() puts it all back once the frame is drawn
+    const fxa = this.audio && this.audio.fx;
+    this.perc.level = fxa ? fxa.level : 0;
+    this.perc.begin(dt, this.subs.stack.out, this.subs.stack.visual, fxa ? fxa.react : false);
     this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
     this.rnd.renderReflection(this.world);
     this.rnd.render(dt);
+    this.perc.end();
     this.hud.update(dt);
     if (this.audio) this.audio.update(dt, this);
     void S;

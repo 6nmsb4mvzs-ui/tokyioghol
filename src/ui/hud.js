@@ -3,6 +3,7 @@ import { WORLD, DTYPES } from '../world/data.js';
 import { SCRAMBLE } from '../world/layout.js';
 import { FIELD } from '../world/geo.js';
 import { WEATHER_NAMES } from '../gfx/weather.js';
+import { SUB, CATS } from '../subs/defs.js';
 
 const $ = (id) => document.getElementById(id);
 const MX0 = WORLD.x0, MZ0 = WORLD.z0, MW = WORLD.x1 - WORLD.x0, MH = WORLD.z1 - WORLD.z0, MS = 0.7; // map px per metre
@@ -349,6 +350,55 @@ export class HUD {
     if (this.noteT > 0) { this.noteT -= dt; if (this.noteT <= 0) $('note').classList.remove('on'); }
     this.trT = (this.trT || 0) - dt;
     if (this.trT <= 0 && g.transit) { this.trT = 0.5; this.drawTransit(); }
+    this.drawSubs(dt);
+  }
+  // the substances: what is active (under the clock), the stash strip (after J or K, and while
+  // something is being taken), and the HUD itself drifting a little under the stronger ones
+  drawSubs(dt) {
+    const g = this.g;
+    if (!g.subs) return;
+    const esc = (t) => String(t).replace(/[<>&"]/g, '');
+    this.subT = (this.subT || 0) - dt;
+    if (this.subT <= 0) {
+      this.subT = 0.25;
+      const st = g.subs.stack;
+      let html = '';
+      if (!this.open && g.started && !this.hidden) {
+        const act = st.active().filter((a) => a.w > 0.02 || a.phase === 'latent' || a.phase === 'onset').sort((a, b) => b.w - a.w);
+        html = act.map((a) => {
+          const c = (CATS[a.cat] || CATS.after).col;
+          return `<div class="fx"><i style="background:${c};box-shadow:0 0 6px ${c}"></i><span class="n">${esc(a.name)}</span>`
+            + `<span class="p">${esc(g.subs.phaseWord(a.phase))}</span><b><s style="width:${Math.round(Math.min(1, a.w) * 100)}%;background:${c}"></s></b></div>`;
+        }).join('');
+      }
+      if (html !== this.fxHtml) { this.fxHtml = html; $('effects').innerHTML = html; }
+      // the stash strip
+      const S = g.player.anim.items && g.player.anim.items.sub;
+      this.stashT = Math.max(0, (this.stashT || 0) - 0.25);
+      const busy = !!(S && g.player.anim.items.seq && g.player.anim.items.seq.name === 'sub');
+      let sh = '';
+      if (S && (this.stashT > 0 || busy) && !this.open && g.started && !this.hidden) {
+        if (!S.stash.length) sh = '<span class="e">Nothing special in your bag</span>';
+        else sh = S.stash.map((e, i) => {
+          const d = SUB[e.id], c = (CATS[d.cat] || CATS.after).col, on = i === S.sel;
+          return `<span class="it${on ? ' on' : ''}" style="--c:${c}"><span class="jp">${esc(d.jp)}</span>${esc(d.name)}<em>×${e.left}</em></span>`;
+        }).join('') + '<span class="k"><kbd>J</kbd> next <kbd>K</kbd> take</span>';
+        const d = S.selected();
+        if (d) sh += `<div class="ds">${esc(d.desc)}</div>`;
+      }
+      if (sh !== this.stHtml) { this.stHtml = sh; const el = $('stash'); if (sh) el.innerHTML = sh; el.classList.toggle('on', !!sh); }
+    }
+    // the HUD drifts and shifts colour a little: interaction feedback under the influence
+    const o = g.subs.stack.out, k = g.subs.stack.level > 1e-4 ? Math.min(1, o.hud) : 0;
+    const el = this.hudEl || (this.hudEl = $('hud'));
+    if (k > 0.01) {
+      const t = performance.now() / 1000;
+      const x = Math.sin(t * 0.7) * 4 * k + Math.sin(t * 2.3) * 1.2 * k, y = Math.cos(t * 0.53) * 3 * k;
+      const hue = Math.min(1, o.hueAmp + Math.abs(o.hue)) * 40 * Math.sin(t * 0.21) * k;
+      el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) skewX(${(Math.sin(t * 0.37) * 1.5 * k).toFixed(2)}deg)`;
+      el.style.filter = Math.abs(hue) > 0.5 ? `hue-rotate(${hue.toFixed(0)}deg)` : '';
+      this.hudFx = true;
+    } else if (this.hudFx) { this.hudFx = false; el.style.transform = ''; el.style.filter = ''; }
   }
   // speed, gear and what is switched on, while the player drives (written only when it changes)
   drawDrive(g) {
@@ -414,7 +464,10 @@ export class HUD {
       else if (e.code === 'KeyM') this.show(this.open === 'map' ? null : this.open ? this.open : 'map');
       else if (e.code === 'KeyP' && !this.open) document.body.classList.toggle('photo');
       else if (e.code === 'KeyH' && !this.open) $('help').classList.toggle('hidden');
-      else if (e.code === 'KeyT' && !this.open) { g.tod.hours = (g.tod.hours + 1) % 24; }
+      // T: an hour later (a game hour is a real minute, so whatever was taken moves on a minute)
+      else if (e.code === 'KeyT' && !this.open) { g.tod.hours = (g.tod.hours + 1) % 24; if (g.subs) g.subs.skip(60); }
+      // J, K: the stash strip shows what is in the bag and what is picked
+      else if ((e.code === 'KeyJ' || e.code === 'KeyK') && !this.open) this.stashT = 4;
       else if (e.code === 'KeyR' && !this.open) {
         const order = WEATHER_NAMES;
         const i = order.indexOf(g.weather.state);

@@ -37,6 +37,8 @@ export class Player {
     this.anim = new Animator(this.char);
     this.boardSpeed = 0;
     this.req = { board: false, phone: false, smoke: false };
+    this.fx = null;                       // the substances' blended effect parameters (subs/system.js)
+    this.mvLag = new THREE.Vector2();     // the move input as the body hears it, under input lag
     this.landV = 0;
     this.camPos = new THREE.Vector3();
     this.camDist = this.dist;
@@ -109,6 +111,10 @@ export class Player {
   update(dt, camera, rain) {
     this.cam = camera;
     const inp = this.input;
+    // the substances' effects (subs/system.js; null when sober): only targets and response
+    // rates are scaled, in narrow ranges, so the physics and the controls stay as they are
+    const SFX = this.fx;
+    this.anim.fx = SFX;
     // --- look
     const look = inp.consumeLook();
     if (look.x || look.y) this.lookIdle = 0; else this.lookIdle += dt;
@@ -144,6 +150,9 @@ export class Player {
     if (inp.pressed('Digit0')) this.req.item = 'food';
     if (inp.pressed('KeyG')) this.req.item = 'bag';
     if (inp.pressed('KeyN')) this.req.item = 'phones';
+    // the substances in the bag: J picks one, K takes it (subuse.js)
+    if (inp.pressed('KeyJ')) this.req.item = 'subSel';
+    if (inp.pressed('KeyK')) this.req.item = 'sub';
     // the camera comes round to show her face when she sits down or leans on a wall (until the
     // mouse moves it)
     if (this.camSwing !== undefined) {
@@ -170,6 +179,14 @@ export class Player {
     const rx = -fz, rz = fx;
     let dx = 0, dz = 0, mlen = mv.len;
     if (mv.len > 0.01) { dx = (fx * mv.y + rx * mv.x) / mv.len; dz = (fz * mv.y + rz * mv.x) / mv.len; }
+    // a dissociated mind: the body answers the keys a moment late (at most a tenth of a second)
+    const lagT = SFX ? SFX.inLag : 0;
+    if (lagT > 0.002 && !Bd.riding) {
+      const k = 1 - Math.exp(-dt / lagT);
+      this.mvLag.x += (dx * mlen - this.mvLag.x) * k; this.mvLag.y += (dz * mlen - this.mvLag.y) * k;
+      mlen = Math.min(1, this.mvLag.length());
+      if (mlen > 0.01) { dx = this.mvLag.x / Math.max(1e-6, this.mvLag.length()); dz = this.mvLag.y / Math.max(1e-6, this.mvLag.length()); } else { dx = dz = 0; mlen = 0; }
+    } else this.mvLag.set(dx * mlen, dz * mlen);
     let auto = null;
     if (this.auto && !Bd.active) { auto = this.autoStep(dt); if (auto) { dx = auto.dx; dz = auto.dz; mlen = auto.len; } }
     this.ride = { throttle: false, brake: false, pushTarget: run ? BOMB : CRUISE };
@@ -199,9 +216,9 @@ export class Player {
       this.boardSpeed = 0;
       // stumbling out of a bail or taking a hard landing: the legs answer slowly
       const ctl = this.hardT > 0 ? 0.4 : 1;
-      const target = mlen > 0.01 ? (auto ? WALK : sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mlen) : 0;
+      const target = mlen > 0.01 ? (auto ? WALK : sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mlen) * (SFX ? 1 + SFX.speed : 1) : 0;
       const water = this.inWater > 0 ? 0.45 : 1;
-      const accel = this.grounded ? 12 * ctl : 3;
+      const accel = this.grounded ? 12 * ctl * (SFX ? 1 + SFX.accel : 1) : 3;
       this.vel.x = lerp(this.vel.x, dx * target * water, 1 - Math.exp(-accel * dt));
       this.vel.z = lerp(this.vel.z, dz * target * water, 1 - Math.exp(-accel * dt));
       if (this.fp && !auto) this.facing = this.yaw + Math.PI;
@@ -209,7 +226,7 @@ export class Player {
         const want = Math.atan2(dx, dz);
         let d = want - this.facing;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        this.facing += d * (1 - Math.exp(-12 * ctl * dt));
+        this.facing += d * (1 - Math.exp(-12 * ctl * (SFX ? 1 + SFX.turn : 1) * dt));
       }
       if (inp.pressed('Space') && (this.grounded || this.inWater > 0) && this.jumpT < 0) {
         if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }

@@ -254,6 +254,9 @@ function konbiniFill(ib) {
     rp.item(0, 0.1, 0.3, { label: 'Radio', text: 'An old radio, tuned to a baseball game. The volume knob is missing.', r: 0.8 });
     rp.end();
   }
+  // behind the till, with the cigarettes: the fictional substances this kind of shop sells
+  // (subs/defs.js SOLD; the manager hands them over through game.subs.buy)
+  ib.item(...cp(0.9, cLen * 0.3), r.y0 + 1.0, { label: 'Ask for something from behind the till', buy: 'sub', shop: 'konbini', r: 0.9 });
   ib.item(...cp(0.9, 0), r.y0 + 1.0, { label: 'Counter', text: mini ? 'A bell on the counter and a hand-written card: "Ring for service". It is very quiet.' : 'The self-checkout screen loops an advert for seasonal oden. Nobody is behind the counter.', r: 1.2 });
   // drinks coolers along the back wall (and a door to the stock room)
   const fz = r.z0;
@@ -426,6 +429,7 @@ function vintageFill(ib) {
   ib.m(L.SHOJI, 1.2, F_ALWAYS).hex('#ffd8a0'); ib.mb.cyl(0, 0.3, 0, 0.13, 0.08, 0.16, 10, 1);
   lp.light(0, 0.4, 0.2, '#ffc890', 0.7, 3.5);
   lp.end();
+  ib.item(tx + 0.55, r.y0 + 1.0, r.z0 + 1.7, { label: 'Ask about the tin under the counter', buy: 'sub', shop: 'vintage', r: 0.8 });
   ib.item(tx, r.y0 + 1.0, r.z0 + 1.9, { label: 'Counter', text: rng.pick(['A sign: "Prices are negotiable. The owner is not." The chair behind the counter is still warm.', 'Price tags written on masking tape. A cat figurine sits by the till, waving one paw.']), r: 1.0 });
   // walls: dense rails (clothes), shelves of things (antiques), records and books
   for (const w of ['l', 'r', 'b']) {
@@ -865,6 +869,7 @@ function barFill(ib) {
   if (vr !== 1) for (let z = zc - len / 2 + 0.35; z < zc + len / 2 - 0.2; z += 0.6) P.stool(ib, cb + sg * 0.95, z, a + PI, 0.76, '#2a2a2a', vr === 2 ? '#6a1a2a' : '#3a2a20');
   for (let k = 0; k < Math.floor(len / 0.9); k++) if (rng.chance(0.55)) P.tableTop(ib, ...pt(cb, zc, a, -len / 2 + 0.4 + k * 0.9, 0.35), ch, 'bar');
   ib.take(Math.min(cb, cb + sg * 1.25), zc - len / 2, Math.max(cb, cb + sg * 1.25), zc + len / 2);
+  ib.item(...pt(cb, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Ask the bartender for a smoke', buy: 'sub', shop: 'bar', r: 1.0 });
   ib.item(...pt(cb, zc, a, 0, 0.9), r.y0 + 1.1, { label: 'Bar', text: [
     rng.pick(['A coaster with a phone number on it. A highball with the ice still clinking.', 'Jazz from a turntable behind the bar. Nobody is pouring tonight, but the music plays on.']),
     rng.pick(['Paper menus taped to the tiles: beer ¥400, skewers ¥150. A plate of edamame shells.', 'A row of empty mugs, still cold. Someone\'s umbrella hangs on the counter edge.']),
@@ -943,6 +948,7 @@ function clubFill(ib) {
   glow(ib, '#3ac8ff', 1.8, -len / 2, 0.08, 0.56, len / 2, 0.1, 0.58, { sides: 4 });
   gp.end();
   ib.take(Math.min(sx, sx + sg * 1.6), zc - len / 2, Math.max(sx, sx + sg * 1.6), zc + len / 2);
+  ib.item(...pt(sx + sg * 1.0, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Party favours (end of the bar)', buy: 'sub', shop: 'club', r: 1.0 });
   ib.item(...pt(sx + sg * 1.0, zc, a, 0, 0.9), r.y0 + 1.1, { label: 'Bar', text: 'Plastic cups, a bucket of melting ice, drink tickets taped to the counter.', r: 1.3 });
   // a dance floor of lit tiles in the middle, sofas along the other wall
   const dz0 = r.z0 + 2.4, dz1 = r.z1 - 2.6, dx0 = r.x0 + (sd === 'l' ? 2.2 : 1.2), dx1 = r.x1 - (sd === 'r' ? 2.2 : 1.2);

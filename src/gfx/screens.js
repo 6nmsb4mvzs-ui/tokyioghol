@@ -4,7 +4,7 @@
 // Each sign has its own seed, so the content, cycle length and transitions are
 // independent and never change in step with the neighbours.
 import * as THREE from 'three';
-import { U } from './materials.js';
+import { U, GLSL_PERC_V, GLSL_PERC_F } from './materials.js';
 import { SIGNS } from './signs.js';
 
 export const SCREEN_KIND = { video: 0, vled: 1, small: 2, ticker: 3, info: 4 };
@@ -71,14 +71,23 @@ export function buildScreens(city, scene, atlas) {
       uRectsV: { value: rectList(SIGNS.vsign, 16) },
       uRectsH: { value: rectList([...(SIGNS.hsign || []), ...(SIGNS.tenant || [])], 16) },
       uTime: U.uTime, uNight: U.uNight, uFogColor: U.uFogColor, uFogDensity: U.uFogDensity,
+      uPHueW: U.uPHueW, uPPhW: U.uPPhW, uPNeon: U.uPNeon, uPBuild: U.uPBuild, uPPulseW: U.uPPulseW, uPRefl: U.uPRefl, uPBreath: U.uPBreath,
     },
     vertexShader: /* glsl */`
-      attribute vec4 aSeed; varying vec2 vUv; varying vec4 vSeed; varying float vDist;
-      void main(){ vUv = uv; vSeed = aSeed; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      attribute vec4 aSeed; varying vec2 vUv; varying vec4 vSeed; varying float vDist; varying vec3 vWP;
+      uniform float uTime;
+      ${GLSL_PERC_V}
+      void main(){
+        vUv = uv; vSeed = aSeed; vWP = (modelMatrix * vec4(position, 1.0)).xyz;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        if (uPBreath > 0.0005) mv.xyz += mat3(viewMatrix) * percBreath(vWP);
+        vDist = -mv.z; gl_Position = projectionMatrix * mv;
+      }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uAtlas; uniform vec4 uRects[40]; uniform vec4 uRectsV[16]; uniform vec4 uRectsH[16];
       uniform float uTime; uniform float uNight; uniform vec3 uFogColor; uniform float uFogDensity;
-      varying vec2 vUv; varying vec4 vSeed; varying float vDist;
+      varying vec2 vUv; varying vec4 vSeed; varying float vDist; varying vec3 vWP;
+      ${GLSL_PERC_F}
       float h(float x){ return fract(sin(x * 91.7) * 43758.5); }
       vec3 hue(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
       vec4 rA(float k){ int i = int(mod(k, 40.0)); vec4 r = uRects[0]; for (int j = 0; j < 40; j++) if (j == i) r = uRects[j]; return r; }
@@ -203,6 +212,7 @@ export function buildScreens(city, scene, atlas) {
         // each sign breathes a little on its own
         c *= 0.9 + 0.1 * sin(uTime * (0.5 + sd) + sd * 40.0);
         c *= mix(1.0, 2.6, uNight);
+        c = percLight(c, vWP);
         float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDist * vDist);
         gl_FragColor = vec4(mix(c, uFogColor, fog * 0.85), 1.0);
         #include <tonemapping_fragment>

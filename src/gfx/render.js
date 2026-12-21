@@ -1,4 +1,5 @@
-// Renderer, planar ground reflections, pooled point lights and post-processing.
+// Renderer, planar ground reflections, pooled point lights and post-processing (bloom, the
+// colour grade with the perception effects, trails).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -7,41 +8,10 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { U, INDOOR_DECAY } from './materials.js';
 import { LAYER_REFLECT } from '../world/world.js';
+import { GRADE_UNIFORMS, GRADE_VERT, GRADE_FRAG, TrailPass } from './perception.js';
 
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uTime: { value: 0 },
-    uVignette: { value: 0.32 },
-    uGrain: { value: 0.035 },
-    uSat: { value: 1.08 },
-    uCA: { value: 0.0012 },
-    uTint: { value: new THREE.Vector3(1, 1, 1) },
-    uWetLens: { value: 0 },
-  },
-  vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; uniform float uSat; uniform float uCA; uniform vec3 uTint;
-    varying vec2 vUv;
-    float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-    void main() {
-      vec2 c = vUv - 0.5;
-      float r2 = dot(c, c);
-      vec2 off = c * uCA * (1.0 + r2 * 4.0);
-      vec3 col;
-      col.r = texture2D(tDiffuse, vUv + off).r;
-      col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv - off).b;
-      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(vec3(l), col, uSat);
-      col *= uTint;
-      // gentle split toning: cool shadows, warm highlights
-      col += (vec3(-0.004, 0.0, 0.012)) * (1.0 - smoothstep(0.0, 0.25, l));
-      col *= 1.0 - uVignette * smoothstep(0.08, 0.7, r2 * 1.6);
-      col += (h12(vUv * 1931.0 + fract(uTime) * 91.0) - 0.5) * uGrain * (0.4 + 0.6 * (1.0 - smoothstep(0.0, 0.5, l)));
-      gl_FragColor = vec4(max(col, 0.0), 1.0);
-    }`,
-};
+// the colour grade, which is also the perception pass (see perception.js)
+const GradeShader = { uniforms: GRADE_UNIFORMS(), vertexShader: GRADE_VERT, fragmentShader: GRADE_FRAG };
 
 export class Renderer {
   constructor(canvas) {
@@ -80,6 +50,9 @@ export class Renderer {
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
+    // keeps the graded frame for visual trails (enabled only while there are trails)
+    this.trail = new TrailPass();
+    this.composer.addPass(this.trail);
     this.composer.addPass(new OutputPass());
     // pooled point lights (fixed count keeps shader programs stable)
     for (let i = 0; i < 12; i++) {

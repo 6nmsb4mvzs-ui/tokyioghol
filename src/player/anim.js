@@ -47,6 +47,9 @@ export class Animator {
     this.gear = new Gear(this);
     this.items = new Items(this);
     this.pendingPhone = false; this.pendingSmoke = false;
+    this.pendingSmokeKind = null;   // a clove cigarette or a roll from the stash (subuse.js)
+    this.subEvents = [];      // doses taken, for the substances system (subs/system.js)
+    this.fx = null;           // the substances' effects on movement (player.js sets it)
     this.notes = [];          // short messages for the player (hands full, not while running...)
     // weight transfer: speed lagged behind the real one (starting leans forward, stopping
     // sits back), a spring for the lean, and how out of breath a sprint has left her
@@ -122,7 +125,9 @@ export class Animator {
     this.accLV += ((leadT - this.accL) * 70 - this.accLV * 12) * dt;
     this.accL += this.accLV * dt;
     // out of breath after sprinting: the chest heaves for a while once she stops
-    this.tired = clamp(this.tired + (spK > 0.5 ? dt * 0.12 : runK > 0.5 ? dt * 0.04 : -dt * 0.05), 0, 1);
+    // (a stimulant keeps her from tiring; other effects leave her short of breath sooner)
+    const stam = Math.max(0, 1 + (this.fx ? this.fx.stamina : 0));
+    this.tired = clamp(this.tired + (spK > 0.5 ? dt * 0.12 * stam : runK > 0.5 ? dt * 0.04 * stam : -dt * 0.05), 0, 1);
     if (s.landed) {
       const imp = clamp((-s.landV - 1.5) / 11, 0, 1.4);
       this.landV += imp * 2.9 + 0.3;
@@ -236,7 +241,7 @@ export class Animator {
     if (B.want || B.active) {
       G.stopPhone(true);
       if (G.smoking) G.stopSmoke(s, 'flick');
-      this.pendingPhone = this.pendingSmoke = false;
+      this.pendingPhone = this.pendingSmoke = false; this.pendingSmokeKind = null;
       if (this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; this.emoteFast = true; }
       this.action = null;
     } else {
@@ -251,12 +256,16 @@ export class Animator {
         else if (!G.smoking) {
           if (I.usesArm(0)) this.note('Your hands are full.');
           else if (s.where === 'indoor' || s.where === 'transit') this.note(s.where === 'transit' ? 'No smoking on board.' : 'No smoking in here.');
-          else { if (G.phoneOn) G.stopPhone(); this.pendingSmoke = true; this.pendingPhone = false; }
+          else { if (G.phoneOn) G.stopPhone(); this.pendingSmoke = true; this.pendingSmokeKind = null; this.pendingPhone = false; }
         }
       }
       if ((this.pendingPhone || this.pendingSmoke) && this.emote && this.emoteOut === 0) { this.emoteOut = 1e-4; }
       if (this.pendingPhone && !G.smoking && !this.emote) { G.startPhone(); this.pendingPhone = false; }
-      if (this.pendingSmoke && !G.phoneOn && !this.emote) { G.startSmoke(); this.pendingSmoke = false; this.action = null; }
+      if (this.pendingSmoke && !G.phoneOn && !this.emote) {
+        G.startSmoke(this.pendingSmokeKind);
+        if (this.pendingSmokeKind) this.items.sub.consume(this.pendingSmokeKind);
+        this.pendingSmoke = false; this.pendingSmokeKind = null; this.action = null;
+      }
     }
     if (s.itemReq) this.note(this.items.tryStart(s.itemReq, s));
     if (s.speed > 3.6 || s.inWater > 0 || !s.grounded && s.vy < -6) {

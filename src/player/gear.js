@@ -7,6 +7,7 @@ import {
   clamp, lerp, sstep, damp, env, ANKLE, Arm, armIK, armIKRoot, placeHand, chestPoint, bez, hipFrame, headFrame, handFrame,
 } from './ik.js';
 import { headPoint, faceBump } from './rig.js';
+import { SUB } from '../subs/defs.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
 const T_DRAW = 1.55, T_CLOSE = 1.5, T_LIGHT = 4.4;
@@ -41,7 +42,8 @@ export class Gear {
     this.ph = { state: 'off', t: 0, out: 0, w: 0 };
     this.phoneVis = 0;
     // smoking (key 8)
-    this.sm = { state: 'off', t: 0, anchor: 'none', burn: 1, heat: 0, drag: -1, dragIn: 6, flickIn: 14, wisp: 0, puff: 0, exhale: 0, stub: null, pack: false, lighter: false, flame: false };
+    // (kind: null for an ordinary cigarette, else a smoked substance: 'ember', 'moss')
+    this.sm = { state: 'off', t: 0, anchor: 'none', burn: 1, heat: 0, drag: -1, dragIn: 6, flickIn: 14, wisp: 0, puff: 0, exhale: 0, stub: null, pack: false, lighter: false, flame: false, kind: null };
     this.arm0 = new Arm(); this.arm1 = new Arm(); this.armT = new Arm();
     this.mouthW = new THREE.Vector3();
     this.lipsRoot = new THREE.Vector3(); this._hq = new THREE.Quaternion();
@@ -80,9 +82,10 @@ export class Gear {
     // smoking
     const S = this.sm;
     S.t += dt;
-    if (S.state === 'light' && S.t >= T_LIGHT) { S.state = 'smoke'; S.t = 0; S.dragIn = 4 + Math.random() * 3; }
+    // the first draw while lighting it, then each drag: a dose of what it is
+    if (S.state === 'light' && S.t >= T_LIGHT) { S.state = 'smoke'; S.t = 0; S.dragIn = 4 + Math.random() * 3; this.drawn(); }
     if (S.state === 'smoke') {
-      if (S.drag >= 0) { S.drag += dt; if (S.drag > 2.0) { S.drag = -1; S.dragIn = 5 + Math.random() * 4; } }
+      if (S.drag >= 0) { const d0 = S.drag; S.drag += dt; if (d0 < 1.0 && S.drag >= 1.0) this.drawn(); if (S.drag > 2.0) { S.drag = -1; S.dragIn = 5 + Math.random() * 4; } }
       else { S.dragIn -= dt; if (S.dragIn < 0) { if (this.A.items && this.A.items.mouthBusy) S.dragIn = 0.4; else S.drag = 0; } }
       S.flickIn -= dt;
       S.burn -= dt / 80 + (S.drag > 0.55 && S.drag < 1.4 ? dt / 30 : 0);
@@ -98,7 +101,14 @@ export class Gear {
 
   startPhone() { if (this.ph.state === 'off') { this.ph.state = 'on'; this.ph.t = 0; this.ph.out = 0; } else if (this.ph.state === 'out') { this.ph.state = 'on'; this.ph.t = 0.8; } }
   stopPhone(fast) { if (this.ph.state === 'on') { this.ph.state = 'out'; this.ph.out = fast ? 0.5 : 0; } }
-  startSmoke() { const S = this.sm; if (S.state === 'off') { Object.assign(S, { state: 'light', t: 0, burn: 1, heat: 0, drag: -1, anchor: 'none' }); } }
+  startSmoke(kind = null) { const S = this.sm; if (S.state === 'off') { Object.assign(S, { state: 'light', t: 0, burn: 1, heat: 0, drag: -1, anchor: 'none', kind }); } }
+  // a drag taken: the substances system doses it (clove cigarettes crackle)
+  drawn() {
+    const id = this.sm.kind || 'cig', d = SUB[id];
+    if (!d) return;
+    this.A.subEvents.push({ type: 'dose', id, amount: d.use.drag });
+    if (d.use.crackle && this.A.items) this.A.items.say('crackle');
+  }
   stopSmoke(s, mode) {
     const S = this.sm;
     if (S.state === 'off' || S.state === 'flick' || S.state === 'drop') return;
@@ -332,6 +342,7 @@ export class Gear {
     const parent = S.anchor === 'mouth' ? c.head : S.anchor === 'hand' ? c.armL.hand : null;
     if (parent) {
       if (cig.parent !== parent) parent.add(cig);
+      cig.userData.setKind(S.kind || 'cig');
       (S.anchor === 'mouth' ? MOUTH_CIG : HAND_CIG).decompose(cig.position, cig.quaternion, cig.scale);
       // in first person a cigarette between the lips would sit right on the lens
       cig.visible = !(S.anchor === 'mouth' && this.A.fpW > 0.5);

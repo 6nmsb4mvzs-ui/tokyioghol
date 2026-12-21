@@ -2,6 +2,7 @@
 // a lighter with a flame, world-space smoke and the butts she leaves behind.
 // All generic and invented: the pack carries no real brand.
 import * as THREE from 'three';
+import { SUB } from '../subs/defs.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -44,6 +45,25 @@ function cigarette(mats) {
     g.userData.burn = k; g.userData.heat = heat;
   };
   g.userData.tip = (out) => out.set(0, 0, FILTER + PAPER * g.userData.burn + 0.002).applyMatrix4(g.matrixWorld);
+  // what is being smoked: an ordinary cigarette, a dark clove one, a thick roll with a paper
+  // tip (the colours from subs/defs.js); materials of its own once it is not ordinary
+  g.userData.kind = 'cig';
+  g.userData.setKind = (kind) => {
+    if (g.userData.kind === kind) return;
+    g.userData.kind = kind;
+    const it = kind !== 'cig' && SUB[kind] && SUB[kind].item;
+    if (!g.userData.own) { g.userData.own = true; paper.material = paper.material.clone(); filter.material = filter.material.clone(); }
+    paper.material.color.set(it ? it.paper : '#f4f2ec');
+    filter.material.color.set(it ? it.band : '#d39a5e');
+    const r = it && it.kind === 'roll' ? 1.35 : it ? 1.06 : 1;
+    paper.scale.x = paper.scale.y = r; filter.scale.x = filter.scale.y = it && it.kind === 'roll' ? 1.1 : r;
+  };
+  // free what this one made (a butt swept away)
+  g.userData.dispose = () => {
+    g.traverse((n) => { if (n.geometry) n.geometry.dispose(); });
+    ember.material.dispose(); glow.material.dispose();
+    if (g.userData.own) { paper.material.dispose(); filter.material.dispose(); }
+  };
   g.userData.setBurn(1, 0);
   return g;
 }
@@ -147,8 +167,9 @@ class Butts {
   }
   // spawn from a cigarette's current world transform; v = initial velocity; ground = floor height
   spawn(cig, v, ground, burn, heat) {
-    if (this.list.length >= 6) { const o = this.list.shift(); this.world.remove(o.g); }
+    if (this.list.length >= 6) { const o = this.list.shift(); this.world.remove(o.g); o.g.userData.dispose(); }
     const g = cigarette(this.mats);
+    g.userData.setKind(cig.userData.kind || 'cig');
     g.userData.setBurn(Math.max(0.12, burn * 0.6), heat);
     cig.matrixWorld.decompose(g.position, g.quaternion, g.scale);
     g.scale.setScalar(1);
@@ -185,7 +206,7 @@ class Butts {
       if (b.age > 40) {
         const k = clamp01((48 - b.age) / 8);
         b.g.scale.setScalar(k);
-        if (k <= 0) { this.world.remove(b.g); this.list.splice(i, 1); }
+        if (k <= 0) { this.world.remove(b.g); b.g.userData.dispose(); this.list.splice(i, 1); }
       }
     }
   }

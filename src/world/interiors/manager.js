@@ -551,6 +551,12 @@ export class Interiors {
         return f.it.text;
       }
       default:
+        if (f.it && f.it.buy === 'sub') {
+          // the fictional substances sold here (subs/system.js): into the stash
+          const t = this.g.subs ? this.g.subs.buy(f.it.shop, player.anim.items) : null;
+          if (t && t.startsWith('You buy')) player.anim.items.say('rustle');
+          return t;
+        }
         if (f.it && f.it.buy) {
           // into the bag: a rice ball or a bun from the warmer, a drink from the fridge
           const its = player.anim.items, n = its.bag.food.length + its.bag.drinks.length;

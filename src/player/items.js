@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { clamp, lerp, sstep, armIK, armFK, armIKRoot, placeHand, chestPoint, headFrame, neckFrame, handFrame, HIP_Y, Arm } from './ik.js';
 import { LIPS } from './gear.js';
 import { buildItemProps, DRINKS, FOODS, drinkNamed, foodNamed } from './itemprops.js';
+import { SubUse } from './subuse.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
 // durations of the actions (seconds)
@@ -30,8 +31,13 @@ const tip = (sd, o) => o.set(-sd * 0.01, -0.125, 0.022);
 const palmPt = (sd, o) => o.set(-sd * 0.012, -0.072, 0.004);
 // the backpack's side pocket on the hand's side, chest space
 const pocket = (sd, o) => o.set(sd * 0.172, 0.02, -0.195);
-// where a held item's origin sits in the hand: drinks in the fist, food pinched at its bottom
-const grip = (H, sd, o) => { if (H && H.kind === 'food') { pinch(sd, o); o.z += 0.022; return o; } return fist(sd, o); };
+// where a held item's origin sits in the hand: drinks in the fist, food pinched at its bottom,
+// the substances' small packs pinched (subuse.js)
+const grip = (H, sd, o) => {
+  if (H && H.kind === 'food') { pinch(sd, o); o.z += 0.022; return o; }
+  if (H && H.kind === 'sub') { pinch(sd, o); o.z += H.mesh.userData.gz || 0; return o; }
+  return fist(sd, o);
+};
 
 export class Items {
   constructor(A) {
@@ -50,10 +56,12 @@ export class Items {
     this.wrapVis = false;
     this.sounds = [];         // { type } for the audio: can-open, cap, gulp, bite, wrapper, crush, zip, phones, coin, beep, toss
     this.arm0 = new Arm(); this.arm1 = new Arm(); this.armB = new Arm(); this.armO = new Arm();
+    // the substances in the bag, and the motions for taking them
+    this.sub = new SubUse(this);
   }
 
   get busy() { return !!this.seq || !!this.fly; }
-  get mouthBusy() { const q = this.seq; return !!q && ((q.name === 'sip' && q.t > 0.3 && q.t < q.dur - 0.3) || (q.name === 'bite' && q.t > 0.25 && q.t < 0.7)); }
+  get mouthBusy() { const q = this.seq; return !!q && ((q.name === 'sip' && q.t > 0.3 && q.t < q.dur - 0.3) || (q.name === 'bite' && q.t > 0.25 && q.t < 0.7) || (q.name === 'sub' && q.t > q.mouth[0] && q.t < q.mouth[1])); }
   // arm i holds something, or the action under way needs it
   usesArm(i) {
     if (this.held && this.held.h === i) return true;
@@ -68,6 +76,7 @@ export class Items {
     for (const d of this.bag.drinks) n.push((d.open ? 'an opened ' : 'a ') + (drinkNamed(d.name).type === 'can' ? 'can of ' : 'bottle of ') + d.name);
     for (const f of this.bag.food) n.push('a ' + f.name);
     n.push('cigarettes and a lighter');
+    for (const x of this.sub.contents()) n.push(x);
     return n.join(', ');
   }
   say(type) { this.sounds.push(type); if (this.sounds.length > 12) this.sounds.shift(); }
@@ -76,6 +85,8 @@ export class Items {
   // a key for an item: returns a short note for the player, or null
   tryStart(kind, s) {
     const A = this.A, G = A.gear, H = this.held;
+    // J: pick the next thing in the stash (any time)
+    if (kind === 'subSel') return this.sub.cycle();
     const run = s.speed > 3.2, still = s.speed < 0.35 || !!s.posed;
     if (A.board.active) return kind === 'phones' ? 'Not while skating.' : 'Not while skating.';
     if (s.inWater > 0 || !s.grounded) return null;
@@ -115,6 +126,7 @@ export class Items {
         this.start('check');
         return 'In your bag: ' + this.contents() + '.';
       }
+      case 'sub': return this.sub.tryUse(s);
       case 'phones': {
         // one free hand is enough
         const h0 = !this.usesArm(0) && !this.gearArm(0), h1 = !this.usesArm(1) && !this.gearArm(1);
@@ -185,6 +197,7 @@ export class Items {
     if (this.fly) { this.fly.mesh.visible = false; this.fly = null; }
   }
   toBag(H) {
+    if (H.kind === 'sub') return;   // (not taken yet: it simply stays in the bag)
     if (H.kind === 'drink') this.bag.drinks.unshift({ name: H.def.name, left: H.left, open: H.open });
     else this.bag.food.unshift({ name: H.def.name });
   }
@@ -197,6 +210,7 @@ export class Items {
       const k = sstep(0.32, 0.78, q.t);
       this.hp.w = q.name === 'hpOn' ? k : 1 - k;
     } else this.hp.w = this.hp.on ? 1 : 0;
+    if (this.sub.chewT > 0) this.sub.chewT -= dt;
     // the held item put down if the situation stops allowing it
     if (H && (s.inWater > 0 || this.A.board.active)) this.stowNow();
     if (!q) {
@@ -250,6 +264,7 @@ export class Items {
         }
         break;
       case 'hpOn': case 'hpOff': if (at(0.55)) this.say('phones'); break;
+      case 'sub': this.sub.update(q, s, dt, t0); if (this.seq !== q) return; break;
       case 'vend':
         if (at(0.45) || at(0.68)) this.say('coin');
         if (at(1.12)) this.say('beep');
@@ -260,6 +275,7 @@ export class Items {
       this.seq = null;
       const Hn = this.held;
       if (q.name === 'stow' || (q.name === 'bite' && Hn && Hn.left <= 0)) { if (Hn) Hn.mesh.visible = false; this.held = null; }
+      if (q.name === 'sub') this.sub.finish();
       if (q.name === 'hpOn') this.hp.on = true;
       if (q.name === 'hpOff') this.hp.on = false;
       // the last sip: crush the can, close the bottle
@@ -312,6 +328,8 @@ export class Items {
   pose(P, s) {
     const q = this.seq, H = this.held;
     this.poseHeadphones(P, s);
+    this.sub.poseIdle(P);
+    if (q && q.name === 'sub') { this.sub.pose(P, s, q); return; }
     if (!q && !H) return;
     if (q && (q.name === 'hpOn' || q.name === 'hpOff') && !H) return;
     if (q && q.name === 'check') { this.poseCheck(P, s, q); return; }
@@ -499,6 +517,7 @@ export class Items {
   place(s, dt) {
     const c = this.c, H = this.held, p = this.p;
     for (const m of [p.can, p.bottle, p.onigiri, p.bun]) if (!H || H.mesh !== m) { if (!this.fly || this.fly.mesh !== m) m.visible = false; }
+    this.sub.place();
     if (H) {
       const hand = H.h ? c.armR.hand : c.armL.hand, sd = H.h ? 1 : -1, m = H.mesh;
       if (m.parent !== hand) hand.add(m);
