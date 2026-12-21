@@ -80,6 +80,14 @@ export function stairNear(ctx, e) {
     if (b - a > 1.5) runs.push([a, b]);
     a = b + 1.4;
   }
+  // and a gap in front of each door that opens onto the stair (plan.js)
+  for (const ad of e.doorAs || []) {
+    for (let i = runs.length - 1; i >= 0; i--) {
+      const [a, b] = runs[i];
+      if (b <= ad - 1.1 || a >= ad + 1.1) continue;
+      runs.splice(i, 1, ...[[a, ad - 1.1], [ad + 1.1, b]].filter(([p, q]) => q - p > 1.5));
+    }
+  }
   // the tread height under a point along the stair
   const tread = (a) => H(Math.min(n, Math.max(1, Math.floor((a - e.s0) / tl) + 1)));
   for (const [a, b] of runs) {

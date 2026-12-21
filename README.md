@@ -8,15 +8,17 @@ and canals lined with cherry trees, a big central park, shrines, beaches,
 promenades, quays and a container port. There is a full day/night cycle and
 changing weather.
 
-Thousands of buildings can be walked into: convenience stores, clothing, vintage
-and boutique shops, cafés, ramen shops, izakaya and diners, bars, nightclubs, game
-centres, coin laundries, office lobbies, department stores, apartment halls and
-flats. Doors open, lights switch on and off, and you can sit down, play a crane
-game or get a can from a vending machine with **E**. Nothing is required: there are
-no missions.
+About 11,800 buildings, nearly nine in ten of those with walls, can be walked into, each
+with its own theme (about 160 of them): convenience stores, streetwear, designer,
+vintage and sneaker shops, ramen, sushi, yakiniku and curry shops, cafés and
+kissaten, bars, listening bars and techno clubs, karaoke boxes, pachinko parlours,
+game centres, cinemas, bowling alleys, gyms, salons, tattoo studios, clinics, offices,
+studios, classrooms, warehouses and homes from a capsule-sized studio to a penthouse.
+Doors open, lights switch on and off, and you can sit down, play a crane game or get
+a can from a vending machine with **E**. Nothing is required: there are no missions.
 
-The city is static: there are no cars, pedestrians or trains, just the place itself
-(the shops and bars are open, but nobody is inside).
+Cars, trains, buses, pedestrians and animals move through the city; the rooms you
+walk into are open but empty.
 The advertising on billboards, screens and posters is made up: invented brands and
 campaigns drawn in the style of Tokyo street ads.
 
@@ -91,8 +93,9 @@ scroll wheel switch to the next one, 1 – 9 pick directly and Esc closes it.
 
 **The map.** Stations (one marker per interchange, ringed in its lines' colours),
 bars, clubs, convenience stores, game centres and landmarks are shown by default;
-cafés, restaurants, shops, laundries and bus stops can be switched on in the
-sidebar. Click a place for its card (what it is, the area, how far, the next
+cafés, restaurants, shops, entertainment (karaoke, cinemas, pachinko, live houses,
+lounges and the like), services (clinics, salons, gyms, banks, post offices),
+laundries and bus stops can be switched on in the sidebar. Click a place for its card (what it is, the area, how far, the next
 departures at a station), double-click to travel there, right-click to set a
 waypoint that the minimap points to.
 
@@ -117,7 +120,7 @@ Open `game/index.html` in a browser to test. To publish an update, raise `build`
 Project layout:
 
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision, and visibility culling (`visibility.js`: distance, LOD, frustum and occlusion)
-- `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), room and door building (`build.js`), furniture (`parts.js`), layouts per kind (`layouts.js`) and the run-time manager (`manager.js`)
+- `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), the theme catalogue (`themes.js`), room and door building (`build.js`), furniture (`parts.js`, `parts2.js`), layouts per kind (`layouts.js`, `rooms.js`, `homes.js`) and the run-time manager (`manager.js`)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer
 - `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`), camera and input
 - `src/ui/`: HUD, map, menus, update checker

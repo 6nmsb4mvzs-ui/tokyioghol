@@ -95,6 +95,18 @@ export function planVenues(city) {
     const i = Math.max(0, Math.min(g.nx - 1, Math.floor((cx - g.x0) / g.C))), j = Math.max(0, Math.min(g.nz - 1, Math.floor((cz - g.z0) / g.C)));
     city.chunks[j * g.nx + i].venues.push(v);
   }
+  // street-level doors onto a stair street: its handrail down the middle breaks there
+  // (stairs.js stairNear), so one can step out of the door (or off its stoop) and cross
+  const stairs = city.edges.filter((e) => e.stair && e.road);
+  if (stairs.length) for (const v of city.venues) {
+    if (v.floor) continue;
+    const d = v.doors[0], dc = (d.x0 + d.x1) / 2, px = v.F.wx(dc, 0.5), pz = v.F.wz(dc, 0.5);
+    for (const e of stairs) {
+      const r = e.road, al = r.axis === 'x' ? px : pz, ac = r.axis === 'x' ? pz : px;
+      if (Math.abs(ac - r.c) > r.w / 2 + 0.2 || al < e.s0 - 0.5 || al > e.s1 + 0.5) continue;
+      (e.doorAs || (e.doorAs = [])).push(al);
+    }
+  }
   return city.venues;
 }
 
@@ -201,6 +213,45 @@ function levelAt(city, b, F, x, fy) {
   return true;
 }
 
+// How far the ground outside a doorway at x lies below its sill: 0 when level, the drop when a
+// short stoop (2 to 4 risers of at most 0.3 m) can make it up: its foot meets the ground, no
+// ground stands above its treads, and the pavement goes on from its foot. Null otherwise.
+function dropAt(city, b, F, x, fy) {
+  const T = city.terrain, gIn = b.pad + fy;
+  const G = (k) => T.groundY(F.wx(x, k), F.wz(x, k));
+  if ([0.3, 0.8, 1.4].every((k) => Math.abs(G(k) - gIn) <= 0.42)) return 0;
+  for (let n = 2; n <= 4; n++) {
+    const depth = 0.5 + (n - 1) * 0.3, gf = G(depth + 0.25), drop = gIn - gf;
+    if (drop < 0.42 || Math.ceil(drop / 0.3 - 1e-6) !== n) continue;
+    const rise = drop / n;
+    let ok = Math.abs(G(depth + 0.9) - gf) <= 0.35;
+    for (let k = 0.1; ok && k < depth; k += 0.2) {
+      const top = k < 0.5 ? gIn : gIn - Math.ceil((k - 0.5) / 0.3 + 1e-6) * rise;
+      if (G(k) > top + 0.05) ok = false;
+    }
+    if (ok) return drop;
+  }
+  return null;
+}
+// Whether the way out of a doorway at x runs into a walled or fenced lot next door (a house's
+// garden wall, a fenced garden or yard where this building's front faces): from dz0 to dz1
+// in front of it. (Neighbours' shells are isClear's.)
+const FENCED = new Set(['house', 'garden', 'field', 'tanks', 'boxyard', 'site', 'skatepark', 'shrine']);
+function intoLot(b, F, x, dz0, dz1) {
+  const L = b.lot && b.lot.block && b.lot.block.lots;
+  if (!L) return false;
+  for (let k = dz0; k <= dz1 + 1e-6; k += 0.4) {
+    const px = F.wx(x, k), pz = F.wz(x, k);
+    for (const q of L) if (q !== b.lot && q.b && FENCED.has(q.b.type) && px > q.x0 + 0.05 && px < q.x1 - 0.05 && pz > q.z0 + 0.05 && pz < q.z1 - 0.05) return true;
+  }
+  return false;
+}
+// a stoop for a drop: a landing at the sill and risers of at most 0.3 m down to the ground
+export function stoopFor(drop) {
+  const n = Math.ceil(drop / 0.3 - 1e-6), rise = drop / n, tread = 0.3, land = 0.5;
+  return { n, rise, tread, land, depth: land + (n - 1) * tread };
+}
+
 // A single door in the front wall at street level (houses, sheds, shuttered shops, the
 // ground floors of flats, any front a storefront did not fit): the room behind it fills the
 // ground storey as far as the theme wants.
@@ -221,7 +272,9 @@ function planDoor(b, city, rng, slot) {
   const dw = slot === 'house' ? 1.0 : slot === 'shutter' ? 0.8 : 0.92;
   const dTop = slot === 'house' ? 2.2 : slot === 'shutter' ? fy + 1.85 : Math.min(fy + 2.1, gh - 0.35);
   const cands = [];
-  if (slot === 'house') cands.push(doorSpot(b, s, F, F.W * 0.3, 1.6) + 0.3);
+  // (then anywhere else along the front clear of the windows, nearest the middle first)
+  const along = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9];
+  if (slot === 'house') { cands.push(doorSpot(b, s, F, F.W * 0.3, 1.6) + 0.3); for (const q of along) cands.push(doorSpot(b, s, F, F.W * q - 0.8, 1.6) + 0.3); }
   else if (slot === 'shutter' || slot === 'garage') {
     // a wicket door in one of the painted shutter bays (about 4 m each), off its centre
     const nb = Math.max(1, Math.round(W / 4)), bw = W / nb;
@@ -230,13 +283,23 @@ function planDoor(b, city, rng, slot) {
   } else {
     cands.push(doorSpot(b, s, F, W * rng.range(0.25, 0.6), dw + 0.3) + 0.15);
     cands.push(si + 0.4, W - si - 0.4 - dw, (W - dw) / 2);
+    for (const q of along) cands.push(doorSpot(b, s, F, W * q - (dw + 0.3) / 2, dw + 0.3) + 0.15);
   }
-  let dx0 = null;
-  for (const x of cands) {
-    if (x < si + 0.25 || x + dw > W - si - 0.25) continue;
-    if (!isClear(b, F.wbox(x - 0.3, 0.2, 0.02, x + dw + 0.3, 2.2, 1.2))) continue;
-    if (!levelAt(city, b, F, x + dw / 2, fy)) continue;
-    dx0 = x; break;
+  // level with the street first; then (not for houses behind their garden walls) one a short
+  // stoop climbs to
+  let dx0 = null, drop = 0;
+  for (const pass of slot === 'house' ? [0] : [0, 1]) {
+    for (const x of cands) {
+      if (x < si + 0.25 || x + dw > W - si - 0.25) continue;
+      const dr = dropAt(city, b, F, x + dw / 2, fy);
+      if (dr === null || (pass === 0) !== (dr === 0)) continue;
+      if (intoLot(b, F, x + dw / 2, 0.3, (dr ? stoopFor(dr).depth : 0) + 1.6)) continue;
+      // (room to walk up to it: 1.2 m, or 0.8 m in a narrow gap)
+      const depth = dr ? stoopFor(dr).depth : 0, box = (dz) => F.wbox(x - 0.3, 0.2, 0.02, x + dw + 0.3, 2.2, dz);
+      if (!isClear(b, box(Math.max(1.2, depth + 0.4))) && (dr || !isClear(b, box(0.8)))) continue;
+      dx0 = x; drop = dr; break;
+    }
+    if (dx0 !== null) break;
   }
   if (dx0 === null) return null;
   const dx1 = dx0 + dw, dc = (dx0 + dx1) / 2;
@@ -265,6 +328,13 @@ function planDoor(b, city, rng, slot) {
   // a door drawn with the building (shown while the venue is shut, cut away while it is open)
   v.sdoor = { look: slot === 'house' ? 'house' : slot === 'shutter' || slot === 'garage' ? 'shutter' : slot === 'hall' ? 'steel' : 'shop' };
   v.slot = slot;
+  if (drop) {
+    // the stoop up to the door (drawn with the building's near detail; pad-space heights)
+    const st = stoopFor(drop);
+    v.stoop = { ...st, x0: dx0 - 0.2, x1: dx1 + 0.2, top: fy, drop };
+    v.approach.x = v.F.wx(dc, st.depth + 0.6); v.approach.z = v.F.wz(dc, st.depth + 0.6); v.approach.y -= drop;
+    v.keep.push(v.Fp.wbox(dx0 - 0.5, fy - drop, -0.05, dx1 + 0.5, fy + 1.9, st.depth + 0.5));
+  }
   setTheme(v, th, rng);
   return v;
 }
@@ -342,6 +412,8 @@ function unitAt(b, s, F, rng, th, floor, nb, bw, isApt) {
   if (!v) return null;
   v.floor = floor;
   v.unit = { bay: k, bw, nb, top: floor === (b.floors || 1) - 1 };
+  // (the approach is on the corridor, short of its railing)
+  { const d = v.doors[0], dc = (d.x0 + d.x1) / 2; v.approach.x = v.F.wx(dc, 0.65); v.approach.z = v.F.wz(dc, 0.65); }
   setTheme(v, th, rng);
   return v;
 }

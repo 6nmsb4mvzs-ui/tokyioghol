@@ -966,8 +966,10 @@ export class World {
             if (rng.chance(0.5)) continue;
             const [x0, z0] = pos(a, 0.25), [x1, z1] = pos(b2, 0.25);
             if (city.blockedAt((x0 + x1) / 2, (z0 + z1) / 2, 4)) continue;
+            // (every 0.4 m: a doorway's claim is only a metre or so across)
             let clear = true;
-            for (let t = 0; t <= 1.001 && clear; t += 0.1) clear = free(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0.15);
+            const ns = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4));
+            for (let i = 0; i <= ns && clear; i++) clear = free(x0 + (x1 - x0) * i / ns, z0 + (z1 - z0) * i / ns, 0.15);
             if (!clear) continue;
             guardrail(ctx.mb, x0, z0, x1, z1);
             // its top beam can be ground on a skateboard (skate.js)
@@ -1019,9 +1021,11 @@ export class World {
           const crng = new RNG(blk.seed ^ 0xca81 ^ (sd.k.charCodeAt(0) * 131));
           const poles = [];
           for (let a = sd.a0 + 4 + rng.range(0, 4); a < sd.a1 - 3; a += rng.range(22, 30)) {
-            const o = this.poleOffset(blk, sd, pos, a, 0.35);
+            let o = this.poleOffset(blk, sd, pos, a, 0.35);
             if (o === null) continue;
-            const [x, z] = pos(a, o);
+            let [x, z] = pos(a, o);
+            // (not in front of a doorway: along a bit, or none)
+            if (!free(x, z, 0.5)) { a += 2.5; o = this.poleOffset(blk, sd, pos, a, 0.35); if (o === null) continue; [x, z] = pos(a, o); if (!free(x, z, 0.5)) continue; }
             if (city.blockedAt(x, z, 1.5)) continue;
             const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
             const P = pole(ctx, x, z, yawAlong, crng, { transformer: rng.chance(0.3), ...this.poleRoom(blk, sd, x, z) });

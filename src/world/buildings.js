@@ -1234,6 +1234,8 @@ export function buildDetail(b, ctx) {
   claimStatic(b);
   const fn = DETAIL[b.type];
   if (fn) fn(b, ctx, rng);
+  // (the stoop is measured from the pad all the way down, not from the ground it stands on)
+  if (b.venue && b.venue.stoop) ctx.withLift(() => b.pad, () => stoop(b, ctx));
   // lights of far signs
   if (b.farSigns.length && b.F) {
     for (const s of b.farSigns) {
@@ -1249,6 +1251,27 @@ export function buildDetail(b, ctx) {
   }
   wallAdGlow(b, ctx);
   // collect screen positions are handled globally
+}
+
+// The concrete stoop up to a venue door that stands above the pavement (see plan.js dropAt):
+// a landing at the sill, then steps down to the ground, each a solid block to below it.
+function stoop(b, ctx) {
+  const v = b.venue, st = v.stoop, F = v.Fp, mb = ctx.mb;
+  const bot = st.top - st.drop - 0.3;
+  const step = (z0, z1, top) => {
+    F.use(mb).mat(L.CONCRETE).hex('#a6a29a').box(st.x0, bot, z0, st.x1, top - 0.03, z1);
+    mb.mat(L.CONCRETE).hex('#8e8a84').box(st.x0, top - 0.03, z0, st.x1, top, z1 + 0.02);
+    F.box(ctx, st.x0, bot, z0, st.x1, top, z1);
+  };
+  step(0, st.land, st.top);
+  for (let j = 1; j < st.n; j++) step(st.land + (j - 1) * st.tread, st.land + j * st.tread, st.top - j * st.rise);
+  // a pipe rail down one side
+  const rx = st.x1 - 0.06, z1 = st.land + (st.n - 1) * st.tread;
+  F.use(mb).mat(L.METAL).hex('#6a6e72');
+  mb.box(rx - 0.02, st.top, 0.1, rx + 0.02, st.top + 0.9, 0.14);
+  mb.box(rx - 0.02, st.top - st.drop, z1 - 0.14, rx + 0.02, st.top - st.drop + 0.9, z1 - 0.1);
+  mb.beam(rx, st.top + 0.9, 0.12, rx, st.top - st.drop + 0.9, z1 - 0.12, 0.04, 0.04);
+  mb.reset();
 }
 
 // Once every building stands on its pad: a blade sign that would run into the building next
@@ -2164,8 +2187,10 @@ function houseDetail(b, ctx, rng) {
   mb.reset();
   Fw.light(ctx, gx0 - 0.15, wallH + 0.3, 0.3, lin('#ffe0b0'), 0.7, 4, 0.05, { pool: 1.4, halo: 0.25 });
   claim(b, Fw.wbox(gx0 - 0.3, 0, -0.15, gx1 + 0.3, wallH + 0.45, 0.15));
-  // front door with its canopy and lamp, between the ground-floor windows
-  const dx = doorSpot(b, s, F, F.W * 0.3, 1.6);
+  // front door with its canopy and lamp, between the ground-floor windows (where the house's
+  // venue has its door)
+  let dx = doorSpot(b, s, F, F.W * 0.3, 1.6);
+  if (b.venue && b.venue.slot === 'house') { const v = b.venue, d = v.doors[0]; dx = F.local(v.F.wx(d.x0, 0), v.F.wz(d.x0, 0))[0] - 0.3; }
   F.use(mb).mat(L.PAINT).hex('#5a5048').box(dx, 2.3, 0, dx + 1.6, 2.4, 0.8);
   // (the door of a house with a venue is cut away with the wall while the venue is open)
   if (b.venue) mb.orFlags = F_PLUG;

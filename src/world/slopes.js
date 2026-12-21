@@ -40,8 +40,16 @@ export function slopeDetail(city, lot, ctx) {
   const dt = lot.dtype;
   const homely = dt === 'residential' || dt === 'suburb' || dt === 'alt' || dt === 'oldtown' || dt === 'mixed' || dt === 'shotengai' || dt === 'seaside';
   let stepAt = null;
-  // --- entrance steps at the middle of the front, if the pad stands above the pavement
-  if (lot.b && lot.touch[lot.front]) {
+  const stoop = lot.b && lot.b.venue && lot.b.venue.stoop;
+  if (stoop) {
+    // the venue's own stoop is the way up (see buildings.js stoop): no second flight, and the
+    // railing along the front leaves a gap for it
+    const v = lot.b.venue, [ax, az, bx, bz] = E[lot.front];
+    const len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
+    const at = (x) => (v.Fp.wx(x, 0) - ax) * tx + (v.Fp.wz(x, 0) - az) * tz;
+    stepAt = [Math.min(at(stoop.x0), at(stoop.x1)), Math.max(at(stoop.x0), at(stoop.x1))];
+  } else if (lot.b && lot.touch[lot.front]) {
+    // --- entrance steps at the middle of the front, if the pad stands above the pavement
     const F = E[lot.front], [ax, az, bx, bz, nx, nz] = F;
     const len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
     const mid = len / 2, mx = ax + tx * mid + nx * 0.35, mz = az + tz * mid + nz * 0.35;

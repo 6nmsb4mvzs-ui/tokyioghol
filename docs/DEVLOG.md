@@ -1,5 +1,137 @@
 # Tokyo Nights: development log
 
+## v0.20.0: a bigger, steeper city, and nearly every building opens
+
+### What changed
+
+**Bicycles (`src/world/bike.js`, `props.js`, `dress.js`)**
+- **New models:** a mamachari with a basket and child seat, a cross bike, a mini velo
+  and a kids' bike, replacing the old blocky one.
+- **They stand properly:** both wheels rest on the walkable surface (kerbed pavements
+  and lot pads included), pitched to the slope; none is parked across a kerb.
+
+**Streets (`src/world/terrain.js`, `stairs.js`, `geo.js`)**
+- **Stair streets (kaidan):** 50 alleys up steep slopes in the hilly districts are now
+  stone stairways with cheek walls, handrails and lamps.
+- **Steeper zaka:** hilly lanes and streets climb more steeply.
+- **Three winding roads** leave the city through the western and south-western suburbs
+  and along the seaside.
+
+**Building sites and skateparks (`src/world/sites.js`, `buildings.js`, `world.js`)**
+- **76 building sites** in three stages: an excavation, a rising steel frame with a
+  tower crane, and a building wrapped in scaffold and mesh. They are spaced at least
+  130 m apart.
+- **Skateparks** in some pocket parks and on two open lots: quarter pipes, banks,
+  funboxes, ledges, rails and manual pads. All of them can be ridden and ground.
+
+**Fixes from a scan of the whole map**
+- **The bright station floor:** one platform at every loop-line station glowed at night
+  (the vending machine's lit material leaked into the platform floor).
+- **Sunk and floating things:**
+  - parked cars stood 14 cm into the parking lots, and the ground of parking lots,
+    gardens, shrines and sites was hidden under the lot pads;
+  - street furniture and building-front props (benches, vending machines, bollards,
+    bins, scooters, pots, lamps) stood a kerb's height into the pavement;
+  - corridor plant pots of upper floors were drawn on the ground floor;
+  - rooftop AC units floated between their rails;
+  - pocket-park grass and skatepark slabs dipped under curved ground.
+- **Small things:** balcony satellite dishes clamp over the parapet, and scaffold mesh is
+  lighter.
+
+**Nearly every building can be entered (`src/world/interiors/`)**
+- **About 11,800 rooms**, against 2,872 before: every building with a door that can
+  reach the street (87% of the 13,555 buildings with walls).
+- **161 themes** (`themes.js`), picked by district and by the kind of doorway. Brands
+  are original names in the style of the shops asked for, never real ones. Among them:
+  - **fashion:** streetwear, designer, avant-garde, sneaker resale, Japanese denim,
+    Y2K thrift and goth shops, jewellers and watch shops;
+  - **food:** burger chains, a rice-burger shop, ramen, conveyor-belt sushi, yakiniku,
+    curry, udon, yakitori, pizza, kebab, bakeries, donuts, bubble tea, matcha cafés and
+    kissaten;
+  - **underground:** techno clubs, punk bars, listening and jazz bars, hidden bars,
+    record, CD, zine, camera and retro-game shops, tattoo and piercing studios;
+  - **entertainment:** karaoke boxes, pachinko, cinemas, bowling, pool halls, mahjong,
+    manga and internet cafés, love hotels, host clubs, VIP rooms and live houses;
+  - **everyday:** pharmacies, barbers, salons, nail bars, dentists, doctors, gyms,
+    boxing and yoga studios, phone repair, florists, pet shops, supermarkets and a
+    discount store;
+  - **offices and others:** company and startup offices, design, recording and photo
+    studios, classrooms, banks, post offices, a police box, warehouses and car
+    workshops.
+- **16 new room kinds** (`rooms.js`), each with its own layout: shops, restaurants,
+  salons, clinics, gyms, booths, parlours, offices, studios, classrooms, counters,
+  stages, lounges, workshops, galleries and vending rooms. About 50 new pieces of
+  furniture (`parts2.js`) and 8 new surfaces (concrete, checker tile, rubber, camo,
+  wallpaper, slats, terrazzo, shoe walls).
+- **The older kinds take a theme too:** bars, clubs, clothing shops, arcades, lobbies,
+  laundries and cafés get the theme's colours, wall decals, sign and a few things of
+  its own (a piano in a jazz bar, horn speakers and a wall of LPs in a listening bar).
+- **15 home styles** (`homes.js`) for houses and flats: family home, old wooden house,
+  shared and student flats, studio, Y2K, run-down, modern condo, top-floor penthouse
+  and rooftop flat, serviced suite, artist's house, grandmother's house and gamer's
+  room. Beds, sofas, kitchens, bathrooms and partitions fit the room.
+- **Doors that fit the building:** a house door behind its garden gate, a wicket door in
+  a shutter, a steel door into a block of flats. A door that stands above the pavement
+  gets a concrete stoop with a rail (335 of them). Steps up to a raised lot give way to
+  the stoop, and kerb guard rails, utility poles and the handrail down a stair street
+  leave room in front of a door.
+- **The map, music and street life know them:**
+  - two new map layers, Entertainment and Services;
+  - the room's theme sets its music (or silence);
+  - opening hours for the new kinds, and pedestrians walk in and out.
+
+### Testing
+- **Every room built headless:** all rooms build without an error. In all but three,
+  at least 60% of the floor can be walked from the door; the three are recording
+  studios, whose live room is behind glass on purpose. In all but five one can walk
+  straight in for a metre and more; in the five a ticket machine or a counter end
+  stands a step inside, to walk round.
+- **Seats:** every seat must be reachable. Seat rows in cinemas and lecture rooms were
+  too close together and are now spaced for it; a few desks and counters along walls
+  lost their sit action (about 95 seats in the city).
+- **In the browser:**
+  - walked into 24 themed rooms and looked around: no errors. This found a dark gym
+    and sports shop, missing names and missing penthouses, all fixed;
+  - walked into 30 houses, 10 shops, 8 steel doors in blocks of flats and 8 shuttered
+    shops from the street:
+    every door opens and leads in. This found two problems: two houses in ten had the
+    garden wall across the door, and opening many rooms in a row could crash
+    (`openV`). Both are fixed;
+  - after adding doors at the ends of facades and stoops, again: 15 houses, 6 steel
+    doors, 6 shops, 6 shuttered shops and 16 stoops, every one walked into. On the way
+    this found:
+    - flats upstairs whose way in started on the corridor railing;
+    - house doors facing a neighbour's garden wall (those houses now have no door);
+    - a bathroom standing in front of the front door (it now moves to the other side);
+    - stoops whose lower steps sank into the pavement (they were measured from the
+      ground under them, not from the building);
+    - steps up to the raised lot built over a stoop, and a guard rail, a utility pole
+      and a stair-street handrail across the way out;
+  - the six loop-line stations at night: no lit floors;
+  - stair streets, building sites, skateparks and the new roads from the ground and
+    from above.
+
+### Changed files
+- `src/world/interiors/`: `themes.js`, `rooms.js`, `homes.js`, `parts2.js` (new),
+  `plan.js`, `build.js`, `layouts.js`, `manager.js`
+- `src/world/`: `buildings.js`, `facade.js`, `bike.js`, `props.js`, `props2.js`,
+  `dress.js`, `geo.js`, `terrain.js`, `stairs.js`, `slopes.js`, `sites.js`, `rail.js`,
+  `roof.js`, `kit.js`, `vehicles.js`, `world.js`, `npc/system.js`
+- `src/gfx/textures.js`, `src/ui/map.js`, `src/audio/music.js`, `src/audio/audio.js`,
+  `src/player/skate.js`
+- `README.md`, `version.json`, `game/game.js`, `game/version.js`
+
+### Limitations
+- **About 1,750 buildings still have no door:** their front faces a neighbour's wall
+  or garden wall less than 0.8 m away, or a retaining wall more than 1.2 m high.
+- **Rooftop and basement places are missing:** a rooftop pool, garden or bar,
+  underground parking and basement restaurants need floors above or below the street,
+  which rooms do not have yet. Penthouses and rooftop flats are top-floor flats.
+- **A shop's door appears within 60 m:** further away its ground floor shows the wall
+  it had before. Houses keep their painted door at any distance.
+- **The rooms are empty:** pedestrians go in and out, but nobody works or sits inside.
+- **No mountain roads yet:** the winding roads stay in the suburbs and on the coast.
+
 ## v0.19.1: a livelier upper body
 
 ### What changed

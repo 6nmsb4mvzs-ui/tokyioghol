@@ -156,7 +156,7 @@ function tvSet(ib, w, t0, t1, o = {}) {
 export function homeFill(ib) {
   const r0 = ib.r, rng = ib.rng, m = mode(ib), M = HM[m], t = ib.T || {};
   const { d, W, D, left } = geo(ib);
-  const ks = left ? 'r' : 'l', bs = left ? 'l' : 'r';
+  const ks = left ? 'r' : 'l', bs0 = left ? 'l' : 'r';
   const dc = (d.x0 + d.x1) / 2;
   // ---------------------------------------------------------------- genkan
   const gz = r0.z1 - (D > 5 ? 1.0 : 0.85);
@@ -199,13 +199,17 @@ export function homeFill(ib) {
   // ---------------------------------------------------------------- kitchen and bath by the entrance
   const kz = gz - 0.1;
   const kw = Math.min(M.island || W > 5 ? 2.4 : 1.8, (gz - (bz1 + 0.6)) * 0.9);
-  if (kw >= 1.4 && W > 2.4) {
+  // (neither may stand in the way in: a lane straight on from the door)
+  const lane = (x0, x1) => x1 > d.x0 - 0.3 && x0 < d.x1 + 0.3;
+  if (kw >= 1.4 && W > 2.4 && !lane(ks === 'l' ? r.x0 : r.x1 - 0.7, ks === 'l' ? r.x0 + 0.7 : r.x1)) {
     P.kitchenette(ib, ...wallAt(ib, ks, kz - kw / 2), kw, { col: m === 'y2k' ? '#f8c8e8' : m === 'condo' || m === 'penthouse' ? '#f4f4f2' : m === 'gamer' ? '#2a2a2a' : m === 'rundown' ? '#c8c0a0' : rng.pick(['#e8e4dc', '#c8d0d4', '#e8dcc8']) });
     const fz = kz - kw - 0.32;
     if (fz - 0.3 > bz1 + 0.3) P.smallFridge(ib, ...wallAt(ib, ks, fz), m === 'family' || m === 'condo' || m === 'penthouse' || m === 'sharehouse' || m === 'loft' ? 1.8 : 1.2);
   }
   const bw = Math.min(1.4, W * 0.4), bd = 1.6;
-  if (W > 3.0 && gz - bd > bz1 + 1.4) {
+  let bs = bs0;
+  if (lane(bs === 'l' ? r.x0 : r.x1 - bw, bs === 'l' ? r.x0 + bw : r.x1)) bs = bs === 'l' ? 'r' : 'l';
+  if (W > 3.0 && gz - bd > bz1 + 1.4 && !lane(bs === 'l' ? r.x0 : r.x1 - bw, bs === 'l' ? r.x0 + bw : r.x1)) {
     const bx0 = bs === 'l' ? r.x0 : r.x1 - bw, bx1 = bx0 + bw, bzz1 = gz, bz0 = bzz1 - bd;
     if (ib.free(bx0, bz0, bx1, bzz1)) {
       const p = ib.at(0, 0, 0);
