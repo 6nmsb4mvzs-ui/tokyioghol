@@ -413,13 +413,19 @@ function apartmentBalconies(ctx) {
         mb.quad(a + bw, y1, za, a, y1, za, a, y2, zb, a + bw, y2, zb);
         mb.reset();
       }
-      // small satellite dish clamped to the parapet
+      // small satellite dish on a mast, clamped over the parapet (the parapet is 0.12 deep,
+      // from zOut inward; a glass one has a rail 3 cm above `top`)
       if (g.chance(0.06)) {
         const x = g.range(ux0 + 0.3, ux1 - 0.3);
-        const [px, py, pz] = P(x, zOut + sg * 0.1, top + 0.25);
+        const zi = zOut - sg * 0.15, zo = zOut + sg * 0.05;
+        F.use(mb).mat(L.METAL).hex('#6a6a6a');
+        mb.box(x - 0.04, top, Math.min(zi, zo), x + 0.04, top + 0.06, Math.max(zi, zo)); // clamp over the top
+        mb.box(x - 0.04, top - 0.3, Math.min(zOut, zo), x + 0.04, top + 0.06, Math.max(zOut, zo)); // down the outer face
+        mb.box(x - 0.02, top + 0.06, Math.min(zOut, zo - sg * 0.01), x + 0.02, top + 0.34, Math.max(zOut, zo - sg * 0.01)); // mast
+        const [px, py, pz] = P(x, zOut + sg * 0.025, top + 0.32);
         mb.reset().mat(L.WHITE).hex('#e8e8e4');
-        mb.at(px, py, pz, Math.atan2(Wd.nx, Wd.nz) + g.range(-0.5, 0.5)).cyl(0, -0.18, 0.12, 0.2, 0.26, 0.06, 9, 1);
-        mb.mat(L.METAL).hex('#6a6a6a').box(-0.02, -0.3, -0.12, 0.02, 0.0, 0.1);
+        mb.at(px, py, pz, Math.atan2(Wd.nx, Wd.nz) + g.range(-0.5, 0.5)).cyl(0, 0, 0.06, 0.2, 0.26, 0.06, 9, 1);
+        mb.mat(L.METAL).hex('#6a6a6a').box(-0.015, 0.06, 0.06, 0.015, 0.09, 0.3); // feed arm
         mb.reset();
       }
     }

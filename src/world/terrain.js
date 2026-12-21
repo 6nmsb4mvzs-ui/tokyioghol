@@ -297,6 +297,16 @@ export function gradeCity(city) {
     e.s0 = ax ? lo.x + lo.wx / 2 : lo.z + lo.wz / 2;
     e.s1 = ax ? hi.x - hi.wx / 2 : hi.z - hi.wz / 2;
     let g = MAX_GRADE[r.kind] || 0.1;
+    // hilly districts: steeper zaka, and alleys up a steep slope become stairways (kaidan).
+    // Alleys carry no traffic, so a stair street only changes who can use it on foot.
+    const L = Math.max(1, e.s1 - e.s0), nat = Math.abs(lo.h - hi.h) / L;
+    const amp = HILL_AMP[city.districtAt((lo.x + hi.x) / 2, (lo.z + hi.z) / 2).type] ?? 6;
+    if (r.kind === 'alley' && !pinned[lo.id] && !pinned[hi.id] && L >= 10 && L <= 90 && nat > 0.15 && !bridged.has(r)) {
+      e.stair = true;
+      g = Math.min(0.55, nat + 0.08);
+    } else if (amp >= 8 && r.kind === 'lane') g = 0.17;
+    else if (amp >= 8 && r.kind === 'street') g = 0.11;
+    else if (amp >= 8 && r.kind === 'alley') g = 0.22;
     if (bridged.has(r)) {
       const c0 = Math.min(e.s0, e.s1), c1 = Math.max(e.s0, e.s1);
       if (city.bridges.some((b) => b.road === r && b.a1 > c0 && b.a0 < c1)) g = Math.min(g, 0.03);
@@ -345,6 +355,24 @@ export function gradeCity(city) {
     const t = clamp((a - e.s0) / L, 0, 1);
     return e.h0 + (e.h1 - e.h0) * t;
   };
+  // stair streets: n treads between the two junctions, n + 1 equal risers (the junctions
+  // stay flat). The walkable surface is the treads; the grading (block patches, the
+  // off-grid raster) keeps the straight ramp through them.
+  for (const e of edges) {
+    if (!e.stair) continue;
+    const L = e.s1 - e.s0, d = Math.abs(e.h1 - e.h0);
+    const n = Math.max(1, Math.round(d / 0.16) - 1);
+    if (d < 0.6 || L / n < 0.26) { e.stair = false; continue; }
+    e.stairN = n;
+  }
+  const stairH = (e, x, z) => {
+    const a = e.road.axis === 'x' ? x : z;
+    const n = e.stairN, L = e.s1 - e.s0;
+    const k = clamp(Math.floor(((a - e.s0) / L) * n), 0, n - 1) + 1;
+    return e.h0 + (e.h1 - e.h0) * k / (n + 1);
+  };
+  const edgeS = (e, x, z) => (e.stair ? stairH(e, x, z) : edgeH(e, x, z));
+  T.stairH = stairH;
   const E = 0.02;
   const roadAt = (x, z) => {
     const i = Math.floor((x - X0) / HC), j = Math.floor((z - Z0) / HC);
@@ -460,14 +488,14 @@ export function gradeCity(city) {
   const surf = (x, z) => {
     const o = find(x, z);
     if (!o) return og.sample(x, z);
-    return o.kindT === 0 ? o.h : o.kindT === 1 ? edgeH(o, x, z) : blockS(o, x, z);
+    return o.kindT === 0 ? o.h : o.kindT === 1 ? edgeS(o, x, z) : blockS(o, x, z);
   };
   // composite ground: lots are flat pads (a small margin decides points on a lot's edge)
   const ground = (x, z, m = 0.01) => {
     const o = find(x, z);
     if (!o) return og.sample(x, z);
     if (o.kindT === 0) return o.h;
-    if (o.kindT === 1) return edgeH(o, x, z);
+    if (o.kindT === 1) return edgeS(o, x, z);
     const l = lotIn(o, x, z, m);
     return l ? l.pad : blockS(o, x, z);
   };
@@ -485,7 +513,7 @@ export function gradeCity(city) {
     const o = find(x, z);
     if (!o) return T.meshY(x, z);
     if (o.kindT === 0) return o.h;
-    if (o.kindT === 1) return edgeH(o, x, z);
+    if (o.kindT === 1) return edgeS(o, x, z);
     if (slabCut) return blockS(o, x, z);
     let l = lotIn(o, x, z, 0.01);
     // in the hairline seam between two lots, stand on the higher pad (the wall between them

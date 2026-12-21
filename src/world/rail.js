@@ -194,8 +194,10 @@ function buildStation(city, ctx, st) {
     if (sg > 0) box(STAIR.x0, UNDER, STAIR.o1, STAIR.x1, DECK_Y, 13, true, SLAB); else box(STAIR.x0, UNDER, -STAIR.o0, STAIR.x1, DECK_Y, -7, true, SLAB);
   }
   // platforms (top at PLAT_Y) with the stair openings
-  mb.mat(L.PLAZA).hex('#c8c6c0');
   for (const sg of [-1, 1]) {
+    // (set for each platform: the first one ends on the vending machine's glowing panel,
+    // which once lit the whole second platform floor)
+    mb.mat(L.PLAZA).hex('#c8c6c0');
     const pa = sg > 0 ? 4.0 : -11.6, pb = sg > 0 ? 11.6 : -4.0;
     const ha = sg > 0 ? STAIR.o0 : -STAIR.o1, hb = sg > 0 ? STAIR.o1 : -STAIR.o0;
     box(-X + 4, DECK_Y, pa, STAIR.x0, PLAT_Y, pb);
@@ -277,6 +279,7 @@ function buildStation(city, ctx, st) {
     mb.mat(L.PAINT).hex('#d84030');
     box(-50, PLAT_Y, sg * 11.0 - 0.4, -49, PLAT_Y + 1.85, sg * 11.0 + 0.4);
     mb.mat(L.WHITE, 2.2, F_ALWAYS).hex('#e8eef8').box(-49.9, PLAT_Y + 0.9, sg * 11.0 - 0.42, -49.1, PLAT_Y + 1.7, sg * 11.0 + 0.42, { top: false });
+    mb.mat(L.CONCRETE).white();
   }
   // track-side posts between platforms ends (end walls)
   mb.mat(L.F_BLANK).hex('#d0ccc4');

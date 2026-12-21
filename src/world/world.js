@@ -26,6 +26,8 @@ const PARK_KINDS = { taxi: ['taxi', 'taxi', 'tallTaxi'], truck: ['keitruck', 'ke
 import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
 import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
 import { slopeDetail } from './slopes.js';
+import { stairStatic, stairNear } from './stairs.js';
+import { skatepark } from './sites.js';
 import { frontClutter } from './clutter.js';
 import { WILD, perch, perchWire } from './wildlife/spots.js';
 
@@ -316,6 +318,8 @@ export class World {
     const r = e.road;
     const a = e.a, b = e.b;
     const alley = r.kind === 'alley';
+    // stair streets: steps instead of a paved slope (e.s0, e.s1 come from the grading)
+    if (e.stair) { stairStatic(mb, e, F_GROUND | cut); return; }
     const layer = alley ? (r.c % 7 > 3 ? L.STONE_PATH : L.ASPHALT_LIGHT) : L.ASPHALT;
     const fl = F_GROUND | cut;
     mb.reset().white().mat(layer, 0, fl);
@@ -804,6 +808,8 @@ export class World {
     ctx.setLift(liftW);
     for (const blk of ch.blocks) { this.blockDetail(blk, ctx); yield; }
     for (const n of ch.nodes) { this.nodeDetail(n, ctx); yield; }
+    ctx.setLift(null);
+    for (const e of ch.edges) if (e.stair) stairNear(ctx, e);
     ctx.setLift(T.liftS, { tess: true });
     for (const br of ch.bridges) { this.bridgeDetail(br, ctx); yield; }
     ctx.setLift(T.liftG);
@@ -1412,10 +1418,53 @@ export class World {
     return false;
   }
 
+  skatePocket(blk, ctx, rng, r, sk) {
+    const mb = ctx.mb;
+    // grass round the run
+    // (ground layers subdivided where the ground bends, or the open ground pokes through them)
+    const tess = mb.liftTess;
+    mb.liftTess = true;
+    mb.reset().white().mat(L.GRASS, 0, F_GROUND);
+    for (const q of [[r.x0 + 1, r.z0 + 1, r.x1 - 1, sk.z0 - 0.3], [r.x0 + 1, sk.z1 + 0.3, r.x1 - 1, r.z1 - 1], [r.x0 + 1, sk.z0 - 0.3, sk.x0 - 0.3, sk.z1 + 0.3], [sk.x1 + 0.3, sk.z0 - 0.3, r.x1 - 1, sk.z1 + 0.3]]) if (q[2] - q[0] > 0.5 && q[3] - q[1] > 0.5) mb.flat(q[0], q[1], q[2], q[3], 0.02, 4);
+    mb.liftTess = tess;
+    mb.reset();
+    // the gate faces the widest street
+    const rank = { arterial: 4, street: 3, lane: 2, alley: 1 };
+    let gate = 'n', best = -1;
+    for (const k of ['n', 's', 'e', 'w']) { const e = blk.edges[k]; const v = e ? rank[e.kind] || 0 : 0; if (v > best) { best = v; gate = k; } }
+    skatepark(ctx, sk, rng, { gate });
+    // trees in the ring, benches and a vending machine by the gate side
+    const grng = new RNG(blk.seed ^ 0x5ca7);
+    for (const [ax, az, bx, bz] of [[r.x0 + 1.6, r.z0 + 1.6, r.x1 - 1.6, r.z0 + 1.6], [r.x1 - 1.6, r.z0 + 1.6, r.x1 - 1.6, r.z1 - 1.6], [r.x1 - 1.6, r.z1 - 1.6, r.x0 + 1.6, r.z1 - 1.6], [r.x0 + 1.6, r.z1 - 1.6, r.x0 + 1.6, r.z0 + 1.6]]) {
+      const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.floor(l / 6));
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+        if (grng.chance(0.25)) continue;
+        if (grng.chance(0.75)) tree(ctx, x, z, grng.pick(['zelkova', 'ginkgo', 'cherry']), grng.range(0.85, 1.15), 0);
+        else shrub(ctx, x, z, grng, grng.range(0.9, 1.3), 0.02, 0.4);
+      }
+    }
+    const cx = (sk.x0 + sk.x1) / 2, cz = (sk.z0 + sk.z1) / 2;
+    const gz = gate === 'n' ? sk.z0 - 1.8 : gate === 's' ? sk.z1 + 1.8 : cz, gx = gate === 'w' ? sk.x0 - 1.8 : gate === 'e' ? sk.x1 + 1.8 : cx;
+    const along = gate === 'n' || gate === 's';
+    bench(mb, along ? gx - 4 : gx, along ? gz : gz - 4, along ? (gate === 'n' ? Math.PI : 0) : (gate === 'w' ? -Math.PI / 2 : Math.PI / 2));
+    bench(mb, along ? gx + 4 : gx, along ? gz : gz + 4, along ? (gate === 'n' ? Math.PI : 0) : (gate === 'w' ? -Math.PI / 2 : Math.PI / 2));
+    vending(ctx, along ? gx + 7 : gx, along ? gz : gz + 7, along ? (gate === 'n' ? Math.PI : 0) : (gate === 'w' ? -Math.PI / 2 : Math.PI / 2), 1);
+  }
+
   pocketPark(blk, ctx, rng) {
     const mb = ctx.mb;
     const r = { x0: blk.x0 + blk.sw.w + 0.3, z0: blk.z0 + blk.sw.n + 0.3, x1: blk.x1 - blk.sw.e - 0.3, z1: blk.z1 - blk.sw.s - 0.3 };
+    // some are skateparks: the run in the middle, the ring of trees round it
+    const sk = { x0: r.x0 + 3.6, z0: r.z0 + 3.6, x1: r.x1 - 3.6, z1: r.z1 - 3.6 };
+    if (hashF(blk.id, 0x5ca7) < 0.4 && sk.x1 - sk.x0 > 14 && sk.z1 - sk.z0 > 10) {
+      const T = this.city.terrain, ys = [[sk.x0, sk.z0], [sk.x1, sk.z0], [sk.x0, sk.z1], [sk.x1, sk.z1]].map(([x, z]) => T.groundY(x, z));
+      if (Math.max(...ys) - Math.min(...ys) < 0.6) return this.skatePocket(blk, ctx, rng, r, sk);
+    }
+    const tess = mb.liftTess;
+    mb.liftTess = true;
     mb.reset().white().mat(L.GRASS, 0, F_GROUND).flat(r.x0 + 2, r.z0 + 2, r.x1 - 2, r.z1 - 2, 0.02, 4);
+    mb.liftTess = tess;
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
     // playground: slide, swings, sandbox
     mb.mat(L.PAINT).hex('#e8a020');

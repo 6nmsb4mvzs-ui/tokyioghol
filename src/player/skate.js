@@ -234,7 +234,7 @@ export class Skate {
     const r = 1.6;
     const list = col.query(p.x - r, p.z - r, p.x + r, p.z + r).slice();
     for (const c of list) {
-      if (c.veh || c.body || c.soft || c.m === 9) continue;
+      if (c.veh || c.body || c.soft || c.m === 9 || c.ng) continue;
       if (c.t === 2) {
         const len = Math.hypot(c.bx - c.ax, c.bz - c.az);
         if (len < 1) continue;

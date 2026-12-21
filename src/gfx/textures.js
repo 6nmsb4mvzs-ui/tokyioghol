@@ -1148,12 +1148,26 @@ def('CHAINLINK', { tile: 1 }, (p) => {
   p.gloss(0, 0, S, S, 90);
 });
 def('NETTING', { tile: 2 }, (p) => {
-  // construction safety netting (blue/grey mesh)
-  p.rect(0, 0, S, S, '#4a6a8c', 30);
-  p.a.globalAlpha = 0.35;
-  for (let i = 0; i < S; i += 8) { p.rect(i, 0, 2, S, '#1e2e40'); p.rect(0, i, S, 2, '#1e2e40'); }
+  // scaffold mesh sheets (the colour comes from the vertex tint): a pale fine-woven sheet,
+  // panels 1.8 m wide with hemmed seams and grommets, sagging a little between the ties
+  p.rect(0, 0, S, S, '#eef0ee', 16);
+  p.a.globalAlpha = 0.16;
+  for (let i = 0; i < S; i += 4) { p.rect(i, 0, 1, S, '#4a5058'); p.rect(0, i, S, 1, '#4a5058'); }
   p.a.globalAlpha = 1;
-  weather(p, { mottle: 0.12, grain: 0.05, dirt: 0.3, streak: 0.4, protect: false });
+  const pw = S / 4;
+  for (let k = 0; k < 4; k++) {
+    const x = k * pw;
+    // sag shading across each panel
+    for (let j = 0; j < 6; j++) { p.a.globalAlpha = 0.05; p.rect(x + pw * 0.2 + j * 4, 0, pw * 0.6 - j * 8, S, '#3a4048'); }
+    p.a.globalAlpha = 0.55;
+    p.rect(x, 0, 4, S, '#8a9098');
+    p.a.globalAlpha = 1;
+    for (let y = 8; y < S; y += 32) p.rect(x + 1, y, 3, 3, '#5a6068');
+  }
+  p.a.globalAlpha = 0.45;
+  p.rect(0, S / 2 - 2, S, 4, '#8a9098');
+  p.a.globalAlpha = 1;
+  weather(p, { mottle: 0.1, grain: 0.04, dirt: 0.15, streak: 0.15, protect: false });
 });
 
 def('SAND', { tile: 5 }, (p) => {

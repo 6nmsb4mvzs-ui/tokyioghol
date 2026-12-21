@@ -182,7 +182,7 @@ export function constructionSite(ctx, r, F, rng) {
   const mb = ctx.mb;
   const W = F.W, D = F.D;
   // ground
-  mb.reset().mat(L.DIRT, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.03, 4);
+  mb.reset().mat(L.DIRT, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.012, 4);
   // hoarding panels all round (white with a green band), gate on the street side
   const gate0 = W / 2 - 2.2, gate1 = W / 2 + 2.2;
   const panel = (x0, z0, x1, z1) => {

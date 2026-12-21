@@ -9,6 +9,7 @@ import { Frame, lin, isClear, claim } from './kit.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
+import { planSite, siteStatic, siteDetail, skatepark } from './sites.js';
 import { assignCorners, drawRoundedShell, drawShellLod, faceSegments, forEachWindow } from './facade.js';
 import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
@@ -173,6 +174,17 @@ export function planBuilding(lot, city, rng) {
   if (type === 'warehouse' && (W < 10 || D < 12)) type = dt === 'port' || dt === 'industrial' ? 'parking' : 'pencil';
   if (type === 'field' && (W < 10 || D < 10)) type = 'garden';
   if ((type === 'pencil' || type === 'izakaya' || type === 'machiya') && (W < 4 || D < 5)) type = 'garden';
+  // open lots (layout's openSpaces) and building sites; own hash so the rest stays as it was
+  if (lot.open === 'skate' && W >= 10 && D >= 8) type = 'skatepark';
+  else if (lot.open === 'garden') type = 'garden';
+  else if (!lot.interior && W >= 9 && D >= 11 && area <= 2600 && type !== 'shrine' && type !== 'tower' && type !== 'tanks' && type !== 'boxyard') {
+    const ps = { office: 0.03, towers: 0.03, neon: 0.022, entertainment: 0.02, upscale: 0.025, mixed: 0.02, residential: 0.011, alt: 0.018, shotengai: 0.012, oldtown: 0.009, seaside: 0.012, suburb: 0.012, industrial: 0.012, harbor: 0.012 }[dt] || 0;
+    // (kept 130 m apart: the lots are planned in order, so this is deterministic)
+    if (hashF(Math.round(lot.x0 * 10), Math.round(lot.z0 * 10), 0x517e) < ps * 1.3) {
+      const cx = (lot.x0 + lot.x1) / 2, cz = (lot.z0 + lot.z1) / 2, S = city.sitesAt || (city.sitesAt = []);
+      if (!S.some((p) => Math.hypot(p[0] - cx, p[1] - cz) < 130)) { S.push([cx, cz]); type = 'site'; }
+    }
+  }
 
   const b = {
     type, lot, front: lot.front, d: lot.d, dt, seed: Math.floor(rng.next() * 1e9),
@@ -693,6 +705,12 @@ const PLAN = {
     b.floors = 0;
     b.garden = true;
   },
+  skatepark(b, lot) {
+    b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
+    b.floors = 0;
+    b.skate = true;
+  },
+  site(b, lot, rng) { planSite(b, lot, rng, Frame); },
   shrine(b, lot, rng) {
     b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
     b.floors = 0;
@@ -840,6 +858,7 @@ export function buildShell(b, mb, lod = false) {
   mb.orFlags = 0;
   roofStatic(b, mb, lod);
   if (b.saw || b.chimney || b.tanks || b.boxes || b.bund || b.field) worksStatic(b, mb);
+  if (b.site) siteStatic(b, mb);
 }
 
 // Boxes standing in for the building's shells in the occlusion buffer: shrunk past rounded
@@ -1701,22 +1720,33 @@ const DETAIL = {
     yardMasts(b, ctx, rng);
   },
   boxyard(b, ctx, rng) { yardMasts(b, ctx, rng); },
-  field(b, ctx, rng) {
+  // open lots: what stands on them stands on the pad's top (ctx.stand), a kerb over its base
+  field(b, ctx, rng) { ctx.stand(() => fieldDetail(b, ctx, rng)); },
+  parking(b, ctx, rng) { if (b.towerPark) towerParkDetail(b, ctx, rng); else ctx.stand(() => parkingDetail(b, ctx, rng)); },
+  garden(b, ctx, rng) { ctx.stand(() => gardenDetail(b, ctx, rng)); },
+  shrine(b, ctx, rng) { ctx.stand(() => smallShrine(b, ctx, rng)); },
+  skatepark(b, ctx, rng) { ctx.stand(() => skatepark(ctx, inset(b.fp, 0.25), rng, { gate: b.front })); },
+  site(b, ctx, rng) { ctx.stand(() => siteDetail(b, ctx, rng)); },
+};
+
+function fieldDetail(b, ctx, rng) {
+  {
     const r = b.lot, mb = ctx.mb;
     // stakes, nets and a scarecrow-free plain plot; low fence on the street side
     fence(ctx, inset(r, 0.25), '#7a7e72');
     for (let i = 0; i < rng.int(2, 5); i++) {
       const x = rng.range(r.x0 + 2, r.x1 - 2), z = rng.range(r.z0 + 2, r.z1 - 2);
-      mb.reset().mat(L.WOOD).hex('#8a7050').box(x - 0.03, CURB, z - 0.03, x + 0.03, CURB + 1.4, z + 0.03);
-      mb.mat(L.NETTING).hex('#d8dcd0').box(x - 0.02, CURB + 0.3, z - 0.02, x + 0.02 + rng.range(1, 2.5), CURB + 1.3, z + 0.02);
+      mb.reset().mat(L.WOOD).hex('#8a7050').box(x - 0.03, 0, z - 0.03, x + 0.03, 1.4, z + 0.03);
+      mb.mat(L.NETTING).hex('#d8dcd0').box(x - 0.02, 0.3, z - 0.02, x + 0.02 + rng.range(1, 2.5), 1.3, z + 0.02);
     }
     mb.reset();
-  },
-  parking(b, ctx, rng) { if (b.towerPark) towerParkDetail(b, ctx, rng); else parkingDetail(b, ctx, rng); },
-  garden(b, ctx, rng) {
+  }
+}
+function gardenDetail(b, ctx, rng) {
+  {
     const r = b.fp;
     const mb = ctx.mb;
-    mb.reset().mat(L.GRASS, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.05, 4);
+    mb.reset().mat(L.GRASS, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.012, 4);
     const n = Math.max(1, Math.floor(((r.x1 - r.x0) * (r.z1 - r.z0)) / 40));
     for (let i = 0; i < n; i++) {
       const x = rng.range(r.x0 + 1, r.x1 - 1), z = rng.range(r.z0 + 1, r.z1 - 1);
@@ -1724,9 +1754,8 @@ const DETAIL = {
       else tree(ctx, x, z, 'bush', rng.range(0.8, 1.4));
     }
     fence(ctx, r, '#6a6e72');
-  },
-  shrine(b, ctx, rng) { smallShrine(b, ctx, rng); },
-};
+  }
+}
 
 function sideFront(b) {
   const t = b.lot.touch;
@@ -2299,12 +2328,12 @@ function parkingDetail(b, ctx, rng) {
   const F = Frame.forRect(r, b.front);
   // some lots in busy districts are building sites instead
   if (F.W > 7 && F.D > 8 && b.dt !== 'residential' && new RNG(b.seed ^ 0x51e).chance(0.3)) return constructionSite(ctx, r, F, rng);
-  mb.reset().mat(L.ASPHALT_LIGHT, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.04, 8);
+  mb.reset().mat(L.ASPHALT_LIGHT, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.012, 8);
   mb.mat(L.WHITE).hex('#e8e8e8');
   const slots = Math.max(1, Math.floor((F.W - 1) / 2.6));
   for (let i = 0; i <= slots; i++) {
     const x = 0.5 + i * 2.6;
-    F.use(mb).box(x - 0.06, 0.045, -F.D + 0.5, x + 0.06, 0.05, -F.D + 5.5);
+    F.use(mb).box(x - 0.06, 0.012, -F.D + 0.5, x + 0.06, 0.018, -F.D + 5.5, { sides: 0 });
   }
   // parked cars (simple)
   for (let i = 0; i < slots; i++) {
@@ -2312,7 +2341,7 @@ function parkingDetail(b, ctx, rng) {
     const x = 0.5 + i * 2.6 + 1.3;
     parkedCar(ctx, F, x, -F.D + 3, rng);
     // lock plate
-    F.use(mb).mat(L.METAL).hex('#606468').box(x - 0.4, 0.04, -F.D + 2.6, x + 0.4, 0.12, -F.D + 3.2);
+    F.use(mb).mat(L.METAL).hex('#606468').box(x - 0.4, 0.012, -F.D + 2.6, x + 0.4, 0.09, -F.D + 3.2);
   }
   mb.reset();
   // sign + pay machine
@@ -2339,7 +2368,7 @@ export function parkedCar(ctx, F, x, z, rng, kind) {
 function smallShrine(b, ctx, rng) {
   const r = b.fp, mb = ctx.mb;
   const F = Frame.forRect(r, b.front);
-  mb.reset().mat(L.GRAVEL, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.04, 3);
+  mb.reset().mat(L.GRAVEL, 0, 1).hex('#ffffff').flat(r.x0, r.z0, r.x1, r.z1, 0.012, 3);
   // stone path
   F.use(mb).mat(L.STONE_PATH).hex('#ffffff').box(F.W / 2 - 0.7, 0, -F.D + 2, F.W / 2 + 0.7, 0.08, 0);
   // torii

@@ -105,6 +105,10 @@ const WAYS = [
   { id: 'akabane', name: 'Akabane-zaka', pts: [[-960, -1060], [-880, -1140], [-760, -1180], [-640, -1250], [-520, -1270]], w: 7, sw: 2 },
   { id: 'hongo', name: 'Hongō-zaka', pts: [[60, -860], [130, -930], [250, -960], [330, -1040], [360, -1150]], w: 7, sw: 2 },
   { id: 'nakameguro', name: 'Yamate-dōri', pts: [[-760, 560], [-700, 640], [-560, 800], [-470, 900], [-430, 1060]], w: 10, sw: 3 },
+  // winding roads of the outskirts: through the western and south-western suburbs and along the seaside
+  { id: 'kinuta', name: 'Kinuta-dōri', pts: [[-1220, -420], [-1265, -365], [-1285, -290], [-1275, -215], [-1235, -160]], w: 7, sw: 2 },
+  { id: 'seijo', name: 'Seijō-dōri', pts: [[-1000, 780], [-1070, 850], [-1150, 885], [-1220, 950], [-1300, 990], [-1360, 1022]], w: 7, sw: 2 },
+  { id: 'isago', name: 'Isago-dōri', pts: [[120, 1010], [210, 1060], [300, 1090], [380, 1150], [470, 1190], [560, 1215]], w: 8, sw: 3 },
 ];
 
 // Railway lines. y: deck height (0 = ground). Stations by arc length position along the line.

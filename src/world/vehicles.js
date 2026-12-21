@@ -48,7 +48,10 @@ export const parking = { hook: null };
 export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
   if (parking.hook) { parking.hook(x, z, yaw, kind, rng); return; }
   const mb = ctx.mb;
-  mb.at(x, 0, z, yaw);
+  // on a lot pad the lift is the pad's base: stand on its top (the walkable surface)
+  let y0 = 0;
+  if (ctx.walkY && mb.liftFn) { const d = ctx.walkY(x, z) - mb.liftFn(x, 0, z); if (d > 0.04 && d < 0.3) y0 = d; }
+  mb.at(x, y0, z, yaw);
   let hw, hl, h;
   if (kind === 'kei') {
     hw = 0.74; hl = 1.7; h = 1.75;
@@ -126,7 +129,7 @@ export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
   if (collide) {
     const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
     const ex = hw * c + hl * s, ez = hw * s + hl * c;
-    ctx.box(x - ex, 0, z - ez, x + ex, Math.min(h, 1.6), z + ez);
+    ctx.box(x - ex, y0, z - ez, x + ex, y0 + Math.min(h, 1.6), z + ez);
   }
 }
 

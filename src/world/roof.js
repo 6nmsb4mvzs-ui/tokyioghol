@@ -184,7 +184,8 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       const r = place(cnt * 0.95 + 0.2, 1.1);
       if (!r) continue;
       mb.reset().mat(L.METAL).hex('#5a5e62');
-      mb.box(r.x0, y, r.z0 + 0.15, r.x1, y + 0.12, r.z0 + 0.25).box(r.x0, y, r.z1 - 0.25, r.x1, y + 0.12, r.z1 - 0.15);
+      // two rails under the units' feet (feet: local z 0.04..0.27, 4 cm tall under the body)
+      mb.box(r.x0, y, r.z0 + 0.35, r.x1, y + 0.08, r.z0 + 0.43).box(r.x0, y, r.z0 + 0.49, r.x1, y + 0.08, r.z0 + 0.57);
       for (let c = 0; c < cnt; c++) acUnit2(mb, r.x0 + 0.55 + c * 0.95, y + 0.12, r.z0 + 0.3, 0, 1.05);
       // duct to the nearest edge, where its run is free
       const toN = r.z0 - s.z0 < s.z1 - r.z1;
