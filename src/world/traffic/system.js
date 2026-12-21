@@ -1278,7 +1278,7 @@ export class Traffic {
       if (Math.abs(gp.lx) > 0.12) { steer = -gp.lx; analog = true; }
     }
     const hand = k('Space') || !!(live && gp && gp.hand) || !V.engine;
-    this.hornOn = k('KeyQ') || !!(live && gp && gp.horn);
+    this.hornOn = (k('KeyQ') && !inp.frozen) || !!(live && gp && gp.horn);
     if (live) {
       if (inp.pressed('KeyL')) {
         V.lightMode = V.lightMode === 'auto' ? 'on' : V.lightMode === 'on' ? 'off' : 'auto';

@@ -11,7 +11,7 @@ import { SUB, CATS, total } from '../subs/defs.js';
 import { WEATHER_NAMES } from '../gfx/weather.js';
 import { EMOTE_KEYS } from '../player/anim.js';
 
-const HOLD = 0.2;                       // seconds a key is held before its wheel opens
+const HOLD = 200;                       // ms a key is held before its wheel opens (real time, so a slow frame rate does not delay it)
 const C = 230, R0 = 98, R1 = 218, RI = 158;   // the wheel's centre and radii (SVG units)
 const DEAD = 26, REACH = 100;           // pointer: nothing picked inside DEAD, clamped at REACH
 
@@ -40,7 +40,7 @@ export class Wheels {
     this.g = game;
     this.open = -1;          // the group shown, or -1
     this.sticky = false;     // opened by a tap: stays until a click, a number, its key or Esc
-    this.held = null;        // { i, code, t, opened } the group key being held
+    this.held = null;        // { i, code, t0, opened } the group key being held
     this.ptr = { x: 0, y: 0 };
     this.hi = -1;
     this.last = { items: 'phone', misc: 'board', emotes: 'wave' };
@@ -81,13 +81,12 @@ export class Wheels {
         // switches to its group
         if (i === this.open) { if (this.sticky) this.close(); }
         else { this.setGroup(i); if (this.held) this.held.i = i; }
-      } else this.held = { i, code, t: 0, opened: false };
+      } else this.held = { i, code, t0: performance.now(), opened: false };
     }
     const h = this.held;
     if (h) {
       if (inp.down(h.code)) {
-        h.t += dt;
-        if (h.t >= HOLD && !h.opened) { h.opened = true; this.show(h.i, false); }
+        if (performance.now() - h.t0 >= HOLD && !h.opened) { h.opened = true; this.show(h.i, false); }
       } else {
         this.held = null;
         if (h.opened) { if (this.isOpen && !this.sticky) this.pick(this.hi); }

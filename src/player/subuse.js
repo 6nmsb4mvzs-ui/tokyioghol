@@ -135,7 +135,7 @@ export class SubUse {
       return null;
     }
     if (s.speed > 3.2) return 'Not while running.';
-    if (I.held) return 'Your hands are full. Put it away first (G).';
+    if (I.held) return 'Your hands are full. Put it away first (Tab, put away).';
     const h = I.freeHand();
     if (h < 0) return 'Your hands are full.';
     if (G.mouthBusy || I.mouthBusy) return null;

@@ -1,5 +1,94 @@
 # Tokyo Nights: development log
 
+## v0.18.0: selection wheels, a new map, a simpler HUD, mouse-only look
+
+### What changed
+
+**Selection wheels instead of a key per action (`src/ui/wheel.js`)**
+- **Five wheels, one key each:** Tab items (phone, cigarette, drink, food, headphones, put
+  away), G drugs, B misc (skateboard, umbrella auto / open / shut, camera), Z emotes, T world
+  (skip an hour, weather, photo mode, map).
+- **Hold, point, let go.** The mouse (or the right stick) moves a pointer instead of the camera
+  while a wheel is open; walking goes on. A tap repeats the last pick (B still pulls the board
+  out); the drugs and world wheels stay open after a tap so they can be clicked.
+- **Inside a wheel:** Q / E or the scroll wheel switch wheels, 1–9 pick directly, Esc closes.
+  Slices show the current state (phone out, which umbrella mode, how many drinks are left) and
+  are greyed out with a reason when they cannot be used, for example while driving.
+- **The drugs wheel** lists the stash with counts and category colours; its centre shows what the
+  drug is, how soon it comes on, how long it lasts on the game clock, and whether it is active.
+- **Removed single keys:** 1–6 emotes, 7 phone, 8 smoke, 9 drink, 0 food, G put away, N
+  headphones, J / K drugs, U umbrella, R weather, P photo mode. V (camera), E (use), M (map),
+  H (hints) and Esc stay. Gamepad: B misc, d-pad left items, d-pad right drugs, R3 emotes.
+
+**A new map (`src/ui/map.js`)**
+- **A clean base** (land, water, streets, blocks, buildings, rail lines in their colours,
+  dashed subways) with **places drawn live on top**: stations, landmarks, clubs, bars, game
+  centres, convenience stores, cafés, restaurants, shops, laundries, bus stops and area names.
+- **Interchanges are one marker,** ringed in the colours of every line that calls there.
+- **Decluttering by zoom:** far out only stations, landmarks and clubs; then dots; then badges
+  with icons; labels only where they fit, with stations and the picked place first.
+- **Sidebar:** search (places, stations, areas), layer switches with counts (saved), and a card
+  for the picked place: kind, area, distance, lines, the next departures, Travel here, Set
+  waypoint.
+- **Mouse:** click for details, double-click to travel (to the door of a venue), right-click for
+  a waypoint; zoom follows the cursor; zoom and centre buttons; a scale bar.
+- **Waypoint:** a pin and a dashed line on the map, a pin or rim arrow on the minimap, and the
+  name and distance above it; it clears on arrival.
+
+**A simpler HUD and menus (`game/index.html`, `src/ui/hud.js`)**
+- **One look throughout:** dark glass panels, one accent colour, small key caps, line icons
+  (`src/ui/icons.js`).
+- **One key-hint line** in the corner that follows what you are doing (on foot, on the board,
+  driving, riding); H hides it, and so does a setting.
+- **The stash strip, the big help box and the driving key line are gone;** the speedometer is
+  one compact row, the prompt a small pill.
+- **Pause menu** with icons, **settings in tabs** (Graphics, World, Controls & sound), a
+  **controls page** grouped into Moving, Wheels, Skateboard, Driving and Map, and a compact
+  key grid on the start screen.
+
+**Mouse look without dragging (`src/player/player.js`, `macos/player/main.c`)**
+- **The Mac player captures the mouse itself:** the cursor is hidden and held, and every
+  movement turns the camera, with no button pressed. The menus, the map and switching to
+  another app give the cursor back.
+- **In a browser,** pointer lock; if it is refused, every mouse movement over the game turns the
+  camera (the cursor is hidden) and holding it at the window's edge keeps turning. The old
+  click-and-drag look is gone.
+- **No right-click menu** (the system's Reload and Inspect items) anywhere: blocked in the page
+  and emptied in the Mac player.
+
+### Testing
+- **Wheels, driven frame by frame:** every wheel opened by holding its key, pointed at and
+  picked on release (phone out, MDMA taken from a tap-opened drugs wheel by click, umbrella set
+  to open, dance, weather changed). Tab, Q / E and scroll switching, 1–9, Esc, and the car
+  (slices disabled, the camera frozen while open) all checked.
+- **Wheels through the real loop:** Playwright key presses and mouse moves on the running game:
+  hold Tab, move up, release (phone out, camera did not turn, focus stayed on the page); tap T
+  and press 1 (an hour later); tap Z (wave).
+- **Map:** 2,163 places in 12 layers; Shibuya's Loop and Kaigan stations merged with both lines
+  and their departures; search ranks "bar" to bars and "shim" to Shimokitazawa; layers, card,
+  waypoint and minimap arrow checked at five zoom levels, with screenshots.
+- **Mouse look in three set-ups:** the native bridge (a 300 px move turns the camera by exactly
+  300 × sensitivity; Esc sends unlock), browser pointer lock (granted on click), and the
+  fallback with pointer lock removed (plain mouse moves turn the camera, cursor hidden). The
+  context menu event is cancelled on the game and on the HUD in all three.
+- **The Mac player** builds for x86_64 and arm64 with the new calls. It cannot run here, so
+  the native capture is tested only through its JavaScript side.
+
+### Changed files
+- New: `src/ui/wheel.js`, `src/ui/map.js`, `src/ui/icons.js`.
+- `src/ui/hud.js` (rewritten), `game/index.html` (rewritten), `src/main.js`,
+  `src/player/player.js`, `src/world/traffic/system.js`, `src/subs/system.js`,
+  `src/player/items.js`, `src/player/subuse.js`, `src/player/anim.js`.
+- `macos/player/main.c`, `macos/player/stubs/libobjc.tbd`, the rebuilt player binary.
+- `README.md`, `version.json`, `docs/DEVLOG.md`.
+
+### Limitations
+- The Mac player's mouse capture compiles but has not run on a Mac here. If it fails, the game
+  falls back to the browser behaviour described above.
+- Map draw time with every layer on was 7–8 ms per frame in software rendering; it is only drawn
+  while the map is open.
+- The wheels have no slow motion; the world keeps moving while one is open.
+
 ## v0.17.0: drugs — real substances, how they are taken, and how the city looks, sounds and moves on them
 
 ### What changed

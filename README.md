@@ -68,29 +68,33 @@ the game window uses its own separate profile.
 | Walk | W A S D / arrow keys |
 | Run / sprint | Shift / Shift + Ctrl |
 | Jump, climb out of the river | Space |
-| Use: doors, seats, machines, switches (a prompt shows what) | E |
-| Look around | Mouse (click the game to capture it) |
+| Use: doors, seats, machines, cars, trains (a prompt shows what) | E |
+| Look around (no button needed; the game keeps the mouse) | Mouse |
 | Zoom the camera | Mouse wheel |
-| First-person view (you see your own hands and body) | V |
-| Umbrella auto / off / on | U |
-| Skateboard: pull it off the backpack and ride / step off | B |
-| On the board: push and steer / brake / ollie | W A S D / S / Space (Shift pushes harder) |
-| Phone out of the pocket / away | 7 |
-| Cigarette from the backpack: light up / flick it away | 8 |
-| Drugs: pick one from your stash / take it (more at konbini, bar, vintage and club counters) | J / K |
-| Emotes: wave, dance, sit, selfie, stretch, squat | 1 – 6 (any movement cancels) |
-| Get into a parked car (walk up to the driver's door) / get out | E |
-| Drive: accelerate / brake, then reverse from a standstill | W / S (or RT / LT) |
-| Steer | A / D (or the left stick) |
-| Handbrake / horn | Space / Q (or A / LB) |
-| Headlights auto / on / off · cruise control | L · C |
-| Cabin view from the driver's seat | V |
-| Map (click to travel) | M |
-| Skip one hour ahead | T |
-| Cycle weather | R |
-| Photo mode (hide the HUD) | P |
-| Show / hide the controls help | H |
+| First or third person | V |
+| **Items wheel**: phone, cigarette, drink, food, headphones, put away | hold Tab |
+| **Drugs wheel**: what is in your bag, with what each does and how long it lasts | hold G |
+| **Misc wheel**: skateboard, umbrella (auto / open / shut), camera | hold B |
+| **Emotes wheel**: wave, dance, sit, selfie, stretch, squat | hold Z |
+| **World wheel**: skip an hour, weather, photo mode, map | hold T |
+| On the board: push and steer / brake / ollie / flips / manual | W A S D / S / Space / Q X F / C |
+| Drive: accelerate / brake, then reverse; steer | W / S, A / D (or RT / LT and the left stick) |
+| Handbrake / horn / headlights / cruise control | Space / Q / L / C |
+| Map: search, layers, place details, travel, waypoint | M |
+| Show / hide the key hints | H |
 | Pause and settings | Esc |
+
+**The wheels.** Hold the key, point with the mouse and let go to choose. A quick tap
+repeats your last choice (B pulls the board out, Tab the phone); the drugs and world
+wheels stay open after a tap so you can click. While a wheel is open, Q / E or the
+scroll wheel switch to the next one, 1 – 9 pick directly and Esc closes it.
+
+**The map.** Stations (one marker per interchange, ringed in its lines' colours),
+bars, clubs, convenience stores, game centres and landmarks are shown by default;
+cafés, restaurants, shops, laundries and bus stops can be switched on in the
+sidebar. Click a place for its card (what it is, the area, how far, the next
+departures at a station), double-click to travel there, right-click to set a
+waypoint that the minimap points to.
 
 A gamepad works too.
 

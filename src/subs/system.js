@@ -59,7 +59,7 @@ export class Substances {
     const d = SUB[pick];
     if (!sub.give(pick)) return 'You have plenty of ' + d.name + ' already.';
     sub.sel = Math.max(0, sub.stash.findIndex((e) => e.id === pick));
-    return `You buy ${d.name} (¥${d.item.price}): ${d.desc}. In your bag (J to pick, K to use).`;
+    return `You buy ${d.name} (¥${d.item.price}): ${d.desc}. In your bag (hold G for the drugs wheel).`;
   }
 
   // for tests and the HUD: the parameters that are not neutral now

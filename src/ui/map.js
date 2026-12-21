@@ -156,8 +156,8 @@ export class CityMap {
     for (const s of city.allStations) {
       const ln = s.line === 'loop' ? LOOP : { name: s.lineRef ? s.lineRef.name : 'Line', jp: s.lineRef ? s.lineRef.jp : '', color: (s.lineRef && s.lineRef.color) || '#e8803a' };
       const m = P.find((q) => q.short === s.name || Math.hypot(q.x - s.x, q.z - s.z) < 110);
-      if (m) { if (!m.lines.some((l) => l.name === ln.name)) m.lines.push(ln); continue; }
-      P.push({ layer: 'station', icon: 'train', name: s.name + ' Station', short: s.name, jp: s.jp ? s.jp + '駅' : '', kind: 'Station', x: s.x, z: s.z, lines: [ln] });
+      if (m) { if (!m.lines.some((l) => l.name === ln.name)) m.lines.push(ln); m.pts.push({ x: s.x, z: s.z }); continue; }
+      P.push({ layer: 'station', icon: 'train', name: s.name + ' Station', short: s.name, jp: s.jp ? s.jp + '駅' : '', kind: 'Station', x: s.x, z: s.z, lines: [ln], pts: [{ x: s.x, z: s.z }] });
     }
     const T = city.transit;
     if (T) for (const q of T.busStops) {
@@ -503,19 +503,24 @@ export class CityMap {
     const d = this.city.districtAt(w.x, w.z);
     return { name: d.name, jp: d.jp, kind: 'Somewhere in ' + d.name, x: w.x, z: w.z, point: true };
   }
-  // the departures at a station or stop
+  // the departures at a station (from each of an interchange's platforms) or a stop
   departures(p) {
     const T = this.g.transit;
     if (!T || (p.layer !== 'station' && p.layer !== 'bus')) return null;
-    let best = null, bd = p.layer === 'bus' ? 30 : 150;
-    for (const w of T.waitPoints()) {
-      if (!!w.bus !== (p.layer === 'bus')) continue;
-      const sx = w.bus ? w.x : w.st.x ?? w.x, sz = w.bus ? w.z : w.st.z ?? w.z;
-      const d = Math.hypot(p.x - sx, p.z - sz);
-      if (d < bd) { bd = d; best = w; }
+    const rows = [], seen = new Set();
+    for (const q of p.pts || [p]) {
+      let best = null, bd = p.layer === 'bus' ? 30 : 150;
+      for (const w of T.waitPoints()) {
+        if (!!w.bus !== (p.layer === 'bus')) continue;
+        const sx = w.bus ? w.x : w.st.x ?? w.x, sz = w.bus ? w.z : w.st.z ?? w.z;
+        const d = Math.hypot(q.x - sx, q.z - sz);
+        if (d < bd) { bd = d; best = w; }
+      }
+      const info = best && T.stopInfo({ x: best.x, y: best.y ?? 0, z: best.z });
+      if (info) for (const r of info.rows) { const k = r.code + r.dest + r.name; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
     }
-    if (!best) return null;
-    return T.stopInfo({ x: best.x, y: best.y ?? 0, z: best.z });
+    rows.sort((a, b) => a.eta - b.eta);
+    return { rows };
   }
   search(q) {
     q = q.trim().toLowerCase();

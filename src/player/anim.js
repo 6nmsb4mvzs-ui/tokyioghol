@@ -72,7 +72,7 @@ export class Animator {
     if (this.board.active || this.board.want) return false;
     if (this.emote === name && this.emoteOut === 0 && !force) { this.emoteOut = 1e-4; return true; }
     const posed = POSED.has(name);
-    if (!force && (this.items.held || this.items.busy)) { this.note('Your hands are full. Put it away first (G).'); return false; }
+    if (!force && (this.items.held || this.items.busy)) { this.note('Your hands are full. Put it away first (Tab, put away).'); return false; }
     if (!posed) {
       if (this.gear.smoking) this.gear.stopSmoke(this.lastS || {}, 'instant');
       this.gear.stopPhone(true);
