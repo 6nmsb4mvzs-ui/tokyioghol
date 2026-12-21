@@ -15,37 +15,12 @@ import { Frame, isClear } from '../kit.js';
 import { L } from '../../gfx/textures.js';
 import { RNG } from '../../core/rng.js';
 import { COMPANIES } from '../data.js';
+import { doorSpot } from '../facade.js';
+import { pickTheme, themeName } from './themes.js';
 
 const CURB_T = 0.14;           // pad surface over the pad base
 export const FRONT_T = 0.16;   // storefront / front wall thickness
 const DOOR_H = 2.2;
-
-// what a district's ground-floor shops, eateries and wooden shopfronts turn out to be
-const SHOP = {
-  neon: [['clothing', 3], ['arcade', 3], ['konbini', 1.2], ['boutique', 1], ['vintage', 1.2]],
-  entertainment: [['arcade', 3], ['clothing', 2], ['konbini', 1.2], ['vintage', 1], ['club', 1.5]],
-  upscale: [['boutique', 5], ['clothing', 3], ['cafe', 1]],
-  alt: [['vintage', 4], ['boutique', 2.5], ['clothing', 1.5], ['club', 1]],
-  shotengai: [['vintage', 2], ['konbini', 2], ['clothing', 1.5], ['laundry', 2]],
-  oldtown: [['vintage', 3], ['laundry', 1.5], ['konbini', 1.5]],
-  mixed: [['konbini', 2], ['clothing', 1.5], ['vintage', 1.5], ['laundry', 1.5], ['boutique', 1]],
-  residential: [['laundry', 3], ['konbini', 2.5], ['vintage', 1]],
-  suburb: [['laundry', 3], ['konbini', 2.5], ['vintage', 1]],
-  seaside: [['laundry', 2], ['konbini', 2], ['vintage', 1], ['cafe', 1]],
-  office: [['konbini', 3], ['clothing', 1.5], ['boutique', 1]],
-  towers: [['konbini', 3], ['clothing', 1.5], ['boutique', 1]],
-  _: [['konbini', 1], ['clothing', 1], ['vintage', 1]],
-};
-const FOOD = {
-  neon: [['bar', 3], ['restaurant', 3], ['club', 1.5], ['cafe', 1.5]],
-  entertainment: [['bar', 3.5], ['restaurant', 2], ['club', 2], ['cafe', 1]],
-  alt: [['bar', 3], ['cafe', 2.5], ['club', 1.5], ['restaurant', 1.5]],
-  upscale: [['cafe', 3], ['restaurant', 2.5], ['bar', 1.5]],
-  office: [['cafe', 2.5], ['restaurant', 3]],
-  towers: [['cafe', 2.5], ['restaurant', 3]],
-  _: [['restaurant', 3], ['cafe', 2], ['bar', 1.5]],
-};
-const WOOD = [['restaurant', 4], ['bar', 2.5], ['cafe', 1.5], ['vintage', 1]];
 
 // per kind: room size limits, door, storefront style, ceiling cap, footstep surface
 export const KINDS = {
@@ -63,6 +38,24 @@ export const KINDS = {
   atrium: { label: 'Department store hall', jp: '百貨店', maxW: 24, maxD: 20, minW: 12, minD: 12, ceil: 5.4, floor: 'stone' },
   walkup: { label: 'Apartment building', jp: 'マンション', maxW: 9, maxD: 12, minW: 4.6, minD: 8, ceil: 99, floor: 'tile' },
   apartment: { label: 'Apartment', jp: 'アパート', floor: 'wood' },
+  // themed archetypes (themes.js): shops, eateries, services, offices, entertainment, homes
+  store: { label: 'Shop', jp: '店', maxW: 14, maxD: 14, minW: 3.4, minD: 4.5, ceil: 3.3, floor: 'vinyl' },
+  food: { label: 'Restaurant', jp: '飲食店', maxW: 12, maxD: 13, minW: 3.0, minD: 4, ceil: 3.2, floor: 'tile' },
+  salon: { label: 'Salon', jp: 'サロン', maxW: 9, maxD: 11, minW: 3.4, minD: 5, ceil: 3.0, floor: 'vinyl' },
+  clinic: { label: 'Clinic', jp: 'クリニック', maxW: 10, maxD: 12, minW: 4, minD: 6, ceil: 2.9, floor: 'vinyl' },
+  gym: { label: 'Gym', jp: 'ジム', maxW: 14, maxD: 16, minW: 5, minD: 6, ceil: 3.4, floor: 'vinyl' },
+  booths: { label: 'Booths', jp: 'ブース', maxW: 12, maxD: 14, minW: 5, minD: 7, ceil: 3.0, floor: 'carpet' },
+  parlor: { label: 'Parlour', jp: 'ホール', maxW: 16, maxD: 22, minW: 5, minD: 6, ceil: 3.4, floor: 'carpet' },
+  office: { label: 'Office', jp: 'オフィス', maxW: 14, maxD: 14, minW: 4.2, minD: 5.5, ceil: 2.9, floor: 'carpet' },
+  studio: { label: 'Studio', jp: 'スタジオ', maxW: 12, maxD: 13, minW: 4.2, minD: 5.5, ceil: 3.3, floor: 'wood' },
+  classroom: { label: 'Classroom', jp: '教室', maxW: 12, maxD: 12, minW: 4.5, minD: 5.5, ceil: 3.0, floor: 'vinyl' },
+  service: { label: 'Office counter', jp: '窓口', maxW: 14, maxD: 12, minW: 3.6, minD: 4.5, ceil: 3.0, floor: 'stone' },
+  stage: { label: 'Venue', jp: 'ホール', maxW: 14, maxD: 18, minW: 6, minD: 8, ceil: 4.2, floor: 'wood' },
+  lounge: { label: 'Lounge', jp: 'ラウンジ', maxW: 12, maxD: 14, minW: 5, minD: 6, ceil: 3.2, floor: 'carpet' },
+  workshop: { label: 'Workshop', jp: '工場', maxW: 18, maxD: 20, minW: 3.6, minD: 5, ceil: 5.0, floor: 'stone' },
+  gallery: { label: 'Gallery', jp: 'ギャラリー', maxW: 12, maxD: 14, minW: 4, minD: 5, ceil: 3.4, floor: 'stone' },
+  home: { label: 'Home', jp: '住宅', maxW: 11, maxD: 12, minW: 3.6, minD: 5, ceil: 2.65, floor: 'wood' },
+  vending: { label: 'Vending corner', jp: '自販機', maxW: 5, maxD: 6, minW: 2.4, minD: 3, ceil: 3.0, floor: 'tile' },
 };
 
 // made-up names (never real brands)
@@ -105,63 +98,79 @@ export function planVenues(city) {
   return city.venues;
 }
 
+// buildings that are not one: yards, car parks, sites, tank farms
+const SKIP = { garden: 1, parking: 1, field: 1, shrine: 1, site: 1, skatepark: 1, tanks: 1, boxyard: 1 };
+
 function planVenue(b, city) {
-  if (!b.shells.length || !b.lot || b.lot.interior || b.pad === undefined) return null;
+  if (!b.shells.length || !b.lot || b.pad === undefined || SKIP[b.type] || b.towerPark) return null;
   const rng = new RNG(b.seed ^ 0x1e7e5);
-  const dt = b.dt;
-  if (b.type === 'apartment' || b.type === 'apaato') return planUnit(b, city, rng);
+  if (b.type === 'apartment' || b.type === 'apaato') return planUnit(b, city, rng) || planDoor(b, city, rng, 'hall');
+  if (b.type === 'house') return planDoor(b, city, rng, 'house');
+  if (b.type === 'warehouse' || b.type === 'factory') return planDoor(b, city, rng, 'garage');
+  const s = b.shells[0], f = s && s.f && s.f[b.front];
+  const shut = f && (f.g === L.G_SHUTTER || f.g === L.G_SHUTTER_OLD || f.g === L.G_GRILLE);
+  return planFront(b, city, rng) || planDoor(b, city, rng, shut ? 'shutter' : 'door');
+}
+
+// the theme's room limits: [minW, minD, maxW, maxD]
+function limits(th) {
+  const K = KINDS[th.k];
+  return [th.min ? th.min[0] : K.minW, th.min ? th.min[1] : K.minD, Math.max(K.maxW, th.min ? th.min[0] : 0), Math.max(K.maxD, th.min ? th.min[1] : 0)];
+}
+
+// A storefront venue: the whole painted ground-floor front becomes a real one.
+function planFront(b, city, rng) {
   const s = b.shells[0];
   if (s.y0 > 0.01) return null;
   const f = s.f && s.f[b.front];
   if (!f) return null;
-  let kind = null, p = 0, top = 0;
-  if (b.type === 'konbini') { kind = 'konbini'; p = 0.9; top = 3.3; }
+  let slot = null, top = 0;
+  if (b.type === 'konbini') { slot = 'konbini'; top = 3.3; }
   else {
     if (!(f.g >= 0) || !(f.gh > 2.9)) return null;
     top = f.gh;
     const g = f.g;
-    if (g === L.G_SHOP) { kind = rng.weighted(SHOP[dt] || SHOP._); p = 0.5; }
-    else if (g === L.G_RESTAURANT) { kind = rng.weighted(FOOD[dt] || FOOD._); p = 0.55; }
-    else if (g === L.G_WOODSHOP) { kind = rng.weighted(WOOD); p = 0.5; }
-    else if (g === L.G_LOBBY) { kind = b.type === 'dept' ? 'atrium' : 'lobby'; p = b.type === 'dept' ? 0.6 : 0.45; }
-    else if (g === L.G_APT_ENTRANCE) { kind = 'walkup'; p = 0.5; }
+    if (g === L.G_SHOP) slot = b.hotel ? 'hotel' : 'shop';
+    else if (g === L.G_RESTAURANT) slot = b.hotel ? 'hotel' : 'food';
+    else if (g === L.G_WOODSHOP) slot = 'wood';
+    else if (g === L.G_LOBBY) slot = b.type === 'dept' ? 'dept' : 'lobby';
+    else if (g === L.G_APT_ENTRANCE) slot = 'walkup';
     else return null;
   }
-  if (!rng.chance(p)) return null;
   const F = Frame.forRect(s, b.front);
   const W = F.W, D = F.D;
-  // downgrade kinds the shell is too small for
-  if (kind === 'club' && (W < 7.4 || D < 10.4)) kind = 'bar';
-  if (kind === 'arcade' && (W < 5.4 || D < 8.4)) kind = 'clothing';
-  if (kind === 'walkup' && ((b.floors || 0) < 3 || b.fireStair)) return null;
-  const K = KINDS[kind];
   const rcMax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
   const si = Math.max(0.22, rcMax + 0.12);
-  const avail = W - 2 * si;
-  if (avail < K.minW) return null;
-  const rw = Math.min(avail, K.maxW);
+  const avail = W - 2 * si, availD = Math.min(D - 0.3 - rcMax, 30);
+  const walkOk = (b.floors || 0) >= 3 && !b.fireStair;
+  const fit = (th) => { const [mw, md] = limits(th); return avail >= mw && availD >= md && (th.k !== 'walkup' || walkOk) && (th.k !== 'konbini' || b.type === 'konbini'); };
+  const th = pickTheme(slot, b.dt, rng, fit);
+  if (!th) return null;
+  const kind = th.k, K = KINDS[kind];
+  const [, , maxW, maxD] = limits(th);
+  const rw = Math.min(avail, maxW);
   let rx0 = si;
   if (avail > rw + 0.5) rx0 = si + (kind === 'lobby' || kind === 'atrium' ? (avail - rw) / 2 : rng.pick([0, (avail - rw) / 2, avail - rw]));
   const rx1 = rx0 + rw;
-  const rd = Math.min(D - 0.3 - rcMax, K.maxD);
-  if (rd < K.minD) return null;
+  const rd = Math.min(availD, maxD);
   const fy = CURB_T + 0.02;
   const cy = kind === 'walkup' ? top + (b.fh || 3) - 0.3 : Math.min(top - 0.3, K.ceil);
   if (cy - fy < 2.6) return null;
   // the door: auto doors for konbini and lobbies, otherwise sliding or hinged
-  const doorKind = kind === 'konbini' || kind === 'lobby' || kind === 'atrium' ? 'auto2'
-    : kind === 'restaurant' || (kind === 'bar' && f.g === L.G_WOODSHOP) || (kind === 'vintage' && f.g === L.G_WOODSHOP) ? (rng.chance(0.5) ? 'slide2' : 'slide')
-      : kind === 'cafe' || kind === 'clothing' || kind === 'boutique' || kind === 'vintage' ? (rng.chance(0.75) ? 'swing' : 'slide')
-        : kind === 'laundry' || kind === 'arcade' ? 'auto2' : 'swing';
-  const dw = doorKind === 'auto2' ? (kind === 'konbini' ? 1.8 : kind === 'lobby' || kind === 'atrium' ? 2.4 : 1.7)
-    : doorKind === 'slide2' ? Math.min(1.8, rw - 1) : doorKind === 'slide' ? 0.95 : kind === 'club' ? 1.05 : 0.92;
+  const doorKind = th.door || (kind === 'konbini' || kind === 'lobby' || kind === 'atrium' || kind === 'service' ? 'auto2'
+    : kind === 'restaurant' || (kind === 'bar' && f.g === L.G_WOODSHOP) || (kind === 'vintage' && f.g === L.G_WOODSHOP) || (f.g === L.G_WOODSHOP && kind !== 'store') ? (rng.chance(0.5) ? 'slide2' : 'slide')
+      : kind === 'cafe' || kind === 'clothing' || kind === 'boutique' || kind === 'vintage' || kind === 'gallery' ? (rng.chance(0.75) ? 'swing' : 'slide')
+        : kind === 'laundry' || kind === 'arcade' || kind === 'parlor' || kind === 'food' || kind === 'clinic' || (kind === 'store' && rw > 6) ? 'auto2' : 'swing');
+  const big = kind === 'lobby' || kind === 'atrium';
+  const dw = doorKind === 'auto2' ? (kind === 'konbini' ? 1.8 : big ? 2.4 : 1.7)
+    : doorKind === 'slide2' ? Math.min(1.8, rw - 1) : doorKind === 'slide' ? 0.95 : kind === 'club' || kind === 'stage' ? 1.05 : 0.92;
   if (dw < 0.85) return null;
-  const dh = Math.min(DOOR_H + (kind === 'lobby' || kind === 'atrium' ? 0.4 : 0), cy - fy - 0.35, top - 0.5);
+  const dh = Math.min(DOOR_H + (big ? 0.4 : 0), cy - fy - 0.35, top - 0.5);
   // where the door goes along the front: konbini and lobbies in the middle, shops to one side
   const free = (x0) => isClear(b, F.wbox(x0 - 0.35, 0.2, 0.02, x0 + dw + 0.35, 2.3, 1.6));
   const opts = [];
   const mid = (rx0 + rx1 - dw) / 2;
-  if (kind === 'konbini' || kind === 'lobby' || kind === 'atrium' || kind === 'walkup' || rw < 4.6) opts.push(mid);
+  if (kind === 'konbini' || big || kind === 'walkup' || kind === 'service' || rw < 4.6) opts.push(mid);
   else opts.push(rng.chance(0.5) ? rx0 + 0.45 : rx1 - 0.45 - dw, mid);
   opts.push(rx0 + 0.45, rx1 - 0.45 - dw);
   let dx0 = null;
@@ -169,28 +178,116 @@ function planVenue(b, city) {
   if (dx0 === null) return null;
   const dx1 = dx0 + dw;
   // the ground in front of the door must be at floor level (no climbing into shops)
-  const T = city.terrain;
-  const gIn = b.pad + fy;
-  for (const k of [0.3, 0.8, 1.4]) {
-    const gy = T.groundY(F.wx((dx0 + dx1) / 2, k), F.wz((dx0 + dx1) / 2, k));
-    if (Math.abs(gy - gIn) > 0.42) return null;
-  }
+  if (!levelAt(city, b, F, (dx0 + dx1) / 2, fy)) return null;
   const v = makeVenue(b, s, F, kind, rng, {
     room: { x0: rx0, x1: rx1, z0: -rd, z1: -FRONT_T, y0: fy, y1: cy },
-    front: { x0: rx0 - 0.12, x1: rx1 + 0.12, top, style: frontStyle(kind, f.g, rng) },
+    front: { x0: rx0 - 0.12, x1: rx1 + 0.12, top, style: th.front || frontStyle(kind, f.g, rng) },
     doors: [{ x0: dx0, x1: dx1, y0: fy, h: dh, z: -FRONT_T / 2, kind: doorKind, main: true }],
     plug: { x0: rx0 - 0.14, x1: rx1 + 0.14, y0: -1.5, y1: top - 0.01 },
   });
+  if (!v) return null;
   if (kind === 'konbini') v.brand = b.konbini;
+  setTheme(v, th, rng);
   return v;
 }
 
+// the ground in front of a door at local x must be level with the floor inside
+function levelAt(city, b, F, x, fy) {
+  const T = city.terrain, gIn = b.pad + fy;
+  for (const k of [0.3, 0.8, 1.4]) {
+    const gy = T.groundY(F.wx(x, k), F.wz(x, k));
+    if (Math.abs(gy - gIn) > 0.42) return false;
+  }
+  return true;
+}
+
+// A single door in the front wall at street level (houses, sheds, shuttered shops, the
+// ground floors of flats, any front a storefront did not fit): the room behind it fills the
+// ground storey as far as the theme wants.
+function planDoor(b, city, rng, slot) {
+  const s = b.shells[0];
+  if (!s || s.y0 > 0.01) return null;
+  const f = s.f && s.f[b.front];
+  if (!f) return null;
+  const F = Frame.forRect(s, b.front);
+  const W = F.W, D = F.D;
+  const rcMax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
+  const si = Math.max(0.22, rcMax + 0.12);
+  const fy = CURB_T + 0.02;
+  // the ground storey: under the first floor (sheds and halls: under the roof)
+  const tall = slot === 'garage';
+  const gh = tall ? s.y1 - 0.4 : f.g >= 0 && f.gh > 0 ? f.gh : (b.fh || 3);
+  // the door
+  const dw = slot === 'house' ? 1.0 : slot === 'shutter' ? 0.8 : 0.92;
+  const dTop = slot === 'house' ? 2.2 : slot === 'shutter' ? fy + 1.85 : Math.min(fy + 2.1, gh - 0.35);
+  const cands = [];
+  if (slot === 'house') cands.push(doorSpot(b, s, F, F.W * 0.3, 1.6) + 0.3);
+  else if (slot === 'shutter' || slot === 'garage') {
+    // a wicket door in one of the painted shutter bays (about 4 m each), off its centre
+    const nb = Math.max(1, Math.round(W / 4)), bw = W / nb;
+    const ks = [...Array(nb).keys()].sort(() => rng.next() - 0.5);
+    for (const k of ks) cands.push(k * bw + bw * (slot === 'garage' ? 0.12 : 0.18), k * bw + bw * 0.82 - dw);
+  } else {
+    cands.push(doorSpot(b, s, F, W * rng.range(0.25, 0.6), dw + 0.3) + 0.15);
+    cands.push(si + 0.4, W - si - 0.4 - dw, (W - dw) / 2);
+  }
+  let dx0 = null;
+  for (const x of cands) {
+    if (x < si + 0.25 || x + dw > W - si - 0.25) continue;
+    if (!isClear(b, F.wbox(x - 0.3, 0.2, 0.02, x + dw + 0.3, 2.2, 1.2))) continue;
+    if (!levelAt(city, b, F, x + dw / 2, fy)) continue;
+    dx0 = x; break;
+  }
+  if (dx0 === null) return null;
+  const dx1 = dx0 + dw, dc = (dx0 + dx1) / 2;
+  // the theme, among those the room can hold
+  const avail = W - 2 * si, availD = Math.min(D - 0.3 - rcMax, 30);
+  const fit = (th) => { const [mw, md] = limits(th); return avail >= mw && availD >= md && th.k !== 'walkup' && th.k !== 'konbini' && th.k !== 'atrium' && (KINDS[th.k].minH || 0) <= gh - fy; };
+  const th = pickTheme(slot, b.dt, rng, fit) || pickTheme('door', b.dt, rng, fit);
+  if (!th) return null;
+  const kind = th.k, K = KINDS[kind];
+  const [, , maxW, maxD] = limits(th);
+  const rw = Math.min(avail, maxW);
+  const rx0 = Math.max(si, Math.min(W - si - rw, dc - rw / 2)), rx1 = rx0 + rw;
+  if (dx0 < rx0 + 0.25 || dx1 > rx1 - 0.25) return null;
+  const rd = Math.min(availD, maxD);
+  const cy = Math.min(gh - 0.25, tall ? Math.max(K.ceil, 4.2) : K.ceil);
+  if (cy - fy < 2.3) return null;
+  const dh = dTop - fy;
+  const out = slot === 'house' || slot === 'hall';
+  const v = makeVenue(b, s, F, kind, rng, {
+    room: { x0: rx0, x1: rx1, z0: -rd, z1: -FRONT_T, y0: fy, y1: cy },
+    front: null,
+    doors: [{ x0: dx0, x1: dx1, y0: fy, h: dh, z: -FRONT_T / 2, kind: 'swing', main: true, out, hinge: rng.chance(0.5) ? 'l' : 'r' }],
+    plug: { x0: dx0 - 0.005, x1: dx1 + 0.005, y0: fy - 0.02, y1: dTop + 0.005 },
+  });
+  if (!v) return null;
+  // a door drawn with the building (shown while the venue is shut, cut away while it is open)
+  v.sdoor = { look: slot === 'house' ? 'house' : slot === 'shutter' || slot === 'garage' ? 'shutter' : slot === 'hall' ? 'steel' : 'shop' };
+  v.slot = slot;
+  setTheme(v, th, rng);
+  return v;
+}
+
+function setTheme(v, th, rng) {
+  v.theme = th;
+  const nm = themeName(th, rng);
+  if (nm) v.name = nm;
+  if (th.v !== undefined) {
+    v.variant = th.v; v.variantSet = true;
+    if (!nm) v.name = variantName(v.kind, th.v, rng) || v.name;
+  }
+  if (v.kind === 'home' || v.kind === 'apartment') v.name = null;
+  if (v.kind === 'service' && th.mode === 'post') v.name = 'Post Office';
+  if (v.kind === 'service' && th.mode === 'police') v.name = 'Kōban';
+}
+
 function frontStyle(kind, g, rng) {
-  if (kind === 'lobby' || kind === 'atrium') return 'curtain';
+  if (kind === 'lobby' || kind === 'atrium' || kind === 'service') return 'curtain';
   if (kind === 'walkup') return 'entrance';
   if (g === L.G_WOODSHOP) return 'wood';
   if (kind === 'bar') return rng.chance(0.6) ? 'solid' : 'wood';
-  if (kind === 'club') return 'solid';
+  if (kind === 'club' || kind === 'stage' || kind === 'lounge' || kind === 'parlor' || kind === 'booths') return 'solid';
   if (kind === 'restaurant') return rng.chance(0.5) ? 'wood' : 'glass';
   return 'glass';
 }
@@ -199,7 +296,7 @@ function frontStyle(kind, g, rng) {
 // (two-storey wooden 'apaato'). The painted steel door of one bay is replaced by a real one.
 function planUnit(b, city, rng) {
   const s = b.shells[0];
-  if (!b.local || !s || !rng.chance(0.35)) return null;
+  if (!b.local || !s) return null;
   const isApt = b.type === 'apartment';
   if (isApt && !b.corrFront) return null;
   const F = Frame.forRect(s, b.front);
@@ -210,8 +307,23 @@ function planUnit(b, city, rng) {
   const nb = Math.max(1, Math.round(len / face.bay));
   const bw = len / nb;
   if (bw < 2.4 || F.D < 4.5) return null;
-  // upper floors only where a stair reaches the corridors
-  const floor = isApt ? (b.stairW > 0 && b.floors > 1 ? rng.int(1, Math.min(3, b.floors - 1)) : 0) : (rng.chance(0.6) ? 1 : 0);
+  const th = pickTheme('unit', b.dt, rng);
+  if (!th) return null;
+  // upper floors only where a stair reaches the corridors; penthouses and roof flats on top
+  const reach = isApt ? (b.stairW > 0 && b.floors > 1 ? b.floors - 1 : 0) : 1;
+  const topOnly = th.mode === 'penthouse' || th.mode === 'rooftop';
+  if (topOnly && (reach < (th.mode === 'penthouse' ? 3 : 1))) return planUnitPlain(b, city, rng, F, s, nb, bw, isApt, reach);
+  const floor = topOnly ? reach : isApt ? (reach ? rng.int(1, Math.min(3, reach)) : 0) : (rng.chance(0.6) ? 1 : 0);
+  return unitAt(b, s, F, rng, th, floor, nb, bw, isApt);
+}
+function planUnitPlain(b, city, rng, F, s, nb, bw, isApt, reach) {
+  const th = pickTheme('unit', b.dt, rng, (x) => x.mode !== 'penthouse' && x.mode !== 'rooftop');
+  if (!th) return null;
+  const floor = isApt ? (reach ? rng.int(1, Math.min(3, reach)) : 0) : (rng.chance(0.6) ? 1 : 0);
+  return unitAt(b, s, F, rng, th, floor, nb, bw, isApt);
+}
+function unitAt(b, s, F, rng, th, floor, nb, bw, isApt) {
+  const fh = b.fh;
   // a bay away from the stair end
   const k = rng.int(0, Math.max(0, nb - (isApt ? 1 : 2)));
   const x0 = k * bw, x1 = x0 + bw;
@@ -227,8 +339,10 @@ function planUnit(b, city, rng) {
     doors: [{ x0: dx0, x1: dx1, y0: yb, h: dh, z: -FRONT_T / 2, kind: 'swing', main: true, steel: true }],
     plug: { x0: dx0 - 0.005, x1: dx1 + 0.005, y0: yb - 0.02, y1: yb + 0.832 * fh },
   });
+  if (!v) return null;
   v.floor = floor;
-  v.unit = { bay: k, bw, nb };
+  v.unit = { bay: k, bw, nb, top: floor === (b.floors || 1) - 1 };
+  setTheme(v, th, rng);
   return v;
 }
 

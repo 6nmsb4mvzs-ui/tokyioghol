@@ -193,4 +193,25 @@ export function forEachWindow(s, q, fn, maxY = Infinity) {
   }
 }
 
+// Where along a facade (local x of its left end) a feature `w` wide fits between the ground-floor
+// windows, as close as possible to x; x itself when none does.
+export function doorSpot(b, s, F, x, w) {
+  const q = faceSegments(s).find((f) => f.k === b.front);
+  if (!q || !q.M) return x;
+  const spans = [];
+  forEachWindow(s, q, (win, xa, za, xb, zb, y0) => {
+    if (y0 > 2.4) return;
+    const a = F.local(xa, za)[0], c = F.local(xb, zb)[0];
+    spans.push([Math.min(a, c) - 0.25, Math.max(a, c) + 0.25]);
+  }, 3);
+  if (!spans.length) return x;
+  let best = x, bd = Infinity;
+  for (let t = 0.2; t <= F.W - w - 0.2; t += 0.1) {
+    if (spans.some(([a, c]) => t + w > a && t < c)) continue;
+    const d = Math.abs(t - x);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
 export { L };

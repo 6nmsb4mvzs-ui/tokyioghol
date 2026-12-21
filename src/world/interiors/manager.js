@@ -181,8 +181,10 @@ export class Interiors {
     }
   }
   label(v) {
-    const vl = VARIANT_LABELS[v.kind], k = vl ? vl[v.variant || 0] || vl[0] : KINDS[v.kind].label;
-    if (v.kind === 'apartment') return k + (v.floor ? ` · ${v.floor + 1}F` : '');
+    // themed venues say what they are (the theme's label); the old kinds name their variant
+    const th = v.theme, vl = VARIANT_LABELS[v.kind];
+    const k = th && th.label ? th.label : vl ? vl[v.variant || 0] || vl[0] : KINDS[v.kind].label;
+    if (v.kind === 'apartment' || v.kind === 'home') return k + (v.floor ? ` · ${v.floor + 1}F` : '');
     return v.name ? `${v.name} — ${k}` : k;
   }
 

@@ -19,6 +19,8 @@ export class IB {
   constructor(v) {
     const F = v.F;
     this.v = v; this.F = F; this.r = v.room; this.kind = v.kind;
+    // the venue's theme (themes.js): look, mode and words for the layouts
+    this.T = v.theme || null;
     this.rng = new RNG(v.seed);
     this.variant = 0;
     this.mb = F.use(new MeshBuilder(16384));
@@ -549,5 +551,6 @@ export function reachPass(ib) {
     ib.seats = ib.seats.filter((st) => { const ok = reach(st.cx, st.cz, 1.2) <= 1.1; if (!ok) dropped.push(st.label); return ok; });
   }
   ib.reach = { share: nSeen / Math.max(1, nFree), free: nFree, dropped, blocked: start < 0 };
+  if (ib.debugReach) ib.reach.grid = { seen, free, nx, nz, b, g };
   return ib.reach;
 }

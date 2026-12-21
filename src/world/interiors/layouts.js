@@ -6,11 +6,13 @@
 //
 // Parts claim floor space as they go (IB.take); optional pieces only go where the floor is
 // still free, so the same layout fits rooms of every size its kind allows.
-import { L } from '../../gfx/textures.js';
+import { L, LAYER_META } from '../../gfx/textures.js';
 import { F_ALWAYS } from '../../gfx/builder.js';
 import * as P from './parts.js';
 import { variantName, FRONT_T } from './plan.js';
 import { RNG } from '../../core/rng.js';
+import { ROOMS } from './rooms.js';
+import { homeStyle, homeFill } from './homes.js';
 
 const PI = Math.PI;
 
@@ -185,7 +187,22 @@ function shopLights(ib, o = {}) {
 
 // ---------------------------------------------------------------- shared materials palette
 const WALLS = ['#ecebe6', '#e8e2d6', '#f0ece4', '#e4e8e6', '#ece6dc'];
+// footstep sound of each floor layer
+const FLOOR_SND = { I_CONCRETE: 'stone', I_CHECKER: 'tile', I_RUBBER: 'carpet', I_TERRAZZO: 'stone', I_MARBLE: 'stone', I_WOODFLOOR: 'wood', WOOD: 'wood', I_VINYL: 'vinyl', I_CARPET: 'carpet', I_TATAMI: 'tatami', I_TILE_WHITE: 'tile', TILE_SMALL: 'tile', CONCRETE: 'stone' };
+// The room's surfaces, storefront and doors; the venue's theme (ib.T, themes.js) has the last
+// word on wall and floor finishes, colours, ambient level and the outside of the front.
 function style(ib, S, Fs, look, amb = 1, floor = 'wood') {
+  const T = ib.T && ib.T.look;
+  if (T && S) {
+    if (T.wall && L[T.wall] !== undefined) { S.wall = L[T.wall]; S.wallTile = LAYER_META[S.wall].tile; }
+    if (T.wallCol) S.wallCol = T.wallCol;
+    if (T.floor && L[T.floor] !== undefined) { S.floor = L[T.floor]; S.floorTile = LAYER_META[S.floor].tile; floor = FLOOR_SND[T.floor] || floor; }
+    if (T.floorCol) S.floorCol = T.floorCol;
+    if (T.ceilCol) S.ceilCol = T.ceilCol;
+    if (T.amb) amb = T.amb;
+    if (Fs) { if (T.ext) Fs.ext = T.ext; if (T.frame) Fs.frame = T.frame; }
+    if (look && T.frame) look.frame = T.frame;
+  }
   ib.amb = amb;
   ib.floor = floor;
   return { S, Fs, look };
@@ -1517,13 +1534,16 @@ const LAYOUTS = {
   lobby: { n: 2, style: lobbyStyle, fill: lobbyFill },
   atrium: { n: 1, style: atriumStyle, fill: atriumFill },
   walkup: { n: 1, style: walkupStyle, fill: walkupFill },
-  apartment: { n: 3, style: apartmentStyle, fill: apartmentFill },
+  // corridor units: furnished by their home theme (homes.js); untyped ones keep the three old flats
+  apartment: { n: 3, style: (ib) => (ib.T ? homeStyle(ib) : apartmentStyle(ib)), fill: (ib) => (ib.T ? homeFill(ib) : apartmentFill(ib)) },
+  home: { n: 1, style: homeStyle, fill: homeFill },
+  ...ROOMS,
 };
 
 // Pick the venue's variant (once, from its seed and district) and name it.
 export function chooseVariant(v) {
   if (v.variantSet) return v.variant;
-  const Lk = LAYOUTS[v.kind];
+  const Lk = LAYOUTS[v.kind] || { n: 1 };
   const rng = new RNG((v.seed ^ 0x2b1d) >>> 0);
   const pick = DISTRICT_VARIANT[v.kind];
   v.variant = pick ? pick(v.b.dt, rng) : rng.int(0, Lk.n - 1);
@@ -1560,3 +1580,5 @@ export function layout(ib) {
   return { Lk, S: st.S, Fs: st.Fs, look: st.look || {} };
 }
 export { FRONT_T };
+// shared with the themed rooms (rooms.js, homes.js)
+export { geo, entry, wallRect, wallAt, span, freeR, run, pt, bx, glow, grid, services, cassette, wallDoor, windowOn, dressWalls, shopLights, style, frontCols, track, neonSign, espresso, menuBoard, ticketMachine, waterJug, teaUrn, atm, crates, plinth, kitchen, tables, changeMachine };

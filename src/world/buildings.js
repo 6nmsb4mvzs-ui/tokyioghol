@@ -10,7 +10,7 @@ import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashB
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
 import { planSite, siteStatic, siteDetail, skatepark } from './sites.js';
-import { assignCorners, drawRoundedShell, drawShellLod, faceSegments, forEachWindow } from './facade.js';
+import { assignCorners, drawRoundedShell, drawShellLod, faceSegments, forEachWindow, doorSpot } from './facade.js';
 import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
 const PI = Math.PI;
@@ -2200,27 +2200,6 @@ function houseDetail(b, ctx, rng) {
     if (Math.abs(Fw.yaw - F.yaw) < 1e-3 && isClear(b, Fw.wbox(bx - 0.3, 0, bz - 0.8, bx + 0.3, 1.1, bz + 0.9))) bicycle(mb, Fw.wx(bx, bz), Fw.wz(bx, bz), F.yaw + PI / 2, col);
   }
   if (car) vehicle(ctx, Fw.wx(car.x, car.z), Fw.wz(car.x, car.z), F.yaw + PI, car.kind, crng);
-}
-
-// Where along a facade (local x of its left end) a feature `w` wide fits between the ground-floor
-// windows, as close as possible to x; x itself when none does.
-function doorSpot(b, s, F, x, w) {
-  const q = faceSegments(s).find((f) => f.k === b.front);
-  if (!q || !q.M) return x;
-  const spans = [];
-  forEachWindow(s, q, (win, xa, za, xb, zb, y0) => {
-    if (y0 > 2.4) return;
-    const a = F.local(xa, za)[0], c = F.local(xb, zb)[0];
-    spans.push([Math.min(a, c) - 0.25, Math.max(a, c) + 0.25]);
-  }, 3);
-  if (!spans.length) return x;
-  let best = x, bd = Infinity;
-  for (let t = 0.2; t <= F.W - w - 0.2; t += 0.1) {
-    if (spans.some(([a, c]) => t + w > a && t < c)) continue;
-    const d = Math.abs(t - x);
-    if (d < bd) { bd = d; best = t; }
-  }
-  return best;
 }
 
 // ------------------------------------------------ konbini
