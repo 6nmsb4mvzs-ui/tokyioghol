@@ -42,7 +42,7 @@ export class Gear {
     this.ph = { state: 'off', t: 0, out: 0, w: 0 };
     this.phoneVis = 0;
     // smoking (key 8)
-    // (kind: null for an ordinary cigarette, else a smoked substance: 'ember', 'moss')
+    // (kind: null for an ordinary cigarette, else what is smoked: 'kretek', 'joint')
     this.sm = { state: 'off', t: 0, anchor: 'none', burn: 1, heat: 0, drag: -1, dragIn: 6, flickIn: 14, wisp: 0, puff: 0, exhale: 0, stub: null, pack: false, lighter: false, flame: false, kind: null };
     this.arm0 = new Arm(); this.arm1 = new Arm(); this.armT = new Arm();
     this.mouthW = new THREE.Vector3();
@@ -102,7 +102,7 @@ export class Gear {
   startPhone() { if (this.ph.state === 'off') { this.ph.state = 'on'; this.ph.t = 0; this.ph.out = 0; } else if (this.ph.state === 'out') { this.ph.state = 'on'; this.ph.t = 0.8; } }
   stopPhone(fast) { if (this.ph.state === 'on') { this.ph.state = 'out'; this.ph.out = fast ? 0.5 : 0; } }
   startSmoke(kind = null) { const S = this.sm; if (S.state === 'off') { Object.assign(S, { state: 'light', t: 0, burn: 1, heat: 0, drag: -1, anchor: 'none', kind }); } }
-  // a drag taken: the substances system doses it (clove cigarettes crackle)
+  // a drag taken: the drug system doses it (kretek crackle)
   drawn() {
     const id = this.sm.kind || 'cig', d = SUB[id];
     if (!d) return;

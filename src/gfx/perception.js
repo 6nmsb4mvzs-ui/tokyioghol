@@ -177,7 +177,9 @@ export const GRADE_FRAG = /* glsl */`
         vec3 a = tap(u + vec2(px.x, 0.0)), b = tap(u - vec2(px.x, 0.0)), cc = tap(u + vec2(0.0, px.y)), d = tap(u - vec2(0.0, px.y));
         col += (col - (a + b + cc + d) * 0.25) * uPSharpen * 1.6;
         float e = length(vec2(dot(a - b, vec3(0.333)), dot(cc - d, vec3(0.333))));
-        col += rainbow(uTime * 0.11 + rr * 1.5) * smoothstep(0.02, 0.25, e) * uPEdge * 0.9;
+        // outlines take the brightness of what they outline: dark streets do not turn grey
+        float el = dot(col, LUM);
+        col += rainbow(uTime * 0.11 + rr * 1.5) * smoothstep(0.04, 0.3, e) * uPEdge * 0.7 * (0.12 + min(el, 1.0));
       }
       col = max(col, 0.0);
       float l = dot(col, LUM);
@@ -198,6 +200,9 @@ export const GRADE_FRAG = /* glsl */`
       col *= vec3(1.0 + 0.12 * uPWarm, 1.0 + 0.015 * uPWarm, 1.0 - 0.16 * uPWarm);
       col *= mix(vec3(1.0), uPTint, uPTintAmt);
       col *= 1.0 - uPTunnel * smoothstep(0.04, 0.32, r2) * 0.8;
+      // highlights are rolled off (keeping their colour), so stacked brightening stays readable
+      float lm = dot(col, LUM);
+      if (lm > 1.0) col *= (1.0 + (lm - 1.0) / (1.0 + (lm - 1.0) * 0.7)) / lm;
     }
     float l = dot(col, LUM);
     col = mix(vec3(l), col, uSat);
@@ -330,8 +335,10 @@ export class Perception {
     }
     const B = rnd.bloom;
     S.bloomS = B.strength; S.bloomT = B.threshold;
-    B.strength = Math.max(0, B.strength + o.bloom * 0.5);
-    B.threshold = Math.max(0.2, B.threshold + o.bloomThr);
+    // bloom builds up fast when several effects lift it at once: a bounded rise in strength and
+    // a bounded drop in threshold, so the night does not wash out to white
+    B.strength = Math.max(0, B.strength + Math.min(0.35, o.bloom * 0.3));
+    B.threshold = Math.max(0.6, B.threshold + o.bloomThr * 0.6);
     // the camera: a lagging view, sway, roll and shake on top of where the player looks
     S.q.copy(cam.quaternion); S.fov = cam.fov;
     const lag = o.camLag;

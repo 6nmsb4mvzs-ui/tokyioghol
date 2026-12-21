@@ -552,7 +552,7 @@ export class Interiors {
       }
       default:
         if (f.it && f.it.buy === 'sub') {
-          // the fictional substances sold here (subs/system.js): into the stash
+          // the drugs sold here (subs/system.js): into the stash
           const t = this.g.subs ? this.g.subs.buy(f.it.shop, player.anim.items) : null;
           if (t && t.startsWith('You buy')) player.anim.items.say('rustle');
           return t;

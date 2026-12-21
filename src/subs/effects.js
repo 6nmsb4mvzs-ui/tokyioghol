@@ -27,7 +27,7 @@ export const PARAMS = {
   trails: ['max', 0, 0, 0.9], trailTime: ['avg', 0.25, 0.05, 0.8], lightResp: ['add', 0, 0, 1.2], pulse: ['add', 0, 0, 1],
   bloom: ['add', 0, 0, 1.2], bloomThr: ['add', 0, -0.6, 0], vignette: ['add', 0, -0.2, 0.6], grain: ['add', 0, 0, 0.12],
   // ---- the world (shader uniforms shared by the city's materials)
-  wHue: ['add', 0, 0, 1], wHueRate: ['avg', 0.3, 0, 2], wNeon: ['add', 0, -0.4, 1.2], wHalo: ['add', 0, -0.3, 1.5], wBuild: ['add', 0, 0, 0.7],
+  wHue: ['add', 0, 0, 1], wHueRate: ['avg', 0.3, 0, 2], wNeon: ['add', 0, -0.4, 0.8], wHalo: ['add', 0, -0.3, 1.2], wBuild: ['add', 0, 0, 0.7],
   wBreath: ['add', 0, 0, 0.5], wPulse: ['add', 0, 0, 0.8], wRefl: ['add', 0, 0, 1], fogMul: ['add', 0, -0.5, 2.5], fogTint: ['col', '#ffffff'],
   // ---- the camera (applied around the render only)
   fov: ['add', 0, -10, 12], fovBreath: ['add', 0, 0, 6], sway: ['add', 0, 0, 1], roll: ['add', 0, 0, 1], camLag: ['add', 0, 0, 0.85], shake: ['add', 0, 0, 1],
@@ -38,7 +38,7 @@ export const PARAMS = {
   distance: ['add', 0, 0, 1], amb: ['add', 0, -0.7, 1], ambSwell: ['add', 0, 0, 1], heart: ['add', 0, 0, 1], heartRate: ['avg', 1.2, 0.8, 2.6],
   // ---- movement and the interface (kept in narrow ranges: the controls must stay usable)
   speed: ['add', 0, -0.25, 0.22], accel: ['add', 0, -0.45, 0.4], turn: ['add', 0, -0.45, 0.35], stamina: ['add', 0, -1, 2],
-  inLag: ['add', 0, 0, 0.12], hud: ['add', 0, 0, 1],
+  inLag: ['add', 0, 0, 0.12], jaw: ['max', 0, 0, 1], hud: ['add', 0, 0, 1],
 };
 const KEYS = Object.keys(PARAMS);
 // which profile section a parameter lives in (for the synergy: it lifts perception, not control)
@@ -47,13 +47,16 @@ for (const k of KEYS) SECTION[k] = 'visual';
 for (const k of ['wHue', 'wHueRate', 'wNeon', 'wHalo', 'wBuild', 'wBreath', 'wPulse', 'wRefl', 'fogMul', 'fogTint']) SECTION[k] = 'world';
 for (const k of ['fov', 'fovBreath', 'sway', 'roll', 'camLag', 'shake']) SECTION[k] = 'camera';
 for (const k of ['muffle', 'thin', 'reverb', 'delay', 'delayTime', 'delayFb', 'pitch', 'vibrato', 'vibRate', 'tremolo', 'tremRate', 'drive', 'width', 'pan', 'panRate', 'distance', 'amb', 'ambSwell', 'heart', 'heartRate']) SECTION[k] = 'audio';
-for (const k of ['speed', 'accel', 'turn', 'stamina', 'inLag', 'hud']) SECTION[k] = 'play';
+for (const k of ['speed', 'accel', 'turn', 'stamina', 'inLag', 'jaw', 'hud']) SECTION[k] = 'play';
 // groups whose combined amount is limited: distortions, things that hide the view, camera motion
 const GROUPS = [
   { keys: ['warp', 'drip', 'swirl', 'breathe', 'kaleido', 'ripple'], cap: 2.0 },
   { keys: ['blur', 'tunnel', 'ghost'], cap: 1.2 },
   { keys: ['fractal', 'cells', 'moire', 'edge'], cap: 1.3 },
   { keys: ['sway', 'roll', 'shake', 'camLag'], cap: 1.4 },
+  // glare: what makes lights bigger and brighter (the night washes out to white past this)
+  { keys: ['bloom', 'lightResp'], cap: 1.0 },
+  { keys: ['wNeon', 'wHalo'], cap: 1.6 },
 ];
 const RANK = { latent: 0, onset: 1, rise: 2, peak: 3, fade: 4, end: 5 };
 // which wave speaks for a substance taken more than once: one at its peak, else one coming up
@@ -67,7 +70,7 @@ const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 16) &
 // the strength of a substance from the sum of its waves (diminishing, capped)
 const strength = (d, w) => Math.min(d.stack.max || 1.5, Math.pow(w, 0.8));
 // does a definition change perception much (for synergy)?
-const heavy = (d) => d.cat === 'psychedelic' || d.cat === 'herbal' || d.cat === 'dissociative' || d.cat === 'synesthetic';
+const heavy = (d) => d.cat === 'psychedelic' || d.cat === 'cannabis' || d.cat === 'dissociative' || d.cat === 'empathogen';
 
 export class EffectStack {
   constructor() {
@@ -94,9 +97,13 @@ export class EffectStack {
   dose(id, amount = 1) {
     const d = SUB[id];
     if (!d || amount <= 0) return null;
-    const tol = this.tol[id] || 0;
+    // tolerance: its own, and some of what a related drug has built (stack.cross)
+    const own = this.tol[id] || 0;
+    let tol = own;
+    const cr = d.stack.cross;
+    if (cr) for (const k in cr) tol += (this.tol[k] || 0) * cr[k];
     const eff = amount / (1 + tol);
-    this.tol[id] = tol + amount * (d.stack.tol || 0);
+    this.tol[id] = own + amount * (d.stack.tol || 0);
     const I = { id, d, t: 0, dose: Math.min(d.stack.max || 1.5, eff), w: 0, phase: 'latent' };
     this.list.push(I);
     if (!this.agg[id]) this.agg[id] = { phase: 'latent', said: -1, w: 0, after: false };

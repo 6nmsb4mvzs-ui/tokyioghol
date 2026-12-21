@@ -108,7 +108,7 @@ class Game {
     await this.progress(0.9, 'Switching on the signals…');
     this.signalTime = 0;
     this.rnd.init(this.scene, this.camera);
-    // the substances' perception layer: grade-pass effects, world uniforms, camera, fog, bloom,
+    // the drugs' perception layer: grade-pass effects, world uniforms, camera, fog, bloom,
     // applied around each frame's render and put back after it
     this.perc = new Perception(this.rnd, this.camera, this.scene);
     this.hud = new HUD(this);
@@ -128,7 +128,7 @@ class Game {
     // benches, ledges, walls, railings, vending machines and bins the player can use
     this.street = new Street(this);
     this.player.people = this.people;
-    // fictional substances taken from the bag: the effect stack and its blended parameters
+    // the drugs taken from the bag: the effect stack and its blended parameters
     this.subs = new Substances(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
@@ -371,7 +371,7 @@ class Game {
       // short notes from the player (hands full, not while running...)
       const pm = this.player.msgs;
       if (pm.length) { if (!warm) this.hud.note(pm[pm.length - 1]); pm.length = 0; }
-      // the substances: doses from the hands, the effect stack, its notes
+      // the drugs: doses from the hands, the effect stack, its notes
       this.subs.update(dt);
       const sn = this.subs.notes;
       if (sn.length) { if (!warm) this.hud.note(sn[sn.length - 1]); sn.length = 0; }
@@ -434,7 +434,7 @@ class Game {
     this.people.present(this.camera);
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
-    // the substances change how this frame is seen (camera, fog, bloom, world and grade
+    // the drugs change how this frame is seen (camera, fog, bloom, world and grade
     // uniforms) and nothing else: end() puts it all back once the frame is drawn
     const fxa = this.audio && this.audio.fx;
     this.perc.level = fxa ? fxa.level : 0;

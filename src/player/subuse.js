@@ -1,15 +1,15 @@
-// Taking the substances carried in the bag (subs/defs.js): the stash itself (what is in the
-// bag, which one is picked), and the motions for each way of taking one, played as an Items
+// Taking the drugs carried in the bag (subs/defs.js): the stash itself (what is in the bag,
+// which one is picked), and the motions for each way of taking one, played as an Items
 // sequence ('sub') so they share the hands, the mouth and the rules of the other items.
 //
 // A motion is a script: keyframes for the item hand (where it is: resting, in the backpack's
-// side pocket, in front of the chest, raised to look at, at the mouth, above the mouth),
+// side pocket, in front of the chest, raised to look at, at the mouth, under the nose),
 // keyframes for the other hand helping (pressing a tablet out, tearing a tab, opening the
-// pouch, twisting the dropper's cap, pulling the gum), head motions, and events (the prop
-// appears or goes back, sounds, the moment it is taken). The smoked ones (clove cigarettes,
-// rolls) go through the cigarette system instead (gear.js), a dose with each drag.
+// pouch or the zip bag, twisting the vial's cap, pulling the gum), head motions, and events
+// (the prop appears or goes back, sounds, the moment it is taken). The smoked ones (kretek,
+// joints) go through the cigarette system instead (gear.js), a dose with each drag.
 import * as THREE from 'three';
-import { clamp, sstep, armIK, placeHand, chestPoint, Arm } from './ik.js';
+import { clamp, sstep, armIK, armIKRoot, placeHand, chestPoint, Arm } from './ik.js';
 import { SUB, STASHABLE, START_STASH } from '../subs/defs.js';
 import { buildSubProps } from './subprops.js';
 
@@ -47,13 +47,21 @@ const SCRIPTS = {
     ev: [[0.5, 'show'], [0.55, 'zip'], [1.15, 'rustle'], [1.6, 'cap'], [2.02, 'dose'], [2.05, 'bite'], [2.3, 'uncap'], [3.18, 'hide'], [3.2, 'zip']],
     chew: [2.3, 4.2], shake: [3.6, 4.4],
     mouth: [1.85, 4.2] },
-  // the dropper's cap off, drops on the tongue with the head right back
-  drops: { prop: 'vial', dur: 3.9,
-    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'front'], [1.55, 'front'], [1.95, 'above'], [2.7, 'above'], [3.05, 'front'], [3.4, 'pocket'], [3.52, 'pocket'], [3.9, 'rest']],
-    help: [[1.0, 'rest'], [1.15, 'twist'], [1.45, 'twist'], [1.6, 'rest'], [2.95, 'rest'], [3.05, 'twist'], [3.25, 'twist'], [3.35, 'rest']],
-    head: [[0.95, 1.6, 0.14, 0.1, 0], [1.7, 2.95, -0.1, -0.42, 0]],
-    ev: [[0.5, 'show'], [0.55, 'zip'], [1.25, 'cap'], [2.15, 'drip'], [2.45, 'drip'], [2.46, 'dose'], [3.15, 'cap'], [3.44, 'hide'], [3.46, 'zip']],
-    mouth: [1.9, 2.8] },
+  // a pill shaken from the zip bag into the mouth, swallowed with the head back
+  bagpill: { prop: 'baggie', dur: 3.1,
+    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'front'], [1.6, 'front'], [1.95, 'mouth', 0.0, 0.6], [2.2, 'mouth', 0.0, 0.6], [2.6, 'pocket'], [2.74, 'pocket'], [3.1, 'rest']],
+    help: [[1.0, 'rest'], [1.15, 'open'], [1.5, 'open'], [1.65, 'rest']],
+    head: [[0.95, 1.7, 0.16, 0.12, 0], [2.0, 2.65, -0.05, -0.26, 0]],
+    ev: [[0.5, 'show'], [0.55, 'zip'], [1.2, 'rustle'], [2.02, 'dose'], [2.3, 'swallow'], [2.64, 'hide'], [2.66, 'zip']],
+    mouth: [1.85, 2.45] },
+  // a bump: the vial's cap off, its mouth to a nostril, a sharp sniff and the head back
+  bump: { prop: 'bullet', dur: 3.7,
+    main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.05, 'front'], [1.5, 'front'], [1.85, 'nose'], [2.3, 'nose'], [2.65, 'front'], [2.95, 'front'], [3.25, 'pocket'], [3.37, 'pocket'], [3.7, 'rest']],
+    help: [[1.0, 'rest'], [1.12, 'twist'], [1.4, 'twist'], [1.55, 'rest'], [2.7, 'rest'], [2.8, 'twist'], [2.95, 'twist'], [3.05, 'rest']],
+    head: [[0.95, 1.6, 0.14, 0.1, 0], [1.8, 2.12, 0.05, 0.0, 0], [2.12, 2.75, -0.06, -0.2, 0]],
+    ev: [[0.5, 'show'], [0.55, 'zip'], [1.25, 'cap'], [2.05, 'sniff'], [2.06, 'dose'], [2.9, 'cap'], [3.3, 'hide'], [3.32, 'zip']],
+    shake: [2.4, 2.9],
+    mouth: [1.8, 2.4] },
   // a stick of gum pulled from the pack, into the mouth, then chewing
   gum: { prop: 'gum', dur: 2.6,
     main: [[0, 'rest'], [0.45, 'pocket'], [0.6, 'pocket'], [1.0, 'front'], [1.35, 'front'], [1.65, 'mouth', 0.03], [1.85, 'mouth', 0.03], [2.2, 'pocket'], [2.32, 'pocket'], [2.6, 'rest']],
@@ -78,7 +86,10 @@ export class SubUse {
   }
 
   // ---------------------------------------------------------------- the stash
-  selected() { const e = this.stash[this.sel]; return e ? SUB[e.id] : null; }
+  selected() {
+    if (this.sel < 0 || this.sel >= this.stash.length) this.sel = 0;
+    const e = this.stash[this.sel]; return e ? SUB[e.id] : null;
+  }
   count(id) { const e = this.stash.find((x) => x.id === id); return e ? e.left : 0; }
   // J: the next thing in the stash
   cycle() {
@@ -131,11 +142,13 @@ export class SubUse {
     // the held item for the hands' bookkeeping (Items.usesArm, place)
     I.held = { kind: 'sub', def: d, h, mesh, left: 1, full: 1, open: true, empty: false, vis: false };
     I.seq = { name: 'sub', t: 0, dur: S.dur, h, oh: 1 - h, two: !I.gearArm(1 - h), ev: 0, S, id: d.id, mouth: S.mouth };
-    if (mesh.userData.setLeft) mesh.userData.setLeft(Math.min(4, ((this.count(d.id) - 1) % 4) + 1));
+    // the prop takes this drug's colours, and shows about how much is left
+    if (mesh.userData.setLook) mesh.userData.setLook(d.item);
+    if (mesh.userData.setLeft) mesh.userData.setLeft(S.prop === 'bullet' ? this.count(d.id) : Math.min(4, ((this.count(d.id) - 1) % 4) + 1));
     if (mesh.userData.setPull) mesh.userData.setPull(0);
     if (mesh.userData.tab) mesh.userData.tab.visible = false;
     if (mesh.userData.cap && S.prop === 'pouch') mesh.userData.cap.visible = false;
-    if (mesh.userData.cap && S.prop === 'vial') mesh.userData.cap.visible = true;
+    if (mesh.userData.cap && S.prop === 'bullet') mesh.userData.cap.visible = true;
     return null;
   }
 
@@ -151,7 +164,7 @@ export class SubUse {
         case 'hide': if (H) H.vis = false; break;
         case 'tab': if (H) H.mesh.userData.tab.visible = true; break;
         case 'untab': if (H) H.mesh.userData.tab.visible = false; break;
-        case 'cap': if (H && S.prop === 'pouch') H.mesh.userData.cap.visible = true; else if (H && S.prop === 'vial') H.mesh.userData.cap.visible = !H.mesh.userData.cap.visible; I.say(S.prop === 'vial' ? 'cap' : 'rustle'); break;
+        case 'cap': if (H && S.prop === 'pouch') H.mesh.userData.cap.visible = true; else if (H && S.prop === 'bullet') H.mesh.userData.cap.visible = !H.mesh.userData.cap.visible; I.say(S.prop === 'bullet' ? 'cap' : 'rustle'); break;
         case 'uncap': if (H) H.mesh.userData.cap.visible = false; break;
         case 'dose': q.taken = true; this.consume(q.id); this.A.subEvents.push({ type: 'dose', id: q.id, amount: SUB[q.id].use.dose || 1 }); break;
         default: I.say(e);
@@ -177,15 +190,22 @@ export class SubUse {
     switch (name) {
       case 'rest': P.arm[h].copy(this.base); break;
       case 'pocket': chestPoint(P, IDENT, pocket(sd, _a), _b); placeHand(P, h, palmPt(sd, _o), _b.x, _b.y, _b.z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0); break;
-      case 'front': armIK(P.arm[h], sd, 0.07, -0.14, 0.27, 0.8, -0.7, -0.2, 0, 0, 0, [-1, 0.2, 0]); break;
-      case 'look': armIK(P.arm[h], sd, 0.06, -0.04, 0.3, 0.8, -0.7, -0.2, 0, 0.1, 0, [-1, 0.2, 0]); break;
+      // in first person the hands come up into the lower part of the view (as with the drinks)
+      case 'front':
+        if (s.fp) { I.fpPt(P, s, sd * 0.07, -0.115, 0.34, _b); armIKRoot(P, P.arm[h], sd, _b.x, _b.y, _b.z, 0.8, -0.6, -0.3, 0, 0, 0, [-1, 0.2, 0.1]); }
+        else armIK(P.arm[h], sd, 0.07, -0.14, 0.27, 0.8, -0.7, -0.2, 0, 0, 0, [-1, 0.2, 0]);
+        break;
+      case 'look':
+        if (s.fp) { I.fpPt(P, s, sd * 0.05, -0.06, 0.32, _b); armIKRoot(P, P.arm[h], sd, _b.x, _b.y, _b.z, 0.8, -0.6, -0.3, 0, 0.1, 0, [-1, 0.2, 0.1]); }
+        else armIK(P.arm[h], sd, 0.06, -0.04, 0.3, 0.8, -0.7, -0.2, 0, 0.1, 0, [-1, 0.2, 0]);
+        break;
       case 'mouth': I.mouthArm(P, s, h, (I.held ? I.held.mesh.userData.top : 0.03) + (a0 || 0), a1 || 0); break;
-      case 'above': {
-        // the dropper upside down a hand's width over the open mouth
+      case 'nose': {
+        // the vial's open mouth held to one nostril, just above the lip
         I.mouth(P, s, _a);
-        const top = I.held ? I.held.mesh.userData.top : 0.04;
+        const top = I.held ? I.held.mesh.userData.top : 0.03;
         pinch(sd, _o); _o.z += (I.held ? I.held.mesh.userData.gz : 0) + top;
-        placeHand(P, h, _o, _a.x, _a.y + 0.05, _a.z + 0.03, [0.9, -0.2, 0.5], [-1, 0, 0.25], 0, 2.4, 0);
+        placeHand(P, h, _o, _a.x + sd * 0.006, _a.y + 0.033, _a.z + 0.006, [0.9, -0.25, 0.45], [-1, 0, 0.25], 0, 0.15, 0);
         break;
       }
       default: break;
@@ -238,11 +258,12 @@ export class SubUse {
     // a grimace: a little shake of the head
     if (S.shake && t > S.shake[0] && t < S.shake[1]) P.ny += Math.sin((t - S.shake[0]) * 18) * 0.06 * Math.sin(Math.PI * sstep(S.shake[0], S.shake[1], t));
   }
-  // chewing gum: the jaw keeps working for a while (layered on whatever she is doing)
+  // the jaw, layered on whatever she is doing: chewing gum for a while after, and the small
+  // fast clench and grind that comes with MDMA
   poseIdle(P) {
-    if (this.chewT <= 0) return;
-    const k = Math.min(1, this.chewT / 2);
-    P.ex += Math.sin(this.A.t * 7.5) * 0.012 * k;
+    if (this.chewT > 0) P.ex += Math.sin(this.A.t * 7.5) * 0.012 * Math.min(1, this.chewT / 2);
+    const j = this.A.fx ? this.A.fx.jaw || 0 : 0;
+    if (j > 0.02) P.ex += (Math.sin(this.A.t * 11) * 0.5 + Math.sin(this.A.t * 4.3) * 0.5) * 0.007 * j;
   }
 
   // ---------------------------------------------------------------- props

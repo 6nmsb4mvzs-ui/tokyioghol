@@ -254,7 +254,7 @@ function konbiniFill(ib) {
     rp.item(0, 0.1, 0.3, { label: 'Radio', text: 'An old radio, tuned to a baseball game. The volume knob is missing.', r: 0.8 });
     rp.end();
   }
-  // behind the till, with the cigarettes: the fictional substances this kind of shop sells
+  // behind the till, with the cigarettes: what this kind of shop sells (subs/defs.js SOLD)
   // (subs/defs.js SOLD; the manager hands them over through game.subs.buy)
   ib.item(...cp(0.9, cLen * 0.3), r.y0 + 1.0, { label: 'Ask for something from behind the till', buy: 'sub', shop: 'konbini', r: 0.9 });
   ib.item(...cp(0.9, 0), r.y0 + 1.0, { label: 'Counter', text: mini ? 'A bell on the counter and a hand-written card: "Ring for service". It is very quiet.' : 'The self-checkout screen loops an advert for seasonal oden. Nobody is behind the counter.', r: 1.2 });
@@ -869,7 +869,7 @@ function barFill(ib) {
   if (vr !== 1) for (let z = zc - len / 2 + 0.35; z < zc + len / 2 - 0.2; z += 0.6) P.stool(ib, cb + sg * 0.95, z, a + PI, 0.76, '#2a2a2a', vr === 2 ? '#6a1a2a' : '#3a2a20');
   for (let k = 0; k < Math.floor(len / 0.9); k++) if (rng.chance(0.55)) P.tableTop(ib, ...pt(cb, zc, a, -len / 2 + 0.4 + k * 0.9, 0.35), ch, 'bar');
   ib.take(Math.min(cb, cb + sg * 1.25), zc - len / 2, Math.max(cb, cb + sg * 1.25), zc + len / 2);
-  ib.item(...pt(cb, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Ask the bartender for a smoke', buy: 'sub', shop: 'bar', r: 1.0 });
+  ib.item(...pt(cb, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Ask the bartender about something extra', buy: 'sub', shop: 'bar', r: 1.0 });
   ib.item(...pt(cb, zc, a, 0, 0.9), r.y0 + 1.1, { label: 'Bar', text: [
     rng.pick(['A coaster with a phone number on it. A highball with the ice still clinking.', 'Jazz from a turntable behind the bar. Nobody is pouring tonight, but the music plays on.']),
     rng.pick(['Paper menus taped to the tiles: beer ¥400, skewers ¥150. A plate of edamame shells.', 'A row of empty mugs, still cold. Someone\'s umbrella hangs on the counter edge.']),

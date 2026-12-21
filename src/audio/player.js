@@ -186,11 +186,13 @@ export class PlayerSound {
       case 'phones': a.burst(300, 1, 0.08, 0.06, 'lowpass', 0, d); a.burst(2500, 3, 0.015, 0.03, 'bandpass', 0.01, d); break;
       case 'coin': a.tone(4100 + r() * 300, 4000, 0.07, 0.03, 'triangle', 0, d); a.tone(5300, 5200, 0.05, 0.015, 'triangle', 0.01, d); a.burst(3000, 4, 0.03, 0.03, 'bandpass', 0.12, d); break;
       case 'beep': a.burst(2600, 3, 0.02, 0.05, 'bandpass', 0, d); break;
-      // the substances (subuse.js, gear.js)
+      // the drugs (subuse.js, gear.js)
       case 'foil': a.burst(5200, 2.5, 0.015, 0.07, 'bandpass', 0, d); a.burst(2200, 3, 0.02, 0.05, 'bandpass', 0.01, d); a.tone(900, 600, 0.03, 0.01, 'triangle', 0, d); break;
       case 'tear': for (let i = 0; i < 4; i++) a.burst(3000 + r() * 2500, 1.5, 0.025, 0.035, 'bandpass', i * 0.03, d); break;
       case 'rustle': for (let i = 0; i < 7; i++) a.burst(1800 + r() * 3000, 1.2, 0.03 + r() * 0.03, 0.03, 'bandpass', i * 0.05 + r() * 0.03, d); break;
       case 'drip': a.tone(1400 + r() * 300, 700, 0.06, 0.035, 'sine', 0, d); break;
+      // a sharp inhale through the nose: rising, breathy, with a little whistle at the end
+      case 'sniff': for (let i = 0; i < 5; i++) a.burst(1500 + i * 650 + r() * 200, 1.6, 0.06, 0.03 + i * 0.006, 'bandpass', i * 0.045, d); a.burst(5200, 2, 0.08, 0.02, 'bandpass', 0.18, d); break;
       case 'swallow': a.tone(150, 95, 0.16, 0.05, 'sine', 0, d); a.burst(320, 2, 0.1, 0.02, 'bandpass', 0.03, d); break;
       case 'crackle': for (let i = 0; i < 5; i++) a.burst(2500 + r() * 4500, 3, 0.006, 0.03 + r() * 0.03, 'bandpass', r() * 0.5, d); break;
       case 'gumwrap': for (let i = 0; i < 3; i++) a.burst(6000 + r() * 2500, 2, 0.02, 0.03, 'bandpass', i * 0.04, d); break;

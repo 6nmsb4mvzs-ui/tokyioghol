@@ -18,6 +18,7 @@ export class Substances {
     this.sold = 0;
   }
   get out() { return this.stack.out; }
+  def(id) { return SUB[id] || null; }
   phaseWord(p) { return PHASE_WORD[p] || p; }
 
   update(dt) {
