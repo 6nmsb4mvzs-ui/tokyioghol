@@ -35,6 +35,10 @@ export class Animator {
     this.lean = 0; this.pitchLean = 0;
     this.headYaw = 0; this.headPitch = 0;
     this.hairA = 0; this.hairV = 0; this.hairZ = 0; this.hairZV = 0;
+    // breathing, and the upper body's own weight: springs for the chest dipping as a step
+    // lands (ts) and lagging sideways (tl); the hips' accelerations that drive them
+    this.breathPh = 0; this.ts = 0; this.tsV = 0; this.tl = 0; this.tlV = 0;
+    this.hipAy = 0; this._hxP = 0; this._hxV = 0;
     this.prevFacing = 0; this.prevHipY = HIP_Y; this.hipVy = 0;
     this.stepCount = 0; this.contact = [1, 1];
     this.eye = new THREE.Vector3();
@@ -214,8 +218,33 @@ export class Animator {
     }
     // breathing hard after a sprint
     if (this.tired > 0.01) { const b = Math.sin(this.t * 5.2) * this.tired * (1 - this.locoW * 0.7); P.cx += b * 0.025; P.sx += b * 0.012 + this.tired * 0.04 * (1 - this.locoW); P.nx -= b * 0.02; }
-    // the head leads a turn
-    if (!riding && !air) { const tl = clamp(turnRate * 0.06, -0.22, 0.22) * (this.emote ? 0 : 1); P.ny += tl; P.ey += tl * 0.6; }
+    // breathing: the chest and the shoulders rise on the (quicker) in-breath and settle on the
+    // out-breath; faster and shallower on the move
+    this.breathPh = fract(this.breathPh + (lerp(0.25, 0.4, this.locoW) + runK * 0.35) * dt);
+    {
+      const u = this.breathPh, b = (u < 0.42 ? sstep(0, 0.42, u) : 1 - sstep(0.42, 1, u)) - 0.5, ba = 1 - 0.6 * runK;
+      P.cx -= b * 0.026 * ba; P.sx -= b * 0.008 * ba; P.nx += b * 0.012 * ba; P.ex += b * 0.012 * ba;
+      P.u0y += b * 0.006 * ba; P.u1y += b * 0.006 * ba; P.u0z -= b * 0.002 * ba; P.u1z -= b * 0.002 * ba;
+    }
+    // the upper body has weight of its own: it dips forward a touch as each step lands (the
+    // hips stop falling, the chest goes on a moment), and lags to the side when the hips
+    // move across or she turns
+    {
+      const h = Math.min(dt, 0.05);
+      this.tsV += (clamp(this.hipAy, -30, 30) * 0.32 - this.ts * 170 - this.tsV * 13) * h;
+      this.ts = clamp(this.ts + this.tsV * h, -0.08, 0.08);
+      const vx = (P.hx - this._hxP) / Math.max(dt, 1e-3), ax = (vx - this._hxV) / Math.max(dt, 1e-3);
+      this._hxP = P.hx; this._hxV = vx;
+      const lat = clamp(ax, -12, 12) + (air ? 0 : clamp(v * turnRate, -8, 8) * 0.3);
+      this.tlV += (lat * 0.6 - this.tl * 150 - this.tlV * 12) * h;
+      this.tl = clamp(this.tl + this.tlV * h, -0.08, 0.08);
+      const k = riding || this.emote === 'drive' ? 0.5 : 1;
+      P.sx += this.ts * 0.6 * k; P.cx += this.ts * 0.6 * k; P.nx -= this.ts * 0.3 * k;
+      P.u0y -= this.ts * 0.15 * k; P.u1y -= this.ts * 0.15 * k;
+      P.sz += this.tl * 0.5 * k; P.cz += this.tl * 0.5 * k; P.nz -= this.tl * 0.5 * k; P.ez -= this.tl * 0.3 * k;
+    }
+    // the head leads a turn, the chest a little behind it
+    if (!riding && !air) { const tl = clamp(turnRate * 0.06, -0.22, 0.22) * (this.emote ? 0 : 1); P.ny += tl; P.ey += tl * 0.6; P.cy += tl * 0.35; }
     // head turns to look where the camera looks (third person)
     const rel = wrap(s.yaw + Math.PI - s.facing);
     const look = !s.fp && Math.abs(rel) < 2.1 && (!this.emote || POSED.has(this.emote)) && !riding && !this.gear.mouthBusy && !this.items.mouthBusy ? clamp(rel, -0.85, 0.85) : 0;
@@ -299,13 +328,18 @@ export class Animator {
 
   // ---------------------------------------------------------------- layers
   poseIdle(P, t) {
-    const w = this.weight, br = Math.sin(t * 1.55), br2 = Math.sin(t * 1.55 - 0.6);
+    const w = this.weight, br = Math.sin(t * 1.55);
     const a = 1 - this.locoW;
     // contrapposto: hips shift over the standing leg and drop on the free side
     P.hx = 0.032 * w + wob(t * 0.4, 1) * 0.006; P.hy = -0.012 + br * 0.002; P.hz = wob(t * 0.3, 2) * 0.006;
     P.hrx = 0.02; P.hry = 0.07 * w + wob(t * 0.25, 3) * 0.03; P.hrz = 0.055 * w;
-    P.sx = 0.01 + wob(t * 0.3, 4) * 0.01; P.sy = -0.04 * w; P.sz = -0.032 * w + wob(t * 0.35, 5) * 0.012;
-    P.cx = -0.015 * br2; P.cy = -0.03 * w; P.cz = -0.02 * w;
+    // the trunk never quite holds still: a slow sway and twist on top of the weight shift
+    // (the breathing is added later, in every pose)
+    P.sx = 0.01 + wob(t * 0.3, 4) * 0.014; P.sy = -0.04 * w + wob(t * 0.19, 12) * 0.022; P.sz = -0.032 * w + wob(t * 0.35, 5) * 0.018;
+    P.cx = wob(t * 0.23, 14) * 0.007; P.cy = -0.03 * w + wob(t * 0.21, 15) * 0.015; P.cz = -0.02 * w + wob(t * 0.27, 13) * 0.01;
+    // the shoulders: the one over the standing leg sits lower, and both drift a little
+    P.u0y = 0.004 * w + wob(t * 0.17, 30) * 0.003; P.u1y = -0.004 * w + wob(t * 0.17, 31) * 0.003;
+    P.u0z = wob(t * 0.13, 32) * 0.004; P.u1z = wob(t * 0.13, 33) * 0.004;
     P.nx = 0.02; P.ny = wob(t * 0.31, 6) * 0.08 * a; P.nz = 0.02 * w;
     P.ex = 0.04 + wob(t * 0.27, 7) * 0.05 * a; P.ey = wob(t * 0.22, 8) * 0.12 * a; P.ez = -0.04 * w + wob(t * 0.2, 9) * 0.03;
     // feet: the standing foot under the hip, the free one forward, out and relaxed
@@ -400,10 +434,13 @@ export class Animator {
     P.hrx = lerp(0.03, 0.1 + spK * 0.08, runK);
     P.hry = Math.cos(ph) * lerp(0.11, 0.16, runK) * amp;
     P.hrz = -Math.sin(ph * 2) * lerp(0.06, 0.035, runK) * amp * (1 + this.wadeW);
-    // spine counter-twists so the shoulders swing against the hips
+    // the spine counter-twists so the shoulders swing against the hips, a beat behind them
+    // and more as she runs (the arms drive the chest round); the shoulder line rocks a little
+    // against the pelvis's drop
     const lean = lerp(0.02, lerp(0.14, 0.24, spK), runK) + this.wadeW * 0.12;
-    P.sx = lean + Math.cos(ph * 2) * 0.015 * amp; P.sy = -P.hry * 0.7; P.sz = -P.hrz * 0.7;
-    P.cx = lean * 0.4; P.cy = -P.hry * 0.9; P.cz = -P.hrz * 0.4;
+    const tw = Math.cos(ph - 0.3) * lerp(0.075, 0.15, runK) * amp;
+    P.sx = lean + Math.cos(ph * 2) * 0.015 * amp; P.sy = -P.hry * 0.6 - tw * 0.35; P.sz = -P.hrz * 0.75;
+    P.cx = lean * 0.4; P.cy = -P.hry * 0.7 - tw * 0.65; P.cz = -P.hrz * 0.5 + Math.sin(ph * 2 - 0.5) * 0.012 * amp;
     // head stays level and looks ahead
     P.nx = -(P.hrx + P.sx + P.cx) * 0.45; P.ny = -(P.hry + P.sy + P.cy) * 0.5; P.nz = -(P.hrz + P.sz + P.cz) * 0.5;
     P.ex = -(P.hrx + P.sx + P.cx) * 0.4 + Math.cos(ph * 2) * 0.02 * amp; P.ey = P.ny; P.ez = P.nz;
@@ -422,6 +459,10 @@ export class Animator {
       const z = lerp(0.1 + (backL * 0.03 - fwd * 0.04) * amp, 0.17, runK);
       const hx = lerp(-0.08 + 0.13 * Math.sin(ph - 1.4 + o) * amp, 0.05, runK);
       armFK(P.arm[i], sd, x, z, elbow, lerp(0.15, 0.4, runK), hx, 0.04, lerp(-0.12 * fwd * amp, -0.35, runK));
+      // the shoulder goes with its arm: forward as it swings forward, back behind it, and
+      // up a touch as a running arm drives forward
+      P['u' + i + 'z'] = -a * lerp(0.011, 0.022, runK) * amp;
+      P['u' + i + 'y'] = (fwd * lerp(0.003, 0.009, runK) - Math.max(0, a) * 0.002) * amp;
       P.arm[i].g = lerp(0.2 + 0.08 * fwdL * amp, 0.85 + spK * 0.12, runK);
     }
     P.phone = 0; P.flash = 0;
@@ -762,6 +803,11 @@ export class Animator {
     // arms
     const arms = [c.armL, c.armR];
     for (const i of [0, 1]) { arms[i].g.quaternion.copy(P.arm[i].up); arms[i].low.quaternion.copy(P.arm[i].lo); arms[i].hand.quaternion.copy(P.arm[i].hand); }
+    // the shoulder girdles, moved off rest (a few centimetres at most)
+    for (const i of [0, 1]) {
+      const r = c.clRest[i];
+      c.cl[i].position.set(r.x, r.y + clamp(P['u' + i + 'y'], -0.03, 0.035), r.z + clamp(P['u' + i + 'z'], -0.035, 0.035));
+    }
     // fingers: curled at the knuckles and the middle joints, towards the palm (about z)
     for (const i of [0, 1]) {
       const g = clamp(P.arm[i].g, -0.35, 1.15), sd = i ? 1 : -1, F = c.fingers[i];
@@ -773,7 +819,7 @@ export class Animator {
     const hy = hip.y;
     const vy = (hy - this.prevHipY) / Math.max(dt, 1e-3);
     const ay = (vy - this.hipVy) / Math.max(dt, 1e-3);
-    this.prevHipY = hy; this.hipVy = vy;
+    this.prevHipY = hy; this.hipVy = vy; this.hipAy = ay;
     const target = this.runK * 0.26 + Math.min(1, this.speedS / 6) * 0.07 + (s.grounded ? 0 : clamp(s.vy * 0.05, -0.2, 0.3)) + clamp(-ay * 0.004, -0.15, 0.15);
     this.hairV += ((target - this.hairA) * 90 - this.hairV * 9) * dt;
     this.hairA += this.hairV * dt;

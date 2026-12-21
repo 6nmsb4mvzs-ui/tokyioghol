@@ -37,7 +37,9 @@ export const qE = (q, x, y, z, o = 'XYZ') => q.setFromEuler(_e.set(x, y, z, o));
 
 // ----------------------------------------------------------------- pose
 export const KEYS = ['hx', 'hy', 'hz', 'hrx', 'hry', 'hrz', 'sx', 'sy', 'sz', 'cx', 'cy', 'cz', 'nx', 'ny', 'nz', 'ex', 'ey', 'ez',
-  'f0x', 'f0y', 'f0z', 'f0p', 'f0w', 'f0c', 'f1x', 'f1y', 'f1z', 'f1p', 'f1w', 'f1c', 'k0', 'k1', 'phone', 'flash'];
+  'f0x', 'f0y', 'f0z', 'f0p', 'f0w', 'f0c', 'f1x', 'f1y', 'f1z', 'f1p', 'f1w', 'f1c', 'k0', 'k1', 'phone', 'flash',
+  // the shoulder girdles moved off rest (left, right: y up, z forward; metres)
+  'u0y', 'u0z', 'u1y', 'u1z'];
 // an arm: shoulder, elbow and wrist rotations, and g, how far the fingers curl (0 = relaxed,
 // 1 = a fist, below 0 = opening out flat)
 export class Arm {

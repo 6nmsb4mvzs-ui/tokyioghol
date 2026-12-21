@@ -1,5 +1,59 @@
 # Tokyo Nights: development log
 
+## v0.19.1: a livelier upper body
+
+### What changed
+
+**Shoulders that move (`src/player/model.js`, `src/player/ik.js`)**
+- **Two new shoulder bones** (`clL`, `clR`) between the chest and the upper arms. They only
+  shift: up and down, forward and back.
+- **The skin follows them:** the top of the shoulders, the top of the sleeves and the
+  backpack straps blend onto the new bones, so the shirt moves with the shoulder.
+
+**More motion in the torso (`src/player/anim.js`)**
+- **Walking and running:**
+  - each shoulder comes forward with its arm and goes back behind it;
+  - a running arm also lifts its shoulder as it drives forward;
+  - the chest turns against the hips more, a beat behind them, and much more when running,
+    so the arms seem to drive the chest round;
+  - the shoulder line rocks slightly against the pelvis.
+- **Breathing in every pose:** a quicker in-breath lifts the chest and the shoulders, and a
+  slower out-breath lets them settle. It is faster and shallower on the move, and adds to the
+  existing heavy breathing after a sprint.
+- **The upper body has weight:** a spring makes the chest dip forward slightly as each step
+  lands. A second spring makes it lag to the side when the hips shift or she turns. It is
+  halved on the board and in the car.
+- **Standing:**
+  - a slow sway and twist of the trunk on top of the weight shift;
+  - the shoulder over the standing leg sits lower, and both shoulders drift a little.
+- **Turning on the spot:** the chest now follows the head into the turn.
+
+### Testing
+- **Measured against v0.19.0,** chest and shoulder motion relative to the body over two seconds:
+
+  | | Chest turn | Chest side tilt | Shoulder forward–back |
+  |---|---|---|---|
+  | Walking | 0.13 → 0.21 rad | 0.024 → 0.075 rad | 2.6 → 6.6 cm |
+  | Running | 0.21 → 0.41 rad | 0.12 → 0.19 rad | 3.2 → 11 cm |
+
+  When standing, shoulder rise and fall went from 2.5 mm to about 1 cm.
+- **First person is no shakier:** the camera's side-to-side sway when walking is 5.1 cm
+  (5.0 before) and running 3.8 cm (3.6).
+- **Screenshots:**
+  - front, side and back walking and running sequences, and idle over several seconds;
+  - close-ups of the shoulders from the front and the back, standing and walking: no tears
+    at the sleeves or the straps;
+  - waving, both hands on the steering wheel and the umbrella grip, re-checked with the new bones.
+
+### Changed files
+- `src/player/model.js`, `src/player/ik.js`, `src/player/anim.js`.
+- `version.json`, `docs/DEVLOG.md`.
+
+### Limitations
+- **The shoulders only shift, they do not rotate.** A shrug or a raised arm still turns at
+  the shoulder joint alone.
+- **The extra motion is on the player only.** People in the crowd move as before.
+
 ## v0.19.0: a smaller player, a real first-person view, more natural movement
 
 ### What changed

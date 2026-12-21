@@ -37,12 +37,22 @@ function wY(anchors) {
   };
 }
 
+// the top of the shoulders goes with the shoulder girdle: out from the neck and up from the
+// chest, a growing share of a vertex's weight moves to clL / clR
+function withCl(base, p, k = 0.9) {
+  const w = sstep(0.055, 0.15, Math.abs(p[0])) * sstep(1.27, 1.39, p[1]) * k;
+  if (w <= 0) return base;
+  return base.map(([b, v]) => [b, v * (1 - w)]).concat([[p[0] < 0 ? 'clL' : 'clR', w]]);
+}
+
 // skeleton in model space (feet at the origin, facing +Z); every rest rotation is identity
 const BONE_DEF = [
   ['root', null, 0, 0, 0], ['hips', 'root', 0, 0.95, 0], ['spine', 'hips', 0, 1.03, 0], ['chest', 'spine', 0, 1.22, 0],
   ['neck', 'chest', 0, 1.42, -0.008], ['head', 'neck', 0, 1.5, -0.004], ['hair', 'head', 0, 1.63, -0.02],
-  ['upL', 'chest', -0.165, 1.375, -0.01], ['loL', 'upL', -0.165, 1.105, -0.01], ['handL', 'loL', -0.165, 0.862, -0.01],
-  ['upR', 'chest', 0.165, 1.375, -0.01], ['loR', 'upR', 0.165, 1.105, -0.01], ['handR', 'loR', 0.165, 0.862, -0.01],
+  // the shoulder girdles: only ever moved (up, down, forward, back), carrying the arms
+  ['clL', 'chest', -0.07, 1.39, -0.01], ['clR', 'chest', 0.07, 1.39, -0.01],
+  ['upL', 'clL', -0.165, 1.375, -0.01], ['loL', 'upL', -0.165, 1.105, -0.01], ['handL', 'loL', -0.165, 0.862, -0.01],
+  ['upR', 'clR', 0.165, 1.375, -0.01], ['loR', 'upR', 0.165, 1.105, -0.01], ['handR', 'loR', 0.165, 0.862, -0.01],
   // the fingers: f1 curls them at the knuckles, f2 at the middle joints (rotations about z)
   ...[-1, 1].flatMap((sd) => {
     const s = sd < 0 ? 'L' : 'R', x = sd * 0.165 - sd * 0.0055, a = 0.28 * 0.9 * 0.5, l = 0.45 * 0.078;
@@ -348,7 +358,7 @@ function buildBody(B) {
   // the hem of the tee ripples a little
   const hemRf = (y) => (y < 1.0 ? (a) => 1 + 0.022 * Math.sin(a * 5 + 0.8) * sstep(1.0, 0.978, y) : null);
   tube(B, REG.TEE, TORSO.map(([y, rx, rzF, rzB, z]) => ({ y, x: 0, z, rx, rzF, rzB, rf: hemRf(y) })),
-    { seg: 28, e: 2.5, span: SPAN.tee, w: (p) => torsoW(p[1]), capStart: { uv: palUV(PAL_I.black), p: [0, 1.44, -0.006] } });
+    { seg: 28, e: 2.5, span: SPAN.tee, w: (p) => withCl(torsoW(p[1]), p), capStart: { uv: palUV(PAL_I.black), p: [0, 1.44, -0.006] } });
   // neck
   const neckW = wY([[1.43, 'chest'], [1.47, 'neck'], [1.51, 'neck'], [1.545, 'head']]);
   tube(B, REG.NECK, [[1.535, 0.046, 0.043, 0.048], [1.505, 0.047, 0.044, 0.049], [1.47, 0.049, 0.045, 0.05], [1.44, 0.052, 0.047, 0.052], [1.415, 0.056, 0.05, 0.056]]
@@ -369,7 +379,7 @@ function buildBody(B) {
   for (const sd of [-1, 1]) {
     const s = side(sd), ax = sd * 0.165, az = -0.01;
     B.part = 'arm' + s;
-    const armW = wY([[0.852, 'hand' + s], [0.878, 'lo' + s], [1.085, 'lo' + s], [1.125, 'up' + s], [1.375, 'up' + s], [1.43, 'chest']]);
+    const armW = wY([[0.852, 'hand' + s], [0.878, 'lo' + s], [1.085, 'lo' + s], [1.125, 'up' + s], [1.375, 'up' + s], [1.43, 'cl' + s]]);
     // the long sleeve scrunches up on the forearm in uneven rings
     const scr = (y) => (a) => 1 + 0.04 * Math.sin(y / 0.03 * TAU + 1.4 * Math.sin(a * 2 + 1) + 0.7 * Math.cos(a * 3 - 1));
     tube(B, REG.ARM, ARM.map(([y, rx, rz, sc]) => ({ y, x: ax, z: az, rx, rzF: rz, rzB: rz, rf: sc ? scr(y) : null })),
@@ -578,7 +588,7 @@ function buildBag(B) {
     path.push(pts[pts.length - 1]);
     const th = 0.0028, hw = 0.021;
     sweep(B, path, [[th, hw], [th, -hw], [-th, -hw], [-th, hw]], (p) => [p[0] / 0.03, Math.max(0, p[1] - 1.33) * 60, p[2] / 0.016],
-      (u, v) => uvR(REG.STRAP, u, v), (p) => bagW(p[1]));
+      (u, v) => uvR(REG.STRAP, u, v), (p) => withCl(bagW(p[1]), p));
   }
   // mesh side pockets: the folded umbrella rides in the +X one, the cigarettes in the -X one
   for (const sd of [-1, 1]) {
@@ -725,6 +735,7 @@ export function buildCharacter() {
     root, mesh, hips: bones.hips, torso: bones.spine, chest: bones.chest, neck: bones.neck, head: bones.head, hair: bones.hair,
     armL: { g: bones.upL, low: bones.loL, hand: bones.handL }, armR: { g: bones.upR, low: bones.loR, hand: bones.handR },
     fingers: [[bones.f1L, bones.f2L], [bones.f1R, bones.f2R]],
+    cl: [bones.clL, bones.clR], clRest: [bones.clL.position.clone(), bones.clR.position.clone()],
     legL: { g: bones.thL, low: bones.shL, foot: bones.ftL }, legR: { g: bones.thR, low: bones.shR, foot: bones.ftR }, umb, phone, phoneScreen: screen,
     board, world, props, stow: STOW, boardDim: BOARD,
     mats: [body, hair],
