@@ -19,12 +19,20 @@ function hash2(x, z) {
 }
 
 // geometry helpers over one bike (lean: roll about the ground line toward +z)
+// and pitch (about the rear wheel's contact point px, toward the front) onto sloping ground
 class Kit {
-  constructor(mb, lean) {
+  constructor(mb, lean, pitch = 0, px = 0, dy = 0) {
     this.mb = mb; this.cr = Math.cos(lean); this.sr = Math.sin(lean);
+    this.cp = Math.cos(pitch); this.sp = Math.sin(pitch); this.px = px; this.dy = dy;
   }
-  p(x, y, z) { return [x, y * this.cr - z * this.sr, y * this.sr + z * this.cr]; }
-  n(x, y, z) { return [x, y * this.cr - z * this.sr, y * this.sr + z * this.cr]; }
+  p(x, y, z) {
+    const y1 = y * this.cr - z * this.sr, z1 = y * this.sr + z * this.cr, u = x - this.px;
+    return [this.px + u * this.cp - y1 * this.sp, u * this.sp + y1 * this.cp + this.dy, z1];
+  }
+  n(x, y, z) {
+    const y1 = y * this.cr - z * this.sr, z1 = y * this.sr + z * this.cr;
+    return [x * this.cp - y1 * this.sp, x * this.sp + y1 * this.cp, z1];
+  }
   tube(ax, ay, az, bx, by, bz, r, seg = 5) {
     const a = this.p(ax, ay, az), b = this.p(bx, by, bz);
     this.mb.pipe(a[0], a[1], a[2], b[0], b[1], b[2], r, seg);
@@ -313,7 +321,13 @@ function sport(k, mb, col, h, kind) {
   }
 }
 
-// one parked bicycle at (x, z) facing yaw (its front along local +x of mb.at)
+// where the wheels touch the ground (local x of the rear and the front contact)
+const AXLES = { mama: [-0.6, 0.56], cross: [-0.6, 0.6], velo: [-0.5, 0.5], kids: [-0.42, 0.42] };
+
+// one parked bicycle at (x, z) facing yaw (its front along local +x of mb.at). It stands on
+// both wheels: on a slope it pitches to rest on the ground under each wheel. Where the ground
+// under it is not one slope (a step or a kerb edge between the wheels) no bike can stand, and
+// none is drawn: returns false.
 export function bicycle(mb, x, z, yaw, color) {
   const h = hash2(x, z), h2 = hash2(z + 3.1, x - 7.7);
   const kind = h < 0.62 ? 'mama' : h < 0.83 ? 'cross' : h < 0.93 ? 'velo' : 'kids';
@@ -321,10 +335,35 @@ export function bicycle(mb, x, z, yaw, color) {
   let col = color;
   if (kind === 'cross') col = ['#1a1a1c', '#2c3a4c', '#5a6066', '#7a1c1c', '#e8e8e4', '#2a4a3a'][Math.floor(h2 * 6)];
   else if (kind === 'kids') col = ['#e83a5a', '#2a8ad8', '#f0b020', '#38b060'][Math.floor(h2 * 4)];
-  const lean = kind === 'mama' ? 0 : kind === 'kids' ? 0.0 : 0.09;
+  const lean = kind === 'mama' || kind === 'kids' ? 0 : 0.09;
+  const [rx, fx] = AXLES[kind];
   mb.at(x, 0, z, yaw);
-  const k = new Kit(mb, lean);
+  let pitch = 0, dy = 0;
+  const f = mb.liftFn, walk = mb.ctx && mb.ctx.walkY;
+  if (f || walk) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    // the height of the surface the wheel stands on: the walkable ground (a kerb over the
+    // builder's lift on pavements and pads) where the bike stands on the terrain
+    const G = (lx, lz = 0) => {
+      const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+      const b = f ? f(wx, 0, wz) : 0;
+      if (walk) { const w = walk(wx, wz); if (Math.abs(w - b) < 0.35) return w; }
+      return b;
+    };
+    const base = f ? (mb.anch ? mb.anchDy : f(x, 0, z)) : 0;
+    const hr = G(rx), hf = G(fx), L = fx - rx;
+    // the ground between the wheels and under the stand must not rise above the line
+    // between the contacts (a kerb or a step there would cut through the frame)
+    let bad = Math.abs(hf - hr) > 0.25;
+    for (const t of [0.25, 0.5, 0.75]) if (G(rx + L * t) > hr + (hf - hr) * t + 0.04) bad = true;
+    for (const lz of [-0.15, 0.15]) if (G(rx, lz) > hr + 0.05 || G(fx, lz) > hf + 0.05) bad = true;
+    if (bad) { mb.reset(); return false; }
+    pitch = Math.asin(Math.max(-0.3, Math.min(0.3, (hf - hr) / L)));
+    dy = hr - base;
+  }
+  const k = new Kit(mb, lean, pitch, rx, dy);
   if (kind === 'mama') mamachari(k, mb, col, h2);
   else sport(k, mb, col, h2, kind);
   mb.reset();
+  return true;
 }

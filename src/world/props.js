@@ -253,8 +253,9 @@ export function chochin(ctx, x, y, z, thr, big = 1, kind = 'lantern') {
 
 // parked bicycles (bike.js); a parked bicycle is in the way along its whole length
 export function bicycle(mb, x, z, yaw, color) {
-  drawBicycle(mb, x, z, yaw, color);
-  segL(mb, x, z, yaw, -0.72, 0, 0.72, 0, 0.21, 1.0);
+  if (!drawBicycle(mb, x, z, yaw, color)) return false;
+  segL(mb, x, z, yaw, -0.72, 0, 0.72, 0, 0.21, 1.2);
+  return true;
 }
 
 export function bollard(mb, x, z) {

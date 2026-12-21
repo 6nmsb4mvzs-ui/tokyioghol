@@ -787,6 +787,9 @@ export class World {
     ctx.signals = [];
     ctx.chunk = ch;
     const city = this.city, T = city.terrain;
+    // the walkable surface (kerbed blocks and pads stand a kerb over the lift base): what
+    // props that must rest exactly on the ground (bicycles) stand on
+    ctx.walkY = T.groundY;
     this.poolGround(gb);
     // each building's detail sits on its pad
     for (const lot of ch.lots) if (lot.b) { ctx.setLift(T.liftLot(lot)); buildDetail(lot.b, ctx); yield; }
