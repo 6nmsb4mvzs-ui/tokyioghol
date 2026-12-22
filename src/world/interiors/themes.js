@@ -2,9 +2,10 @@
 // its own name, look and contents), and which of them fit which doorway of which building in
 // which district.
 //
-// A theme is drawn by an archetype (its kind: a layout in layouts.js or rooms.js) with the
-// theme's mode, palette and words. Every name here is made up: places that recall a style of
-// shop never carry a real brand.
+// A theme is drawn by an archetype (its kind: a layout in layouts.js, rooms.js or retail.js)
+// with the theme's mode, palette and words. The names here are the made-up ones a place falls
+// back on; the real shops and chains (brands.js) and the one-off places (names.js) are given
+// out over the finished plan by place.js.
 //
 // Slots (the doorway a theme can stand behind):
 //   shop     glass shop front (pencil and commercial ground floors)
@@ -172,7 +173,7 @@ t('furniture', 'store', 'Furniture store', '家具店', ['Mokume Furniture', 'Ro
 t('electronics', 'store', 'Electronics store', '家電量販店', ['DENKI BIG', 'Volt Camera', 'Sakura Denki'], { shop: 0.8 }, { dt: BUSY, mode: 'electronics', min: [7, 8],
   look: { wallCol: '#f4f4f4', floor: 'I_VINYL', floorCol: '#eceeee', accent: '#d8262e', amb: 1.3 },
   say: 'A wall of televisions all showing the same nature film. Rice cookers on a long table. A jingle repeats.' });
-t('supermarket', 'store', 'Supermarket', 'スーパー', ['Super Hinode', 'Marumi Market', 'Fresh Yamato'], { shop: 0.7, konbini: 0.4 }, { dt: LOCAL, mode: 'super', min: [9, 10],
+t('supermarket', 'store', 'Supermarket', 'スーパー', ['Super Hinode', 'Marumi Market', 'Fresh Yamato'], { shop: 0.7, konbini: 0.4 }, { dt: LOCAL, mode: 'super', min: [7.4, 8.4],
   look: { wallCol: '#f4f4f0', floor: 'I_VINYL', floorCol: '#eae8e2', accent: '#2a8a48', amb: 1.3 },
   say: 'Vegetables under misters, bentō marked down at eight, a fish counter with ice and lemons.' });
 t('discount', 'store', 'Discount megastore', 'ディスカウントストア', ['CHAOS MART', 'Treasure Jungle', 'Yasu-Yasu Mart'], { shop: 0.5 }, { dt: NIGHT, mode: 'discount', min: [8, 9],
@@ -193,7 +194,7 @@ t('chicken', 'food', 'Fried chicken shop', 'フライドチキン', ['Crispy Hen
 t('burger2', 'food', 'Flame-grilled burger bar', 'バーガー', ['FLAME KING', 'Broiler Crown', 'Charcoal Crown Burger'], { food: 0.6 }, { dt: BUSY, mode: 'burger', min: [5, 7],
   look: { wallCol: '#3a2a20', floor: 'I_CHECKER', floorCol: '#c8c0b0', accent: '#f08a1f', accent2: '#1d4fbf', amb: 1.05, light: '#ffd8a0' },
   say: 'A flame grill roars behind the counter. The burgers are huge and stacked with onion rings.' });
-t('rice burger', 'food', 'Japanese burger shop', '和風バーガー', ['Hana Burger', 'Teri Bun', 'Rice Burger Hinata'], { food: 0.7, shop: 0.3 }, { dt: LOCAL, mode: 'burger', min: [4.5, 6],
+t('rice burger', 'food', 'Japanese burger shop', '和風バーガー', ['Hana Burger', 'Teri Bun', 'Rice Burger Hinata'], { food: 0.35, shop: 0.12 }, { dt: LOCAL, mode: 'burger', min: [4.5, 6],
   look: { wallCol: '#f0ece0', floor: 'I_WOODFLOOR', floorCol: '#c8a878', accent: '#2a7a3a', accent2: '#c82820', amb: 1.15, light: '#fff0d8' },
   say: 'Teriyaki burgers made to order, rice-bun burgers, a slice of tomato thick as a coaster.' });
 t('ramenbooth', 'restaurant', 'Solo booth ramen shop', '一蘭式ラーメン', ['Ramen Hitori', 'Tonkotsu Focus', 'Ramen Kabegiwa'], { food: 0.8 }, { dt: NIGHT, v: 0, mode: 'booths',
@@ -216,17 +217,17 @@ t('udon', 'food', 'Udon restaurant', 'うどん', ['Sanuki Udon Taira', 'Udon Ko
   say: 'Take a tray, slide along the rail: noodles, tempura, a scoop of tenkasu, then pay at the end.' });
 t('yakitori', 'restaurant', 'Yakitori restaurant', '焼き鳥', ['Tori Kemuri', 'Yakitori Hinokuchi', 'Torihana'], { food: 0.9, wood: 1.2 }, { dt: NIGHT, v: 1, mode: 'yakitori',
   say: 'Skewers over binchōtan, smoke curling up into the extractor. Tsukune with egg yolk, salt or tare.' });
-t('kissaten', 'cafe', 'Kissaten', '喫茶店', null, { food: 1, wood: 1.4 }, { dt: OLD, v: 0 });
+t('kissaten', 'cafe', 'Kissaten', '喫茶店', null, { food: 0.65, wood: 0.8 }, { dt: OLD, v: 0 });
 t('chaincafe', 'cafe', 'Coffee chain café', 'カフェ', ['Hilltop Roast', 'Daily Grind Co.', 'Green Apron Coffee'], { food: 1, shop: 0.5, lobby: 0.3 }, { dt: BUSY, v: 1, mode: 'chain',
   look: { wallCol: '#e8e0d0', floor: 'I_WOODFLOOR', floorCol: '#a88a68', accent: '#1f6a48', amb: 1.05, light: '#ffe8c8' },
   say: 'Your name misspelled on a cup. Laptops on every table, a seasonal frozen drink on the menu board.' });
 t('thirdwave', 'cafe', 'Specialty coffee stand', 'スペシャルティコーヒー', ['Still Water Coffee', 'Single Origin Sora', 'POUR & STILL'], { food: 0.8, shop: 0.5 }, { dt: FASHION, v: 2, mode: 'third',
   look: { wallCol: '#ffffff', floor: 'I_CONCRETE', floorCol: '#d8d8d4', accent: '#4a8ab8', amb: 1.15, light: '#ffffff' },
   say: 'A white counter, a scale, a gooseneck kettle. The barista weighs your beans to a tenth of a gram.' });
-t('matcha', 'cafe', 'Matcha café', '抹茶カフェ', ['Matcha Kōen', 'Uji Garden Tea', 'Chaya Midori'], { food: 0.7, wood: 1 }, { dt: { ...OLD, upscale: 1.4 }, v: 0, mode: 'matcha',
+t('matcha', 'cafe', 'Matcha café', '抹茶カフェ', ['Matcha Kōen', 'Uji Garden Tea', 'Chaya Midori'], { food: 0.45, wood: 0.55 }, { dt: { ...OLD, upscale: 1.4 }, v: 0, mode: 'matcha',
   look: { wall: 'WOOD', wallCol: '#d8c8a8', floor: 'I_TATAMI', floorCol: '#ffffff', accent: '#5a8a3a', amb: 1, light: '#fff0d8' },
   say: 'Bright green tea whisked in a bowl, warabi-mochi on a slate, a little hourglass for the steeping.' });
-t('bubbletea', 'food', 'Bubble tea shop', 'タピオカ', ['TAPI TAPI', 'Pearl Moon Tea', 'Boba Lab'], { food: 0.8, shop: 0.7 }, { dt: { ...STREET, neon: 2.5 }, mode: 'boba', min: [3.4, 4],
+t('bubbletea', 'food', 'Bubble tea shop', 'タピオカ', ['TAPI TAPI', 'Pearl Moon Tea', 'Boba Lab'], { food: 0.45, shop: 0.4 }, { dt: { ...STREET, neon: 2.5 }, mode: 'boba', min: [3.4, 4],
   look: { wallCol: '#f8e8f0', floor: 'I_TERRAZZO', floorCol: '#f4ece8', accent: '#ff8ad8', amb: 1.2, light: '#fff0f8' },
   say: 'Brown sugar milk tea with tapioca pearls, sugar level 0 to 100 percent. A queue of school kids.' });
 t('donuts', 'food', 'Donut shop', 'ドーナツ', ['Halo Donuts', 'Glaze Theory', 'Ring Ring Donuts'], { food: 0.6, shop: 0.5 }, { dt: BUSY, mode: 'donuts', min: [3.6, 5],
@@ -238,14 +239,14 @@ t('bakery', 'food', 'Bakery', 'パン屋', ['Boulangerie Mugi', 'Pan no Ki', 'Ba
 t('pizza', 'food', 'Pizza restaurant', 'ピッツェリア', ['Pizzeria Vesuvio Kōen', 'Forno Rosso', 'Kamado Rosso'], { food: 0.7 }, { dt: { ...FASHION, mixed: 1 }, mode: 'pizza', min: [5, 7],
   look: { wall: 'BRICK_RED', wallCol: '#e8c8b0', floor: 'I_TERRAZZO', floorCol: '#d8ccb8', accent: '#2a7a3a', amb: 1, light: '#ffd8a0' },
   say: 'A tiled dome oven glowing orange. The pizzaiolo spins dough over a marble bench dusted with flour.' });
-t('kebab', 'food', 'Kebab shop', 'ケバブ', ['Istanbul Kebab', 'Doner House Ali', 'Kebab Crescent'], { food: 0.6, shop: 0.4 }, { dt: { ...NIGHT, alt: 2 }, mode: 'kebab', min: [3, 4],
+t('kebab', 'food', 'Kebab shop', 'ケバブ', ['Istanbul Kebab', 'Doner House Ali', 'Kebab Crescent'], { food: 0.25, shop: 0.12 }, { dt: { ...NIGHT, alt: 2 }, mode: 'kebab', min: [3, 4],
   look: { wallCol: '#f4e8d8', floor: 'I_TILE_WHITE', floorCol: '#d8d0c4', accent: '#c82820', amb: 1.2 },
   say: 'A cone of meat turns on the spit. Chicken or beef, yoghurt or hot sauce. Three stools at a shelf.' });
 t('dessert', 'food', 'Dessert café', 'スイーツカフェ', ['Pâtisserie Hoshi', 'Sweets Atelier Ribbon', 'Parfait Garden'], { food: 0.8, shop: 0.5 }, { dt: FASHION, mode: 'dessert', min: [4, 6],
   look: { wallCol: '#f8ecee', floor: 'I_MARBLE', floorCol: '#f4eeee', accent: '#e8a0b8', amb: 1.15, light: '#fff4f0' },
   say: 'Tall parfaits, a fluffy pancake stack wobbling as it arrives, strawberry shortcake in the case.' });
-t('izakaya', 'restaurant', 'Izakaya', '居酒屋', null, { food: 1.6, wood: 1.6 }, { dt: { ...NIGHT, oldtown: 1.4, shotengai: 1.4 }, v: 1 });
-t('teishoku', 'restaurant', 'Set-meal diner', '定食屋', null, { food: 1.2, wood: 0.8 }, { dt: { ...LOCAL, office: 2 }, v: 2 });
+t('izakaya', 'restaurant', 'Izakaya', '居酒屋', null, { food: 1.4, wood: 1.3 }, { dt: { ...NIGHT, oldtown: 1.4, shotengai: 1.4 }, v: 1 });
+t('teishoku', 'restaurant', 'Set-meal diner', '定食屋', null, { food: 0.9, wood: 0.6 }, { dt: { ...LOCAL, office: 2 }, v: 2 });
 
 // ================================================================ bars and the underground
 t('techno', 'club', 'Underground techno club', 'テクノクラブ', ['Club SUBDUCT', 'BUNKER 0', 'Club Undertow', 'CONCRETE PULSE'], { food: 0.3, shop: 0.2, shutter: 0.5, garage: 0.4 }, { dt: UNDER, v: 0, mode: 'techno',
@@ -299,7 +300,7 @@ t('cds', 'store', 'Second-hand CD store', '中古CD', ['CD Garage', 'Jewel Case'
 t('hardcore', 'store', 'Hardcore record store', 'ハードコア専門店', ['Mosh Pit Records', 'D-BEAT DISCS', 'Crust & Patch'], { shop: 0.2, shutter: 0.4, walkup: 0.3 }, { dt: UNDER, mode: 'records', min: [3.4, 4.5],
   look: { wallCol: '#1a1a1a', floor: 'I_CONCRETE', floorCol: '#4a4a4a', accent: '#e8e4dc', amb: 0.8, decals: ['flyer', 'sticker', 'stickers', 'tag'] },
   say: 'Seven-inches in hand-labelled bins, patches, studded belts. A demo tape plays at full volume.' });
-t('vintage2', 'vintage', 'Antique shop', '骨董品店', null, { shop: 0.5, wood: 1, shutter: 0.2 }, { dt: OLD, v: 1 });
+t('vintage2', 'vintage', 'Antique shop', '骨董品店', null, { shop: 0.5, wood: 0.55, shutter: 0.2 }, { dt: OLD, v: 1 });
 t('vintage3', 'vintage', 'Records and books', '古本・レコード', null, { shop: 0.6, wood: 0.4 }, { dt: UNDER, v: 2 });
 
 // ================================================================ entertainment
@@ -362,7 +363,7 @@ t('architect', 'office', "Architect's office", '建築設計事務所', ['Atelie
 t('adagency', 'office', 'Advertising agency', '広告代理店', ['Spark & Mill Creative', 'Big Idea Inc.', 'Agency Hachi'], { lobby: 0.6, door: 0.3 }, { dt: WORK, mode: 'agency',
   look: { wallCol: '#f8f8f6', floor: 'I_WOODFLOOR', floorCol: '#c8a878', accent: '#ff3b6b', amb: 1.15 },
   say: 'Mood boards, award trophies on a shelf, a meeting room with storyboards for a soft drink commercial.' });
-t('realestate', 'service', 'Real estate agency', '不動産屋', ['Sumai Real Estate', 'Home Navi', 'Ōkini Fudōsan', 'Ieya Realty'], { shop: 1, door: 0.8 }, { dt: LOCAL, mode: 'realestate',
+t('realestate', 'service', 'Real estate agency', '不動産屋', ['Sumai Real Estate', 'Home Navi', 'Ōkini Fudōsan', 'Ieya Realty'], { shop: 0.6, door: 0.45 }, { dt: LOCAL, mode: 'realestate',
   look: { wallCol: '#f4f4f0', floor: 'I_VINYL', floorCol: '#e4e4e0', accent: '#2a8a48', amb: 1.2 },
   say: 'Floor plans taped to the window: 1K, 6 tatami, 7 minutes from the station, key money one month.' });
 t('university', 'classroom', 'University classroom', '大学教室', ['Kōyō University Annex', 'Seiran University Hall B', 'Meiwa College Room 304'], { lobby: 0.3, door: 0.3 }, { dt: { ...WORK, mixed: 1 }, mode: 'lecture', min: [7, 8],
@@ -402,10 +403,58 @@ t('factoryfloor', 'workshop', 'Workshop', '町工場', ['Kaneko Seisakusho', 'Pr
 t('storage', 'workshop', 'Storage room', '倉庫', ['Storage', 'Stockroom', 'Back store'], { shutter: 1.2, garage: 0.5 }, { dt: {}, mode: 'storage', say: 'Shelves of boxes, a folded table, old shop fittings under a dust sheet.' });
 t('loftapt', 'home', 'Industrial loft', 'ロフト', null, { garage: 0.4, shutter: 0.4 }, { dt: CREATIVE, mode: 'loft', min: [6, 7] });
 
+// ---- shops of one trade (their fixtures are recipes for retail.js)
+t('toyshop', 'store', 'Toy and character shop', 'おもちゃ', ['Toy Box Kirin'], { shop: 0.5 }, { dt: BUSY, mode: 'toys', min: [5, 6], fx: { wall: 'plush peg goods', mid: 'plushisland gondola', feat: 'name', desk: 'white', mann: '' },
+  look: { wallCol: '#fdf4e4', floorCol: '#f0ead8', accent: '#e8502a', amb: 1.2 },
+  say: 'Spinning tops, plush animals, plastic bricks. A train goes round and round above the till.' });
+t('cosmetics', 'store', 'Cosmetics shop', 'コスメ', ['Beauty Lab Hana'], { shop: 0.7 }, { dt: FASHION, mode: 'cosm', min: [4.4, 5.5], fx: { wall: 'cosm mirror', mid: 'cosmisland', feat: 'name lightbox', desk: 'white', mann: '' },
+  look: { wallCol: '#fbeef0', floorCol: '#f2e8e8', accent: '#d8628a', amb: 1.2 },
+  say: 'Lipsticks in order of colour, a mirror with a ring of bulbs, cotton pads for trying things on.' });
+t('optician', 'store', 'Optician', 'メガネ', ['Glasses Mori'], { shop: 0.7, door: 0.2 }, { dt: BUSY, mode: 'glasses', min: [4, 5], fx: { wall: 'glasses', mid: 'glassestable', feat: 'name', desk: 'white', mann: '' },
+  look: { wallCol: '#f4f6f6', floorCol: '#dcdad4', accent: '#1a5a9a', amb: 1.2 },
+  say: 'Frames in rows on lit shelves, a letter chart at the back, a machine that puffs air at your eye.' });
+t('kimono', 'store', 'Kimono shop', '呉服', ['Kimono Aoi'], { wood: 0.45, shop: 0.15 }, { dt: { ...OLD, upscale: 1.4 }, mode: 'kimono', min: [3.8, 5], fx: { wall: 'bolts', mid: 'oaktable kimonostand', feat: 'name noren', desk: 'wood', mann: '' },
+  look: { wall: 'I_PLASTER', wallCol: '#e8dcc4', floor: 'I_TATAMI', floorCol: '#d8d0a0', accent: '#5a2a4a', amb: 0.98, light: '#ffeccc' },
+  say: 'Bolts of silk on dark shelves, one kimono spread on its stand like wings.' });
+t('kitchenware', 'store', 'Knife and kitchenware shop', '刃物・道具', ['Kitchen Tools Kaji'], { wood: 0.45, shop: 0.2, shutter: 0.15 }, { dt: OLD, mode: 'knives', min: [3.6, 5], fx: { wall: 'knives oakshelf', mid: 'oaktable vitrine', feat: 'name', desk: 'wood', mann: '' },
+  look: { wall: 'WOOD', wallCol: '#a88460', floor: 'I_CONCRETE', floorCol: '#a8a49a', accent: '#2a2a2a', amb: 1 },
+  say: 'Blue-steel knives by length, iron kettles, copper graters. A whetstone lies in its tray of water.' });
+t('teashop', 'store', 'Tea merchant', 'お茶', ['Tea Merchant Ochi'], { wood: 0.55, shop: 0.2 }, { dt: OLD, mode: 'tea', min: [3.6, 4.5], fx: { wall: 'tins', mid: 'oaktable', feat: 'name noren', desk: 'wood', mann: '' },
+  look: { wall: 'WOOD', wallCol: '#8a6a48', floor: 'WOOD', floorCol: '#7a5a3c', accent: '#2a6a3a', amb: 0.95, light: '#ffe8c4' },
+  say: 'Rows of dark tins, a roasting drum turning by the door, a cup of hojicha handed over the counter.' });
+t('wagashi', 'store', 'Traditional sweet shop', '和菓子', ['Sweets Kawara'], { wood: 0.65, shop: 0.2 }, { dt: OLD, mode: 'sweets', min: [3.4, 4.5], fx: { wall: 'oakshelf', mid: 'sweetcase', feat: 'name noren', desk: 'wood', mann: '' },
+  look: { wall: 'I_PLASTER', wallCol: '#ece2cc', floor: 'I_CONCRETE', floorCol: '#b8b0a0', accent: '#8a2a3a', amb: 1.02, light: '#ffeccc' },
+  say: 'Bean-paste sweets shaped like this week\'s flowers. The old wooden moulds hang on the wall.' });
+t('liquor', 'store', 'Sake shop', '酒屋', ['Sakaya Kura'], { wood: 0.8, shop: 0.5, shutter: 0.4 }, { dt: OLD, mode: 'sake', min: [3.8, 5], fx: { wall: 'sake sake fridge', mid: 'crates oaktable', feat: 'name', desk: 'wood', mann: '' },
+  look: { wall: 'WOOD', wallCol: '#8a6844', floor: 'I_CONCRETE', floorCol: '#9a948a', accent: '#1a4a7a', amb: 0.98, light: '#ffe8c8' },
+  say: 'Big brown bottles with brushed labels, plastic beer crates, a corner where the regulars drink standing up.' });
+t('greengrocer', 'store', 'Greengrocer', '八百屋', ['Yaoya Maru'], { wood: 0.7, shop: 0.5, shutter: 0.6 }, { dt: LOCAL, mode: 'veg', min: [3.6, 4.5], fx: { wall: 'vegtiers', mid: 'vegtable', feat: 'name bulbs', desk: 'wood', mann: '' },
+  look: { wallCol: '#e8e4d4', floor: 'I_CONCRETE', floorCol: '#a09a8e', accent: '#2a7a3a', amb: 1.1, light: '#fff0d0' },
+  say: 'Radishes as long as an arm, tomatoes in blue baskets, prices on torn cardboard.' });
+t('fishmonger', 'store', 'Fishmonger', '魚屋', ['Uoya Hama'], { wood: 0.5, shop: 0.4, shutter: 0.6 }, { dt: { ...LOCAL, oldtown: 2.6, harbor: 2 }, mode: 'fish', min: [3.6, 4.5], fx: { wall: 'fridge oakshelf', mid: 'icetable', feat: 'name bulbs', desk: 'steel', mann: '' },
+  look: { wall: 'I_TILE', wallCol: '#e4ecee', floor: 'I_CONCRETE', floorCol: '#8a8e90', accent: '#1a5a9a', amb: 1.15, light: '#f0f8ff' },
+  say: 'Mackerel, squid and a whole tuna head on crushed ice. The floor is always wet.' });
+t('butcher', 'store', 'Butcher', '肉屋', ['Nikuya Ushi'], { wood: 0.4, shop: 0.5, shutter: 0.4 }, { dt: LOCAL, mode: 'meat', min: [3.6, 4.5], fx: { wall: 'fridge', mid: 'meatcase', feat: 'name', desk: 'steel', mann: '' },
+  look: { wall: 'I_TILE', wallCol: '#f2ece8', floor: 'I_VINYL', floorCol: '#dcd4cc', accent: '#b8202a', amb: 1.2 },
+  say: 'Thin-sliced beef in paper, and croquettes fried while you wait: the queue is for the croquettes.' });
+t('dagashi', 'store', 'Penny-sweet shop', '駄菓子屋', ['Dagashi Momo'], { wood: 0.3, shutter: 0.15, shop: 0.1 }, { dt: OLD, mode: 'dagashi', min: [3.2, 4], fx: { wall: 'oakshelf goods', mid: 'candytable', feat: 'name bulbs', desk: 'wood', mann: '' },
+  look: { wall: 'WOOD', wallCol: '#a07850', floor: 'I_CONCRETE', floorCol: '#a8a298', accent: '#e85a2a', amb: 1, light: '#ffe8c0' },
+  say: 'Ten-yen corn puffs, squid in a plastic jar, lucky-dip strings. The owner has sold sweets to three generations.' });
+t('pottery', 'store', 'Pottery shop', '陶器', ['Utsuwa Kama'], { wood: 0.5, shop: 0.2 }, { dt: OLD, mode: 'pottery', min: [3.6, 4.5], fx: { wall: 'pots', mid: 'pottable', feat: 'name', desk: 'wood', mann: '' },
+  look: { wall: 'I_PLASTER', wallCol: '#ddd2bc', floor: 'WOOD', floorCol: '#8a6a4a', accent: '#5a6a72', amb: 0.98, light: '#ffeccc' },
+  say: 'Rice bowls, no two the same, stacked in straw. Please mind your rucksack.' });
+t('altar', 'store', 'Incense and altar shop', '仏具・お香', ['Incense Hall Rin'], { wood: 0.4, shop: 0.2 }, { dt: { oldtown: 2, shotengai: 1, _: 0.1 }, mode: 'incense', min: [3.6, 5], fx: { wall: 'tins oakshelf', mid: 'vitrine oaktable', feat: 'name noren', desk: 'wood', mann: '' },
+  look: { wall: 'WOOD', wallCol: '#5a3a28', floor: 'WOOD', floorCol: '#6a4a34', accent: '#c8a040', amb: 0.8, light: '#ffdca8' },
+  say: 'Sandalwood smoke, bronze bells, candles by weight. Someone rings a bell once, to hear how long it lasts.' });
+t('tackle', 'store', 'Fishing tackle shop', '釣具', ['Tackle Wave'], { shop: 0.3, shutter: 0.3 }, { dt: { seaside: 3, harbor: 2, _: 0.15 }, mode: 'tackle', min: [4, 5], fx: { wall: 'peg goods', mid: 'gondola', feat: 'name', desk: 'wood', mann: '' },
+  look: { wallCol: '#e4ecf0', floorCol: '#c8ccd0', accent: '#1a6a9a', amb: 1.15 },
+  say: 'Lures like jewellery, rods in a rack, a tide table and a fridge you would rather not open: live bait.' });
+t('bikeroom', 'workshop', 'Residents\' bicycle room', '駐輪場', ['Bicycle room'], { hall: 0.9 }, { dt: {}, mode: 'bikes', min: [3.6, 5], say: 'Forty bicycles, thirty of them ridden. Stickers with flat numbers on every mudguard.' });
+
 // ================================================================ building features
 t('walkup', 'walkup', 'Apartment building', 'マンション', ['Maison Kaede', 'Heights Sakura', 'Corpo Hinode', 'Residence Kasumi', 'Villa Tsutsuji'], { walkup: 3, hall: 1 }, {});
 t('neonstair', 'walkup', 'Neon-lit stairwell', 'ネオン階段', ['Building Neo', 'Daiichi Leisure Bldg.', 'Pink Tower'], { walkup: 1.2 }, { dt: NIGHT, mode: 'neon' });
-t('vending', 'vending', 'Vending machine corner', '自販機コーナー', null, { hall: 1, shutter: 0.3, walkup: 0.4, door: 0.3 }, { dt: {}, mode: 'vend', min: [2.4, 3] });
+t('vending', 'vending', 'Vending machine corner', '自販機コーナー', null, { hall: 0.4, shutter: 0.2, walkup: 0.4, door: 0.3 }, { dt: {}, mode: 'vend', min: [2.4, 3] });
 t('sharedlaundry', 'laundry', 'Shared laundry room', '共用ランドリー', null, { hall: 1 }, { dt: {}, v: 1, mode: 'shared' });
 t('reception', 'lobby', 'Building reception', '受付', null, { lobby: 1.4, hall: 0.4 }, { dt: WORK, v: 1 });
 t('smoking', 'vending', 'Smoking room', '喫煙所', ['Smoking area', 'Smoking room'], { lobby: 0.15, hall: 0.2, door: 0.2 }, { dt: { office: 2, towers: 2, neon: 1.5, _: 0.5 }, mode: 'smoke', min: [2.4, 3] });

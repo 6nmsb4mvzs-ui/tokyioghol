@@ -17,6 +17,7 @@ import { RNG, hashInt } from '../../core/rng.js';
 import { COMPANIES } from '../data.js';
 import { doorSpot } from '../facade.js';
 import { pickTheme, themeName } from './themes.js';
+import { givePlaces } from './place.js';
 
 export const CURB_T = 0.14;           // pad surface over the pad base
 export const FRONT_T = 0.16;   // storefront / front wall thickness
@@ -100,6 +101,8 @@ export function planVenues(city) {
       b.holes.push(...v.holes);
     }
   });
+  // the real shops and chains, and a name for everybody else
+  givePlaces(city);
   // per chunk, for the streamer
   const g = city.chunkGrid;
   for (const ch of city.chunks) ch.venues = [];
@@ -159,6 +162,8 @@ export function groundH(b) {
   for (const k of [b.front, 's', 'n', 'e', 'w']) if (f && f[k] && f[k].g >= 0 && f[k].gh > 0) return f[k].gh;
   return b.fh || 3;
 }
+// how often such a front is the building's own lobby
+const LET = { upscale: 0.12, neon: 0.3, entertainment: 0.3, mixed: 0.45, towers: 0.5, office: 0.55 };
 function planSide(b, city, rng, side = false) {
   const s = b.shells[0], f = s && s.f && s.f[b.front];
   if (!f || s.y0 > 0.01) return [];
@@ -168,7 +173,8 @@ function planSide(b, city, rng, side = false) {
   const rcMax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
   const si = Math.max(0.22, rcMax + 0.12);
   // an office tower's or a department store's own lobby has the lifts
-  if (f.g === L.G_LOBBY && (b.type === 'dept' || rng.chance(0.62))) {
+  // (in the shopping districts the ground floors behind the big glass fronts are let to shops)
+  if (f.g === L.G_LOBBY && (b.type === 'dept' || rng.chance(LET[b.dt] ?? 0.62))) {
     const v = planFront(b, city, rng, [si, F.W - si], (th) => th.k === 'lobby' || th.k === 'atrium');
     if (v) { b.core = { type: 'lobby', front: b.front, v }; v.core = b.core; return [v]; }
   }
@@ -183,7 +189,7 @@ function planSide(b, city, rng, side = false) {
     if (F.W - si - c.x1 - PART >= 2.9) spans.push([c.x1 + PART, F.W - si, 1, 0]);
   }
   // wide fronts hold several shops side by side
-  const shopFront = f.g === L.G_SHOP || f.g === L.G_RESTAURANT;
+  const shopFront = f.g === L.G_SHOP || f.g === L.G_RESTAURANT || (f.g === L.G_LOBBY && (b.dt === 'upscale' || b.dt === 'neon'));
   if (shopFront && !b.hotel) spans = spans.flatMap((q) => {
     const w = q[1] - q[0], n = w >= 9.6 && rng.chance(w > 14 ? 0.85 : 0.6) ? Math.min(4, Math.max(2, Math.round(w / rng.range(5, 7.5)))) : 1;
     if (n === 1) return [q];
@@ -299,6 +305,8 @@ export function limits(th) {
   return [th.min ? th.min[0] : K.minW, th.min ? th.min[1] : K.minD, Math.max(K.maxW, th.min ? th.min[0] : 0), Math.max(K.maxD, th.min ? th.min[1] : 0)];
 }
 
+// how often what is let behind a lobby's glass is a shop or a café, not an office
+const SHOPS = { upscale: 0.92, neon: 0.8, entertainment: 0.7, mixed: 0.6, towers: 0.45, office: 0.4 };
 // A storefront venue: the whole painted ground-floor front becomes a real one.
 function planFront(b, city, rng, span, only = null) {
   const s = b.shells[0];
@@ -314,7 +322,7 @@ function planFront(b, city, rng, span, only = null) {
     if (g === L.G_SHOP) slot = b.hotel ? 'hotel' : 'shop';
     else if (g === L.G_RESTAURANT) slot = b.hotel ? 'hotel' : 'food';
     else if (g === L.G_WOODSHOP) slot = 'wood';
-    else if (g === L.G_LOBBY) slot = b.type === 'dept' ? 'dept' : 'lobby';
+    else if (g === L.G_LOBBY) slot = b.type === 'dept' ? 'dept' : !only && !b.hotel && rng.chance(SHOPS[b.dt] ?? 0.2) ? (rng.chance(0.78) ? 'shop' : 'food') : 'lobby';
     else if (g === L.G_APT_ENTRANCE) slot = 'walkup';
     else return null;
   }
@@ -370,6 +378,7 @@ function planFront(b, city, rng, span, only = null) {
   });
   if (!v) return null;
   if (kind === 'konbini') v.brand = b.konbini;
+  v.slot = slot; v.g = f.g;
   if (onFlight(city, b, F, (dx0 + dx1) / 2)) b.flight = true;
   setTheme(v, th, rng);
   return v;
@@ -567,7 +576,7 @@ export function setTheme(v, th, rng) {
   if (v.kind === 'service' && th.mode === 'police') v.name = 'Kōban';
 }
 
-function frontStyle(kind, g, rng) {
+export function frontStyle(kind, g, rng) {
   if (kind === 'lobby' || kind === 'atrium' || kind === 'service') return 'curtain';
   if (kind === 'walkup') return 'entrance';
   if (g === L.G_WOODSHOP) return 'wood';

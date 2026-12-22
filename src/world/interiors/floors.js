@@ -9,6 +9,7 @@ import { Frame } from '../kit.js';
 import { RNG, hashInt } from '../../core/rng.js';
 import { faceSegments, forEachWindow } from '../facade.js';
 import { pickTheme } from './themes.js';
+import { nameUnit } from './place.js';
 import { KINDS, CURB_T, FRONT_T, PART, CAB_D, groundH, makeVenue, setTheme, limits } from './plan.js';
 
 const PI = Math.PI;
@@ -228,6 +229,7 @@ function planUnit(b, s, Fu, k, j, o) {
   v.approach = { x: Fu.wx(o.dx + o.dw / 2, 0.7), z: Fu.wz(o.dx + o.dw / 2, 0.7), y: b.pad + o.fy, yaw: v.F.yaw + PI };
   v.wins = facadeWindows(v, s, o.wi);
   setTheme(v, th, rng);
+  nameUnit(v, th, b, slot);
   return v;
 }
 

@@ -105,9 +105,14 @@ export const AD_LINES = ['新発売', '夏フェス', '冬の旅', '大特価', 
 export const BRANDS = ['KAZE', 'HIKARI', 'NOVA', 'SORA', 'MIRAI', 'RYU', 'Bloom', 'AQUA', 'ORBIT', 'TOKIO', 'YUME', 'KIRA', 'Lumen', 'NEKO', 'ZEPHYR'];
 export const LANTERN_WORDS = ['酒', '焼鳥', 'おでん', 'ラーメン', '祭', '居酒屋', 'やきとり', '串', '飲', '寿司', '天', '酒場', '赤ちょうちん', 'うまい'];
 export const KANBAN_WORDS = ['老舗', '甘味処', '蕎麦', '人形焼', '煎餅', '呉服', '和菓子', '天麩羅', '鰻', '豆腐', '茶屋', '雷おこし', '提灯', '刃物', '扇子'];
+// the convenience store chains (plain lettering over a band in the chain's colours)
 export const KONBINI = [
-  { name: 'SUN MART', jp: 'サンマート', stripes: ['#e8412c', '#f7b52c', '#e8412c'], bg: '#ffffff', text: '#e8412c' },
-  { name: 'LUCKY 24', jp: 'ラッキー', stripes: ['#3156c8', '#ffffff', '#3156c8'], bg: '#3156c8', text: '#ffffff' },
-  { name: 'MIDORI', jp: 'みどりマート', stripes: ['#16a05a', '#7fd0f0', '#16a05a'], bg: '#ffffff', text: '#16a05a' },
+  { name: '7-ELEVEN', jp: 'セブン-イレブン', stripes: ['#f58220', '#ffffff', '#00843d'], bg: '#ffffff', text: '#d8202a' },
+  { name: 'FamilyMart', jp: 'ファミリーマート', stripes: ['#00a040', '#ffffff', '#0068b7'], bg: '#00a040', text: '#ffffff' },
+  { name: 'LAWSON', jp: 'ローソン', stripes: ['#0068b7', '#0068b7', '#0068b7'], bg: '#0068b7', text: '#ffffff' },
+  { name: 'MINISTOP', jp: 'ミニストップ', stripes: ['#ffd400', '#0a3a9a', '#0a3a9a'], bg: '#0a3a9a', text: '#ffd400' },
+  { name: 'Daily YAMAZAKI', jp: 'デイリーヤマザキ', stripes: ['#ffd400', '#d8202a', '#d8202a'], bg: '#d8202a', text: '#ffffff' },
 ];
+// (how often each opens a branch)
+export const KONBINI_SHARE = [0, 0, 0, 1, 1, 1, 2, 2, 3, 4];
 export const COMPANIES = ['大和商事', '東都電工', '日本未来', '昭和生命', '光ホールディングス', '新東京銀行', 'SORA HD', '富士技研', '東邦重工', 'NOVA', '帝都建設', '桜信託'];

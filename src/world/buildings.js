@@ -4,7 +4,7 @@ import { L, LAYER_META } from '../gfx/textures.js';
 import { F_ALWAYS, F_GLASS, F_SWAY, F_CUTOUT, F_PLUG } from '../gfx/builder.js';
 import { carve } from './interiors/plan.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
-import { KONBINI } from './data.js';
+import { KONBINI, KONBINI_SHARE } from './data.js';
 import { Frame, lin, isClear, claim } from './kit.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
@@ -554,7 +554,7 @@ const PLAN = {
     const park = F0.D - D > 7;
     const fr = F0.rect((F0.W - W) / 2, -F0.D + 0.3, (F0.W + W) / 2, -F0.D + 0.3 + D);
     b.fp = fr; b.floors = 1; b.fh = 4.5;
-    const k = rng.pick(KONBINI);
+    const k = KONBINI[rng.pick(KONBINI_SHARE)];
     b.konbini = k;
     const fac = { L: L.G_KONBINI, g: -1, gh: 0, bay: 4, fh: 4.5 };
     const side = { L: L.PAINT, g: -1, gh: 0, bay: 4, fh: 4.5 };
