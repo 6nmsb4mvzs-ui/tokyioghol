@@ -31,7 +31,7 @@ const KEEP = 26;         // only the nearest this many venues are built (no buil
 const DYN_BUILD = 7;     // rooms upstairs are built this close to their door
 const DYN_OPEN = 5;      // and opened this close to it
 const CORR_R = 15;       // flats on a corridor are planned this close
-const PR = 0.32;         // player radius (see player.js)
+const PR = 0.3;          // the player's radius at a door (see player.js)
 const AMB = U.uInAmb.value.clone();
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4();
 
@@ -153,6 +153,8 @@ export class Interiors {
       if (v.core.type === 'stairs') this.wake(v.b, 1);
       if (v.core.ground) this.wake(v.b, 0);
     }
+    // the upper floor of the house the player is in
+    { const v = this.inside; if (v && v.st && !v.house2) this.wake(v.b, 1); }
     // the flats along open corridors
     for (const v of [...this.dyn.values()]) if (v.corr && v !== keep) {
       const a = v.approach;
@@ -177,6 +179,7 @@ export class Interiors {
     const b = v.box, in0 = x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && y > b.y0 - 0.6 && y < b.y1;
     if (in0) return 0;
     if (v.kind === 'hall' && !v.corr) return Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1), Math.max(b.y0 - y - 1.2, 0, y - b.y1) * 3);
+    if (v.house2) return this.inside === v.lower ? 1 : 9;
     const a = v.approach;
     return Math.hypot(a.x - x, a.z - z, (a.y - y) * 2);
   }
@@ -188,7 +191,7 @@ export class Interiors {
     const b = this.city.buildings[+m[2]], k = +m[3];
     if (!b) return null;
     if (m[1] === 'c') return b.corr && k < b.floors && +m[4] < b.corr.nb ? corridorUnit(b, k, +m[4]) : null;
-    const S = b.core && storey(b, k);
+    const S = (b.core || b.house1) && storey(b, k);
     return S ? (m[1] === 'h' ? S.hall : S.units.find((v) => v.id === id)) || null : null;
   }
 
@@ -364,6 +367,7 @@ export class Interiors {
       }
     }
     const want = inV ? depth : 0;
+    if (this.g.player) this.g.player.indoors = !!inV;
     this.indoorK += (want - this.indoorK) * (1 - Math.exp(-6 * (this._dt || 0.016)));
     if (Math.abs(this.indoorK - want) < 0.002) this.indoorK = want;
     // rain stays out of the room

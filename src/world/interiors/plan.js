@@ -528,7 +528,30 @@ function planDoor(b, city, rng, slot, span = null) {
   if (onFlight(city, b, F, dc)) b.flight = true;
   if (drop) addStoop(v, drop);
   setTheme(v, th, rng);
+  // a house of two floors has its stairs inside (floors.js plans the upper one)
+  if (b.type === 'house' && v.kind === 'home' && (b.floors || 1) > 1) {
+    const st = houseStair(v.room, v.doors[0]);
+    if (st) { st.top = groundH(b) + 0.02; v.st = st; b.house1 = v; }
+  }
   return v;
+}
+
+// ---------------------------------------------------------------- the stairs of a house
+// How deep the strip of hall and washrooms at the front of a home is.
+export function stripDepth(W, D) { return D < 5 ? 1.5 : D < 7 ? 1.75 : 1.95; }
+// Where the flight to the upper floor stands: along the side wall of the living room, rising
+// toward the back. Decided from the ground room and its door alone, so that both floors agree.
+// { left (against the wall on the door's side), x0, x1, zs (its foot), ze (its head), n, top }
+function houseStair(room, door) {
+  const W = room.x1 - room.x0, D = room.z1 - room.z0;
+  if (W < 5.0 || D < 5.7) return null;
+  const dc = (door.x0 + door.x1) / 2, left = dc - room.x0 < room.x1 - dc, w = 0.86, strip = stripDepth(W, D);
+  // (floor before its foot and behind its head)
+  const spare = D - strip - 0.85;
+  const run = spare >= 3.45 ? 2.75 : 2.5, gap = Math.min(0.9, spare - run);
+  if (gap < 0.55) return null;
+  const zs = room.z1 - strip - gap, x0 = left ? room.x0 : room.x1 - w;
+  return { left, x0, x1: x0 + w, zs, ze: zs - run, n: 13 };
 }
 
 export function setTheme(v, th, rng) {
@@ -596,9 +619,11 @@ export function makeVenue(b, s, F0, kind, rng, o) {
   const p = o.plug;
   v.plugL = p;
   v.plug = p ? wb(p.x0, p.y0, -0.07, p.x1, p.y1, 0.07) : null;
-  const d0 = o.doors[0], dc = (d0.x0 + d0.x1) / 2;
-  v.approach = { x: F.wx(dc, 1.3), z: F.wz(dc, 1.3), yaw: F.yaw + Math.PI, y: F.oy + d0.y0 };
-  v.inside = { x: F.wx(dc, -1.4), z: F.wz(dc, -1.4) };
+  // (the upper floor of a house has no door: o.entry is the head of its stairs)
+  const d0 = o.doors[0], dc = d0 ? (d0.x0 + d0.x1) / 2 : o.entry.x, dz0 = d0 ? 1.3 : o.entry.z, di = d0 ? -1.4 : o.entry.z;
+  if (o.entry) v.entry = o.entry;
+  v.approach = { x: F.wx(dc, dz0), z: F.wz(dc, dz0), yaw: F.yaw + Math.PI, y: F.oy + (d0 ? d0.y0 : r.y0) };
+  v.inside = { x: F.wx(dc, di), z: F.wz(dc, di) };
   // carve the room and the doorways out of the shell's collider (colliders are in pad space)
   const holes = [F.rect(r.x0, r.z0, r.x1, r.z1)].map((q) => ({ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, y0: r.y0, y1: r.y1 }));
   for (const d of o.doors) {

@@ -145,10 +145,10 @@ export class PF {
 export function roomShell(ib, S) {
   const r = ib.r, mb = ib.mb;
   const soft = mb.soft; mb.soft = 0;
-  ib.m(S.floor).hex(S.floorCol || '#ffffff');
-  mb.flat(r.x0, r.z0, r.x1, r.z1, r.y0, S.floorTile || 2);
+  if (S.floor !== null) { ib.m(S.floor).hex(S.floorCol || '#ffffff'); mb.flat(r.x0, r.z0, r.x1, r.z1, r.y0, S.floorTile || 2); }
   ib.m(S.ceil).hex(S.ceilCol || '#ffffff');
-  mb.flat(r.x0, r.z0, r.x1, r.z1, r.y1, S.ceilTile || 2.4, true);
+  // (a stairwell goes through the ceiling)
+  for (const q of ib.ceilHole ? around(r, ib.ceilHole) : [r]) mb.flat(q.x0, q.z0, q.x1, q.z1, r.y1, S.ceilTile || 2.4, true);
   // the walls round their openings (windows onto the street, the doors of a hall's units)
   ib.m(S.wall).hex(S.wallCol || '#ffffff');
   const cut = { l: wallOps(ib, 'l'), r: wallOps(ib, 'r'), b: wallOps(ib, 'b') };
@@ -176,6 +176,11 @@ export function roomShell(ib, S) {
     mb.box(r.x1 - t, y, r.z0, r.x1, r.y1, r.z1, { sides: 8, top: false, bottom: true });
   }
   mb.soft = soft;
+}
+
+// the floor rectangle r less the rectangle h, as up to four rectangles
+export function around(r, h) {
+  return [{ x0: r.x0, x1: r.x1, z0: r.z0, z1: h.z0 }, { x0: r.x0, x1: r.x1, z0: h.z1, z1: r.z1 }, { x0: r.x0, x1: h.x0, z0: h.z0, z1: h.z1 }, { x0: h.x1, x1: r.x1, z0: h.z0, z1: h.z1 }].filter((q) => q.x1 - q.x0 > 1e-3 && q.z1 - q.z0 > 1e-3);
 }
 
 // ---------------------------------------------------------------- openings in the walls
@@ -221,10 +226,11 @@ export function windowsPass(ib) {
   const F = v.F, N = W.map(() => 0);
   const rect = W.map((q) => (q.w === 'b' ? [q.a0 + 0.05, r.z0 - 0.05, q.a1 - 0.05, r.z0 + 0.34] : q.w === 'f' ? [q.a0 + 0.05, r.z1 - 0.34, q.a1 - 0.05, r.z1 + 0.05]
     : q.w === 'l' ? [r.x0 - 0.05, q.a0 + 0.05, r.x0 + 0.34, q.a1 - 0.05] : [r.x1 - 0.34, q.a0 + 0.05, r.x1 + 0.05, q.a1 - 0.05]));
-  const y0 = F.oy, hit = (x, y, z) => {
+  // (at home a bed or a desk may stand before a window that reaches the floor)
+  const y0 = F.oy, lo = W.map((q) => Math.max(q.y0 + 0.12, ib.lowOk ? r.y0 + 1.4 : 0)), hit = (x, y, z) => {
     for (let i = 0; i < W.length; i++) {
       const q = W[i], b = rect[i];
-      if (y > q.y0 + 0.12 && y < q.y1 - 0.1 && x > b[0] && x < b[2] && z > b[1] && z < b[3]) N[i]++;
+      if (y > lo[i] && y < q.y1 - 0.1 && x > b[0] && x < b[2] && z > b[1] && z < b[3]) N[i]++;
     }
   };
   for (const b of [ib.mb, ib.sb, ib.dm, ...Object.values(ib.togs)]) {
@@ -235,17 +241,19 @@ export function windowsPass(ib) {
   for (const c of ib.cols) {
     if (c.t !== 0) continue;
     const A = F.local(c.x0, c.z0), B = F.local(c.x1, c.z1), x0 = Math.min(A[0], B[0]), x1 = Math.max(A[0], B[0]), z0 = Math.min(A[1], B[1]), z1 = Math.max(A[1], B[1]);
-    W.forEach((q, i) => { const b = rect[i]; if (x0 < b[2] && x1 > b[0] && z0 < b[3] && z1 > b[1] && c.y1 - y0 > q.y0 + 0.25 && c.y0 - y0 < q.y1 - 0.2) N[i] += 50; });
+    W.forEach((q, i) => { const b = rect[i]; if (x0 < b[2] && x1 > b[0] && z0 < b[3] && z1 > b[1] && c.y1 - y0 > lo[i] + 0.13 && c.y0 - y0 < q.y1 - 0.2) N[i] += 50; });
   }
   let shut = 0;
-  W.forEach((q, i) => { q.shut = N[i] > 0; if (q.shut) shut++; });
+  W.forEach((q, i) => { q.shut = N[i] > 0 || !!q.wall; if (q.shut) shut++; });
   return shut;
 }
 // The windows themselves: the reveal through the wall, an aluminium sash and its glass, a sill.
-export function windowsIn(ib, S, o = {}) {
+export function windowsIn(ib, S, o0 = {}) {
   const v = ib.v, r = ib.r;
   for (const q of v.wins || []) {
     if (q.shut) continue;
+    // (a room of a home has its own curtains)
+    const o = q.look ? { ...o0, ...q.look } : o0;
     const len = q.a1 - q.a0, m = (q.a0 + q.a1) / 2, h = q.y1 - q.y0;
     const at = q.w === 'b' ? [m, r.z0, 0] : q.w === 'f' ? [m, r.z1, Math.PI] : q.w === 'l' ? [r.x0, m, Math.PI / 2] : [r.x1, m, -Math.PI / 2];
     const p = ib.at(at[0], at[1], at[2], q.y0), hw = len / 2, d = q.d + 0.02, mb = ib.mb;
@@ -270,7 +278,8 @@ export function windowsIn(ib, S, o = {}) {
     ib.gl.quad(-hw + t, t, (z0 + z1) / 2, hw - t, t, (z0 + z1) / 2, hw - t, h - t, (z0 + z1) / 2, -hw + t, h - t, (z0 + z1) / 2);
     // a crescent lock
     if (bars.length) { ib.m(L.METAL).hex('#c8c8c4'); mb.box(bars[0] - 0.02, h * 0.48, z1 + 0.012, bars[0] + 0.02, h * 0.48 + 0.07, z1 + 0.03, { sides: 15 }); }
-    if (o.curtain) curtains(ib, hw, h, low ? 0.02 : -Math.min(0.2, q.y0 - r.y0 - 0.05), o);
+    if (o.shoji) shoji(ib, hw, h, o);
+    else if (o.curtain) curtains(ib, hw, h, low ? 0.02 : -Math.min(0.2, q.y0 - r.y0 - 0.05), o);
     else if (o.blind) {
       const bc = o.blindCol || '#e8e4dc', down = o.blind;
       ib.m(L.PAINT).hex(bc);
@@ -280,6 +289,18 @@ export function windowsIn(ib, S, o = {}) {
     mb.soft = soft;
     p.end();
   }
+}
+// paper screens before a window: two panels, one pushed half open
+function shoji(ib, hw, h, o) {
+  const mb = ib.mb;
+  for (const [a, b, z] of [[-hw - 0.03, 0.02, 0.012], [hw * (o.open ?? 0.45), hw * (o.open ?? 0.45) + hw + 0.05, 0.036]]) {
+    const x1 = Math.min(b, hw + 0.05 + hw * 0.4);
+    ib.m(L.SHOJI ?? L.PAINT, 0.12).hex('#fff8ea'); mb.quad(a, 0, z, x1, 0, z, x1, h, z, a, h, z, 0, 0, Math.max(1, Math.round((x1 - a) / 0.8)), 1);
+    ib.m(L.WOOD).hex(o.frame || '#7a5a3a');
+    mb.box(a, -0.02, z - 0.01, a + 0.03, h + 0.02, z + 0.012, { sides: 15 }); mb.box(x1 - 0.03, -0.02, z - 0.01, x1, h + 0.02, z + 0.012, { sides: 15 });
+    mb.box(a, -0.02, z - 0.01, x1, 0.02, z + 0.012, { sides: 15 }); mb.box(a, h - 0.015, z - 0.01, x1, h + 0.02, z + 0.012, { sides: 15, bottom: true });
+  }
+  ib.m(L.WOOD).hex(o.frame || '#7a5a3a'); mb.box(-hw - 0.05, h + 0.02, 0, hw * 1.5, h + 0.06, 0.06, { sides: 15, bottom: true }); mb.box(-hw - 0.05, -0.06, 0, hw * 1.5, -0.02, 0.06, { sides: 15, bottom: true });
 }
 // curtains drawn back to either side of a window: a rail and two gathers of soft folds
 function curtains(ib, hw, h, y0, o) {
@@ -626,32 +647,40 @@ export function makeMeshes(ib, doors, mats) {
 // reach get a longer reach when they are seen across a counter (the floor the player can
 // stand on is within 2.6 m), and are dropped otherwise; seats out of reach are dropped.
 // Returns the share of the free floor that can be reached from the door.
-const REACH_G = 0.25, PR_W = 0.32, STEP_W = 0.5, HEAD_W = 1.75;
+const PR_W = 0.255, STEP_W = 0.5, HEAD_W = 1.7;
 export function reachPass(ib) {
-  const v = ib.v, F = v.F, r = v.room, b = v.box, g = REACH_G;
-  const cols = ib.cols.filter((c) => c.t === 0);
+  const v = ib.v, F = v.F, r = v.room, b = v.box, g = (r.x1 - r.x0) * (r.z1 - r.z0) < 170 ? 0.125 : 0.25;
+  const cols = ib.cols.filter((c) => c.t === 0).sort((p, q) => p.y1 - q.y1);
   const nx = Math.max(1, Math.ceil((b.x1 - b.x0) / g)), nz = Math.max(1, Math.ceil((b.z1 - b.z0) / g));
   const free = new Uint8Array(nx * nz), lvl = new Float32Array(nx * nz), seen = new Uint8Array(nx * nz);
   const y0 = F.oy + r.y0;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const x = b.x0 + (i + 0.5) * g, z = b.z0 + (j + 0.5) * g, k = j * nx + i;
-    const [lx, lz] = F.local(x, z);
+    const [lx, lz] = F.local(b.x0 + (i + 0.5) * g, b.z0 + (j + 0.5) * g), k = j * nx + i;
+    lvl[k] = y0;
     if (lx < r.x0 + PR_W || lx > r.x1 - PR_W || lz < r.z0 + PR_W || lz > r.z1 + 0.5) continue;
-    let base = y0;
-    for (const c of cols) if (x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1 && c.y1 > base && c.y1 <= base + STEP_W + 0.01) base = c.y1;
-    let ok = true;
-    for (const c of cols) {
-      if (c.y1 <= base + STEP_W || c.y0 >= base + HEAD_W) continue;
+    free[k] = 1;
+  }
+  // the cells of a collider (grown by e): the floor it raises, then the bodies it stops
+  const cells = (c, e, fn) => {
+    const i0 = Math.max(0, Math.ceil((c.x0 - e - b.x0) / g - 0.5)), i1 = Math.min(nx - 1, Math.floor((c.x1 + e - b.x0) / g - 0.5));
+    const j0 = Math.max(0, Math.ceil((c.z0 - e - b.z0) / g - 0.5)), j1 = Math.min(nz - 1, Math.floor((c.z1 + e - b.z0) / g - 0.5));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * nx + i, b.x0 + (i + 0.5) * g, b.z0 + (j + 0.5) * g);
+  };
+  for (const c of cols) if (c.y1 > y0 && c.y1 < y0 + 4) cells(c, 0, (k) => { if (c.y1 > lvl[k] && c.y1 <= lvl[k] + STEP_W + 0.01) lvl[k] = c.y1; });
+  for (const c of cols) {
+    if (c.y1 <= y0 + STEP_W) continue;
+    cells(c, PR_W, (k, x, z) => {
+      if (!free[k] || c.y1 <= lvl[k] + STEP_W || c.y0 >= lvl[k] + HEAD_W) return;
       const cx = Math.max(c.x0, Math.min(x, c.x1)), cz = Math.max(c.z0, Math.min(z, c.z1));
-      if ((x - cx) ** 2 + (z - cz) ** 2 < PR_W * PR_W) { ok = false; break; }
-    }
-    if (ok) { free[k] = 1; lvl[k] = base; }
+      if ((x - cx) ** 2 + (z - cz) ** 2 < PR_W * PR_W) free[k] = 0;
+    });
   }
   // start just inside the first door
-  const d = v.doors[0], dc = (d.x0 + d.x1) / 2;
-  const si = Math.floor((F.wx(dc, d.z - 0.5) - b.x0) / g), sj = Math.floor((F.wz(dc, d.z - 0.5) - b.z0) / g);
+  const d = v.doors[0], ex = d ? (d.x0 + d.x1) / 2 : v.entry.x, ez = d ? d.z - 0.5 : v.entry.z;
+  const si = Math.floor((F.wx(ex, ez) - b.x0) / g), sj = Math.floor((F.wz(ex, ez) - b.z0) / g);
   let start = -1, bd = Infinity;
-  for (let j = Math.max(0, sj - 4); j <= Math.min(nz - 1, sj + 4); j++) for (let i = Math.max(0, si - 4); i <= Math.min(nx - 1, si + 4); i++) {
+  const sw = Math.round(1 / g);
+  for (let j = Math.max(0, sj - sw); j <= Math.min(nz - 1, sj + sw); j++) for (let i = Math.max(0, si - sw); i <= Math.min(nx - 1, si + sw); i++) {
     const k = j * nx + i, dd = (i - si) ** 2 + (j - sj) ** 2;
     if (free[k] && dd < bd) { bd = dd; start = k; }
   }
@@ -694,6 +723,6 @@ export function reachPass(ib) {
     ib.seats = ib.seats.filter((st) => { const ok = reach(st.cx, st.cz, 1.2) <= 1.1; if (!ok) dropped.push(st.label); return ok; });
   }
   ib.reach = { share: nSeen / Math.max(1, nFree), free: nFree, dropped, blocked: start < 0 };
-  if (ib.debugReach) ib.reach.grid = { seen, free, nx, nz, b, g };
+  if (ib.debugReach || v.debugReach) ib.reach.grid = { seen, free, nx, nz, b, g };
   return ib.reach;
 }

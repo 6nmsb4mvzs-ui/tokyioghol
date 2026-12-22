@@ -3,16 +3,22 @@
 // few frames; compose() runs it at once (tests, restoring a save).
 import { IB, roomShell, storefront, doorReveal, doorLeaves, reachPass, windowsPass, windowsIn } from './build.js';
 import { layout } from './layouts.js';
+import { facadeWindows } from './floors.js';
+
+const HOME = { home: 1, apartment: 1, hotelroom: 1 };
 
 export function* composeSteps(v) {
+  // (homes at street level look out of the windows of their house)
+  if (!v.wins && !v.front && HOME[v.kind] && v.theme) v.wins = facadeWindows(v, v.s, 0.32);
   const ib = new IB(v);
   const { Lk, S, Fs, look } = layout(ib);
   // (the furniture first: a window behind a cupboard is walled up, all the others stay)
-  Lk.fill(ib);
+  { const g = Lk.fill(ib); if (g && g.next) yield* g; }
   ib.home();
   yield;
   if (v.wins) windowsPass(ib);
   roomShell(ib, S);
+  if (ib.after) ib.after(ib);          // (what goes on the walls once it is known which windows stay)
   if (v.wins && v.wins.length) { windowsIn(ib, S, ib.windowLook || {}); ib.home(); }
   if (v.front) storefront(ib, Fs || {});
   else if (!v.indoor) for (const d of v.doors) if (!d.lift) doorReveal(ib, d, look.frame || '#6a6e72');

@@ -11,7 +11,8 @@ import { U } from '../gfx/materials.js';
 export { buildCharacter };
 
 // the collision capsule: radius, height (she is about 1.58 m), the step she walks up
-const R = 0.32, HEIGHT = 1.64, STEP = 0.5;
+// (slimmer inside buildings, where doorways are 0.8 m and rooms are full of furniture)
+const R = 0.32, R_IN = 0.24, HEIGHT = 1.64, STEP = 0.5;
 const SHOULDER = 0.35;          // third-person camera offset to the right of the head
 const WALK = 1.9, RUN = 6.2, SPRINT = 9.0;
 const CRUISE = 7.2, BOMB = 10.5;          // skateboard push targets
@@ -22,6 +23,7 @@ const _sh = new THREE.Vector2();
 export class Player {
   constructor(scene, collision, input) {
     this.col = collision;
+    this.rad = R; this.indoors = false;   // (set by the interiors)
     this.input = input;
     this.pos = new THREE.Vector3(-578, 0.14, 236);
     this.vel = new THREE.Vector3();
@@ -95,13 +97,13 @@ export class Player {
       const x = st.cx + dx * k, z = st.cz + dz * k;
       const y = this.col.groundAt(x, z, st.y + 0.45);
       if (Math.abs(y - st.y) > 0.45) continue;
-      if (this.col.penetration({ x, z }, y, HEIGHT, R, STEP) > 0.01) continue;
+      if (this.col.penetration({ x, z }, y, HEIGHT, this.rad, STEP) > 0.01) continue;
       this.pos.set(x, y, z);
       if (Math.hypot(x - ox, z - oz) < 1.5) this.anim.shiftRoot(x - ox, z - oz, this.facing);
       return;
     }
     this.pos.set(st.sx, this.col.groundAt(st.sx, st.sz, st.y + 0.45), st.sz);
-    this.col.pushOut(this.pos, this.pos.y, HEIGHT, R, STEP);
+    this.col.pushOut(this.pos, this.pos.y, HEIGHT, this.rad, STEP);
   }
 
   // moved with the floor under the feet (a lift arriving on another storey): the body, the view
@@ -316,17 +318,18 @@ export class Player {
   }
   move(h) {
     const col = this.col, p = this.pos;
-    const ox = p.x, oz = p.z;
+    const ox = p.x, oz = p.z, tr = this.indoors ? R_IN : R;
+    if (this.rad !== tr) this.rad += Math.max(-0.5 * h, Math.min(0.5 * h, tr - this.rad));
     p.x += this.vel.x * h; p.z += this.vel.z * h;
     if (!this.noclip) {
-      col.pushOut(p, p.y, HEIGHT, R, STEP);
-      if (col.depth > 0.02 && col.penetration({ x: ox, z: oz }, p.y, HEIGHT, R, STEP) < col.depth) {
+      col.pushOut(p, p.y, HEIGHT, this.rad, STEP);
+      if (col.depth > 0.02 && col.penetration({ x: ox, z: oz }, p.y, HEIGHT, this.rad, STEP) < col.depth) {
         // wedged between colliders (a gap narrower than the body): slide along one axis
         // only, or stay put, rather than squeeze through or shake
         let ok = false;
         for (const [tx, tz] of [[p.x, oz], [ox, p.z], [ox + this.vel.x * h, oz], [ox, oz + this.vel.z * h]]) {
           const q = { x: tx, z: tz };
-          col.pushOut(q, p.y, HEIGHT, R, STEP);
+          col.pushOut(q, p.y, HEIGHT, this.rad, STEP);
           if (col.depth <= 0.02 && Math.hypot(q.x - ox, q.z - oz) < 0.5) { p.x = q.x; p.z = q.z; ok = true; break; }
         }
         if (!ok) { p.x = ox; p.z = oz; }
@@ -343,7 +346,7 @@ export class Player {
       let ok = false;
       for (const [tx, tz] of [[p.x, oz], [ox, p.z]]) {
         const gg = col.groundAt(tx, tz, p.y + STEP);
-        if ((tx !== ox || tz !== oz) && this.terrainOK(tx, tz, p.y, ox, oz, gg) && col.penetration({ x: tx, z: tz }, p.y, HEIGHT, R, STEP) <= 0.02) { p.x = tx; p.z = tz; g = gg; ok = true; break; }
+        if ((tx !== ox || tz !== oz) && this.terrainOK(tx, tz, p.y, ox, oz, gg) && col.penetration({ x: tx, z: tz }, p.y, HEIGHT, this.rad, STEP) <= 0.02) { p.x = tx; p.z = tz; g = gg; ok = true; break; }
       }
       if (!ok) { p.x = ox; p.z = oz; g = col.groundAt(ox, oz, p.y + STEP); }
     }
@@ -390,9 +393,9 @@ export class Player {
   // if that frees it; false when the move has to be refused.
   headroom(p, y, ox, oz) {
     const col = this.col;
-    if (col.penetration(p, y, HEIGHT, R, STEP) <= 0.02) return true;
+    if (col.penetration(p, y, HEIGHT, this.rad, STEP) <= 0.02) return true;
     const q = { x: p.x, z: p.z };
-    col.pushOut(q, y, HEIGHT, R, STEP);
+    col.pushOut(q, y, HEIGHT, this.rad, STEP);
     if (col.depth <= 0.02 && Math.hypot(q.x - p.x, q.z - p.z) < 0.15 && Math.hypot(q.x - ox, q.z - oz) < 0.5) { p.x = q.x; p.z = q.z; return true; }
     return false;
   }
@@ -440,7 +443,7 @@ export class Player {
     if (_sh.x || _sh.y) {
       const c = Math.cos(this.facing) * SCALE, s = Math.sin(this.facing) * SCALE;
       this.pos.x += _sh.x * c + _sh.y * s; this.pos.z += -_sh.x * s + _sh.y * c;
-      if (!this.noclip) this.col.pushOut(this.pos, this.pos.y, HEIGHT, R, STEP);
+      if (!this.noclip) this.col.pushOut(this.pos, this.pos.y, HEIGHT, this.rad, STEP);
     }
     // smoke follows the night like everything else
     c.props.smoke.light = 1 - 0.72 * U.uNight.value;

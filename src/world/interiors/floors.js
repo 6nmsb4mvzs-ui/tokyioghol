@@ -86,6 +86,7 @@ export function storey(b, k) {
 }
 function planStorey(b, k) {
   const core = b.core;
+  if (b.house1) return k === 1 ? houseUp(b) : null;
   if (!core || k < 0 || k >= storeysOf(b)) return null;
   if (k === 0 && !core.ground) return null;
   const s = k ? plateOf(b, k) : b.shells[0];
@@ -154,6 +155,24 @@ function planStorey(b, k) {
   for (const v of units) v.hallV = hall;
   S.hall = hall;
   return S;
+}
+
+// The upper floor of a house: over its ground floor, reached by the stairs inside.
+function houseUp(b) {
+  const g = b.house1, st = g.st, s = plateOf(b, 1);
+  if (!s) return null;
+  const F = g.Fp, r = g.room, fy = st.top;
+  const v = makeVenue(b, s, F, 'apartment', new RNG((g.seed ^ 0x2f1d) >>> 0), {
+    dynamic: true, front: null, plug: null, doors: [], entry: { x: (st.x0 + st.x1) / 2, z: st.ze - 0.4 },
+    room: { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: fy, y1: fy + (b.fh || 2.8) - 0.31 },
+  });
+  // (the well through the slab)
+  const q = F.rect(st.x0, st.ze, st.x1, st.zs);
+  v.holes.push({ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, y0: r.y1 - 0.02, y1: fy + 0.05 });
+  v.id = 'u' + b.idx + '.1.0'; v.k = v.floor = 1; v.indoor = true; v.house2 = true; v.st = st; v.lower = g;
+  v.theme = g.theme; v.name = null;
+  v.wins = facadeWindows(v, s, 0.3);
+  return { b, k: 1, units: [v], hall: null, id: 's' + b.idx + '.1', doors: { l: [], r: [], f: [] }, box: v.box };
 }
 
 // One room over the whole width at the street, its door on the small lift hall behind it.
@@ -238,6 +257,10 @@ export function facadeWindows(v, s, wi) {
       const a0 = Math.max(t0, Math.min(a[i], c[i])), a1 = Math.min(t1, Math.max(a[i], c[i]));
       const v0 = Math.max(r.y0 + 0.02, y0), v1 = Math.min(r.y1 - 0.04, y1);
       if (a1 - a0 < 0.35 || v1 - v0 < 0.35) return;
+      // (not where another part of the building stands before it, nor behind the door)
+      const ox = (xa + xb) / 2 + q.nx * 0.4, oz = (za + zb) / 2 + q.nz * 0.4;
+      if (v.b.shells.length > 1 && v.b.shells.some((e) => e !== s && ox > e.x0 && ox < e.x1 && oz > e.z0 && oz < e.z1 && e.y1 > v0 + 0.4 && e.y0 < v1 - 0.4)) return;
+      if (w === 'f' && v.doors.some((e) => e.x0 - 0.12 < a1 && e.x1 + 0.12 > a0 && e.y0 + e.h > v0)) return;
       out.push({ w, a0, a1, y0: v0, y1: v1, d });
     }, r.y1 + 0.4);
   }
