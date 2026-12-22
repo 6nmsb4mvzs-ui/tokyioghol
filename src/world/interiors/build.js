@@ -81,6 +81,8 @@ export class IB {
   // something to look at or use (E): o = { label, act, text, r, ... }
   item(x, y, z, o) {
     const F = this.F;
+    // nothing is sold under the counter in a place that carries somebody's real name
+    if (o.buy === 'sub' && this.v.real && o.shop !== 'konbini') return { x: 0, y: 0, z: 0 };
     const it = Object.assign({ x: F.wx(x, z), y: F.oy + y, z: F.wz(x, z), r: 1.1, act: 'look' }, o);
     this.items.push(it);
     return it;
@@ -399,8 +401,13 @@ export function storefront(ib, Fs) {
     // inner face, only where the room sees it
     const a = Math.max(p.x0, r.x0), b = Math.min(p.x1, r.x1), y0 = Math.max(p.y0, r.y0), y1 = Math.min(p.y1, r.y1);
     if (b - a > 1e-3 && y1 - y0 > 1e-3) {
-      ib.m(Fs.inLayer ?? L.I_PLASTER).hex(Fs.inCol || '#e8e4dc');
-      mb.wallT(b, -T, a, -T, y0, y1, 3, 3, -b);
+      const wt = Fs.inTile || 3, wh = Fs.wain ? Math.max(y0, Math.min(y1, r.y0 + Fs.wain.h)) : y0;
+      if (y1 - wh > 1e-3) { ib.m(Fs.inLayer ?? L.I_PLASTER).hex(Fs.inCol || '#e8e4dc'); mb.wallT(b, -T, a, -T, wh, y1, wt, wt, -b); }
+      if (wh - y0 > 1e-3) {
+        // the panelling runs on round the room
+        ib.m(Fs.wain.layer).hex(Fs.wain.col); mb.wallT(b, -T, a, -T, y0, wh, Fs.wain.tile || 1, Fs.wain.tile || 1, -b);
+        if (Math.abs(wh - r.y0 - Fs.wain.h) < 1e-3) { ib.m(L.WOOD).hex(Fs.wain.rail || '#5a4030'); mb.box(a, wh - 0.03, -T - 0.025, b, wh + 0.02, -T, { sides: 11 }); }
+      }
     }
   }
   // a room taller than the opening (walk-up halls): the inside of the wall above it

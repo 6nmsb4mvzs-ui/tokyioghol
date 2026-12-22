@@ -20,7 +20,7 @@ export function* composeSteps(v) {
   roomShell(ib, S);
   if (ib.after) ib.after(ib);          // (what goes on the walls once it is known which windows stay)
   if (v.wins && v.wins.length) { windowsIn(ib, S, ib.windowLook || {}); ib.home(); }
-  if (v.front) storefront(ib, Fs || {});
+  if (v.front) storefront(ib, { ...(S && S.wall !== undefined ? { inLayer: S.wall, inCol: S.wallCol || '#ffffff', inTile: S.wallTile, wain: S.wain } : {}), ...Fs });
   else if (!v.indoor) for (const d of v.doors) if (!d.lift) doorReveal(ib, d, look.frame || '#6a6e72');
   // the doors of the rooms off this hall: their frames, and leaves that stand in for the
   // rooms' own until those are built

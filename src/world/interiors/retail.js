@@ -340,7 +340,7 @@ function shoeWall(ib, x, z, a, C, w, k, boot) {
   p.end();
 }
 // a screen with a slow picture on it, in a slim frame
-function ledWall(ib, x, z, a, C, w) {
+export function ledWall(ib, x, z, a, C, w) {
   const p = ib.at(x, z, a), h = Math.min(w * 0.58, C.H - 1.4), y = Math.max(1.0, Math.min(1.25, C.H - h - 0.3)), rng = ib.rng, cs = [C.look.accent || '#e8502a', rng.pick(['#1c2a4a', '#26262a', '#3a1c2a']), rng.pick(['#f2c84a', '#8ac8e8', '#f4a0b8'])];
   ib.m(L.PAINT).hex('#101012'); ib.mb.softBox(-w / 2, y, 0, w / 2, y + h, 0.05, 0.012, 63, 1, 1); glowQ(ib, cs[1], 0.9, -w / 2 + 0.02, y + 0.02, w / 2 - 0.02, y + h - 0.02, 0.051);
   // (shapes in motion blur: a figure's arc across the picture)
@@ -521,9 +521,9 @@ function onTable(ib, C, w, d, h, k) {
 
 // ================================================================ what people remember
 // Each feature: f(ib, C). They run after the till is placed; those with a footprint claim it.
-const mid = (ib) => { const { r, W: w, D } = geo(ib); return { r, w, D, cx: (r.x0 + r.x1) / 2, cz: (r.z0 + r.z1) / 2 }; };
+export const mid = (ib) => { const { r, W: w, D } = geo(ib); return { r, w, D, cx: (r.x0 + r.x1) / 2, cz: (r.z0 + r.z1) / 2 }; };
 // where a wall is still free for a unit of width w (0: nowhere): prefers the walls given
-function onWall(ib, ws, w, d, fn, o = {}) {
+export function onWall(ib, ws, w, d, fn, o = {}) {
   const r = ib.r;
   for (const s of ws) {
     const [t0, t1] = s === 'b' ? [r.x0 + 0.1, r.x1 - 0.1] : [r.z0 + 0.2, r.z1 - (o.front ?? 1.3)];
@@ -531,7 +531,7 @@ function onWall(ib, ws, w, d, fn, o = {}) {
   }
   return false;
 }
-function chandelier(ib, x, z, C, s = 1) {
+export function chandelier(ib, x, z, C, s = 1) {
   const r = ib.r, H = r.y1 - r.y0, y = Math.max(2.05, H - 0.85 * s), p = ib.at(x, z, 0), mb = ib.mb, iron = C.dark || C.mode === 'goth', fr = iron ? '#26231f' : C.gold, R0 = 0.42 * s;
   ib.m(L.METAL, 0, F_GLASS).hex(fr); mb.lathe(0, H - 0.04, 0, [[0.03, 0], [0.08, 0.02], [0.08, 0.04]], 14, { caps: 0 }); mb.rod(0, y + 0.1, 0, 0, H - 0.03, 0, 0.008, 0.008, 6, false); mb.lathe(0, y, 0, [[0.001, -0.08], [0.03, -0.05], [0.05, 0], [0.025, 0.06], [0.04, 0.14], [0.014, 0.22]], 12, { caps: 0 });
   mb.torus(0, y + 0.02, 0, R0, 0.012, 26, 6); mb.torus(0, y + 0.2, 0, R0 * 0.55, 0.009, 20, 5); const n = 8, t = ib.tb('lamps');
@@ -539,7 +539,7 @@ function chandelier(ib, x, z, C, s = 1) {
   p.light(0, y - 0.15, 0, iron ? '#ffc890' : '#ffe8c4', 1.3, 6); p.end();
 }
 const frames = (ib, C, col, th) => { for (const s of ['b', 'l', 'r']) { const r = ib.r, [t0, t1] = s === 'b' ? [r.x0, r.x1] : [r.z0, r.z1], n = Math.max(1, Math.round((t1 - t0) / 1.5)), w = (t1 - t0) / n, top = C.H - 0.25; for (let i = 0; i < n; i++) { const [x, z, a] = wallAt(ib, s, t0 + (i + 0.5) * w); ib.at(x, z, a); ib.m(L.PAINT).hex(col); const hw = w / 2 - 0.12; for (const [x0, y0, x1, y1] of [[-hw, 0.25, hw, 0.25 + th], [-hw, top - th, hw, top], [-hw, 0.25, -hw + th, top], [hw - th, 0.25, hw, top]]) ib.mb.softBox(x0, y0, 0, x1, y1, 0.018, 0.005, 31, 1, 1); ib.home(); } } };
-const FEAT = {
+export const FEAT = {
   track(ib) { track(ib); },
   lightbox(ib, C) { onWall(ib, ['b', C.far, C.near], 1.3, 0.12, (x, z, a) => { const p = ib.at(x, z, a), top = Math.min(2.4, C.H - 0.35), acc = C.look.accent || '#e8d8c8'; ib.m(L.METAL, 0, F_GLASS).hex(C.metal); ib.mb.softBox(-0.6, 0.35, 0, 0.6, top, 0.06, 0.015, 63, 1, 1); glowQ(ib, C.dark ? '#e8dcc8' : '#fdf4ea', 0.95, -0.57, 0.38, 0.57, top - 0.03, 0.061); const cy = 0.38 + (top - 0.4) * 0.6; ib.m(L.WHITE, 0.95, F_ALWAYS).hex(shade(acc, 1.1)); plate(ib.mb, disc2(0.05, cy, 0.42, 26), 0, 0.063); if (C.wear2) { ib.m(L.WHITE, 0.5, F_ALWAYS).hex('#2a2a2e'); plate(ib.mb, [[-0.36, 0.38], [0.3, 0.38], [0.2, cy - 0.16], [0.14, cy + 0.06], [-0.2, cy + 0.06], [-0.28, cy - 0.16]], 0, 0.065); plate(ib.mb, disc2(-0.03, cy + 0.22, 0.12, 18), 0, 0.066); } else { ib.m(L.WHITE, 0.7, F_ALWAYS).hex('#ffffff'); plate(ib.mb, rr(-0.16, 0.6, 0.12, cy + 0.12, 0.08, 4), 0, 0.065); } p.take(-0.62, 0, 0.62, 0.12); p.light(0, 1.4, 0.5, '#fff4e8', 0.5, 3, { grp: 'deco' }); p.end(); }); },
   screen(ib, C) { if (!C.hasScreen) onWall(ib, [C.far, 'b', C.near], 1.8, 0.14, (x, z, a) => ledWall(ib, x, z, a, C, 1.7)); },
@@ -611,7 +611,7 @@ function deskAt(ib, x, z, a, w, C, kind) {
   p.end(); return h;
 }
 // the shop's name on the wall over the till: standing letters, lit from behind
-function nameOn(ib, C, x, z, a, w, box) {
+export function nameOn(ib, C, x, z, a, w, box) {
   const p = ib.at(x, z, a), s = C.sign, wall = C.look.wallCol || '#f0eee8', col = s.box && box ? s.ink : Math.abs(lum(s.ink) - lum(wall)) > 60 ? s.ink : C.look.accent && Math.abs(lum(C.look.accent) - lum(wall)) > 60 ? C.look.accent : lum(wall) > 128 ? '#26262a' : '#f4f0e6';
   const y = Math.min(C.H - 0.5, 2.45); if (y < 1.95) { p.end(); return; }
   const size = Math.min(0.36, (C.H - y) * 0.75, 0.42) * (s.size || 1), y0 = y - size * 0.36;
@@ -641,7 +641,7 @@ function lookOf(ib) {
     leather: mode === 'silver' || mode === 'goth' ? ['#141212', '#1c1a1a', '#2a1c18'] : lk.leather || ['#1c1a1a', '#8a5a34', '#c8a888', '#e8dcc8', '#7a2a2e', lk.accent && lum(lk.accent) < 170 ? lk.accent : '#5a3a28', '#3a4a5a'], scarf: ['#e8702a', '#8a1c2a', '#1c3a6a', '#2a6a5a', '#d8a040', '#c85a7a'], shoes: lk.shoes || (mode === 'camo' ? ['#8ac84a', '#4ab0e8', '#e8508a', '#f2b21c', '#f4f4f0', '#1c1c1e'] : ['#f4f4f0', '#1c1c1e', '#8a8a8c', '#c82a2a', '#2a4a8a', '#e8dcc0', '#3a6a4a', '#e8842a', '#c8b8d8']), cosm: ['#e8c8c0', '#f4ece4', '#c8a8a0', '#a83a4a', '#d8d0e0'],
   };
 }
-const mixHex = (a, b, k) => { const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16), f = (s) => Math.round(((p >> s) & 255) * (1 - k) + ((q >> s) & 255) * k); return '#' + ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0'); };
+export const mixHex = (a, b, k) => { const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16), f = (s) => Math.round(((p >> s) & 255) * (1 - k) + ((q >> s) & 255) * k); return '#' + ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0'); };
 export function retailStyle(ib) {
   const C = (ib.C = lookOf(ib)), lk = C.look, fc = frontCols(ib), rng = ib.rng;
   const woody = C.fx.desk === 'wood' && !C.lux;

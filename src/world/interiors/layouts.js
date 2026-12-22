@@ -15,6 +15,7 @@ import { RNG } from '../../core/rng.js';
 import { ROOMS, themeFinish } from './rooms.js';
 import { homeStyle, homeFill } from './homes.js';
 import { hasRecipe, retailStyle, retailFill } from './retail.js';
+import { hasNight, nightStyle, nightFill } from './nightlife.js';
 
 const PI = Math.PI;
 
@@ -1595,9 +1596,12 @@ export function layout(ib) {
   // shops with a recipe (a brand's or their trade's) are put together by retail.js
   const shop = hasRecipe(ib.T);
   if (shop) Lk = { style: retailStyle, fill: retailFill };
+  // bars and clubs: nightlife.js
+  const night = !shop && hasNight(ib);
+  if (night) Lk = { style: nightStyle, fill: nightFill };
   const st = Lk.style(ib) || {};
   // the older kinds get their theme's extras after their own fill
-  if (ib.T && !shop && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment' && v.kind !== 'hotelroom') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
+  if (ib.T && !shop && !night && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment' && v.kind !== 'hotelroom') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
   return { Lk, S: st.S, Fs: st.Fs, look: st.look || {} };
 }
 export { FRONT_T };

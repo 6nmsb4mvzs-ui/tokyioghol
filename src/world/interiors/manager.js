@@ -678,12 +678,20 @@ export class Interiors {
       const B = this.built.get(v.id);
       for (const L of B.lights) {
         if (!L.anim) continue;
+        if (L.anim === 'pulse') {
+          // its own colour, breathing with the kick
+          if (!L.base) L.base = [L.r, L.g, L.b];
+          const k = 0.45 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * 4.4 + (L.phase || 0)), 2);
+          L.r = L.base[0] * k; L.g = L.base[1] * k; L.b = L.base[2] * k;
+          continue;
+        }
         // slowly cycling colours (club spots, arcade glow)
         const h = (t * (L.anim === 'club' ? 0.11 : 0.05) + (L.phase || 0) * 0.17) % 1;
         const c = (this._c || (this._c = new THREE.Color())).setHSL(h, 0.9, 0.55).convertSRGBToLinear();
         L.r = c.r; L.g = c.g; L.b = c.b;
       }
       if (B.togs.club) B.togs.club.visible = Math.sin(t * 2.2) > -0.6;
+      if (B.togs.club2) B.togs.club2.visible = Math.sin(t * 4.4) > -0.35;
       if (B.togs.lamps) B.togs.lamps.visible = !v.rt.dark;
     }
     void dt;
