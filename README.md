@@ -20,8 +20,15 @@ capsule-sized studio to a two-storey house. A room is only loaded and drawn when
 at its door. Doors open, lights switch on and off, and you can sit down, play a crane game
 or get a can from a vending machine with **E**. Nothing is required: there are no missions.
 
-Cars, trains, buses, pedestrians and animals move through the city; the rooms you
-walk into are open but empty.
+Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
+customers, and there are guests in bars and restaurants.
+
+**Clothes.** The people wear, and the shops sell, about 700 pieces of Y2K, archive, vintage and
+alternative clothing that really were on sale, at their real price (1 Money = 1 €; sources in
+[docs/CLOTHES.md](docs/CLOTHES.md)). Go to a rail in a clothes shop, press **E**, pick something and
+buy it. The backpack holds three pieces. Your own flat is the pink pin on the map: its
+wardrobe is where you hang things up and change. You start with 1,500 Money; the settings
+have a button for more, for testing.
 The advertising on billboards, screens and posters is made up: invented brands and
 campaigns drawn in the style of Tokyo street ads.
 
@@ -74,6 +81,7 @@ the game window uses its own separate profile.
 | Run / sprint | Shift / Shift + Ctrl |
 | Jump, climb out of the river | Space |
 | Use: doors, seats, machines, cars, trains (a prompt shows what) | E |
+| In a clothes rail or the wardrobe: move along / choose / close | A D or the scroll wheel / E / Q |
 | Look around (no button needed; the game keeps the mouse) | Mouse |
 | Zoom the camera | Mouse wheel |
 | First or third person | V |

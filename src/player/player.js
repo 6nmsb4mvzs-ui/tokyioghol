@@ -495,7 +495,7 @@ export class Player {
     const k = 0.1 * U.uNight.value;
     c.night = k;
     if (c.fig.fp !== this.fp) c.fig.view(this.fp);
-    c.root.visible = true;
+    c.root.visible = true; c.board.visible = true;
   }
 
   // Behind the car: a boom from above its middle, swung round behind it when the mouse has
@@ -637,6 +637,7 @@ export class Player {
     { const f = this.fovSet + (this.fovAdd || 0); if (this.fovSet && Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); } }
     this.fitNear(camera, near, k, cx, cy, cz);
     this.char.root.visible = this.camDist > 0.7;
+    if (this.camDist <= 0.7 && !this.anim.board.active) this.char.board.visible = false; // (what is on the back goes with the body)
   }
 }
 

@@ -1,5 +1,40 @@
 # Tokyo Nights: development log
 
+## v0.25.0: new people, real clothes, a home
+
+The player and everybody in the city were remade, dressed from a pool of real clothes, and those clothes can now be
+bought, carried home and worn.
+
+### What changed
+
+- **Bodies (new: `src/wear/`):** one default man and one default woman, slim, in a plain underlayer. Every piece of clothing
+  is a layer of its own on top: 86 cuts, from baby tees to over-knee boots, each with its own painted cloth.
+  Faces have a sculpted head with painted eyes, brows, make-up, freckles, piercings and ink; hair is made of strands.
+- **The player (`player/figure.js`, `anim.js`):** hooded camo zip jacket over reddish hair, wide repainted jeans, worn high-tops,
+  backpack and board. New walk, run, turns and idles: heel and toe roll, hips, spine and shoulders work against each other,
+  weight goes from leg to leg, fingers and head follow late. The curves were written by hand, without motion capture.
+- **People (`npc/look.js`, `closet.js`):** each one gets a body, a face, hair and an outfit put together from the pool by style,
+  district, weather and hour. Cloth is painted in a worker, one piece at a time, and shared.
+- **The pool (`wear/catalog.js`, `pool.js`):** 705 pieces that were on sale on 22 December 2026 with name, label, colour and price.
+  `docs/CLOTHES.md` lists where each was found. 1 Money = 1 €. The drawings are original; no prints or logos were copied.
+- **Clothes shops (`shop/stock.js`, `interiors/retail.js`):** 741 shops keep their goods on labelled rails by kind: T-shirts, shirts,
+  hoodies, jackets, jeans, skirts, dresses, shoes, accessories. A clerk stands at the till and customers go from rail to rail.
+- **The rail menu (`ui/rail.js`, `thumbs.js`):** a bent row of cards with a bent scrollbar; picture, name, label, kind and price.
+  *Buy* starts a short scene (`shop/checkout.js`): the player walks to the counter, pays and gets the bag.
+- **Backpack and wardrobe (`shop/wardrobe.js`):** three pieces fit in the backpack. What one owns, wears and carries is kept between visits.
+- **Home (`world/home.js`):** a flat on the fourth floor of a small building in Kōenji, with a living room, a bedroom and a
+  dressing room. Its wardrobe, and only this one, opens the same menu to hang things up and to change. A large pink pin on
+  the map, a mark on the minimap, the lift and a lit plate at the door show the way.
+- **Also:** travelling to a place ends facing its door; the display bicycle in shops has wheels; signs and prompts show "&".
+
+### Checks
+
+- Every clothes shop has a clerk and a till, and each of the 7,710 ways between door, rails and till is clear.
+- All 17,512 street-level rooms build without an error, and so do samples of upper floors, corridors, houses and stairwells.
+- Buying was played through with key presses and in a row of random shops; saving was tested with broken saves too.
+- One crash found on the way: a customer leaving a shop beside a park stopped the game.
+- Load on the street and in a shop: 3 to 11 % more draw calls than v0.24.0, the same computing time per step.
+
 ## v0.24.0: look in, walk through
 
 Shop fronts were flat pictures, some lifts ignored whoever stood in them, and a walk through the city

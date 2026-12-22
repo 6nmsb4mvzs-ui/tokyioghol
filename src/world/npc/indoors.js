@@ -89,7 +89,7 @@ export class Rooms {
   // no longer of this room
   out(p) { const R = p.room; if (!R) return; for (const k of ['all', 'staff', 'guests']) { const i = R[k].indexOf(p); if (i >= 0) R[k].splice(i, 1); } if (p.spot) p.spot.by = null; if (p.seatOf) { p.seatOf.npc = null; p.seatOf = null; } p.spot = null; p.room = null; p.inside = false; p.chat = 0; p.kt.rail = p.kt.till = p.kt.give = 0; this.n--; }
   // the stop on the pavement at the door of v
-  doorStop(v) { for (const { sd } of this.P.near) { if (sd.dead || !sd.ready) continue; for (const st of sd.stops) if (st.v === v && st.kind === 'door') return [sd, st]; } return null; }
+  doorStop(v) { for (const { sd } of this.P.near) { if (!sd || sd.dead || !sd.ready) continue; for (const st of sd.stops) if (st.v === v && st.kind === 'door') return [sd, st]; } return null; }
   // back out into the street
   leaveBy(p) {
     const R = p.room, v = R.v, D = this.doorStop(v), P = this.P; if (!D || !v.inside || v.indoor) return false;

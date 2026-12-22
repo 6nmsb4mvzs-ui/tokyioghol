@@ -695,7 +695,7 @@ export function retailStyle(ib) {
   };
   if ((C.fx.feat || '').includes('tiles')) S.wain = { layer: L.I_TILE_WHITE, col: '#dcebee', h: 1.35, rail: '#5a8a94' };
   const out = style(ib, S, { ext: fc.ext, extLayer: L.PAINT, frame: fc.frame, glassA: 0.08 }, { frame: lk.frame || fc.frame, wood: '#5a4030', swing: C.lux || C.q || rng.chance(0.5) ? 'glass' : 'wood' }, C.dark ? 0.85 : 1.08, woody ? 'wood' : 'stone');
-  ib.amb = Math.max(C.dark ? 1.25 : 0.8, ib.amb); // the darkest shops are still lit well enough to buy something in
+  ib.amb = Math.max(C.dark ? 1.8 : 0.9, ib.amb); // the darkest shops are still lit well enough to buy something in
   if (S.floor === L.I_WOODFLOOR) S.floorCol = mixHex(S.floorCol, '#f0e8dc', 0.45); // (the boards bring their own colour)
   return out;
 }

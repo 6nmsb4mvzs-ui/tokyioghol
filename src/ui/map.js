@@ -16,7 +16,7 @@ import { iconPath, svgIcon } from './icons.js';
 
 const MX0 = WORLD.x0, MZ0 = WORLD.z0, MW = WORLD.x1 - WORLD.x0, MH = WORLD.z1 - WORLD.z0, MS = 0.7; // map px per metre
 const $ = (id) => document.getElementById(id);
-const esc = (t) => String(t == null ? '' : t).replace(/[<>&"]/g, '');
+const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 const LOOP = { name: 'Loop Line', jp: '環状線', color: '#6abf3a' };
 
 // the layers, in the order they give way to each other (first wins)

@@ -1,14 +1,14 @@
 {
-  "version": "0.24.0",
-  "build": 33,
+  "version": "0.25.0",
+  "build": 34,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-22",
   "notes": [
-    "Shop windows are real rooms now: shelves, tables, counters and lamps behind the glass, with depth when you walk past",
-    "Lifts notice you inside every time",
-    "No more getting stuck on flat ground: steps, gates, alleys, footbridges and stair streets were walked through one by one",
-    "Overlapping, flickering surfaces, see-through parts and floating things removed across the whole city",
-    "Props that you could walk through are solid, and hanging signs no longer read backwards from one side"
+    "New player and new people: slim bodies, better faces, and clothes that are separate layers",
+    "New movement: walking, running, turning and standing with hips, spine, shoulders and hands at work",
+    "705 real Y2K, archive, vintage and alternative pieces with real prices, worn by the people and sold in 741 shops",
+    "Go to a rail, pick from the curved menu and pay at the till; the backpack holds three pieces",
+    "Your own flat with a wardrobe to hang things up and change, marked with a pink pin on the map"
   ]
 }

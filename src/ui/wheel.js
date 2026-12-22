@@ -33,7 +33,7 @@ const WEATHER_WORD = { clear: 'Clear', cloudy: 'Cloudy', drizzle: 'Drizzle', rai
 
 // game time: a second of real time is a minute on the clock
 const gameTime = (s) => (s < 1 ? 'at once' : s < 90 ? Math.max(5, Math.round(s / 5) * 5) + ' min' : Math.round(s / 30) / 2 + ' h');
-const esc = (t) => String(t).replace(/[<>&"]/g, '');
+const esc = (t) => String(t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 
 export class Wheels {
   constructor(game) {

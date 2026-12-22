@@ -6,7 +6,7 @@ import { CityMap, LAYERS } from './map.js';
 import { svgIcon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
-const esc = (t) => String(t == null ? '' : t).replace(/[<>&"]/g, '');
+const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 const WEATHER = { clear: ['Clear', 'clear'], cloudy: ['Cloudy', 'cloud'], rain: ['Rain', 'umbrella'], storm: ['Storm', 'umbrella'], mist: ['Mist', 'cloud'], drizzle: ['Drizzle', 'umbrella'] };
 const K = (k) => `<kbd>${k}</kbd>`;
 // the hint line, by what the player is doing

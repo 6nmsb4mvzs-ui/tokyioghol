@@ -2,7 +2,7 @@
 // keys, W / S or the scroll wheel move along it, E or Enter (or a click) presses the button,
 // the number keys go straight to a floor, Esc or Q puts it away. The camera and the player hold
 // still while it is up. During a ride a small display counts the floors.
-const esc = (t) => String(t).replace(/[<>&"]/g, '');
+const esc = (t) => String(t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 
 export class LiftPanel {
   constructor(game) {
