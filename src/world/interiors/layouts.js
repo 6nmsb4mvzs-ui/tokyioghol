@@ -1156,12 +1156,12 @@ function lobbyFill(ib) {
   void H;
 }
 // a lift core against the back wall at cx (width cw, depth cd) with n cars
-function elevatorCore(ib, cx, cw, cd, n) {
+export function elevatorCore(ib, cx, cw, cd, n, o = {}) {
   const r = ib.r, rng = ib.rng;
   const z0 = r.z0, z1 = r.z0 + cd, H = r.y1 - r.y0;
   const p = ib.at(cx, z0, 0);
   // the core walls (stone), the cars inside
-  bx(ib, L.I_MARBLE, '#d8d4cc', -cw / 2, 0, cd - 0.15, cw / 2, H, cd, { sides: 15, bottom: false });
+  bx(ib, L.I_MARBLE, o.wall || '#d8d4cc', -cw / 2, 0, cd - 0.15, cw / 2, H, cd, { sides: 15, bottom: false });
   p.end();
   const carW = 1.6;
   for (let k = 0; k < n; k++) {
@@ -1174,7 +1174,7 @@ function elevatorCore(ib, cx, cw, cd, n) {
     ib.mb.wall(-carW / 2, cz0, carW / 2, cz0, 0, dh + 0.25, 0, 0, 1, 1);
     ib.mb.wall(-carW / 2, cz1, -carW / 2, cz0, 0, dh + 0.25, 0, 0, 1, 1);
     ib.mb.wall(carW / 2, cz0, carW / 2, cz1, 0, dh + 0.25, 0, 0, 1, 1);
-    ib.m(L.I_CARPET).hex('#8a8a90'); ib.mb.flat(-carW / 2, cz0, carW / 2, cz1, 0.01, 2);
+    ib.m(L.I_LOOP).hex('#8a8a90'); ib.mb.flat(-carW / 2, cz0, carW / 2, cz1, 0.01, 2);
     ib.m(L.WHITE, 1.4, F_ALWAYS).hex('#fff8ec'); ib.mb.flat(-carW / 2, cz0, carW / 2, cz1, dh + 0.25, 1, true);
     bx(ib, L.METAL, '#d8d8d4', carW / 2 - 0.25, 0.9, cz1 * 0.5, carW / 2 - 0.02, 1.4, cz1 * 0.5 + 0.2, { sides: 8 });
     // front wall of the car beside and above the doorway (inside the core)
@@ -1204,7 +1204,7 @@ function elevatorCore(ib, cx, cw, cd, n) {
   // the core's front face between and beside the doorways (marble), as a wall with openings
   const ops = ib.inner.filter((d) => d.lift).map((d) => ({ x0: d.x0, x1: d.x1, y0: 0, y1: d.h }));
   const fpW = ib.at(0, z1, 0);
-  ib.m(L.I_MARBLE).hex('#d8d4cc');
+  ib.m(L.I_MARBLE).hex(o.wall || '#d8d4cc');
   for (const q of solidPieceList(cx - cw / 2, cx + cw / 2, 0, H, ops.map((o) => ({ ...o, x0: o.x0, x1: o.x1 })))) {
     ib.mb.box(q.x0, q.y0, -0.15, q.x1, q.y1, 0, { sides: 4 | (q.x0 <= cx - cw / 2 + 1e-3 ? 8 : 0) | (q.x1 >= cx + cw / 2 - 1e-3 ? 2 : 0), bottom: q.y0 > 0.01 });
     ib.solid(q.x0, r.y0 + q.y0, z1 - 0.15, q.x1, r.y0 + q.y1, z1);

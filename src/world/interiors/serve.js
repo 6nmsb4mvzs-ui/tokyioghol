@@ -214,5 +214,21 @@ export function* acrossFloor(ib, C, M, list, A, g = 0.6) {
   const X = A.x1 - A.x0, once = C.once || (C.once = {}); if (!list.length || X < 0.6 || A.z1 - A.z0 < 0.6) return; let k = ib.rng.int(0, list.length - 1), z = A.z0, tries = 0; if (A.first) k = 0; const rows = [];
   while (z < A.z1 - 0.4 && tries++ < 40) { const row = []; let sum = 0, deep = 0, miss = 0; while (miss < list.length) { const q = list[k % list.length], u = M[q]; k++; if (!u || (u.once && (once[q] || 0) >= u.once)) { miss++; continue; } let w = u.w, d = u.d, a = 0; if (w > X && u.d <= X) { w = u.d; d = u.w; a = PI / 2; } if (sum + (row.length ? g : 0) + w <= X + 1e-6 && z + d <= A.z1 + 1e-6) { row.push([q, w, d, a]); sum += (row.length > 1 ? g : 0) + w; deep = Math.max(deep, d); miss = 0; once[q] = (once[q] || 0) + 1; } else miss++; } if (!row.length) break; rows.push([row, sum, deep]); z += deep + g; }
   const used = rows.reduce((q, e) => q + e[2] + g, -g), sl = Math.max(0, (A.z1 - A.z0 - used) / Math.max(1, rows.length)); z = A.z0 + sl / 2; let c = 0;
-  for (const [row, sum, deep] of rows) { const gap = (X - sum) / row.length; let x = A.x0 + gap / 2; for (const [q, w, d, a] of row) { for (const [dx, dz] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.3], [0, -0.3]]) { const qx = x + w / 2 + dx, qz = z + deep / 2 + dz; if (ib.free(qx - w / 2, qz - d / 2, qx + w / 2, qz + d / 2, g * 0.72) && qx - w / 2 >= ib.r.x0 && qx + w / 2 <= ib.r.x1) { M[q].f(ib, qx, qz, a, C, c); ib.take(qx - w / 2, qz - d / 2, qx + w / 2, qz + d / 2); break; } } x += w + g + gap; if (++c % 2 === 0) yield; } z += deep + g + sl; }
+  for (const [row, sum, deep] of rows) { const gap = (X - sum) / row.length; let x = A.x0 + gap / 2; for (const [q, w, d, a] of row) { let ok = false; for (const [dx, dz] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.3], [0, -0.3]]) { const qx = x + w / 2 + dx, qz = z + deep / 2 + dz; if (ib.free(qx - w / 2, qz - d / 2, qx + w / 2, qz + d / 2, g * 0.72) && qx - w / 2 >= ib.r.x0 && qx + w / 2 <= ib.r.x1) { M[q].f(ib, qx, qz, a, C, c); ib.take(qx - w / 2, qz - d / 2, qx + w / 2, qz + d / 2); ok = true; break; } } if (!ok) once[q]--; x += w + g + gap; if (++c % 2 === 0) yield; } z += deep + g + sl; }
+  if (A.fill) yield* fillFloor(ib, C, M, A.fill === true ? list : A.fill, A, g);
+}
+// Whatever still fits between what stands there already, at least g from everything.
+export function* fillFloor(ib, C, M, list, A, g = 0.6) {
+  const once = C.once || (C.once = {}); let k = ib.rng.int(0, list.length - 1), n = 0;
+  for (let z = A.z0; z < A.z1 - 0.5; z += 0.35) for (let x = A.x0; x < A.x1 - 0.5; x += 0.35) for (let q = 0; q < list.length; q++) {
+    const key = list[(k + q) % list.length], u = M[key]; if (!u || (u.once && (once[key] || 0) >= u.once)) continue; let hit = false;
+    for (const [w, d, a] of u.w === u.d ? [[u.w, u.d, 0]] : [[u.w, u.d, 0], [u.d, u.w, PI / 2]]) if (x + w <= A.x1 && z + d <= A.z1 && ib.free(x, z, x + w, z + d, g)) { u.f(ib, x + w / 2, z + d / 2, a, C, 7 + n); ib.take(x, z, x + w, z + d); once[key] = (once[key] || 0) + 1; hit = true; break; }
+    if (hit) { k += q + 1; if (++n % 2 === 0) yield; break; }
+  }
+}
+// How far in from a side wall the floor is clear along most of its length.
+export function clearFrom(ib, side, z0, z1) {
+  const r = ib.r, n = Math.max(3, Math.round((z1 - z0) / 0.4));
+  for (let e = 0.1; e < 1.5; e += 0.1) { let k = 0; for (let i = 0; i < n; i++) { const z = z0 + (z1 - z0) * (i + 0.5) / n, x = side === 'l' ? r.x0 + e : r.x1 - e; if (ib.free(x - 0.04, z - 0.1, x + 0.04, z + 0.1)) k++; } if (k >= n * 0.6) return e; }
+  return 0.1;
 }

@@ -17,6 +17,8 @@ import { U, G, hueOf, neonAt, nightFill } from './nightlife.js';
 import { tillOn, cOpt } from './dining.js';
 import { TU, TM, lay } from './tradekit.js';
 import { HALLS } from './tradehalls.js';
+import { workConcepts, WORKS, WSAYS, WXU, PRE, WHALLS } from './works.js';
+import { WU, WM, WU2 } from './workkit.js';
 
 const PI = Math.PI, { shade } = FN, { lum } = S;
 const pick = (ib, l) => ib.rng.pick(l);
@@ -160,10 +162,14 @@ const SAYS = [
   [/horiyoshi|irezumi|hori\w+/i, 'irezumi', 'tattoo'], [/neon|cyber|pixel/i, 'neonink', 'tattoo'], [/kids|panda|bear|rabbit/i, 'kidsdental', 'dentist'], [/moon|star|galaxy|orbit|cosmo/i, 'spacelove', 'lovehotel'], [/castle|king|queen/i, 'castle', 'lovehotel'], [/sea|aqua|coral|mermaid|blue/i, 'sealove', 'lovehotel'], [/parco|spiral|mori|museum/i, 'whitecube2', 'gallery'], [/garden|leaf|green|botan/i, 'plantsalon', 'hairsalon'], [/retro|showa|nostal/i, 'retroarcade', 'arcade'], [/super ?dry|quattro|zepp|wwww?|liquid/i, 'whitehall'], [/loft|shelter|antiknock|basement|crocodile/i, 'basement'],
 ];
 export const tradeOf = (v) => (v.kind === 'konbini' ? 'konbini' : (v.theme && v.theme.id) || '');
-export const hasTrade = (ib) => !!TRADES[(ib.T && ib.T.id) || ''] || ib.v.kind === 'konbini';
+// the places of work and exercise (works.js) join the tables on first use
+let WK = null, WS = null;
+function init() { if (WK) return; WK = WORKS(); WS = WSAYS(); Object.assign(CONCEPTS, workConcepts(b)); Object.assign(TRADES, WK); Object.assign(HALLS, WHALLS); }
+const isWork = (C) => !!WK[C.t.id];
+export const hasTrade = (ib) => { init(); return !!TRADES[(ib.T && ib.T.id) || ''] || ib.v.kind === 'konbini'; };
 function conceptOf(ib) {
   const v = ib.v, id = v.kind === 'konbini' ? 'konbini' : ib.T.id, nm = v.name || '', ws = TRADES[id].split(' '); if (CONCEPTS[v.concept]) return v.concept;
-  if (id !== 'konbini') for (const [re, k, only] of SAYS) if ((!only || only === id) && re.test(nm)) return k; return ws[(v.seed >>> 7) % ws.length];
+  if (id !== 'konbini') for (const [re, k, only] of WK[id] ? WS : SAYS) if ((!only || only === id) && re.test(nm)) return k; return ws[(v.seed >>> 7) % ws.length];
 }
 const SEATS = ['#8a3a34', '#3a5a7a', '#4a6a50', '#9a6a3a', '#6a4a6a', '#3a7a78', '#a8603a', '#5a5a5e'], PLAIN = new Set(['I_PLASTER', 'I_WALLPAPER', 'I_TILE_WHITE']);
 function lookOf(ib) {
@@ -187,13 +193,14 @@ export function tradeStyle(ib) {
 
 // ================================================================ pieces only used here
 // nightlife's wall pieces under names that do not clash
-const TT = () => ({
+const TT = (C) => ({
   ...U, ...TU, velvet2: U.velvet, tatbed: { ...TU.tatbed, once: 5 },
   pole: { w: 0.4, d: 0.3, once: 1, open: 0.2, f(ib, x, z, a) { const p = ib.at(x, z, a), mb = ib.mb; ib.m(L.METAL, 0).hex('#d0d4d8'); mb.softBox(-0.03, 1.02, 0, 0.03, 1.9, 0.05, 0.01, 63, 1, 1); mb.lathe(0, 0.98, 0.12, [[0.03, 0], [0.085, 0.03], [0.085, 0.08]], 18, { caps: 0 }); mb.lathe(0, 1.84, 0.12, [[0.085, 0], [0.085, 0.05], [0.05, 0.09], [0.001, 0.1]], 18, { caps: 0 }); const n = 21; for (let i = 0; i < 18; i++) for (let j = 0; j < 12; j++) { const c = ['#f4f4f2', '#d8202a', '#f4f4f2', '#1d4fbf'][Math.floor((i + j * 1.5) / 3) % 4]; ib.m(L.WHITE, 0.8, F_ALWAYS).hex(c); const t0 = i / 18 * PI * 2, t1 = (i + 1) / 18 * PI * 2, y0 = 1.06 + j * 0.065, y1 = y0 + 0.065, R = 0.075; mb.quad(Math.cos(t1) * R, y0, 0.12 + Math.sin(t1) * R, Math.cos(t0) * R, y0, 0.12 + Math.sin(t0) * R, Math.cos(t0) * R, y1, 0.12 + Math.sin(t0) * R, Math.cos(t1) * R, y1, 0.12 + Math.sin(t1) * R); } void n; p.light(0, 1.45, 0.4, '#fff4f0', 0.4, 2, { grp: 'deco' }); p.item(0, 1.4, 0.5, { label: 'Barber pole', text: 'Red, white and blue, going up for ever and arriving nowhere.', r: 0.8 }); p.end(); } },
   panels: { w: 2.2, min: 1.2, d: 0.06, open: 0.2, f(ib, x, z, a, C, w) { const p = ib.at(x, z, a), mb = ib.mb, n = Math.round(w / 0.55); for (let i = 0; i < n; i++) { const q = -w / 2 + (i + 0.5) * w / n; ib.m(L.WOOD).hex(shade(C.oak, i % 2 ? 1 : 0.94)); mb.softBox(q - w / n / 2 + 0.01, 0.1, 0, q + w / n / 2 - 0.01, Math.min(2.4, C.H - 0.2), 0.04, 0.012, 31, 1, 1); } p.end(); } },
   suites: { w: 1.5, min: 1.2, d: 0.14, open: 0.8, f(ib, x, z, a, C, w, k) { const p = ib.at(x, z, a), mb = ib.mb, H = 2.02, cs = ['#8a2a4a', '#2a3a6a', '#2a5a4a', '#6a3a7a', '#8a5a2a'], on = ib.rng.chance(0.5); ib.m(L.WOOD).hex(C.gold); W.plate(mb, W.archShape(1.02, H + 0.08, 0), 0, 0.05); ib.m(L.WOOD).hex(cs[k % 5]); W.plate(mb, W.archShape(0.88, H, 0), 0, 0.075); ib.m(L.WOOD).hex(shade(cs[k % 5], 1.2)); for (const [y0, y1] of [[0.18, 0.85], [1.0, 1.55]]) mb.softBox(-0.3, y0, 0.074, 0.3, y1, 0.09, 0.02, 31, 1, 1); ib.m(L.METAL).hex(C.gold); mb.blob(0.35, 1.0, 0.1, 0.028, 0.028, 0.022, 10, 7, 0, 1); ib.m(L.WHITE, on ? 1.8 : 0.15, F_ALWAYS).hex(on ? '#ff7a9a' : '#5a3a44'); mb.blob(0, H + 0.02 > C.H - 0.3 ? 1.75 : H + 0.17, 0.07, 0.05, 0.05, 0.04, 12, 8, 0, 1); p.solid(-0.5, 0, 0, 0.5, H, 0.1); p.item(0, 1.3, 0.6, { label: `Room ${301 + k * 2}`, text: on ? 'A pink lamp glows above the door: occupied.' : pick(ib, ['Locked. The lamp above the door is dark; it is waiting for somebody.', 'The key would come from the little window.']), r: 0.8 }); p.end(); } },
+  ...(isWork(C) ? { ...WU, ...WU2, ...WXU } : { bikes: WU2.bikerow }),
 });
-const MM = () => ({
+const MM = (C) => ({
   ...TM,
   cafe: { w: 1.9, d: 1.1, f: (ib, x, z, a, C) => S.tableSet(ib, x, z, a, C, { w: 0.6, d: 0.6, round: true, seats: 2, on: (i2, h) => { S.drink(i2, 0.1, h, 0.05, 'coffee'); } }) },
   bikesm: { w: 2.0, d: 1.75, f: (ib, x, z, a, C) => TU.bikes.f(ib, ...pt(x, z, a, 0, -0.87), a, C, 2.0) },
@@ -202,6 +209,7 @@ const MM = () => ({
   denb: { w: 2.64, d: 3.5, f: (ib, x, z, a, C, k) => { for (const e of [0, PI]) for (const s of [-1, 1]) TU.den.f(ib, ...pt(x, z, a + e, s * 0.66, 0), a + e, C, 1.32, 20 + k * 4 + (e ? 2 : 0) + (s > 0 ? 1 : 0)); } },
   mangam: { w: 1.6, d: 0.66, once: 3, f: (ib, x, z, a, C) => { for (const e of [0, PI]) TU.manga.f(ib, x, z, a + e, C, 1.6); } },
   fount: { w: 1.7, d: 1.3, once: 1, f: (ib, x, z, a, C) => TU.fountain.f(ib, ...pt(x, z, a, 0, -0.55), a, C) },
+  ...(isWork(C) ? WM : { bikesm: WM.bikesm }),
 });
 
 // the desk by the door: the till, a bell, a plant in a pot
@@ -232,17 +240,18 @@ export function lights(ib, C, A = {}) {
 }
 
 export function* tradeFill(ib) {
-  const C = ib.C || (ib.C = lookOf(ib)), c = C.c, { r, d, W: w, D, left, cx } = geo(ib), GG = G, UU = TT(), M2 = MM(), L1 = (q) => (q || '').split(' ').filter((e) => UU[e]);
+  const C = ib.C || (ib.C = lookOf(ib)), c = C.c, { r, d, W: w, D, left, cx } = geo(ib), GG = G, UU = TT(C), M2 = MM(C), calm = isWork(C) && UU.plants && (UU.plants = { ...UU.plants, once: 2 }), few = Object.entries(c.cap || {}).forEach(([q, n]) => { if (M2[q]) M2[q] = { ...M2[q], once: n }; }), L1 = (q) => (q || '').split(' ').filter((e) => UU[e]);
   C.far = left ? 'r' : 'l'; C.near = left ? 'l' : 'r';
   if (c.night) { U.faces = TU.faces; U.tower = TU.tower; yield* nightFill(ib); return; }
   entry(ib, 1.7, 0.26); C.zone = [r.x0, r.x1]; C.z0 = r.z0 + 0.12;
   if (HALLS[c.hall]) { yield* HALLS[c.hall](ib, C, UU); return; }
-  const mids = function* () { const ml = c.mids.split(' ').filter((q) => M2[q]), e = c.early && !c.mids.includes('pools') ? 0.35 : 0.1; if (ml.length) yield* S.acrossFloor(ib, C, M2, ml, { x0: r.x0 + e, x1: r.x1 - e, z0: C.z0 + (c.early && c.back && !c.back.includes('waits') ? 0.75 : 0.25) + (/dental|exam|laser/.test(c.back) ? 2.1 : /pedi|den/.test(c.back) ? 1.0 : 0), z1: r.z1 - (c.early ? 2.2 : 1.55) }, c.mids.includes('pools') ? 0.05 : 0.62); };
-  const feats = (c.feat || '').split(' ').filter(Boolean); if (c.hall === 'counter') yield* counter(ib, C, UU); else if (c.desk !== 'none') desk(ib, C); yield;
+  const mids = function* () { const ml = c.mids.split(' ').filter((q) => M2[q]), e = c.early && !c.mids.includes('pools') ? 0.35 : 0.1; const zA = C.z0 + 0.25, zB = r.z1 - 1.55, inset = (s) => { const q = S.clearFrom(ib, s, zA, zB); return q > 0.15 ? q + 0.42 : q; }, eL = isWork(C) ? inset('l') : e, eR = isWork(C) ? inset('r') : e; if (ml.length) yield* S.acrossFloor(ib, C, M2, ml, { x0: r.x0 + eL, x1: r.x1 - eR, z0: C.z0 + (c.early && c.back && !c.back.includes('waits') ? 0.75 : 0.25) + (/dental|exam|laser/.test(c.back) ? 2.1 : /pedi|den/.test(c.back) ? 1.0 : 0), z1: r.z1 - (c.early ? 2.2 : 1.55), first: c.firstm, fill: isWork(C) && !c.firstm }, c.mids.includes('pools') ? 0.05 : c.gap || 0.62); };
+  const feats = (c.feat || '').split(' ').filter(Boolean); if (c.hall === 'counter') yield* counter(ib, C, UU); else if (c.desk !== 'none') desk(ib, C); if (c.pre) PRE[c.pre](ib, C); yield;
   // by the door: somewhere to wait, what one sees first
   if (c.door) yield* S.alongWalls(ib, C, UU, L1(c.door), [C.near], { first: true, z0: r.z1 - Math.min(4.2, D * 0.42), front: 0.8, free: 0.6 }); if (w > 6) yield* S.alongWalls(ib, C, UU, L1(c.door).filter((q) => ['waits', 'chairs', 'kids'].includes(q)), ['f'], { first: true, free: 0.6 }); if (c.vend && w > 3.8) onWall(ib, [C.far, C.near], 1.0, 1.4, (x, z, a) => { P.vendingIn(ib, x, z, a); }, { front: 0.7 }); if (c.change) onWall(ib, [C.far, C.near], 0.9, 0.9, (x, z, a) => { UU.changer.f(ib, x, z, a, C); }, { front: 0.9 }); yield;
   if (c.early) yield* mids(); if (c.hall !== 'counter') yield* S.alongWalls(ib, C, UU, L1(c.back), ['b'], { first: true, free: 0.6 }); yield;
-  yield* S.alongWalls(ib, C, UU, L1(c.walls).filter((e) => UU[e].d <= w - 2.1), w < 3.7 ? [C.near] : [C.near, C.far], { first: true, front: 0.9, free: 0.62, z0: C.z0 }); yield;
+  const WL = [...(c.thin && w < 6.6 ? L1(c.thin) : []), ...L1(c.walls)].filter((e) => UU[e].d <= w - 2.1), deep = isWork(C) ? WL.filter((e) => UU[e].d * 2 + 1.1 > w) : []; if (deep.length) yield* S.alongWalls(ib, C, UU, deep, [C.near], { first: true, front: 0.9, free: 0.62, z0: C.z0 });
+  yield* S.alongWalls(ib, C, UU, WL.filter((e) => !deep.includes(e)), w < 3.7 ? [C.near] : [C.near, C.far], { first: true, front: 0.9, free: 0.62, z0: C.z0 }); yield;
   if (!c.early) yield* mids(); yield;
   if (feats.includes('neon')) onWall(ib, ['b', C.near, C.far], 1.6, 0.0, (x, z, a) => neonAt(ib, x, z, a, C, pick(ib, c.neon || ['OPEN']), c.neonCol || '#ff5a6a', pick(ib, ['script', 'round', 'geobold'])), { front: 1.4 });
   for (const q of feats) if (GG[q] && q !== 'neon') GG[q](ib, C); if (feats.includes('banners') && C.H > 2.6) banners(ib, C); yield;
