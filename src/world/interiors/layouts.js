@@ -16,6 +16,7 @@ import { ROOMS, themeFinish } from './rooms.js';
 import { homeStyle, homeFill } from './homes.js';
 import { hasRecipe, retailStyle, retailFill } from './retail.js';
 import { hasNight, nightStyle, nightFill } from './nightlife.js';
+import { hasDining, diningStyle, diningFill } from './dining.js';
 
 const PI = Math.PI;
 
@@ -1599,9 +1600,12 @@ export function layout(ib) {
   // bars and clubs: nightlife.js
   const night = !shop && hasNight(ib);
   if (night) Lk = { style: nightStyle, fill: nightFill };
+  // cafés, restaurants, everything that serves food: dining.js
+  const eats = !shop && !night && hasDining(ib);
+  if (eats) Lk = { style: diningStyle, fill: diningFill };
   const st = Lk.style(ib) || {};
   // the older kinds get their theme's extras after their own fill
-  if (ib.T && !shop && !night && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment' && v.kind !== 'hotelroom') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
+  if (ib.T && !shop && !night && !eats && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment' && v.kind !== 'hotelroom') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
   return { Lk, S: st.S, Fs: st.Fs, look: st.look || {} };
 }
 export { FRONT_T };

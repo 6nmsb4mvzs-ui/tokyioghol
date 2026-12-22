@@ -27,13 +27,16 @@ const FACES = {
   gothic: ['400', 'Luminari, "UnifrakturMaguntia", "Old English Text MT", "Bitstream Charter", serif'],
   round: ['800', '"Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Varela Round", "Inter Display", sans-serif'],
   hand: ['700', '"Bradley Hand", "Marker Felt", "Noteworthy", "Comic Sans MS", "Caladea", cursive'],
+  jp: ['700', '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif'],
   mono: ['700', 'Menlo, "JetBrains Mono", "Courier New", monospace'],
 };
 const UP = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', LO = 'abcdefghijklmnopqrstuvwxyz', NUM = '0123456789';
 const PUNCT = '&\'.,-+!?/:#()°¥·*%';
 const ACC = 'éèêëàâüöôûïçñÉÈÀÂÜÖŌŪāīōū';
 const COMMON = UP + LO + NUM + PUNCT + ACC, SHORT = UP + LO + NUM + PUNCT;
-const SET = { sans: COMMON, medium: COMMON, light: COMMON, serif: COMMON, serifbold: COMMON, geo: COMMON };
+// menu strips, shop curtains, flags: only the characters that are written somewhere inside
+const KANA = 'あいうえおかきくぐけこさざしじすそたつてでとどにねはばびぷほまみもやらりるろんカキスタチツトナハビプホポミムメモラリルレン一並丨中丼会光冷券刺千南口味和唐噌団堂場塩大天奴奶好姜婆子巻抹揚敬日春是月期本松枝歳水氷汁油海湯漁漬炒焼煎煮牛物玉珈珍珠琲甘生白盛紅納腐花若茶華蛮衆豆豚身辛込酒酢醤釜鍋露風食飯餃骨魚鮮鳥鴨鷺麦麺麻';
+const SET = { jp: KANA,  sans: COMMON, medium: COMMON, light: COMMON, serif: COMMON, serifbold: COMMON, geo: COMMON };
 
 export const GLYPHS = {};      // face -> char -> { u0, v0, u1, v1, w (advance, em), l, r (quad's extent, em) }
 let mctx = null;
@@ -91,12 +94,13 @@ export function drawGlyphs(ctx, W, H, y0, words = {}) {
   return y + CELL + 2 - y0;
 }
 
+const CJK = (ch) => ch >= '\u3040' && ch <= '\u9fff';
 const NARROW = 'iljI.,\':·!1tfr()', WIDE = 'mwMW&%';
 function metric(face, ch) {
   const g = GLYPHS[face] || GLYPHS.sans;
   if (g && g[ch]) return g[ch];
   if (g) { const b = ch.normalize('NFD')[0]; if (g[b]) return g[b]; }
-  return { u0: 0, v0: 0, u1: 0, v1: 0, w: NARROW.includes(ch) ? 0.3 : WIDE.includes(ch) ? 0.86 : ch >= 'A' && ch <= 'Z' ? 0.68 : 0.56, l: 0, r: 0.6 };
+  return { u0: 0, v0: 0, u1: 0, v1: 0, w: CJK(ch) ? 1 : NARROW.includes(ch) ? 0.3 : WIDE.includes(ch) ? 0.86 : ch >= 'A' && ch <= 'Z' ? 0.68 : 0.56, l: 0, r: 0.6 };
 }
 function kern(face, a, b) {
   if (!mctx) return 0;
