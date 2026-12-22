@@ -747,16 +747,19 @@ export class Animator {
   apply(P, s, dt, turnRate) {
     const c = this.c;
     // root: position, facing and the lean (feet stay where they are)
-    c.root.position.set(s.x, s.y, s.z);
+    // thick soles: the whole figure stands higher; on the board or a seat only the feet do
+    const L = c.fig.lift, on = this.board.active, sat = !!s.seat || !!s.car || this.emote === 'sit';
+    this.soleK = damp(this.soleK || 0, on || sat ? 1 : 0, 9, dt);
+    c.root.position.set(s.x, s.y + L * (1 - this.soleK) * SCALE, s.z);
     const tilt = qE(_q1, 0, 0, this.lean);
     c.root.quaternion.setFromEuler(_e.set(0, s.facing, 0)).multiply(tilt);
     const tiltI = this.board.active ? tilt.identity() : tilt.invert();
     // keep planted feet reachable: lower the hips when a contact foot is too far
     const qh = qE(this._qh, P.hrx, P.hry, P.hrz);
-    const hip = this._hip.set(P.hx, HIP_Y + P.hy, P.hz);
+    const hip = this._hip.set(P.hx, HIP_Y + P.hy + (on ? L * this.soleK : 0), P.hz);
     const feet = this._feet;
     for (const i of [0, 1]) {
-      const f = 'f' + i, A = feet[i].set(P[f + 'x'], P[f + 'y'], P[f + 'z']).applyQuaternion(tiltI);
+      const f = 'f' + i, A = feet[i].set(P[f + 'x'], P[f + 'y'] + L * this.soleK, P[f + 'z']).applyQuaternion(tiltI);
       const cw = clamp(P[f + 'c'], 0, 1);
       if (cw <= 0) continue;
       const J = _v2.copy(LEG_J[i]).applyQuaternion(qh).add(hip);

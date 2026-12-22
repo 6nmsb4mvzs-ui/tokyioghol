@@ -7,6 +7,7 @@ import { SCALE } from './ik.js';
 import { Figure, makeBones } from './figure.js';
 import { PLAYER_FACE } from '../wear/face.js';
 import { CUTS } from '../wear/index.js';
+import { fitTrunk } from '../wear/rig.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -258,7 +259,7 @@ function buildBag(B, e = 0) {
   for (const sd of [-1, 1]) {
     const pts = [[0.09, 1.385, -0.13], [0.098, 1.425, -0.075], [0.104, 1.438, -0.025], [0.108, 1.433, 0.03], [0.11, 1.412, 0.072],
       [0.115, 1.365, 0.106], [0.12, 1.29, 0.131], [0.124, 1.215, 0.13], [0.14, 1.15, 0.112], [0.162, 1.11, 0.06], [0.17, 1.085, -0.02], [0.155, 1.07, -0.09], [0.13, 1.065, -0.13]]
-      .map(([x, y, z]) => { const f = sstep(-0.1, 0.06, z), t = sstep(1.36, 1.43, y); return [(x + e * 0.75 * f * (1 - t)) * sd, y + e * 0.42 * t, z + e * f * (1 - 0.7 * t)]; });
+      .map(([x, y, z]) => { const f = sstep(-0.1, 0.06, z), t = sstep(1.36, 1.43, y); return fitTrunk(0, [(x + e * 0.75 * f * (1 - t)) * sd, y + e * 0.42 * t, z + (e - 0.012 * sstep(1.4, 1.33, y)) * f * (1 - 0.7 * t)]); });
     // smooth the path a little by subdividing
     const path = [];
     for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 2; k++) path.push(add(scl(pts[i], 1 - k / 2), scl(pts[i + 1], k / 2)));
@@ -346,6 +347,7 @@ export function buildCharacter() {
   bag.castShadow = true; bag.receiveShadow = true; bag.frustumCulled = false;
   bag.bind(skeleton, new THREE.Matrix4());
   root.add(bag);
+  bag.userData.own = body; fig.near.push(bag);
   const strap = () => {
     let e = 0.004;
     for (const s of ['top', 'outer']) { const it = fig.wear[s], c = it && CUTS[it.sh]; if (c) e = Math.max(e, (c.ch || 0) + 0.006 + (c.puff ? 0.012 : 0)); }

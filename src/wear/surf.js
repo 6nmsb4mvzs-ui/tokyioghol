@@ -56,7 +56,7 @@ export function torso(M, sex, o) {
     const [rx, rf, rb, cz] = rad(y0 > neck ? neck : y0 - dip * 0.7);
     const p = ringPt(0, y, cz, rx, rx, rf, rb, a, y0 > 1.44 ? lerp(TORSO_E, 2, sstep(1.44, 1.47, y0)) : TORSO_E);
     if (o.fold) { const f = o.fold(y, a); const l = Math.hypot(p[0], p[2] - cz) || 1; p[0] += (p[0] / l) * f; p[2] += ((p[2] - cz) / l) * f; }
-    return { p, uv: o.uv(a / TAU + 0.5, y, s), w: (o.w || skirtW)(p), part: o.zone ?? torZone(Math.min(y0, (R[i + 1] ?? y0) + 1e-5)), ao: 1 - 0.18 * sstep(0.09, 0.15, Math.abs(p[0])) * sstep(1.4, 1.32, y) * sstep(1.15, 1.28, y), lo: o.lo ? o.lo(y) : 0 };
+    return { p, n: o.topN && !i ? norm([Math.sin(a) * 0.75, o.topN, Math.cos(a) * 0.75]) : null, uv: o.uv(a / TAU + 0.5, y, s), w: (o.w || skirtW)(p), part: o.zone ?? torZone(Math.min(y0, (R[i + 1] ?? y0) + 1e-5)), ao: 1 - 0.18 * sstep(0.09, 0.15, Math.abs(p[0])) * sstep(1.4, 1.32, y) * sstep(1.15, 1.28, y), lo: o.lo ? o.lo(y, p) : 0 };
   }, { refRow: (i) => [0, (R[i] + R[i + 1]) / 2, 0], skip: o.open ? (nc - 1) / 2 : -1 });
 }
 // columns of a ring that is open in front (an odd number of them): the middle one is the gap

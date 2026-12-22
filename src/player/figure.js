@@ -33,14 +33,13 @@ function geometry(m, mask = 0, only = -1, tuck = false) {
 }
 // hair with a hood over it: the fringe and what falls in front of the ears
 function underHood(m) {
-  const I = [], P = Float32Array.from(m.pos);
-  for (let i = 0; i < m.n; i++) { const y = P[i * 3 + 1]; if (y > 1.69) P[i * 3 + 1] = 1.69 + (y - 1.69) * 0.62; }
+  const I = [], P = m.pos;
   for (let t = 0; t < m.idx.length; t += 3) {
     let ok = true;
-    for (let k = 0; k < 3; k++) { const i = m.idx[t + k] * 3, y = m.pos[i + 1], z = P[i + 2]; if (z < (y > 1.66 ? 0.0 : 0.03)) ok = false; }
+    for (let k = 0; k < 3; k++) { const i = m.idx[t + k] * 3, y = P[i + 1], z = P[i + 2]; if (z < (y > 1.655 ? -0.075 : 0.022)) ok = false; }
     if (ok) I.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]);
   }
-  return { ...m, pos: P, idx: I };
+  return { ...m, idx: I };
 }
 function tex(data, S, srgb) {
   const t = new THREE.DataTexture(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), S, S);
@@ -67,7 +66,7 @@ export class Figure {
   // o: { sex, q, face, skin (options of paintSkin), hair: [style, colour], hood: bool, S }
   constructor(group, skeleton, o) {
     this.g = group; this.sk = skeleton; this.o = o; this.q = o.q ?? 1; this.S = o.S || 1024;
-    this.wear = {}; this.meshes = []; this.pics = new Map(); this.jobs = 0; this.glow = 0; this.fp = false; this.lift = 0; this.tris = 0;
+    this.wear = {}; this.meshes = []; this.near = []; this.pics = new Map(); this.jobs = 0; this.glow = 0; this.fp = false; this.lift = 0; this.tris = 0;
     this.body = buildBody(o.sex, this.q, (a, b) => [a, b]);
     this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide }), hair: clothMaterial({ roughness: 0.62 }) };
     this.mats.hair.color.set(o.hair[1]);
@@ -84,7 +83,7 @@ export class Figure {
       }),
     ]);
   }
-  job(j) { this.jobs++; return paint(j).finally(() => { this.jobs--; }); }
+  job(j) { this.jobs++; return paint(j, 2).finally(() => { this.jobs--; }); }
   // outfit: { slot: item }; keeps the pictures of the last few pieces
   set(outfit) {
     this.wear = { ...outfit };
@@ -100,8 +99,8 @@ export class Figure {
     this.lift = lift;
     const long = L.some((l) => l.slot === 'top' && l.m.tuck), over = L.some((l) => l.tier > 0), hooded = L.find((l) => (l.c.col === 'hood' || l.c.col === 'hoodfur') && (l.tier > 0 || !over)), up = !!(hooded && this.o.hood && !this.wear.hat);
     this.hoodUp = up;
-    this.add(geometry(this.body, hide | bit('head')), this.mats.skin, 'skin');
-    this.add(geometry(this.body, hide, ZONE.head), this.mats.head, 'head');
+    this.add(geometry(this.body, hide | bit('head'), -1, !!(this.wear.top || this.wear.outer)), this.mats.skin, 'skin');
+    this.add(geometry(this.body, hide, ZONE.head, true), this.mats.head, 'head');
     if (!this.hairM) this.hairM = buildHair(this.o.hair[0], sex, q);
     this.add(geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0), this.mats.hair, 'head');
     const jobs = [];
@@ -140,9 +139,11 @@ export class Figure {
     this.tris = this.meshes.reduce((n, q) => n + q.geometry.index.count / 3, 0);
     return m;
   }
-  // first person: the head and what is on it are not drawn (their shadow still is)
+  // first person: the head, what is on it and the straps close under the eyes (near) are not drawn
+  // (their shadow still is)
   view(fp) {
     this.fp = fp;
+    for (const m of this.near) m.material = fp ? HIDDEN : m.userData.own;
     for (const m of this.meshes) if (m.userData.kind === 'head') { const w = m.material; if (!m.userData.own && fp) { m.userData.own = w; m.material = HIDDEN; m.customDepthMaterial = depthOf(w); } else if (m.userData.own && !fp) { m.material = m.userData.own; m.userData.own = null; } }
   }
   // the eyes: open, or closed for the moment of a blink

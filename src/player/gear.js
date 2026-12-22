@@ -6,13 +6,13 @@ import * as THREE from 'three';
 import {
   clamp, lerp, sstep, damp, env, ANKLE, Arm, armIK, armIKRoot, placeHand, chestPoint, bez, hipFrame, headFrame, handFrame,
 } from './ik.js';
-import { headPoint } from '../wear/body.js';
+import { headPoint, FEAT } from '../wear/body.js';
 import { SUB } from '../subs/defs.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
 const T_DRAW = 1.55, T_CLOSE = 1.5, T_LIGHT = 4.4;
 // lips in head-bone space (the head is drawn 7% large around y 1.505)
-export const LIPS = new THREE.Vector3(0, 1.5615 - 1.5, headPoint(0, 0, 1.5615)[2] + 0.004 + 0.004);
+export const LIPS = new THREE.Vector3(0, FEAT[0].mouth - 1.5, headPoint(0, 0, FEAT[0].mouth)[2] + 0.004 + 0.003);
 const MOUTH_CIG = new THREE.Matrix4().compose(new THREE.Vector3(0.011, LIPS.y - 0.003, LIPS.z - 0.006),
   new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0.18, -0.3, 1).normalize()), new THREE.Vector3(1, 1, 1));
 // the cigarette between the fingers of the -X hand: filter on the palm side, burning end out the back

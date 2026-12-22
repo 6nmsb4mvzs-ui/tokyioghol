@@ -2,22 +2,28 @@
 // (a man and a woman) as cross-sections along the torso, the arms and the legs. The clothes are
 // built from the same sections with some air in between, so any piece fits either body.
 //
+// The sections (and everything built on them) are drawn on a broad pattern; fit() below takes the
+// finished pieces in to the slim figure, clothes and body together, so what fits the pattern fits
+// the person. The bones are given for the slim figure.
+//
 // Metres; feet at the origin, facing +Z, +Y up. "L" bones sit at -X, "R" bones at +X (as in
 // player/ik.js, whose dimensions these are). 1.73 m to the crown; people are scaled when drawn.
 // Every rest rotation is the identity.
+export const SHX = 0.15, HPX = 0.091;       // shoulder and hip joints, sideways from the middle
+const PSH = 0.165, PHP = 0.1;               // the same on the pattern
 export const BONE_DEF = [
   ['root', null, 0, 0, 0], ['hips', 'root', 0, 0.95, 0], ['spine', 'hips', 0, 1.03, 0], ['chest', 'spine', 0, 1.22, 0],
   ['neck', 'chest', 0, 1.42, -0.008], ['head', 'neck', 0, 1.5, -0.004], ['hair', 'head', 0, 1.63, -0.02],
   ...[-1, 1].flatMap((sd) => {
-    const s = sd < 0 ? 'L' : 'R', x = 0.165 * sd, hx = x - sd * 0.0055;
+    const s = sd < 0 ? 'L' : 'R', x = SHX * sd, hx = x - sd * 0.0055;
     return [
-      ['cl' + s, 'chest', sd * 0.07, 1.39, -0.01],
+      ['cl' + s, 'chest', sd * 0.063, 1.39, -0.01],
       ['up' + s, 'cl' + s, x, 1.375, -0.01], ['lo' + s, 'up' + s, x, 1.105, -0.01], ['hand' + s, 'lo' + s, x, 0.862, -0.01],
       // the fingers: the index on its own, the other three together (knuckles, middle joints), the thumb
       ['i1' + s, 'hand' + s, hx, 0.786, 0.0165], ['i2' + s, 'i1' + s, hx - sd * 0.004, 0.753, 0.0175],
       ['f1' + s, 'hand' + s, hx, 0.786, -0.012], ['f2' + s, 'f1' + s, hx - sd * 0.0044, 0.753, -0.012],
       ['t1' + s, 'hand' + s, x - sd * 0.006, 0.838, 0.014], ['t2' + s, 't1' + s, x - sd * 0.013, 0.806, 0.036],
-      ['th' + s, 'hips', sd * 0.1, 0.9, 0], ['sh' + s, 'th' + s, sd * 0.1, 0.47, 0], ['ft' + s, 'sh' + s, sd * 0.1, 0.08, 0], ['to' + s, 'ft' + s, sd * 0.103, 0.024, 0.112],
+      ['th' + s, 'hips', sd * HPX, 0.9, 0], ['sh' + s, 'th' + s, sd * HPX, 0.47, 0], ['ft' + s, 'sh' + s, sd * HPX, 0.08, 0], ['to' + s, 'ft' + s, sd * (HPX + 0.003), 0.024, 0.112],
     ];
   }),
 ];
@@ -63,13 +69,13 @@ function tang(d0, h0, d1, h1) {
 // ---------------------------------------------------------------- the two bodies (0 man, 1 woman)
 // torso: y, half width, front, back, centre z
 export const TORSO = [table([
-  [1.478, 0.054, 0.054, 0.056, -0.007], [1.462, 0.07, 0.06, 0.064, -0.009], [1.446, 0.104, 0.066, 0.074, -0.011], [1.428, 0.136, 0.075, 0.084, -0.012],
+  [1.478, 0.0495, 0.051, 0.056, -0.008], [1.462, 0.07, 0.06, 0.064, -0.009], [1.446, 0.104, 0.066, 0.074, -0.011], [1.428, 0.136, 0.075, 0.084, -0.012],
   [1.402, 0.155, 0.088, 0.093, -0.011], [1.365, 0.163, 0.1, 0.099, -0.008], [1.32, 0.164, 0.11, 0.101, -0.004], [1.27, 0.161, 0.113, 0.102, -0.001],
   [1.21, 0.154, 0.109, 0.099, 0], [1.14, 0.146, 0.102, 0.093, 0], [1.08, 0.143, 0.098, 0.092, 0], [1.03, 0.146, 0.099, 0.098, 0],
   [0.98, 0.151, 0.102, 0.108, -0.001], [0.93, 0.157, 0.104, 0.117, -0.003], [0.885, 0.161, 0.1, 0.121, -0.004], [0.845, 0.164, 0.088, 0.114, -0.004],
   [0.805, 0.165, 0.066, 0.09, -0.004], [0.775, 0.165, 0.042, 0.055, -0.004],
 ]), table([
-  [1.478, 0.046, 0.047, 0.049, -0.007], [1.462, 0.06, 0.052, 0.056, -0.009], [1.446, 0.09, 0.058, 0.066, -0.011], [1.428, 0.12, 0.067, 0.076, -0.012],
+  [1.478, 0.0425, 0.0435, 0.0475, -0.008], [1.462, 0.06, 0.052, 0.056, -0.009], [1.446, 0.09, 0.058, 0.066, -0.011], [1.428, 0.12, 0.067, 0.076, -0.012],
   [1.402, 0.138, 0.08, 0.085, -0.011], [1.365, 0.146, 0.093, 0.09, -0.008], [1.32, 0.148, 0.109, 0.092, -0.004], [1.278, 0.146, 0.119, 0.092, -0.001],
   [1.24, 0.141, 0.115, 0.09, 0], [1.195, 0.134, 0.099, 0.087, 0], [1.15, 0.127, 0.091, 0.083, 0], [1.1, 0.123, 0.087, 0.082, 0], [1.05, 0.132, 0.089, 0.089, 0],
   [1.0, 0.148, 0.094, 0.103, -0.001], [0.95, 0.161, 0.099, 0.118, -0.003], [0.905, 0.169, 0.1, 0.124, -0.004], [0.86, 0.173, 0.092, 0.119, -0.004],
@@ -145,3 +151,30 @@ export function armW(s) {
 export function legW(s) {
   return byHeight([[0.05, 'ft' + s], [0.13, 'sh' + s], [0.4, 'sh' + s], [0.535, 'th' + s], [0.86, 'th' + s], [0.97, 'hips']]);
 }
+
+// ---------------------------------------------------------------- from the pattern to the slim figure
+// torso: y, width, depth; arms and legs: y, thickness round the bone. Per body.
+const FT = [table([[1.56, 1, 1], [1.5, 0.9, 0.92], [1.45, 0.89, 0.88], [1.4, 0.9, 0.85], [1.3, 0.875, 0.83], [1.2, 0.85, 0.83], [1.1, 0.835, 0.83], [1.0, 0.84, 0.83], [0.9, 0.86, 0.83], [0.75, 0.88, 0.85], [0.4, 0.9, 0.88]]),
+  table([[1.56, 1, 1], [1.5, 0.9, 0.93], [1.45, 0.88, 0.89], [1.4, 0.885, 0.86], [1.3, 0.87, 0.85], [1.2, 0.845, 0.83], [1.1, 0.83, 0.82], [1.0, 0.845, 0.82], [0.9, 0.865, 0.82], [0.75, 0.875, 0.84], [0.4, 0.9, 0.88]])];
+const FA = [table([[1.44, 0.8], [1.3, 0.78], [1.1, 0.83], [0.95, 0.86], [0.86, 0.93], [0.8, 0.95]]), table([[1.44, 0.78], [1.3, 0.77], [1.1, 0.83], [0.95, 0.87], [0.86, 0.94], [0.8, 0.96]])];
+const FL = [table([[0.9, 0.84], [0.7, 0.83], [0.47, 0.84], [0.3, 0.84], [0.14, 0.88], [0.09, 0.96]]), table([[0.9, 0.84], [0.7, 0.82], [0.47, 0.84], [0.3, 0.84], [0.14, 0.88], [0.09, 0.96]])];
+const GROUP = BONES.map((n) => { const s = n.endsWith('L') ? -1 : n.endsWith('R') ? 1 : 0; return s && !n.startsWith('cl') ? (/^(th|sh|ft|to)/.test(n) ? 2 : 1) * s : 0; });
+const ft = [], fa = [], fl = [];
+// P: points, SI / SW: four bones per point; changes P
+export function fit(sex, P, SI, SW) {
+  const n = P.length / 3;
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    let wx = 0, wz = 0;
+    for (let q = 0; q < 4; q++) {
+      const w = SW[i * 4 + q]; if (!w) continue;
+      const g = GROUP[SI[i * 4 + q]], sd = Math.sign(g);
+      if (!g) { if (y < 1.56) { FT[sex](y, ft); wx += w * x * ft[1]; wz += w * (-0.005 + (z + 0.005) * ft[2]); } else { wx += w * x; wz += w * z; } }
+      else if (g * sd === 1) { FA[sex](y, fa); wx += w * (sd * SHX + (x - sd * PSH) * fa[1]); wz += w * (-0.01 + (z + 0.01) * fa[1]); }
+      else { FL[sex](y, fl); wx += w * (sd * HPX + (x - sd * PHP) * fl[1]); wz += w * (y < 0.14 ? z * fl[1] : -0.002 + (z + 0.002) * fl[1]); }
+    }
+    P[i * 3] = wx; P[i * 3 + 2] = wz;
+  }
+}
+// a point of the trunk (straps and bags that are not part of a garment)
+export const fitTrunk = (sex, p) => { if (p[1] >= 1.56) return p; FT[sex](p[1], ft); return [p[0] * ft[1], p[1], -0.005 + (p[2] + 0.005) * ft[2]]; };

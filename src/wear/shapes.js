@@ -10,7 +10,7 @@
 import { Mesher, cross, norm, add, scl, sub, mix } from './mesh.js';
 import { TAU, TORSO, ARM, LEG, clamp01, lerp, sstep, ringPt, torsoW, byHeight } from './rig.js';
 import { ZONE, ARM_CUT, LEG_CUT, torso, arm, legs, upper, sole, rows, skirtW, wob, crease, openA, footX, footW, interp, hand } from './surf.js';
-import { headPoint } from './body.js';
+import { headPoint, NECK, FEAT } from './body.js';
 
 const bits = (...z) => z.reduce((m, k) => m | (1 << ZONE[k]), 0);
 export const has = (f, w) => (' ' + f + ' ').includes(' ' + w + ' ');
@@ -60,8 +60,8 @@ export const TOP_Y = 1.482;
 const L = (o) => ({ slot: 'bottom', rail: 'jeans', waist: 1.005, hem: 0.045, hip: 0.012, th: 0, kn: 0.08, he: 0.085, air: 0.006, stack: 0.3, sex: 2, ...o });
 export const LEGS = {
   jeans: L({ kn: 0.082, he: 0.086, stack: 0.5, hip: 0.012, air: 0.012 }),
-  baggy: L({ waist: 0.985, kn: 0.106, he: 0.108, hip: 0.024, air: 0.024, stack: 1, hem: 0.022 }),
-  huge: L({ waist: 0.98, kn: 0.132, he: 0.158, hip: 0.032, air: 0.034, stack: 1, hem: 0.012 }),
+  baggy: L({ waist: 0.985, kn: 0.1, he: 0.1, hip: 0.02, air: 0.021, stack: 1, hem: 0.032 }),
+  huge: L({ waist: 0.98, kn: 0.124, he: 0.136, hip: 0.028, air: 0.03, stack: 0.6, hem: 0.03 }),
   flare: L({ waist: 0.985, kn: 0.068, he: 0.126, hip: 0.005, air: 0.005, stack: 0.15, hem: 0.018 }),
   slim: L({ waist: 0.99, kn: 0.0, he: 0.054, hip: 0.006, air: 0.007, stack: 0.55, hem: 0.075 }),
   slacks: L({ kn: 0.09, he: 0.096, hip: 0.016, air: 0.016, stack: 0.2, hem: 0.035 }),
@@ -175,7 +175,7 @@ export function buildCut(id, sex, q, flags = '') {
   if (has(flags, 'sleeves') && c.kind === 'dress') c = { ...c, sl: 0.855 };
   const r = { hide: 0, over: 0, lift: c.lift || 0 };
   ({ top: buildTop, dress: buildTop, legs: buildLegs, skirt: buildSkirt, shoe: buildShoe, acc: buildAcc })[c.kind](M, sex, q, c, r);
-  const m = M.finish();
+  const m = M.finish(sex);
   // through the holes of ripped wide trousers the knees show
   if (has(flags, 'rip') && c.kind === 'legs') r.hide &= ~bits('leg2', 'leg3', 'leg4');
   return { ...m, ...r };
@@ -198,7 +198,7 @@ function buildTop(M, sex, q, c, r) {
   const f = torsoFold(c, q), n = Math.round((1.48 - hem) / (q ? 0.022 : c.puff ? 0.04 : 0.075));
   const keep = [1.365, 1.2, 1.02, 0.785].concat(c.band ? [by, by + 0.012, by + 0.05] : [], [1.46, 1.446, 1.428, 1.402]);
   const lo = (y) => (c.tier ? 0 : Math.max(0, (y > 1.32 ? lerp(c.ch, 0.004 + c.ch * 0.42, sstep(1.32, 1.46, y)) : Math.min(c.ch, c.wa)) - 0.006));
-  const top = c.col === 'turtle' ? 1.478 : 1.472, drop = c.col === 'shirt' || c.col === 'camp' ? 0.03 : c.cut2 === 'vest' ? 0.02 : 0.03;
+  const top = c.col === 'turtle' ? 1.478 : 1.472, drop = c.col === 'shirt' || c.col === 'camp' ? 0.03 : c.cut2 === 'vest' ? 0.02 : 0.02;
   const nc = open ? (q ? 45 : 15) : q ? 44 : 14;
   torso(M, sex, { top, hem, drop, ease, n, nc, open: gap, keep, uv: uvT, fold: (y, a) => (c.band && y < by ? (q ? 0.0008 * Math.sin(a * 60) : 0) : f(y, a)), lo, w: hem < 0.9 ? (p) => skirtW(p) : null, hemDrop: c.tail ? (a) => -c.tail * (0.5 + 0.5 * Math.cos(2 * a)) + c.tail * 0.3 : null });
   // cloth turned in at the hem (seen from below and through an open front)
@@ -324,7 +324,7 @@ export function buildHoodUp(sex, q) {
     else if (q) { const f = 0.003 * wob(a * 5, v * 9, 4); p = add(p, scl(norm(sub(p, [0, 1.6, -0.03])), f)); }
     return { p, uv: inner ? uv(0.3 + 0.1 * u, 0.9) : uv(0.04 + 0.92 * u, 0.02 + 0.74 * v), w: p[1] < 1.5 ? [['neck', 0.5], ['chest', 0.5]] : p[1] < 1.56 ? [['head', 0.6], ['neck', 0.4]] : [['head', 1]], part: ZONE.extra, ao: inner ? 0.55 : 1 };
   }, inner ? { dir: null, refRow: () => [0, 1.6, -0.03] } : { ref: [0, 1.6, -0.03] });
-  const m2 = M.finish();
+  const m2 = M.finish(sex);
   return { ...m2, hide: 0, over: 0, lift: 0 };
 }
 
@@ -342,7 +342,7 @@ function buildLegs(M, sex, q, c, r) {
   const nl = c.hem > 0.6 ? (q ? 4 : 1) : Math.round((cr - c.hem) / (q ? 0.021 : 0.082));
   // long wide hems break over the shoe and touch the ground behind
   const hemDrop = c.hem < 0.1 && !c.cuff && c.kn > 0.09 || c.id === 'flare' ? (sd, t) => 0.028 * Math.max(0, Math.sin(t * TAU)) - 0.006 : null;
-  legs(M, sex, { waist: c.waist, crotch: cr, hem: c.hem, leg, hip: (y) => Math.max(0.005, c.hip * sstep(1.02, 0.9, y) + 0.006), n: nl, nUp: q ? 11 : 4, nc: q ? 30 : 10, uv, fold: stackFold(c, q), hemDrop, lo: (y) => c.hip * sstep(0.8, 0.88, y), keep: c.cuff ? [c.hem + 0.05, c.hem + 0.062] : [] });
+  legs(M, sex, { waist: c.waist, crotch: cr, hem: c.hem, leg, hip: (y) => Math.max(0.005, c.hip * sstep(1.02, 0.9, y) + 0.006), n: nl, nUp: q ? 11 : 4, nc: q ? 30 : 10, uv, fold: stackFold(c, q), hemDrop, lo: (y) => (c.hip + 0.004) * sstep(0.8, 0.88, y), keep: c.cuff ? [c.hem + 0.05, c.hem + 0.062] : [] });
   if (q) for (const sd of [-1, 1]) {
     // the hem's inside
     const l = [], y0 = c.hem + 0.0005; LEG[sex](y0, l); const g = leg(y0, l), fo = stackFold(c, q);
@@ -371,7 +371,7 @@ function waistband(M, sex, q, c, uv) {
   M.grid(H.length - 1, nc, (i, j) => {
     const [dy, o] = H[i], y = c.waist + dy, a = -Math.PI + (j / nc) * TAU; T0(y, t);
     const e = Math.max(0.005, (c.hip || 0) * sstep(1.02, 0.9, y) + 0.006) + o - 0.004;
-    return { p: ringPt(0, y - 0.006 * Math.cos(a), t[4], t[1] + e, t[1] + e, t[2] + e, t[3] + e, a, 2.35), uv: uv(j / nc, i / (H.length - 1)), w: torsoW([0, y, 0]), part: ZONE.trim };
+    return { p: ringPt(0, y - 0.006 * Math.cos(a), t[4], t[1] + e, t[1] + e, t[2] + e, t[3] + e, a, 2.35), uv: uv(j / nc, i / (H.length - 1)), w: torsoW([0, y, 0]), part: ZONE.trim, lo: Math.max(0, e - 0.002) };
   }, { ref: [0, c.waist - 0.02, 0] });
 }
 function skirt(M, sex, q, c, uv) {
@@ -464,26 +464,28 @@ function buildAcc(M, sex, q, c, r) {
   if (id === 'cap') {
     // crown on the upper half of the tile, peak below
     dome(M, q, sex, { back: 1.632 + dy, front: 1.678 + dy, top: 1.758 + dy, out: (s) => 0.0165 * (1 - s * 0.25) + 0.006 * Math.sin(s * 3), uv: (u, s) => uv(u, 0.62 * (1 - s) + 0.0) });
-    const n = q ? 6 : 2, m = q ? 18 : 6;
-    for (const f of q ? [0, 1] : [0]) M.grid(n, m, (i, j) => { const v = i / n, a = lerp(-1.05, 1.05, j / m), b = headPoint(sex, a, 1.672 + dy, 0.0165), L2 = 0.078 * Math.pow(Math.cos(a * 0.98), 0.55); return { p: [b[0] * (1 + 0.06 * v), 1.676 + dy - 0.014 * v - 0.026 * Math.pow(Math.abs(a) / 1.05, 2) * (0.35 + 0.65 * v) - f * 0.004, b[2] + L2 * v], uv: uv(j / m, f ? 0.93 + 0.05 * v : 0.68 + 0.22 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
+    const n = q ? 6 : 2, m = q ? 18 : 8;
+    for (const f of q ? [0, 1] : [0]) M.grid(n, m, (i, j) => { const v = i / n, a = lerp(-1.05, 1.05, j / m), b = headPoint(sex, a, 1.672 + dy, 0.0165), L2 = 0.08 * Math.pow(Math.max(0, 1 - (a / 1.05) ** 2), 0.62); return { p: [b[0] * (1 + 0.06 * v), 1.676 + dy - 0.014 * v - 0.026 * Math.pow(Math.abs(a) / 1.05, 2) * (0.35 + 0.65 * v) - f * 0.004, b[2] + L2 * v], uv: uv(j / m, f ? 0.93 + 0.05 * v : 0.68 + 0.22 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
     if (q) M.grid(2, 6, (i, j) => { const a = (j / 6) * TAU, rr = i === 0 ? 0 : 0.006; return { p: [Math.cos(a) * rr, 1.7625 + dy - i * 0.0022, -0.014 + Math.sin(a) * rr], uv: uv(0.5, 0.01), w: HW, part: ZONE.extra }; }, { dir: [0, 1, 0] });
   } else if (id === 'beanie' || id === 'skull') {
     const b = id === 'beanie';
     dome(M, q, sex, { n: q ? 16 : 5, back: (b ? 1.598 : 1.606) + dy, front: (b ? 1.662 : 1.672) + dy, top: (b ? 1.768 : 1.744) + dy, out: (s, a) => (b ? 0.0135 + (s < 0.42 ? 0.0055 : 0) + 0.008 * Math.sin(s * Math.PI) : 0.008), uv: (u, s) => uv(u, 1 - s), up: b ? (s) => 0 : null });
   } else if (id === 'beret') {
-    dome(M, q, sex, { back: 1.655 + dy, front: 1.692 + dy, top: 1.756 + dy, out: (s, a) => 0.01 + 0.058 * Math.sin(clamp01(s * 1.15) * Math.PI) * (1 + 0.5 * Math.sin(a + 0.4)), uv: (u, s) => uv(u, 1 - s), up: (s, a) => -0.02 * Math.sin(s * Math.PI) * Math.max(0, Math.sin(a + 0.4)) });
+    dome(M, q, sex, { back: 1.648 + dy, front: 1.674 + dy, top: 1.756 + dy, out: (s, a) => 0.01 + 0.058 * Math.sin(clamp01(s * 1.15) * Math.PI) * (1 + 0.5 * Math.sin(a + 0.4)), uv: (u, s) => uv(u, 1 - s), up: (s, a) => -0.02 * Math.sin(s * Math.PI) * Math.max(0, Math.sin(a + 0.4)) });
   } else if (id === 'bucket') {
     dome(M, q, sex, { back: 1.648 + dy, front: 1.672 + dy, top: 1.758 + dy, out: (s) => (s < 0.75 ? 0.016 : 0.01), uv: (u, s) => uv(u, 0.6 * (1 - s)) });
     const n = q ? 5 : 2, nc = q ? 36 : 12;
     for (const f of q ? [0, 1] : [0]) M.grid(n, nc, (i, j) => { const v = i / n, a = -Math.PI + (j / nc) * TAU, y = lerp(1.648, 1.672, (1 + Math.cos(a)) / 2) + dy, b = headPoint(sex, a, Math.max(y, 1.64), 0.016 + 0.05 * v), w = q ? 0.004 * Math.sin(a * 5 + 1) * v : 0; return { p: [b[0], y + 0.004 - 0.042 * v + w - f * 0.0025, Math.min(b[2], 0.15)], uv: uv(j / nc, 0.62 + 0.36 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
   } else if (id === 'glasses' || id === 'goggle') {
-    const g = id === 'goggle', n = q ? 14 : 6, y = 1.6245 + (sex ? -0.0015 : 0), H = g ? 0.021 : 0.0145;
+    const g = id === 'goggle', n = q ? 14 : 6, y = FEAT[sex].eye - 0.0015, H = g ? 0.021 : 0.0155;
+    // just clear of the brows and the cheeks, straight across the bridge of the nose
+    const zAt = (a) => { let z = -1; const A = Math.max(0.3, Math.abs(a)); for (const e of [-0.9, -0.45, 0, 0.45, 0.9]) z = Math.max(z, headPoint(sex, A, y + H * e, 0)[2]); return z + (g ? 0.011 : 0.007) + (0.3 - Math.min(0.3, Math.abs(a))) * 0.02; };
     // one wrapped shield; the shape of the lenses is painted (cut out of it)
-    M.grid(q ? 4 : 2, n, (i, j) => { const u = j / n, v = i / (q ? 4 : 2), a = lerp(-0.86, 0.86, u), b = headPoint(sex, a, y, 0), nz = headPoint(sex, a * 0.35, y + 0.004, 0); return { p: [lerp(b[0], nz[0], 0.0), y + H * (1 - 2 * v), Math.max(b[2], 0.05 + 0.028 * Math.cos(a)) + 0.012 + (g ? 0.008 : 0) * Math.cos(a) - 0.002 * v], uv: uv(u, 0.7 * v), w: HW, part: ZONE.extra }; }, { dir: [0, 0, 1] });
-    for (const sd of [-1, 1]) M.grid(1, q ? 6 : 2, (i, j) => { const u = j / (q ? 6 : 2), a = lerp(0.86, 1.95, u), b = headPoint(sex, a, y, 0.0045); if (u === 0) { b[2] = Math.max(b[2], 0.05 + 0.028 * Math.cos(0.86)) + 0.012; } return { p: [sd * (b[0] + 0.002), y + (g ? 0.0095 : 0.0035) * (1 - 2 * i) + 0.004 - 0.004 * u, b[2]], uv: uv(0.05 + 0.9 * u, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { dir: [sd, 0, 0.2] });
+    M.grid(q ? 4 : 2, n, (i, j) => { const u = j / n, v = i / (q ? 4 : 2), a = lerp(-0.86, 0.86, u), b = headPoint(sex, a, y, 0.002, 0); return { p: [b[0], y + H * (1 - 2 * v), zAt(a) - 0.002 * v], uv: uv(u, 0.7 * v), w: HW, part: ZONE.extra }; }, { dir: [0, 0, 1] });
+    for (const sd of [-1, 1]) M.grid(1, q ? 6 : 2, (i, j) => { const u = j / (q ? 6 : 2), a = lerp(0.86, 1.95, u), b = headPoint(sex, a, y, 0.0045); if (u === 0) b[2] = zAt(0.86); return { p: [sd * (b[0] + 0.002), y + (g ? 0.0095 : 0.0035) * (1 - 2 * i) + 0.004 - 0.004 * u, b[2]], uv: uv(0.05 + 0.9 * u, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { dir: [sd, 0, 0.2] });
     if (g) { const nc = q ? 24 : 8; M.grid(1, nc, (i, j) => { const a = lerp(0.86, TAU - 0.86, j / nc), b = headPoint(sex, a > Math.PI ? a - TAU : a, y + 0.01, 0.011); return { p: [b[0], y + 0.004 + (i ? -0.011 : 0.011) + 0.012 * (1 - Math.cos(a)) * 0.5, b[2]], uv: uv(j / nc, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { ref: [0, y, 0] }); }
   } else if (id === 'choker' || id === 'neck') {
-    const ck = id === 'choker', nc = q ? 32 : 10, k = sex ? 0.8 : 0.94;
+    const ck = id === 'choker', nc = q ? 32 : 10, k = NECK[sex];
     M.grid(1, nc, (i, j) => {
       const a = -Math.PI + (j / nc) * TAU, cf = (1 + Math.cos(a)) / 2;
       if (ck) return { p: ringPt(0, 1.507 + (i ? -0.0095 : 0.0095) - 0.004 * Math.cos(a), -0.0055, 0.0545 * k + 0.003, 0.0545 * k + 0.003, 0.0545 * k + 0.003, 0.0575 * k + 0.003, a), uv: uv(j / nc, 0.4 * i), w: [['neck', 1]], part: ZONE.extra };

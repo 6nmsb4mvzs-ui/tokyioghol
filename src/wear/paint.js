@@ -298,7 +298,7 @@ function paintTop(x) {
   } else if (cy === 'corset') { const d = 'M0 0L100 0L100 17L80 17C70 17 64 13 58 13.5C54 14 52 16.5 50 17C48 16.5 46 14 42 13.5C36 13 30 17 20 17L0 17Z'; T.cut(d); T.edge('M0 17L20 17C30 17 36 13 42 13.5C46 14 48 16.5 50 17C52 16.5 54 14 58 13.5C64 13 70 17 80 17L100 17', trim, 0.9); }
   else if (cy === 'vest') { const v = c.id === 'vest' || c.id === 'vestk'; if (v) { const d = 'M39 0L50 24L61 0Z'; T.cut(d); T.edge(d, trim, 1.4); } for (const sd of [-1, 1]) { const xx = (q) => 50 + sd * (50 - q), d = `M${xx(33.5)} 0C${xx(33)} 8 ${xx(32)} 15 ${xx(27.5)} 21L${xx(22.5)} 21C${xx(18)} 15 ${xx(17)} 8 ${xx(16.5)} 0Z`; T.cut(d); T.edge(d, trim, 1); } }
   else if (x.f('vneck') || x.f('wrap') || x.f('cowl')) { const d = 'M40 0L50 17L60 0Z'; T.cut(d); T.edge(d, trim, 1.2); }
-  else if (!open && !c.col && !dress) { if (x.f('offs')) { const d = 'M0 0L100 0L100 9C80 11 60 12 50 12C40 12 20 11 0 9Z'; T.cut(d); } else { const b = c.sex === 1 ? 2.6 : 1.2; const d = `M39 0L39 3C42 ${7.5 + b} 46 ${8.4 + b} 50 ${8.4 + b}C54 ${8.4 + b} 58 ${7.5 + b} 61 3L61 0Z`; T.cut(d); T.edge(d, x.f('trim') || x.has2 && x.f('raglan') ? second : mixc(main, BLACK, 0.1), 2.1); T.stitch([[37.5, 4.5], [43, 10.6 + b], [50, 11.4 + b], [57, 10.6 + b], [62.5, 4.5]], mixc(main, x.dark ? WHITE : BLACK, 0.2), [[0, 0]], [0.4, 0.2], 0.1); } }
+  else if (!open && !c.col && !dress) { if (x.f('offs')) { const d = 'M0 0L100 0L100 9C80 11 60 12 50 12C40 12 20 11 0 9Z'; T.cut(d); } else { const b = c.sex === 1 ? 1.2 : -1; const d = `M39.5 0L39.5 2C42.5 ${6 + b} 46 ${7 + b} 50 ${7 + b}C54 ${7 + b} 57.5 ${6 + b} 60.5 2L60.5 0Z`; T.cut(d); T.edge(d, x.f('trim') || x.has2 && x.f('raglan') ? second : mixc(main, BLACK, 0.1), 2.1); T.stitch([[38, 3.5], [43, 9 + b], [50, 10 + b], [57, 9 + b], [62, 3.5]], mixc(main, x.dark ? WHITE : BLACK, 0.2), [[0, 0]], [0.4, 0.2], 0.1); } }
   if (x.f('rip')) rips(x, t, [[34 + R() * 8, hy - 14], [62, 30 + R() * 10], [72, hy - 6]], 4), rips(x, s, [[12, 40], [32, 30 + 10 * R()]], 3);
   if (c.kind === 'top' && it.p === 'mesh' || x.f('mesh')) meshHoles(x, regs, second);
   if (dress) paintSkirtOn(x, k);
@@ -547,12 +547,12 @@ function finish(x, F, o) {
         const pa = pr[i + 3]; if (pa > 2) { const cr = sstep(0.2, 0.42, vn(X * 1.9 + seed, Y * 1.9)) * (0.55 + 0.45 * sstep(0.1, 0.35, h1)), al = (pa / 255) * lerp(0.35, 1, cr); R += (pr[i] - R) * al; G += (pr[i + 1] - G) * al; B += (pr[i + 2] - B) * al; }
         // wash and wear
         let w = 0;
-        if (x.wash) { w = clamp01(x.wash * (wF * 0.9 + 0.55 * (fbm(X * 0.16 + seed, Y * 0.13) - 0.42)) + (fab === 'denim' ? 0.5 : 0.35) * mw * (0.35 + 0.8 * vn(X * 1.4, Y * 1.1)) + (fab === 'denim' ? 0.16 * Math.max(0, hF) : 0)); }
+        if (x.wash) { w = clamp01(x.wash * (wF * 0.9 + 0.55 * (fbm(X * 0.16 + seed, Y * 0.13) - 0.42)) + (fab === 'denim' ? 0.5 : 0.35) * mw * (0.35 + 0.8 * vn(X * 1.4, Y * 1.1)) + (fab === 'denim' ? 0.09 * Math.max(0, hF) : 0)); }
         else w = mw * 0.1;
         if (w > 0) { R += (light[0] - R) * w; G += (light[1] - G) * w; B += (light[2] - B) * w; }
         // light on folds and on what is sewn on, then the weave
-        let L = 1 + dFy * 0.62 - Math.abs(dFx) * 0.12 + hF * 0.13 - dMy * 0.62 * sc - Math.abs(dMx) * 0.1 + mh * 0.05 + fo2(r, X, Y, c), hi = 0;
-        if (nrm) { const nx = -dFx * 0.55 - dMx * 1.5, ny = dFy * 0.55 + dMy * 1.5; nrm[i] = 128 + 127 * Math.max(-1, Math.min(1, nx)); nrm[i + 1] = 128 + 127 * Math.max(-1, Math.min(1, ny)); }
+        let L = 1 + dFy * 0.4 - Math.abs(dFx) * 0.09 + hF * 0.1 - dMy * 0.62 * sc - Math.abs(dMx) * 0.1 + mh * 0.05 + fo2(r, X, Y, c), hi = 0;
+        if (nrm) { const nx = -dFx * 0.42 - dMx * 1.5, ny = dFy * 0.42 + dMy * 1.5; nrm[i] = 128 + 127 * Math.max(-1, Math.min(1, nx)); nrm[i + 1] = 128 + 127 * Math.max(-1, Math.min(1, ny)); }
         switch (fab) {
           case 'denim': { const slub = NT[(((py >> 3) * 5 + 3) & 255) << 8 | (px & 255)]; L += (((px + py) % 3) - 1) * 0.045 + (slub - 0.5) * 0.15 + (h1 - 0.5) * 0.1; break; }
           case 'knit': { const v = ((Y * (big ? 2.6 : 1.7)) % 1 + 1) % 1, u = ((X * (big ? 2.6 : 1.7)) % 1 + 1) % 1; L += 0.13 * (Math.abs(u - 0.5) * 2 - v > 0 ? -1 : 0.6) + (h1 - 0.5) * 0.1; break; }

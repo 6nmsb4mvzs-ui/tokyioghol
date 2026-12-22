@@ -3,7 +3,7 @@
 // texture seams, and a "part" number so a drawing can leave parts out (sleeves under a jacket,
 // skin under clothes). "loose" is how far a point could move in along its normal before it sits
 // close to the body: a shirt under a jacket is drawn pulled tight by it.
-import { BI, TAU } from './rig.js';
+import { BI, TAU, fit } from './rig.js';
 
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -63,7 +63,7 @@ export class Mesher {
     const U = typeof cap.uv === 'function' ? cap.uv : () => cap.uv, n = row.length - 1;
     let c = cap.p;
     if (!c) { c = [0, 0, 0]; for (let j = 0; j < n; j++) c = add(c, this.pos(row[j])); c = scl(c, 1 / n); }
-    const cp = (k) => ({ p: this.pos(k), uv: U(this.pos(k)), w: this.weights(k), ao: this.A[k] / this.ao, part: this.PT[k], lo: 0 });
+    const cp = (k) => ({ p: this.pos(k), uv: U(this.pos(k)), w: this.weights(k), ao: this.A[k] / this.ao, part: this.PT[k], lo: this.LO[k] });
     const is = cap.smooth ? isl : ++this.nI;
     const cv = this.vert({ ...cp(row[0]), p: c, uv: U(c) }, is), rv = row.map((k) => this.vert(cp(k), is));
     let nr = [0, 0, 0]; for (let j = 0; j < n; j++) nr = add(nr, this.pos(near[j]));
@@ -97,7 +97,9 @@ export class Mesher {
     }
   }
 
-  finish() {
+  // sex: which body the piece is taken in for
+  finish(sex) {
+    if (sex !== undefined) fit(sex, this.P, this.SI, this.SW);
     const P = this.P, n = P.length / 3, N = new Float32Array(n * 3), T = this.T;
     for (let t = 0; t < T.length; t += 3) {
       const a = this.pos(T[t]), b = this.pos(T[t + 1]), c = this.pos(T[t + 2]), m = cross(sub(b, a), sub(c, a));

@@ -2,6 +2,7 @@
 // Model space: feet at the origin, facing +Z, +X is the character's left.
 // "L" bones sit at -X (sd = -1), "R" bones at +X (sd = +1).
 import * as THREE from 'three';
+import { SHX, HPX } from '../wear/rig.js';
 
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -24,8 +25,8 @@ export const SCALE = 0.91;
 // skeleton dimensions (must match BONE_DEF in model.js)
 export const HIP_Y = 0.95, THIGH = 0.43, SHIN = 0.39, ANKLE = 0.08;
 export const UPPER = 0.27, FORE = 0.243;
-export const LEG_J = [new THREE.Vector3(-0.1, -0.05, 0), new THREE.Vector3(0.1, -0.05, 0)];
-export const SHOULDER = [new THREE.Vector3(-0.165, 0.155, -0.01), new THREE.Vector3(0.165, 0.155, -0.01)];
+export const LEG_J = [new THREE.Vector3(-HPX, -0.05, 0), new THREE.Vector3(HPX, -0.05, 0)];
+export const SHOULDER = [new THREE.Vector3(-SHX, 0.155, -0.01), new THREE.Vector3(SHX, 0.155, -0.01)];
 export const SPINE_OFF = new THREE.Vector3(0, 0.08, 0), CHEST_OFF = new THREE.Vector3(0, 0.19, 0);
 export const HEEL = 0.08, BALL = 0.13;
 

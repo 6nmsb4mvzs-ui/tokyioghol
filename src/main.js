@@ -26,6 +26,7 @@ import { Interiors } from './world/interiors/manager.js';
 import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
 import { Wildlife } from './world/wildlife/system.js';
+import { Closet } from './world/npc/closet.js';
 import { People } from './world/npc/system.js';
 import { Street } from './world/street.js';
 import { Substances } from './subs/system.js';
@@ -53,6 +54,7 @@ class Game {
   progress(frac, text) {
     $('load-bar').style.width = Math.round(frac * 100) + '%';
     if (text) $('load-text').textContent = text;
+    if (this.closet) this.closet.upload(8);
     return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   }
 
@@ -63,6 +65,9 @@ class Game {
     this.rnd = new Renderer(canvas);
     const r = this.rnd.r;
     if (!r.capabilities.isWebGL2) throw new Error('WebGL 2 is required');
+    // the clothes, faces and bodies of the people: made in workers while the city is built
+    this.closet = new Closet(r, { cap: 200, ...({ ultra: { size: 512, share: 1.1 }, high: { size: 512, share: 0.85 }, medium: { size: 256, share: 0.85 }, low: { size: 256, share: 0.6 } }[this.settings.preset] || { size: 512, share: 0.85 }) });
+    this.closet.start();
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x101420, 0.0015);
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.3, 5600);

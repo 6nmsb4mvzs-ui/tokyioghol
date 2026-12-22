@@ -838,3 +838,117 @@ export function makeDecalMaterial(atlas, interior = false) {
   m.customProgramCacheKey = () => 'decal' + (interior ? 'I' : '');
   return m;
 }
+
+// ---------------------------------------------------------------- the people in the streets
+// Every person is a set of instances (body, clothes, hair, things in the hand) on one row of a
+// bone texture; their pictures are layers of one texture array (src/world/npc/closet.js).
+// iA: bone row, layer (-1: none, plain colour), place in the layer (0 whole, 1-4 a quarter),
+//     bit mask of the parts left out
+// iB: colour 1, colour 2 (0xRRGGBB), bits (1 woman's build, 2 drawn in, 4 indoors, 8.. kind:
+//     0 cloth, 1 skin, 2 hair, 3 prop), gloss (cloth) or the face's place, layer * 8 + quarter (skin)
+export const CROWD = { uBones: { value: null }, uPics: { value: null } };
+const CROWD_V = /* glsl */`
+  uniform highp sampler2D uBones;
+  attribute vec3 position2; attribute vec3 normal2; attribute vec4 aSi; attribute vec4 aSw; attribute vec4 aX;
+  attribute vec4 iA; attribute vec4 iB;
+  varying vec2 vPu; varying float vAo; flat varying vec4 vPl; flat varying vec3 vPt;
+  mat4 crowdBone(int row, int b) {
+    vec4 r0 = texelFetch(uBones, ivec2(b * 3, row), 0), r1 = texelFetch(uBones, ivec2(b * 3 + 1, row), 0), r2 = texelFetch(uBones, ivec2(b * 3 + 2, row), 0);
+    return mat4(vec4(r0.x, r1.x, r2.x, 0.0), vec4(r0.y, r1.y, r2.y, 0.0), vec4(r0.z, r1.z, r2.z, 0.0), vec4(r0.w, r1.w, r2.w, 1.0));
+  }`;
+const CROWD_MAIN = /* glsl */`
+  int cB = int(iB.z + 0.5), cPart = int(aX.y + 0.5), cRow = int(iA.x + 0.5);
+  float cW = float(cB & 1);
+  mat4 cM = crowdBone(cRow, int(aSi.x + 0.5)) * aSw.x;
+  if (aSw.y > 0.0) cM += crowdBone(cRow, int(aSi.y + 0.5)) * aSw.y;
+  if (aSw.z > 0.0) cM += crowdBone(cRow, int(aSi.z + 0.5)) * aSw.z;
+  if (aSw.w > 0.0) cM += crowdBone(cRow, int(aSi.w + 0.5)) * aSw.w;
+  vec3 cN = mix(normal, normal2, cW), cP = mix(position, position2, cW);
+  if ((cB & 2) != 0) cP -= cN * mix(aX.z, aX.w, cW);
+  cP = (cM * vec4(cP, 1.0)).xyz;
+  // a part that is left out shrinks to a point, below the ground
+  if (((int(iA.w + 0.5) >> cPart) & 1) != 0) { vec4 h = texelFetch(uBones, ivec2(1, cRow), 0); cP = vec3(texelFetch(uBones, ivec2(0, cRow), 0).w, h.w - 3.0, texelFetch(uBones, ivec2(2, cRow), 0).w); }
+  {
+    float ly = iA.y, ce = iA.z; int kd = cB >> 3;
+    if (kd == 1 && cPart == 0) { ly = floor(iB.w / 8.0); ce = iB.w - ly * 8.0; }
+    vPu = uv; vAo = aX.x; vPl = vec4(ly, ce, float(kd), float((cB >> 2) & 1)); vPt = vec3(iB.xy, iB.w);
+  }`;
+// the picture's colour at a place: quarters keep half a texel to themselves
+const CROWD_F = /* glsl */`
+  uniform sampler2DArray uPics;
+  varying vec2 vPu; varying float vAo; flat varying vec4 vPl; flat varying vec3 vPt;
+  vec3 crowdCol(float f) { return vec3(floor(f / 65536.0), mod(floor(f / 256.0), 256.0), mod(f, 256.0)) / 255.0; }
+  vec4 crowdPic() {
+    if (vPl.x < -0.5) return vec4(1.0);
+    vec2 u = vPu;
+    if (vPl.y > 0.5) { float q = vPl.y - 1.0; u = (clamp(u, 0.006, 0.994) + vec2(mod(q, 2.0), floor(q * 0.5))) * 0.5; }
+    return texture(uPics, vec3(u, vPl.x));
+  }`;
+function crowdVertex(s, lit) {
+  s = s.replace('#include <common>', '#include <common>\n' + CROWD_V);
+  if (lit) return s.replace('#include <beginnormal_vertex>', CROWD_MAIN + '\n vec3 objectNormal = mat3(cM) * cN;').replace('#include <begin_vertex>', 'vec3 transformed = cP;');
+  return s.replace('#include <begin_vertex>', CROWD_MAIN + '\n vec3 transformed = cP;');
+}
+export function makeCrowdMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    for (const k in U) s.uniforms[k] = U[k];
+    Object.assign(s.uniforms, CROWD);
+    s.vertexShader = crowdVertex(s.vertexShader, true)
+      .replace('#include <common>', `#include <common>\n uniform float uTime; varying vec3 vWPos; varying vec3 vWNrmI;\n${GLSL_PERC_V}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vWPos = transformed; vWNrmI = objectNormal;
+        if (uPBreath > 0.0005) { mvPosition.xyz += mat3(viewMatrix) * percBreath(vWPos); gl_Position = projectionMatrix * mvPosition; }`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uNight; uniform float uWet; uniform float uTime; uniform vec3 uInAmb; varying vec3 vWPos; varying vec3 vWNrmI;
+        ${CROWD_F}
+        ${GLSL_PERC_F}`)
+      .replace('#include <map_fragment>', `
+        vec4 cT = crowdPic(); int cK = int(vPl.z + 0.5); bool cIn = vPl.w > 0.5; float cGlow = 0.0, cRough = 0.9;
+        if (cK == 0) {
+          if (cT.a < 0.5) discard;
+          diffuseColor.rgb = vPl.x < -0.5 ? pow(crowdCol(vPt.x), vec3(2.2)) : cT.rgb;
+          cRough = 0.95 - 0.6 * vPt.z;
+        } else if (cK == 1) {
+          diffuseColor.rgb = vPl.x < -0.5 ? pow(vec3(0.886, 0.729, 0.643), vec3(2.2)) : cT.rgb;
+          diffuseColor.rgb *= mix(vec3(1.0), pow(crowdCol(vPt.x) * 1.25, vec3(2.2)), vPl.x < -0.5 ? 1.0 : cT.a);
+          cRough = 0.62;
+        } else if (cK == 2) {
+          if (cT.a < 0.5) discard;
+          diffuseColor.rgb = (vPl.x < -0.5 ? 0.4 : cT.r) * mix(pow(crowdCol(vPt.x), vec3(2.2)), pow(crowdCol(vPt.y), vec3(2.2)), smoothstep(0.1, 0.5, cT.g));
+          cRough = 0.62;
+        } else {
+          int rg = int(vPu.x);
+          diffuseColor.rgb = rg == 0 ? pow(crowdCol(vPt.x), vec3(2.2)) : rg == 1 ? pow(crowdCol(vPt.y), vec3(2.2)) : rg == 2 ? vec3(0.012) : rg == 3 ? vec3(0.42, 0.43, 0.45) : rg == 4 ? vec3(0.72, 0.7, 0.66) : vec3(0.45, 0.62, 0.85);
+          cRough = rg == 3 ? 0.35 : rg == 2 ? 0.4 : 0.75; cGlow = rg == 5 ? 0.9 : 0.0;
+        }
+        if (!gl_FrontFacing) diffuseColor.rgb *= 0.5;
+        diffuseColor.rgb *= vAo;
+        if (!cIn && uWet > 0.0) { float w = smoothstep(0.05, 0.6, uWet) * (0.35 + 0.65 * clamp(vWNrmI.y, 0.0, 1.0)); if (cK == 0 || cK == 2) diffuseColor.rgb *= 1.0 - 0.28 * w; cRough = mix(cRough, 0.5, w * 0.6); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cRough;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * (cGlow + (cIn ? 0.0 : 0.1 * uNight));')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
+        'getDirectionalLightInfo( directionalLight, directLight ); if ( cIn ) directLight.color = vec3( 0.0 );').replace(PL_INFO, PL_INFO + ' if ( ( pointLight.decay > 2.001 ) != cIn ) directLight.color = vec3( 0.0 );'))
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        if (cIn) {
+          irradiance = uInAmb * (0.74 + 0.26 * normalize(vWNrmI).y) * PI;
+          #if defined( USE_ENVMAP )
+            iblIrradiance = vec3(0.0);
+            radiance *= 0.14;
+          #endif
+        }`);
+  };
+  m.customProgramCacheKey = () => 'crowd';
+  return m;
+}
+export function makeCrowdDepth() {
+  const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  d.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, CROWD);
+    s.vertexShader = crowdVertex(s.vertexShader, false);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + CROWD_F).replace('#include <map_fragment>', 'if (vPl.z != 1.0 && vPl.z < 2.5 && crowdPic().a < 0.5) discard;');
+  };
+  d.customProgramCacheKey = () => 'crowdDepth';
+  return d;
+}

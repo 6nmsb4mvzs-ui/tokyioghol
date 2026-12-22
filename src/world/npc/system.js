@@ -22,8 +22,8 @@
 import * as THREE from 'three';
 import { Nav, BODY, STEP } from './nav.js';
 import { NPCRender } from './render.js';
-import { posePerson, fk, compose } from './pose.js';
-import { NB, buildCatalogue } from './body.js';
+import { NB, posePerson, fk, compose } from './pose.js';
+import { Closet } from './closet.js';
 import { makeLook, styleWeights, alike } from './look.js';
 import { blockAt } from '../cables.js';
 import { bodyList, pushBody } from '../collision.js';
@@ -87,8 +87,9 @@ export class People {
     this.city = game.city;
     this.col = game.collision;
     this.nav = new Nav(game);
-    this.render = game.scene ? new NPCRender(game.scene, DRAW_CAP) : null;
-    this.cat = this.render ? this.render.cat : buildCatalogue();
+    this.render = game.scene ? new NPCRender(game.scene, DRAW_CAP, game.closet) : null;
+    this.closet = this.render ? this.render.closet : new Closet(null, { cap: DRAW_CAP, share: 1 });
+    this.closet.start();
     this.people = [];
     this.pool = [];
     this.groups = [];
@@ -237,7 +238,12 @@ export class People {
     this.nav.pump(this.near.length ? 0.7 : 3, P.x, P.z);
     this.stats.navMs = performance.now() - tn;
     this.scanT -= dt;
-    if (this.scanT <= 0) { this.scanT = 0.5; this.scan(P, E); }
+    if (this.scanT <= 0) {
+      this.scanT = 0.5; this.scan(P, E);
+      const sd = this.near.length ? this.near[0].sd : null;
+      this.styles = styleWeights(sd ? (this.profileOf(sd) === 'park' ? 'park' : sd.dt) : 'mixed', E.hour);
+    }
+    this.closet.tick(dt, this.people, this.styles);
     this.populate(P);
     // the people grid (for looking ahead)
     this.buildGrid();
@@ -405,7 +411,7 @@ export class People {
     for (const q of this.people) if (Math.abs(q.x - x) < 30 && Math.abs(q.z - z) < 30) near.push(q.L);
     let best = null, bs = 1e9;
     for (let k = 0; k < 3; k++) {
-      const L = makeLook(this.cat, rnd, pickW(W), { rain: E.rain, night: E.night });
+      const L = makeLook(this.closet, rnd, pickW(W), { rain: E.rain, night: E.night });
       let worst = 0;
       for (const o of near) worst = Math.max(worst, alike(L, o));
       if (worst < bs) { bs = worst; best = L; }
@@ -414,8 +420,8 @@ export class People {
     const p = this.pool.pop() || { local: new Float32Array(NB * 12), k: {}, kt: {}, look: [0, 0], posed: false };
     for (const key in p.k) p.k[key] = 0;
     for (const key in p.kt) p.kt[key] = 0;
-    p.id = ++this.ids;
-    p.L = best; p.parts = best.parts; p.G = best.G; p.sc = best.sc; p.S = best.S; p.legK = best.legK;
+    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.idleK = -1; p.back = false;
+    this.wear(p, best);
     p.seed2 = rnd() * 10; p.ph = rnd(); p.v = 0; p.vx = 0; p.vz = 0;
     p.vp = 1.28 * best.pace * (0.92 + rnd() * 0.16) * (E.rain > 0.3 ? 1.08 : 1);
     p.lp = rnd();                 // where across the pavement they like to walk
@@ -435,11 +441,12 @@ export class People {
     p.kt.pockets = rnd() < 0.3 ? 1 : 0;
     p.posed = false; p.poseAcc = 0;
     p.stepPh = 0; p.talk = 0; p.laughT = 0;
-    p.lean = best.style === 'business' ? 0.04 : 0;
+    p.lean = best.style === 'business' ? 0.03 : 0; p.phoneOn = false;
     p.avoidT = 0; p.dodge = 0;
     this.people.push(p);
     return p;
   }
+  wear(p, L) { p.L = L; p.G = L.G; p.sc = L.sc; p.S = L.S; p.legK = L.legK; p.longHair = L.longHair; p.bagR = L.bagR; p.strideM = 1.36; }
   remove(p) {
     this.leave(p);
     if (p.grp) this.ungroup(p);
@@ -991,7 +998,8 @@ export class People {
       K.talk = G.members[G.speaker] === p ? 1 : 0.15;
     } else K.talk = 0;
     // the gait: the phase follows the distance walked
-    const stride = 1.38 * p.sc * p.G.stride * (0.85 + 0.15 * Math.min(p.v, 2) / 1.3);
+    p.strideM = 1.38 * p.G.stride * p.legK * (0.62 + 0.38 * Math.min(p.v, 1.5) / 1.3 + 0.16 * Math.max(0, Math.min(p.v, 4) - 1.5));
+    const stride = p.strideM * p.sc;
     const ph0 = p.ph;
     p.ph = (p.ph + p.v * dt / stride) % 1;
     // footsteps near the camera
@@ -1244,10 +1252,9 @@ export class People {
     if (p.st === 'walk' && p.v > 0.05) p.yawT = Math.atan2(sd.tx * p.dir + sd.nx * (p.lt - p.l) * 0.5, sd.tz * p.dir + sd.nz * (p.lt - p.l) * 0.5);
   }
   syncPhone(p) {
-    const want = p.kt.phone > 0.5;
-    const has = p.parts !== p.L.parts;
-    if (want && !has && this.cat) p.parts = p.L.parts.concat([{ id: this.cat.byName.phone.id, a: p.seed2 > 5 ? 0x22252a : 0xd8d4cc, b: 0x202224, c: 0x202224 }]);
-    else if (!want && has && p.k.phone < 0.2) p.parts = p.L.parts;
+    const want = p.kt.phone > 0.5 || p.kt.call > 0.5;
+    if (want) p.phoneOn = true;
+    else if (p.phoneOn && (p.k.phone || 0) < 0.25 && (p.k.call || 0) < 0.25) p.phoneOn = false;
   }
   // a crossing or a stop between s0 and s1: take it?
   decide(p, s0, s1) {
@@ -1771,8 +1778,10 @@ export class People {
         fk(p.S, p.local);
         p.poseAcc = 0; p.posed = true; posed++;
       }
-      compose(p.local, p.x, p.y, p.z, p.yaw, p.sc, M);
-      R.add(M, p.parts, p.L.skin, p.L.hair, p.dCam > FAR_PARTS);
+      compose(p.local, p.x, p.y + p.L.lift * p.sc, p.z, p.yaw, p.sc, M);
+      // a blink every few seconds
+      const bl = p.dCam < 14 && (this.time * 1.05 + p.seed2 * 7) % (2.6 + (p.id % 5) * 0.7) < 0.13;
+      R.add(M, p.L, p.dCam > FAR_PARTS, bl, p.inside, p.phoneOn);
     }
     R.end();
     this.stats.drawn = n;
@@ -1791,7 +1800,7 @@ export class People {
       const off = (i - (n - 1) / 2) * 0.85;
       const px = x + c * off, pz = z - s * off;
       const p = this.make(null, px, pz);
-      if (style) { p.L = makeLook(this.cat, rnd, style, { rain: this.E ? this.E.rain : 0 }); p.parts = p.L.parts; p.G = p.L.G; p.sc = p.L.sc; p.S = p.L.S; p.legK = p.L.legK; p.kt.umb = p.L.umbrella ? 1 : 0; p.kt.carry = p.L.carry; }
+      if (style) { this.wear(p, makeLook(this.closet, rnd, style, { rain: this.E ? this.E.rain : 0 })); p.kt.umb = p.L.umbrella ? 1 : 0; p.kt.carry = p.L.carry; }
       p.x = px; p.z = pz; p.y = this.col.groundAt(px, pz, this.col.baseHeight(px, pz) + 0.6);
       p.yaw = p.yawT = yaw; p.st = 'pose'; p.t = 1e9;
       out.push(p);

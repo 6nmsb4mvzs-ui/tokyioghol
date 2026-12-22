@@ -1,245 +1,358 @@
-// Procedural animation for the people: a pose is a set of joint angles (each bone's x, y, z
-// Euler angles about its parent, order Ry * Rx * Rz) plus a root offset, blended from layers:
-// standing (weight shifts, breathing, the odd fidget), walking (a gait cycle driven by the
-// distance walked, with the stride, arm swing and bounce of the person), sitting on a bench or
-// on the ground, and the upper-body overlays (talking with the hands, laughing, the phone, an
-// umbrella, a bag in the hand, hands in the pockets, the head looking about). Forward kinematics
-// then gives each bone's skin matrix in the person's own frame; the world placement is applied
-// per frame (compose), so a person posed a few frames ago still moves smoothly.
+// How the people move. A pose is built the way a body does it: the feet are placed first (planted
+// on the ground while they carry weight, rolling from the heel over the ball to the toes, swung
+// through in between), the hips ride on the standing leg, the knees and ankles follow from that;
+// the spine turns the shoulders against the hips, the arms hang from the shoulders and swing with a
+// lag in the elbow and the wrist, the head stays level. On top of the walk, the stand, the bench and
+// the ground lie the things people do with their upper body: talking with their hands, laughing,
+// the phone (to look at, or at the ear), an umbrella, hands in the pockets, arms folded, a hand on
+// the hip, working at a till. Everyone has their own gait.
 //
-// Angles: +x leans a spine bone forward and swings a hanging limb back (a knee bends with +x, an
-// elbow with -x); +z swings a limb toward +x (out for the left side, in for the right); +y turns
-// toward the left.
-import { NB, BI, PARENT, REST } from './body.js';
+// Local rotations are quaternions; helpers take angles x, y, z applied as Ry * Rx * Rz: +x leans the
+// spine forward and swings a hanging limb back; +z swings a hanging limb toward +X. "L" is at -X.
+// fk() turns a pose into one skin matrix per bone in the person's own frame; compose() puts that
+// frame into the world every drawn frame, so somebody posed a few frames ago still glides along.
+import { NB, BI, PARENT, REST, SHX, HPX } from '../../wear/rig.js';
 
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, { sin, cos, max, min, abs, exp, sqrt, atan2, PI } = Math;
 const clamp = (v, a, b) => (!(v > a) ? a : v > b ? b : v);
-const ease = (cur, to, k) => cur + (to - cur) * k;
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+const fract = (x) => x - Math.floor(x);
+const rnd01 = (a, b) => fract(sin(a * 127.1 + b * 311.7 + 0.5) * 43758.5453);
+const wob = (t, s) => sin(t * 1.13 + s) * 0.5 + sin(t * 0.71 + s * 2.3) * 0.3 + sin(t * 2.31 + s * 4.1) * 0.2;
 
-// angles: Float32Array(NB * 3); off: [x, y, z]
-const A = new Float32Array(NB * 3);
-const OFF = [0, 0, 0];
-// arm postures (absolute angles, fitted so the hands land where they should)
-const PH = [0.24, -0.86, 0.65];   // the phone hand's twist
-export function _setPH(a) { PH[0] = a[0]; PH[1] = a[1]; PH[2] = a[2]; }
-const ARMS = { hugL: [0.058, -0.039, -0.483, -1.427, -0.037], backL: [0.763, 0.007, -0.103, -0.581, 0.058] };
-function add(b, x, y, z, w) { const i = b * 3; A[i] += x * w; A[i + 1] += y * w; A[i + 2] += z * w; }
-const { hips, spine, chest, neck, head, upL, loL, handL, upR, loR, handR, thL, shL, ftL, thR, shR, ftR } = BI;
+const THIGH = 0.43, SHIN = 0.39, ANKLE = 0.08, HEEL = 0.08, BALL = 0.13, HIP_Y = 0.95, UPPER = 0.27, FORE = 0.243;
+const B = BI, SIDE = [
+  { sd: -1, cl: B.clL, up: B.upL, lo: B.loL, hand: B.handL, i1: B.i1L, i2: B.i2L, f1: B.f1L, f2: B.f2L, t1: B.t1L, t2: B.t2L, th: B.thL, sh: B.shL, ft: B.ftL, to: B.toL },
+  { sd: 1, cl: B.clR, up: B.upR, lo: B.loR, hand: B.handR, i1: B.i1R, i2: B.i2R, f1: B.f1R, f2: B.f2R, t1: B.t1R, t2: B.t2R, th: B.thR, sh: B.shR, ft: B.ftR, to: B.toR },
+];
 
-// Each person's own way of moving (from its seed): stride, arm swing, bounce, posture
+// the pose being built: local rotations and the offset of the hips
+const Q = new Float32Array(NB * 4), OFF = [0, 0, 0];
+const q4 = new Float32Array(4);
+// quaternion of Ry * Rx * Rz
+function qE(x, y, z, o, at = 0) {
+  const a = cos(x / 2), b = sin(x / 2), c = cos(y / 2), d = sin(y / 2), e = cos(z / 2), f = sin(z / 2);
+  o[at] = b * c * e + a * d * f; o[at + 1] = a * d * e - b * c * f; o[at + 2] = a * c * f - b * d * e; o[at + 3] = a * c * e + b * d * f;
+  return o;
+}
+const rot = (b, x, y, z) => { qE(x, y, z, Q, b * 4); };
+
+// ---------------------------------------------------------------- arms
+// an arm: rotation of the upper arm, elbow, twist of the forearm (+ palm up), wrist, fist 0..1
+class Arm {
+  constructor() { this.q = new Float32Array([0, 0, 0, 1]); this.e = 0; this.t = 0; this.hx = 0; this.hz = 0; this.g = 0.2; this.p = 0; }
+  mix(o, w) {
+    if (w <= 0.001) return;
+    const a = this.q, b = o.q, s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+    let l = 0;
+    for (let i = 0; i < 4; i++) { a[i] += (b[i] * s - a[i]) * w; l += a[i] * a[i]; }
+    l = 1 / sqrt(l); for (let i = 0; i < 4; i++) a[i] *= l;
+    this.e += (o.e - this.e) * w; this.t += (o.t - this.t) * w; this.hx += (o.hx - this.hx) * w; this.hz += (o.hz - this.hz) * w; this.g += (o.g - this.g) * w; this.p += (o.p - this.p) * w;
+  }
+}
+const ARM = [new Arm(), new Arm()], TMP = new Arm();
+// from the shoulder: x swing (+ back), out (away from the body), elbow, twist, wrist, fist
+function armFK(a, sd, x, out, e, t = 0, y = 0, hx = 0, hz = 0, g = 0.25) { qE(x, y * sd, out * sd, a.q); a.e = e; a.t = t; a.hx = hx; a.hz = hz; a.g = g; a.p = 0; return a; }
+// to a place in front of the chest: the wrist at (x outward, y, z) from the chest bone, the elbow
+// towards (px outward, py, pz)
+function armTo(a, sd, x, y, z, px, py, pz, t = 0, hx = 0, hz = 0, g = 0.3, p = 0) {
+  let dx = x * sd - SHX * sd, dy = y - 0.155, dz = z + 0.01, d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-4;
+  dx /= d; dy /= d; dz /= d; d = clamp(d, 0.08, (UPPER + FORE) * 0.998);
+  const ca = clamp((UPPER * UPPER + d * d - FORE * FORE) / (2 * UPPER * d), -1, 1), sa = sqrt(1 - ca * ca);
+  let ox = px * sd, oy = py, oz = pz; const k = ox * dx + oy * dy + oz * dz; ox -= k * dx; oy -= k * dy; oz -= k * dz;
+  const l = sqrt(ox * ox + oy * oy + oz * oz) || 1e-4; ox /= l; oy /= l; oz /= l;
+  const ux = dx * ca + ox * sa, uy = dy * ca + oy * sa, uz = dz * ca + oz * sa;             // upper arm
+  let fx = dx * d - ux * UPPER, fy = dy * d - uy * UPPER, fz = dz * d - uz * UPPER; const fl = sqrt(fx * fx + fy * fy + fz * fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+  const c = clamp(ux * fx + uy * fy + uz * fz, -1, 1), e = Math.acos(c);
+  let zx = fx - c * ux, zy = fy - c * uy, zz = fz - c * uz; let zl = sqrt(zx * zx + zy * zy + zz * zz);
+  if (zl < 1e-3) { zx = 0; zy = -uz * uy; zz = 1; const w = zy * uy + zz * uz; zx -= w * ux; zy -= w * uy; zz -= w * uz; zl = sqrt(zx * zx + zy * zy + zz * zz) || 1; }
+  zx /= zl; zy /= zl; zz /= zl;
+  // columns X = Y x Z, Y = -U, Z
+  const yx = -ux, yy = -uy, yz = -uz, xx = yy * zz - yz * zy, xy = yz * zx - yx * zz, xz = yx * zy - yy * zx;
+  matQ(xx, yx, zx, xy, yy, zy, xz, yz, zz, a.q);
+  a.e = e; a.t = t; a.hx = hx; a.hz = hz; a.g = g; a.p = p;
+  return a;
+}
+function matQ(a, b, c, d, e, f, g, h, i, o) {
+  const t = a + e + i; let s;
+  if (t > 0) { s = 0.5 / sqrt(t + 1); o[3] = 0.25 / s; o[0] = (h - f) * s; o[1] = (c - g) * s; o[2] = (d - b) * s; }
+  else if (a > e && a > i) { s = 2 * sqrt(1 + a - e - i); o[3] = (h - f) / s; o[0] = 0.25 * s; o[1] = (b + d) / s; o[2] = (c + g) / s; }
+  else if (e > i) { s = 2 * sqrt(1 + e - a - i); o[3] = (c - g) / s; o[0] = (b + d) / s; o[1] = 0.25 * s; o[2] = (f + h) / s; }
+  else { s = 2 * sqrt(1 + i - a - e); o[3] = (d - b) / s; o[0] = (c + g) / s; o[1] = (f + h) / s; o[2] = 0.25 * s; }
+}
+
+// Each person's own way of moving, from seven numbers 0..1
 export function gaitOf(h) {
   return {
-    swing: 0.22 + h[0] * 0.25,      // arm swing
-    stride: 0.92 + h[1] * 0.2,
+    swing: 0.24 + h[0] * 0.24,      // arms
+    stride: 0.93 + h[1] * 0.16,
     bounce: 0.6 + h[2] * 0.8,
-    slouch: h[3] * 0.12 - 0.02,
-    sway: 0.5 + h[4] * 0.9,
-    elbow: 0.08 + h[5] * 0.25,
-    turnOut: h[6] * 0.12,
+    slouch: h[3] * 0.13 - 0.02,
+    sway: 0.6 + h[4] * 0.9,         // hips
+    elbow: 0.12 + h[5] * 0.22,
+    turnOut: 0.03 + h[6] * 0.14,
+    width: 0.082 + h[6] * 0.03,
+    lag: 0.25 + h[0] * 0.3,
   };
 }
 
-// The pose of person n at time t. n.k holds the layer weights the behaviour asks for (eased
-// here); n.ph is the gait phase, n.v the speed, n.G the gait, n.seat the seat height (bench),
-// n.look [yaw, pitch] for the head, n.lean the forward lean of a hurried walk.
+// the foot on the ground from touch-down (u 0) to toe-off (1): heel, flat, over the ball
+const fs = { y: 0, z: 0, p: 0 }, fe = { y: 0, z: 0, p: 0 };
+function stance(u, range, off, pStrike, pOff, o) {
+  const z = range * (0.5 - u) + off, p = u < 0.5 ? pStrike * (1 - sstep(0, 0.17, u)) : pOff * Math.pow(sstep(0.44, 1.04, u), 1.45) * 1.02, c = cos(p), s = sin(p);
+  if (p < 0) { o.y = ANKLE * c - HEEL * s; o.z = z - HEEL + ANKLE * s + HEEL * c; } else { o.y = ANKLE * c + BALL * s; o.z = z + BALL + ANKLE * s - BALL * c; }
+  o.p = p;
+}
+// feet: x, y, z of the ankle, pitch (+ heel up), yaw, how far the toes stay flat
+const F = [new Float32Array(6), new Float32Array(6)];
+const addF = (i, w, x, y, z, p, yaw, toe) => { const f = F[i]; f[0] += x * w; f[1] += y * w; f[2] += z * w; f[3] += p * w; f[4] += yaw * w; f[5] += toe * w; };
+// hips and spine angles, summed over the layers
+const V = new Float32Array(15);          // hips, spine, chest, neck, head
+const addV = (k, x, y, z, w) => { V[k * 3] += x * w; V[k * 3 + 1] += y * w; V[k * 3 + 2] += z * w; };
+
+// what somebody standing about does with their arms for a while
+const IDLES = ['hang', 'pockets', 'cross', 'hip', 'clasp', 'strap', 'hair'];
+
+// The pose of person n at time t. n.k holds the weights of what they do (eased here towards n.kt):
+// walk, sit, gnd, talk, laugh, phone, call, umb, carry, pockets, till; n.ph the gait phase (the left
+// foot lands at 0, the right at 0.5), n.v the speed, n.G the gait, n.seat the height of a bench,
+// n.look [yaw, pitch] of the head, n.lean how far a hurried walk leans, n.extra further turns.
 export function posePerson(n, t, dt) {
-  A.fill(0); OFF[0] = OFF[1] = OFF[2] = 0;
-  const G = n.G, K = n.k, T = n.kt;   // current and target weights
-  const e = 1 - Math.exp(-dt * 5);
-  for (const key in T) K[key] = ease(K[key] || 0, T[key], e);
-  const wWalk = clamp(K.walk, 0, 1), wSit = clamp(K.sit, 0, 1), wGnd = clamp(K.gnd, 0, 1), wStand = Math.max(0, 1 - wWalk - wSit - wGnd);
-  const s0 = n.seed2 || 0;
-  // ---- base posture: arms hanging a little out from the body, elbows soft
-  add(upL, 0.02, 0, 0.07, 1); add(upR, 0.02, 0, -0.07, 1);
-  add(loL, -G.elbow, 0, 0, 1); add(loR, -G.elbow, 0, 0, 1);
-  add(handL, 0, -0.15, 0, 1); add(handR, 0, 0.15, 0, 1);
-  add(spine, G.slouch, 0, 0, 1); add(neck, G.slouch * 0.4, 0, 0, 1); add(head, -G.slouch * 0.9, 0, 0, 1);
-  add(thL, 0, -G.turnOut, 0, 1); add(thR, 0, G.turnOut, 0, 1);
-  // ---- standing: weight on one leg, then the other; breathing; the odd shuffle
-  if (wStand > 0.001) {
-    const w = wStand;
-    const sh = Math.sin(t * 0.21 + s0) * 0.6 + Math.sin(t * 0.083 + s0 * 2.1) * 0.4;
-    const side = clamp(sh * 2.2, -1, 1);
-    add(hips, 0, side * 0.04, -side * 0.035, w);
-    OFF[0] += side * 0.025 * w;
-    add(spine, 0, -side * 0.02, side * 0.03, w);
-    // the relaxed leg bends at the knee
-    const rl = Math.max(0, side), ll = Math.max(0, -side);
-    add(thL, -0.05 * rl, 0, -0.03 * rl + 0.035 * side, w); add(shL, 0.16 * rl, 0, 0, w); add(ftL, -0.08 * rl, 0, 0, w);
-    add(thR, -0.05 * ll, 0, 0.03 * ll + 0.035 * side, w); add(shR, 0.16 * ll, 0, 0, w); add(ftR, -0.08 * ll, 0, 0, w);
-    OFF[1] -= 0.008 * Math.abs(side) * w;
-    const br = Math.sin(t * 1.5 + s0) * 0.012;
-    add(chest, -br, 0, 0, w); add(upL, 0, 0, br * 0.5, w); add(upR, 0, 0, -br * 0.5, w);
-    // hands in the pockets
-    const p = clamp(K.pockets, 0, 1) * w;
-    if (p > 0.001) { add(upL, 0.16, 0, 0.12, p); add(loL, -0.55, 0.3, 0, p); add(upR, 0.16, 0, -0.12, p); add(loR, -0.55, -0.3, 0, p); }
-  }
-  // ---- walking
-  if (wWalk > 0.001) {
-    const w = wWalk, ph = n.ph * TAU, v = clamp(n.v, 0, 2.6);
-    const amp = clamp(0.22 + v * 0.2, 0.18, 0.62) * G.stride;
-    const sL = Math.sin(ph), cL = Math.cos(ph);
-    // legs: the thigh swings, the knee folds in the swing phase and a little at heel strike
-    const leg = (th, sh, ft, phl) => {
-      const s = Math.sin(phl), c = Math.cos(phl);
-      const thA = -amp * s;
-      add(th, thA, 0, 0, w);
-      // the knee folds through the swing (peaking as the foot passes under the body) and gives
-      // a little as the heel takes the weight
-      const sw = Math.max(0, Math.cos(phl + 0.2));
-      const knee = 0.05 + (0.45 + v * 0.15) * sw * sw * sw + 0.1 * Math.max(0, Math.sin(phl - 0.4)) * Math.max(0, c + 0.2);
-      add(sh, knee, 0, 0, w);
-      // the foot: toes up at heel strike, flat in the stance, heel up at push-off
-      const footW = -0.2 * Math.max(0, s) * Math.max(0, 1 - sw) + 0.55 * Math.pow(Math.max(0, -s), 4) + 0.1 * sw;
-      add(ft, footW - thA - knee, 0, 0, w);
-    };
-    leg(thL, shL, ftL, ph);
-    leg(thR, shR, ftR, ph + Math.PI);
-    // pelvis: a bob twice a cycle, a sway over the standing leg, a turn with the stride
-    OFF[1] += (-0.016 + 0.016 * Math.cos(ph * 2)) * G.bounce * clamp(v, 0.3, 1.6) * w;
-    OFF[0] += 0.018 * sL * G.sway * w;
-    add(hips, 0, -0.1 * sL * amp, -0.035 * sL * G.sway, w);
-    add(spine, 0.03 + v * 0.03 + (n.lean || 0), 0.04 * sL * amp, 0.02 * sL * G.sway, w);
-    add(chest, 0, 0.06 * sL * amp, 0, w);
-    add(head, -0.03 - v * 0.02, -0.08 * sL * amp, 0, w);
-    // arms swing against the legs (the right less with something in that hand)
-    const sw = G.swing * (0.6 + v * 0.45);
-    const carry = clamp(K.carry, 0, 1);
-    add(upL, sw * sL, 0, 0.02, w);
-    add(loL, -0.12 - 0.22 * Math.max(0, -sL) * (0.5 + v * 0.4), 0, 0, w);
-    add(upR, -sw * sL * (1 - carry * 0.75), 0, -0.02 - carry * 0.07, w);
-    add(loR, (-0.12 - 0.22 * Math.max(0, sL) * (0.5 + v * 0.4)) * (1 - carry * 0.8), 0, 0, w);
-  }
-  // ---- sitting on a bench: the thighs as level as the seat allows, the feet on the ground
-  if (wSit > 0.001) {
-    const w = wSit, sc = n.sc, l = n.legK;
-    const H = (n.seat || 0.45) + 0.085;                   // the hip joints over the seat
-    const Lt = 0.4 * l * sc, Ls = 0.4 * l * sc, K0 = 0.08 * sc + Ls;
-    const th = Math.acos(clamp((H - K0) / Lt, 0, 1));
-    OFF[1] += (H / sc - 0.92 * l + 0.04) * w;
-    OFF[2] += -0.06 * w;
-    const spread = 0.05 + ((s0 * 7) % 1) * 0.1;
-    add(thL, -th, 0, spread, w); add(shL, th, 0, -spread * 0.5, w); add(thR, -th, 0, -spread, w); add(shR, th, 0, spread * 0.5, w);
-    add(spine, -0.08, 0, 0, w); add(chest, 0.04, 0, 0, w);
-    // hands resting on the thighs
-    add(upL, -0.17, 0, -0.3, w); add(loL, -0.78, 0, 0, w); add(upR, -0.17, 0, 0.3, w); add(loR, -0.78, 0, 0, w);
-  }
-  // ---- sitting on the ground: knees up with the arms round them, or the legs out in front
-  // leaning back on the hands (n.gv)
-  if (wGnd > 0.001) {
-    const w = wGnd, sc = n.sc, l = n.legK;
-    if (!n.gv) {
-      OFF[1] += (0.12 / sc - 0.92 * l + 0.04) * w;
-      OFF[2] += -0.12 * w;
-      add(thL, -2.4, 0, 0.1, w); add(shL, 2.95, 0, -0.06, w); add(ftL, -0.45, 0, 0, w);
-      add(thR, -2.4, 0, -0.1, w); add(shR, 2.95, 0, 0.06, w); add(ftR, -0.45, 0, 0, w);
-      add(spine, 0.14, 0, 0, w); add(chest, 0.08, 0, 0, w); add(head, -0.2, 0, 0, w);
-      add(upL, ARMS.hugL[0], ARMS.hugL[1], ARMS.hugL[2], w); add(loL, ARMS.hugL[3], ARMS.hugL[4], 0, w);
-      add(upR, ARMS.hugL[0], -ARMS.hugL[1], -ARMS.hugL[2], w); add(loR, ARMS.hugL[3], -ARMS.hugL[4], 0, w);
-    } else {
-      OFF[1] += (0.135 / sc - 0.92 * l + 0.04) * w;
-      OFF[2] += -0.2 * w;
-      add(thL, -1.55, 0, 0.12, w); add(shL, 0.05, 0, 0, w); add(ftL, 0.3, 0, 0, w);
-      add(thR, -1.9, 0, -0.12, w); add(shR, 0.8, 0, 0, w); add(ftR, 1.0, 0, 0, w);
-      add(spine, -0.32, 0, 0, w); add(chest, 0.05, 0, 0, w); add(head, 0.15, 0, 0, w);
-      add(upL, ARMS.backL[0], ARMS.backL[1], ARMS.backL[2], w); add(loL, ARMS.backL[3], ARMS.backL[4], 0, w);
-      add(upR, ARMS.backL[0], -ARMS.backL[1], -ARMS.backL[2], w); add(loR, ARMS.backL[3], -ARMS.backL[4], 0, w);
+  const G = n.G, K = n.k, T = n.kt, s0 = n.seed2 || 0, sc = n.sc || 1, S = n.S, legK = n.legK || 1;
+  const e = 1 - exp(-dt * 5.5);
+  for (const key in T) K[key] = (K[key] || 0) + (T[key] - (K[key] || 0)) * e;
+  const wW = smoothW(K.walk), wS = smoothW(K.sit), wG = smoothW(K.gnd), w0 = max(0, 1 - wW - wS - wG);
+  Q.fill(0); for (let b = 0; b < NB; b++) Q[b * 4 + 3] = 1;
+  V.fill(0); F[0].fill(0); F[1].fill(0);
+  let ox = 0, oy = 0, oz = 0, girL = 0, girR = 0;        // hips offset, shoulder girdles (forward)
+  for (const a of ARM) { a.q[0] = a.q[1] = a.q[2] = 0; a.q[3] = 1; a.e = a.t = a.hx = a.hz = a.p = 0; a.g = 0.25; }
+  // posture
+  addV(1, G.slouch, 0, 0, 1); addV(2, G.slouch * 0.7, 0, 0, 1); addV(3, G.slouch * 0.5, 0, 0, 1); addV(4, -G.slouch * 1.6, 0, 0, 1);
+  let armW = 0;
+  const br = sin(t * 1.55 + s0);
+  addV(2, -br * 0.012, 0, 0, 1);
+
+  // ---- standing: the weight rests on one leg and changes over now and then, with a small step
+  if (w0 > 0.001) {
+    const per = 6 + rnd01(s0, 1) * 5, q = t / per + s0, i0 = Math.floor(q), u = q - i0;
+    const st = (i, k) => rnd01(i + s0 * 3.3, k);
+    const chg = sstep(0, 0.09, u), prev = st(i0 - 1, 2) < 0.5 ? -1 : 1, cur = st(i0, 2) < 0.5 ? -1 : 1;
+    const side = lerp(prev, cur, sstep(0, 0.16, u)) * (0.75 + 0.25 * sin(t * 0.3 + s0));     // -1 left leg, 1 right
+    ox += side * 0.034 * w0; oy += (-0.006 - 0.004 * abs(side)) * w0;
+    addV(0, 0.01, side * 0.05, side * 0.045, w0); addV(1, 0, -side * 0.03, -side * 0.055, w0); addV(2, 0, side * 0.01, -side * 0.012 + 0.008 * wob(t * 0.4, s0), w0);
+    addV(4, 0.02 * wob(t * 0.35, s0 + 4), 0, side * 0.015, w0);
+    for (let i = 0; i < 2; i++) {
+      const sd = i ? 1 : -1, rest = clamp(-side * sd, 0, 1);
+      const at = (k) => { const r = clamp((k === i0 ? cur : prev) * -sd, 0, 1); return [sd * (G.width - 0.006 + st(k, 5 + i) * 0.018 + r * 0.03), 0.015 + r * (st(k, 7 + i) * 0.11 - 0.02) - 0.01]; };
+      const a = at(i0 - 1), b = at(i0), mv = max(0, sin(PI * chg)) * min(1, abs(a[0] - b[0]) * 25 + abs(a[1] - b[1]) * 12);
+      addF(i, w0, lerp(a[0], b[0], chg), ANKLE + 0.02 * mv + 0.012 * rest * st(i0, 11), lerp(a[1], b[1], chg), 0.1 * mv + 0.12 * rest * st(i0, 11), sd * (G.turnOut + 0.1 + rest * 0.16), 1);
+    }
+    // the arms: hanging, or one of the ways to stand
+    if (n.idleK !== i0 && !(n.kt.phone > 0.5) && !(n.kt.call > 0.5)) {
+      n.idleK = i0; const r = st(i0, 20); let k = r < 0.42 ? 'hang' : IDLES[1 + Math.floor(rnd01(i0, s0 + 21) * 6)];
+      if (n.noIdle || (k === 'strap' && !n.bagR) || (k === 'hair' && !n.longHair)) k = 'hang';
+      n.idle = k;
+    }
+    armW += w0;
+    for (let i = 0; i < 2; i++) {
+      const sd = i ? 1 : -1, z = clamp(side * sd, -1, 1);
+      ARM[i].mix(armFK(TMP, sd, 0.02 + 0.03 * wob(t * 0.31, s0 + i * 7), 0.085 + 0.02 * max(0, z) + br * 0.006, G.elbow + 0.08 * max(0, -z), 0.12, 0, -0.06, 0.03, 0.28 + 0.1 * wob(t * 0.2, s0 + i)), w0 / armW);
     }
   }
-  // ---- upper-body overlays
-  const talk = clamp(K.talk, 0, 1);
-  if (talk > 0.001) {
-    // the hands come up now and then to make a point; nods
-    const g1 = Math.max(0, Math.sin(t * 0.9 + s0 * 3)) ** 3, g2 = Math.max(0, Math.sin(t * 0.7 + s0 * 5 + 2)) ** 3;
-    const flick = Math.sin(t * 5.3 + s0) * 0.12;
-    add(upR, -0.35 * g1, 0, 0.08 * g1, talk); add(loR, -0.9 * g1 + flick * g1, 0.4 * g1, 0, talk);
-    add(upL, -0.25 * g2, 0, -0.05 * g2, talk); add(loL, -0.8 * g2 - flick * g2, -0.3 * g2, 0, talk);
-    add(head, 0.05 * Math.sin(t * 2.3 + s0), 0.06 * Math.sin(t * 0.6 + s0), 0.03 * Math.sin(t * 0.8), talk);
+  // ---- walking and running
+  if (wW > 0.001) {
+    const w = wW, v = clamp(n.v, 0.02, 4) / sc, run = sstep(1.95, 3.1, n.v), beta = lerp(0.6, 0.3, run), str = n.strideM || 1.36, amp = clamp(v / 1.15, 0.25, 1.15);
+    const range = str * beta * lerp(1, 0.8, run), off = lerp(-0.05, -0.12, run), pS = lerp(-0.2 - 0.12 * min(1, v / 1.4), -0.05, run), pO = lerp(0.72 + 0.32 * min(1, v / 1.4), 0.95, run), lift = lerp(0.055 + 0.02 * G.bounce, 0.26, run);
+    for (let i = 0; i < 2; i++) {
+      const sd = i ? 1 : -1, ph = fract(n.ph + i * 0.5); let y, z, p, toe;
+      if (ph < beta) { stance(ph / beta, range, off, pS, pO, fs); y = fs.y; z = fs.z; p = fs.p; toe = 1; } else {
+        const q = (ph - beta) / (1 - beta);
+        stance(1, range, off, pS, pO, fs); stance(0, range, off, pS, pO, fe);
+        z = lerp(fs.z, fe.z, smoother(q)); y = lerp(fs.y, fe.y, q) + lift * Math.pow(sin(PI * Math.pow(q, lerp(1, 0.62, run))), 1.2);
+        const pm = lerp(0.14, 0.55, run); p = q < 0.5 ? lerp(fs.p, pm, sstep(0, 0.5, q)) : lerp(pm, fe.p, sstep(0.5, 1, q)); toe = 1 - sstep(0, 0.25, q);
+      }
+      addF(i, w, sd * lerp(G.width, 0.06, run), y, z, p, sd * G.turnOut, toe);
+    }
+    const ph = n.ph * TAU, sn = sin(ph), cs = cos(ph);
+    // the hips over the standing leg (see the player's walk in player/anim.js)
+    let H = 0;
+    for (let k = -2; k <= 2; k++) {
+      const u = fract((n.ph + k * 0.03) * 2) * 0.5 / beta;
+      stance(min(u, 1), range, off, pS, pO, fs);
+      const kn = 0.1 + 0.2 * exp(-(((u - 0.2) / 0.13) ** 2)) + 0.05 * sstep(0.7, 0.86, u), a = THIGH * legK, b = SHIN * legK;
+      H += fs.y + sqrt(max(0.1, a * a + b * b + 2 * a * b * cos(kn) - fs.z * fs.z));
+    }
+    const hyW = H / 5 + 0.05 - HIP_Y * legK, hyR = -0.055 + 0.05 * cos(2 * TAU * (n.ph - (beta * 0.5 + 0.25)));
+    oy += lerp(hyW, hyR, run) * w; ox += -sn * 0.022 * G.sway * amp * w * (1 - run * 0.5);
+    const hy = cs * lerp(0.1, 0.15, run) * amp, hz = -sin(ph) * 0.05 * G.sway * amp, lean = 0.015 + (n.lean || 0) + 0.02 * max(0, v - 1.1) + run * 0.14, tw = cos(ph - 0.3) * lerp(0.08, 0.16, run) * amp;
+    addV(0, 0.03 + run * 0.06, hy, hz, w); addV(1, lean + cos(ph * 2) * 0.012 * amp, -hy * 0.6 - tw * 0.35, -hz * 0.8, w); addV(2, lean * 0.4, -hy * 0.7 - tw * 0.65, -hz * 0.35 + sin(ph * 2 - 0.5) * 0.01, w);
+    const ry = hy * 0.3 + tw; addV(3, -lean * 0.5, ry * 0.45, 0, w); addV(4, -lean * 0.8 - 0.02 + cos(ph * 2) * 0.018 * amp, ry * 0.45, hz * 0.1, w);
+    armW += w;
+    const sw = lerp(G.swing, 0.72, run) * amp;
+    for (let i = 0; i < 2; i++) {
+      const sd = i ? 1 : -1, o = i ? PI : 0, a = cos(ph - G.lag + o), al = cos(ph - G.lag - 0.55 + o), fwd = max(0, -a), fl = max(0, -al), bl = max(0, al), hold = i ? clamp(K.carry || 0, 0, 1) : 0, k = 1 - hold * 0.8;
+      ARM[i].mix(armFK(TMP, sd, lerp(-0.01, -0.16, run) + a * sw * k, lerp(0.085 + (bl * 0.03 - fwd * 0.045) * amp, 0.16, run), lerp((G.elbow + 0.06 + (fl * 0.38 - bl * 0.05) * amp) * lerp(1, 0.35, hold), 1.4 + fwd * 0.3 - max(0, a) * 0.3, run),
+        lerp(0.15, 0.4, run), lerp(-0.12 * fwd * amp, -0.3, run), lerp(-0.07 + 0.12 * sin(ph - 1.4 + o) * amp, 0.05, run), 0.04, lerp(0.32 + 0.12 * fl * amp, 0.85, run)), w / armW);
+      if (i) girR += -a * 0.1 * amp * w * k; else girL += -a * 0.1 * amp * w;
+    }
   }
-  const laugh = clamp(K.laugh, 0, 1);
-  if (laugh > 0.001) {
-    const q = Math.sin(t * 15) * 0.03;
-    add(head, -0.22 + q, 0, 0, laugh); add(chest, -0.06 + q, 0, 0, laugh); add(spine, 0.05, 0, 0, laugh);
-    add(upL, -0.2, 0, 0.05, laugh * 0.5); add(loL, -1.3, 0.2, 0, laugh * 0.5);
+  // ---- sitting on a bench or a chair
+  if (wS > 0.001) {
+    const w = wS, H = ((n.seat || 0.45) + 0.085) / sc, sp = 0.05 + rnd01(s0, 3) * 0.09, tuck = rnd01(s0, 4), back = n.back ? 1 : 0;
+    oy += (H + 0.05 - HIP_Y * legK) * w; oz += -0.06 * w;
+    addV(0, -0.12 - back * 0.12, 0.03 * wob(t * 0.2, s0), 0, w); addV(1, 0.08 + 0.05 * wob(t * 0.17, s0 + 2) - back * 0.02, 0, 0.02 * wob(t * 0.23, s0), w); addV(2, 0.06 + back * 0.04, 0, 0, w); addV(4, 0.02, 0, 0, w);
+    for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1, f = i === (tuck > 0.5 ? 1 : 0) ? 0.08 : -0.03; addF(i, w, sd * (0.09 + sp), ANKLE + (f < 0 ? 0.015 : 0), 0.36 * legK + f - 0.06, f < 0 ? 0.12 : 0, sd * (0.1 + sp), 1); }
+    armW += w;
+    for (let i = 0; i < 2; i++) ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.12 + sp * 0.5, -0.17 + 0.01 * wob(t * 0.4, s0 + i), 0.27, 1, -0.4, -0.5, 0.0, 0.25, 0, 0.18), w / armW);
   }
-  const phone = clamp(K.phone, 0, 1);
-  if (phone > 0.001) {
-    // the phone held in front of the chest, the head bent over it
-    add(upR, -0.043, 0.011, 0.606, phone); add(loR, -1.531, 0, 0, phone); add(handR, PH[0], PH[1], PH[2], phone);
-    add(upL, -0.18, -0.1, -0.1, phone * 0.6); add(loL, -1.3, 0.6, 0, phone * 0.6);
-    add(head, 0.38, 0, 0, phone); add(neck, 0.1, 0, 0, phone);
+  // ---- sitting on the ground: knees up, arms round them; or legs out, leaning back on the hands
+  if (wG > 0.001) {
+    const w = wG, gv = n.gv;
+    oy += (0.115 / sc + 0.05 - HIP_Y * legK) * w; oz += (gv ? -0.2 : -0.12) * w;
+    if (gv) {
+      addV(0, -0.35, 0, 0, w); addV(1, -0.05, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.16, 0, 0, w);
+      addF(0, w, -0.12, ANKLE + 0.01, 0.6, -0.35, -0.3, 0); addF(1, w, 0.14, ANKLE, 0.33, 0, 0.15, 1);
+    } else {
+      addV(0, -0.12, 0, 0, w); addV(1, 0.3, 0, 0, w); addV(2, 0.22, 0, 0, w); addV(3, -0.1, 0, 0, w); addV(4, -0.25, 0, 0, w);
+      addF(0, w, -0.1, ANKLE, 0.33, 0, -0.1, 1); addF(1, w, 0.1, ANKLE, 0.35, 0, 0.1, 1);
+    }
+    armW += w;
+    for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1; ARM[i].mix(gv ? armTo(TMP, sd, 0.24, -0.36, -0.2, 0.6, 0, -1, -0.4, -1.1, 0, 0.05) : armTo(TMP, sd, i ? 0.02 : 0.05, i ? -0.12 : -0.15, 0.4, 1, -0.5, 0, 0.1, 0.1, -0.5, 0.45), w / armW); }
   }
-  const umb = clamp(K.umb, 0, 1);
-  if (umb > 0.001) {
-    // right hand up on the umbrella's shaft (the umbrella hangs on the chest bone)
-    const kill = (b) => { const i = b * 3; A[i] *= 1 - umb; A[i + 1] *= 1 - umb; A[i + 2] *= 1 - umb; };
-    kill(upR); kill(loR); kill(handR);
-    add(upR, -0.178, 0.131, -0.037, umb); add(loR, -1.465, 0.448, 0, umb); add(handR, 0, 0.5, 0, umb);
+
+  // ---- what the upper body does besides
+  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.talk || 0) * 0.7, 0, 1);
+  // the ways to stand, each eased in and out
+  for (let i = 1; i < IDLES.length; i++) { const k = IDLES[i], key = 'i_' + k, on = (idle === k && w0 > 0.5) || (k === 'pockets' && T.pockets > 0.5 && wS < 0.5 && wG < 0.5); K[key] = (K[key] || 0) + ((on ? 1 : 0) - (K[key] || 0)) * (1 - exp(-dt * 3.2)); }
+  let w = smoothW(K.i_pockets) * (1 - busy);
+  if (w > 0.002) for (let i = 0; i < 2; i++) ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.185, -0.235, 0.075 + ARM[i].q[0] * 0.05, 1, -0.1, -0.75, 0.1, 0.35, 0.05, 0.35, 1), w);
+  w = smoothW(K.i_cross) * (1 - busy) * still;
+  if (w > 0.002) { ARM[0].mix(armTo(TMP, -1, -0.09, 0.0, 0.2, 1, -0.6, 0.1, -0.2, 0, -0.1, 0.3), w); ARM[1].mix(armTo(TMP, 1, -0.1, -0.045, 0.175, 1, -0.55, 0.15, 0.1, 0.1, 0, 0.4), w); addV(1, -0.03, 0, 0, w); }
+  w = smoothW(K.i_hip) * (1 - busy) * still;
+  if (w > 0.002) { const i = rnd01(s0, 31) < 0.5 ? 0 : 1; ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.2, -0.2, 0.05, 1, 0, -0.55, -0.5, 0.5, -0.5, 0.35), w); addV(0, 0, 0, (i ? 1 : -1) * 0.03, w); }
+  w = smoothW(K.i_clasp) * (1 - busy) * still;
+  if (w > 0.002) for (let i = 0; i < 2; i++) ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.045, -0.31 - i * 0.02, 0.17, 1, 0.1, -0.5, 0.1, 0.15, -0.25, 0.45), w);
+  w = smoothW(K.i_strap) * (1 - busy);
+  if (w > 0.002) ARM[1].mix(armTo(TMP, 1, 0.125, 0.02, 0.17, 1, -0.7, -0.1, 0.4, -0.2, 0, 0.75), w);
+  w = smoothW(K.i_hair) * (1 - busy) * still;
+  if (w > 0.002) { const c = 0.5 + 0.5 * sin(t * 1.4 + s0); ARM[0].mix(armTo(TMP, -1, 0.1, 0.33 - c * 0.12, 0.06 + c * 0.03, 1, -0.35, 0.5, 0.5, -0.3, 0, 0.35), w * 0.95); addV(4, 0.03, 0.12, -0.08, w); }
+
+  w = clamp(K.talk || 0, 0, 1);
+  if (w > 0.002) {
+    // the hands come up to make a point, together or by turns; nods and tilts with it
+    const g1 = max(0, sin(t * 0.93 + s0 * 3)) ** 2, g2 = max(0, sin(t * 0.71 + s0 * 5 + 2)) ** 2, b1 = sin(t * 5.1 + s0), b2 = sin(t * 4.3 + s0 * 2);
+    ARM[1].mix(armTo(TMP, 1, 0.21 + 0.05 * b2, -0.1 + 0.035 * b1, 0.24 + 0.03 * b2, 0.7, -1, -0.4, 0.7 + 0.25 * b1, -0.2 + 0.25 * b1, 0, 0.12), g1 * w * (1 - clamp((K.umb || 0) + (K.carry || 0), 0, 1)) * 0.95);
+    ARM[0].mix(armTo(TMP, -1, 0.2 + 0.04 * b1, -0.12 + 0.03 * b2, 0.23, 0.7, -1, -0.4, 0.6 + 0.2 * b2, -0.2 - 0.2 * b2, 0, 0.15), g2 * w * 0.9);
+    addV(4, 0.05 * sin(t * 2.3 + s0) * (0.4 + g1), 0.07 * sin(t * 0.6 + s0), 0.05 * sin(t * 0.8 + s0), w); addV(2, 0, 0.05 * (g1 - g2), 0, w); addV(1, 0.03 * (g1 + g2), 0, 0, w);
   }
-  const carry = clamp(K.carry, 0, 1);
-  if (carry > 0.001 && wWalk < 0.999) add(upR, 0, 0, -0.08, carry * (1 - wWalk));
-  if (n.extra) for (const [b, x, y, z] of n.extra) add(b, x, y, z, 1);
-  // ---- the head looks about
-  if (n.look) {
-    const [ly, lp] = n.look;
-    add(neck, lp * 0.3, ly * 0.35, 0, 1); add(head, lp * 0.7, ly * 0.65, 0, 1);
+  w = clamp(K.laugh || 0, 0, 1);
+  if (w > 0.002) {
+    const q = sin(t * 14) * 0.025; addV(4, -0.2 + q, 0, 0.04, w); addV(2, 0.05 + q, 0, 0, w); addV(1, 0.06, 0, 0, w); girL += 0.02 * w; girR += 0.02 * w;
+    ARM[0].mix(rnd01(s0, 8) < 0.5 ? armTo(TMP, -1, 0.0, -0.13, 0.17, 1, -0.5, 0, -0.1, 0.1, 0, 0.3) : armTo(TMP, -1, 0.045, 0.27, 0.16, 0.9, -0.8, 0.1, 0.2, -0.3, 0, 0.3), w * 0.9);
+  }
+  w = smoothW(K.phone);
+  if (w > 0.002) {
+    // the phone in front of the chest, the thumb busy, the head bent over it
+    ARM[1].mix(armTo(TMP, 1, 0.075, 0.0, 0.24, 0.8, -1, -0.15, 0.72, 0.12, 0.05, 0.42, 0.25 + 0.2 * max(0, sin(t * 6 + s0))), w);
+    addV(4, 0.3, -0.06, 0, w); addV(3, 0.14, 0, 0, w); addV(2, 0.03, 0, 0, w);
+  }
+  w = smoothW(K.call);
+  if (w > 0.002) { ARM[1].mix(armTo(TMP, 1, 0.118, 0.318, 0.045, 1, -0.75, 0.25, 0.15, 0.1, 0.35, 0.4), w); addV(4, 0.02, 0, 0.1, w); }
+  w = smoothW(K.umb);
+  if (w > 0.002) ARM[1].mix(armTo(TMP, 1, 0.17, -0.12, 0.19, 0.9, -1, -0.5, 0.1, -0.15, -0.1, 0.85), w);
+  w = smoothW(K.till);
+  if (w > 0.002) {
+    // behind a counter: hands on it, one now and then busy with the till
+    const b = sstep(0.2, 0.6, wob(t * 0.55, s0)), tap = b * 0.02 * max(0, sin(t * 7));
+    ARM[1].mix(armTo(TMP, 1, 0.16 - 0.05 * b, -0.19 + 0.05 * b - tap, 0.29 + 0.05 * b, 1, -0.5, -0.6, -0.55, -0.55 + 0.2 * b, 0, 0.15), w);
+    ARM[0].mix(armTo(TMP, -1, 0.17, -0.2, 0.28, 1, -0.5, -0.6, -0.55, -0.6, 0, 0.12), w); addV(1, 0.06, 0, 0, w); addV(4, 0.12 * b, 0, 0, w);
+  }
+  w = clamp(K.carry || 0, 0, 1);
+  if (w > 0.002) ARM[1].mix(armFK(TMP, 1, ARM[1].q[0] * 0.6 + 0.02, 0.13, 0.08, 0, 0, -ARM[1].q[0] * 0.9 + 0.05, -0.13, 0.9), w * (1 - clamp(K.umb || 0, 0, 1)));
+  w = smoothW(K.give);
+  if (w > 0.002) { ARM[1].mix(armTo(TMP, 1, 0.1, 0.0, 0.42, 0.8, -1, -0.2, 0.9, 0, 0, 0.3), w); addV(1, 0.1, 0, 0, w); }
+  if (K.bow > 0.002) { w = K.bow; addV(1, 0.28, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.15, 0, 0, w); }
+  if (n.extra) for (const [b, x, y, z] of n.extra) { const k = [B.hips, B.spine, B.chest, B.neck, B.head].indexOf(b); if (k >= 0) addV(k, x, y, z, 1); }
+  // the head looks about, the shoulders a little with it
+  if (n.look) { const ly = n.look[0], lp = n.look[1]; addV(2, 0, ly * 0.1, 0, 1); addV(3, lp * 0.35, ly * 0.35, 0, 1); addV(4, lp * 0.65, ly * 0.55, -ly * 0.05, 1); }
+
+  // ---- put together: trunk
+  OFF[0] = ox; OFF[1] = oy; OFF[2] = oz;
+  rot(B.hips, V[0], V[1], V[2]); rot(B.spine, V[3], V[4], V[5]); rot(B.chest, V[6], V[7], V[8]); rot(B.neck, V[9], V[10], V[11]); rot(B.head, V[12], V[13], V[14]);
+  rot(B.hair, clamp(-0.05 * n.v * wW - V[12] * 0.35, -0.3, 0.3) + 0.012 * sin(t * 2.1 + s0) + 0.02 * wW * cos(n.ph * TAU * 2), 0, 0.012 * wob(t, s0));
+  // legs: from the hip joint (in the hips' frame) to the ankle
+  const hq = B.hips * 4, qx = -Q[hq], qy = -Q[hq + 1], qz = -Q[hq + 2], qw = Q[hq + 3], shx = S ? S[B.hips * 3] : 1, a = THIGH * legK, b = SHIN * legK, hipY = HIP_Y * legK + oy;
+  for (let i = 0; i < 2; i++) {
+    const L = SIDE[i], f = F[i], sd = L.sd, vx = f[0] - ox, vy = f[1] - hipY, vz = f[2] - oz;
+    // into the hips' frame (the inverse rotation), then from the joint
+    const cx = qy * vz - qz * vy + qw * vx, cy = qz * vx - qx * vz + qw * vy, cz = qx * vy - qy * vx + qw * vz;
+    let dx = vx + 2 * (qy * cz - qz * cy) - sd * HPX * shx, dy = vy + 2 * (qz * cx - qx * cz) + 0.05, dz = vz + 2 * (qx * cy - qy * cx);
+    let D = sqrt(dx * dx + dy * dy + dz * dz); const lim = (a + b) * 0.9985;
+    if (D > lim) { const k = lim / D; dx *= k; dy *= k; dz *= k; D = lim; }
+    const ck = clamp((D * D - a * a - b * b) / (2 * a * b), -1, 1), kn = Math.acos(ck), al = atan2(b * sin(kn), a + b * ck);
+    // the knee points where the foot does, more or less
+    const yaw = f[4] * 0.75, cyw = cos(yaw), syw = sin(yaw), rx = dx * cyw - dz * syw, rz = dx * syw + dz * cyw;
+    const z = Math.asin(clamp(rx / D, -1, 1)), x = atan2(-rz, -dy) - al;
+    rot(L.th, x, yaw, z); rot(L.sh, kn, 0, 0);
+    const pit = f[3] - V[0] - x - kn; rot(L.ft, pit, f[4] - yaw - V[1] * 0.8, -z - V[2]); rot(L.to, -max(0, f[3]) * f[5] * 0.95, 0, 0);
+  }
+  // arms and hands
+  for (let i = 0; i < 2; i++) {
+    const L = SIDE[i], A = ARM[i], sd = L.sd, o = L.up * 4, gir = i ? girR : girL;
+    rot(L.cl, 0, -sd * gir, sd * (0.012 * br * 0.5 + max(0, -A.q[0]) * 0.12));
+    Q[o] = A.q[0]; Q[o + 1] = A.q[1]; Q[o + 2] = A.q[2]; Q[o + 3] = A.q[3];
+    rot(L.lo, -A.e, A.t * 0.6 * sd, 0); rot(L.hand, A.hx, A.t * 0.4 * sd, A.hz * sd);
+    const g = A.g, k = -sd;
+    rot(L.f1, 0, 0, k * (0.12 + g * 1.25)); rot(L.f2, 0, 0, k * (0.15 + g * 1.4)); rot(L.i1, 0, 0, k * (0.06 + g * 1.1)); rot(L.i2, 0, 0, k * (0.1 + g * 1.3));
+    rot(L.t1, -0.1 - A.p * 0.3, 0, k * (0.1 + g * 0.5)); rot(L.t2, 0, 0, k * (0.15 + g * 0.6 + A.p * 0.4));
   }
   return n;
 }
+const smoothW = (x) => (x > 0 ? (x < 1 ? x * x * (3 - 2 * x) : 1) : 0);
 
-// Forward kinematics: the pose in A / OFF and the person's bone scales S (NB * 3) to skin
-// matrices in the person's frame, out: NB rows of a 3x4 matrix.
+// Forward kinematics: the pose and the person's bone scales S (NB * 3) to skin matrices in the
+// person's frame, out: NB rows of a 3x4 matrix.
 const RW = new Float32Array(NB * 9), PW = new Float32Array(NB * 3);
 export function fk(S, out) {
   for (let b = 0; b < NB; b++) {
-    const i3 = b * 3;
-    const x = A[i3], y = A[i3 + 1], z = A[i3 + 2];
-    const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
-    // R = Ry * Rx * Rz
-    const r00 = cy * cz + sy * sx * sz, r01 = -cy * sz + sy * sx * cz, r02 = sy * cx;
-    const r10 = cx * sz, r11 = cx * cz, r12 = -sx;
-    const r20 = -sy * cz + cy * sx * sz, r21 = sy * sz + cy * sx * cz, r22 = cy * cx;
-    const p = PARENT[b], o9 = b * 9, R = REST[b];
+    const i3 = b * 3, i4 = b * 4, x = Q[i4], y = Q[i4 + 1], z = Q[i4 + 2], w = Q[i4 + 3], p = PARENT[b], o9 = b * 9, R = REST[b];
+    const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+    const r00 = 1 - yy - zz, r01 = xy - wz, r02 = xz + wy, r10 = xy + wz, r11 = 1 - xx - zz, r12 = yz - wx, r20 = xz - wy, r21 = yz + wx, r22 = 1 - xx - yy;
     let px, py, pz;
     if (p < 0) {
       RW[o9] = r00; RW[o9 + 1] = r01; RW[o9 + 2] = r02; RW[o9 + 3] = r10; RW[o9 + 4] = r11; RW[o9 + 5] = r12; RW[o9 + 6] = r20; RW[o9 + 7] = r21; RW[o9 + 8] = r22;
-      px = R[0] + OFF[0]; py = R[1] + OFF[1]; pz = R[2] + OFF[2];
+      px = R[0]; py = R[1]; pz = R[2];
     } else {
-      const q9 = p * 9, P = REST[p], q3 = p * 3;
+      const q9 = p * 9, P = REST[p], q3 = p * 3, k = p === 0 ? 1 : 0;
       const a00 = RW[q9], a01 = RW[q9 + 1], a02 = RW[q9 + 2], a10 = RW[q9 + 3], a11 = RW[q9 + 4], a12 = RW[q9 + 5], a20 = RW[q9 + 6], a21 = RW[q9 + 7], a22 = RW[q9 + 8];
       RW[o9] = a00 * r00 + a01 * r10 + a02 * r20; RW[o9 + 1] = a00 * r01 + a01 * r11 + a02 * r21; RW[o9 + 2] = a00 * r02 + a01 * r12 + a02 * r22;
       RW[o9 + 3] = a10 * r00 + a11 * r10 + a12 * r20; RW[o9 + 4] = a10 * r01 + a11 * r11 + a12 * r21; RW[o9 + 5] = a10 * r02 + a11 * r12 + a12 * r22;
       RW[o9 + 6] = a20 * r00 + a21 * r10 + a22 * r20; RW[o9 + 7] = a20 * r01 + a21 * r11 + a22 * r21; RW[o9 + 8] = a20 * r02 + a21 * r12 + a22 * r22;
-      // the offset from the parent, in the parent's scale
-      const dx = (R[0] - P[0]) * S[q3], dy = (R[1] - P[1]) * S[q3 + 1], dz = (R[2] - P[2]) * S[q3 + 2];
-      px = PW[q3] + a00 * dx + a01 * dy + a02 * dz;
-      py = PW[q3 + 1] + a10 * dx + a11 * dy + a12 * dz;
-      pz = PW[q3 + 2] + a20 * dx + a21 * dy + a22 * dz;
+      // the offset from the parent, in the parent's scale (the hips carry the pose's offset)
+      const dx = (R[0] - P[0]) * S[q3] + k * OFF[0], dy = (R[1] - P[1]) * S[q3 + 1] + k * OFF[1], dz = (R[2] - P[2]) * S[q3 + 2] + k * OFF[2];
+      px = PW[q3] + a00 * dx + a01 * dy + a02 * dz; py = PW[q3 + 1] + a10 * dx + a11 * dy + a12 * dz; pz = PW[q3 + 2] + a20 * dx + a21 * dy + a22 * dz;
     }
     PW[i3] = px; PW[i3 + 1] = py; PW[i3 + 2] = pz;
     // skin = [Rw * diag(S)] (v - rest) + pw
-    const s0 = S[i3], s1 = S[i3 + 1], s2 = S[i3 + 2];
-    const m00 = RW[o9] * s0, m01 = RW[o9 + 1] * s1, m02 = RW[o9 + 2] * s2;
-    const m10 = RW[o9 + 3] * s0, m11 = RW[o9 + 4] * s1, m12 = RW[o9 + 5] * s2;
-    const m20 = RW[o9 + 6] * s0, m21 = RW[o9 + 7] * s1, m22 = RW[o9 + 8] * s2;
-    const o = b * 12;
+    const s0 = S[i3], s1 = S[i3 + 1], s2 = S[i3 + 2], o = b * 12;
+    const m00 = RW[o9] * s0, m01 = RW[o9 + 1] * s1, m02 = RW[o9 + 2] * s2, m10 = RW[o9 + 3] * s0, m11 = RW[o9 + 4] * s1, m12 = RW[o9 + 5] * s2, m20 = RW[o9 + 6] * s0, m21 = RW[o9 + 7] * s1, m22 = RW[o9 + 8] * s2;
     out[o] = m00; out[o + 1] = m01; out[o + 2] = m02; out[o + 3] = px - (m00 * R[0] + m01 * R[1] + m02 * R[2]);
     out[o + 4] = m10; out[o + 5] = m11; out[o + 6] = m12; out[o + 7] = py - (m10 * R[0] + m11 * R[1] + m12 * R[2]);
     out[o + 8] = m20; out[o + 9] = m21; out[o + 10] = m22; out[o + 11] = pz - (m20 * R[0] + m21 * R[1] + m22 * R[2]);
   }
   return out;
 }
-// the world position of bone b after the last fk (in the person's frame)
+// the position of bone b after the last fk (in the person's frame)
 export function boneAt(b) { return [PW[b * 3], PW[b * 3 + 1], PW[b * 3 + 2]]; }
 
 // Place the person's frame in the world: out = T(x, y, z) * Ry(yaw) * scale(sc) * local
 export function compose(local, x, y, z, yaw, sc, out) {
-  const c = Math.cos(yaw) * sc, s = Math.sin(yaw) * sc;
+  const c = cos(yaw) * sc, s = sin(yaw) * sc;
   for (let b = 0; b < NB; b++) {
     const o = b * 12;
-    const a0 = local[o], a1 = local[o + 1], a2 = local[o + 2], a3 = local[o + 3];
-    const b0 = local[o + 4], b1 = local[o + 5], b2 = local[o + 6], b3 = local[o + 7];
-    const c0 = local[o + 8], c1 = local[o + 9], c2 = local[o + 10], c3 = local[o + 11];
+    const a0 = local[o], a1 = local[o + 1], a2 = local[o + 2], a3 = local[o + 3], b0 = local[o + 4], b1 = local[o + 5], b2 = local[o + 6], b3 = local[o + 7], c0 = local[o + 8], c1 = local[o + 9], c2 = local[o + 10], c3 = local[o + 11];
     // Ry rows: [c 0 s], [0 sc 0], [-s 0 c]
     out[o] = c * a0 + s * c0; out[o + 1] = c * a1 + s * c1; out[o + 2] = c * a2 + s * c2; out[o + 3] = c * a3 + s * c3 + x;
     out[o + 4] = sc * b0; out[o + 5] = sc * b1; out[o + 6] = sc * b2; out[o + 7] = sc * b3 + y;
@@ -247,3 +360,4 @@ export function compose(local, x, y, z, yaw, sc, out) {
   }
   return out;
 }
+export { NB, BI };
