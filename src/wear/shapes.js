@@ -1,0 +1,574 @@
+// The cuts: how each kind of garment is built round a body, what it covers, where it hangs in a
+// shop and which slot it takes. The same numbers tell the painter where hems, cuffs and seams are.
+//
+// Tiles (a garment has one square picture; fractions of it, x to the right, y down):
+//   TOP   torso all round x 0-1 y 0-.5 (middle of the back at the edges), sleeve x 0-.5 y .5-1,
+//         hood and collar x .5-1 y .5-1 (its lowest strip: ribs, lining, straps)
+//   LEGS  one trouser leg x 0-.5, the other x .5-1; they meet at the middle of the front / inseam
+//   SKIRT all round, waist at the top; DRESS torso y 0-.36, skirt .36-.72, sleeve and collar below
+//   FULL  shoes and accessories: their own little layouts
+import { Mesher, cross, norm, add, scl, sub, mix } from './mesh.js';
+import { TAU, TORSO, ARM, LEG, clamp01, lerp, sstep, ringPt, torsoW, byHeight } from './rig.js';
+import { ZONE, ARM_CUT, LEG_CUT, torso, arm, legs, upper, sole, rows, skirtW, wob, crease, openA, footX, footW, interp, hand } from './surf.js';
+import { headPoint } from './body.js';
+
+const bits = (...z) => z.reduce((m, k) => m | (1 << ZONE[k]), 0);
+export const has = (f, w) => (' ' + f + ' ').includes(' ' + w + ' ');
+
+// ---------------------------------------------------------------- tops
+// hem, air at chest / waist / hem, sleeve end (0: none), air of the sleeve above / below,
+// cuff and hem band, collar, front, blouse (bulge above the band), len: front opening
+const T = (o) => ({ slot: 'top', tier: 0, hem: 0.88, ch: 0.02, wa: 0.026, he: 0.028, sl: 0, su: 0.018, sf: 0.018, band: 0, cuff: 0, col: '', blouse: 0, front: '', sex: 2, ...o });
+export const TOPS = {
+  tee: T({ rail: 'tee', sl: 1.135, su: 0.02, sf: 0.034, hem: 0.875 }),
+  baby: T({ rail: 'tee', sl: 1.21, su: 0.008, sf: 0.011, hem: 1.015, ch: 0.006, wa: 0.008, he: 0.008, sex: 1 }),
+  boxy: T({ rail: 'tee', sl: 1.085, su: 0.032, sf: 0.046, hem: 0.93, ch: 0.036, wa: 0.05, he: 0.054 }),
+  tank: T({ rail: 'tee', cut: 'tank', hem: 0.93, ch: 0.007, wa: 0.009, he: 0.01 }),
+  corset: T({ rail: 'tee', cut: 'corset', hem: 0.985, ch: 0.007, wa: 0.003, he: 0.008, sex: 1 }),
+  ls: T({ rail: 'long', sl: 0.858, su: 0.02, sf: 0.02, hem: 0.875, cuff: 0.03 }),
+  lsfit: T({ rail: 'long', sl: 0.852, su: 0.007, sf: 0.007, hem: 0.965, ch: 0.006, wa: 0.008, he: 0.008, sex: 1 }),
+  shirt: T({ rail: 'long', sl: 0.858, su: 0.02, sf: 0.017, hem: 0.835, ch: 0.026, wa: 0.034, he: 0.034, cuff: 0.055, col: 'shirt', front: 'buttons', tail: 0.04 }),
+  shirtc: T({ rail: 'long', sl: 0.858, su: 0.016, sf: 0.014, hem: 1.0, ch: 0.016, wa: 0.02, he: 0.02, cuff: 0.05, col: 'shirt', front: 'buttons', sex: 1 }),
+  shirtss: T({ rail: 'long', sl: 1.125, su: 0.026, sf: 0.04, hem: 0.88, ch: 0.028, wa: 0.038, he: 0.04, col: 'camp', front: 'buttons' }),
+  knit: T({ rail: 'long', sl: 0.848, su: 0.024, sf: 0.026, hem: 0.895, ch: 0.028, wa: 0.034, he: 0.03, cuff: 0.055, band: 0.055, blouse: 0.012, thick: 1 }),
+  knitc: T({ rail: 'long', sl: 0.848, su: 0.022, sf: 0.026, hem: 1.02, ch: 0.022, wa: 0.026, he: 0.02, cuff: 0.055, band: 0.05, blouse: 0.01, thick: 1, sex: 1 }),
+  cardi: T({ rail: 'long', slot: 'outer', tier: 1, sl: 0.848, su: 0.024, sf: 0.026, hem: 0.88, ch: 0.03, wa: 0.036, he: 0.034, cuff: 0.05, band: 0.05, blouse: 0.008, front: 'open', gap: 0.2, thick: 1 }),
+  cardic: T({ rail: 'long', slot: 'outer', tier: 1, sl: 0.848, su: 0.018, sf: 0.02, hem: 1.0, ch: 0.018, wa: 0.022, he: 0.018, cuff: 0.045, band: 0.045, front: 'open', gap: 0.22, thick: 1, sex: 1 }),
+  vestk: T({ rail: 'long', cut: 'vest', hem: 0.92, ch: 0.02, wa: 0.026, he: 0.022, band: 0.05, thick: 1 }),
+  crew: T({ rail: 'hoodie', sl: 0.85, su: 0.03, sf: 0.032, hem: 0.905, ch: 0.034, wa: 0.044, he: 0.03, cuff: 0.055, band: 0.055, blouse: 0.018, thick: 1 }),
+  hoodie: T({ rail: 'hoodie', sl: 0.85, su: 0.032, sf: 0.034, hem: 0.9, ch: 0.036, wa: 0.046, he: 0.03, cuff: 0.055, band: 0.06, blouse: 0.02, col: 'hood', thick: 1 }),
+  hoodc: T({ rail: 'hoodie', sl: 0.85, su: 0.026, sf: 0.032, hem: 1.02, ch: 0.028, wa: 0.034, he: 0.022, cuff: 0.055, band: 0.05, blouse: 0.012, col: 'hood', thick: 1, sex: 1 }),
+  zip: T({ rail: 'hoodie', slot: 'outer', tier: 1, sl: 0.85, su: 0.032, sf: 0.034, hem: 0.9, ch: 0.038, wa: 0.048, he: 0.032, cuff: 0.055, band: 0.06, blouse: 0.02, col: 'hood', front: 'open', gap: 0.13, thick: 1 }),
+  zipc: T({ rail: 'hoodie', slot: 'outer', tier: 1, sl: 0.85, su: 0.026, sf: 0.03, hem: 1.02, ch: 0.028, wa: 0.034, he: 0.022, cuff: 0.055, band: 0.05, blouse: 0.012, col: 'hood', front: 'open', gap: 0.12, thick: 1 }),
+  vesthood: T({ rail: 'hoodie', slot: 'outer', tier: 1, cut: 'vest', hem: 0.96, ch: 0.03, wa: 0.036, he: 0.03, band: 0.05, col: 'hood', front: 'open', gap: 0.14, thick: 1 }),
+  track: T({ rail: 'hoodie', slot: 'outer', tier: 1, sl: 0.85, su: 0.026, sf: 0.026, hem: 0.915, ch: 0.032, wa: 0.038, he: 0.026, cuff: 0.045, band: 0.05, blouse: 0.012, col: 'stand', front: 'open', gap: 0.1 }),
+  bomber: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.85, su: 0.042, sf: 0.046, hem: 0.935, ch: 0.05, wa: 0.064, he: 0.034, cuff: 0.055, band: 0.065, blouse: 0.03, col: 'rib', front: 'open', gap: 0.15, thick: 1 }),
+  varsity: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.85, su: 0.036, sf: 0.04, hem: 0.915, ch: 0.044, wa: 0.054, he: 0.032, cuff: 0.055, band: 0.06, blouse: 0.022, col: 'rib', front: 'open', gap: 0.15, thick: 1 }),
+  leather: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.852, su: 0.026, sf: 0.024, hem: 0.93, ch: 0.036, wa: 0.036, he: 0.03, cuff: 0.03, col: 'lapel', front: 'open', gap: 0.2, thick: 1 }),
+  jacket: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.852, su: 0.028, sf: 0.027, hem: 0.915, ch: 0.04, wa: 0.044, he: 0.038, cuff: 0.05, band: 0.05, col: 'shirt', front: 'open', gap: 0.16, thick: 1 }),
+  puffer: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.85, su: 0.054, sf: 0.05, hem: 0.93, ch: 0.066, wa: 0.072, he: 0.056, cuff: 0.03, band: 0.03, col: 'stand', front: 'open', gap: 0.12, puff: 0.014, thick: 1 }),
+  parka: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.85, su: 0.042, sf: 0.042, hem: 0.72, ch: 0.05, wa: 0.056, he: 0.066, cuff: 0.04, col: 'hoodfur', front: 'open', gap: 0.14, thick: 1 }),
+  coat: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.85, su: 0.034, sf: 0.036, hem: 0.42, ch: 0.044, wa: 0.044, he: 0.075, cuff: 0.03, col: 'lapel', front: 'open', gap: 0.18, thick: 1, tile: 'LONG' }),
+  blazer: T({ rail: 'jacket', slot: 'outer', tier: 2, sl: 0.855, su: 0.028, sf: 0.026, hem: 0.835, ch: 0.036, wa: 0.034, he: 0.042, cuff: 0.03, col: 'lapel', front: 'open', gap: 0.17, thick: 1 }),
+  vest: T({ rail: 'jacket', cut: 'vest', hem: 0.97, ch: 0.014, wa: 0.014, he: 0.016, front: 'buttons' }),
+  pvest: T({ rail: 'jacket', slot: 'outer', tier: 2, cut: 'vest', hem: 0.94, ch: 0.056, wa: 0.062, he: 0.05, band: 0.03, col: 'stand', front: 'open', gap: 0.14, puff: 0.014, thick: 1 }),
+};
+export const TOP_Y = 1.482;
+
+// ---------------------------------------------------------------- trousers, shorts
+// waist, hem; radius of the leg at thigh / knee / hem (0: as tight as the leg plus air), hip air
+const L = (o) => ({ slot: 'bottom', rail: 'jeans', waist: 1.005, hem: 0.045, hip: 0.012, th: 0, kn: 0.08, he: 0.085, air: 0.006, stack: 0.3, sex: 2, ...o });
+export const LEGS = {
+  jeans: L({ kn: 0.082, he: 0.086, stack: 0.5, hip: 0.012, air: 0.012 }),
+  baggy: L({ waist: 0.985, kn: 0.106, he: 0.108, hip: 0.024, air: 0.024, stack: 1, hem: 0.022 }),
+  huge: L({ waist: 0.98, kn: 0.132, he: 0.158, hip: 0.032, air: 0.034, stack: 1, hem: 0.012 }),
+  flare: L({ waist: 0.985, kn: 0.068, he: 0.126, hip: 0.005, air: 0.005, stack: 0.15, hem: 0.018 }),
+  slim: L({ waist: 0.99, kn: 0.0, he: 0.054, hip: 0.006, air: 0.007, stack: 0.55, hem: 0.075 }),
+  slacks: L({ kn: 0.09, he: 0.096, hip: 0.016, air: 0.016, stack: 0.2, hem: 0.035 }),
+  cargo: L({ waist: 0.99, kn: 0.1, he: 0.098, hip: 0.022, air: 0.022, stack: 0.9, hem: 0.03, pock: 1 }),
+  sweat: L({ kn: 0.09, he: 0.06, hip: 0.02, air: 0.02, stack: 0.8, hem: 0.075, cuff: 1 }),
+  wsweat: L({ waist: 0.99, kn: 0.108, he: 0.122, hip: 0.022, air: 0.022, stack: 0.7, hem: 0.02 }),
+  capri: L({ waist: 0.985, kn: 0.076, he: 0.078, hip: 0.01, air: 0.011, stack: 0, hem: 0.29 }),
+  jorts: L({ rail: 'skirt', waist: 0.985, kn: 0.118, he: 0.126, hip: 0.024, air: 0.026, stack: 0, hem: 0.44 }),
+  shorts: L({ rail: 'skirt', waist: 0.99, kn: 0.105, he: 0.108, hip: 0.018, air: 0.02, stack: 0, hem: 0.56 }),
+  hot: L({ rail: 'skirt', waist: 0.99, kn: 0.1, he: 0.098, hip: 0.008, air: 0.012, stack: 0, hem: 0.715, sex: 1 }),
+};
+const K = (o) => ({ slot: 'bottom', rail: 'skirt', tile: 'SKIRT', waist: 0.995, hem: 0.7, hip: 0.008, flare: 0.05, sex: 1, wave: 0, ...o });
+export const SKIRTS = {
+  mini: K({ hem: 0.695, flare: 0.028 }), pleat: K({ hem: 0.68, flare: 0.075, wave: 0.012, folds: 22 }),
+  midi: K({ hem: 0.36, flare: 0.075, wave: 0.012, folds: 9 }), maxi: K({ hem: 0.09, flare: 0.12, wave: 0.02, folds: 9 }),
+};
+const D = (o) => ({ slot: 'top', dress: 1, rail: 'dress', tile: 'DRESS', cut: 'tank', hem: 0.62, ch: 0.007, wa: 0.01, flare: 0.06, wave: 0.014, folds: 8, tier: 0, sl: 0, su: 0.008, sf: 0.01, he: 0.03, sex: 1, ...o });
+export const DRESSES = { slip: D({ hem: 0.5, flare: 0.05 }), mdress: D({ hem: 0.665, flare: 0.07 }), maxid: D({ hem: 0.12, flare: 0.12, wave: 0.022 }) };
+
+// ---------------------------------------------------------------- shoes
+// W / TOP: outline and top line; so: thickness of the sole, heel: of its back part, shaft: height
+const W1 = [[-0.08, 0], [-0.076, 0.021], [-0.064, 0.034], [-0.04, 0.041], [0, 0.043], [0.06, 0.047], [0.12, 0.05], [0.16, 0.047], [0.185, 0.038], [0.2, 0.022], [0.206, 0]];
+const wide = (k, z = 1) => W1.map(([a, b]) => [a < 0 ? a : a * z, b * k]);
+const LOWT = [[-0.08, 0.072], [-0.066, 0.088], [-0.04, 0.094], [-0.012, 0.097], [0.02, 0.101], [0.05, 0.093], [0.09, 0.076], [0.13, 0.062], [0.165, 0.053], [0.19, 0.045], [0.206, 0.036]];
+const S = (o) => ({ slot: 'shoes', rail: 'shoes', tile: 'SHOE', W: W1, TOP: LOWT, so: 0.028, heel: 0, shaft: 0, ankle: 0.05, e: 2.5, sex: 2, ...o });
+export const SHOES = {
+  skate: S({ W: wide(1.14), so: 0.034, puff: 1, TOP: LOWT.map(([z, y]) => [z, y + (z < 0.06 ? 0.012 : 0.009)]), e: 2.9 }),
+  low: S({}), high: S({ shaft: 0.165, ankle: 0.053, so: 0.03 }), sock: S({ W: wide(0.96), shaft: 0.15, ankle: 0.043, so: 0.03 }),
+  clog: S({ W: wide(1.08), so: 0.034, TOP: LOWT.map(([z, y]) => [z, z < -0.03 ? 0.05 : y]) }),
+  flat: S({ W: wide(0.86), so: 0.014, open: 1, TOP: [[-0.08, 0.058], [-0.06, 0.066], [0, 0.045], [0.07, 0.036], [0.1, 0.05], [0.15, 0.046], [0.19, 0.036], [0.206, 0.03]], sex: 1 }),
+  loafer: S({ W: wide(0.94, 1.02), so: 0.022, heel: 0.012, TOP: [[-0.08, 0.062], [-0.066, 0.078], [-0.03, 0.074], [0.02, 0.076], [0.045, 0.085], [0.09, 0.07], [0.14, 0.056], [0.18, 0.047], [0.21, 0.036]] }),
+  mary: S({ W: wide(0.96), so: 0.034, heel: 0.022, open: 1, TOP: [[-0.08, 0.07], [-0.066, 0.086], [-0.03, 0.075], [0.03, 0.06], [0.08, 0.062], [0.13, 0.06], [0.17, 0.052], [0.206, 0.04]], sex: 1 }),
+  boot: S({ so: 0.036, heel: 0.012, shaft: 0.225, ankle: 0.052, W: wide(1.02) }),
+  boots: S({ so: 0.018, heel: 0.03, shaft: 0.33, ankle: 0.054, W: wide(0.92, 1.05), TOP: LOWT.map(([z, y]) => [z * 1.05, y - (z > 0.1 ? 0.008 : 0)]) }),
+  plat: S({ so: 0.062, heel: 0.022, shaft: 0.25, ankle: 0.054, W: wide(1.04), lift: 0.034 }),
+  plats: S({ so: 0.06, heel: 0.016, W: wide(1.06), lift: 0.03, TOP: LOWT }),
+  furb: S({ so: 0.034, shaft: 0.3, ankle: 0.075, W: wide(1.08), fur: 1, sex: 1 }),
+  knee: S({ so: 0.05, heel: 0.022, shaft: 0.425, ankle: 0.052, W: wide(1.0), lift: 0.024, sex: 1 }),
+};
+
+// ---------------------------------------------------------------- accessories
+const A = (slot, o) => ({ slot, rail: 'acc', tile: 'ACC', sex: 2, ...o });
+export const ACCS = {
+  cap: A('hat'), beanie: A('hat'), skull: A('hat'), beret: A('hat'), bucket: A('hat'),
+  glasses: A('glasses'), goggle: A('glasses'),
+  scarf: A('neck'), choker: A('neck'), neck: A('neck'),
+  bag: A('bag'), tote: A('bag'), sling: A('bag'), backpack: A('bag'),
+  belt: A('belt'), chain: A('belt'), gloves: A('arms'), armw: A('arms'),
+  socks: A('legs'), sockk: A('legs'), legw: A('legs'),
+};
+export const CUTS = {};
+for (const [k, v] of [...Object.entries(TOPS), ...Object.entries(LEGS), ...Object.entries(SKIRTS), ...Object.entries(DRESSES), ...Object.entries(SHOES), ...Object.entries(ACCS)]) CUTS[k] = { cut2: v.cut, ...v, id: k, kind: TOPS[k] ? 'top' : LEGS[k] ? 'legs' : SKIRTS[k] ? 'skirt' : DRESSES[k] ? 'dress' : SHOES[k] ? 'shoe' : 'acc' };
+
+export const RAILS = [
+  ['tee', 'T-shirts & tops'], ['long', 'Shirts & knitwear'], ['hoodie', 'Hoodies & sweats'], ['jacket', 'Jackets & coats'],
+  ['jeans', 'Jeans & trousers'], ['skirt', 'Skirts & shorts'], ['dress', 'Dresses'], ['shoes', 'Shoes'], ['acc', 'Accessories'],
+];
+export const SLOTS = ['top', 'outer', 'bottom', 'shoes', 'belt', 'hat', 'glasses', 'neck', 'bag', 'arms', 'legs'];
+
+// details that change the build and not only the picture
+export function geoFlags(cut, flags) {
+  const c = CUTS[cut];
+  if (!c) throw new Error('no cut ' + cut);
+  const o = [];
+  if (c.kind === 'dress' && has(flags, 'sleeves')) o.push('sleeves');
+  if (c.kind === 'top' && c.slot === 'top' && has(flags, 'crop')) o.push('crop');
+  if (cut === 'cap' && has(flags, 'back')) o.push('back');
+  if (c.kind === 'legs' && has(flags, 'rip') && c.kn > 0.075) o.push('rip');
+  return o.join(' ');
+}
+
+// ---------------------------------------------------------------- tiles
+export const TILE = {
+  TOP: { t: [0, 0, 1, 0.5], s: [0, 0.5, 0.5, 0.5], c: [0.5, 0.5, 0.5, 0.5], yT: [TOP_Y, 0.78] },
+  LONG: { t: [0, 0, 1, 0.5], s: [0, 0.5, 0.5, 0.5], c: [0.5, 0.5, 0.5, 0.5], yT: [TOP_Y, 0.4] },
+  DRESS: { t: [0, 0, 1, 0.36], s: [0, 0.72, 0.5, 0.28], c: [0.5, 0.72, 0.5, 0.28], k: [0, 0.36, 1, 0.36], yT: [TOP_Y, 0.95] },
+  LEGS: { l: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]], yL: [1.02, 0.0] }, SKIRT: { k: [0, 0, 1, 1] },
+};
+export const S_Y = [1.436, 0.836];     // sleeve: heights at the top and the bottom of its region
+const at = (R, u, v) => [R[0] + R[2] * u, R[1] + R[3] * v];
+
+// folds: stacks of cloth over the shoe, creases round the knee and the elbow
+const stackFold = (o, q) => (sd, y, t) => {
+  if (y > 0.94) return 0;
+  let f = 0;
+  const lowK = o.stack * sstep(0.34, 0.08, y), a = t * TAU, up = sstep(0.8, 0.72, y);
+  if (q) f += lowK * 0.0125 * crease(y, a, 82, sd + 2) + up * (0.0045 * wob(y * 13, a * 1.4 + sd, 3) * (0.4 + o.stack) + (0.3 + 0.7 * o.stack) * 0.0075 * crease(y, a, 58, sd + 5) * Math.exp(-(((y - 0.45) / 0.1) ** 2)));
+  else f += lowK * 0.0065 * Math.sin(y * 62 + 1.6 * Math.sin(a + sd) + Math.sin(2 * a));
+  return f;
+};
+const sleeveFold = (c, q) => (y, a) => {
+  const loose = clamp01((c.sf - 0.008) / 0.022), end = c.sl || 0.85;
+  if (!loose || end > 1) return 0;
+  const ce = end + (c.cuff || 0), lo = sstep(1.06, 0.92, y) * sstep(ce - 0.004, ce + 0.02, y), el = Math.exp(-(((y - 1.1) / 0.075) ** 2));
+  return loose * (q ? 0.0085 * lo * crease(y, a, 96, 1) + 0.006 * el * crease(y, a, 78, 4) + 0.0025 * wob(y * 21, a * 1.5, 5) : 0.004 * lo * Math.sin(y * 70 + 1.5 * Math.sin(a)));
+};
+const torsoFold = (c, q) => (y, a) => {
+  if (!q) return c.puff ? c.puff * (Math.abs(Math.sin((y - c.hem) * 41)) - 0.4) : 0;
+  if (c.puff) return c.puff * (Math.pow(Math.abs(Math.sin((y - c.hem) * 41)), 0.6) - 0.5) + 0.002 * wob(a * 6, y * 30, 2);
+  const loose = clamp01((c.wa - 0.006) / 0.035);
+  return loose * sstep(1.38, 1.2, y) * (0.0045 * wob(a * 2.6, y * 11, 1) + 0.0035 * Math.sin(a * 5 + y * 9 + Math.sin(y * 17)) * sstep(1.25, 0.95, y) + (c.blouse ? 0.008 * crease(y, a * 1.5, 46, 2) * sstep(c.hem + 0.24, c.hem + 0.09, y) : 0));
+};
+
+// ---------------------------------------------------------------- building
+// cut, sex, quality (0: people, 1: the player), details -> { mesh, hide: zones of the skin it
+// covers, over: zones of the clothes under it, lift }
+export function buildCut(id, sex, q, flags = '') {
+  const c0 = CUTS[id], M = new Mesher();
+  let c = c0;
+  if (has(flags, 'crop') && c.kind === 'top') c = { ...c, hem: Math.max(c.hem, 1.0) };
+  if (has(flags, 'sleeves') && c.kind === 'dress') c = { ...c, sl: 0.855 };
+  const r = { hide: 0, over: 0, lift: c.lift || 0 };
+  ({ top: buildTop, dress: buildTop, legs: buildLegs, skirt: buildSkirt, shoe: buildShoe, acc: buildAcc })[c.kind](M, sex, q, c, r);
+  const m = M.finish();
+  // through the holes of ripped wide trousers the knees show
+  if (has(flags, 'rip') && c.kind === 'legs') r.hide &= ~bits('leg2', 'leg3', 'leg4');
+  return { ...m, ...r };
+}
+
+function buildTop(M, sex, q, c, r) {
+  const Q = TILE[c.tile || 'TOP'], uvT = (t, y) => at(Q.t, t, clamp01((Q.yT[0] - y) / (Q.yT[0] - Q.yT[1]))), dress = c.kind === 'dress';
+  const uvS = (t, y) => at(Q.s, t, clamp01((S_Y[0] - y) / (S_Y[0] - S_Y[1]))), uvC = (u, v) => at(Q.c, clamp01(u), clamp01(v));
+  const hem = dress ? 0.98 : c.hem, by = c.band ? hem + c.band : hem;
+  const ease = (y) => {
+    let e = y > 1.32 ? lerp(c.ch, 0.004 + c.ch * 0.42, sstep(1.32, 1.46, y)) : y > 1.1 ? lerp(c.wa, c.ch, sstep(1.1, 1.32, y)) : lerp(dress ? c.wa : c.he, c.wa, sstep(by, 1.1, y));
+    if (c.blouse) e += c.blouse * Math.exp(-(((y - by - 0.055) / 0.05) ** 2));
+    if (c.band && y < by) e = Math.min(e, 0.012 + c.tier * 0.006);
+    // loose cloth hangs straight down from the chest and the shoulder blades
+    const hang = clamp01((c.wa - 0.01) / 0.03);
+    return [lerp(0, (sex ? 0.146 : 0.163) + c.ch, hang * (c.band && y < by ? 0 : 1)) * (y < 1.32 ? 1 : 0), e, y < 1.27 ? hang * ((sex ? 0.117 : 0.112) + c.ch * 0.85) * (c.band && y < by ? 0 : 1) : 0, y < 1.27 ? hang * (0.101 + c.ch * 0.8) * (c.band && y < by ? 0 : 1) : 0];
+  };
+  const open = c.front === 'open';
+  const gap = open ? (y) => lerp(c.gap * 0.75, c.gap * (c.band ? 0.8 : 1.35), sstep(1.36, hem, y)) + (c.col === 'lapel' ? 0.2 * sstep(1.12, 1.42, y) : 0.14 * sstep(1.32, 1.46, y)) : 0;
+  const f = torsoFold(c, q), n = Math.round((1.48 - hem) / (q ? 0.022 : c.puff ? 0.04 : 0.075));
+  const keep = [1.365, 1.2, 1.02, 0.785].concat(c.band ? [by, by + 0.012, by + 0.05] : [], [1.46, 1.446, 1.428, 1.402]);
+  const lo = (y) => (c.tier ? 0 : Math.max(0, (y > 1.32 ? lerp(c.ch, 0.004 + c.ch * 0.42, sstep(1.32, 1.46, y)) : Math.min(c.ch, c.wa)) - 0.006));
+  const top = c.col === 'turtle' ? 1.478 : 1.472, drop = c.col === 'shirt' || c.col === 'camp' ? 0.03 : c.cut2 === 'vest' ? 0.02 : 0.03;
+  const nc = open ? (q ? 45 : 15) : q ? 44 : 14;
+  torso(M, sex, { top, hem, drop, ease, n, nc, open: gap, keep, uv: uvT, fold: (y, a) => (c.band && y < by ? (q ? 0.0008 * Math.sin(a * 60) : 0) : f(y, a)), lo, w: hem < 0.9 ? (p) => skirtW(p) : null, hemDrop: c.tail ? (a) => -c.tail * (0.5 + 0.5 * Math.cos(2 * a)) + c.tail * 0.3 : null });
+  // cloth turned in at the hem (seen from below and through an open front)
+  if (q) torso(M, sex, { top: hem + 0.03, hem: hem + 0.0005, drop: 0, ease: (y) => { const e = ease(hem + 0.001); return [Math.max(0, e[0] - 0.006), e[1] - 0.005 - 0.004 * ((y - hem) / 0.03), Math.max(0, e[2] - 0.006), Math.max(0, e[3] - 0.006)]; }, n: 1, nc, open: gap, keep: [], uv: (t) => uvT(t, hem + 0.012), fold: () => 0, zone: ZONE.trim, w: hem < 0.9 ? skirtW : null });
+  const Y = ['yoke', 'chest', 'belly', 'pelvis'], cutY = [1.365, 1.2, 1.02, 0.785];
+  const bare = c.cut2 === 'tank' || c.cut2 === 'corset';
+  Y.forEach((z, i) => { if (hem <= cutY[i] + 0.002 && !(i === 0) && !(bare && i <= 1)) { if (!open) { r.hide |= 1 << ZONE[z]; if (c.tier) r.over |= 1 << ZONE[z]; } } });
+  if (c.sl) {
+    const e = (y) => { let k = y > 1.15 ? c.su : lerp(c.sf, c.su, sstep(1.0, 1.16, y)); if (c.sl > 1.05) k = lerp(c.sf, c.su, sstep(c.sl, 1.36, y)); if (c.cuff && y < c.sl + c.cuff) k = Math.min(k, 0.008 + c.tier * 0.005 + (c.thick ? 0.003 : 0)); else if (c.blouse) k += c.blouse * 0.5 * Math.exp(-(((y - c.sl - c.cuff - 0.035) / 0.035) ** 2)); return k; };
+    const sf = sleeveFold(c, q);
+    for (const sd of [-1, 1]) {
+      const n1 = c.sl > 1.05 ? (q ? 9 : 2) : (q ? 26 : c.puff ? 9 : 6);
+      const ko = c.cuff ? [c.sl + c.cuff, c.sl + c.cuff + 0.012] : [];
+      const F = (y, a) => (c.cuff && y < c.sl + c.cuff ? 0 : sf(y, a) + (c.puff ? c.puff * 0.8 * (Math.abs(Math.sin((y - c.sl) * 44)) - 0.5) : 0));
+      arm(M, sex, sd, { end: c.sl, ease: e, yoke: 0.004 + c.ch * 0.42 + 0.004, n: n1, nc: q ? 22 : 8, uv: uvS, fold: F, keep: ko, lo: (y) => (c.tier ? 0 : Math.max(0, lerp(Math.min(e(y), 0.004 + c.ch * 0.42) * 0.55, e(y), sstep(1.41, 1.3, y)) - 0.005)) });
+      if (q) arm(M, sex, sd, { top: c.sl + 0.022, end: c.sl + 0.0003, ease: (y) => e(c.sl + 0.001) - 0.0045, n: 1, nc: 22, uv: (t) => uvS(t, c.sl + 0.01), zone: ZONE.trim });
+    }
+    ['arm1', 'arm2', 'arm3', 'arm4'].forEach((z, i) => { if (c.sl <= ARM_CUT[i] + 0.012) { r.hide |= 1 << ZONE[z]; if (c.tier) r.over |= 1 << ZONE[z]; } });
+    if (c.tier && c.sl < 1.05) r.over |= bits('trim');
+  }
+  if (c.tier === 0 && c.hem < 0.93) r.tuck = 1;
+  collar(M, sex, q, c, uvC, r);
+  if (dress) {
+    const uvK = (t, y) => at(Q.k, t, clamp01((1.0 - y) / (1.0 - c.hem)));
+    skirt(M, sex, q, { ...c, waist: 0.995, hip: 0.012 }, uvK);
+    r.hide |= bits('pelvis');
+  }
+}
+
+// ---------------------------------------------------------------- collars and hoods
+function collar(M, sex, q, c, uv, r) {
+  const k = sex ? 0.92 : 1, N1 = q ? 36 : 12, e = 0.004 + c.ch * 0.42;
+  const cw = byHeight([[1.43, 'chest'], [1.5, 'neck']]);
+  const W = (p) => { const b = Math.abs(p[0]) > 0.075 ? torsoW([p[0], Math.min(p[1], 1.44), p[2]]) : cw(Math.min(p[1], 1.47)); return b; };
+  // a band round the neck: rows [y, radius out, lean of the front], v from 0 (outside top)
+  const ring = (R, o = {}) => {
+    const g = o.gap || 0, n = R.length - 1, nc = g ? N1 + 1 : N1;
+    M.grid(n, nc, (i, j) => {
+      const a = g ? openA(j, nc, g) : -Math.PI + (j / nc) * TAU;
+      const [y, rr, fz = 0, dy = 0] = R[i], cf = Math.max(0, Math.cos(a));
+      const p = ringPt(0, y - dy * cf * cf - (o.drop || 0) * cf * cf, -0.011, (0.062 + rr) * k, (0.062 + rr) * k, (0.056 + rr + fz * cf) * k, (0.062 + rr) * k, a, 2.1);
+      return { p, uv: uv((j / nc) * (o.u1 ?? 1), lerp(o.v0 ?? 0, o.v1 ?? 1, i / n)), w: W(p), part: ZONE.extra, ao: o.ao ?? 1 };
+    }, { ref: [0, 1.45, 0], skip: g ? (nc - 1) / 2 : -1 });
+  };
+  const col = c.col;
+  if (!col) return;            // (a plain neckline is cut and bound in the picture)
+  if (col === 'rib' || col === 'turtle') { const h = col === 'turtle' ? 0.05 : 0.026; ring([[1.452, 0.024 + e, 0.004, 0.02], [1.462 + h * 0.5, 0.013 + e * 0.6, 0.002, 0.012], [1.466 + h, 0.008 + e * 0.4, 0, 0.012], [1.462 + h, 0.003, 0, 0.012], [1.452, 0.008, 0, 0.02]], { gap: c.front === 'open' ? 0.45 : 0, v0: 0.8, v1: 1 }); return; }
+  if (col === 'stand') { const e2 = e * 0.8; ring([[1.446, 0.032 + e2, 0.006, 0.02], [1.475, 0.021 + e2, 0.008, 0.012], [1.512, 0.018 + e2, 0.012, 0.01], [1.517, 0.013 + e2, 0.01, 0.01], [1.47, 0.012 + e2, 0.004, 0.014]], { gap: 0.4, v0: 0, v1: 0.5 }); return; }
+  if (col === 'shirt' || col === 'camp') {
+    const open = c.front === 'open' || col === 'camp', g = open ? 0.62 : 0.12, nc = N1 + 1;
+    // stand, fold, then the leaf lying on the shoulders with its points in front
+    M.grid(q ? 5 : 3, nc, (i, j) => {
+      const R = q ? [[1.462, 0.004], [1.492, 0.004], [1.501, 0.0085], [1.494, 0.015], [1.474, 0.027], [1.45, 0.04]] : [[1.462, 0.004], [1.5, 0.007], [1.482, 0.021], [1.45, 0.04]];
+      const [y0, r0] = R[i], a = openA(j, nc, g), cf = Math.max(0, Math.cos(a)), leaf = i >= (q ? 3 : 2) ? (i - (q ? 2 : 1)) / (q ? 3 : 2) : 0;
+      const pt = Math.pow(cf, 3) * leaf * (open ? 0.05 : 0.042);
+      const p = ringPt(0, y0 - cf * cf * (open ? 0.036 : 0.024) - pt, -0.011, (0.062 + r0 + e * leaf) * k, (0.062 + r0 + e * leaf) * k, (0.057 + r0 + e * leaf + pt * 0.42) * k, (0.062 + r0 + e * leaf) * k, a, 2.1);
+      return { p, uv: uv(j / nc, lerp(0.02, 0.5, i / (q ? 5 : 3))), w: W(p), part: ZONE.extra };
+    }, { ref: [0, 1.4, 0], skip: (nc - 1) / 2 });
+    return;
+  }
+  if (col === 'lapel') {
+    // collar behind the neck running into two lapels that lie flat on the chest
+    const T0 = TORSO[sex], t = [], n = q ? 4 : 2, m = q ? 24 : 10, len = c.id === 'coat' ? 1.13 : c.id === 'leather' ? 1.17 : 1.14;
+    for (const sd of [-1, 1]) M.grid(m, n, (i, j) => {
+      const s = i / m, w = j / n;
+      // the fold line: from the middle of the back over the shoulder down to the closing point
+      const back = clamp01(s / 0.42), a = lerp(Math.PI, 0.62, back), y = s < 0.42 ? 1.494 - 0.024 * Math.pow(back, 2) : lerp(1.47, len, (s - 0.42) / 0.58);
+      let p, o;
+      const wid = s < 0.42 ? 0.042 : 0.02 + 0.055 * Math.pow(clamp01(1 - (s - 0.42) / 0.58), 0.8) + (Math.abs(s - 0.52) < 0.05 ? -0.018 : 0);
+      if (s < 0.42) { const b = ringPt(0, y, -0.011, 0.07 * k + e, 0.07 * k + e, 0.066 * k + e, 0.07 * k + e, a * sd, 2.1); o = [b[0] * 0.42, 0, (b[2] + 0.011) * 0.42]; const l = Math.hypot(o[0], o[2]) || 1; p = [b[0] + (o[0] / l) * wid * w * 0.8, y - w * w * 0.04 * lerp(1, 0.7, back), b[2] + (o[2] / l) * wid * w * 0.8]; }
+      else {
+        T0(Math.max(1.0, y), t);
+        const gp = lerp(0.052, 0.018, (s - 0.42) / 0.58) + 0.004, x = gp + wid * w, zz = t[4] + (t[2] + c.ch * 0.9 + 0.009) * Math.pow(Math.max(0, 1 - Math.pow(x / (t[1] + c.ch), 2.35)), 1 / 2.35);
+        const yy = y - (s < 0.55 ? 0.02 * w : 0.012 * w);
+        p = [x * sd, yy, zz + 0.004 * Math.sin(Math.PI * w)];
+      }
+      return { p, uv: uv(sd > 0 ? 0.5 + 0.5 * w : 0.5 - 0.5 * w, 0.02 + 0.76 * s), w: W(p), part: ZONE.extra };
+    }, { ref: [0, 1.3, -0.05] });
+    return;
+  }
+  if (col === 'hood' || col === 'hoodfur') {
+    // the hood lying on the back, and a hood that is up (zones "extra" and "trim": one is drawn)
+    const fur = col === 'hoodfur';
+    const n = q ? 12 : 5, m = q ? 30 : 12, e2 = e * 0.8;
+    M.grid(n, m, (i, j) => {
+      const s = i / n, a = lerp(-Math.PI + 0.42, Math.PI - 0.42, j / m), bk = (1 - Math.cos(a)) / 2, ph = s * Math.PI;   // a = +-PI at the front
+      const A = Math.PI - 0 + a, cf = Math.max(0, Math.cos(A));
+      // a soft roll round the neck, deep at the back
+      const fat = lerp(0.014, 0.05, Math.pow(1 - cf, 1.4)) * (0.5 + 0.5 * (1 - cf)) + 0.006, rr = 0.074 * k + e2 + fat * 0.85;
+      const bx = Math.sin(A), bz = Math.cos(A), up = Math.cos(ph) * fat, out = -Math.sin(ph) * fat * -1;
+      const y0 = 1.468 - 0.034 * cf * cf - 0.012 * (1 - cf);
+      const rad = rr + (s < 0.5 ? out * 0.7 : out) - 0.4 * fat;
+      const p = [bx * rad * 1.04, y0 + up * 0.8 - (bz < 0 ? 0.045 * bz * bz * s : 0), -0.012 + bz * rad * (bz > 0 ? 0.93 : 1.12)];
+      return { p, uv: uv(0.04 + 0.92 * (j / m), 0.02 + 0.74 * s), w: W(p), part: ZONE.extra, ao: lerp(0.75, 1, Math.sin(ph)) };
+    }, { ref: [0, 1.45, -0.01] });
+    // strings
+    if (!fur) for (const sd of [-1, 1]) {
+      const T0 = TORSO[sex], t = [], P = [];
+      for (let i = 0; i <= (q ? 8 : 2); i++) { const y = lerp(1.425, 1.27, i / (q ? 8 : 2)); T0(y, t); P.push({ c: [sd * (0.038 + 0.006 * Math.sin(i)), y, t[4] + t[2] + c.ch * (y > 1.36 ? 0.75 : 1) + 0.005], rx: 0.0028, rz: 0.0028, w: torsoW([0, y, 0]) }); }
+      M.tube(P, q ? 5 : 3, { up: [0, 0, 1], uv: (u, v) => uv(0.1 + 0.05 * u, 0.955 + 0.03 * v), isl: 0 });
+      M.part = 0;
+    }
+    return;
+  }
+}
+// a hood worn up, for the player and some people: its own mesh with the garment's picture
+export function buildHoodUp(sex, q) {
+  const M = new Mesher(), n = q ? 26 : 9, m = q ? 24 : 9, Q = TILE.TOP.c, uv = (u, v) => [Q[0] + Q[2] * clamp01(u), Q[1] + Q[3] * clamp01(v)];
+  // u: from the left edge of the face over the head to the right edge; v: from the face backwards
+  for (const inner of q ? [0, 1] : [0]) M.grid(m, n, (i, j) => {
+    const v = i / m, u = j / n, a = lerp(-1.0, 1.0, u) * 2.05, k = inner ? 0.9 : 1;
+    // the rim: an upright oval in front of the ears; the back: closing behind the head
+    const rim = [Math.sin(a) * 0.108, 1.625 + Math.cos(a) * 0.134 - 0.012 * Math.cos(a * 2), 0.062 - 0.035 * (1 - Math.cos(a)) * 0.5 + 0.012 * Math.cos(a)];
+    const low = sstep(1.55, 2.05, Math.abs(a));
+    const mid = [Math.sin(a) * 0.122 * (1 - 0.1 * low), 1.62 + Math.cos(a) * 0.152, -0.03];
+    const bck = [Math.sin(a) * 0.075, 1.6 + Math.cos(a) * 0.1 - 0.06 * low, -0.145 - 0.012 * Math.cos(a)];
+    const end = [0, lerp(1.585, 1.5, low), -0.16];
+    let p = v < 0.4 ? mix(rim, mid, Math.sin((v / 0.4) * Math.PI / 2)) : v < 0.8 ? mix(mid, bck, 1 - Math.cos(((v - 0.4) / 0.4) * Math.PI / 2)) : mix(bck, end, (v - 0.8) / 0.2);
+    // the lowest points run down to the collar
+    const nk = [Math.sign(a) * lerp(0.05, 0.075, v) * (1 - sstep(0.75, 1, v)), 1.45 + 0.012 * v, lerp(0.05, -0.085, v)];
+    p = mix(p, nk, Math.pow(low, 1.3));
+    if (inner) { const c = [0, 1.6, -0.03]; p = add(c, scl(sub(p, c), k)); if (v < 0.05) p = mix(p, rim, 0.8); }
+    else if (q) { const f = 0.003 * wob(a * 5, v * 9, 4); p = add(p, scl(norm(sub(p, [0, 1.6, -0.03])), f)); }
+    return { p, uv: inner ? uv(0.3 + 0.1 * u, 0.9) : uv(0.04 + 0.92 * u, 0.02 + 0.74 * v), w: p[1] < 1.5 ? [['neck', 0.5], ['chest', 0.5]] : p[1] < 1.56 ? [['head', 0.6], ['neck', 0.4]] : [['head', 1]], part: ZONE.extra, ao: inner ? 0.55 : 1 };
+  }, inner ? { dir: null, refRow: () => [0, 1.6, -0.03] } : { ref: [0, 1.6, -0.03] });
+  const m2 = M.finish();
+  return { ...m2, hide: 0, over: 0, lift: 0 };
+}
+
+// ---------------------------------------------------------------- bottoms
+function buildLegs(M, sex, q, c, r) {
+  const Q = TILE.LEGS, uv = (sd, t, y) => at(Q.l[sd < 0 ? 0 : 1], sd < 0 ? 1 - t : t, clamp01((Q.yL[0] - y) / (Q.yL[0] - Q.yL[1])));
+  const cr = 0.785 - (c.hip > 0.02 ? 0.045 : c.hip > 0.01 ? 0.015 : 0);
+  const leg = (y, l) => {
+    // designed half width at this height, never tighter than the leg itself plus some air
+    const kn = c.kn || 0, R = y > 0.47 ? lerp(kn, Math.max(kn, 0.086 + c.air), sstep(0.47, 0.76, y)) : lerp(c.he, kn || c.he, sstep(Math.min(0.12, c.hem + 0.05), 0.47, y));
+    const cuff = c.cuff && y < c.hem + 0.05 ? 1 : 0, R2 = cuff ? 0.047 : R;
+    const o = Math.max(l[1] + (cuff ? 0.004 : c.air), R2), i = Math.max(l[2] + (cuff ? 0.004 : c.air * 0.55), Math.min(R2, 0.099)), f = Math.max(l[3] + (cuff ? 0.004 : c.air), R2 * 1.03), b = Math.max(l[4] + (cuff ? 0.004 : c.air), R2 * 1.05);
+    return { o, i, f, b, x: 0 };
+  };
+  const nl = c.hem > 0.6 ? (q ? 4 : 1) : Math.round((cr - c.hem) / (q ? 0.021 : 0.082));
+  // long wide hems break over the shoe and touch the ground behind
+  const hemDrop = c.hem < 0.1 && !c.cuff && c.kn > 0.09 || c.id === 'flare' ? (sd, t) => 0.028 * Math.max(0, Math.sin(t * TAU)) - 0.006 : null;
+  legs(M, sex, { waist: c.waist, crotch: cr, hem: c.hem, leg, hip: (y) => Math.max(0.005, c.hip * sstep(1.02, 0.9, y) + 0.006), n: nl, nUp: q ? 11 : 4, nc: q ? 30 : 10, uv, fold: stackFold(c, q), hemDrop, lo: (y) => c.hip * sstep(0.8, 0.88, y), keep: c.cuff ? [c.hem + 0.05, c.hem + 0.062] : [] });
+  if (q) for (const sd of [-1, 1]) {
+    // the hem's inside
+    const l = [], y0 = c.hem + 0.0005; LEG[sex](y0, l); const g = leg(y0, l), fo = stackFold(c, q);
+    M.grid(1, 30, (i, j) => {
+      const t = j / 30, a = t * TAU, cc = -Math.cos(a), sn = Math.sin(a), y = y0 + i * 0.03, k = 1 - 0.05 * i, f = fo(sd, y0, t);
+      let px = 0.1 + ((cc > 0 ? g.o : g.i) + f) * cc * k; px = Math.max(px, 0.0015);
+      return { p: [sd * px, y + (hemDrop ? hemDrop(sd, t) : 0), l[5] + ((sn > 0 ? g.f : g.b) + f) * sn * k], uv: uv(sd, t, c.hem + 0.012), w: [['sh' + (sd < 0 ? 'L' : 'R'), 1]], part: ZONE.trim, ao: 0.6 };
+    }, { refRow: () => [sd * 0.1, y0, 0] });
+  }
+  // the waistband stands a little proud
+  waistband(M, sex, q, c, (t, v) => { const sd = t < 0.5 ? -1 : 1, tt = t < 0.5 ? 1 - t * 2 : t * 2 - 1; return uv(sd, tt, c.waist - v * 0.035); });
+  if (c.pock) for (const sd of [-1, 1]) {
+    // cargo pockets on the outside of the thighs
+    const y0 = 0.66, y1 = 0.5, l = []; LEG[sex](0.58, l);
+    const g = leg(0.58, l), n = q ? 4 : 2;
+    M.grid(n + 1, q ? 6 : 3, (i, j) => {
+      const m = q ? 6 : 3, v = clamp01(i / n), u = j / m, rim = i === 0 || i > n || j === 0 || j === m, y = lerp(y0, y1, v), aa = lerp(0.3, 0.7, u) * TAU, cc = -Math.cos(aa), sn = Math.sin(aa), out = rim ? 0.002 : 0.017;
+      return { p: [sd * (0.1 + (g.o + out + stackFold(c, q)(sd, y, u)) * cc), y - (i > n ? 0.004 : 0), l[5] + (sn > 0 ? g.f + out : g.b + out) * sn], uv: uv(sd, lerp(0.3, 0.7, u), y), w: [['th' + (sd < 0 ? 'L' : 'R'), 1]], part: ZONE.leg2 };
+    }, { ref: [sd * 0.1, 0.58, 0] });
+  }
+  r.hide |= bits('pelvis');
+  ['leg1', 'leg2', 'leg3', 'leg4', 'leg5'].forEach((z, i) => { if (c.hem <= LEG_CUT[i] + 0.004) r.hide |= 1 << ZONE[z]; });
+}
+function waistband(M, sex, q, c, uv) {
+  const T0 = TORSO[sex], t = [], nc = q ? 44 : 14, H = q ? [[0.001, 0.0045], [0.003, 0.008], [-0.032, 0.008], [-0.036, 0.004]] : [[0.002, 0.006], [-0.034, 0.007]];
+  M.grid(H.length - 1, nc, (i, j) => {
+    const [dy, o] = H[i], y = c.waist + dy, a = -Math.PI + (j / nc) * TAU; T0(y, t);
+    const e = Math.max(0.005, (c.hip || 0) * sstep(1.02, 0.9, y) + 0.006) + o - 0.004;
+    return { p: ringPt(0, y - 0.006 * Math.cos(a), t[4], t[1] + e, t[1] + e, t[2] + e, t[3] + e, a, 2.35), uv: uv(j / nc, i / (H.length - 1)), w: torsoW([0, y, 0]), part: ZONE.trim };
+  }, { ref: [0, c.waist - 0.02, 0] });
+}
+function skirt(M, sex, q, c, uv) {
+  const T0 = TORSO[sex], t = [], nc = q ? 72 : 20, n = Math.max(q ? 10 : 3, Math.round((c.waist - c.hem) / (q ? 0.03 : 0.09)));
+  const R = rows(c.waist, c.hem, n, [0.95, 0.9]), nr = R.length - 1;
+  const at2 = (y, a, inn) => {
+    T0(Math.max(y, 0.885), t);
+    const s = clamp01((0.95 - y) / 0.6), fl = c.flare * Math.pow(clamp01((0.96 - y) / (0.96 - Math.min(c.hem, 0.6))), 1.15) * (c.hem < 0.5 ? 1 : 1);
+    const fo = c.wave ? c.wave * sstep(0.95, c.hem, y) * (c.folds > 14 ? (((a / TAU) * c.folds * 0.5 + 100) % 1) * 1.6 - 0.8 : Math.sin(a * c.folds + 0.6 * Math.sin(a * 2 + y * 6))) : q ? 0.0025 * wob(a * 3, y * 12, 6) * s : 0;
+    const e = (c.hip || 0.008) + fl + fo - inn, rx = t[1] + e, rf = Math.max(t[2], 0.1) + e, rb = Math.max(t[3] - 0.01 * s, 0.108) + e;
+    return ringPt(0, y - (c.hem < 0.5 ? 0 : 0.012 * Math.cos(a) * -s), t[4], rx, rx, rf, rb, a, lerp(2.35, 2, s));
+  };
+  M.grid(nr, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, y = R[i], p = at2(y, a, 0); return { p, uv: uv(j / nc, y), w: skirtW(p), part: y > 0.79 ? ZONE.pelvis : ZONE.extra }; }, { refRow: (i) => [0, (R[i] + R[i + 1]) / 2, 0] });
+  if (q) M.grid(1, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, p = at2(c.hem, a, 0.004 + 0.004 * i); p[1] += i * 0.02 + 0.0004; return { p, uv: uv(j / nc, c.hem + 0.01), w: skirtW(p), part: ZONE.trim, ao: 0.6 }; }, { refRow: () => [0, c.hem, 0] });
+}
+function buildSkirt(M, sex, q, c, r) {
+  const Q = TILE.SKIRT.k, uv = (t, y) => at(Q, t, clamp01((c.waist + 0.005 - y) / (c.waist + 0.005 - c.hem)));
+  skirt(M, sex, q, c, uv);
+  waistband(M, sex, q, { ...c, hip: 0.008 }, (t, v) => uv(t, c.waist - v * 0.035));
+  r.hide |= bits('pelvis');
+  if (c.hem < 0.2) r.hide |= bits('leg1', 'leg2', 'leg3', 'leg4'); else if (c.hem < 0.5) r.hide |= bits('leg1', 'leg2');
+}
+
+// ---------------------------------------------------------------- shoes
+// tile: the upper x 0-1 y 0-.5 (x along the foot, y from the bottom of one side over the top to
+// the other), the shaft x 0-.5 y .5-1, the sole x .5-1 y .5-.75, tongue, straps, laces .5-1 .75-1
+const SHU = { up: [0, 0, 1, 0.5], sh: [0, 0.5, 0.5, 0.5], so: [0.5, 0.5, 0.5, 0.25], x: [0.5, 0.75, 0.5, 0.25] };
+export { SHU };
+function buildShoe(M, sex, q, c, r) {
+  const k = sex ? 0.91 : 1, U = (R) => (u, v) => at(R, clamp01(u), clamp01(v)), lift = c.lift || 0;
+  const y0 = 0.02, T0 = LEG[sex], l = [];
+  for (const sd of [-1, 1]) {
+    const s = sd < 0 ? 'L' : 'R', X = footX(sd, k), z1 = c.W[c.W.length - 1][0], z0 = c.W[0][0];
+    const TOP = c.shaft ? c.TOP.map(([z, y]) => [z, z < 0.05 ? Math.max(y, 0.1) : y]) : c.TOP;
+    upper(M, sd, { k, z0: z0 + 0.003, z1: z1 - 0.003, y0, W: c.W.map(([z, w]) => [z, Math.max(0.004, w - 0.002)]), TOP, n: q ? 28 : 8, nc: q ? 24 : 9, e: c.e, uv: U(SHU.up) });
+    // the sole: rubber for trainers, thick and lugged for boots; stands lift below the ground of
+    // a bare foot (whoever wears them is drawn that much higher)
+    const thick = c.so - 0.008, yb = (z) => -lift + (c.heel ? 0 : 0) + 0.012 * sstep(0.13, 0.21, z), yt = () => y0 + 0.008 + (c.puff ? 0.004 : 0);
+    const prof = q ? (c.so > 0.045 ? [[1, -0.003], [0.96, 0.001], [0.66, 0.001], [0.62, -0.001], [0.58, 0.001], [0.3, 0.002], [0.05, 0.002], [0, -0.004]] : [[1, -0.003], [0.9, 0.0005], [0.5, 0.0015], [0.1, 0.001], [0, -0.004]]) : [[1, -0.001], [0.06, 0.001], [0, -0.003]];
+    void thick;
+    sole(M, sd, { k, z0, z1, W: c.W, g: 0.003, yb: c.heel ? (z) => -lift + c.heel * 0.75 * sstep(-0.02, 0.0, z) * sstep(0.075, 0.035, z) + 0.012 * sstep(0.13, 0.21, z) : yb, yt, n: q ? 22 : 8, uv: U(SHU.so), prof });
+    if (c.open) {
+      // a strap over the instep
+      const n = q ? 12 : 5, zc = 0.03;
+      M.grid(1, n, (i, j) => { const a = lerp(-1.75, 1.75, j / n), w = interp(c.W, zc) + 0.0025, h = 0.092; const p = X(Math.sin(a) * w, lerp(0.045, h, clamp01(Math.cos(a) * 1.25 + 0.32)), zc + (i ? 0.011 : -0.011)); return { p, uv: at(SHU.x, 0.02 + 0.4 * (j / n), 0.1 + i * 0.25), w: [['ft' + s, 1]], part: ZONE.foot }; }, { ref: X(0, 0.03, zc) });
+    } else if (q && !c.fur && c.id !== 'loafer' && c.id !== 'clog') {
+      // the tongue behind the laces, the laces themselves
+      M.grid(4, 4, (i, j) => { const v = i / 4, u = j / 4 - 0.5, z = lerp(0.085, -0.004, v), y = interp(TOP, z) + 0.004 + 0.018 * v * v + (c.puff ? 0.006 : 0); return { p: X(u * 0.05 * (1 + 0.25 * v), y - u * u * 0.03, z), uv: at(SHU.x, 0.5 + 0.24 * (u + 0.5), 0.02 + 0.6 * (1 - v)), w: footW(s)(z, y), part: ZONE.foot }; }, { dir: [0, 1, 0.6] });
+      if (!c.shaft || c.id === 'high' || c.id === 'sock') for (let i = 0; i < 5; i++) for (const cr of [-1, 1]) {
+        const za = 0.09 - i * 0.0165, zb = za - 0.0165, w = 0.0165, ya = interp(TOP, za) + (c.puff ? 0.0095 : 0.0065), yb2 = interp(TOP, zb) + (c.puff ? 0.0115 : 0.0085);
+        M.tube([{ c: X(-w * cr, ya - 0.003, za) }, { c: X(0, (ya + yb2) / 2 + 0.003 + 0.0012 * cr, (za + zb) / 2) }, { c: X(w * cr, yb2 - 0.003, zb) }].map((o) => ({ ...o, rx: 0.0034, rz: 0.0016, w: footW(s)(za, 0.05) })), 5, { up: [0, 1, 0.2], uv: (u, v) => at(SHU.x, 0.8 + 0.05 * u, 0.1 + 0.3 * v), isl: 0 });
+      }
+    }
+    if (c.shaft) {
+      const top = c.shaft, n = q ? Math.round((top - 0.05) / 0.014) : top > 0.28 ? 5 : 3, nc = q ? 26 : 9, W = byHeight([[0.075, 'ft' + s], [0.15, 'sh' + s]]);
+      M.grid(n + (q ? 1 : 0), nc, (i, j) => {
+        const inn = i > n, v = Math.min(1, i / n), y = lerp(top, 0.05, v) + (inn ? 0 : 0), a = -Math.PI + (j / nc) * TAU;
+        T0(Math.max(0.1, y), l);
+        const air = c.fur ? 0.03 : top > 0.28 ? 0.008 : 0.009, w = sstep(0.17, 0.075, y), low = Math.max(c.ankle * (c.fur ? 1 : 0.86), 0);
+        const rx = Math.max(l[1] + air, low) + 0.002 * w, rf = Math.max(l[3] + air, low) + w * 0.012, rb = Math.max(l[4] + air, low) + 0.008 * w;
+        const fo = c.fur ? (q ? 0.005 * wob(a * 5, y * 60, 4) + 0.007 * Math.sin(y * 70) : 0.006 * Math.sin(y * 60)) : q && c.id !== 'high' ? 0.0022 * Math.sin(y * 90 + Math.sin(a) * 2) * sstep(0.2, 0.1, y) : 0;
+        const p = ringPt(sd * 0.1, y + (c.id === 'boots' ? 0.018 * Math.cos(2 * a) * sstep(top - 0.06, top, y) : 0), l[5], rx + fo, rx + fo, rf + fo, rb + fo, a, 2);
+        if (inn) { p[0] = lerp(p[0], sd * 0.1, 0.1); }
+        return { p, uv: at(SHU.sh, j / nc, clamp01((top - y) / Math.max(0.12, top - 0.05))), w: W(y), part: ZONE.foot };
+      }, { refRow: (i) => [sd * 0.1, lerp(top, 0.05, i / n), 0] });
+      if (q) M.grid(1, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU; T0(top, l); const e = (c.fur ? 0.03 : 0.008) - 0.004; return { p: ringPt(sd * 0.1, top + (c.id === 'boots' ? 0.018 * Math.cos(2 * a) : 0) - i * 0.03, l[5], l[1] + e, l[1] + e, l[3] + e, l[4] + e, a), uv: at(SHU.x, 0.9, 0.9), w: [['sh' + s, 1]], part: ZONE.trim, ao: 0.5 }; }, { refRow: () => [sd * 0.1, top, 0] });
+      if (top > 0.265) r.hide |= bits('leg5');
+    }
+  }
+  if (!c.open) r.hide |= bits('foot');
+}
+
+// ---------------------------------------------------------------- accessories
+const HW = [['head', 1]];
+function dome(M, q, sex, o) {
+  // a cap over the head: rows from the rim to the crown
+  const n = o.n || (q ? 12 : 4), nc = q ? 36 : 12;
+  M.grid(n, nc, (i, j) => {
+    const s = i / n, a = -Math.PI + (j / nc) * TAU, c = Math.cos(a), rim = lerp(o.back, o.front, (1 + c) / 2), y = lerp(rim, o.top, Math.sin(s * Math.PI / 2));
+    let p = headPoint(sex, a, rim + (y - rim) * ((sex ? 1.7315 : 1.7365) - rim) / (o.top - rim), 0);
+    if (c > 0 && p[1] < 1.66) p = [p[0], p[1], Math.min(p[2], 0.09)];
+    const out = o.out(s, a), k = s > 0.97 ? 0 : 1, cx = 0, cz = -0.014, l = Math.hypot(p[0] - cx, p[2] - cz) || 1;
+    p = [p[0] + (p[0] / l) * out * k, y + (o.up ? o.up(s, a) : 0), p[2] + ((p[2] - cz) / l) * out * k];
+    if (s >= 1) p = [0, y + (o.up ? o.up(1, 0) : 0), cz];
+    return { p, uv: o.uv(j / nc, s), w: HW, part: ZONE.extra };
+  }, { ref: [0, 1.6, -0.01] });
+}
+function buildAcc(M, sex, q, c, r) {
+  const uv = (u, v) => [clamp01(u), clamp01(v)], T0 = TORSO[sex], t = [], id = c.id, dy = sex ? -0.004 : 0;
+  if (id === 'cap') {
+    // crown on the upper half of the tile, peak below
+    dome(M, q, sex, { back: 1.632 + dy, front: 1.678 + dy, top: 1.758 + dy, out: (s) => 0.0165 * (1 - s * 0.25) + 0.006 * Math.sin(s * 3), uv: (u, s) => uv(u, 0.62 * (1 - s) + 0.0) });
+    const n = q ? 6 : 2, m = q ? 18 : 6;
+    for (const f of q ? [0, 1] : [0]) M.grid(n, m, (i, j) => { const v = i / n, a = lerp(-1.05, 1.05, j / m), b = headPoint(sex, a, 1.672 + dy, 0.0165), L2 = 0.078 * Math.pow(Math.cos(a * 0.98), 0.55); return { p: [b[0] * (1 + 0.06 * v), 1.676 + dy - 0.014 * v - 0.026 * Math.pow(Math.abs(a) / 1.05, 2) * (0.35 + 0.65 * v) - f * 0.004, b[2] + L2 * v], uv: uv(j / m, f ? 0.93 + 0.05 * v : 0.68 + 0.22 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
+    if (q) M.grid(2, 6, (i, j) => { const a = (j / 6) * TAU, rr = i === 0 ? 0 : 0.006; return { p: [Math.cos(a) * rr, 1.7625 + dy - i * 0.0022, -0.014 + Math.sin(a) * rr], uv: uv(0.5, 0.01), w: HW, part: ZONE.extra }; }, { dir: [0, 1, 0] });
+  } else if (id === 'beanie' || id === 'skull') {
+    const b = id === 'beanie';
+    dome(M, q, sex, { n: q ? 16 : 5, back: (b ? 1.598 : 1.606) + dy, front: (b ? 1.662 : 1.672) + dy, top: (b ? 1.768 : 1.744) + dy, out: (s, a) => (b ? 0.0135 + (s < 0.42 ? 0.0055 : 0) + 0.008 * Math.sin(s * Math.PI) : 0.008), uv: (u, s) => uv(u, 1 - s), up: b ? (s) => 0 : null });
+  } else if (id === 'beret') {
+    dome(M, q, sex, { back: 1.655 + dy, front: 1.692 + dy, top: 1.756 + dy, out: (s, a) => 0.01 + 0.058 * Math.sin(clamp01(s * 1.15) * Math.PI) * (1 + 0.5 * Math.sin(a + 0.4)), uv: (u, s) => uv(u, 1 - s), up: (s, a) => -0.02 * Math.sin(s * Math.PI) * Math.max(0, Math.sin(a + 0.4)) });
+  } else if (id === 'bucket') {
+    dome(M, q, sex, { back: 1.648 + dy, front: 1.672 + dy, top: 1.758 + dy, out: (s) => (s < 0.75 ? 0.016 : 0.01), uv: (u, s) => uv(u, 0.6 * (1 - s)) });
+    const n = q ? 5 : 2, nc = q ? 36 : 12;
+    for (const f of q ? [0, 1] : [0]) M.grid(n, nc, (i, j) => { const v = i / n, a = -Math.PI + (j / nc) * TAU, y = lerp(1.648, 1.672, (1 + Math.cos(a)) / 2) + dy, b = headPoint(sex, a, Math.max(y, 1.64), 0.016 + 0.05 * v), w = q ? 0.004 * Math.sin(a * 5 + 1) * v : 0; return { p: [b[0], y + 0.004 - 0.042 * v + w - f * 0.0025, Math.min(b[2], 0.15)], uv: uv(j / nc, 0.62 + 0.36 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
+  } else if (id === 'glasses' || id === 'goggle') {
+    const g = id === 'goggle', n = q ? 14 : 6, y = 1.6245 + (sex ? -0.0015 : 0), H = g ? 0.021 : 0.0145;
+    // one wrapped shield; the shape of the lenses is painted (cut out of it)
+    M.grid(q ? 4 : 2, n, (i, j) => { const u = j / n, v = i / (q ? 4 : 2), a = lerp(-0.86, 0.86, u), b = headPoint(sex, a, y, 0), nz = headPoint(sex, a * 0.35, y + 0.004, 0); return { p: [lerp(b[0], nz[0], 0.0), y + H * (1 - 2 * v), Math.max(b[2], 0.05 + 0.028 * Math.cos(a)) + 0.012 + (g ? 0.008 : 0) * Math.cos(a) - 0.002 * v], uv: uv(u, 0.7 * v), w: HW, part: ZONE.extra }; }, { dir: [0, 0, 1] });
+    for (const sd of [-1, 1]) M.grid(1, q ? 6 : 2, (i, j) => { const u = j / (q ? 6 : 2), a = lerp(0.86, 1.95, u), b = headPoint(sex, a, y, 0.0045); if (u === 0) { b[2] = Math.max(b[2], 0.05 + 0.028 * Math.cos(0.86)) + 0.012; } return { p: [sd * (b[0] + 0.002), y + (g ? 0.0095 : 0.0035) * (1 - 2 * i) + 0.004 - 0.004 * u, b[2]], uv: uv(0.05 + 0.9 * u, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { dir: [sd, 0, 0.2] });
+    if (g) { const nc = q ? 24 : 8; M.grid(1, nc, (i, j) => { const a = lerp(0.86, TAU - 0.86, j / nc), b = headPoint(sex, a > Math.PI ? a - TAU : a, y + 0.01, 0.011); return { p: [b[0], y + 0.004 + (i ? -0.011 : 0.011) + 0.012 * (1 - Math.cos(a)) * 0.5, b[2]], uv: uv(j / nc, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { ref: [0, y, 0] }); }
+  } else if (id === 'choker' || id === 'neck') {
+    const ck = id === 'choker', nc = q ? 32 : 10, k = sex ? 0.8 : 0.94;
+    M.grid(1, nc, (i, j) => {
+      const a = -Math.PI + (j / nc) * TAU, cf = (1 + Math.cos(a)) / 2;
+      if (ck) return { p: ringPt(0, 1.507 + (i ? -0.0095 : 0.0095) - 0.004 * Math.cos(a), -0.0055, 0.0545 * k + 0.003, 0.0545 * k + 0.003, 0.0545 * k + 0.003, 0.0575 * k + 0.003, a), uv: uv(j / nc, 0.4 * i), w: [['neck', 1]], part: ZONE.extra };
+      // a chain lying on the chest: a flat ribbon with the links painted
+      T0(1.44, t); const y = 1.462 - 0.105 * Math.pow(cf, 2.4), rr = lerp(0.066, 0.075, cf) * k + 0.018; T0(y, t);
+      const z = Math.cos(a) > 0 ? Math.max(-0.008 + Math.cos(a) * rr, t[4] + (t[2] + 0.028) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(Math.sin(a) * rr) / (t[1] + 0.02), 2.35)), 1 / 2.35) * sstep(0.1, 0.7, Math.cos(a))) : -0.008 + Math.cos(a) * (rr + 0.012);
+      return { p: [Math.sin(a) * rr, y + (i ? -0.007 : 0.007), z + 0.002], uv: uv(j / nc, 0.02 + 0.3 * i), w: [['chest', 0.7], ['neck', 0.3]], part: ZONE.extra };
+    }, { ref: [0, 1.46, -0.05] });
+    T0(1.35, t);
+    const y = ck ? 1.49 : 1.337, z = ck ? 0.0555 * k + 0.004 : t[4] + t[2] + 0.032, h = ck ? 0.012 : 0.022;
+    M.grid(1, 1, (i, j) => ({ p: [(j - 0.5) * 2 * h, y + (0.5 - i) * 2 * h, z], uv: uv(j * 0.5, 0.5 + 0.5 * i), w: [[ck ? 'neck' : 'chest', 1]], part: ZONE.extra }), { dir: [0, 0, 1] });
+  } else if (id === 'scarf') {
+    const n = q ? 10 : 4, nc = q ? 30 : 10;
+    for (const [y0, rr, f] of [[1.492, 0.082, 0.032], [1.462, 0.09, 0.03]]) M.grid(n, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, ph = (i / n) * TAU, rad = rr + f * Math.cos(ph) * 0.75 + (q ? 0.004 * wob(a * 4, ph * 2, 3) : 0); return { p: [Math.sin(a) * rad * 0.98, y0 + Math.sin(ph) * f + 0.01 * Math.cos(a) * -1, -0.008 + Math.cos(a) * rad], uv: uv(j / nc, 0.45 * (i / n)), w: [['neck', 0.6], ['chest', 0.4]], part: ZONE.extra }; }, { ref: null, refRow: null, dir: null });
+    for (const [x, y1, len] of [[0.035, 1.45, 0.36], [-0.03, 1.45, 0.29]]) { const m = q ? 12 : 4; M.grid(m, 4, (i, j) => { const y = y1 - (i / m) * len; T0(Math.max(0.95, y), t); const u = j / 4 - 0.5; return { p: [x + u * 0.095, y, t[4] + t[2] + 0.048 - u * u * 0.05 + (q ? 0.004 * Math.sin(u * 14 + y * 9) : 0)], uv: uv(0.25 + u * 0.4, 0.5 + 0.5 * (i / m)), w: torsoW([0, y, 0]), part: ZONE.extra }; }, { dir: [0, 0, 1] }); }
+  } else if (id === 'belt') {
+    const nc = q ? 48 : 14, y0 = 0.982, H = q ? [[0.019, 0.02], [0.0185, 0.0245], [-0.0185, 0.0245], [-0.019, 0.02]] : [[0.019, 0.0225], [-0.019, 0.0225]];
+    M.grid(H.length - 1, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, [dy2, o] = H[i], y = y0 + dy2; T0(y, t); return { p: ringPt(0, y - 0.012 * Math.cos(a), t[4], t[1] + o, t[1] + o, t[2] + o, t[3] + o, a, 2.35), uv: uv(j / nc, 0.02 + 0.44 * (i / (H.length - 1))), w: torsoW([0, y, 0]), part: ZONE.extra }; }, { ref: [0, y0, 0] });
+    T0(y0, t); const z = t[4] + t[2] + 0.031, n = q ? 4 : 1;
+    for (const f of [0, 1]) M.grid(n, n, (i, j) => { const u = j / n - 0.5, v = i / n - 0.5; return { p: [u * 0.066, y0 - 0.012 - v * 0.052, z - (f ? 0.007 : 0.012 * u * u * 4 * 0.4)], uv: uv(0.5 + (u + 0.5) * 0.5, 0.5 + (v + 0.5) * 0.5), w: torsoW([0, y0, 0]), part: ZONE.extra }; }, { dir: [0, 0, f ? -1 : 1] });
+  } else if (id === 'chain') {
+    // a wallet chain from the belt loop to the back pocket, on one side
+    for (const [sag, x0] of [[0.13, 0], [0.19, 0.01]]) { const n = q ? 20 : 6, up = []; for (let i = 0; i <= n; i++) { const u = i / n, a = lerp(0.75, 2.5, u); T0(0.96, t); const b = ringPt(0, 0.965 - sag * Math.sin(u * Math.PI), t[4], t[1] + 0.04, t[1] + 0.04, t[2] + 0.034, t[3] + 0.03, a, 2.2); up.push(b); } M.grid(n, 1, (i, j) => ({ p: [up[i][0] + x0 * Math.sin((i / n) * Math.PI), up[i][1] + (j ? -0.007 : 0.007), up[i][2]], uv: uv(0.02 + 0.96 * (i / n), 0.02 + 0.3 * j), w: [['hips', 0.55], ['thR', 0.45]], part: ZONE.extra }), { ref: [0, 0.9, 0] }); }
+  } else if (id === 'gloves' || id === 'armw') {
+    for (const sd of [-1, 1]) {
+      if (id === 'gloves') hand(M, sex, sd, q, (u, v) => uv(u * 0.5, v), 0.0022);
+      const top = id === 'gloves' ? 0.9 : 1.09, end = id === 'gloves' ? 0.846 : 0.842, W = byHeight([[0.835, 'hand' + (sd < 0 ? 'L' : 'R')], [0.885, 'lo' + (sd < 0 ? 'L' : 'R')], [1.05, 'lo' + (sd < 0 ? 'L' : 'R')], [1.16, 'up' + (sd < 0 ? 'L' : 'R')]]);
+      arm(M, sex, sd, { top, end, ease: () => (id === 'gloves' ? 0.005 : 0.0042), n: id === 'gloves' ? 2 : q ? 16 : 4, nc: q ? 22 : 8, keep: [], uv: (a, y) => uv(0.5 + 0.5 * a, (top - y) / (top - end)), zone: ZONE.arm4, fold: q && id === 'armw' ? (y, a) => 0.0016 * Math.sin(y * 110 + 1.4 * Math.sin(a)) : null, w: () => (y) => W(y) });
+      if (id === 'armw') {
+        // over the back of the hand, the thumb free
+        const n = q ? 6 : 2, nc = q ? 20 : 8, X = sd * 0.165, k = sex ? 0.9 : 1;
+        M.grid(n, nc, (i, j) => { const y = lerp(0.85, 0.797, i / n), a = -Math.PI + (j / nc) * TAU, z = sstep(0.862, 0.815, y); return { p: ringPt(X, y, -0.011 - 0.002 * z, 0.0195 * k + 0.003, 0.0195 * k + 0.003, lerp(0.028, 0.0395, z) * k + 0.003, lerp(0.028, 0.0375, z) * k + 0.003, a, 2.5), uv: uv(0.25 * (j / nc), 0.02 + 0.3 * (i / n)), w: [['hand' + (sd < 0 ? 'L' : 'R'), 1]], part: ZONE.arm4 }; }, { refRow: () => [X, 0.82, -0.011] });
+      }
+    }
+    if (id === 'gloves') r.hide |= bits('hand'); else r.hide |= bits('arm4');
+  } else if (id === 'socks' || id === 'sockk' || id === 'legw') {
+    const top = id === 'socks' ? 0.235 : id === 'sockk' ? 0.6 : 0.4, end = id === 'legw' ? 0.045 : 0.08, lw = id === 'legw';
+    for (const sd of [-1, 1]) { const s = sd < 0 ? 'L' : 'R', W = byHeight([[0.05, 'ft' + s], [0.13, 'sh' + s], [0.4, 'sh' + s], [0.535, 'th' + s]]), l = [], n = Math.round((top - end) / (q ? 0.018 : 0.07)), nc = q ? 26 : 9, R = rows(top, end, n, q ? [top - 0.006] : []);
+      M.grid(R.length - 1, nc, (i, j) => { const y = R[i], a = -Math.PI + (j / nc) * TAU; LEG[sex](y, l); const fl = lw ? 0.016 + 0.024 * sstep(0.2, 0.05, y) : 0.0032, f = lw ? (q ? 0.0065 : 0.004) * Math.sin(y * (q ? 88 : 60) + 1.3 * Math.sin(a + sd)) : q && id === 'socks' ? 0.002 * Math.sin(y * 150 + Math.sin(a) * 2) : 0; return { p: ringPt(sd * 0.1, y, l[5], (sd > 0 ? l[1] : l[2]) + fl + f, (sd > 0 ? l[2] : l[1]) + fl + f, l[3] + fl + f, l[4] + fl + f, a), uv: uv(j / nc, (top - y) / (top - end)), w: W(y), part: y > 0.27 ? ZONE.leg4 : ZONE.leg5 }; }, { refRow: (i) => [sd * 0.1, R[i], 0] });
+    }
+    r.hide |= id === 'sockk' ? bits('leg3', 'leg4', 'leg5') : id === 'legw' ? bits('leg4', 'leg5') : bits('leg5');
+  } else buildBag(M, sex, q, c, r, uv);
+}
+
+// bags: hung over a shoulder, across the body, or on the back
+function boxy(M, q, c, h, uv, w, o = {}) {
+  // a cushion: half sizes h, rounded corners; the front picture on the tile's upper left half
+  const n = q ? 8 : 3, m = q ? 24 : 10, p2 = o.e || 3.2;
+  const R = o.rot || ((v) => v);
+  M.grid(n, m, (i, j) => {
+    const ph = lerp(-Math.PI / 2, Math.PI / 2, i / n), a = -Math.PI + (j / m) * TAU, cz = Math.sign(Math.sin(ph)) * Math.pow(Math.abs(Math.sin(ph)), 0.5), rr = Math.pow(Math.max(0, Math.cos(ph)), 0.42);
+    const cx = Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 2 / p2), sy = Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 2 / p2);
+    const P = R([cx * h[0] * rr, sy * h[1] * rr, cz * h[2]]);
+    const f = i >= n / 2 ? 0 : 0.5;
+    return { p: add(c, P), uv: uv(f + 0.25 + cx * rr * 0.245, 0.3 - sy * rr * 0.295), w: typeof w === 'function' ? w(add(c, P)) : w, part: ZONE.extra };
+  }, { ref: c });
+}
+function strap(M, q, pts, hw, uv, w, dirRef) {
+  const P = []; const n = q ? 4 : 1;
+  for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n, p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]; P.push([0, 1, 2].map((x) => 0.5 * (2 * p1[x] + (p2[x] - p0[x]) * t + (2 * p0[x] - 5 * p1[x] + 4 * p2[x] - p3[x]) * t * t + (3 * p1[x] - p0[x] - 3 * p2[x] + p3[x]) * t * t * t))); }
+  P.push(pts[pts.length - 1]);
+  M.grid(P.length - 1, 1, (i, j) => { const d = norm(sub(P[Math.min(P.length - 1, i + 1)], P[Math.max(0, i - 1)])), o = norm(sub(P[i], dirRef)), s = norm(cross(d, o)); const p = add(P[i], scl(s, (j - 0.5) * 2 * hw)); return { p, uv: uv(0.02 + 0.96 * (i / (P.length - 1)), 0.68 + 0.2 * j), w: w(p), part: ZONE.extra }; }, { ref: dirRef });
+}
+function buildBag(M, sex, q, c, r, uv) {
+  const T0 = TORSO[sex], t = [], tw = (p) => torsoW([p[0], Math.max(1.0, p[1]), p[2]]);
+  // the line of a strap across the body at height y, on the front or the back, from x
+  const on = (x, y, f, o = 0.052) => { T0(Math.max(0.95, y), t); const rx = t[1] + o, z = t[4] + (f > 0 ? t[2] + o : -(t[3] + o)) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / rx), 2.35)), 1 / 2.35); return [x, y, z]; };
+  if (c.id === 'backpack') {
+    T0(1.2, t);
+    boxy(M, q, [0, 1.19, -0.165 - 0.045], [0.145, 0.2, 0.075], uv, tw, { e: 3.6 });
+    boxy(M, q, [0, 1.115, -0.292], [0.108, 0.095, 0.026], (u, v) => uv(0.5 + u * 0.5, v), tw, { e: 3.6 });
+    for (const sd of [-1, 1]) strap(M, q, [[0.075 * sd, 1.37, -0.14], [0.088 * sd, 1.445, -0.07], [0.092 * sd, 1.455, 0.0], [0.1 * sd, 1.41, 0.075], on(0.112 * sd, 1.31, 1, 0.05), on(0.13 * sd, 1.2, 1, 0.05), [0.185 * sd, 1.12, 0.03], [0.17 * sd, 1.06, -0.09], [0.12 * sd, 1.04, -0.15]], 0.02, uv, tw, [0, 1.25, -0.03]);
+    return;
+  }
+  const cross2 = c.id === 'sling' || c.id === 'bag' && false;
+  if (cross2) {
+    // worn across: strap from one shoulder to the other hip
+    const F = [on(0.1, 1.405, 1), on(0.055, 1.33, 1), on(-0.01, 1.22, 1), on(-0.085, 1.09, 1), on(-0.15, 0.99, 1)], B = [on(-0.15, 0.99, -1), on(-0.085, 1.09, -1), on(-0.01, 1.2, -1), on(0.05, 1.31, -1), on(0.09, 1.4, -1)];
+    strap(M, q, [[0.1, 1.452, -0.01], ...F, [-0.215, 0.95, 0.02], [-0.215, 0.95, -0.02], ...B, [0.1, 1.452, -0.01]], 0.015, uv, tw, [0, 1.2, 0]);
+    boxy(M, q, [-0.225, 0.9, 0.035], [0.034, 0.075, 0.095], uv, [['hips', 0.7], ['thL', 0.3]], { rot: (v) => [v[2] * 0.4, v[1], v[0] * 2.8] });
+    return;
+  }
+  // over one shoulder, the bag at the side under the arm
+  const tote = c.id === 'tote', y0 = tote ? 0.86 : 1.0, h = tote ? [0.165, 0.165, 0.035] : [0.12, 0.07, 0.036], x = tote ? 0.262 : 0.225;
+  const rot = (v) => [v[2] * 1.0, v[1], -v[0]];
+  boxy(M, q, [x, y0, -0.02], h, uv, tote ? [['hips', 0.8], ['thR', 0.2]] : [['spine', 0.6], ['hips', 0.4]], { rot, e: 3 });
+  for (const f of tote ? [-1, 1] : [0]) strap(M, q, [[x - 0.01, y0 + h[1] * 0.9, 0.07], [0.215, 1.2, 0.085], [0.17, 1.38, 0.06], [0.125 + f * 0.012, 1.462, -0.012], [0.165, 1.38, -0.09], [0.21, 1.2, -0.115], [x - 0.01, y0 + h[1] * 0.9, -0.105]], 0.011, uv, tw, [0.1, 1.2, -0.01]);
+}

@@ -7,6 +7,7 @@ import { Animator } from './anim.js';
 import { SCALE } from './ik.js';
 import { Skate } from './skate.js';
 import { U } from '../gfx/materials.js';
+import { OWN, OUTFIT0 } from '../wear/index.js';
 
 export { buildCharacter };
 
@@ -40,6 +41,7 @@ export class Player {
     scene.add(this.char.root);
     scene.add(this.char.world);
     this.anim = new Animator(this.char);
+    this.wear(Object.fromEntries(Object.entries(OUTFIT0).map(([k, id]) => [k, OWN.find((o) => o.id === id)])));
     this.boardSpeed = 0;
     this.req = { board: false, phone: false, smoke: false };
     this.fx = null;                       // the substances' blended effect parameters (subs/system.js)
@@ -69,6 +71,9 @@ export class Player {
     this.where = 'out';        // 'out' | 'indoor' | 'transit' (set by the game)
     this.people = null;        // the pedestrian system (benches to grind)
   }
+
+  // put clothes on: { slot: item } (wear/index.js)
+  wear(outfit) { this.outfit = outfit; this.dressing = this.char.dress(outfit); return this.dressing; }
 
   // sit on a seat ({ x, z feet point, y floor, h seat height, yaw, cx, cz centre, sx, sz })
   sitAt(st) {
@@ -467,7 +472,8 @@ export class Player {
     this.phase = A.cycle * Math.PI * 2;
     // a faint albedo glow at night so the character never turns into a silhouette
     const k = 0.1 * U.uNight.value;
-    if (c.mats[0].emissiveIntensity !== k) { c.mats[0].emissiveIntensity = k; c.mats[1].emissiveIntensity = k; }
+    c.night = k;
+    if (c.fig.fp !== this.fp) c.fig.view(this.fp);
     c.root.visible = true;
   }
 

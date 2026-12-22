@@ -62,7 +62,8 @@ export class Animator {
     // the pose drawn this far off the root (root space x, z) while it eases back: getting up
     // from a seat moves the player, the body follows over a moment instead of jumping
     this.shift = new THREE.Vector2();
-    this.leanVar = 0; this.railH = 1.0; this.railD = 0.42; this.seatH = 0.45;
+    this.toe = [0, 0];         // the bend of the toes
+    this.blinkT = 2; this.leanVar = 0; this.railH = 1.0; this.railD = 0.42; this.seatH = 0.45;
   }
   note(msg) { if (msg && this.notes[this.notes.length - 1] !== msg) this.notes.push(msg); }
   // the player was moved by (dx, dz) in the world: draw the body where it was and let it follow
@@ -119,7 +120,7 @@ export class Animator {
     const shuffle = v < 0.4 && !air && !riding ? clamp((Math.abs(turnRate) - 1.2) * 0.35, 0, 0.9) : 0;
     const vg = riding ? 0 : Math.max(v, shuffle);
     this.locoW = riding ? 0 : damp(this.locoW, sstep(0.04, 0.6, vg), 8, dt);
-    this.runK = damp(this.runK, sstep(2.3, 5.2, v), 6, dt);
+    this.runK = damp(this.runK, sstep(2.05, 4.4, v), 6, dt);
     this.sprintK = damp(this.sprintK, sstep(6.6, 8.6, v), 4, dt);
     const runK = this.runK, spK = this.sprintK;
     // starting and stopping: the lagged speed runs behind the real one, the body leans into
@@ -359,7 +360,7 @@ export class Animator {
 
   poseLoco(P, dt, vg, v, runK, spK, s) {
     // gait parameters by speed
-    const walkStride = 0.5 + 0.5 * Math.min(v, 2.6);
+    const walkStride = 0.52 + 0.46 * Math.min(v, 2.6);
     const fWalk = Math.max(0.75, vg / Math.max(walkStride, 0.5));
     const fRun = 1.3 + 0.06 * v;
     const f = lerp(fWalk, fRun, runK);
@@ -369,9 +370,9 @@ export class Animator {
     // (speeds are world speeds; the feet move in model space, which the world sees scaled)
     const range = (v / SCALE) * beta / f;
     const mv = this.mv;
-    const off = lerp(-0.04, lerp(-0.12, -0.15, spK), runK);      // where under the body the stance sits
+    const brisk = clamp(vg / 1.9, 0, 1), off = lerp(lerp(-0.03, -0.1, brisk), lerp(-0.12, -0.15, spK), runK);      // where under the body the stance sits
     const width = lerp(0.095, 0.06, runK) + Math.abs(mv.x) * 0.1;
-    const pStrike = lerp(-0.3, -0.06, runK), pOff = lerp(0.62, 0.95, runK);
+    const pStrike = lerp(lerp(-0.2, -0.36, brisk), -0.06, runK), pOff = lerp(lerp(0.62, 1.12, brisk), 0.98, runK);
     const lift = lerp(0.075, lerp(0.3, 0.42, spK), runK) * clamp(vg / 1.2, 0.35, 1) + this.wadeW * 0.18;
     const fs = this._fs, fe = this._fe;
     for (const i of [0, 1]) {
@@ -409,25 +410,20 @@ export class Animator {
     // pelvis: rotation with the stride, drop on the swing side, sway over the stance foot
     P.hx = -Math.sin(ph) * lerp(0.024, 0.01, runK) * amp;
     const bounce = Math.cos(2 * TAU * (this.cycle - (beta * 0.5 + 0.25))); // peaks mid-flight
-    // walking: the body rides highest over the standing leg (its knee still a little bent),
-    // lowest as the weight passes from one foot to the other, low enough there for the
-    // leading leg to reach its heel strike: a smooth wave, never the drop a hard leg-length
-    // limit would give the moment the heel lands
+    // walking: the hips ride on the standing leg. Its knee is almost straight as the heel
+    // lands, gives a little while it takes the weight, straightens again as the body passes
+    // over it, and only folds once the other foot is down; that alone makes the rise and
+    // fall of a walk. Averaged over a short window so the change of legs stays smooth.
     let hyW = 0.004;
     if (runK < 0.98 && beta > 0.5) {
-      const reach = (THIGH + SHIN) * 0.985;
-      let low = 9;
-      for (let k = 0; k <= 6; k++) {
-        const ph0 = (beta - 0.5) * k / 6;
-        stanceFoot(ph0 / beta, range, off, pStrike, pOff, fs);
-        stanceFoot((ph0 + 0.5) / beta, range, off, pStrike, pOff, fe);
-        const j = Math.min(fs.y + Math.sqrt(Math.max(0, reach * reach - fs.z * fs.z)), fe.y + Math.sqrt(Math.max(0, reach * reach - fe.z * fe.z)));
-        low = Math.min(low, j);
+      let H = 0;
+      for (let k = -3; k <= 3; k++) {
+        const u = fract((this.cycle + k * 0.022) * 2) * 0.5 / beta;      // the leg that landed last
+        stanceFoot(u, range, off, pStrike, pOff, fs);
+        const kn = 0.1 + 0.21 * Math.exp(-(((u - 0.2) / 0.13) ** 2)) + 0.05 * sstep(0.7, 0.86, u), d2 = THIGH * THIGH + SHIN * SHIN + 2 * THIGH * SHIN * Math.cos(kn);
+        H += fs.y + Math.sqrt(Math.max(0.1, d2 - fs.z * fs.z));
       }
-      const high = ANKLE + Math.sqrt(reach * reach - off * off) - 0.018;          // mid-stance, knee soft
-      const lo = low - LEG_J[0].y - HIP_Y - 0.004, hi = Math.max(lo, high + 0.05 - HIP_Y);
-      const bob = Math.cos(2 * TAU * (this.cycle - beta * 0.5));
-      hyW = lerp(0.004, (lo + hi) * 0.5 + (hi - lo) * 0.5 * bob, amp);
+      hyW = lerp(0.004, H / 7 - LEG_J[0].y - HIP_Y, amp);
     }
     P.hy = lerp(hyW, lerp(-0.05, -0.07, spK) + 0.055 * bounce, runK);
     P.hz = 0;
@@ -463,7 +459,7 @@ export class Animator {
       // up a touch as a running arm drives forward
       P['u' + i + 'z'] = -a * lerp(0.011, 0.022, runK) * amp;
       P['u' + i + 'y'] = (fwd * lerp(0.003, 0.009, runK) - Math.max(0, a) * 0.002) * amp;
-      P.arm[i].g = lerp(0.2 + 0.08 * fwdL * amp, 0.85 + spK * 0.12, runK);
+      P.arm[i].g = lerp(0.36 + 0.1 * fwdL * amp, 0.85 + spK * 0.12, runK);
     }
     P.phone = 0; P.flash = 0;
   }
@@ -764,7 +760,7 @@ export class Animator {
       const cw = clamp(P[f + 'c'], 0, 1);
       if (cw <= 0) continue;
       const J = _v2.copy(LEG_J[i]).applyQuaternion(qh).add(hip);
-      const reach = (THIGH + SHIN) * 0.985;
+      const reach = (THIGH + SHIN) * 0.994;
       const dxz2 = (A.x - J.x) ** 2 + (A.z - J.z) ** 2;
       const maxY = A.y + Math.sqrt(Math.max(0, reach * reach - dxz2));
       if (J.y > maxY) hip.y -= (J.y - maxY) * cw;
@@ -799,6 +795,11 @@ export class Animator {
       qf.premultiply(tiltI);
       const chain = _q4.copy(qh).multiply(leg.g.quaternion).multiply(leg.low.quaternion).invert();
       leg.foot.quaternion.copy(chain.multiply(qf));
+      // the toes stay flat on the ground while the heel comes up over them, and lift a little
+      // before the heel lands
+      const fp = P[f + 'p'], on = clamp(P[f + 'c'], 0, 1);
+      this.toe[i] = damp(this.toe[i], fp > 0 ? -Math.min(fp, 0.95) * (0.25 + 0.75 * on) : fp * 0.5, 30, dt);
+      qE(leg.toe.quaternion, this.toe[i], 0, 0);
     }
     // arms
     const arms = [c.armL, c.armR];
@@ -812,9 +813,17 @@ export class Animator {
     for (const i of [0, 1]) {
       const g = clamp(P.arm[i].g, -0.35, 1.15), sd = i ? 1 : -1, F = c.fingers[i];
       qE(F[0].quaternion, 0, 0, -sd * g * 0.95); qE(F[1].quaternion, 0, 0, -sd * g * 1.25);
+      // the index a little straighter than the others, the thumb closing across the palm
+      const I = c.index[i], T = c.thumb[i], h = Math.max(0, g);
+      qE(I[0].quaternion, 0, 0, -sd * g * 0.82); qE(I[1].quaternion, 0, 0, -sd * g * 1.1);
+      qE(T[0].quaternion, 0, sd * h * 0.35, -sd * h * 0.55); qE(T[1].quaternion, 0, 0, -sd * h * 0.7);
     }
     // first person hides the head (and hair) by collapsing the head bone
     c.head.scale.setScalar(s.fp ? 0.001 : 1);
+    // the eyes blink every few seconds, now and then twice
+    this.blinkT -= dt;
+    if (this.blinkT < 0) this.blinkT = Math.random() < 0.2 ? 0.32 : 2 + Math.random() * 4.5;
+    c.fig.blink(this.blinkT < 0.13);
     // hair: a damped spring driven by vertical bounce, speed and turning
     const hy = hip.y;
     const vy = (hy - this.prevHipY) / Math.max(dt, 1e-3);

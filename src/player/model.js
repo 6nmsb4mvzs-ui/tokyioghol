@@ -1,13 +1,12 @@
-// Player character: a procedural, skinned low-poly model in the PS2-era style.
-// Skater / Y2K street look: layered dark hair with honey-blonde face-framing pieces, black
-// graphic tee over a white long sleeve, studded belt and wallet chain, baggy jeans with a
-// rust-red paint fade, a hoodie tied round the waist, canvas skate shoes, and a backpack
-// with a skateboard and spray cans strapped on. Everything shares one painted atlas.
+// The player's figure (figure.js: body, hair and clothes on one skeleton) together with what is
+// carried: the backpack with the skateboard and spray cans strapped on, the umbrella and the phone.
 import * as THREE from 'three';
-import { paintCharacter, REG, SPAN, ATLAS, palUV, PAL_I } from './skin.js';
-import { headPoint, headU, faceBump, HEAD_V0, HEAD_V1, foldPhase, foldAmp } from './rig.js';
+import { paintPack, REG, ATLAS, palUV, PAL_I } from './skin.js';
 import { buildProps } from './props.js';
 import { SCALE } from './ik.js';
+import { Figure, makeBones } from './figure.js';
+import { PLAYER_FACE } from '../wear/face.js';
+import { CUTS } from '../wear/index.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -21,7 +20,6 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const perp = (ax) => { const u = norm(cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])); return [u, cross(ax, u)]; };
 // the head and hair are drawn a touch larger than life, PS2-style
-const HS = (p) => [p[0] * 1.07, 1.505 + (p[1] - 1.505) * 1.07, p[2] * 1.07];
 const uvR = (R, u, v) => [(R[0] + u * R[2]) / ATLAS, 1 - (R[1] + (1 - v) * R[3]) / ATLAS];
 const vSpan = (s, y) => (y - s[0]) / (s[1] - s[0]);
 const W = (b) => [[b, 1]];
@@ -46,22 +44,6 @@ function withCl(base, p, k = 0.9) {
 }
 
 // skeleton in model space (feet at the origin, facing +Z); every rest rotation is identity
-const BONE_DEF = [
-  ['root', null, 0, 0, 0], ['hips', 'root', 0, 0.95, 0], ['spine', 'hips', 0, 1.03, 0], ['chest', 'spine', 0, 1.22, 0],
-  ['neck', 'chest', 0, 1.42, -0.008], ['head', 'neck', 0, 1.5, -0.004], ['hair', 'head', 0, 1.63, -0.02],
-  // the shoulder girdles: only ever moved (up, down, forward, back), carrying the arms
-  ['clL', 'chest', -0.07, 1.39, -0.01], ['clR', 'chest', 0.07, 1.39, -0.01],
-  ['upL', 'clL', -0.165, 1.375, -0.01], ['loL', 'upL', -0.165, 1.105, -0.01], ['handL', 'loL', -0.165, 0.862, -0.01],
-  ['upR', 'clR', 0.165, 1.375, -0.01], ['loR', 'upR', 0.165, 1.105, -0.01], ['handR', 'loR', 0.165, 0.862, -0.01],
-  // the fingers: f1 curls them at the knuckles, f2 at the middle joints (rotations about z)
-  ...[-1, 1].flatMap((sd) => {
-    const s = sd < 0 ? 'L' : 'R', x = sd * 0.165 - sd * 0.0055, a = 0.28 * 0.9 * 0.5, l = 0.45 * 0.078;
-    return [['f1' + s, 'hand' + s, x, 0.786, -0.007], ['f2' + s, 'f1' + s, x - sd * Math.sin(a) * l, 0.786 - Math.cos(a) * l, -0.007]];
-  }),
-  ['thL', 'hips', -0.1, 0.9, 0], ['shL', 'thL', -0.1, 0.47, 0], ['ftL', 'shL', -0.1, 0.08, 0],
-  ['thR', 'hips', 0.1, 0.9, 0], ['shR', 'thR', 0.1, 0.47, 0], ['ftR', 'shR', 0.1, 0.08, 0],
-];
-
 class Builder {
   constructor(bi) { this.bi = bi; this.P = []; this.UV = []; this.SI = []; this.SW = []; this.sm = []; this.W = []; this.tris = [[], []]; this.isl = 0; this.part = ''; this.parts = []; }
   vert(p, uv, w, isl) {
@@ -205,36 +187,6 @@ function tube(B, R, rings, o = {}) {
 // a finger hanging from base (arm down, palm facing -sd x): three bones that each bend towards
 // the palm by `curl` times a relaxed hand's angles; `back`/`o` place its strip of the texture
 // (the nail painted near the tip on the back)
-function finger(B, R, sd, s1, base, len, r0, r1, curl, spread, back, o) {
-  const hb = 'hand' + s1, f1 = 'f1' + s1, f2 = 'f2' + s1;
-  const WR = [[[hb, 0.5], [f1, 0.5]], W(f1), [[f1, 0.5], [f2, 0.5]], W(f2), W(f2), W(f2), W(f2)];
-  const segs = [0.45, 0.3, 0.25], bend = [0.28, 0.5, 0.26].map((a) => a * curl);
-  let d = [0, -Math.cos(spread), Math.sin(spread)], n = [-sd, 0, 0];
-  const rot = (a) => { const c = Math.cos(a), s = Math.sin(a); const d2 = add(scl(d, c), scl(n, s)); n = sub(scl(n, c), scl(d, s)); d = d2; };
-  // centreline rings: [point, direction, palm normal, s along the finger, radius scale]
-  const rings = [];
-  let p = base.slice(), s0 = 0;
-  rot(bend[0] * 0.5);
-  for (let k = 0; k < 3; k++) {
-    const L = segs[k] * len;
-    rings.push([p, d, n, s0, k ? 1.07 : 1]);                         // the knuckle
-    const pm = add(p, scl(d, L * 0.5));
-    rings.push([pm, d, n, s0 + segs[k] * 0.5, 1]);
-    p = add(p, scl(d, L)); s0 += segs[k];
-    if (k < 2) rot(bend[k] * 0.5 + bend[k + 1] * 0.5);
-  }
-  rings.push([add(p, scl(d, -r1 * 0.35)), d, n, 1, 0.95]);
-  const tip = add(p, scl(d, r1 * 0.45));
-  const nc = 8;
-  B.grid(rings.length - 1, nc, (i, j) => {
-    const [c, dd, nn, s, k] = rings[i];
-    const pu = scl(nn, -1), pv = cross(pu, dd);
-    const t = -Math.PI + (j / nc) * TAU, r = lerp(r0, r1, s) * k;
-    const q = add(c, add(scl(pu, Math.cos(t) * r), scl(pv, Math.sin(t) * r * 0.92)));
-    return { p: q, uv: uvR(R, back + o + (t / Math.PI) * 0.055, 1 - lerp(0.64, 0.982, s)), w: WR[i] };
-  }, { capEnd: { p: tip, uv: uvR(R, back + o, 1 - 0.992), smooth: true } });
-}
-// a solid of revolution around an arbitrary axis: profile [[h, r], ...] from top to bottom
 function lathe(B, base, ax, prof, seg, uvF, w, o = {}) {
   const [pu, pv] = perp(ax);
   return B.grid(prof.length - 1, seg, (i, j) => {
@@ -252,13 +204,6 @@ function box(B, c, ax, ay, az, h, uv, w, mat = 0) {
     }
   }
 }
-function torus(B, c, Rr, rr, su, sv, uvF, w) {
-  B.grid(sv, su, (i, j) => {
-    const t = (j / su) * TAU, q = (i / sv) * TAU, rad = Rr + rr * Math.cos(q);
-    return { p: [c[0] + rad * Math.sin(t), c[1] + rr * Math.sin(q), c[2] + rad * Math.cos(t)], uv: uvF(j / su, i / sv), w };
-  });
-}
-// sweep a closed profile [[n, b], ...] along a path; nrmF(p) suggests the profile's "up"
 function sweep(B, path, prof, nrmF, uvF, wF) {
   const L = [0];
   for (let i = 1; i < path.length; i++) L.push(L[i - 1] + Math.hypot(...sub(path[i], path[i - 1])));
@@ -290,277 +235,9 @@ function perimU(pts) {
   for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; L.push(L[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
   return L.map((l) => l / L[pts.length]);
 }
-const interp = (keys, x) => {
-  if (x <= keys[0][0]) return keys[0][1];
-  for (let k = 0; k < keys.length - 1; k++) if (x <= keys[k + 1][0]) return lerp(keys[k][1], keys[k + 1][1], (x - keys[k][0]) / (keys[k + 1][0] - keys[k][0]));
-  return keys[keys.length - 1][1];
-};
 
-// ---------------------------------------------------------------- body dimensions
-const TORSO = [ // y, half width, front, back, centre z
-  [1.447, 0.07, 0.06, 0.056, -0.006], [1.434, 0.084, 0.07, 0.066, -0.006], [1.416, 0.125, 0.084, 0.08, -0.007],
-  [1.396, 0.162, 0.098, 0.093, -0.008], [1.372, 0.176, 0.106, 0.099, -0.008], [1.335, 0.18, 0.116, 0.101, -0.005],
-  [1.285, 0.176, 0.126, 0.104, 0], [1.225, 0.166, 0.124, 0.104, 0], [1.155, 0.156, 0.117, 0.104, 0],
-  [1.085, 0.158, 0.117, 0.108, 0], [1.025, 0.166, 0.121, 0.116, 0], [0.988, 0.174, 0.126, 0.121, 0],
-  [0.976, 0.176, 0.127, 0.122, 0], [0.979, 0.167, 0.12, 0.115, 0],
-];
-const ARM = [ // y, lateral radius, front/back radius (+ a scrunch amount for the long sleeve)
-  [1.428, 0.026, 0.028], [1.418, 0.046, 0.05], [1.4, 0.058, 0.062], [1.37, 0.063, 0.067], [1.31, 0.064, 0.068],
-  [1.235, 0.064, 0.067], [1.172, 0.064, 0.066], [1.158, 0.063, 0.065], [1.155, 0.05, 0.052], [1.152, 0.044, 0.046],
-  [1.128, 0.043, 0.045], [1.105, 0.042, 0.044], [1.075, 0.042, 0.044],
-  ...Array.from({ length: 14 }, (_, k) => { const y = 1.052 - k * 0.0115, t = k / 13; return [y, 0.0445 - 0.006 * t, 0.0465 - 0.006 * t, 1]; }),
-  [0.893, 0.0335, 0.0355], [0.885, 0.0345, 0.0365], [0.868, 0.033, 0.035], [0.864, 0.024, 0.026],
-];
-const HAND = [ // the palm, wrist to knuckles: y, rx, rz, inward shift, dz
-  [0.868, 0.021, 0.025, 0, 0], [0.852, 0.018, 0.031, 0.001, 0.002], [0.826, 0.0152, 0.0355, 0.002, 0.004],
-  [0.8, 0.0142, 0.0365, 0.004, 0.004], [0.783, 0.0134, 0.0345, 0.005, 0.003], [0.774, 0.0105, 0.028, 0.006, 0.002],
-];
-const THUMB = [[0.842, 0.0105, 0.012, 0.025], [0.815, 0.0098, 0.0145, 0.034], [0.794, 0.0088, 0.0175, 0.038], [0.779, 0.0072, 0.0195, 0.039]];
-// fingers from the knuckles: z offset (+ = the thumb side), length, base and tip radius, how far
-// it curls (relaxed: the little finger most), how it fans out, its strip of the hand texture
-// (offset from the back of the hand, left hand)
-const FINGERS = [
-  [0.0245, 0.07, 0.0074, 0.0058, 0.75, 0.06, 0.1875], [0.008, 0.078, 0.0077, 0.006, 0.9, 0.0, 0.0625],
-  [-0.008, 0.073, 0.0073, 0.0057, 1.0, -0.06, -0.0625], [-0.0235, 0.058, 0.0066, 0.0052, 1.15, -0.14, -0.1875],
-];
-const PELV = [ // y, half width, front, back
-  [0.992, 0.16, 0.112, 0.108], [0.958, 0.166, 0.118, 0.115], [0.922, 0.174, 0.122, 0.124], [0.872, 0.181, 0.124, 0.13],
-  [0.822, 0.178, 0.118, 0.125], [0.782, 0.163, 0.105, 0.11], [0.757, 0.118, 0.07, 0.075],
-];
-const LEG = [ // y, outer, inner, front, back (baggy: wider outside, stacked folds above the shoes)
-  [0.93, 0.088, 0.085, 0.09, 0.09], [0.862, 0.102, 0.095, 0.104, 0.104], [0.78, 0.104, 0.094, 0.104, 0.104],
-  [0.68, 0.104, 0.09, 0.103, 0.104], [0.58, 0.105, 0.088, 0.104, 0.105], [0.5, 0.107, 0.087, 0.106, 0.107],
-  [0.44, 0.108, 0.087, 0.106, 0.108], [0.36, 0.11, 0.087, 0.108, 0.11], [0.29, 0.113, 0.088, 0.111, 0.113],
-  ...Array.from({ length: 28 }, (_, k) => { const y = 0.26 - k * 0.0075, t = k / 27; return [y, 0.115 + 0.01 * t, 0.089 + 0.003 * t, 0.113 + 0.009 * t, 0.115 + 0.011 * t]; }),
-  [0.05, 0.124, 0.092, 0.122, 0.126], [0.052, 0.115, 0.084, 0.113, 0.117],
-];
-function pelAt(y) {
-  const k = PELV;
-  if (y >= k[0][0]) return k[0];
-  for (let i = 0; i < k.length - 1; i++) {
-    if (y >= k[i + 1][0]) { const t = (y - k[i + 1][0]) / (k[i][0] - k[i + 1][0]); return k[i].map((v, c) => lerp(k[i + 1][c], v, t)); }
-  }
-  return k[k.length - 1];
-}
-const PEL_E = 2.4;
-function pelPoint(y, a, off) {
-  const [, hx, f, b] = pelAt(y), s = Math.sin(a), c = Math.cos(a);
-  const sx = Math.sign(s) * Math.pow(Math.abs(s), 2 / PEL_E), sz = Math.sign(c) * Math.pow(Math.abs(c), 2 / PEL_E);
-  return [(hx + off) * sx, y, ((c > 0 ? f : b) + off) * sz];
-}
-
-// ---------------------------------------------------------------- the model
-function buildBody(B) {
-  const side = (sd) => (sd < 0 ? 'L' : 'R');
-  // torso (tee)
-  const torsoW = wY([[0.97, 'hips'], [1.04, 'spine'], [1.16, 'spine'], [1.27, 'chest'], [1.43, 'chest'], [1.47, 'neck']]);
-  B.part = 'torso';
-  // the hem of the tee ripples a little
-  const hemRf = (y) => (y < 1.0 ? (a) => 1 + 0.022 * Math.sin(a * 5 + 0.8) * sstep(1.0, 0.978, y) : null);
-  tube(B, REG.TEE, TORSO.map(([y, rx, rzF, rzB, z]) => ({ y, x: 0, z, rx, rzF, rzB, rf: hemRf(y) })),
-    { seg: 28, e: 2.5, span: SPAN.tee, w: (p) => withCl(torsoW(p[1]), p), capStart: { uv: palUV(PAL_I.black), p: [0, 1.44, -0.006] } });
-  // neck
-  const neckW = wY([[1.43, 'chest'], [1.47, 'neck'], [1.51, 'neck'], [1.545, 'head']]);
-  tube(B, REG.NECK, [[1.535, 0.046, 0.043, 0.048], [1.505, 0.047, 0.044, 0.049], [1.47, 0.049, 0.045, 0.05], [1.44, 0.052, 0.047, 0.052], [1.415, 0.056, 0.05, 0.056]]
-    .map(([y, rx, rzF, rzB]) => ({ y, x: 0, z: -0.012, rx, rzF, rzB })), { seg: 16, span: SPAN.neck, w: (p) => neckW(p[1]) });
-  // head
-  B.part = 'head';
-  const HY = [1.724, 1.716, 1.706, 1.694, 1.68, 1.666, 1.653, 1.642, 1.632, 1.622, 1.613, 1.605, 1.598, 1.591, 1.584,
-    1.577, 1.57, 1.562, 1.553, 1.545, 1.538, 1.532, 1.527];
-  const hnc = 40, ang = (j) => { const s = (j / hnc) * 2 - 1; return Math.PI * s * (0.5 + 0.5 * s * s); };
-  B.grid(HY.length - 1, hnc, (i, j) => {
-    const y = HY[i], a = ang(j), c = Math.cos(a), [x, , z0] = headPoint(a, y);
-    const z = z0 + (c > 0 ? faceBump(x, y) * Math.min(1, c * 1.5) : 0);
-    return { p: HS([x, y, z]), uv: uvR(REG.HEAD, headU(a, y), (y - HEAD_V0) / (HEAD_V1 - HEAD_V0)), w: W('head') };
-  }, { capStart: { p: HS([0, 1.728, -0.012]), uv: uvR(REG.HEAD, 0.5, 0.995), smooth: true }, capEnd: { p: HS([0, 1.521, 0.046]), uv: uvR(REG.HEAD, 0.5, 0.08), smooth: true } });
-  B.part = 'hair';
-  buildHair(B);
-  // arms, hands, bracelets
-  for (const sd of [-1, 1]) {
-    const s = side(sd), ax = sd * 0.165, az = -0.01;
-    B.part = 'arm' + s;
-    const armW = wY([[0.852, 'hand' + s], [0.878, 'lo' + s], [1.085, 'lo' + s], [1.125, 'up' + s], [1.375, 'up' + s], [1.43, 'cl' + s]]);
-    // the long sleeve scrunches up on the forearm in uneven rings
-    const scr = (y) => (a) => 1 + 0.04 * Math.sin(y / 0.03 * TAU + 1.4 * Math.sin(a * 2 + 1) + 0.7 * Math.cos(a * 3 - 1));
-    tube(B, REG.ARM, ARM.map(([y, rx, rz, sc]) => ({ y, x: ax, z: az, rx, rzF: rz, rzB: rz, rf: sc ? scr(y) : null })),
-      { seg: 14, span: SPAN.arm, w: (p) => armW(p[1]), capStart: { uv: uvR(REG.ARM, 0.5, 0.99), p: [ax, 1.432, az], smooth: true }, capEnd: { uv: palUV(PAL_I.black) } });
-    const HR = sd < 0 ? REG.HANDL : REG.HANDR;
-    tube(B, HR, HAND.map(([y, rx, rz, din, dz]) => ({ y, x: ax - sd * din, z: az + dz, rx, rzF: rz, rzB: rz })),
-      { seg: 12, span: SPAN.hand, w: () => W('hand' + s), capEnd: { uv: uvR(HR, sd < 0 ? 0.75 : 0.25, 0.55), p: [ax - sd * 0.007, 0.77, az + 0.002], smooth: true } });
-    for (const [fz, len, r0, r1, curl, spread, oL] of FINGERS) {
-      finger(B, HR, sd, s, [ax - sd * 0.0055, 0.786, az + 0.003 + fz], len, r0, r1, curl, spread, sd < 0 ? 0.25 : 0.75, sd < 0 ? oL : -oL);
-    }
-    const TR = [HR[0] + HR[2] * 0.45, HR[1], HR[2] * 0.1, HR[3]];
-    tube(B, TR, THUMB.map(([y, r, din, dz]) => ({ y, x: ax - sd * din, z: az + dz, rx: r * 0.85, rzF: r, rzB: r })),
-      { seg: 8, span: SPAN.hand, w: () => W('hand' + s), capEnd: { uv: uvR(TR, 0.5, 0.3), smooth: true } });
-    const bw = armW(0.88);
-    if (sd < 0) {
-      const BR = REG.BRAC, row = (r) => (u, v) => uvR(BR, u, 1 - (r + v) / 4);
-      torus(B, [ax, 0.886, az], 0.037, 0.0035, 16, 5, row(0), bw);
-      torus(B, [ax, 0.877, az], 0.038, 0.0045, 16, 5, row(1), bw);
-      torus(B, [ax + 0.002, 0.868, az], 0.039, 0.0028, 16, 4, row(2), bw);
-    } else {
-      torus(B, [ax, 0.88, az], 0.037, 0.0035, 14, 4, (u, v) => uvR(REG.BRAC, u, 1 - (3 + v) / 4), bw);
-    }
-  }
-  // jeans: pelvis, belt + studs + buckle, legs
-  B.part = 'pelvis';
-  tube(B, REG.PELV, PELV.map(([y, rx, rzF, rzB]) => ({ y, x: 0, z: 0, rx, rzF, rzB })),
-    { seg: 28, e: PEL_E, span: SPAN.pelv, w: () => W('hips'), capEnd: { uv: uvR(REG.PELV, 0.5, 0.05) } });
-  tube(B, REG.BELT, [[0.968, 0.003], [0.966, 0.007], [0.932, 0.007], [0.93, 0.003]].map(([y, off]) => {
-    const [, hx, f, b] = pelAt(y); return { y, x: 0, z: 0, rx: hx + off, rzF: f + off, rzB: b + off };
-  }), { seg: 28, e: PEL_E, span: SPAN.belt, w: () => W('hips') });
-  const silver = palUV(PAL_I.silver);
-  for (const y of [0.941, 0.957]) {
-    for (let k = 0; k < 30; k++) {
-      const a = -Math.PI + (k + 0.5) / 30 * TAU;
-      if (Math.abs(a) < 0.3) continue;
-      const p = pelPoint(y, a, 0.007), p2 = pelPoint(y, a + 0.01, 0.007);
-      const t = norm(sub(p2, p)), up = [0, 1, 0], n = norm(cross(t, up));
-      const out = dot(n, [p[0], 0, p[2]]) > 0 ? n : scl(n, -1);
-      const c = [add(add(p, scl(t, 0.0045)), scl(up, 0.0045)), add(add(p, scl(t, -0.0045)), scl(up, 0.0045)),
-        add(add(p, scl(t, -0.0045)), scl(up, -0.0045)), add(add(p, scl(t, 0.0045)), scl(up, -0.0045))];
-      const apex = add(p, scl(out, 0.0045));
-      for (let e = 0; e < 4; e++) {
-        const A = c[e], Bq = c[(e + 1) % 4];
-        const isl = ++B.isl, T = B.tris[0], t1 = T.length;
-        T.push(B.vert(A, silver, W('hips'), isl), B.vert(Bq, silver, W('hips'), isl), B.vert(apex, silver, W('hips'), isl));
-        B.orient(0, t1, { dir: norm(add(out, sub(scl(add(A, Bq), 0.5), p))) });
-      }
-    }
-  }
-  const bz = pelAt(0.949)[2] + 0.011;
-  box(B, [0, 0.949, bz], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.022, 0.017, 0.004], silver, W('hips'));
-  box(B, [0, 0.949, bz + 0.0035], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.014, 0.009, 0.001], palUV(PAL_I.black), W('hips'));
-  for (const sd of [-1, 1]) {
-    const s = side(sd);
-    const legW = wY([[0.43, 'sh' + s], [0.51, 'th' + s], [0.86, 'th' + s], [0.935, 'hips']]);
-    // hem: lifted over the instep, dragging at the heel
-    const hemDy = (a) => 0.014 * Math.max(0, Math.cos(a)) - 0.026 * Math.max(0, -Math.cos(a));
-    // stacked folds above the shoes: rings that wander round the leg
-    const stack = (y) => (a) => 1 + 0.055 * sstep(0.29, 0.13, y) * sstep(0.04, 0.07, y) * foldAmp(y, a, sd) * Math.sin(foldPhase(y, a, sd));
-    B.part = 'leg' + s;
-    tube(B, sd < 0 ? REG.LEGL : REG.LEGR, LEG.map(([y, rO, rI, rzF, rzB]) => ({
-      y, x: sd * (0.1 + 0.012 * sstep(0.6, 0.15, y)), z: 0, rx: rO, rxL: sd < 0 ? rO : rI, rxR: sd < 0 ? rI : rO, rzF, rzB, e: 2.1,
-      rf: y < 0.3 ? stack(y) : null, dy: y < 0.11 ? (a) => hemDy(a) * sstep(0.11, 0.05, y) : null,
-    })), { seg: 24, span: SPAN.leg, w: (p) => legW(p[1]) });
-    B.part = 'shoe' + s;
-    buildShoe(B, sd);
-  }
-  B.part = 'hood';
-  buildHoodie(B);
-  B.part = 'pelvis';
-  buildChain(B);
-  B.part = 'bag';
-  buildBag(B);
-}
-
-function buildHair(B) {
-  const C = [0, 1.615, -0.01];
-  const hbK = [[0, 1.643], [0.42, 1.641], [0.62, 1.54], [0.85, 1.49], [1.3, 1.465], [1.75, 1.44], [Math.PI, 1.425]];
-  const hb = (A) => { for (let k = 0; k < hbK.length - 1; k++) if (A <= hbK[k + 1][0]) { const t = sstep(hbK[k][0], hbK[k + 1][0], A); return lerp(hbK[k][1], hbK[k + 1][1], t); } return 1.425; };
-  const headPt = (a, y) => headPoint(a, Math.min(y, 1.7279));
-  const inflate = (P, off) => { const d = sub(P, C), l = Math.hypot(...d) || 1; return add(P, scl(d, off / l)); };
-  const K = 6, M = 12, nc = 44, yh = 1.615, yTop = 1.69, phiMax = Math.acos((yTop - 1.615) / 0.113);
-  B.grid(K + M, nc, (i, j) => {
-    const a = -Math.PI + (j / nc) * TAU, A = Math.abs(a);
-    let p, s;
-    if (i <= K) {
-      const y = 1.615 + 0.113 * Math.cos((i / K) * phiMax);
-      p = inflate(headPt(a, y), 0.013 + 0.004 * (1 - i / K)); s = (i / K) * 0.3;
-    } else {
-      const m = (i - K) / M, y = lerp(yTop, hb(A), Math.pow(m, 0.9));
-      s = 0.3 + 0.7 * m;
-      if (y >= yh) p = inflate(headPt(a, y), 0.013 + (A < 0.6 ? 0.004 * sstep(1.685, 1.65, y) : 0));
-      else {
-        const P0 = inflate(headPt(a, yh), 0.013), fl = 1 + (A < 1.2 ? 0.07 : 0.13) * Math.pow((yh - y) / (yh - 1.42), 1.3);
-        p = [C[0] + (P0[0] - C[0]) * fl, y, C[2] + (P0[2] - C[2]) * fl];
-      }
-    }
-    const wh = sstep(1.64, 1.5, p[1]) * (A < 1.0 ? 0.5 : 0.85);
-    return { p: HS(p), uv: uvR(REG.HAIR, j / nc, 1 - s), w: [['head', 1 - wh], ['hair', wh]] };
-  }, { mat: 1, ref: HS(C) });
-  // two hair clips on the left side
-  for (const [a, y, col, rot] of [[0.98, 1.668, PAL_I.pink, 0.5], [1.16, 1.676, PAL_I.silver, 0.35]]) {
-    const p = inflate(headPt(a, y), 0.017), n = norm(sub(p, C));
-    const t = norm(sub(headPt(a + 0.01, y), headPt(a, y))), up = norm(cross(n, t));
-    const ax = norm(add(scl(t, Math.cos(rot)), scl(up, Math.sin(rot)))), ay = cross(n, ax);
-    box(B, HS(p), ax, ay, n, [0.015, 0.0032, 0.0028], palUV(col), W('head'));
-  }
-}
-
-function buildShoe(B, sd) {
-  const s = sd < 0 ? 'L' : 'R', ang = sd * 0.06, ox = sd * 0.1, ca = Math.cos(ang), sa = Math.sin(ang);
-  const X = (lx, y, lz) => [ox + lx * ca + lz * sa, y, -lx * sa + lz * ca];
-  const FW = [[-0.08, 0], [-0.075, 0.022], [-0.064, 0.034], [-0.04, 0.042], [0, 0.045], [0.06, 0.049], [0.12, 0.051], [0.16, 0.047], [0.185, 0.037], [0.2, 0.022], [0.206, 0]];
-  const z0 = -0.08, z1 = 0.206, N = 18;
-  const zs = []; for (let k = 0; k <= N; k++) zs.push(z0 + (z1 - z0) * (0.5 - 0.5 * Math.cos((Math.PI * k) / N)));
-  const out = [[0, zs[0]]];
-  for (let k = 1; k < N; k++) out.push([interp(FW, zs[k]) + 0.004, zs[k]]);
-  out.push([0, zs[N]]);
-  for (let k = N - 1; k >= 1; k--) out.push([-interp(FW, zs[k]) - 0.004, zs[k]]);
-  out[0][1] -= 0.004; out[N][1] += 0.004;
-  const nrm = outlineNormals(out), U = perimU(out), np = out.length;
-  const rows = [[0.03, 0.005], [0.026, 0], [0.006, 0], [0, 0.004]];
-  B.grid(rows.length - 1, np, (i, j) => {
-    const [y, ins] = rows[i], q = out[j % np], n = nrm[j % np];
-    return { p: X(q[0] - n[0] * ins, y, q[1] - n[1] * ins), uv: uvR(REG.SOLE, U[j], y / 0.03), w: W('ft' + s) };
-  }, { capEnd: { uv: uvR(REG.SOLE, 0.5, 0.05) } });
-  const TOP = [[-0.08, 0.055], [-0.07, 0.078], [-0.05, 0.096], [-0.02, 0.101], [0.01, 0.099], [0.04, 0.089], [0.08, 0.073], [0.12, 0.059], [0.15, 0.049], [0.175, 0.041], [0.195, 0.033], [0.206, 0.026]];
-  const u0 = -0.077, u1 = 0.203, NR = 14, NC = 16;
-  B.grid(NR, NC, (i, j) => {
-    const z = u0 + (u1 - u0) * (0.5 - 0.5 * Math.cos((Math.PI * i) / NR));
-    const w = Math.max(0.006, interp(FW, z) - 0.001), top = interp(TOP, z), yc = (0.02 + top) / 2, ry = (top - 0.02) / 2;
-    const th = (j / NC - 0.5) * TAU, sn = Math.sin(th), cs = Math.cos(th);
-    const sx = Math.sign(sn) * Math.pow(Math.abs(sn), 2 / 2.6), sy = Math.sign(cs) * Math.pow(Math.abs(cs), 2 / 2.6);
-    return { p: X(w * sx, yc + ry * sy, z), uv: uvR(REG.SHOE, (z - z0) / (z1 - z0), j / NC), w: W('ft' + s) };
-  }, { capStart: { p: X(0, 0.045, u0 - 0.004), uv: uvR(REG.SHOE, 0.12, 0.3), smooth: true }, capEnd: { p: X(0, 0.03, u1 + 0.004), uv: uvR(REG.SHOE, 0.97, 0.5), smooth: true } });
-}
-
-function buildHoodie(B) {
-  // sleeves wrapped round the hips
-  tube(B, REG.WRAP, [[0.917, 0.004], [0.911, 0.016], [0.895, 0.022], [0.877, 0.021], [0.864, 0.012], [0.858, 0.003]].map(([y, off]) => {
-    const [, hx, f, b] = pelAt(y); return { y, x: 0, z: 0, rx: hx + off, rzF: f + off, rzB: b + off };
-  }), { seg: 28, e: PEL_E, span: SPAN.wrap, w: () => W('hips') });
-  // the hoodie body hanging over the seat, following the thighs a little
-  const nr = 10, nc = 18, a0 = Math.PI - 1.85, a1 = Math.PI + 1.85;
-  B.grid(nr, nc, (i, j) => {
-    const s = i / nr, a = a0 + ((a1 - a0) * j) / nc, da = a - Math.PI;
-    const y = lerp(0.902, 0.655 + 0.07 * (da / 1.85) ** 2, s);
-    const fold = 1 + 0.03 * Math.sin(da * 7 + 1) * s;
-    const p = pelPoint(Math.max(0.785, Math.min(0.9, y)), a, (0.012 + 0.04 * s));
-    const P = [p[0] * fold * (1 + 0.06 * s), y, p[2] * fold * (1 + 0.1 * s)];
-    const tL = Math.pow(s, 1.2) * 0.7 * clamp01(0.5 - P[0] / 0.14), tR = Math.pow(s, 1.2) * 0.7 * clamp01(0.5 + P[0] / 0.14);
-    return { p: P, uv: uvR(REG.HOOD, j / nc, 1 - s), w: [['hips', 1 - tL - tR], ['thL', tL], ['thR', tR]] };
-  }, { mat: 1, ref: [0, 0.82, 0] });
-  // knot at the front left and the two sleeve ends hanging from it
-  const kp = pelPoint(0.886, -0.55, 0.03), KR = REG.KNOT;
-  const kv = (r, p) => vSpan(SPAN.knot, p[1]);
-  const knot = [];
-  for (let i = 0; i <= 6; i++) { const ph = (i / 6) * Math.PI; knot.push({ y: kp[1] + 0.026 * Math.cos(ph), x: kp[0], z: kp[2], rx: 0.036 * Math.sin(ph) + 0.002, rzF: 0.028 * Math.sin(ph) + 0.002, rzB: 0.028 * Math.sin(ph) + 0.002 }); }
-  tube(B, KR, knot, { seg: 10, v: kv, w: () => W('hips') });
-  for (const dx of [-0.024, 0.02]) {
-    const sl = [[0.885, 0.026], [0.86, 0.029], [0.82, 0.031], [0.78, 0.033], [0.752, 0.035], [0.737, 0.034], [0.735, 0.02]];
-    tube(B, KR, sl.map(([y, r]) => {
-      const t = (0.885 - y) / 0.15;
-      return { y, x: kp[0] + dx * (1 + 0.5 * t), z: kp[2] - 0.004 - 0.012 * t, rx: r, rzF: r * 0.8, rzB: r * 0.8,
-        w: [['hips', 1 - 0.6 * t], ['thL', 0.6 * t]] };
-    }), { seg: 10, v: kv, capEnd: { uv: palUV(PAL_I.dark) } });
-  }
-}
-
-function buildChain(B) {
-  const path = [];
-  for (let i = 0; i <= 26; i++) {
-    const t = i / 26, a = lerp(0.85, 2.35, t);
-    const y = lerp(0.94, 0.928, t) - 0.13 * Math.pow(Math.sin(Math.PI * t), 1.2);
-    path.push(pelPoint(Math.max(0.78, y), a, 0.03 + (y < 0.92 && y > 0.85 ? 0.004 : 0)).map((v, k) => (k === 1 ? y : v)));
-  }
-  const prof = []; for (let k = 0; k < 6; k++) { const t = -(k / 6) * TAU; prof.push([Math.cos(t) * 0.0045, Math.sin(t) * 0.0045]); }
-  sweep(B, path, prof, (p) => [p[0], 0, p[2]], (u, v) => uvR(REG.CHAIN, u, v), () => W('hips'));
-}
-
-function buildBag(B) {
+// e: how far the clothes stand off the body under the straps
+function buildBag(B, e = 0) {
   const bagW = wY([[1.0, 'spine'], [1.3, 'chest']]);
   const rr = (hw, y0, y1, rT, rB, n = 5) => {
     const pts = [[0, y0]];
@@ -581,7 +258,7 @@ function buildBag(B) {
   for (const sd of [-1, 1]) {
     const pts = [[0.09, 1.385, -0.13], [0.098, 1.425, -0.075], [0.104, 1.438, -0.025], [0.108, 1.433, 0.03], [0.11, 1.412, 0.072],
       [0.115, 1.365, 0.106], [0.12, 1.29, 0.131], [0.124, 1.215, 0.13], [0.14, 1.15, 0.112], [0.162, 1.11, 0.06], [0.17, 1.085, -0.02], [0.155, 1.07, -0.09], [0.13, 1.065, -0.13]]
-      .map(([x, y, z]) => [x * sd, y, z]);
+      .map(([x, y, z]) => { const f = sstep(-0.1, 0.06, z), t = sstep(1.36, 1.43, y); return [(x + e * 0.75 * f * (1 - t)) * sd, y + e * 0.42 * t, z + e * f * (1 - 0.7 * t)]; });
     // smooth the path a little by subdividing
     const path = [];
     for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 2; k++) path.push(add(scl(pts[i], 1 - k / 2), scl(pts[i + 1], k / 2)));
@@ -655,44 +332,26 @@ export const STOW = {
 
 // ---------------------------------------------------------------- assembly
 export function buildCharacter() {
-  const bones = {}, list = [], bi = {};
-  for (const [name, parent, x, y, z] of BONE_DEF) {
-    const b = new THREE.Bone(); b.name = name;
-    const P = parent ? BONE_DEF.find((d) => d[0] === parent) : null;
-    b.position.set(x - (P ? P[2] : 0), y - (P ? P[3] : 0), z - (P ? P[4] : 0));
-    if (parent) bones[parent].add(b);
-    bones[name] = b; bi[name] = list.length; list.push(b);
-  }
-  const B = new Builder(bi);
-  buildBody(B);
-  // capsules standing in for the body in the rest pose, for the baked ambient occlusion
-  const cap = (a, b, r, skip, k = 1) => ({ a, b, r, skip, k });
-  const occ = [
-    cap([0, 1.02, -0.005], [0, 1.33, -0.005], 0.14, ['torso', 'bag', 'hair', 'head']),
-    cap([0, 1.43, -0.01], [0, 1.53, -0.01], 0.05, ['torso', 'head', 'hair']),
-    cap([0, 1.62, 0.0], [0, 1.64, 0.0], 0.105, ['head', 'hair'], 0.8),
-    cap([0, 0.8, 0], [0, 0.93, 0], 0.15, ['pelvis', 'hood', 'torso']),
-    cap([-0.07, 1.12, -0.19], [-0.07, 1.32, -0.19], 0.085, ['bag']), cap([0.07, 1.12, -0.19], [0.07, 1.32, -0.19], 0.085, ['bag']),
-    cap([0, 0.86, 0], [0, 0.7, 0], 0.18, ['hood', 'pelvis', 'torso', 'legL', 'legR', 'armL', 'armR'], 0.5),
-  ];
-  for (const sd of [-1, 1]) {
-    const s = sd < 0 ? 'L' : 'R', x = sd * 0.165;
-    occ.push(cap([x, 1.36, -0.01], [x, 1.13, -0.01], 0.06, ['arm' + s]), cap([x, 1.09, -0.01], [x, 0.9, -0.01], 0.045, ['arm' + s]),
-      cap([x - sd * 0.008, 0.84, -0.01], [x - sd * 0.012, 0.75, -0.01], 0.03, ['arm' + s]));
-    occ.push(cap([sd * 0.1, 0.86, 0], [sd * 0.105, 0.5, 0], 0.1, ['leg' + s, 'pelvis', 'hood']), cap([sd * 0.105, 0.47, 0], [sd * 0.112, 0.12, 0], 0.1, ['leg' + s, 'shoe' + s], 0.8));
-  }
-  const geo = B.finish(occ);
-  const { map, rm, nrm } = paintCharacter();
-  // emissive = the albedo, raised a touch at night so she never goes fully black
-  const body = new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, normalMap: nrm, roughness: 1, metalness: 1, vertexColors: true, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 });
-  body.normalScale.set(1, 1);
-  const hair = body.clone(); hair.alphaTest = 0.5; hair.side = THREE.DoubleSide;
-  const mesh = new THREE.SkinnedMesh(geo, [body, hair]);
-  mesh.add(bones.root);
-  mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-  const root = new THREE.Group(); root.add(mesh);
+  const { bones, list } = makeBones(), bi = {};
+  list.forEach((b, i) => { bi[b.name] = i; });
+  const root = new THREE.Group();
+  root.add(bones.root);
   root.updateMatrixWorld(true);
-  mesh.bind(new THREE.Skeleton(list));
+  const skeleton = new THREE.Skeleton(list);
+  const fig = new Figure(root, skeleton, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', ink: [['barbed', 0.33, 0.72, 0.05, 0.2], ['cross', 0.35, 0.655, 0.014], ['bat', 0.25, 0.02, 0.03]] }, hair: ['wolf', '#6b2f1c', '#8d4426'], hood: true });
+  const { map, rm, nrm } = paintPack();
+  const body = new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, normalMap: nrm, roughness: 1, metalness: 1, vertexColors: true, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 });
+  // the backpack: its straps are laid over whatever is worn, so it is rebuilt with the clothes
+  const bag = new THREE.SkinnedMesh(new THREE.BufferGeometry(), body);
+  bag.castShadow = true; bag.receiveShadow = true; bag.frustumCulled = false;
+  bag.bind(skeleton, new THREE.Matrix4());
+  root.add(bag);
+  const strap = () => {
+    let e = 0.004;
+    for (const s of ['top', 'outer']) { const it = fig.wear[s], c = it && CUTS[it.sh]; if (c) e = Math.max(e, (c.ch || 0) + 0.006 + (c.puff ? 0.012 : 0)); }
+    const BG = new Builder(bi); buildBag(BG, e);
+    bag.geometry.dispose(); bag.geometry = BG.finish();
+  };
   // drawn at about 1.58 m (see SCALE in ik.js); the animation works in the unscaled model space
   root.scale.setScalar(SCALE);
   // the skateboard: its own mesh, living in world space (the animator places it every frame)
@@ -732,14 +391,16 @@ export function buildCharacter() {
   const props = buildProps(world);
   bones.handL.add(props.pack, props.lighter);
   return {
-    root, mesh, hips: bones.hips, torso: bones.spine, chest: bones.chest, neck: bones.neck, head: bones.head, hair: bones.hair,
+    root, fig, bag, hips: bones.hips, torso: bones.spine, chest: bones.chest, neck: bones.neck, head: bones.head, hair: bones.hair,
     armL: { g: bones.upL, low: bones.loL, hand: bones.handL }, armR: { g: bones.upR, low: bones.loR, hand: bones.handR },
-    fingers: [[bones.f1L, bones.f2L], [bones.f1R, bones.f2R]],
+    fingers: [[bones.f1L, bones.f2L], [bones.f1R, bones.f2R]], index: [[bones.i1L, bones.i2L], [bones.i1R, bones.i2R]], thumb: [[bones.t1L, bones.t2L], [bones.t1R, bones.t2R]],
     cl: [bones.clL, bones.clR], clRest: [bones.clL.position.clone(), bones.clR.position.clone()],
-    legL: { g: bones.thL, low: bones.shL, foot: bones.ftL }, legR: { g: bones.thR, low: bones.shR, foot: bones.ftR }, umb, phone, phoneScreen: screen,
+    legL: { g: bones.thL, low: bones.shL, foot: bones.ftL, toe: bones.toL }, legR: { g: bones.thR, low: bones.shR, foot: bones.ftR, toe: bones.toR }, umb, phone, phoneScreen: screen,
     board, world, props, stow: STOW, boardDim: BOARD,
-    mats: [body, hair],
-    tris: geo.index.count / 3 + board.geometry.index.count / 3,
+    // what is worn: { slot: item }; resolves when the pictures are painted
+    dress(outfit) { const p = fig.set(outfit); strap(); return p; },
+    set night(k) { if (body.emissiveIntensity !== k) body.emissiveIntensity = k; fig.night = k; },
+    get tris() { return fig.tris + (bag.geometry.index.count + board.geometry.index.count) / 3; },
   };
 }
 

@@ -156,7 +156,7 @@ export function armIKRoot(P, arm, sd, x, y, z, px, py, pz, twist = 0, hx = 0, hz
 // rolling over the heel at the start and the ball of the foot at the end
 export function stanceFoot(u, range, off, pStrike, pOff, out) {
   const z = range * (0.5 - u) + off;
-  const p = u < 0.5 ? pStrike * (1 - sstep(0, 0.17, u)) : pOff * Math.pow(sstep(0.5, 1, u), 1.6);
+  const p = u < 0.5 ? pStrike * (1 - sstep(0, 0.17, u)) : pOff * Math.pow(sstep(0.44, 1.04, u), 1.45) * 1.02;
   if (p < 0) { // heel pivot (toes up)
     const hz = z - HEEL, c = Math.cos(p), s = Math.sin(p);
     out.y = ANKLE * c - HEEL * s; out.z = hz + ANKLE * s + HEEL * c;
