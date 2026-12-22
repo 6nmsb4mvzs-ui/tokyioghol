@@ -14,6 +14,7 @@ import { variantName, FRONT_T } from './plan.js';
 import { RNG } from '../../core/rng.js';
 import { ROOMS, themeFinish } from './rooms.js';
 import { homeStyle, homeFill } from './homes.js';
+import { hasRecipe, retailStyle, retailFill } from './retail.js';
 
 const PI = Math.PI;
 
@@ -1562,7 +1563,8 @@ export function chooseVariant(v) {
   const pick = DISTRICT_VARIANT[v.kind];
   v.variant = pick ? pick(v.b.dt, rng) : rng.int(0, Lk.n - 1);
   if (v.kind === 'konbini' && v.variant === 0 && !v.brand) v.variant = 1;
-  const nm = variantName(v.kind, v.variant, rng);
+  // (places named from the catalogue, place.js, keep their names)
+  const nm = v.theme && v.name ? null : variantName(v.kind, v.variant, rng);
   if (nm) v.name = nm;
   if (v.kind === 'restaurant' && !v.name) v.name = 'Restaurant';
   v.variantSet = true;
@@ -1590,9 +1592,12 @@ export function layout(ib) {
   const v = ib.v;
   ib.variant = chooseVariant(v);
   let Lk = LAYOUTS[v.kind];
+  // shops with a recipe (a brand's or their trade's) are put together by retail.js
+  const shop = hasRecipe(ib.T);
+  if (shop) Lk = { style: retailStyle, fill: retailFill };
   const st = Lk.style(ib) || {};
   // the older kinds get their theme's extras after their own fill
-  if (ib.T && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment' && v.kind !== 'hotelroom') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
+  if (ib.T && !shop && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment' && v.kind !== 'hotelroom') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
   return { Lk, S: st.S, Fs: st.Fs, look: st.look || {} };
 }
 export { FRONT_T };

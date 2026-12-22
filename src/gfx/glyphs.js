@@ -7,7 +7,7 @@
 // estimates and nothing else changes.
 
 const EM = 52, CELL = 72, BASE = 53, PAD = 7;       // pixels: type size, cell height, baseline, side bearing
-export const GLYPH_ROWS = 1000;                      // rows the atlas grows by for them
+export const GLYPH_ROWS = 1900;                      // rows the atlas grows by for them
 
 const HELV = '"Helvetica Neue", "Inter", "Liberation Sans", Arial, sans-serif';
 // id: [css font before the size, families, what it recalls]
@@ -39,8 +39,13 @@ export const GLYPHS = {};      // face -> char -> { u0, v0, u1, v1, w (advance, 
 let mctx = null;
 const kernCache = new Map();
 
-// Draw the letters into rows y0.. of the atlas canvas (W x H pixels).
-export function drawGlyphs(ctx, W, H, y0) {
+// Japanese words for the trades (themes.js), one strip each: 'm' + word brushed, 'g' + word bold
+export const WORDS = {};
+const WORD_FONT = { g: '900 42px "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif', m: '700 42px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif' };
+
+// Draw the letters into rows y0.. of the atlas canvas (W x H pixels), and the words ({ g: bold
+// ones, m: brushed ones }) after them.
+export function drawGlyphs(ctx, W, H, y0, words = {}) {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   // (a white ground at the lowest alpha, so the filtered edges of the letters stay white)
@@ -64,6 +69,20 @@ export function drawGlyphs(ctx, W, H, y0) {
       ctx.fillText(ch, 0, 0);
       ctx.restore();
       g[ch] = { u0: (x + 0.5) / W, v0: 1 - (y + CELL - 0.5) / H, u1: (x + w - 0.5) / W, v1: 1 - (y + 0.5) / H, w: adv / EM, l: -PAD / EM, r: (w - PAD) / EM };
+      x += w + 2;
+    }
+  }
+  x = 2; y += CELL + 2;
+  const wh = 52;
+  ctx.textBaseline = 'middle';
+  for (const k of ['g', 'm']) {
+    ctx.font = WORD_FONT[k];
+    for (const word of words[k] || []) {
+      const w = Math.ceil(ctx.measureText(word).width + 10);
+      if (x + w + 2 > W) { x = 2; y += wh + 2; }
+      if (y + wh > H) break;
+      ctx.fillText(word, x + 5, y + wh / 2 + 2);
+      WORDS[k + word] = { u0: (x + 0.5) / W, v0: 1 - (y + wh - 0.5) / H, u1: (x + w - 0.5) / W, v1: 1 - (y + 0.5) / H, w: w / 42, h: wh / 42 };
       x += w + 2;
     }
   }
@@ -117,6 +136,16 @@ export function writeText(b, str, x, y, z, o = {}) {
     px += g.w * s;
   }
   return { w, size: s };
+}
+// One of the Japanese words, its middle at (x, y). o: { size (em, metres), maxW, bold }.
+export function writeWord(b, word, x, y, z, o = {}) {
+  const g = WORDS[(o.bold === false ? 'm' : 'g') + word] || WORDS['g' + word];
+  if (!g) return 0;
+  let s = o.size || 0.3;
+  if (o.maxW && g.w * s > o.maxW) s = o.maxW / g.w;
+  const w = g.w * s / 2, h = g.h * s / 2;
+  b.quad(x - w, y - h, z, x + w, y - h, z, x + w, y + h, z, x - w, y + h, z, g.u0, g.v0, g.u1, g.v1);
+  return w * 2;
 }
 // One letter under the other (blade signs): x the middle, y the top.
 export function writeDown(b, str, x, y, z, o = {}) {

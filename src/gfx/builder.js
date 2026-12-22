@@ -390,8 +390,10 @@ export class MeshBuilder {
   }
   // A turned shape: profile [[radius, y], ...] from bottom to top round the axis (cx, cz). Two
   // equal points in a row make a hard edge. Smooth shaded; ends are closed when o.caps.
+  // (this.half: only the side toward +z and a little round the corner, for things in a row on a shelf)
   lathe(cx, cy, cz, prof, seg = 14, o = {}) {
-    const n = prof.length, sx = o.sx ?? 1, sz = o.sz ?? 1;
+    const n = prof.length, sx = o.sx ?? 1, sz = o.sz ?? 1, h0 = this.half ? -0.5 : 0, span = this.half ? Math.PI + 1 : Math.PI * 2, full = seg;
+    if (this.half) seg = Math.max(4, Math.round(seg * 0.64));
     this.grow(n * (seg + 1), (n - 1) * seg * 6);
     const base = this.n;
     let arc = 0;
@@ -405,7 +407,7 @@ export class MeshBuilder {
       const l = Math.hypot(dr, dy) || 1; dr /= l; dy /= l;
       if (i > 0) arc += Math.hypot(r - prof[i - 1][0], y - prof[i - 1][1]);
       for (let k = 0; k <= seg; k++) {
-        const t = (k / seg) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+        const t = h0 + (k / seg) * span, c = Math.cos(t), s = Math.sin(t);
         const nl = Math.hypot(dy * c / sx, dr, dy * s / sz) || 1;
         this.vert(cx + c * r * sx, cy + y, cz + s * r * sz, dy * c / sx / nl, -dr / nl, dy * s / sz / nl, k / seg, arc);
       }
@@ -416,8 +418,8 @@ export class MeshBuilder {
       this.tri(p, p + st, p + 1); this.tri(p + 1, p + st, p + st + 1);
     }
     if (o.caps !== 0) {
-      if (prof[n - 1][0] > 1e-4 && sx === sz) this.disc(cx, cy + prof[n - 1][1], cz, prof[n - 1][0] * sx, seg);
-      if (o.caps === 3 && prof[0][0] > 1e-4) this.disc(cx, cy + prof[0][1], cz, prof[0][0] * sx, seg, true);
+      if (prof[n - 1][0] > 1e-4 && sx === sz) this.disc(cx, cy + prof[n - 1][1], cz, prof[n - 1][0] * sx, full);
+      if (o.caps === 3 && prof[0][0] > 1e-4) this.disc(cx, cy + prof[0][1], cz, prof[0][0] * sx, full, true);
     }
     return this;
   }
@@ -586,6 +588,8 @@ export class MeshBuilder {
   }
   // Low poly blob (for tree canopies / bushes): UV sphere with jitter
   blob(cx, cy, cz, rx, ry, rz, seg = 7, rings = 5, jitter = 0.15, seed = 1) {
+    const h0 = this.half ? -0.5 : 0, span = this.half ? Math.PI + 1 : Math.PI * 2;
+    if (this.half) seg = Math.max(4, Math.round(seg * 0.64));
     this.grow((seg + 1) * (rings + 1), seg * rings * 6);
     const base = this.n;
     let h = seed * 9301 + 49297;
@@ -596,7 +600,7 @@ export class MeshBuilder {
       const phi = (r / rings) * Math.PI;
       const sp = Math.sin(phi), cp = Math.cos(phi);
       for (let i = 0; i <= seg; i++) {
-        const th = (i / seg) * Math.PI * 2;
+        const th = h0 + (i / seg) * span;
         const j = (r === 0 || r === rings) ? 1 : jit[i % seg] * (1 + (rnd() - 0.5) * jitter);
         const nx = Math.cos(th) * sp, ny = cp, nz = Math.sin(th) * sp;
         this.vert(cx + nx * rx * j, cy + ny * ry * j, cz + nz * rz * j, nx, ny, nz, (i / seg) * 2, (r / rings) * 2);

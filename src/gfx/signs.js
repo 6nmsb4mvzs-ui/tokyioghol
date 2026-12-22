@@ -9,6 +9,7 @@ import {
 import { drawAd, ADS, PORTRAIT, WIDE } from './ads.js';
 import { RAIL_LINES, SUBWAYS } from '../world/geo.js';
 import { drawGlyphs, GLYPH_ROWS } from './glyphs.js';
+import { THEMES } from '../world/interiors/themes.js';
 import { stationNeighbours } from '../world/transit/boards.js';
 
 const PACK_H = 6272;                   // transit boards pack into the last rows
@@ -33,6 +34,12 @@ class Packer {
     this.row = Math.max(this.row, h);
     return r;
   }
+}
+
+// the words for the trades on the shops' boards: bold, and brushed for those in wooden houses
+function tradeWords() {
+  const T = THEMES.filter((t) => t.jp && !['home', 'hotelroom', 'office', 'lobby', 'atrium', 'walkup', 'club', 'stage'].includes(t.k)), set = (l) => [...new Set(l.map((t) => t.jp))];
+  return { g: set(T), m: set(T.filter((t) => t.s.wood)) };
 }
 
 function add(kind, rect, key) {
@@ -663,7 +670,7 @@ export async function buildSignAtlas(renderer, onProgress, transit = null) {
 
   await tick(0.9);
 
-  const gh = drawGlyphs(ctx, W, H, pk.used + 8);
+  const gh = drawGlyphs(ctx, W, H, pk.used + 8, tradeWords());
   if (typeof window !== 'undefined') { window.__atlasUsed = pk.used; window.__glyphRows = gh; }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

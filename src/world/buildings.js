@@ -6,6 +6,7 @@ import { carve } from './interiors/plan.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
 import { KONBINI, KONBINI_SHARE } from './data.js';
 import { Frame, lin, isClear, claim } from './kit.js';
+import { nameBoards, board, signOf } from './shopsigns.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
@@ -1399,17 +1400,36 @@ function awning(ctx, F, x0, x1, y, depth, color) {
   ctx.emit('drip', F.wx(x0 + 0.1, depth), F.oy + y - 0.8, F.wz(x0 + 0.1, depth), F.wx(x1 - 0.1, depth), F.wz(x1 - 0.1, depth));
 }
 
+// is the ground floor let to shops (and not the building's own lobby)?
+const letOut = (b) => (b.venues || []).some((v) => v.front && v.kind !== 'lobby' && v.kind !== 'atrium' && v.kind !== 'core');
+// does frame F lie along the front the venues open on?
+const onFront = (b, F) => Math.abs(Math.cos(F.yaw - Frame.forRect(b.fp, b.front).yaw) - 1) < 1e-3;
+function cornerBoard(ctx, b, F, gh) {
+  const L0 = (b.venues || []).filter((v) => v.front && v.name && v.kind !== 'core' && v.kind !== 'home' && v.kind !== 'lobby' && v.kind !== 'walkup');
+  if (!L0.length) return [];
+  // the shop at that end of the front
+  const mx = F.wx(F.W / 2, 0), mz = F.wz(F.W / 2, 0);
+  const v = L0.sort((p, q) => Math.hypot(p.approach.x - mx, p.approach.z - mz) - Math.hypot(q.approach.x - mx, q.approach.z - mz))[0];
+  const w = Math.min(F.W - 0.5, signOf(v).style === 'lit' ? 6.5 : 4.5), y1 = gh - 0.14, h = Math.min(0.8, gh - 3.1);
+  board(ctx, F, v, F.W / 2 - w / 2, F.W / 2 + w / 2, y1 - h, y1, 0.1);
+  claim(b, F.wbox(F.W / 2 - w / 2, y1 - h, 0, F.W / 2 + w / 2, y1, 0.14));
+  return [v];
+}
 function shopfront(ctx, b, F, rng, gh = 4, stepX1 = Infinity) {
   // sign band above the entrance + awning + lights
   const W = F.W;
   if (W < 3) return;
   const e = SIGNS.hsign[Math.floor(rng.next() * SIGNS.hsign.length)];
   const sw = Math.min(W - 0.4, (gh - 3.2) * e.aspect * 1.4, 8);
-  const sh = sw / e.aspect;
-  F.use(ctx.sb).mat(0, 2.0, 0, rng.range(0, 0.4)).white().sign(W / 2, gh - sh - 0.15, 0.06, sw, sh, 0, e, false);
-  ctx.sb.reset();
-  claim(b, F.wbox(W / 2 - sw / 2, gh - sh - 0.15, 0, W / 2 + sw / 2, gh - 0.15, 0.08));
-  if (rng.chance(0.55)) {
+  const sh = sw / e.aspect, th = rng.range(0, 0.4);
+  // (the front: the names of its shops; the side round the corner: the corner shop's again)
+  const signed = onFront(b, F) ? nameBoards(ctx, b, rng, { fitSpan, awning }) : cornerBoard(ctx, b, F, gh);
+  if (!signed.length) {
+    F.use(ctx.sb).mat(0, 2.0, 0, th).white().sign(W / 2, gh - sh - 0.15, 0.06, sw, sh, 0, e, false);
+    ctx.sb.reset();
+    claim(b, F.wbox(W / 2 - sw / 2, gh - sh - 0.15, 0, W / 2 + sw / 2, gh - 0.15, 0.08));
+  }
+  if (rng.chance(0.55) && !signed.length) {
     const col = rng.pick(['#c8282a', '#1f5aa8', '#2a7a3a', '#e8e0d0', '#d8a020', '#3a3a3a', '#a0522d']);
     // as deep as the street front allows (a neighbour standing further forward cuts it short)
     // and where something stands in the way at one end, the awning gets shorter instead
@@ -1571,9 +1591,10 @@ const DETAIL = {
       Fs.use(ctx.mb).mat(L.METAL).hex('#3a3c40').box(Fs.W / 2 - w / 2, s.y1, -0.3, Fs.W / 2 + w / 2, s.y1 + 1.4, -0.1);
       ctx.mb.reset();
     }
+    nameBoards(ctx, b, rng, { fitSpan, awning });
     // entrance canopy + planters
-    // (as deep as the street front allows)
-    const cd = fitDepth(b, F, F.W * 0.35, F.W * 0.65, 4.3, 4.55, 2.5, 1.0);
+    // (as deep as the street front allows; none over the windows of shops)
+    const cd = letOut(b) ? 0 : fitDepth(b, F, F.W * 0.35, F.W * 0.65, 4.3, 4.55, 2.5, 1.0);
     if (cd) {
       F.use(ctx.mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.35, 4.3, 0, F.W * 0.65, 4.55, cd);
       ctx.mb.mat(L.WHITE, 2.2, 0, 0).hex('#fff8ec').box(F.W * 0.37, 4.28, 0.2, F.W * 0.63, 4.3, cd - 0.2, { top: false, bottom: true });
@@ -1612,7 +1633,8 @@ const DETAIL = {
       bench(mb, F.wx(F.W / 2 - 4, 1.5), F.wz(F.W / 2 - 4, 1.5), F.yaw);
       bench(mb, F.wx(F.W / 2 + 4, 1.5), F.wz(F.W / 2 + 4, 1.5), F.yaw);
     });
-    const cd = fitDepth(b, F, F.W * 0.4, F.W * 0.6, 5.0, 5.3, 3, 1.2);
+    nameBoards(ctx, b, rng, { fitSpan, awning });
+    const cd = letOut(b) ? 0 : fitDepth(b, F, F.W * 0.4, F.W * 0.6, 5.0, 5.3, 3, 1.2);
     if (cd) {
       F.use(mb).mat(L.METAL).hex('#4a5058').box(F.W * 0.4, 5.0, 0, F.W * 0.6, 5.3, cd);
       mb.mat(L.WHITE, 2.4, 0, 0).hex('#fff8ec').box(F.W * 0.42, 4.98, 0.2, F.W * 0.58, 5.0, cd - 0.2, { top: false, bottom: true });
@@ -1643,7 +1665,9 @@ const DETAIL = {
     // kanban above the eave
     const e = SIGNS.kanban[Math.floor(rng.next() * SIGNS.kanban.length)];
     const kw = Math.min(F.W - 0.6, 3.2);
-    F.use(ctx.sb).mat(0, 0.9, 0, 0.3).white().sign(F.W / 2, 3.65, 0.08, kw, kw / e.aspect, 0, e, false);
+    const kv = (b.venues || []).find((v) => v.name && v.kind !== 'core' && v.kind !== 'home');
+    if (kv) board(ctx, F, kv, F.W / 2 - kw / 2, F.W / 2 + kw / 2, 3.66, 4.2, 0.09);
+    else F.use(ctx.sb).mat(0, 0.9, 0, 0.3).white().sign(F.W / 2, 3.65, 0.08, kw, kw / e.aspect, 0, e, false);
     ctx.sb.reset();
     // lanterns
     const n = rng.int(1, 2);
@@ -1666,7 +1690,9 @@ const DETAIL = {
     lanternRow(ctx, F, 0.3, F.W - 0.3, 2.55, rng, rng.range(0, 0.3));
     const e = SIGNS.hsign[Math.floor(rng.next() * SIGNS.hsign.length)];
     const sw = Math.min(F.W - 0.4, 4);
-    F.use(ctx.sb).mat(0, 2.0, 0, 0.15).white().sign(F.W / 2, 3.45, 0.06, sw, sw / e.aspect, 0, e, false);
+    const iv = (b.venues || []).find((v) => v.front && v.name && v.kind !== 'core');
+    if (iv) board(ctx, F, iv, F.W / 2 - sw / 2, F.W / 2 + sw / 2, 3.5, 4.1, 0.1);
+    else F.use(ctx.sb).mat(0, 2.0, 0, 0.15).white().sign(F.W / 2, 3.45, 0.06, sw, sw / e.aspect, 0, e, false);
     ctx.sb.reset();
     if (rng.chance(0.5)) {
       // standing lit sign
