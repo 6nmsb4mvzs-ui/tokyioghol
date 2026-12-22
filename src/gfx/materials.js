@@ -381,6 +381,10 @@ function cityCompile(shader, material) {
       float glassM = 0.0, paneH = 0.0;
       vec3 roomDay = vec3(0.0), winMul = vec3(1.0);
       if (wGrid.x > 0.5 && vData.y <= 0.0) {
+        // the building's colour (vertex colour, applied after this) is for the painted wall only:
+        // window frames and panes (glossy) and parts marked in the light mask keep their own
+        float own = max(smoothstep(0.34, 0.42, gloss), 1.0 - smoothstep(0.25, 0.75, tEw.a));
+        diffuseColor.rgb *= mix(vec3(1.0), 1.0 / max(vColor.rgb, vec3(0.03)), own);
         float eLum = smoothstep(0.02, 0.07, dot(tEw.rgb, vec3(0.333)));
         glassM = smoothstep(0.72, 0.84, gloss) * eLum;
         // frosted panes (corridors, bathrooms, stairs): blurred shapes and a ceiling glow at night
@@ -444,6 +448,10 @@ function cityCompile(shader, material) {
         vec2 tu = flatS ? vWPos.xz : vec2(dot(vWPos.xz, tdir), vWPos.y);
         float dist = distance(vWPos, cameraPosition);
         float k = uWeathering * (1.0 - gloss * 0.8) * ((fl & 8) != 0 ? 0.3 : 1.0) * (1.0 - 0.85 * glassM) * (INSIDE ? 0.4 : 1.0);
+        #ifdef USE_COLOR_ALPHA
+        // the vertex alpha of a wall says how weathered the building is (1 grimy, 0 freshly painted)
+        if (!INSIDE) k *= vColor.a;
+        #endif
         vec4 d1 = texture2D(uDetail, tu * 0.59);
         vec4 d2 = texture2D(uDetail, tu * 0.107 + 0.37);
         vec4 d3 = texture2D(uDetail, tu * 0.0175 + 0.71);

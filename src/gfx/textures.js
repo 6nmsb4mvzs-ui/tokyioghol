@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
 import { weather, drips, rust, cracks, patches, peel, units, formwork, woodGrain, scratches, rustSpots } from './weathering.js';
+import { houseLayers } from './houselayers.js';
 
 const S = 512;     // albedo layer resolution
 const ES = 256;    // emissive layer resolution
@@ -593,6 +594,9 @@ def('SHOJI', { tile: 1.8 }, (p) => {
 });
 
 // --- facades (tile = bays x floors)
+// a well-kept wall: only a breath of dirt is painted in
+const FRESH = { dirt: 0.13, streak: 0.15, dripA: 0.06, mottle: 0.06 };
+const HOUSE = houseLayers({ S, windowCell, shade, light: (p, x, y, w, h, c, t) => p.light(x, y, w, h, c, t) });
 def('F_GLASS_BLUE', { bays: 4, floors: 4 }, (p) => curtainWall(p, { bays: 4, floors: 4, glass: '#46647e', spandrel: '#2c3a46', mullion: '#9aa6b0', subMullion: true }));
 def('F_GLASS_TEAL', { bays: 4, floors: 4 }, (p) => curtainWall(p, { bays: 4, floors: 4, glass: '#3f6d6c', spandrel: '#24403f', mullion: '#c9d0d3' }));
 def('F_GLASS_DARK', { bays: 4, floors: 4 }, (p) => curtainWall(p, { bays: 4, floors: 4, glass: '#2f3540', spandrel: '#1b1f26', mullion: '#585f68', subMullion: true }));
@@ -620,16 +624,16 @@ def('F_OFFICE_RIBBON', { bays: 2, floors: 4, lgrid: [8, 4] }, (p) => {
   for (let f = 0; f < 4; f++) for (let k = 0; k < 6; k++) drips(p, r.next() * S, f * 128 + 106, r.range(10, 50), r.range(10, 50), 0.12);
 });
 def('F_OFFICE_GRID', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#8e9296', panels: [128, 128], winW: 0.78, winH: 0.66, winY: 0.4, slab: 10, slabCol: '#a9adb1', win: { kind: 'office', frame: '#5d6267', glass: '#3a4b59', blinds: true, frameW: 4 }, patch: false }));
-def('F_TILE_BROWN', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#8a6450', tiles: 8, tileAlt: '#6e4a3a', winW: 0.5, winH: 0.5, sill: true, win: { kind: 'home', frame: '#c2c4c6' }, dirt: 0.35 }));
-def('F_TILE_BEIGE', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#cdb99a', tiles: 8, winW: 0.55, winH: 0.5, sill: true, win: { kind: 'office', frame: '#9ea3a8', blinds: true } }));
-def('F_TILE_WHITE', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#e2ddd3', tiles: 8, winW: 0.6, winH: 0.52, win: { kind: 'office', frame: '#a6abb0' }, dirt: 0.35, streak: 0.4 }));
-def('F_TILE_GREY', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#9a9893', tiles: 8, winW: 0.55, winH: 0.48, win: { kind: 'home', frame: '#c4c6c8' }, dirt: 0.35, barsBottom: 7 }));
-def('F_TILE_PINK', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#d4b1a6', tiles: 8, winW: 0.5, winH: 0.5, sill: true, win: { kind: 'home' } }));
-def('F_PANEL_GREEN', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#8fa39a', panels: [64, 128], winW: 0.66, winH: 0.55, slab: 8, slabCol: '#e0e2dc', win: { kind: 'office', frame: '#e0e2e4' }, patch: false }));
+def('F_TILE_BROWN', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#a4654a', tiles: 8, tileCols: ['#a4654a', '#b2714f', '#95583f', '#bb7d59', '#8a4f3a'], winW: 0.5, winH: 0.5, sill: true, win: { kind: 'home', frame: '#e4e2dc' }, ...FRESH }));
+def('F_TILE_BEIGE', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#e3cda6', tiles: 8, tileCols: ['#e3cda6', '#ead8b6', '#d8bf94', '#e0c79c', '#cfb487'], winW: 0.55, winH: 0.5, sill: true, win: { kind: 'office', frame: '#7d6a58', blinds: true }, ...FRESH }));
+def('F_TILE_WHITE', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#f0eee8', tiles: 8, winW: 0.6, winH: 0.52, win: { kind: 'office', frame: '#b4bac0' }, ...FRESH }));
+def('F_TILE_GREY', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#b4bcc2', tiles: 8, tileCols: ['#b4bcc2', '#c2c9ce', '#a5aeb5', '#bac1c6', '#98a3ab'], winW: 0.55, winH: 0.48, win: { kind: 'home', frame: '#e2e4e6' }, ...FRESH, barsBottom: 7 }));
+def('F_TILE_PINK', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#e6b4a2', tiles: 8, tileCols: ['#e6b4a2', '#eec3b2', '#dba392', '#e2ad9b', '#d49a88'], winW: 0.5, winH: 0.5, sill: true, win: { kind: 'home', frame: '#efece6' }, ...FRESH }));
+def('F_PANEL_GREEN', { bays: 4, floors: 4 }, (p) => facade(p, { bays: 4, floors: 4, bg: '#9cc4b2', panels: [64, 128], winW: 0.66, winH: 0.55, slab: 8, slabCol: '#f0f0ea', win: { kind: 'office', frame: '#eceeee' }, patch: false, ...FRESH }));
 def('F_COMMERCIAL', { bays: 2, floors: 4 }, (p) => {
   // mixed-use small building: wide windows, posters, tenant stickers
   const r = p.rng;
-  const bg = r.pick(['#d9d4ca', '#c8ccce', '#e0d8c8']);
+  const bg = r.pick(['#f0eee8', '#eceeee', '#f2eee4']);
   p.rect(0, 0, S, S, bg, 25);
   const cells = [];
   for (let f = 0; f < 4; f++) {
@@ -644,13 +648,11 @@ def('F_COMMERCIAL', { bays: 2, floors: 4 }, (p) => {
         p.light(x + 10, y + 8, 120, 18, c, r.next() * 0.5);
       }
     }
-    p.rect(0, f * 128 + 120, S, 8, '#a8a49c', 30);
-    p.rect(0, f * 128 + 120, S, 1.5, 'rgba(255,255,255,0.25)');
+    p.rect(0, f * 128 + 120, S, 8, '#cfccc4', 30);
+    p.rect(0, f * 128 + 120, S, 1.5, 'rgba(255,255,255,0.35)');
   }
-  weather(p, { mottle: 0.1, grain: 0.06, speck: 0.06, dirt: 0.3, streak: 0.4 });
-  for (const [x, y, w, h] of cells) { drips(p, x + r.range(0, 30), y + h + 2, r.range(20, 60), r.range(10, 34), 0.14); }
-  for (let f = 0; f < 4; f++) for (let k = 0; k < 4; k++) drips(p, r.next() * S, f * 128 + 128, r.range(10, 40), r.range(10, 26), 0.12);
-  patches(p, r.int(0, 2), bg);
+  weather(p, { mottle: 0.06, grain: 0.05, speck: 0.03, dirt: 0.14, streak: 0.18 });
+  for (const [x, y, w, h] of cells) { drips(p, x + r.range(0, 30), y + h + 2, r.range(20, 60), r.range(10, 34), 0.06); }
 });
 def('F_KARAOKE', { bays: 3, floors: 4 }, (p) => {
   const r = p.rng;
@@ -665,108 +667,17 @@ def('F_KARAOKE', { bays: 3, floors: 4 }, (p) => {
   }
   weather(p, { mottle: 0.12, grain: 0.06, speck: 0.08, dirt: 0.3, streak: 0.4, tint: [0.7, 0.68, 0.7] });
 });
-def('F_APT_BALCONY', { bays: 2, floors: 4 }, (p) => {
-  // wall behind balconies: sliding glass doors with curtains
-  const r = p.rng;
-  const bg = r.pick(['#e6e1d6', '#d9d5cc', '#efe9de']);
-  p.rect(0, 0, S, S, bg, 20);
-  for (let f = 0; f < 4; f++) for (let b = 0; b < 2; b++) {
-    const x = b * 256 + 30, y = f * 128 + 18, w = 196, h = 100;
-    windowCell(p, x, y, w, h, { kind: 'home', frame: '#b9bcbf', curtainChance: 0.85, glass: '#495a66' });
-    p.rect(b * 256, f * 128, 6, 128, '#c8c3b8', 10);
-  }
-  weather(p, { mottle: 0.1, grain: 0.06, speck: 0.07, dirt: 0.3, streak: 0.35 });
-  for (let f = 0; f < 4; f++) for (let k = 0; k < 5; k++) drips(p, r.next() * S, f * 128 + 2, r.range(10, 40), r.range(12, 30), 0.12);
-});
-def('F_APT_CORRIDOR', { bays: 2, floors: 4 }, (p) => {
-  // corridor side: steel doors + small frosted windows + meter boxes
-  const r = p.rng;
-  const wall = r.pick(['#d8d3c8', '#cfd2d0', '#e3ddd0']);
-  p.rect(0, 0, S, S, wall, 15);
-  for (let f = 0; f < 4; f++) for (let b = 0; b < 2; b++) {
-    const x0 = b * 256, y0 = f * 128;
-    const dc = r.pick(['#7a5a40', '#5d6d7a', '#8a8f94', '#6b4a3a', '#a7a196']);
-    p.rect(x0 + 30, y0 + 22, 62, 106, dc, 60);
-    p.rect(x0 + 34, y0 + 26, 54, 98, shade(dc, 1.08));
-    p.rect(x0 + 80, y0 + 70, 6, 10, '#d8d8d8', 160);
-    p.rect(x0 + 32, y0 + 24, 58, 2, shade(dc, 1.3));
-    p.rect(x0 + 52, y0 + 40, 18, 4, '#3a3a3a'); // mail slot
-    // frosted window with a faint light
-    p.rect(x0 + 120, y0 + 40, 90, 46, '#9fb0ba', 160);
-    p.rect(x0 + 120, y0 + 40, 90, 46, 'rgba(255,255,255,0.25)');
-    p.light(x0 + 122, y0 + 42, 86, 42, r.pick(WARM), r.next());
-    for (let k = 0; k < 5; k++) p.rect(x0 + 120, y0 + 44 + k * 9, 90, 2, '#7d8a90');
-    // meter box + lamp above door
-    p.rect(x0 + 225, y0 + 50, 22, 30, '#b8b6ae', 40);
-    p.rect(x0 + 228, y0 + 54, 16, 10, '#2a2c2e', 200);
-    p.rect(x0 + 50, y0 + 10, 20, 8, '#fff6dd', 100);
-    p.light(x0 + 50, y0 + 10, 20, 8, '#fff2cc', 0.02);
-  }
-  weather(p, { mottle: 0.1, grain: 0.06, speck: 0.07, dirt: 0.32, streak: 0.35 });
-  for (let f = 0; f < 4; f++) for (let b = 0; b < 2; b++) {
-    const x0 = b * 256, y0 = f * 128;
-    drips(p, x0 + 120, y0 + 87, 90, r.range(10, 30), 0.12);
-    if (r.chance(0.4)) rust(p, x0 + 236, y0 + 80, r.range(10, 30), 3, 0.2);
-  }
-  cracks(p, r.int(1, 3), { a: 0.3 });
-});
-def('F_APT_PLAIN', { bays: 3, floors: 4 }, (p) => facade(p, { bays: 3, floors: 4, bg: '#dcd6ca', winW: 0.32, winH: 0.35, skip: 0.35, win: { kind: 'home', frame: '#bbbec1', glass: '#7e909a' }, dirt: 0.35, streak: 0.4, crack: 0.2 }));
-def('F_HOUSE_WHITE', { bays: 2, floors: 2 }, (p) => {
-  // fibre-cement lap siding
-  const r = p.rng;
-  p.rect(0, 0, S, S, r.pick(['#ebe6dc', '#e4e0d6', '#f0ece2']), 20);
-  for (let y = 0; y < S; y += 16) { p.rect(0, y, S, 2, 'rgba(0,0,0,0.12)'); p.rect(0, y + 2, S, 1, 'rgba(255,255,255,0.3)'); }
-  for (let k = 0; k < 6; k++) p.rect(r.next() * S, r.int(0, 31) * 16, 2, 16, 'rgba(0,0,0,0.12)');
-  const cells = [];
-  for (let f = 0; f < 2; f++) for (let b = 0; b < 2; b++) {
-    if (r.chance(0.25)) continue;
-    const w = r.range(90, 150), h = r.range(80, 140);
-    const x = b * 256 + (256 - w) / 2, y = f * 256 + 60;
-    windowCell(p, x, y, w, h, { kind: 'home', frame: '#c0c3c6', curtainChance: 0.8, bars: f === 1 && r.chance(0.4) ? 8 : 0 });
-    cells.push([x, y, w, h]);
-  }
-  weather(p, { mottle: 0.08, grain: 0.05, dirt: 0.3, streak: 0.4 });
-  for (const [x, y, w, h] of cells) drips(p, x, y + h + 1, w * r.range(0.3, 0.8), r.range(15, 50), 0.12);
-});
-def('F_HOUSE_BEIGE', { bays: 2, floors: 2 }, (p) => {
-  // sprayed lysine render
-  const r = p.rng;
-  const bg = r.pick(['#cbb999', '#d4c3a3', '#bfae90']);
-  p.rect(0, 0, S, S, bg, 15);
-  const cells = [];
-  for (let f = 0; f < 2; f++) for (let b = 0; b < 2; b++) {
-    if (r.chance(0.25)) continue;
-    const w = r.range(90, 150), h = r.range(80, 130);
-    const x = b * 256 + (256 - w) / 2, y = f * 256 + 60;
-    windowCell(p, x, y, w, h, { kind: 'home', frame: '#8c7a62', curtainChance: 0.8, bars: f === 1 && r.chance(0.35) ? 8 : 0 });
-    cells.push([x, y, w, h]);
-  }
-  weather(p, { mottle: 0.12, grain: 0.1, speck: 0.16, dirt: 0.35, streak: 0.45 });
-  for (const [x, y, w, h] of cells) {
-    drips(p, x, y + h + 1, w * r.range(0.3, 0.8), r.range(20, 60), 0.15);
-    if (r.chance(0.3)) cracks(p, 1, { x: x + w, y: y + h, ang: Math.PI * 0.4, a: 0.35 });
-  }
-  patches(p, r.int(0, 2), bg);
-});
-def('F_HOUSE_DARK', { bays: 2, floors: 2 }, (p) => {
-  // dark galvalume rib siding
-  const r = p.rng;
-  p.rect(0, 0, S, S, '#5c5f63', 60);
-  for (let x = 0; x < S; x += 12) { p.rect(x, 0, 2, S, 'rgba(0,0,0,0.3)'); p.rect(x + 2, 0, 1, S, 'rgba(255,255,255,0.12)'); }
-  const cells = [];
-  for (let f = 0; f < 2; f++) for (let b = 0; b < 2; b++) {
-    if (r.chance(0.3)) continue;
-    windowCell(p, b * 256 + 60, f * 256 + 70, 130, 110, { kind: 'home', frame: '#2c2e30', curtainChance: 0.8 });
-    cells.push([b * 256 + 60, f * 256 + 70, 130, 110]);
-  }
-  weather(p, { mottle: 0.08, grain: 0.05, dirt: 0.25, streak: 0.5, tint: [0.85, 0.84, 0.82] });
-  for (const [x, y, w, h] of cells) drips(p, x, y + h, w, r.range(20, 60), 0.1, [200, 200, 195]);
-});
+def('F_APT_BALCONY', { bays: 2, floors: 4 }, HOUSE.balcony);
+def('F_APT_CORRIDOR', { bays: 2, floors: 4 }, HOUSE.corridor);
+def('F_APT_PLAIN', { bays: 3, floors: 4 }, (p) => facade(p, { bays: 3, floors: 4, bg: '#f1eee7', winW: 0.32, winH: 0.35, skip: 0.35, win: { kind: 'home', frame: '#d6d8da', glass: '#7e909a' }, ...FRESH, crack: 0.04, patch: false }));
+def('F_HOUSE_WHITE', { bays: 2, floors: 2 }, HOUSE.lap);       // painted lap siding
+def('F_HOUSE_BEIGE', { bays: 2, floors: 2 }, HOUSE.render);    // trowelled render
+def('F_HOUSE_DARK', { bays: 2, floors: 2 }, HOUSE.rib);        // steel ribs and cedar
 def('F_WOOD_MACHIYA', { bays: 2, floors: 2 }, (p) => {
   // dark wooden townhouse with lattice (koshi)
   const r = p.rng;
-  p.rect(0, 0, S, S, '#4a3424', 15);
-  for (let x = 0; x < S; x += 10) p.rect(x, 0, 2, S, 'rgba(0,0,0,0.25)');
+  p.rect(0, 0, S, S, '#8a5f3e', 15);
+  for (let x = 0; x < S; x += 10) p.rect(x, 0, 2, S, 'rgba(0,0,0,0.3)');
   woodGrain(p, 0.35);
   for (let f = 0; f < 2; f++) for (let b = 0; b < 2; b++) {
     const x = b * 256 + 34, y = f * 256 + 50, w = 188, h = 150;
@@ -774,21 +685,19 @@ def('F_WOOD_MACHIYA', { bays: 2, floors: 2 }, (p) => {
     p.light(x, y, w, h, '#ffc884', r.next() * 0.8);
     for (let k = 0; k < w; k += 14) { p.rect(x + k, y, 6, h, '#3a2818'); p.rect(x + k, y, 1.5, h, 'rgba(255,255,255,0.12)'); p.e.fillStyle = '#000'; p.e.fillRect(x + k, y, 6, h); }
   }
-  weather(p, { mottle: 0.14, grain: 0.1, dirt: 0.25, streak: 0.35, tint: [0.8, 0.78, 0.72], protect: false });
+  weather(p, { mottle: 0.08, grain: 0.08, dirt: 0.12, streak: 0.18, tint: [0.8, 0.78, 0.72], protect: false });
 });
 // Blank side walls: the most visible surfaces in a dense city. Each repeat covers two
 // bays by two floors.
 def('F_BLANK', { bays: 2, floors: 2, tile: 6 }, (p) => {
   // ALC panel wall: 600 mm vertical panels with sealed joints, painted
   const r = p.rng;
-  const bg = r.pick(['#bdb8ae', '#c9c4ba', '#b5b0a6']);
+  const bg = '#dedad1';
   p.rect(0, 0, S, S, bg, 15);
   for (let x = 0; x < S; x += 51.2) { p.rect(x, 0, 2, S, 'rgba(60,58,52,0.35)'); p.rect(x + 2, 0, 1, S, 'rgba(255,255,255,0.12)'); }
   p.rect(0, S / 2 - 1, S, 2, 'rgba(60,58,52,0.3)');
-  weather(p, { mottle: 0.14, grain: 0.08, speck: 0.12, dirt: 0.42, streak: 0.55 });
-  for (let k = 0; k < 6; k++) drips(p, r.next() * S, r.chance(0.5) ? 0 : S / 2, r.range(20, 70), r.range(40, 200), 0.14);
-  for (let k = 0; k < 3; k++) rust(p, r.next() * S, r.next() * S, r.range(20, 80), 3, 0.22);
-  patches(p, r.int(1, 3), bg, { min: 30, max: 90 });
+  weather(p, { mottle: 0.08, grain: 0.06, speck: 0.07, dirt: 0.18, streak: 0.24 });
+  for (let k = 0; k < 4; k++) drips(p, r.next() * S, r.chance(0.5) ? 0 : S / 2, r.range(20, 70), r.range(40, 140), 0.07);
 });
 def('F_BLANK_DARK', { bays: 2, floors: 2, tile: 6 }, (p) => {
   const r = p.rng;
@@ -960,13 +869,13 @@ def('F_MORTAR_OLD', { bays: 3, floors: 3 }, (p) => facade(p, {
 }));
 def('F_STUCCO_PEEL', { bays: 2, floors: 3 }, (p) => {
   const r = p.rng;
-  const paint = r.pick(['#e0c9a8', '#d8b9a6', '#c9d0b0', '#e6dcc0', '#c4cfd6']);
+  const paint = '#ebe7dd';
   facade(p, {
     bays: 2, floors: 3, bg: paint, winW: 0.5, winH: 0.46, sill: true, speck: 0.08,
-    win: { kind: 'home', frame: '#bcbfc2', curtainChance: 0.7 }, dirt: 0.4, streak: 0.5, crack: 0.3,
+    win: { kind: 'home', frame: '#d2d4d6', curtainChance: 0.7 }, dirt: 0.26, streak: 0.3, crack: 0.2,
     after: (p2) => {
-      for (let k = 0; k < 5; k++) {
-        const w = r.range(50, 140), h = r.range(40, 120);
+      for (let k = 0; k < 3; k++) {
+        const w = r.range(50, 120), h = r.range(40, 100);
         peel(p2, r.next() * (S - w), r.next() * (S - h), w, h, r.pick(['#8e8a82', '#9a958c', '#b0a898']), { thr: 0.6 });
       }
     },
@@ -988,18 +897,17 @@ def('F_CONCRETE_RAW', { bays: 2, floors: 2 }, (p) => {
 });
 def('F_MOSAIC', { bays: 3, floors: 3 }, (p) => {
   const r = p.rng;
-  const pal = r.pick([['#5f8a86', '#6d9690', '#527a76', '#7aa39c'], ['#8a6a4e', '#9a7a5c', '#7a5c42', '#a88a6a'], ['#7a8aa0', '#8a98ac', '#6a7a90', '#9aa6b8']]);
+  const pal = ['#d6d8d6', '#e6e7e5', '#c2c5c3', '#f2f2f0', '#cdd0ce'];
   facade(p, {
     bays: 3, floors: 3, bg: pal[0], tiles: 8, tileSq: true, tileCols: pal, winW: 0.5, winH: 0.45, sill: true,
-    win: { kind: 'home', frame: '#c0c4c6', curtainChance: 0.7 }, dirt: 0.38, streak: 0.45,
-    after: (p2) => { for (let k = 0; k < 2; k++) patches(p2, 1, '#9a968c', { min: 20, max: 40 }); },
+    win: { kind: 'home', frame: '#e2e4e4', curtainChance: 0.7 }, ...FRESH,
   });
   void pal;
 });
 def('F_TIN', { bays: 2, floors: 2 }, (p) => {
   // corrugated tin siding on old wooden houses, repainted and rusting
   const r = p.rng;
-  const paint = r.pick(['#6a7e8a', '#7a8a6a', '#8a5a4a', '#a8a8a0', '#5a6a7a']);
+  const paint = '#cfd3d4';
   for (let x = 0; x < S; x += 10) {
     const g = p.a.createLinearGradient(x, 0, x + 10, 0);
     g.addColorStop(0, shade(paint, 0.8)); g.addColorStop(0.5, shade(paint, 1.15)); g.addColorStop(1, shade(paint, 0.78));
@@ -1014,9 +922,9 @@ def('F_TIN', { bays: 2, floors: 2 }, (p) => {
     windowCell(p, x, y, w, h, { kind: 'home', frame: '#9a8a6a', glass: '#7e8a8e', curtainChance: 0.8, bars: r.chance(0.5) ? 8 : 0 });
     cells.push([x, y, w, h]);
   }
-  weather(p, { mottle: 0.15, grain: 0.06, dirt: 0.4, streak: 0.6, tint: [0.72, 0.56, 0.42] });
-  for (let k = 0; k < 4; k++) { const w = r.range(60, 160), h = r.range(50, 140); peel(p, r.next() * (S - w), r.next() * (S - h), w, h, '#8a5a36', { thr: 0.64 }); }
-  rustSpots(p, r.int(8, 14), { min: 4, max: 16 });
+  weather(p, { mottle: 0.1, grain: 0.05, dirt: 0.22, streak: 0.35, tint: [0.78, 0.66, 0.55] });
+  for (let k = 0; k < 2; k++) { const w = r.range(50, 110), h = r.range(40, 100); peel(p, r.next() * (S - w), r.next() * (S - h), w, h, '#8a5a36', { thr: 0.66 }); }
+  rustSpots(p, r.int(4, 7), { min: 3, max: 11 });
   for (const [x, y, w, h] of cells) drips(p, x, y + h, w, r.range(20, 60), 0.18);
 });
 def('F_BLANK_MORTAR', { bays: 2, floors: 2, tile: 6 }, (p) => {
@@ -1034,11 +942,11 @@ def('F_BLANK_MORTAR', { bays: 2, floors: 2, tile: 6 }, (p) => {
 def('F_BLANK_ALC', { bays: 2, floors: 2, tile: 6 }, (p) => {
   // newer ALC panel wall with horizontal joints, cleaner but streaked
   const r = p.rng;
-  const bg = r.pick(['#d4d0c6', '#c8c8c4', '#dcd6ca', '#bfc4c4']);
+  const bg = '#eae8e2';
   p.rect(0, 0, S, S, bg, 18);
   for (let y = 0; y < S; y += 51.2) { p.rect(0, y, S, 2, 'rgba(60,58,52,0.3)'); p.rect(0, y + 2, S, 1, 'rgba(255,255,255,0.15)'); }
-  weather(p, { mottle: 0.1, grain: 0.06, speck: 0.1, dirt: 0.35, streak: 0.6 });
-  for (let k = 0; k < 8; k++) drips(p, r.next() * S, r.int(0, 9) * 51.2 + 2, r.range(20, 60), r.range(30, 120), 0.12);
+  weather(p, { mottle: 0.05, grain: 0.05, speck: 0.05, dirt: 0.12, streak: 0.2 });
+  for (let k = 0; k < 4; k++) drips(p, r.next() * S, r.int(0, 9) * 51.2 + 2, r.range(20, 60), r.range(30, 90), 0.05);
 });
 def('G_SHUTTER_OLD', { bays: 2, floors: 1 }, (p) => {
   // shop closed for good: rusty shutters, faded painted fascia lettering
@@ -1617,6 +1525,20 @@ def('I_PLUSH', { tile: 1.2 }, (p) => {
   p.rect(0, 0, S, S, '#dcdad6', 3);
   dots(p, 26000, ['#cfcdc8', '#e8e6e2', '#c2c0ba', '#f0eeea', '#d6d4ce'], 0.7, 1.7, 0.75);
 });
+
+// --- walls that take the building's own colour (see houselayers.js and world/palette.js)
+def('F_DUO', { bays: 2, floors: 2 }, HOUSE.duo);
+def('F_CEDAR', { bays: 2, floors: 2 }, HOUSE.cedar);
+def('F_BRICK', { bays: 2, floors: 2 }, HOUSE.brick);
+def('F_SHUTTERS', { bays: 2, floors: 2 }, HOUSE.shutter);
+def('F_TIMBER', { bays: 2, floors: 2 }, HOUSE.timber);
+def('F_WAINSCOT', { bays: 2, floors: 2 }, HOUSE.wainscot);
+def('F_LATTICE', { bays: 2, floors: 2 }, HOUSE.lattice);
+def('F_COPPER', { bays: 2, floors: 2 }, HOUSE.copper);
+def('F_GLAZE', { bays: 3, floors: 3 }, HOUSE.glaze);
+def('F_BLOCKS', { bays: 4, floors: 4 }, HOUSE.blocks);
+def('F_PAINTED', { bays: 3, floors: 4 }, HOUSE.painted);
+def('ROOF_TILE_PALE', { tile: 3 }, HOUSE.roofTile);
 
 // ---------------------------------------------------------------- build
 export async function buildTextureArrays(renderer, onProgress) {

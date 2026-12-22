@@ -13,6 +13,7 @@ import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
 import { planSite, siteStatic, siteDetail, skatepark } from './sites.js';
 import { assignCorners, drawRoundedShell, drawShellLod, faceSegments, forEachWindow, doorSpot } from './facade.js';
+import { dressPalette } from './palette.js';
 import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
 const PI = Math.PI;
@@ -196,6 +197,8 @@ export function planBuilding(lot, city, rng) {
   PLAN[type](b, lot, rng, city);
   // small buildings in the back yard (own random stream)
   if (INFILL[type]) planAnnex(b, lot, new RNG(b.seed ^ 0xa11e));
+  // wall materials, colours and upkeep (from the lot's position)
+  dressPalette(b);
   // rounded corners + roof kit use their own random streams so the city layout stays stable
   assignCorners(b, new RNG(b.seed ^ 0x51ab));
   planRoofKit(b);
@@ -831,8 +834,8 @@ export function buildShell(b, mb, lod = false) {
   const ou = 1 + (b.seed % 389), ov = 1 + ((b.seed >>> 9) % 47);
   const plug = lod ? null : new Set([...(b.venues || []).map((v) => v.s), ...(b.corr ? [b.corr.s] : [])]);
   b.shells.forEach((s, si) => {
-    const tint = s.tint || '#ffffff';
-    mb.reset().hex(tint);
+    // colour per face (f.t) and how weathered the walls are (vertex alpha, see materials.js)
+    mb.reset().alpha(1 - 0.9 * (s.clean ?? 0));
     // the walls of an accessible building open up where its interior is shown (see F_PLUG)
     mb.orFlags = plug && plug.has(s) ? F_PLUG : 0;
     const occ = b.occ;
@@ -848,16 +851,17 @@ export function buildShell(b, mb, lod = false) {
     drawFace(mb, s.x0, s.z0, s.x0, s.z1, s, s.f.w, occ, fo[1]);
     // roof
     if (s.pitched) {
-      mb.mat(s.roof).hex('#ffffff');
-      const w = s.x1 - s.x0, d = s.z1 - s.z0;
+      mb.mat(s.roof).hex(s.roofT || '#ffffff');
+      const w = s.x1 - s.x0, d = s.z1 - s.z0, gL = s.gable ?? s.f.n.L, gC = s.gableC || s.tint || '#ffffff', gt = s.gable === undefined ? 0 : 3;
       if (s.pitched === 'hip') mb.hipRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, 0.5, 2.5);
-      else if (s.pitched === 'gableFront') mb.gableRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, b.front === 'n' || b.front === 's', 0.6, 2.5, L.F_BLANK_DARK);
-      else mb.gableRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, w > d, 0.5, 2.5, s.f.n.L);
+      else if (s.pitched === 'gableFront') mb.gableRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, b.front === 'n' || b.front === 's', 0.6, 2.5, s.gable ?? L.F_BLANK_DARK, gC, gt);
+      else mb.gableRoof(s.x0, s.z0, s.x1, s.z1, s.y1, s.roofH, w > d, 0.5, 2.5, gL, gC, gt);
     } else {
-      mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
+      mb.mat(s.roof).hex(s.roofT || '#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
     }
   });
   mb.orFlags = 0;
+  mb.alpha(1);
   roofStatic(b, mb, lod);
   if (b.saw || b.chimney || b.tanks || b.boxes || b.bund || b.field) worksStatic(b, mb);
   if (b.site) siteStatic(b, mb);
@@ -977,13 +981,13 @@ function drawFace(mb, x0, z0, x1, z1, s, f, occ, fo = [0, 0]) {
   if (f.g >= 0 && f.gh > 0) {
     const mg = LAYER_META[f.g];
     const nb = Math.max(1, Math.round(len / 4));
-    mb.mat(f.g, 0, 0, 1.0);
+    mb.mat(f.g, 0, 0, 1.0).hex(f.gt || '#ffffff');
     mb.wall(x0, z0, x1, z1, y0, Math.min(y1, y0 + f.gh), 0, 0, nb / (mg.bays || 1), 1);
     y0 += f.gh;
     if (y0 >= y1 - 0.01) return;
   }
   const m = LAYER_META[f.L];
-  mb.mat(f.L, 0, 0, occ);
+  mb.mat(f.L, 0, 0, occ).hex(f.t || s.tint || '#ffffff');
   const [fu, fv] = fo;
   if (m.bays) {
     const nb = Math.max(1, Math.round(len / f.bay));
@@ -1842,7 +1846,7 @@ function apartmentDetail(b, ctx, rng) {
   const { corr, bal } = b.local;
   const stair = b.stairW;
   const cf = b.corrFront;
-  const concrete = b.tint;
+  const concrete = b.tint, CONC = b.painted ? L.PAINT : L.CONCRETE;
   // ---- corridor side
   const corrZ0 = cf ? -corr : -D, corrZ1 = cf ? 0 : -D + corr; // local z range of corridor zone
   const outerZ = cf ? 0 : -D; // outside edge where parapet sits
@@ -1851,14 +1855,14 @@ function apartmentDetail(b, ctx, rng) {
     const y = f * fh;
     const top = f === floors;
     // slab
-    F.use(mb).mat(L.CONCRETE).hex(concrete);
+    F.use(mb).mat(CONC).hex(concrete);
     const xEnd = top && stair ? W - stair : W;
     // (on the top floor of a front-corridor block the roof slab below is the same slab: drawing
     // both made their faces fight)
     if (!(top && cf)) mb.box(0, y - 0.22, corrZ0, W, y, corrZ1, { tile: 3 });
     F.box(ctx, 0, y - 0.22, corrZ0, W, y, corrZ1);
     // parapet wall along the outside edge (concrete, 1.1m)
-    mb.mat(L.CONCRETE).hex(concrete).box(0, y, pz0, W, y + 1.1, pz1, { tile: 3 });
+    mb.mat(CONC).hex(concrete).box(0, y, pz0, W, y + 1.1, pz1, { tile: 3 });
     F.box(ctx, 0, y, pz0, W, y + 1.1, pz1);
     // end walls
     mb.box(0, y, corrZ0, 0.18, y + 1.1, corrZ1);
@@ -1896,14 +1900,14 @@ function apartmentDetail(b, ctx, rng) {
       stairsMesh(mb, xm, x1, zB, zA, ym, y2);
       F.ramp(ctx, xm, zB, x1, zA, ym, y2, '+z', 1);
       // centre wall between flights
-      mb.mat(L.CONCRETE).hex(concrete).box(xm - 0.06, y, zB, xm + 0.06, y2, zA);
+      mb.mat(CONC).hex(concrete).box(xm - 0.06, y, zB, xm + 0.06, y2, zA);
       F.box(ctx, xm - 0.06, Math.max(y, ym - 1.6), zB, xm + 0.06, y2, zA);
       // stair hall light
       F.use(mb).mat(L.WHITE, 2, 0, 0.05).hex('#fff8e8').box(x1 - 0.25, ym + 2, zC + 0.3, x1 - 0.1, ym + 2.15, zC + 0.6);
       F.light(ctx, x1 - 0.6, ym + 1.9, zC + 0.6, lin('#fff4e0'), 0.8, 4, 0.06, { pool: 1.3, groundY: ym + 0.02, halo: 0.25 });
     }
     // outer wall of the stair tower (with openings every half-floor)
-    F.use(mb).mat(L.CONCRETE).hex(concrete);
+    F.use(mb).mat(CONC).hex(concrete);
     mb.box(x1 - 0.15, 0, zC, x1, H + 1.1, zA, { tile: 3 });
     F.box(ctx, x1 - 0.15, 0, zC, x1, H + 1.1, zA);
     // roof: railing around the stairwell opening
@@ -1924,7 +1928,7 @@ function apartmentDetail(b, ctx, rng) {
   }
   void roofS;
   // perimeter parapet on roof
-  F.use(mb).mat(L.CONCRETE).hex(concrete);
+  F.use(mb).mat(CONC).hex(concrete);
   mb.box(0, H, -0.2, W, H + 1.1, 0).box(0, H, -D, W, H + 1.1, -D + 0.2);
   mb.box(0, H, -D, 0.2, H + 1.1, 0).box(W - 0.2, H, -D, W, H + 1.1, 0);
   F.box(ctx, 0, H, -0.2, W, H + 1.1, 0); F.box(ctx, 0, H, -D, W, H + 1.1, -D + 0.2);
@@ -1942,13 +1946,13 @@ function apartmentDetail(b, ctx, rng) {
   const outer = cf ? -D : 0;
   for (let f = 1; f < floors; f++) {
     const y = f * fh;
-    F.use(mb).mat(L.CONCRETE).hex(concrete);
+    F.use(mb).mat(CONC).hex(concrete);
     mb.box(0, y - 0.2, bz0, W, y, bz1, { tile: 3 });
     F.box(ctx, 0, y - 0.2, bz0, W, y, bz1);
     // front parapet: alternating solid / glass panels
     const solid = rng.chance(0.6);
     const zz0 = cf ? -D : -0.12, zz1 = cf ? -D + 0.12 : 0;
-    if (solid) mb.mat(L.CONCRETE).hex(concrete).box(0, y, zz0, W, y + 1.05, zz1, { tile: 3 });
+    if (solid) mb.mat(CONC).hex(concrete).box(0, y, zz0, W, y + 1.05, zz1, { tile: 3 });
     else {
       mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#8aa0b0').box(0, y + 0.1, zz0, W, y + 1.0, zz1);
       mb.mat(L.METAL).hex('#d8dcdf').box(0, y + 1.0, zz0 - 0.02, W, y + 1.08, zz1 + 0.02);
@@ -2082,7 +2086,7 @@ function apaatoDetail(b, ctx, rng) {
   const F = Frame.forRect(b.fp, b.front);
   const W = F.W, mb = ctx.mb, fh = b.fh;
   const corr = 1.3;
-  const steel = rng.pick(['#7a5a40', '#5a6a7a', '#8a8f94', '#6a4a3a', '#4a5a4a']);
+  const steel0 = rng.pick(['#7a5a40', '#5a6a7a', '#8a8f94', '#6a4a3a', '#4a5a4a']), steel = b.look ? b.look.steel : steel0;
   // corridor slab at fh across width
   F.use(mb).mat(L.METAL).hex(steel);
   mb.box(0, fh - 0.18, -corr, W, fh, 0, { tile: 2 });
@@ -2119,7 +2123,7 @@ function apaatoDetail(b, ctx, rng) {
   mb.box(W - 1.1, fh, sz1 - 0.05, W, fh + 1.05, sz1);
   F.box(ctx, W - 1.1, fh, sz1 - 0.05, W, fh + 1.05, sz1, 1);
   // roof eave over corridor
-  mb.mat(L.ROOF_METAL).hex('#ffffff').box(-0.3, fh * 2, -corr - 0.2, W + 0.3, fh * 2 + 0.12, 0.4, { tile: 3 });
+  mb.mat(L.ROOF_METAL).hex(b.shells[0].roofT || '#ffffff').box(-0.3, fh * 2, -corr - 0.2, W + 0.3, fh * 2 + 0.12, 0.4, { tile: 3 });
   // corridor lights
   for (let x = 1.5; x < W - 1; x += 3.5) {
     F.use(mb).mat(L.WHITE, 2, 0, 0.05 + rng.next() * 0.15).hex('#fff2d0').box(x - 0.12, fh * 2 - 0.25, -0.8, x + 0.12, fh * 2 - 0.1, -0.6);
@@ -2157,7 +2161,9 @@ function houseDetail(b, ctx, rng) {
   const wr = b.wallRect;
   const wallH = rng.range(0.9, 1.5);
   const gate = { a: rng.range(0.25, 0.55), w: 1.6 };
-  mb.reset().mat(L.BLOCKWALL).hex('#ffffff');
+  // garden wall: bare blocks, a render in the colour of the house, brick or boards
+  const look = b.look || {}, gw = look.wall ?? 0;
+  const [gwL, gwC, gwT] = gw < 0.36 ? [L.BLOCKWALL, '#ffffff', 1.6] : gw < 0.68 ? [L.PAINT, look.trim || '#f4f0e6', 3] : gw < 0.8 ? [L.BRICK, '#ffffff', 2] : gw < 0.9 ? [L.WOOD, '#ffffff', 2] : [L.BLOCKWALL, '#ffe2c0', 1.6];
   const Fw = Frame.forRect(wr, b.front);
   let gx0 = Fw.W * gate.a, gx1 = gx0 + gate.w;
   const carport = rng.chance(0.4);
@@ -2207,7 +2213,9 @@ function houseDetail(b, ctx, rng) {
     if (Math.abs(bx - ax) + Math.abs(bz - az) < 0.2) continue;
     const x0 = Math.min(ax, bx) - (ax === bx ? 0.08 : 0), x1 = Math.max(ax, bx) + (ax === bx ? 0.08 : 0);
     const z0 = Math.min(az, bz) - (az === bz ? 0.08 : 0), z1 = Math.max(az, bz) + (az === bz ? 0.08 : 0);
-    Fw.use(mb).box(x0, 0, z0, x1, wallH, z1, { tile: 1.6 });
+    Fw.use(mb).mat(gwL).hex(gwC).box(x0, 0, z0, x1, wallH, z1, { tile: gwT });
+    // a coping on a rendered or brick wall
+    if (gwL === L.PAINT || gwL === L.BRICK) mb.mat(L.CONCRETE).hex('#d8d2c6').box(x0 - 0.03, wallH, z0 - 0.03, x1 + 0.03, wallH + 0.05, z1 + 0.03);
     Fw.box(ctx, x0, 0, z0, x1, wallH, z1);
     claim(b, Fw.wbox(x0, 0, z0, x1, wallH, z1));
   }
@@ -2225,7 +2233,8 @@ function houseDetail(b, ctx, rng) {
   F.use(mb).mat(L.PAINT).hex('#5a5048').box(dx, 2.3, 0, dx + 1.6, 2.4, 0.8);
   // (the door of a house with a venue is cut away with the wall while the venue is open)
   if (b.venue) mb.orFlags = F_PLUG;
-  mb.mat(L.WOOD).hex(rng.pick(['#6a4a32', '#3a3a3a', '#8a6a4a', '#5a3a2a'])).box(dx + 0.3, 0, -0.02, dx + 1.3, 2.1, 0.02);
+  const oldDoor = rng.pick(['#6a4a32', '#3a3a3a', '#8a6a4a', '#5a3a2a']);
+  mb.mat(look.door ? L.PAINT : L.WOOD).hex(look.door || oldDoor).box(dx + 0.3, 0, -0.02, dx + 1.3, 2.1, 0.02);
   mb.orFlags = 0;
   mb.mat(L.WHITE, 1.8, 0, 0.05 + rng.next() * 0.2).hex('#fff0d0').box(dx + 1.4, 1.8, 0, dx + 1.55, 2.0, 0.12);
   mb.reset();
@@ -2236,7 +2245,7 @@ function houseDetail(b, ctx, rng) {
     const bx0 = rng.range(0, F.W * 0.3), bx1 = Math.min(F.W, bx0 + rng.range(2.5, 4.5));
     const lrng = rng.chance(0.6);
     if (isClear(b, F.wbox(bx0, 2.8, 0.02, bx1, 3.9, 0.9), { skip: s })) {
-      F.use(mb).mat(L.METAL).hex('#b8bcc0').box(bx0, 2.8, 0, bx1, 2.9, 0.9);
+      F.use(mb).mat(L.METAL).hex(look.frame || '#b8bcc0').box(bx0, 2.8, 0, bx1, 2.9, 0.9);
       for (let x = bx0; x <= bx1; x += 0.12) mb.box(x, 2.9, 0.85, x + 0.02, 3.8, 0.88);
       mb.box(bx0, 3.75, 0.82, bx1, 3.82, 0.9);
       mb.reset();

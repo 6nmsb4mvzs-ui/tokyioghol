@@ -1,5 +1,32 @@
 # Tokyo Nights: development log
 
+## v0.23.0: colour on the walls
+
+Houses shared a handful of grey and beige walls, all stained to the same degree.
+
+### What changed
+
+- **Walls (`houselayers.js`, `textures.js`):** 11 new walls, a new roof and 5 walls painted anew: lap siding, render, ribbed metal,
+  two-tone, cedar, brick, shutters, timber frame, wainscot, lattice, copper, glazed tile, blocks, painted, a pale
+  roof tile, and open corridors with coloured doors. The older tiles and panels are brighter and carry less dirt.
+- **Colour (new: `palette.js`):** each building takes wall, roof, gable, front door, window frame, sill,
+  shutter, railing, pipe and garden wall from one scheme. The schemes differ by district. The choice hangs on the position
+  of the building, so the city itself is the same as before.
+- **State of repair (`materials.js`, `buildings.js`, `dress.js`):** a value per building sets how strongly
+  rain streaks and grime show and how many cracks and stains are added. Frames and glass keep their own
+  colour on a tinted wall.
+- **Small map (`map.js`):** the N was mirrored.
+- **Light switch (`homes.js`):** no longer placed on a window next to the front door.
+
+### Checks
+
+- All 18,329 street-level rooms build without an error, and so do samples of upper floors, corridors, lifts and houses.
+- Things from outdoors in rooms: 6 at street level, 8 upstairs, as in v0.22.1.
+- Findings in the same sample of 460 homes: 157 before, 167 after. Windows sit elsewhere on the new walls. The five light
+  switches among them were corrected afterwards.
+- Loading in the software renderer: 40.1 s, before 39.7 s. The 12 new textures take about 20 MB more graphics memory.
+- Looked at in the game: nine streets and roofscapes by day, three by night. Not measured on a real graphics card.
+
 ## v0.22.1: rooms put in order
 
 A short playtest found a whiteboard hanging across a doorway, a television in front of it, and a

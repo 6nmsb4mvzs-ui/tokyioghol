@@ -658,25 +658,29 @@ export class MeshBuilder {
     return this;
   }
   // Gable roof; ridge along x if alongX
-  gableRoof(x0, z0, x1, z1, y, h, alongX, overhang = 0.4, tile = 3, gableLayer = null) {
+  // gable: the wall colour of the two gable triangles (sRGB hex; the roof's colour otherwise),
+  // gt: metres per texture repeat on them (0: the layer once across the triangle)
+  gableRoof(x0, z0, x1, z1, y, h, alongX, overhang = 0.4, tile = 3, gableLayer = null, gable = null, gt = 0) {
     x0 -= overhang; z0 -= overhang; x1 += overhang; z1 += overhang;
     const yt = y + h;
     if (alongX) {
       const zm = (z0 + z1) / 2, w = x1 - x0, r = (z1 - z0) / 2;
       this.quad2(x0, y, z1, x1, y, z1, x1, yt, zm, x0, yt, zm, 0, 0, w / tile, r / tile * 1.3);
       this.quad2(x1, y, z0, x0, y, z0, x0, yt, zm, x1, yt, zm, 0, 0, w / tile, r / tile * 1.3);
-      const L0 = this.layer; if (gableLayer !== null) this.layer = gableLayer;
-      this.triFace(x1 - overhang, y, z1 - overhang, x1 - overhang, y, z0 + overhang, x1 - overhang, yt, zm, 1, 1);
-      this.triFace(x0 + overhang, y, z0 + overhang, x0 + overhang, y, z1 - overhang, x0 + overhang, yt, zm, 1, 1);
-      this.layer = L0;
+      const L0 = this.layer, c0 = [this.cr, this.cg, this.cb], us = gt ? r * 2 / gt : 1, vs = gt ? h / gt : 1;
+      if (gableLayer !== null) this.layer = gableLayer; if (gable) this.hex(gable);
+      this.triFace(x1 - overhang, y, z1 - overhang, x1 - overhang, y, z0 + overhang, x1 - overhang, yt, zm, us, vs);
+      this.triFace(x0 + overhang, y, z0 + overhang, x0 + overhang, y, z1 - overhang, x0 + overhang, yt, zm, us, vs);
+      this.layer = L0; [this.cr, this.cg, this.cb] = c0;
     } else {
       const xm = (x0 + x1) / 2, d = z1 - z0, r = (x1 - x0) / 2;
       this.quad2(x1, y, z1, x1, y, z0, xm, yt, z0, xm, yt, z1, 0, 0, d / tile, r / tile * 1.3);
       this.quad2(x0, y, z0, x0, y, z1, xm, yt, z1, xm, yt, z0, 0, 0, d / tile, r / tile * 1.3);
-      const L0 = this.layer; if (gableLayer !== null) this.layer = gableLayer;
-      this.triFace(x0 + overhang, y, z1 - overhang, x1 - overhang, y, z1 - overhang, xm, yt, z1 - overhang, 1, 1);
-      this.triFace(x1 - overhang, y, z0 + overhang, x0 + overhang, y, z0 + overhang, xm, yt, z0 + overhang, 1, 1);
-      this.layer = L0;
+      const L0 = this.layer, c0 = [this.cr, this.cg, this.cb], us = gt ? r * 2 / gt : 1, vs = gt ? h / gt : 1;
+      if (gableLayer !== null) this.layer = gableLayer; if (gable) this.hex(gable);
+      this.triFace(x0 + overhang, y, z1 - overhang, x1 - overhang, y, z1 - overhang, xm, yt, z1 - overhang, us, vs);
+      this.triFace(x1 - overhang, y, z0 + overhang, x0 + overhang, y, z0 + overhang, xm, yt, z0 + overhang, us, vs);
+      this.layer = L0; [this.cr, this.cg, this.cb] = c0;
     }
     return this;
   }

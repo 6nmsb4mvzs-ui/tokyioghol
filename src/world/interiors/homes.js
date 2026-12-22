@@ -180,8 +180,10 @@ export function* homeFill(ib) {
   // the light switch by the door
   if (d) {
     const G = gen || r0, rt = G.x1 - d.x1, lt = d.x0 - G.x0;
-    if (rt > 0.3) P.lightSwitch(ib, d.x1 + 0.2, r0.z1, PI, 'main');
-    else if (lt > 0.3) P.lightSwitch(ib, d.x0 - 0.2, r0.z1, PI, 'main');
+    // (on the wall beside the door, not on a window next to it)
+    const pane = (x) => (ib.v.wins || []).some((q) => q.w === 'f' && !q.wall && x > q.a0 - 0.1 && x < q.a1 + 0.1 && q.y0 < r0.y0 + 1.4 && q.y1 > r0.y0 + 1.1);
+    if (rt > 0.3 && !pane(d.x1 + 0.2)) P.lightSwitch(ib, d.x1 + 0.2, r0.z1, PI, 'main');
+    else if (lt > 0.3 && !pane(d.x0 - 0.2)) P.lightSwitch(ib, d.x0 - 0.2, r0.z1, PI, 'main');
     else { const s = gen && gen.wins.r.length && !gen.wins.l.length ? -1 : 1; P.lightSwitch(ib, s > 0 ? G.x1 : G.x0, r0.z1 - 0.24, s > 0 ? -PI / 2 : PI / 2, 'main'); }
   }
   if (t.say && plan.main && !up) { const R = plan.main, q = middle(ib, R, 0.1, 0.1, { pad: 0.2, wall: 0.3 }) || { x: R.cx, z: R.cz }; ib.item(q.x, fy + 1.2, q.z, { label: 'Look around', text: t.say, r: 1.1 }); }

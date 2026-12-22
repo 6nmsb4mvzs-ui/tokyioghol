@@ -17,7 +17,7 @@ const OLD = {
   apartment: 0.55, konbini: 0.25, hotel: 0.4, office: 0.3, dept: 0.25, tower: 0.12,
 };
 const SMALL = new Set(['house', 'apaato', 'izakaya', 'machiya', 'pencil', 'commercial', 'warehouse']);
-const NO_WIN = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR, L.F_WOOD_MACHIYA]);
+const NO_WIN = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR, L.F_WOOD_MACHIYA, L.F_LATTICE]);
 const BOX_B = { sides: 14, bottom: true };
 const BOX_T = { sides: 14 };
 const BAR = { sides: 14, top: false };
@@ -204,7 +204,8 @@ function dressBuilding(b, d, city) {
 }
 function dressBuildingInner(b, d, city) {
   const rng = new RNG(b.seed ^ 0x6d2b);
-  const old = clamp((OLD[b.type] ?? 0.5) + rng.range(-0.15, 0.15), 0, 1);
+  // (a building that is looked after, see palette.js, collects few stains, rust runs and weeds)
+  const old = clamp((OLD[b.type] ?? 0.5) + rng.range(-0.15, 0.15), 0, 1) * (1 - 0.85 * (b.clean ?? 0));
   const small = SMALL.has(b.type);
   const ctx = { b, d, rng, old, small, city, mossy: (b.dt === 'oldtown' || b.dt === 'residential' || b.dt === 'shotengai' || b.dt === 'suburb') && old > 0.5 };
   // the space the near detail claimed, plus what the dressing adds
@@ -213,11 +214,17 @@ function dressBuildingInner(b, d, city) {
   // per-building style choices
   ctx.sillCol = rng.pick(['#d8d4cc', '#c8c4bc', '#b8b4ac', '#e2ded6']);
   ctx.frameCol = rng.pick(['#c0c4c8', '#a8acb0', '#8a8e92', '#d0d0cc', '#5a5650']);
+  // windows, shutters and pipes in the colours the building was given
+  const look = b.look || {};
+  if (look.frame) ctx.frameCol = look.frame;
+  if (look.sill) ctx.sillCol = look.sill;
+  ctx.shutCol = look.frame === '#eeece6' ? '#e6e4dc' : look.frame === '#33363a' ? '#4a4e54' : look.frame === '#6a5242' ? '#8a7460' : '#b8b8b0';
   ctx.grilles = small && rng.chance(0.55);
   ctx.shutters = (b.type === 'house' || b.type === 'apaato') && rng.chance(0.75);
   ctx.hoods = (b.type === 'house' || b.type === 'apaato' || b.type === 'izakaya') && rng.chance(0.5);
   ctx.louvres = (b.type === 'office' || b.type === 'hotel') && rng.chance(0.35);
   ctx.pipeCol = rng.pick(['#8a8a86', '#c8c4b8', '#5a5048', '#9aa0a0', '#d8d4c8']);
+  if ((b.clean ?? 0) > 0.6 && look.frame) ctx.pipeCol = look.frame;
   // greenery has its own random stream so the rest of the dressing stays as it was
   const grng = new RNG(b.seed ^ 0x9ee1);
   ctx.grng = grng;
@@ -502,7 +509,7 @@ function windows(ctx, s, q) {
     if (w.kind === 'home') {
       // shutter box (amado) over the window with a side pocket on houses
       if (ctx.shutters && hh > 0.7) {
-        mb.mat(L.METAL).hex('#b8b8b0').rbox(x0 - 0.06, y1 + 0.04, 0, x1 + 0.06, y1 + 0.3, 0.17, 0.03, 1, 0.02);
+        mb.mat(L.METAL).hex(ctx.shutCol).rbox(x0 - 0.06, y1 + 0.04, 0, x1 + 0.06, y1 + 0.3, 0.17, 0.03, 1, 0.02);
         if (h < 0.5) mb.box(x1 + 0.04, y0 - 0.02, 0, x1 + Math.min(0.5, ww * 0.35), y1 + 0.04, 0.12, BOX_T);
         if (h > 0.82) mb.hex('#a8a8a0').box(x0, y0, 0.03, x1, y1, 0.06, BOX_T); // closed shutter
       } else if (ctx.hoods && hh > 0.5) {

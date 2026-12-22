@@ -474,7 +474,7 @@ export class CityMap {
     x.beginPath(); x.moveTo(0, -14); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.stroke();
     x.restore();
     // north
-    const nx = W / 2 + Math.sin(-yaw) * (R - 16), ny = H / 2 - Math.cos(-yaw) * (R - 16);
+    const nx = W / 2 + Math.sin(yaw) * (R - 16), ny = H / 2 - Math.cos(yaw) * (R - 16);
     x.fillStyle = 'rgba(8,11,18,0.85)'; x.beginPath(); x.arc(nx, ny, 12, 0, Math.PI * 2); x.fill();
     x.fillStyle = '#fff'; x.font = '700 15px -apple-system, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('N', nx, ny + 1);
     x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 3;

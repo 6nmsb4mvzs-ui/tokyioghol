@@ -101,12 +101,12 @@ function strip(mb, ax, az, bx, bz, nax, naz, nbx, nbz, s, M, occ, ug0, ug1, uu0,
   let y0 = s.y0;
   const y1 = s.y1;
   if (M.g) {
-    mb.mat(f.g, 0, 0, 1.0);
+    mb.mat(f.g, 0, 0, 1.0).hex(f.gt || '#ffffff');
     mb.wallN(ax, az, bx, bz, y0, M.gTop, nax, naz, nbx, nbz, ug0, 0, ug1, 1);
     y0 = M.gTop;
     if (y0 >= y1 - 0.01) return;
   }
-  mb.mat(f.L, 0, 0, occ);
+  mb.mat(f.L, 0, 0, occ).hex(f.t || s.tint || '#ffffff');
   const [fu, fv] = fo;
   if (M.bays) mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, fu + uu0, fv, fu + uu1, fv + (y1 - y0) * M.vs);
   else mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, fu + uu0, fv + y0 / M.t, fu + uu1, fv + y1 / M.t);
@@ -147,7 +147,7 @@ export function drawRoundedShell(mb, s, occ, fo = [[0, 0], [0, 0], [0, 0], [0, 0
       }
     }
   }
-  mb.mat(s.roof).hex('#ffffff').outlineCap(rrOutline(s.x0, s.z0, s.x1, s.z1, s.rc, seg), s.y1, 6);
+  mb.mat(s.roof).hex(s.roofT || '#ffffff').outlineCap(rrOutline(s.x0, s.z0, s.x1, s.z1, s.rc, seg), s.y1, 6);
 }
 
 // Distant version of a rounded shell: the four straight faces run on to the box corners with
@@ -164,7 +164,7 @@ export function drawShellLod(mb, s, occ, fo = [[0, 0], [0, 0], [0, 0], [0, 0]]) 
     strip(mb, ax, az, bx, bz, q.nx, q.nz, q.nx, q.nz, s, M, occ,
       M.g ? -ea * M.ugpm : 0, M.g ? M.ug1 + eb * M.ugpm : 0, -ea * M.uupm, M.uu1 + eb * M.uupm, fo[k]);
   });
-  mb.mat(s.roof).hex('#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
+  mb.mat(s.roof).hex(s.roofT || '#ffffff').flat(s.x0, s.z0, s.x1, s.z1, s.y1, 6);
 }
 
 // Windows of a face mapped into world space: calls fn(win, xa, za, xb, zb, y0, y1, floorIndex)
