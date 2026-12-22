@@ -19,14 +19,14 @@ const HM = {
   sharehouse: { floor: 'I_WOODFLOOR', fcol: '#c8b090', wall: '#eeeae2', bed: 'bunk', living: 'sofa', dining: 6, part: 'plaster', curtain: ['#8a9a7a', '#c8d0d8'], decals: ['poster', 'notice', 'flyer', 'frame'] },
   student: { floor: 'I_VINYL', fcol: '#c8b898', wall: '#eeece6', bed: 'futon', living: 'desk', curtain: ['#3a5a8a', '#8a8a86'], decals: ['poster', 'poster', 'sticker', 'flyer'], amb: 0.95 },
   studio: { floor: 'I_WOODFLOOR', fcol: '#d8c4a8', wall: '#f2f0ea', bed: 'bed', living: 'small', curtain: ['#c8d0d8', '#e8e0c8'], decals: ['frame', 'poster'] },
-  y2k: { floor: 'I_CARPET', fcol: '#f0c8e0', wall: '#e8c8f0', bed: 'bed', bedCol: '#ff8ac8', living: 'y2k', curtain: ['#c8a8f8', '#a8e8f8'], decals: ['sticker', 'poster', 'stickers'], amb: 1.0, light: '#ffd8f8' },
+  y2k: { floor: 'I_LOOP', fcol: '#f0c8e0', wall: '#e8c8f0', bed: 'bed', bedCol: '#ff8ac8', living: 'y2k', curtain: ['#c8a8f8', '#a8e8f8'], decals: ['sticker', 'poster', 'stickers'], amb: 1.0, light: '#ffd8f8' },
   rundown: { floor: 'I_VINYL', fcol: '#8a8070', wall: '#c8c0a8', bed: 'mattress', living: 'mess', curtain: ['#6a6a5a'], decals: ['stain', 'peel', 'crack', 'poster'], amb: 0.65, light: '#ffe0a0', dim: true },
   condo: { floor: 'I_WOODFLOOR', fcol: '#e0ccb0', wall: '#f6f6f2', bed: 'double', living: 'sofa', dining: 4, island: true, part: 'plaster', curtain: ['#d8d4cc'], decals: ['frame'], amb: 1.1 },
   penthouse: { floor: 'I_MARBLE', fcol: '#f0ece6', wall: '#f4f2ee', bed: 'double', living: 'lux', dining: 6, island: true, part: 'plaster', curtain: ['#e8e4dc'], decals: ['frame'], amb: 1.1, wide: true },
   rooftop: { floor: 'I_WOODFLOOR', fcol: '#c8a878', wall: '#f0eee6', bed: 'bed', living: 'plants', curtain: ['#e8e0c8'], decals: ['poster', 'frame'], wide: true, string: true },
-  suite: { floor: 'I_CARPET', fcol: '#8a7a68', wall: '#e8e0d0', bed: 'hotel', living: 'suite', curtain: ['#c8b898'], decals: ['frame'], amb: 1.0 },
+  suite: { floor: 'I_LOOP', fcol: '#8a7a68', wall: '#e8e0d0', bed: 'hotel', living: 'suite', curtain: ['#c8b898'], decals: ['frame'], amb: 1.0 },
   artist: { floor: 'I_CONCRETE', fcol: '#b8b4ac', wall: '#f4f2ee', bed: 'mattress', living: 'easels', curtain: ['#e8e4dc'], decals: ['frame', 'poster', 'stain'], amb: 1.1 },
-  gamer: { floor: 'I_CARPET', fcol: '#2a2a3a', wall: '#3a3a4a', bed: 'bed', bedCol: '#2a2a3a', living: 'gaming', curtain: ['#1a1a1a'], decals: ['poster', 'poster', 'sticker'], amb: 0.7, light: '#c8b8ff' },
+  gamer: { floor: 'I_LOOP', fcol: '#2a2a3a', wall: '#3a3a4a', bed: 'bed', bedCol: '#2a2a3a', living: 'gaming', curtain: ['#1a1a1a'], decals: ['poster', 'poster', 'sticker'], amb: 0.7, light: '#c8b8ff' },
   loft: { floor: 'I_CONCRETE', fcol: '#a8a49c', wall: '#d8d4cc', wallL: 'CONCRETE', bed: 'double', living: 'loft', dining: 4, island: true, flat: true, curtain: ['#5a5a58'], decals: ['frame', 'poster'], amb: 1.0 },
 };
 

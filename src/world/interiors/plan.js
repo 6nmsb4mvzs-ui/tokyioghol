@@ -13,12 +13,12 @@
 // the venue is open (see materials.js).
 import { Frame, isClear } from '../kit.js';
 import { L } from '../../gfx/textures.js';
-import { RNG } from '../../core/rng.js';
+import { RNG, hashInt } from '../../core/rng.js';
 import { COMPANIES } from '../data.js';
 import { doorSpot } from '../facade.js';
 import { pickTheme, themeName } from './themes.js';
 
-const CURB_T = 0.14;           // pad surface over the pad base
+export const CURB_T = 0.14;           // pad surface over the pad base
 export const FRONT_T = 0.16;   // storefront / front wall thickness
 const DOOR_H = 2.2;
 
@@ -56,6 +56,11 @@ export const KINDS = {
   gallery: { label: 'Gallery', jp: 'ギャラリー', maxW: 12, maxD: 14, minW: 4, minD: 5, ceil: 3.4, floor: 'stone' },
   home: { label: 'Home', jp: '住宅', maxW: 11, maxD: 12, minW: 3.6, minD: 5, ceil: 2.65, floor: 'wood' },
   vending: { label: 'Vending corner', jp: '自販機', maxW: 5, maxD: 6, minW: 2.4, minD: 3, ceil: 3.0, floor: 'tile' },
+  // the way up (cores.js): the street-level hall with the lift or the stairs, the lift hall of
+  // an upper storey, and the rooms a hotel lets
+  core: { label: 'Building entrance', jp: '入口', ceil: 2.9, floor: 'tile' },
+  hall: { label: 'Lift hall', jp: 'エレベーターホール', ceil: 2.7, floor: 'tile' },
+  hotelroom: { label: 'Hotel room', jp: '客室', maxW: 7, maxD: 9, minW: 2.6, minD: 4, ceil: 2.7, floor: 'carpet' },
 };
 
 // made-up names (never real brands)
@@ -79,14 +84,22 @@ const NAMES = {
 // ------------------------------------------------------------------------------------------
 export function planVenues(city) {
   city.venues = [];
-  for (const b of city.buildings) {
-    let v = null;
-    try { v = planVenue(b, city); } catch (e) { v = null; }
-    if (!v) continue;
-    v.id = city.venues.length;
-    city.venues.push(v);
-    b.venue = v;
-  }
+  city.buildings.forEach((b, i) => {
+    b.idx = i;
+    let list = [];
+    try { list = planBuilding(b, city); } catch (e) { list = []; }
+    b.venues = list;
+    // (the building's own shop, else its entrance hall)
+    b.venue = list.find((v) => v.kind !== 'core') || list[0] || null;
+    b.keeps = b.keeps || [];
+    b.holes = [];
+    for (const v of list) {
+      v.id = city.venues.length;
+      city.venues.push(v);
+      b.keeps.push(...v.keep);
+      b.holes.push(...v.holes);
+    }
+  });
   // per chunk, for the streamer
   const g = city.chunkGrid;
   for (const ch of city.chunks) ch.venues = [];
@@ -113,25 +126,181 @@ export function planVenues(city) {
 // buildings that are not one: yards, car parks, sites, tank farms
 const SKIP = { garden: 1, parking: 1, field: 1, shrine: 1, site: 1, skatepark: 1, tanks: 1, boxyard: 1 };
 
-function planVenue(b, city) {
-  if (!b.shells.length || !b.lot || b.pad === undefined || SKIP[b.type] || b.towerPark) return null;
+// The venues of a building at street level: its shop or shops, and beside them the hall with
+// the lift or the stairs to the storeys above (whose rooms are planned when somebody goes
+// there: floors.js).
+function planBuilding(b, city) {
+  if (!b.shells.length || !b.lot || b.pad === undefined || SKIP[b.type] || b.towerPark) return [];
   const rng = new RNG(b.seed ^ 0x1e7e5);
-  if (b.type === 'apartment' || b.type === 'apaato') return planUnit(b, city, rng) || planDoor(b, city, rng, 'hall');
-  if (b.type === 'house') return planDoor(b, city, rng, 'house');
-  if (b.type === 'warehouse' || b.type === 'factory') return planDoor(b, city, rng, 'garage');
+  const one = (v) => (v ? [v] : []);
+  if (b.type === 'apartment' || b.type === 'apaato') {
+    // flats behind the doors of the open corridors
+    const c = corridorsOf(b);
+    if (c) { b.corr = c; b.keeps = c.keeps; return []; }
+  }
+  if (b.type === 'house') return one(planDoor(b, city, rng, 'house') || withFlight(() => planDoor(b, city, rng, 'house')));
+  if (b.type === 'warehouse' || b.type === 'factory') return one(planDoor(b, city, rng, 'garage'));
+  // (a front with no way to it: the building's entrance is on another side)
+  const main = planSide(b, city, rng);
+  if (main.length || b.front === undefined) return main;
+  const front = b.front;
+  for (const side of ['n', 'e', 's', 'w']) {
+    if (side === front) continue;
+    b.front = side; b._flight = null;
+    let r;
+    try { r = planSide(b, city, rng, true); } finally { b.front = front; }
+    if (r.length) return r;
+  }
+  return [];
+}
+// the height of the ground storey (from the street face: the others may not be marked)
+export function groundH(b) {
+  const f = b.shells[0].f;
+  for (const k of [b.front, 's', 'n', 'e', 'w']) if (f && f[k] && f[k].g >= 0 && f[k].gh > 0) return f[k].gh;
+  return b.fh || 3;
+}
+function planSide(b, city, rng, side = false) {
   const s = b.shells[0], f = s && s.f && s.f[b.front];
-  const shut = f && (f.g === L.G_SHUTTER || f.g === L.G_SHUTTER_OLD || f.g === L.G_GRILLE);
-  return planFront(b, city, rng) || planDoor(b, city, rng, shut ? 'shutter' : 'door');
+  if (!f || s.y0 > 0.01) return [];
+  const shut = f.g === L.G_SHUTTER || f.g === L.G_SHUTTER_OLD || f.g === L.G_GRILLE;
+  const slot = b.type === 'apartment' ? 'hall' : shut ? 'shutter' : 'door';
+  const F = Frame.forRect(s, b.front);
+  const rcMax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
+  const si = Math.max(0.22, rcMax + 0.12);
+  // an office tower's or a department store's own lobby has the lifts
+  if (f.g === L.G_LOBBY && (b.type === 'dept' || rng.chance(0.62))) {
+    const v = planFront(b, city, rng, [si, F.W - si], (th) => th.k === 'lobby' || th.k === 'atrium');
+    if (v) { b.core = { type: 'lobby', front: b.front, v }; v.core = b.core; return [v]; }
+  }
+  const out = [];
+  let spans = [[si, F.W - si]];
+  const core = planCore(b, city, rng, F, si, slot) || withFlight(() => planCore(b, city, rng, F, si, slot));
+  if (core) {
+    out.push(core);
+    const c = b.core;
+    spans = [];
+    if (c.x0 - PART - si >= 2.9) spans.push([si, c.x0 - PART, 0, 1]);
+    if (F.W - si - c.x1 - PART >= 2.9) spans.push([c.x1 + PART, F.W - si, 1, 0]);
+  }
+  // wide fronts hold several shops side by side
+  const shopFront = f.g === L.G_SHOP || f.g === L.G_RESTAURANT;
+  if (shopFront && !b.hotel) spans = spans.flatMap((q) => {
+    const w = q[1] - q[0], n = w >= 9.6 && rng.chance(w > 14 ? 0.85 : 0.6) ? Math.min(4, Math.max(2, Math.round(w / rng.range(5, 7.5)))) : 1;
+    if (n === 1) return [q];
+    const uw = (w - PART * (n - 1)) / n;
+    return Array.from({ length: n }, (_, k) => [q[0] + k * (uw + PART), q[0] + k * (uw + PART) + uw, k ? 1 : q[2] || 0, k < n - 1 ? 1 : q[3] || 0]);
+  });
+  let shops = 0;
+  for (const q of spans) {
+    const shop = () => planFront(b, city, rng, q) || planDoor(b, city, rng, slot, q);
+    const v = shop() || (core ? null : withFlight(shop));
+    if (v) { out.push(v); shops++; }
+  }
+  // no door of its own for the ground floor: its rooms open off the hall
+  if (core && !shops) b.core.ground = true;
+  void side;
+  return out;
+}
+
+export const PART = 0.16;      // partition walls
+
+// ---------------------------------------------------------------- the way up
+// The hall with its own street door at one side of the front: a lift where the building has
+// three storeys or more, a straight flight of stairs where it has two. Sets b.core.
+function planCore(b, city, rng, F, si, slot) {
+  const nf = b.floors || 1;
+  if (nf < 2) return null;
+  const s = b.shells[0], f = s.f[b.front], W = F.W, D = F.D;
+  const avail = W - 2 * si, stairs = nf === 2;
+  const gh = groundH(b), fh = b.fh || 3;
+  const fy = CURB_T + 0.02;
+  const front = f.g === L.G_SHOP || f.g === L.G_RESTAURANT || f.g === L.G_WOODSHOP || f.g === L.G_LOBBY || f.g === L.G_APT_ENTRANCE;
+  const lodge = f.g === L.G_APT_ENTRANCE || slot === 'hall' || b.type === 'hotel';
+  const wide = !stairs && (avail >= 13.5 || f.g === L.G_LOBBY || (lodge && avail >= 6));
+  const iw = stairs ? Math.max(1.06, Math.min(1.25, avail * 0.13)) : wide ? Math.min(3.4, avail * 0.45) : Math.max(1.72, Math.min(2.3, avail * 0.21));
+  if (avail < iw) return null;
+  let len, st = null;
+  if (stairs) {
+    // risers of about 0.2 m, a landing at the foot and one at the top
+    const rise = gh + 0.02 - fy, n = Math.ceil(rise / 0.212), run = D > 6.4 ? 0.25 : 0.215;
+    const foot = D > 6 ? 1.1 : 0.9, top = 1.05;
+    len = foot + (n - 1) * run + top;
+    if (len + FRONT_T > D - 0.3) return null;
+    st = { n, run, foot, top, rise, z0: -FRONT_T - foot, z1: -FRONT_T - foot - (n - 1) * run };
+  } else {
+    if (D < 4.6) return null;
+    len = Math.min(D - 0.45, Math.max(4.1, Math.min(9.5, D * 0.5 + rng.range(-0.5, 0.6)) + CAB_D + 0.2));
+  }
+  const dw = Math.min(wide ? 1.7 : 0.95, iw - (stairs ? 0.24 : 0.5));
+  const cyMax = stairs ? gh + fh - 0.25 : Math.min(gh - 0.3, 2.95);
+  if (cyMax - fy < 2.35) return null;
+  const dh = Math.min(2.15, gh - 0.4 - fy);
+  // at either end of the front (a wide building: also in the middle), on the side away from
+  // the street corner first
+  const sides = rng.chance(0.5) ? ['l', 'r'] : ['r', 'l'];
+  if (wide && avail > 17) sides.unshift('m');
+  // (or wherever the steps up to a raised lot arrive)
+  const fl = FL ? flightOf(city, b, F) : null;
+  if (fl) sides.push('f');
+  for (const pass of front ? [0] : [0, 1]) for (const side of sides) {
+    const x0 = side === 'l' ? si : side === 'r' ? W - si - iw : side === 'f' ? Math.max(si, Math.min(W - si - iw, fl.x - iw / 2)) : (W - iw) / 2, x1 = x0 + iw;
+    const dc = (x0 + x1) / 2, dx0 = dc - dw / 2;
+    let drop = 0;
+    if (front) { if (!levelAt(city, b, F, dc, fy)) continue; }
+    else {
+      const dr = dropAt(city, b, F, dc, fy);
+      if (dr === null || (pass === 0) !== (dr === 0)) continue;
+      drop = dr;
+    }
+    const sd = drop ? stoopFor(drop).depth : 0;
+    if (intoLot(b, F, dc, 0.3, sd + 1.6)) continue;
+    const pad = Math.min(0.3, (iw - dw) / 2), box = (dz) => F.wbox(dx0 - pad, 0.2, 0.02, dx0 + dw + pad, 2.2, dz);
+    if (!isClear(b, box(Math.max(1.2, sd + 0.4))) && (drop || !isClear(b, box(0.8)))) continue;
+    const dTop = fy + dh;
+    const v = makeVenue(b, s, F, 'core', rng, {
+      room: { x0, x1, z0: -FRONT_T - len, z1: -FRONT_T, y0: fy, y1: cyMax },
+      front: front ? { x0: x0 - PART / 2, x1: x1 + PART / 2, top: gh, style: wide ? 'curtain' : 'entrance' } : null,
+      doors: [{ x0: dx0, x1: dx0 + dw, y0: fy, h: dh, z: -FRONT_T / 2, kind: wide ? 'auto2' : 'swing', main: true, out: false, hinge: rng.chance(0.5) ? 'l' : 'r' }],
+      plug: front ? { x0: x0 - PART / 2, x1: x1 + PART / 2, y0: -1.5, y1: gh - 0.01 } : { x0: dx0 - 0.005, x1: dx0 + dw + 0.005, y0: fy - 0.02, y1: dTop + 0.005 },
+    });
+    if (!v) return null;
+    b.core = { type: stairs ? 'stairs' : 'lift', front: b.front, side: x0 - si < 0.05 ? 'l' : W - si - x1 < 0.05 ? 'r' : 'm', x0, x1, len, st, v, wide, lodge };
+    v.core = b.core;
+    if (onFlight(city, b, F, dc)) b.flight = true;
+    v.name = buildingName(b, rng);
+    if (!front) { v.sdoor = { look: 'steel' }; v.slot = slot; if (drop) addStoop(v, drop); }
+    return v;
+  }
+  return null;
+}
+export const CAB_D = 1.35;     // depth of a lift car
+
+// what the board over the entrance calls the building
+const BNAMES = ['Sakura', 'Yamato', 'Taiyo', 'Asahi', 'Fuji', 'Sunrise', 'Kikuya', 'Marufuku', 'Izumi', 'Midori', 'Sankei', 'Hinode', 'Royal', 'Grand', 'Kowa', 'Daikan', 'Matsuba', 'Ginrei', 'Nakano', 'Shinsei', 'Musashi', 'Toyo', 'Kagaya', 'Miyako', 'Hokuto', 'Crest', 'Plaza K', 'Diamond', 'Fujimi', 'Takara'];
+function buildingName(b, rng) {
+  const n = rng.pick(BNAMES);
+  if (b.type === 'hotel') return `Hotel ${n}`;
+  if (b.type === 'apartment') return `${n} ${rng.pick(['Heights', 'Mansion', 'Residence', 'Court', 'Terrace'])}`;
+  return rng.chance(0.3) ? `${n} No. ${rng.int(2, 7)} Building` : `${n} ${rng.pick(['Building', 'Building', 'Plaza', 'Square', 'Annex'])}`;
+}
+
+// the stoop up to a door above the pavement (drawn with the building's near detail)
+function addStoop(v, drop) {
+  v.b.stooped = true;
+  const st = stoopFor(drop), d = v.doors[0], fy = d.y0, dc = (d.x0 + d.x1) / 2;
+  v.stoop = { ...st, x0: d.x0 - 0.2, x1: d.x1 + 0.2, top: fy, drop };
+  v.approach.x = v.F.wx(dc, st.depth + 0.6); v.approach.z = v.F.wz(dc, st.depth + 0.6); v.approach.y -= drop;
+  v.keep.push(v.Fp.wbox(d.x0 - 0.5, fy - drop, -0.05, d.x1 + 0.5, fy + 1.9, st.depth + 0.5));
 }
 
 // the theme's room limits: [minW, minD, maxW, maxD]
-function limits(th) {
+export function limits(th) {
   const K = KINDS[th.k];
   return [th.min ? th.min[0] : K.minW, th.min ? th.min[1] : K.minD, Math.max(K.maxW, th.min ? th.min[0] : 0), Math.max(K.maxD, th.min ? th.min[1] : 0)];
 }
 
 // A storefront venue: the whole painted ground-floor front becomes a real one.
-function planFront(b, city, rng) {
+function planFront(b, city, rng, span, only = null) {
   const s = b.shells[0];
   if (s.y0 > 0.01) return null;
   const f = s.f && s.f[b.front];
@@ -152,10 +321,10 @@ function planFront(b, city, rng) {
   const F = Frame.forRect(s, b.front);
   const W = F.W, D = F.D;
   const rcMax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
-  const si = Math.max(0.22, rcMax + 0.12);
-  const avail = W - 2 * si, availD = Math.min(D - 0.3 - rcMax, 30);
-  const walkOk = (b.floors || 0) >= 3 && !b.fireStair;
-  const fit = (th) => { const [mw, md] = limits(th); return avail >= mw && availD >= md && (th.k !== 'walkup' || walkOk) && (th.k !== 'konbini' || b.type === 'konbini'); };
+  const si = span[0], avail = span[1] - span[0], availD = Math.min(D - 0.3 - rcMax, 30);
+  void W;
+  const fit = (th) => { const [mw, md] = limits(th); return avail >= mw && availD >= md && th.k !== 'walkup' && (th.k !== 'konbini' || b.type === 'konbini') && (!only || only(th)) && (only || (th.k !== 'lobby' && th.k !== 'atrium')); };
+  if (slot === 'walkup') slot = 'shop';
   const th = pickTheme(slot, b.dt, rng, fit);
   if (!th) return null;
   const kind = th.k, K = KINDS[kind];
@@ -185,26 +354,48 @@ function planFront(b, city, rng) {
   if (kind === 'konbini' || big || kind === 'walkup' || kind === 'service' || rw < 4.6) opts.push(mid);
   else opts.push(rng.chance(0.5) ? rx0 + 0.45 : rx1 - 0.45 - dw, mid);
   opts.push(rx0 + 0.45, rx1 - 0.45 - dw);
+  const fl = flightOf(city, b, F);
+  if (fl && dw < 1.3) opts.push(fl.x - dw / 2);
   let dx0 = null;
-  for (const x of opts) if (x >= rx0 + 0.3 && x + dw <= rx1 - 0.3 && free(x)) { dx0 = x; break; }
+  for (const x of opts) if (x >= rx0 + 0.3 && x + dw <= rx1 - 0.3 && free(x) && levelAt(city, b, F, x + dw / 2, fy)) { dx0 = x; break; }
   if (dx0 === null) return null;
   const dx1 = dx0 + dw;
-  // the ground in front of the door must be at floor level (no climbing into shops)
-  if (!levelAt(city, b, F, (dx0 + dx1) / 2, fy)) return null;
+  // (the opening meets the next shop's in the middle of the wall between them)
+  const ex0 = span[2] && rx0 - span[0] < 0.01 ? rx0 - PART / 2 : rx0 - 0.14, ex1 = span[3] && span[1] - rx1 < 0.01 ? rx1 + PART / 2 : rx1 + 0.14;
   const v = makeVenue(b, s, F, kind, rng, {
     room: { x0: rx0, x1: rx1, z0: -rd, z1: -FRONT_T, y0: fy, y1: cy },
-    front: { x0: rx0 - 0.12, x1: rx1 + 0.12, top, style: th.front || frontStyle(kind, f.g, rng) },
+    front: { x0: ex0, x1: ex1, top, style: th.front || frontStyle(kind, f.g, rng) },
     doors: [{ x0: dx0, x1: dx1, y0: fy, h: dh, z: -FRONT_T / 2, kind: doorKind, main: true }],
-    plug: { x0: rx0 - 0.14, x1: rx1 + 0.14, y0: -1.5, y1: top - 0.01 },
+    plug: { x0: ex0, x1: ex1, y0: -1.5, y1: top - 0.01 },
   });
   if (!v) return null;
   if (kind === 'konbini') v.brand = b.konbini;
+  if (onFlight(city, b, F, (dx0 + dx1) / 2)) b.flight = true;
   setTheme(v, th, rng);
   return v;
 }
 
+// The steps every raised lot has at the middle of its front (slopes.js): the local x of their
+// landing, where a door can stand though the pavement lies well below it; null without them.
+function flightOf(city, b, F) {
+  if (b._flight !== undefined) return b._flight;
+  b._flight = null;
+  const lot = b.lot, T = city.terrain;
+  if (!lot.touch || !lot.touch[lot.front] || lot.front !== b.front || (b.venues || []).some((v) => v.stoop)) return null;
+  const E = Frame.forRect(lot, lot.front), m = E.W / 2;
+  if (E.W <= 4) return null;
+  const mx = E.wx(m, 0.35), mz = E.wz(m, 0.35), h = lot.pad + CURB_T - T.groundY(mx, mz, city.slabCut(mx, mz));
+  if (!(h > 0.3 && h < 3.8)) return null;
+  return (b._flight = { x: F.local(E.wx(m, 0), E.wz(m, 0))[0], h });
+}
+// (a last resort: only while FL is set)
+let FL = false;
+const withFlight = (fn) => { FL = true; try { return fn(); } finally { FL = false; } };
+const onFlight = (city, b, F, x) => { const f = b.stooped || !(FL || b.flight) ? null : flightOf(city, b, F); return !!f && Math.abs(f.x - x) < 0.12; };
+
 // the ground in front of a door at local x must be level with the floor inside
 function levelAt(city, b, F, x, fy) {
+  if (onFlight(city, b, F, x)) return true;
   const T = city.terrain, gIn = b.pad + fy;
   for (const k of [0.3, 0.8, 1.4]) {
     const gy = T.groundY(F.wx(x, k), F.wz(x, k));
@@ -220,6 +411,9 @@ function dropAt(city, b, F, x, fy) {
   const T = city.terrain, gIn = b.pad + fy;
   const G = (k) => T.groundY(F.wx(x, k), F.wz(x, k));
   if ([0.3, 0.8, 1.4].every((k) => Math.abs(G(k) - gIn) <= 0.42)) return 0;
+  if (onFlight(city, b, F, x)) return 0;
+  // (a lot has either its own steps or the doors' stoops)
+  if (b.flight) return null;
   for (let n = 2; n <= 4; n++) {
     const depth = 0.5 + (n - 1) * 0.3, gf = G(depth + 0.25), drop = gIn - gf;
     if (drop < 0.42 || Math.ceil(drop / 0.3 - 1e-6) !== n) continue;
@@ -255,7 +449,7 @@ export function stoopFor(drop) {
 // A single door in the front wall at street level (houses, sheds, shuttered shops, the
 // ground floors of flats, any front a storefront did not fit): the room behind it fills the
 // ground storey as far as the theme wants.
-function planDoor(b, city, rng, slot) {
+function planDoor(b, city, rng, slot, span = null) {
   const s = b.shells[0];
   if (!s || s.y0 > 0.01) return null;
   const f = s.f && s.f[b.front];
@@ -263,11 +457,12 @@ function planDoor(b, city, rng, slot) {
   const F = Frame.forRect(s, b.front);
   const W = F.W, D = F.D;
   const rcMax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
-  const si = Math.max(0.22, rcMax + 0.12);
+  const edge = Math.max(0.22, rcMax + 0.12);
+  const lo = span ? span[0] : edge, hi = span ? span[1] : W - edge;
   const fy = CURB_T + 0.02;
   // the ground storey: under the first floor (sheds and halls: under the roof)
   const tall = slot === 'garage';
-  const gh = tall ? s.y1 - 0.4 : f.g >= 0 && f.gh > 0 ? f.gh : (b.fh || 3);
+  const gh = tall ? s.y1 - 0.4 : groundH(b);
   // the door
   const dw = slot === 'house' ? 1.0 : slot === 'shutter' ? 0.8 : 0.92;
   const dTop = slot === 'house' ? 2.2 : slot === 'shutter' ? fy + 1.85 : Math.min(fy + 2.1, gh - 0.35);
@@ -282,15 +477,17 @@ function planDoor(b, city, rng, slot) {
     for (const k of ks) cands.push(k * bw + bw * (slot === 'garage' ? 0.12 : 0.18), k * bw + bw * 0.82 - dw);
   } else {
     cands.push(doorSpot(b, s, F, W * rng.range(0.25, 0.6), dw + 0.3) + 0.15);
-    cands.push(si + 0.4, W - si - 0.4 - dw, (W - dw) / 2);
+    cands.push(lo + 0.4, hi - 0.4 - dw, (lo + hi - dw) / 2);
     for (const q of along) cands.push(doorSpot(b, s, F, W * q - (dw + 0.3) / 2, dw + 0.3) + 0.15);
   }
+  const fl = flightOf(city, b, F);
+  if (fl) cands.push(fl.x - dw / 2);
   // level with the street first; then (not for houses behind their garden walls) one a short
   // stoop climbs to
   let dx0 = null, drop = 0;
   for (const pass of slot === 'house' ? [0] : [0, 1]) {
     for (const x of cands) {
-      if (x < si + 0.25 || x + dw > W - si - 0.25) continue;
+      if (x < lo + 0.25 || x + dw > hi - 0.25) continue;
       const dr = dropAt(city, b, F, x + dw / 2, fy);
       if (dr === null || (pass === 0) !== (dr === 0)) continue;
       if (intoLot(b, F, x + dw / 2, 0.3, (dr ? stoopFor(dr).depth : 0) + 1.6)) continue;
@@ -304,14 +501,14 @@ function planDoor(b, city, rng, slot) {
   if (dx0 === null) return null;
   const dx1 = dx0 + dw, dc = (dx0 + dx1) / 2;
   // the theme, among those the room can hold
-  const avail = W - 2 * si, availD = Math.min(D - 0.3 - rcMax, 30);
-  const fit = (th) => { const [mw, md] = limits(th); return avail >= mw && availD >= md && th.k !== 'walkup' && th.k !== 'konbini' && th.k !== 'atrium' && (KINDS[th.k].minH || 0) <= gh - fy; };
+  const avail = hi - lo, availD = Math.min(D - 0.3 - rcMax, 30);
+  const fit = (th) => { const [mw, md] = limits(th); return avail >= mw && availD >= md && th.k !== 'walkup' && th.k !== 'konbini' && th.k !== 'atrium' && th.k !== 'lobby' && (KINDS[th.k].minH || 0) <= gh - fy; };
   const th = pickTheme(slot, b.dt, rng, fit) || pickTheme('door', b.dt, rng, fit);
   if (!th) return null;
   const kind = th.k, K = KINDS[kind];
   const [, , maxW, maxD] = limits(th);
   const rw = Math.min(avail, maxW);
-  const rx0 = Math.max(si, Math.min(W - si - rw, dc - rw / 2)), rx1 = rx0 + rw;
+  const rx0 = Math.max(lo, Math.min(hi - rw, dc - rw / 2)), rx1 = rx0 + rw;
   if (dx0 < rx0 + 0.25 || dx1 > rx1 - 0.25) return null;
   const rd = Math.min(availD, maxD);
   const cy = Math.min(gh - 0.25, tall ? Math.max(K.ceil, 4.2) : K.ceil);
@@ -328,18 +525,13 @@ function planDoor(b, city, rng, slot) {
   // a door drawn with the building (shown while the venue is shut, cut away while it is open)
   v.sdoor = { look: slot === 'house' ? 'house' : slot === 'shutter' || slot === 'garage' ? 'shutter' : slot === 'hall' ? 'steel' : 'shop' };
   v.slot = slot;
-  if (drop) {
-    // the stoop up to the door (drawn with the building's near detail; pad-space heights)
-    const st = stoopFor(drop);
-    v.stoop = { ...st, x0: dx0 - 0.2, x1: dx1 + 0.2, top: fy, drop };
-    v.approach.x = v.F.wx(dc, st.depth + 0.6); v.approach.z = v.F.wz(dc, st.depth + 0.6); v.approach.y -= drop;
-    v.keep.push(v.Fp.wbox(dx0 - 0.5, fy - drop, -0.05, dx1 + 0.5, fy + 1.9, st.depth + 0.5));
-  }
+  if (onFlight(city, b, F, dc)) b.flight = true;
+  if (drop) addStoop(v, drop);
   setTheme(v, th, rng);
   return v;
 }
 
-function setTheme(v, th, rng) {
+export function setTheme(v, th, rng) {
   v.theme = th;
   const nm = themeName(th, rng);
   if (nm) v.name = nm;
@@ -362,69 +554,37 @@ function frontStyle(kind, g, rng) {
   return 'glass';
 }
 
-// An apartment unit behind a door on the open corridor of an apartment block or a walk-up
-// (two-storey wooden 'apaato'). The painted steel door of one bay is replaced by a real one.
-function planUnit(b, city, rng) {
+// The open corridors of an apartment block or a walk-up (two-storey wooden 'apaato'): a flat
+// behind every painted steel door, one per bay and storey (floors.js plans them as somebody
+// comes along the corridor).
+function corridorsOf(b) {
   const s = b.shells[0];
   if (!b.local || !s) return null;
   const isApt = b.type === 'apartment';
   if (isApt && !b.corrFront) return null;
-  const F = Frame.forRect(s, b.front);
-  const fh = b.fh;
-  const len = F.W;
-  const face = s.f[b.front];
+  const F = Frame.forRect(s, b.front), len = F.W, face = s.f[b.front];
   if (!face || face.L !== L.F_APT_CORRIDOR) return null;
-  const nb = Math.max(1, Math.round(len / face.bay));
-  const bw = len / nb;
+  const nb = Math.max(1, Math.round(len / face.bay)), bw = len / nb;
   if (bw < 2.4 || F.D < 4.5) return null;
-  const th = pickTheme('unit', b.dt, rng);
-  if (!th) return null;
-  // upper floors only where a stair reaches the corridors; penthouses and roof flats on top
+  // storeys the stairs reach
   const reach = isApt ? (b.stairW > 0 && b.floors > 1 ? b.floors - 1 : 0) : 1;
-  const topOnly = th.mode === 'penthouse' || th.mode === 'rooftop';
-  if (topOnly && (reach < (th.mode === 'penthouse' ? 3 : 1))) return planUnitPlain(b, city, rng, F, s, nb, bw, isApt, reach);
-  const floor = topOnly ? reach : isApt ? (reach ? rng.int(1, Math.min(3, reach)) : 0) : (rng.chance(0.6) ? 1 : 0);
-  return unitAt(b, s, F, rng, th, floor, nb, bw, isApt);
-}
-function planUnitPlain(b, city, rng, F, s, nb, bw, isApt, reach) {
-  const th = pickTheme('unit', b.dt, rng, (x) => x.mode !== 'penthouse' && x.mode !== 'rooftop');
-  if (!th) return null;
-  const floor = isApt ? (reach ? rng.int(1, Math.min(3, reach)) : 0) : (rng.chance(0.6) ? 1 : 0);
-  return unitAt(b, s, F, rng, th, floor, nb, bw, isApt);
-}
-function unitAt(b, s, F, rng, th, floor, nb, bw, isApt) {
-  const fh = b.fh;
-  // a bay away from the stair end
-  const k = rng.int(0, Math.max(0, nb - (isApt ? 1 : 2)));
-  const x0 = k * bw, x1 = x0 + bw;
-  const yb = floor * fh;
-  const fy = yb + (floor ? 0.02 : CURB_T + 0.02);
-  const cy = yb + fh - 0.25;
-  const dx0 = x0 + 0.10 * bw, dx1 = x0 + 0.38 * bw;
-  const dh = Math.min(0.828 * fh, cy - fy) - 0.01;
-  const rd = Math.min(F.D - 0.3, 9.5);
-  const v = makeVenue(b, s, F, 'apartment', rng, {
-    room: { x0: x0 + 0.1, x1: x1 - 0.1, z0: -rd, z1: -FRONT_T, y0: fy, y1: cy },
-    front: null,
-    doors: [{ x0: dx0, x1: dx1, y0: yb, h: dh, z: -FRONT_T / 2, kind: 'swing', main: true, steel: true }],
-    plug: { x0: dx0 - 0.005, x1: dx1 + 0.005, y0: yb - 0.02, y1: yb + 0.832 * fh },
-  });
-  if (!v) return null;
-  v.floor = floor;
-  v.unit = { bay: k, bw, nb, top: floor === (b.floors || 1) - 1 };
-  // (the approach is on the corridor, short of its railing)
-  { const d = v.doors[0], dc = (d.x0 + d.x1) / 2; v.approach.x = v.F.wx(dc, 0.65); v.approach.z = v.F.wz(dc, 0.65); }
-  setTheme(v, th, rng);
-  return v;
+  const c = { F, s, nb, bw, isApt, reach, keeps: [] };
+  // the doorways and the corridor before them stay clear
+  for (let k = 0; k <= reach; k++) for (let i = 0; i < nb; i++) {
+    const y = k * b.fh, a = i * bw + 0.1 * bw, e = i * bw + 0.38 * bw;
+    c.keeps.push(F.wbox(a - 0.12, y, -0.05, e + 0.12, y + 1.9, 0.9));
+  }
+  return c;
 }
 
-function makeVenue(b, s, F0, kind, rng, o) {
+export function makeVenue(b, s, F0, kind, rng, o) {
   const K = KINDS[kind];
   const r = o.room;
   // the venue's frame stands on the pad (planning used the pad-relative one)
   const F = Object.assign(new Frame(F0.ox, F0.oz, F0.yaw, b.pad), { W: F0.W, D: F0.D });
   const v = {
-    b, s, F, kind, K, seed: (b.seed ^ 0x5a17) >>> 0, rng,
+    // (every room of a building its own seed)
+    b, s, F, kind, K, seed: hashInt(b.seed & 0xffffff, Math.round(r.x0 * 50) + Math.round(r.z0 * 50) * 977, Math.round(r.y0 * 50)) >>> 0, rng,
     variant: 0,
     room: r, front: o.front, doors: o.doors,
     P: b.pad,
@@ -435,28 +595,35 @@ function makeVenue(b, s, F0, kind, rng, o) {
   v.box = wb(r.x0, r.y0, r.z0, r.x1, r.y1, 0);
   const p = o.plug;
   v.plugL = p;
-  v.plug = wb(p.x0, p.y0, -0.07, p.x1, p.y1, 0.07);
+  v.plug = p ? wb(p.x0, p.y0, -0.07, p.x1, p.y1, 0.07) : null;
   const d0 = o.doors[0], dc = (d0.x0 + d0.x1) / 2;
   v.approach = { x: F.wx(dc, 1.3), z: F.wz(dc, 1.3), yaw: F.yaw + Math.PI, y: F.oy + d0.y0 };
   v.inside = { x: F.wx(dc, -1.4), z: F.wz(dc, -1.4) };
   // carve the room and the doorways out of the shell's collider (colliders are in pad space)
   const holes = [F.rect(r.x0, r.z0, r.x1, r.z1)].map((q) => ({ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, y0: r.y0, y1: r.y1 }));
   for (const d of o.doors) {
+    if (d.lift) continue;     // (a lift's doors stand inside the room)
     const q = F.rect(d.x0, -FRONT_T - 0.05, d.x1, 0.06);
     holes.push({ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, y0: d.y0, y1: d.y0 + d.h });
   }
-  const idx = b.cols.findIndex((c) => c.t === 0 && Math.abs(c.x0 - s.x0) < 1e-6 && Math.abs(c.z0 - s.z0) < 1e-6 && Math.abs(c.x1 - s.x1) < 1e-6 && Math.abs(c.z1 - s.z1) < 1e-6 && Math.abs(c.y0 - s.y0) < 1e-6);
-  if (idx < 0) return null;
-  const parts = carve(b.cols[idx], holes);
-  b.cols.splice(idx, 1, ...parts);
+  if (!o.dynamic) {
+    // (the shell's collider, or the pieces an earlier room of the building left of it)
+    let hit = false;
+    b.cols = b.cols.flatMap((c) => {
+      if (c.t !== 0 || c.x0 < s.x0 - 1e-6 || c.z0 < s.z0 - 1e-6 || c.x1 > s.x1 + 1e-6 || c.z1 > s.z1 + 1e-6 || c.y0 < s.y0 - 1e-6 || c.y0 > s.y1 - 0.5) return [c];
+      hit = true;
+      return carve(c, holes);
+    });
+    if (!hit) return null;
+  }
   v.holes = holes;          // pad space, for the near detail's own colliders
   v.Fp = F0;                // the same frame over the pad base (pad-space heights)
   // what the near detail and the dressing must keep clear (pad space): the opening and the
   // space in front of the door
   const dz = kind === 'apartment' ? 0.9 : 1.7;
   // (low parts only: awnings and signs above head height stay)
-  v.keep = [F0.wbox(p.x0, Math.max(0, p.y0), -0.05, p.x1, Math.min(p.y1, Math.max(0, p.y0) + 2), 0.35)];
-  for (const d of o.doors) v.keep.push(F0.wbox(d.x0 - 0.3, d.y0, -0.05, d.x1 + 0.3, d.y0 + 1.9, dz));
+  v.keep = !p ? [] : [F0.wbox(p.x0, Math.max(0, p.y0), -0.05, p.x1, Math.min(p.y1, Math.max(0, p.y0) + 2), 0.35)];
+  if (p) for (const d of o.doors) v.keep.push(F0.wbox(d.x0 - 0.3, d.y0, -0.05, d.x1 + 0.3, d.y0 + 1.9, dz));
   return v;
 }
 

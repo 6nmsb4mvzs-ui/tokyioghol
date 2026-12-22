@@ -465,7 +465,7 @@ function gymFill(ib) {
 // ================================================================ booths (karaoke, net café, manga café, capsule hotel)
 function boothsStyle(ib) {
   const { m } = th(ib);
-  return tstyle(ib, { floor: m === 'capsule' ? 'I_VINYL' : 'I_CARPET', floorCol: '#3a3a4a', wallCol: '#e8e4e0', amb: 0.9, snd: m === 'capsule' ? 'vinyl' : 'carpet', ceil: 'I_CEILING', window: false });
+  return tstyle(ib, { floor: m === 'capsule' ? 'I_VINYL' : 'I_LOOP', floorCol: '#5a5a70', wallCol: '#e8e4e0', amb: 0.9, snd: m === 'capsule' ? 'vinyl' : 'carpet', ceil: 'I_CEILING', window: false });
 }
 function boothsFill(ib) {
   const { r, d, W, D, H, cx, left } = geo(ib), rng = ib.rng, { t, lk, m, acc } = th(ib);
@@ -557,7 +557,7 @@ function parlorFill(ib) {
 // ================================================================ office
 function officeStyle(ib) {
   const { m } = th(ib);
-  return tstyle(ib, { floor: m === 'startup' || m === 'architect' ? 'I_CONCRETE' : 'I_CARPET', floorCol: '#5a6068', wallCol: '#eceae4', amb: 1.15, snd: 'carpet', ceil: 'I_CEILING', frost: 1.0, swing: 'glass' });
+  return tstyle(ib, { floor: m === 'startup' || m === 'architect' ? 'I_CONCRETE' : 'I_LOOP', floorCol: '#7a828c', wallCol: '#eceae4', amb: 1.15, snd: 'carpet', ceil: 'I_CEILING', frost: 1.0, swing: 'glass' });
 }
 function officeFill(ib) {
   const { r, d, W, D, H, cx, left } = geo(ib), rng = ib.rng, { t, m, acc } = th(ib);

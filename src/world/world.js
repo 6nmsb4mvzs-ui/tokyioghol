@@ -940,10 +940,10 @@ export class World {
     }
     // and the way into the accessible buildings
     for (const lot of blk.lots) {
-      const v = lot.b && lot.b.venue;
-      if (!v || v.floor) continue;
+      for (const v of (lot.b && lot.b.venues) || []) {
       const d = v.doors[0], F = v.F;
       for (let k = 0.5; k <= 3.3; k += 0.7) for (let u = d.x0 + 0.2; u <= d.x1 - 0.2 + 1e-6; u += Math.max(0.3, (d.x1 - d.x0 - 0.4) / 2)) take(F.wx(u, k), F.wz(u, k), 0.6);
+      }
     }
     if (blk.passages) for (const p of blk.passages) this.passageDetail(blk, p, ctx);
     for (const sd of sides) {

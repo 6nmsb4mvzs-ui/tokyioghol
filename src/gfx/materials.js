@@ -21,7 +21,7 @@ export function updateWindowKinds() {
   });
 }
 
-export const HOLES = 8;
+export const HOLES = 16;
 
 export const U = {
   uAlbedoArr: { value: null },

@@ -104,6 +104,15 @@ export class Player {
     this.col.pushOut(this.pos, this.pos.y, HEIGHT, R, STEP);
   }
 
+  // moved with the floor under the feet (a lift arriving on another storey): the body, the view
+  // and everything that eases toward them go along
+  shift(dx, dy, dz, turn = 0) {
+    this.pos.x += dx; this.pos.y += dy; this.pos.z += dz;
+    if (this.pivY !== undefined) this.pivY += dy;
+    this.vy = 0; this.vel.set(0, 0, 0);
+    if (turn) { this.yaw += turn; this.facing += turn; }
+  }
+
   teleport(x, z) {
     this.pos.set(x, 0, z);
     this.pos.y = this.col.groundAt(x, z, 200) ;

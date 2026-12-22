@@ -8,10 +8,17 @@
 // collision grid and one of the shader's hole slots cutting its storefront or door out of the
 // static shell. Every door of every venue starts closed, with a collider in the doorway, so a
 // venue that is not built is simply a building with its door shut.
+//
+// The storeys above the street and the flats along open corridors (floors.js) do not even exist
+// as plans until the player is about to get there: a storey when its lift sets off for it or
+// its stairs are near, a flat when its door is a few steps away. They live in this.dyn, are
+// built and opened by the distance to their own door, and go again when the player has left.
 import * as THREE from 'three';
-import { IB, roomShell, storefront, doorReveal, doorLeaves, makeMeshes, reachPass } from './build.js';
-import { layout, VARIANT_LABELS } from './layouts.js';
-import { KINDS } from './plan.js';
+import { makeMeshes } from './build.js';
+import { composeSteps } from './compose.js';
+import { VARIANT_LABELS } from './layouts.js';
+import { KINDS, carve } from './plan.js';
+import { storey, corridorUnit, liftStop, liftStops, liftBay, useOf } from './floors.js';
 import { DRINKS, FOODS } from '../../player/itemprops.js';
 import { U, HOLES, makeInteriorMaterial, makeSignMaterial, makeDecalMaterial } from '../../gfx/materials.js';
 import { MeshBuilder } from '../../gfx/builder.js';
@@ -19,8 +26,11 @@ import { MeshBuilder } from '../../gfx/builder.js';
 const BUILD_R = 85;      // build venues this close (in the background, nearest first)
 const OPEN_R = 60;       // open (draw, cut the facade, collide) the nearest venues this close
 const OPEN_HYST = 12;
-const CACHE = 28;        // built venues kept (the farthest are dropped first)
-const KEEP = 20;         // only the nearest this many venues are built (no build-evict churn)
+const CACHE = 36;        // built venues kept (the farthest are dropped first)
+const KEEP = 26;         // only the nearest this many venues are built (no build-evict churn)
+const DYN_BUILD = 7;     // rooms upstairs are built this close to their door
+const DYN_OPEN = 5;      // and opened this close to it
+const CORR_R = 15;       // flats on a corridor are planned this close
 const PR = 0.32;         // player radius (see player.js)
 const AMB = U.uInAmb.value.clone();
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4();
@@ -61,6 +71,9 @@ export class Interiors {
     for (const k in this.mats) if (this.mats[k]) { const m = new THREE.Mesh(wg, this.mats[k]); m.frustumCulled = false; this.warm.add(m); }
     const wr = new THREE.Mesh(wg, this.mats.ext); wr.receiveShadow = true; wr.frustumCulled = false; this.warm.add(wr);
     this.group.add(this.warm);
+    this.dyn = new Map();     // rooms above the street that exist now: id -> venue
+    this.storeys = new Map(); // storeys awake: id -> storey (floors.js)
+    this.ride = null;         // the lift ride under way
     this.built = new Map();   // venue id -> runtime build
     this.open = new Set();    // venues open now
     this.slots = new Array(HOLES).fill(null);
@@ -80,6 +93,177 @@ export class Interiors {
       v.rt = { doors: v.doors.map((d, k) => this.doorState(v, d, 'vd:' + v.id + ':' + k)), dark: false, used: 0 };
       for (const s of v.rt.doors) this.shut(s);
     }
+  }
+
+  // ---------------------------------------------------------------- rooms above the street
+  addDyn(v) {
+    if (this.dyn.has(v.id)) return;
+    if (!v.rt) {
+      v.rt = { doors: v.doors.map((d, k) => this.doorState(v, d, 'vd:' + v.id + ':' + k)), dark: false, used: 0 };
+      // its space comes out of the building's solid for good; the shut door keeps it closed
+      this.hollow(v.b, v.holes);
+      for (const s of v.rt.doors) if (!s.d.lift) this.shut(s);
+    }
+    this.dyn.set(v.id, v);
+  }
+  dropDyn(v) {
+    if (this.inside === v) return;
+    if (this.open.has(v)) this.close(v);
+    const B = this.built.get(v.id);
+    if (B) this.dispose(v, B);
+    if (this.job && this.job.v === v) { this.job.it.return(); this.job = null; }
+    this.dyn.delete(v.id);
+  }
+  // cut boxes (pad heights) out of the live colliders of a building
+  hollow(b, holes) {
+    const P = b.pad || 0, H = holes.map((h) => ({ ...h, y0: h.y0 + P, y1: h.y1 + P }));
+    const hit = (c) => c.t === 0 && H.some((h) => h.x0 < c.x1 && h.x1 > c.x0 && h.y0 < c.y1 && h.y1 > c.y0 && h.z0 < c.z1 && h.z1 > c.z0);
+    const out = [];
+    for (const c of b.cols) {
+      if (!hit(c)) { out.push(c); continue; }
+      this.col._remove(c);
+      for (const q of carve(c, H)) { const n = { ...q }; this.col._insert(n); out.push(n); }
+    }
+    b.cols = out;
+  }
+  wake(b, k) {
+    const S = storey(b, k);
+    if (!S) return null;
+    if (!this.storeys.has(S.id)) {
+      this.storeys.set(S.id, S);
+      if (S.hall) this.addDyn(S.hall);
+      for (const v of S.units) this.addDyn(v);
+    }
+    return S;
+  }
+  // which storeys and corridor flats exist: near the player only
+  scanDyn(x, y, z) {
+    const keep = this.ride && this.ride.dest;
+    for (const S of [...this.storeys.values()]) {
+      const b = S.box, d = Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1), Math.max(b.y0 - y - 1.5, 0, y - b.y1) * 2);
+      if (d < 14 || (keep && S.hall === keep) || (this.inside && (this.inside === S.hall || S.units.includes(this.inside)))) continue;
+      if (S.hall) this.dropDyn(S.hall);
+      for (const v of S.units) this.dropDyn(v);
+      this.storeys.delete(S.id);
+    }
+    // the top of the stairs, and rooms off a street-level hall
+    for (const v of this.open) if (v.core && v.kind === 'core') {
+      const b = v.box, d = Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1));
+      if (d > 7) continue;
+      if (v.core.type === 'stairs') this.wake(v.b, 1);
+      if (v.core.ground) this.wake(v.b, 0);
+    }
+    // the flats along open corridors
+    for (const v of [...this.dyn.values()]) if (v.corr && v !== keep) {
+      const a = v.approach;
+      if (Math.hypot(a.x - x, a.z - z, (a.y - y) * 2) > CORR_R + 7) this.dropDyn(v);
+    }
+    const c = this.city, g = c.chunkGrid;
+    const i0 = Math.max(0, Math.floor((x - CORR_R - 30 - g.x0) / g.C)), i1 = Math.min(g.nx - 1, Math.floor((x + CORR_R + 30 - g.x0) / g.C));
+    const j0 = Math.max(0, Math.floor((z - CORR_R - 30 - g.z0) / g.C)), j1 = Math.min(g.nz - 1, Math.floor((z + CORR_R + 30 - g.z0) / g.C));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const lot of c.chunks[j * g.nx + i].lots) {
+      const b = lot.b, C = b && b.corr;
+      if (!C) continue;
+      const [lx, lz] = C.F.local(x, z);
+      if (lz > CORR_R || lz < -12 || lx < -CORR_R || lx > C.F.W + CORR_R) continue;
+      const k = Math.round((y - (b.pad || 0)) / b.fh), top = Math.max(C.reach, liftBay(b) ? b.floors - 1 : 0);
+      if (k < 0 || k > top || Math.abs(y - (b.pad || 0) - k * b.fh) > 1.6) continue;
+      const q0 = Math.max(0, Math.floor((lx - CORR_R * 0.7) / C.bw)), q1 = Math.min(C.nb - 1, Math.floor((lx + CORR_R * 0.7) / C.bw));
+      for (let q = q0; q <= q1; q++) { const v = corridorUnit(b, k, q); if (v) this.addDyn(v); }
+    }
+  }
+  // the distance that decides about a room upstairs: to its door (0 inside it)
+  dynDist(v, x, y, z) {
+    const b = v.box, in0 = x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && y > b.y0 - 0.6 && y < b.y1;
+    if (in0) return 0;
+    if (v.kind === 'hall' && !v.corr) return Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1), Math.max(b.y0 - y - 1.2, 0, y - b.y1) * 3);
+    const a = v.approach;
+    return Math.hypot(a.x - x, a.z - z, (a.y - y) * 2);
+  }
+  // the venue with an id, planned if need be (a saved game upstairs)
+  resolve(id) {
+    if (Number.isInteger(id)) return this.venues[id] || null;
+    const m = /^([uhc])(\d+)\.(\d+)(?:\.(\d+))?$/.exec(String(id || ''));
+    if (!m) return null;
+    const b = this.city.buildings[+m[2]], k = +m[3];
+    if (!b) return null;
+    if (m[1] === 'c') return b.corr && k < b.floors && +m[4] < b.corr.nb ? corridorUnit(b, k, +m[4]) : null;
+    const S = b.core && storey(b, k);
+    return S ? (m[1] === 'h' ? S.hall : S.units.find((v) => v.id === id)) || null : null;
+  }
+
+  // ---------------------------------------------------------------- the lifts
+  // the panel in the car of venue v: { v, b, cur, stops: [{ k, label, names }] }
+  liftMenu(v) {
+    const b = v.b, n = liftStops(b), stops = [], use = b.corr ? 'flats' : useOf(b);
+    for (let k = 0; k < n; k++) {
+      let names = [];
+      if (k === 0) names = (b.venues || []).filter((q) => q.kind !== 'core' && q.name).map((q) => q.name);
+      else if (use === 'flats' || use === 'hotel') names = [use === 'hotel' ? 'Rooms' : 'Flats'];
+      else { const S = storey(b, k); if (!S || !S.hall) continue; names = S.units.map((q) => q.name || this.label(q)); }
+      if (k && !b.corr && use !== 'mixed' && !(storey(b, k) || {}).hall) continue;
+      stops.push({ k, label: k + 1 + 'F', names: names.length ? names : ['Entrance'] });
+    }
+    return { v, b, cur: v.floor || 0, name: (b.core && b.core.v.name) || 'Lift', stops };
+  }
+  cabAt(v, p) {
+    const B = this.built.get(v.id), [lx, lz] = v.F.local(p.x, p.z);
+    let best = -1, bd = Infinity;
+    (B && B.cabs || []).forEach((c, i) => { const d = Math.hypot(lx - c.cx, lz - c.cz); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) return null;
+    const c = B.cabs[best];
+    return { i: best, c, lx, lz, in: Math.abs(lx - c.cx) < c.hw && lz - c.cz < c.hd - 0.12 && lz - c.cz > -c.hd - 0.1 };
+  }
+  cabDoor(v, c) {
+    const B = this.built.get(v.id);
+    let best = null, bd = Infinity;
+    for (const s of [...v.rt.doors, ...B.inner]) if (s.d.kind === 'elev') { const d = Math.abs((s.d.x0 + s.d.x1) / 2 - c.cx); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  // a floor button pressed: the doors close and off it goes
+  rideTo(v, k, player) {
+    if (this.ride) return null;
+    const cab = this.cabAt(v, player.pos);
+    if (!cab || !cab.in) return 'Step into the lift first.';
+    const s = this.cabDoor(v, cab.c), cur = v.floor || 0;
+    if (k === cur) { s.force = false; this.setDoor(s, 1); return null; }
+    const dest = liftStop(v.b, k);
+    if (!dest) return 'That button does nothing.';
+    if (k && !v.b.corr) this.wake(v.b, k); else if (v.b.corr) this.addDyn(dest);
+    s.force = true; s.callT = -1; this.setDoor(s, 0);
+    this.ride = { b: v.b, from: v, dest, s, i: cab.i, cab: cab.c, k0: cur, k, t: 0, phase: 'close' };
+    this.sounds.push({ type: 'button', x: player.pos.x, y: player.pos.y + 1.2, z: player.pos.z });
+    return null;
+  }
+  // the ride: { k, dir } for the display over the door
+  stepRide(dt, player) {
+    const R = this.ride, p = player.pos;
+    R.t += dt;
+    if (R.phase === 'close') {
+      const c = this.cabAt(R.from, p);
+      if (!c || !c.in || R.t > 6) { R.s.force = false; this.setDoor(R.s, 1); this.ride = null; return; }
+      if (R.s.k === 0 && R.s.closedIn) { R.phase = 'move'; R.t = 0; R.T = Math.min(8, 1.4 + 0.55 * Math.abs(R.k - R.k0)); this.sounds.push({ type: 'lift-run', x: p.x, y: p.y + 2, z: p.z, dur: R.T }); }
+      return;
+    }
+    const f = Math.min(1, R.t / R.T), e = f * f * (3 - 2 * f);
+    R.at = Math.round(R.k0 + (R.k - R.k0) * e);
+    if (R.t < R.T || !this.built.has(R.dest.id)) return;
+    // there: the car's floor in the other storey, the player where they stood in it
+    const v = R.dest, B = this.built.get(v.id);
+    this.ensure(v);
+    const c1 = B.cabs && B.cabs[Math.min(R.i, B.cabs.length - 1)];
+    R.s.force = false;
+    if (!c1) { this.setDoor(R.s, 1); this.ride = null; return; }
+    const [lx, lz] = R.from.F.local(p.x, p.z), m = 0.34, cl = (q, h) => Math.max(-h + m, Math.min(h - m, q));
+    const nx = c1.cx + cl(lx - R.cab.cx, c1.hw), nz = c1.cz + cl(lz - R.cab.cz, c1.hd);
+    const dy = v.F.oy + v.room.y0 + 0.012 - p.y;
+    player.shift(v.F.wx(nx, nz) - p.x, dy, v.F.wz(nx, nz) - p.z, v.F.yaw - R.from.F.yaw);
+    this.inside = v; this._occV = null;
+    const s1 = this.cabDoor(v, c1);
+    s1.callT = 0.35;
+    this.ride = null;
+    this.scanT = 0;
+    this.arrived = { k: R.k, v };
   }
 
   doorState(v, d, id) {
@@ -113,17 +297,19 @@ export class Interiors {
     const p = player.pos;
     this._dt = dt;
     this.scanT -= dt;
-    if (this.scanT <= 0) { this.scanT = 0.3; this.scan(p.x, p.y, p.z); }
+    if (this.scanT <= 0) { this.scanT = 0.25; this.scanDyn(p.x, p.y, p.z); this.scan(p.x, p.y, p.z); }
     // build the nearest unbuilt venue, one phase of it per frame
     if (this.job) this.stepJob();
+    else if (this.ride && !this.built.has(this.ride.dest.id)) { const v = this.ride.dest; this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 }; this.stepJob(); }
     else for (let k = 0; k < this.near.length && k < KEEP; k++) {
       const [d, v] = this.near[k];
       if (d > BUILD_R) break;
-      if (this.built.has(v.id)) continue;
+      if (this.built.has(v.id) || (v.dyn && d > DYN_BUILD)) continue;
       this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 };
       this.stepJob();
       break;
     }
+    if (this.ride) this.stepRide(dt, player);
     this.where(p);
     this.updateOpen(p);
     this.runDoors(dt, player);
@@ -152,6 +338,7 @@ export class Interiors {
         if (d < BUILD_R + OPEN_HYST) out.push([d, v]);
       }
     }
+    for (const v of this.dyn.values()) { v.dyn = true; const d = this.dynDist(v, x, y, z); if (d < DYN_BUILD + 3) out.push([d, v]); }
     out.sort((a, b) => a[0] - b[0]);
     this.near = out;
   }
@@ -163,13 +350,18 @@ export class Interiors {
       const b = v.box;
       if (p.x < b.x0 - 0.05 || p.x > b.x1 + 0.05 || p.z < b.z0 - 0.05 || p.z > b.z1 + 0.05 || p.y < b.y0 - 0.5 || p.y > b.y1) continue;
       const [, lz] = v.F.local(p.x, p.z);
-      inV = v; depth = Math.max(0, Math.min(1, (-lz - 0.15) / 1.2));
-      break;
+      inV = v; depth = v.indoor ? 1 : Math.max(0, Math.min(1, (-lz - 0.15) / 1.2));
+      if (v.kind !== 'hall' && v.kind !== 'core') break;
     }
     if (inV !== this.inside) {
       const was = this.inside;
       this.inside = inV;
-      if (inV) { inV.rt.used = performance.now(); if (!was) this.g.hud && this.g.hud.toast(this.label(inV)); }
+      if (inV) {
+        inV.rt.used = performance.now();
+        const hall = inV.kind === 'hall' || inV.kind === 'core';
+        if (this.g.hud && (this.arrived || !was || (!hall && (was.kind === 'hall' || was.kind === 'core')))) this.g.hud.toast(this.arrived ? `${this.arrived.k + 1}F` + (inV.name ? ` — ${inV.name}` : '') : this.label(inV));
+        this.arrived = null;
+      }
     }
     const want = inV ? depth : 0;
     this.indoorK += (want - this.indoorK) * (1 - Math.exp(-6 * (this._dt || 0.016)));
@@ -177,7 +369,7 @@ export class Interiors {
     // rain stays out of the room
     const W = this.g.weather;
     if (W && W.rainMat && W.rainMat.uniforms.uDryMin) {
-      const b = inV ? inV.box : null;
+      const b = inV ? inV.dry || inV.box : null;
       W.rainMat.uniforms.uDryMin.value.set(b ? b.x0 - 0.2 : 1e9, b ? b.y0 - 1 : 1e9, b ? b.z0 - 0.2 : 1e9);
       W.rainMat.uniforms.uDryMax.value.set(b ? b.x1 + 0.2 : -1e9, b ? b.y1 + 2 : -1e9, b ? b.z1 + 0.02 : -1e9);
     }
@@ -186,18 +378,25 @@ export class Interiors {
     // themed venues say what they are (the theme's label); the old kinds name their variant
     const th = v.theme, vl = VARIANT_LABELS[v.kind];
     const k = th && th.label ? th.label : vl ? vl[v.variant || 0] || vl[0] : KINDS[v.kind].label;
-    if (v.kind === 'apartment' || v.kind === 'home') return k + (v.floor ? ` · ${v.floor + 1}F` : '');
+    if (v.kind === 'apartment' || v.kind === 'home' || v.kind === 'hotelroom') return k + (v.unit && v.unit.num ? ` · ${v.kind === 'hotelroom' ? 'room' : 'flat'} ${v.unit.num}` : v.floor ? ` · ${v.floor + 1}F` : '');
+    if (v.kind === 'hall' && v.corr) return `Lift · ${(v.floor || 0) + 1}F`;
     return v.name ? `${v.name} — ${k}` : k;
   }
 
   // open the nearest built venues (keeping the one the player is in, and those still in range)
   updateOpen(p) {
     const want = new Set();
-    if (this.inside) want.add(this.inside);
+    let slots = 0;
+    const take = (v) => { if (want.has(v)) return; if (v.plug) { if (slots >= HOLES) return; slots++; } want.add(v); };
+    if (this.inside && this.built.has(this.inside.id)) take(this.inside);
+    if (this.ride) { take(this.ride.from); if (this.built.has(this.ride.dest.id)) take(this.ride.dest); }
+    // (from upstairs the shops across the street are only their fronts)
+    const far = this.inside && this.inside.indoor ? 26 : OPEN_R;
     for (const [d, v] of this.near) {
-      if (want.size >= HOLES) break;
+      if (want.size >= HOLES + 8) break;
       if (!this.built.has(v.id)) continue;
-      if (d < OPEN_R || (this.open.has(v) && d < OPEN_R + OPEN_HYST)) want.add(v);
+      const r = v.dyn ? DYN_OPEN : far, h = v.dyn ? 2 : OPEN_HYST;
+      if (d < r || (this.open.has(v) && d < r + h)) take(v);
     }
     for (const v of [...this.open]) if (!want.has(v)) this.close(v, p);
     for (const v of want) if (!this.open.has(v)) this.openV(v);
@@ -215,24 +414,35 @@ export class Interiors {
   }
   openV(v) {
     const B = this.built.get(v.id);
-    const k = this.slots.indexOf(null);
-    if (k < 0) return;
-    this.slots[k] = v; B.slot = k;
     const P = v.plug;
-    U.uHoleMin.value[k].set(P.x0, P.y0, P.z0);
-    U.uHoleMax.value[k].set(P.x1, P.y1, P.z1);
+    if (P) {
+      const k = this.slots.indexOf(null);
+      if (k < 0) return;
+      this.slots[k] = v; B.slot = k;
+      U.uHoleMin.value[k].set(P.x0, P.y0, P.z0);
+      U.uHoleMax.value[k].set(P.x1, P.y1, P.z1);
+    }
     B.group.visible = true;
+    this.standIn(v, false);
     if (B.cols.length) this.col.addChunk('vi:' + v.id, B.cols);
     for (const s of B.inner) if (!s.k) this.shut(s);
+    for (const s of v.rt.doors) if (!s.k) this.shut(s);
     this.open.add(v);
     v.rt.used = performance.now();
   }
+  // the hall's copy of a room's door, shown while the room itself is not there
+  standIn(v, on) {
+    const h = v.hallV && this.built.get(v.hallV.id), G = h && h.stand && h.stand.get(v.id);
+    if (G) G.visible = on;
+  }
   close(v, p) {
     const B = this.built.get(v.id);
+    this.standIn(v, true);
     // a closed venue has every door shut (its inner doors lose their colliders with the room)
     for (const s of [...v.rt.doors, ...B.inner]) {
       if (s.k > 0 || s.target) { s.k = 0; s.target = 0; s.idle = 0; s.callT = -1; this.poseDoor(s); }
-      if (s.inner) { this.col.removeChunk(s.id); this.col.removeChunk(s.id + 'o'); s.closedIn = s.openIn = false; }
+      s.force = false;
+      if (s.inner || s.d.lift) { this.col.removeChunk(s.id); this.col.removeChunk(s.id + 'o'); s.closedIn = s.openIn = false; }
       else this.shut(s);
     }
     if (B.cols.length) this.col.removeChunk('vi:' + v.id);
@@ -269,7 +479,7 @@ export class Interiors {
     if (!B) {
       console.warn('interior build failed', v.kind, v.id, err);
       // a venue that cannot be built stays a closed building
-      B = { failed: true, group: new THREE.Group(), meshes: [], togs: {}, cols: [], lights: [], seats: [], items: [], emit: [], inner: [], slot: -1 };
+      B = { v, failed: true, group: new THREE.Group(), meshes: [], togs: {}, cols: [], lights: [], seats: [], items: [], emit: [], inner: [], slot: -1 };
       v.broken = true;
     }
     B.group.visible = false;
@@ -283,18 +493,11 @@ export class Interiors {
     return B;
   }
   *makeSteps(v) {
-    const ib = new IB(v);
-    const { Lk, S, Fs, look } = layout(ib);
-    roomShell(ib, S);
-    if (v.front) storefront(ib, Fs || {});
-    else for (const d of v.doors) doorReveal(ib, d, look.frame || '#6a6e72');
-    Lk.fill(ib);
-    ib.home();
+    const it = composeSteps(v);
+    let r;
+    while (!(r = it.next()).done) yield;
+    const { ib, doors } = r.value;
     yield;
-    // things out of reach get a longer reach (across a counter) or are dropped
-    reachPass(ib);
-    yield;
-    const doors = doorLeaves(ib, look);
     const mm = makeMeshes(ib, doors, this.mats);
     // the door states get their leaves (main doors keep their state across rebuilds)
     const inner = [];
@@ -305,12 +508,14 @@ export class Interiors {
       s.leaves = dr.leaves;
       this.poseDoor(s);
     });
+    // (stand-ins of rooms that are open already stay hidden)
+    for (const [id, G] of mm.stand) { const u = this.dyn.get(id); if (u && this.open.has(u)) G.visible = false; }
     for (const L of ib.lights) L.v = v;
     for (const e of ib.emit) e.vid = v.id;
     for (const it of ib.items) it.v = v;
     for (const st of ib.seats) st.v = v;
     return {
-      group: mm.group, meshes: mm.meshes, togs: mm.togs, cols: ib.cols, lights: ib.lights, seats: ib.seats, items: ib.items, emit: ib.emit,
+      v, group: mm.group, meshes: mm.meshes, togs: mm.togs, stand: mm.stand, cabs: ib.cabs || null, cols: ib.cols, lights: ib.lights, seats: ib.seats, items: ib.items, emit: ib.emit,
       inner, slot: -1, floor: ib.floor || KINDS[v.kind].floor,
     };
   }
@@ -323,25 +528,30 @@ export class Interiors {
     const rank = new Map();
     this.near.forEach(([, v], i) => rank.set(v.id, i));
     const far = (id) => rank.get(id) ?? 1e9;
-    const list = [...this.built.entries()].filter(([id]) => !this.open.has(this.venues[id]) && this.venues[id] !== this.inside && this.venues[id] !== keep)
-      .sort((a, b) => far(b[0]) - far(a[0]) || this.venues[a[0]].rt.used - this.venues[b[0]].rt.used);
+    const rd = this.ride && this.ride.dest;
+    const list = [...this.built.entries()].filter(([, B]) => !this.open.has(B.v) && B.v !== this.inside && B.v !== keep && B.v !== rd)
+      .sort((a, b) => far(b[0]) - far(a[0]) || a[1].v.rt.used - b[1].v.rt.used);
     while (this.built.size > CACHE && list.length) {
       const [id, B] = list.shift();
       if (far(id) < KEEP) break;
-      this.dispose(this.venues[id], B);
+      this.dispose(B.v, B);
     }
   }
   dispose(v, B) {
     this.group.remove(B.group);
     B.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
-    for (const s of v.rt.doors) { s.leaves = null; s.k = 0; s.target = 0; this.shut(s); }
+    for (const s of v.rt.doors) { s.leaves = null; s.k = 0; s.target = 0; if (!s.d.lift) this.shut(s); }
     this.built.delete(v.id);
   }
   // build and open a venue at once (restoring a saved game inside it)
   ensure(v) {
+    // (upstairs: its storey, and the hall its door opens onto)
+    if (v.k !== undefined) {
+      if (v.corr) this.addDyn(v); else { this.wake(v.b, v.k); if (v.hallV && v.hallV !== v) this.ensure(v.hallV); }
+    }
     if (!this.built.has(v.id)) this.build(v);
     if (!this.open.has(v)) {
-      if (this.open.size >= HOLES) { const far = [...this.open].find((q) => q !== v); if (far) this.close(far); }
+      if (v.plug && this.slots.indexOf(null) < 0) { const far = [...this.open].find((q) => q !== v && q !== this.inside && q.plug); if (far) this.close(far); }
       this.openV(v);
     }
   }
@@ -377,7 +587,7 @@ export class Interiors {
     // somebody in the doorway (or in the sweep of a hinged leaf): it must not close
     // (or a passer-by from the street going in or out a moment ago)
     if (s.npcT > 0) s.npcT -= dt;
-    const busy = s.npcT > 0 || (level && q.along < PR + 0.05 && Math.abs(q.across) < (d.kind === 'swing' ? w + PR + 0.1 : d.kind === 'elev' ? 2.0 : PR + 0.35));
+    const busy = !s.force && (s.npcT > 0 || (level && q.along < PR + 0.05 && Math.abs(q.across) < (d.kind === 'swing' ? w + PR + 0.1 : d.kind === 'elev' ? 2.0 : PR + 0.35)));
     // automatic doors see people coming
     const sees = d.kind === 'auto2' && level && q.along < 0.7 && Math.abs(q.across) < 1.8;
     // walking into a manual door pushes it open
@@ -388,7 +598,11 @@ export class Interiors {
       if (s.push > 0.12) this.setDoor(s, 1);
     } else s.push = 0;
     if (sees && s.target === 0) this.setDoor(s, 1);
-    // a lift answering its call
+    // a lift answering its call (somebody waiting in front of the doors has pressed the button)
+    if (d.kind === 'elev' && s.target === 0 && !s.force && !(s.callT >= 0) && level && q.along < 0.1 && q.across > 0.2 && q.across < 1.25) {
+      s.wait = (s.wait || 0) + dt;
+      if (s.wait > 0.5) { s.wait = -6; s.callT = 0.9; this.sound('button', s); }
+    } else if (s.wait) s.wait = s.wait < 0 ? Math.min(0, s.wait + dt) : 0;
     if (s.callT >= 0) { s.callT -= dt; if (s.callT < 0) { this.sound('ding', s); this.setDoor(s, 1); } }
     if (s.target === 1) {
       s.idle = busy || sees ? 0 : s.idle + dt;
@@ -549,19 +763,20 @@ export class Interiors {
       }
       case 'call': {
         const v = f.it.v, B = this.built.get(v.id);
+        if (this.ride) return null;
         // the nearest lift door to the button
         let best = null, bd = Infinity;
-        for (const s of B.inner) { const q = this.rel(s, { x: f.it.x, y: f.it.y, z: f.it.z }); const dd = q.along + Math.abs(q.across); if (dd < bd) { bd = dd; best = s; } }
+        for (const s of [...v.rt.doors, ...B.inner]) { if (s.d.kind !== 'elev') continue; const q = this.rel(s, { x: f.it.x, y: f.it.y, z: f.it.z }); const dd = q.along + Math.abs(q.across); if (dd < bd) { bd = dd; best = s; } }
         if (!best) return null;
         if (best.target) return null;
         this.sounds.push({ type: 'button', x: f.it.x, y: f.it.y, z: f.it.z });
         best.callT = 1.6 + rng() * 2;
         return 'You press the call button. The light comes on.';
       }
-      case 'lift': {
-        this.sounds.push({ type: 'button', x: f.it.x, y: f.it.y, z: f.it.z });
-        return f.it.text;
-      }
+      case 'lift':
+        if (this.ride) return null;
+        if (this.g.lift) this.g.lift.show(this.liftMenu(f.it.v));
+        return null;
       default:
         if (f.it && f.it.buy === 'sub') {
           // the drugs sold here (subs/system.js): into the stash
@@ -608,10 +823,13 @@ export class Interiors {
     if (this._occV === v) return this._occ;
     const r = v.room, F = v.F, out = [];
     const add = (x0, y0, z0, x1, y1, z1) => { const q = F.wbox(x0, y0, z0, x1, y1, z1); out.push(q.x0, q.y0, q.z0, q.x1, q.y1, q.z1); };
-    add(r.x0 - 0.3, r.y0, r.z0 - 0.35, r.x1 + 0.3, r.y1 + 0.3, r.z0 - 0.05);   // back
-    add(r.x0 - 0.35, r.y0, r.z0 - 0.3, r.x0 - 0.05, r.y1 + 0.3, r.z1);       // left
-    add(r.x1 + 0.05, r.y0, r.z0 - 0.3, r.x1 + 0.35, r.y1 + 0.3, r.z1);       // right
+    // (not the walls with windows)
+    const see = new Set((v.wins || []).filter((q) => !q.shut).map((q) => q.w));
+    if (!see.has('b')) add(r.x0 - 0.3, r.y0, r.z0 - 0.35, r.x1 + 0.3, r.y1 + 0.3, r.z0 - 0.05);   // back
+    if (!see.has('l')) add(r.x0 - 0.35, r.y0, r.z0 - 0.3, r.x0 - 0.05, r.y1 + 0.3, r.z1);       // left
+    if (!see.has('r')) add(r.x1 + 0.05, r.y0, r.z0 - 0.3, r.x1 + 0.35, r.y1 + 0.3, r.z1);       // right
     add(r.x0 - 0.3, r.y1 + 0.05, r.z0 - 0.3, r.x1 + 0.3, r.y1 + 0.35, r.z1); // ceiling
+    if (v.indoor) add(r.x0 - 0.1, r.y0 - 0.3, r.z0, r.x1 + 0.1, r.y0 - 0.05, r.z1);   // floor
     this._occV = v; this._occ = new Float32Array(out);
     return this._occ;
   }

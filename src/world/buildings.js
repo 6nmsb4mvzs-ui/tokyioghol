@@ -827,12 +827,12 @@ function planSigns(b, rng, h, big = false, small = false) {
 export function buildShell(b, mb, lod = false) {
   // whole-tile uv offsets make every window cell of the city unique (for the light schedule)
   const ou = 1 + (b.seed % 389), ov = 1 + ((b.seed >>> 9) % 47);
-  const plug = !lod && b.venue ? b.venue.s : null;
+  const plug = lod ? null : new Set([...(b.venues || []).map((v) => v.s), ...(b.corr ? [b.corr.s] : [])]);
   b.shells.forEach((s, si) => {
     const tint = s.tint || '#ffffff';
     mb.reset().hex(tint);
     // the walls of an accessible building open up where its interior is shown (see F_PLUG)
-    mb.orFlags = s === plug ? F_PLUG : 0;
+    mb.orFlags = plug && plug.has(s) ? F_PLUG : 0;
     const occ = b.occ;
     const fo = [0, 1, 2, 3].map((k) => [ou + k * 97 + si * 13, ov + si * 7]);
     if (s.rc && !s.pitched) {
@@ -1235,7 +1235,7 @@ export function buildDetail(b, ctx) {
   const fn = DETAIL[b.type];
   if (fn) fn(b, ctx, rng);
   // (the stoop is measured from the pad all the way down, not from the ground it stands on)
-  if (b.venue && b.venue.stoop) ctx.withLift(() => b.pad, () => stoop(b, ctx));
+  for (const v of b.venues || []) if (v.stoop) ctx.withLift(() => b.pad, () => stoop(v, ctx));
   // lights of far signs
   if (b.farSigns.length && b.F) {
     for (const s of b.farSigns) {
@@ -1255,8 +1255,8 @@ export function buildDetail(b, ctx) {
 
 // The concrete stoop up to a venue door that stands above the pavement (see plan.js dropAt):
 // a landing at the sill, then steps down to the ground, each a solid block to below it.
-function stoop(b, ctx) {
-  const v = b.venue, st = v.stoop, F = v.Fp, mb = ctx.mb;
+function stoop(v, ctx) {
+  const st = v.stoop, F = v.Fp, mb = ctx.mb;
   const bot = st.top - st.drop - 0.3;
   const step = (z0, z1, top) => {
     F.use(mb).mat(L.CONCRETE).hex('#a6a29a').box(st.x0, bot, z0, st.x1, top - 0.03, z1);
@@ -1310,7 +1310,7 @@ export function settleSigns(b) {
 function claimStatic(b) {
   b.busy = [];
   // an accessible building's storefront and the way to its door
-  if (b.venue) for (const r of b.venue.keep) claim(b, r);
+  if (b.keeps) for (const r of b.keeps) claim(b, r);
   for (const s of b.farSigns) {
     const F = s.F || b.F;
     if (!F) continue;
@@ -2289,7 +2289,7 @@ function konbiniDetail(b, ctx, rng) {
 // the shop's solid volume (hollowed out where it can be walked into)
 function konbiniBox(b, ctx) {
   const box = { x0: b.fp.x0, y0: 0, z0: b.fp.z0, x1: b.fp.x1, y1: 4.8, z1: b.fp.z1 };
-  for (const c of b.venue ? carve(box, b.venue.holes) : [box]) ctx.box(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1);
+  for (const c of b.venue ? carve(box, b.holes) : [box]) ctx.box(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1);
 }
 
 // ------------------------------------------------ automated tower car park

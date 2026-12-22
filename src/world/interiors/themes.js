@@ -311,21 +311,21 @@ t('pachinko', 'parlor', 'Pachinko parlour', 'パチンコ', ['PACHINKO GOLDEN', 
   say: 'Rows of machines rattling with silver balls, lights spinning, a roar like rain on a tin roof.' });
 t('arcade', 'arcade', 'Game centre', 'ゲームセンター', ['Game Center PIXELIA', 'Game Spot Comet', 'Amusement Hoshi', 'Game Plaza NEO'], { shop: 1.2 }, { dt: { ...NIGHT, neon: 3 }, v: 0 });
 t('netcafe', 'booths', 'Internet café', 'ネットカフェ', ['Net Café Kaikan', 'Cyber Den', 'NET ROOM 24'], { shop: 0.4, walkup: 0.3, lobby: 0.2 }, { dt: NIGHT, mode: 'netcafe', min: [6, 8],
-  look: { wallCol: '#d8dce0', floor: 'I_CARPET', floorCol: '#3a4a5a', accent: '#29d8ff', amb: 0.85 },
+  look: { wallCol: '#d8dce0', floor: 'I_LOOP', floorCol: '#3a4a5a', accent: '#29d8ff', amb: 0.85 },
   say: 'Rows of booths with reclining seats and PCs. A drink bar, a shower ticket machine, someone snoring.' });
 t('mangacafe', 'booths', 'Manga café', '漫画喫茶', ['Manga Kissa Tsundoku', 'Comic Lounge Hon', 'Manga Station'], { shop: 0.4, walkup: 0.3 }, { dt: NIGHT, mode: 'mangacafe', min: [6, 8],
-  look: { wallCol: '#e8e4d8', floor: 'I_CARPET', floorCol: '#5a4a3a', accent: '#f08a1f', amb: 0.95 },
+  look: { wallCol: '#e8e4d8', floor: 'I_LOOP', floorCol: '#5a4a3a', accent: '#f08a1f', amb: 0.95 },
   say: 'Thirty thousand volumes on the shelves, flat-seat booths, free soft-serve ice cream.' });
 t('esports', 'arcade', 'Gaming centre', 'ゲーミングセンター', ['E-SPORTS ARENA KAI', 'Frag Hall', 'Respawn Room'], { shop: 0.4 }, { dt: { ...NIGHT, neon: 2.5 }, v: 1, mode: 'esports',
   look: { wallCol: '#1a1a2a', floor: 'I_CARPET', floorCol: '#1a1a2a', accent: '#29d8ff', amb: 0.6, light: '#b8d8ff' } });
 t('bowling', 'parlor', 'Bowling alley', 'ボウリング', ['Star Bowl', 'Strike Lanes Ōji', 'Pin Palace'], { shop: 0.3, dept: 0.5, garage: 0.3 }, { dt: { ...BUSY, suburb: 1 }, mode: 'bowling', min: [9, 16],
-  look: { wallCol: '#2a2a4a', floor: 'I_CARPET', floorCol: '#4a4a8a', accent: '#ff4fd8', amb: 1.0, light: '#e8e8ff' },
+  look: { wallCol: '#2a2a4a', floor: 'I_LOOP', floorCol: '#4a4a8a', accent: '#ff4fd8', amb: 1.0, light: '#e8e8ff' },
   say: 'Lanes polished like glass, the crash of pins, rental shoes in cubbies, a score screen over each lane.' });
 t('poolhall', 'parlor', 'Pool hall', 'ビリヤード', ['Billiards Eight', 'Cue Club Yoru', 'Pool Bar Rack'], { shop: 0.3, shutter: 0.3, walkup: 0.2 }, { dt: NIGHT, mode: 'pool', min: [6, 7],
   look: { wall: 'WOOD', wallCol: '#4a3428', floor: 'I_CARPET', floorCol: '#2a3a2a', accent: '#2a6a3a', amb: 0.55, light: '#ffe8c0' },
   say: 'Green tables under low lamps, cues in a rack, the click of balls and a bad jukebox.' });
 t('mahjong', 'parlor', 'Mahjong parlour', '雀荘', ['Janso Hatsu', 'Mahjong Ryūō', 'Jansō Ton-Nan'], { shop: 0.3, walkup: 0.5, shutter: 0.2 }, { dt: { ...NIGHT, oldtown: 1.4 }, mode: 'mahjong', min: [5, 6],
-  look: { wallCol: '#e8e0c8', floor: 'I_CARPET', floorCol: '#3a5a3a', accent: '#2a7a3a', amb: 0.95, light: '#fff0d0' },
+  look: { wallCol: '#e8e0c8', floor: 'I_LOOP', floorCol: '#3a5a3a', accent: '#2a7a3a', amb: 0.95, light: '#fff0d0' },
   say: 'Automatic tables shuffle tiles with a rumble. Ashtrays, cold tea, regulars who barely look up.' });
 t('cinema', 'stage', 'Cinema', '映画館', ['Cinema Hoshikage', 'Mini Theatre Kū', 'Shibuya Cine Lumière'], { shop: 0.2, dept: 0.5, lobby: 0.3 }, { dt: { ...BUSY, alt: 1.6 }, mode: 'cinema', min: [7, 11],
   look: { wall: 'I_CARPET', wallCol: '#5a1a2a', floor: 'I_CARPET', floorCol: '#3a1a2a', accent: '#c82840', amb: 0.4, light: '#ffd8b0' },
@@ -345,7 +345,7 @@ t('livevenue', 'stage', 'Live music venue', 'ライブハウス', ['Live Spot Me
 
 // ================================================================ offices and services
 t('jpoffice', 'office', 'Company office', 'オフィス', ['Daiwa Shōji Co.', 'Tōto Denkō K.K.', 'Hinode Kōgyō Co.', 'Sakura Trading', 'Fuji Giken Co.', 'Tōhō Sangyō K.K.'], { lobby: 1.2, door: 0.6, walkup: 0.3 }, { dt: WORK, mode: 'corporate',
-  look: { wallCol: '#eceae4', floor: 'I_CARPET', floorCol: '#5a6068', accent: '#1d4fbf', amb: 1.2, light: '#f4f8ff' },
+  look: { wallCol: '#eceae4', floor: 'I_LOOP', floorCol: '#5a6068', accent: '#1d4fbf', amb: 1.2, light: '#f4f8ff' },
   say: 'Desks pushed together in islands, a section chief at the window end, a whiteboard with everyone\'s whereabouts.' });
 t('startup', 'office', 'Tech startup office', 'スタートアップ', ['Hyperloop Labs', 'Kumo.ai', 'Pivot & Co.', 'Moonshot Kabushiki'], { lobby: 0.6, shutter: 0.3, garage: 0.4, door: 0.4 }, { dt: CREATIVE, mode: 'startup',
   look: { wallCol: '#f4f4f2', floor: 'I_CONCRETE', floorCol: '#b8b8b4', accent: '#29d8a0', amb: 1.15 },
@@ -435,6 +435,25 @@ const HOMES = [
   ['gamer', "Gamer's room", 'ゲーマーの部屋', { unit: 0.8, house: 0.2 }, BUSY],
 ];
 for (const [mode, label, jp, s, dt] of HOMES) t('home_' + mode, 'home', label, jp, null, s, { dt, mode });
+
+t('hotelroom', 'hotelroom', 'Hotel room', '客室', null, { room: 3 }, { dt: {}, mode: 'suite' });
+
+// ================================================================ upstairs
+// What the storeys above the street are let to (floors.js): 'up' the mixed tenants of the
+// narrow buildings (bars, parlours, salons, clinics, small shops), 'desk' an office block, 'sky'
+// its top floor, 'floor' and 'dine' a department store's.
+const UP = {
+  up: { bar: 2.6, lounge: 1.4, karaoke: 1.5, netcafe: 0.8, mangacafe: 1, capsule: 0.4, mahjong: 1.6, poolhall: 0.7, esports: 0.5, clinic: 0.9, salon: 1.1, office: 0.7, studio: 0.6, classroom: 0.8, gym: 0.8, food: 0.35, yakiniku: 1.6, sushi: 1, restaurant: 0.9, izakaya: 2, yakitori: 1.4, cafe: 0.8, vintage: 0.7, records: 0.8, manga: 0.7, animegoods: 0.8, retrogames: 0.7, zines: 0.5, cds: 0.4, cameras: 0.4, gallery: 0.5, club: 0.25, stage: 0.2, clothing: 0.3 },
+  desk: { office: 3, studio: 0.25, classroom: 0.2, clinic: 0.2 },
+  sky: { cocktail: 4, jazzbar: 2, hiddenbar: 1, vip: 1, thirdwave: 0.6, sushi: 1.2 },
+  floor: { clothing: 1.2, boutique: 1.6, basics: 1, jeweller: 1, watches: 0.8, stationery: 0.8, bookstore: 1, furniture: 0.8, electronics: 0.8, hundred: 0.4, animegoods: 0.4 },
+  dine: { restaurant: 1.5, food: 1.2, cafe: 1.2, sushi: 2 },
+};
+for (const slot in UP) for (const x of ALL) {
+  const w = UP[slot][x.id] ?? UP[slot][x.k];
+  // (no drive-in trades above the street)
+  if (w && x.mode !== 'burger' && x.mode !== 'kebab' && x.mode !== 'boba') x.s[slot] = w;
+}
 
 // ------------------------------------------------------------------------------------------
 export const THEMES = ALL;

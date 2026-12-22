@@ -19,6 +19,7 @@ import { Player, Input } from './player/player.js';
 import { SignalLamps } from './world/signals.js';
 import { HUD } from './ui/hud.js';
 import { Wheels } from './ui/wheel.js';
+import { LiftPanel } from './ui/lift.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
@@ -114,6 +115,7 @@ class Game {
     this.perc = new Perception(this.rnd, this.camera, this.scene);
     this.hud = new HUD(this);
     this.wheel = new Wheels(this);
+    this.lift = new LiftPanel(this);
     this.hud.renderMap(this.city);
     this.updater = new Updater(this.hud);
     this.audio = new Audio();
@@ -145,7 +147,7 @@ class Game {
     const st = this.loadJSON('tokyo.state', null);
     this.player.safeSpot = (x, z) => this.safeSpot(x, z);
     // saved inside a venue: back in the same room (checked against the venue's box)
-    const sv = st && Number.isInteger(st.venue) ? this.city.venues && this.city.venues[st.venue] : null;
+    const sv = st && st.venue !== null && st.venue !== undefined ? this.interiors.resolve(st.venue) : null;
     const inBox = sv && isFinite(st.y) && st.x > sv.box.x0 && st.x < sv.box.x1 && st.z > sv.box.z0 && st.z < sv.box.z1 && st.y > sv.box.y0 - 0.3 && st.y < sv.box.y1;
     if (inBox) {
       this.restoreIn = { v: sv, x: st.x, y: st.y, z: st.z };
@@ -345,7 +347,7 @@ class Game {
       TR.update(dt);
       TF.update(dt);
       // the selection wheels take their keys (and the mouse, while one is open) first
-      if (!warm) this.wheel.update(dt);
+      if (!warm) { if (!this.lift.isOpen) this.wheel.update(dt); this.lift.update(dt); }
       // no rain on the player indoors (a venue, a train, a bus, a car)
       this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK)));
       TR.after(dt);

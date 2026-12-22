@@ -40,14 +40,16 @@ export function slopeDetail(city, lot, ctx) {
   const dt = lot.dtype;
   const homely = dt === 'residential' || dt === 'suburb' || dt === 'alt' || dt === 'oldtown' || dt === 'mixed' || dt === 'shotengai' || dt === 'seaside';
   let stepAt = null;
-  const stoop = lot.b && lot.b.venue && lot.b.venue.stoop;
-  if (stoop) {
-    // the venue's own stoop is the way up (see buildings.js stoop): no second flight, and the
-    // railing along the front leaves a gap for it
-    const v = lot.b.venue, [ax, az, bx, bz] = E[lot.front];
+  const stoops = ((lot.b && lot.b.venues) || []).filter((v) => v.stoop);
+  if (stoops.length) {
+    // the venues' own stoops are the way up (see buildings.js stoop): no second flight, and
+    // the railing along the front leaves gaps for them
+    const [ax, az, bx, bz] = E[lot.front];
     const len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
-    const at = (x) => (v.Fp.wx(x, 0) - ax) * tx + (v.Fp.wz(x, 0) - az) * tz;
-    stepAt = [Math.min(at(stoop.x0), at(stoop.x1)), Math.max(at(stoop.x0), at(stoop.x1))];
+    stepAt = stoops.map((v) => {
+      const at = (x) => (v.Fp.wx(x, 0) - ax) * tx + (v.Fp.wz(x, 0) - az) * tz;
+      return [Math.min(at(v.stoop.x0), at(v.stoop.x1)), Math.max(at(v.stoop.x0), at(v.stoop.x1))];
+    });
   } else if (lot.b && lot.touch[lot.front]) {
     // --- entrance steps at the middle of the front, if the pad stands above the pavement
     const F = E[lot.front], [ax, az, bx, bz, nx, nz] = F;
@@ -68,7 +70,7 @@ export function slopeDetail(city, lot, ctx) {
           mb.mat(L.CONCRETE).hex(stone).box(x0, y0, z0, x1, y1, z1);
           ctx.box(x0, y0, z0, x1, y1, z1);
         }
-        stepAt = [a, b];
+        stepAt = [[a, b]];
       } else {
         // taller pads: a flight along the wall, down from a landing at the door toward the
         // higher end of the pavement, with a handrail on the open side
@@ -100,7 +102,7 @@ export function slopeDetail(city, lot, ctx) {
           mb.pipe(p0[0], p0[1] + 0.9, p0[2], p1[0], p1[1] + 0.9, p1[2], 0.024, 6);
           for (const p of [p0, rail[rail.length >> 1], p1]) mb.pipe(p[0], p[1], p[2], p[0], p[1] + 0.9, p[2], 0.02, 5);
         }
-        stepAt = dir > 0 ? [land0, s] : [s, land1];
+        stepAt = [dir > 0 ? [land0, s] : [s, land1]];
       }
     }
   }
@@ -122,7 +124,7 @@ export function slopeDetail(city, lot, ctx) {
         mb.setLift(null).reset().mat(L.PAINT).hex('#3d4044');
         mb.pipe(x + nx * 0.02, y, z + nz * 0.02, x + nx * 0.14, y - 0.01, z + nz * 0.14, 0.045, 6);
       }
-      const inStep = stepAt && k === lot.front && s > stepAt[0] - 0.3 && s < stepAt[1] + 0.3;
+      const inStep = stepAt && k === lot.front && stepAt.some((q) => s > q[0] - 0.3 && s < q[1] + 0.3);
       fence.push(drop > 1.0 && !inStep && !walled(x, z, nx, nz, other) && (!other || other.pad + 0.8 < lot.pad) ? s : null);
     }
     // runs of fenced points

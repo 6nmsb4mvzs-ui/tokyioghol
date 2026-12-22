@@ -1397,6 +1397,15 @@ def('I_CARPET', { tile: 2 }, (p) => {
   p.a.globalAlpha = 1;
   dots(p, 9000, ['#221e2e', '#16121e', '#2a2436'], 0.5, 1.2, 0.8);
 });
+def('I_LOOP', { tile: 1.5 }, (p) => {
+  // loop-pile carpet, light enough to take any tint (offices, hotels, homes)
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#dcdad6', 3);
+  dots(p, 22000, ['#c6c4c0', '#efede8', '#b8b6b2', '#e6e4de'], 0.5, 1.5, 0.75);
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) p.rect(i * 256, j * 256, 256, 256, (i + j) % 2 ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.03)');
+  for (let k = 0; k < 90; k++) { p.a.globalAlpha = 0.12; p.a.fillStyle = r.chance(0.5) ? '#8a8884' : '#fbfaf6'; p.a.fillRect(r.next() * S, r.next() * S, r.range(10, 60), r.range(1, 2.5)); }
+  p.a.globalAlpha = 1;
+});
 def('I_MENU', { tile: 1 }, (p) => {
   // top half: a row of wooden menu strips; bottom half: a printed board with photos
   const r = p.rng;

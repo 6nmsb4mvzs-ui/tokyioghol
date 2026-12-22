@@ -53,7 +53,7 @@
 
   /* HUD */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
-  body.photo #hud, body.photo #wheel { display: none !important; }
+  body.photo #hud, body.photo #wheel, body.photo #lift, body.photo #liftdial { display: none !important; }
   #district { position: absolute; top: 8vh; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; }
   #district.show { animation: dist 5s ease forwards; }
   #dname-jp { font-size: 40px; font-weight: 800; letter-spacing: 0.14em; text-shadow: 0 0 16px rgba(255, 79, 154, 0.6), 0 2px 8px rgba(0, 0, 0, 0.8); }
@@ -105,6 +105,25 @@
   .rw .ds { flex: 1; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rw .tm { color: #ffd27a; font-variant-numeric: tabular-nums; }
   .rw .tm.now { color: #7cf0a8; }
+
+  /* the buttons in a lift, and the floor display of a ride */
+  #lift { position: fixed; inset: 0; z-index: 15; display: none; align-items: center; justify-content: center; pointer-events: none; background: radial-gradient(circle at 50% 50%, rgba(5, 7, 12, 0.5) 0, rgba(5, 7, 12, 0.15) 420px, transparent 620px); }
+  #lift.on { display: flex; }
+  #lift .lp { width: min(420px, 86vw); padding: 14px; border-radius: 16px; background: linear-gradient(#23262e, #171a21); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+  #lift .lh { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 10px; font-weight: 700; color: #fff; }
+  #lift .lc { font-size: 11px; font-weight: 500; color: var(--dim); }
+  #lift .ll { max-height: min(56vh, 460px); overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+  #lift .lf { flex: none; display: flex; align-items: center; gap: 12px; padding: 5px 10px 5px 6px; border-radius: 10px; color: var(--txt); font-size: 13px; }
+  #lift .lf b { flex: none; width: 38px; height: 30px; line-height: 30px; text-align: center; border-radius: 8px; background: #0d0f14; border: 1px solid rgba(255, 255, 255, 0.16); font-variant-numeric: tabular-nums; }
+  #lift .lf span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #lift .lf i { color: var(--faint); font-style: normal; margin: 0 6px; }
+  #lift .lf em { color: var(--dim); font-style: normal; }
+  #lift .lf.cur b { color: #ffb04a; border-color: #ffb04a; }
+  #lift .lf.hi { background: rgba(255, 176, 74, 0.16); color: #fff; }
+  #lift .lf.hi b { background: #ffb04a; color: #15120a; border-color: #ffb04a; }
+  #lift .lk { padding: 10px 4px 0; font-size: 11.5px; color: var(--dim); }
+  #liftdial { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 14; padding: 6px 16px; border-radius: 10px; background: #0c0a08; border: 1px solid rgba(255, 150, 60, 0.35); color: #ff9a3a; font: 700 22px ui-monospace, Menlo, monospace; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  #liftdial.on { opacity: 1; }
 
   /* selection wheels */
   #wheel { position: fixed; inset: 0; z-index: 15; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none;

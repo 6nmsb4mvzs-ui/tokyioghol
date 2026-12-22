@@ -347,6 +347,7 @@ export class Audio {
         if (s.steel) T(430, 425, 0.6, 0.02, 'triangle', 0.02);
         break;
       case 'lift-open': case 'lift-close': B(240, 0.7, 1.1, 0.05, 'lowpass'); B(1300, 1, 0.9, 0.01); break;
+      case 'lift-run': B(90, 0.8, s.dur || 2, 0.16, 'lowpass'); B(420, 1.5, s.dur || 2, 0.012); T(58, 62, s.dur || 2, 0.03); break;
       case 'ding': T(1320, 1320, 1.4, 0.06); T(2640, 2640, 0.7, 0.012); break;
       case 'switch': B(2600, 3, 0.02, 0.12); B(1200, 2, 0.03, 0.05, 'bandpass', 0.012); break;
       case 'button': B(3000, 3, 0.02, 0.06); T(1500, 1500, 0.14, 0.02, 'sine', 0.03); break;

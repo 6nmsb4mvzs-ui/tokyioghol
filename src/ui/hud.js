@@ -76,7 +76,7 @@ export class HUD {
   // the key hint line: what the keys do right now
   drawHints(g) {
     let k = '';
-    if (g.started && !this.open && !this.hintsOff && !(g.wheel && g.wheel.isOpen)) {
+    if (g.started && !this.open && !this.hintsOff && !(g.wheel && g.wheel.isOpen) && !(g.lift && g.lift.isOpen)) {
       k = g.traffic && g.traffic.drive ? 'drive' : g.transit && g.transit.ride ? 'ride' : g.player.anim.board.active ? 'board' : 'foot';
     }
     if (k === this.hintKey) return;
@@ -218,6 +218,7 @@ export class HUD {
       if (e.code === 'Escape') {
         e.preventDefault();
         if (typing) e.target.blur();
+        if (g.lift && g.lift.cancel()) return;
         if (g.wheel && g.wheel.cancel()) return;
         if (document.body.classList.contains('photo')) { document.body.classList.remove('photo'); return; }
         this.show(this.open ? null : 'pause');

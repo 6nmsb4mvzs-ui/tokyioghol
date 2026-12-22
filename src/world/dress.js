@@ -196,10 +196,9 @@ function pierArt(ch, d, city) {
 function dressBuilding(b, d, city) {
   if (!b.shells.length) return;
   NO_DECAL = null;
-  if (b.venue) {
-    // the whole opening (pad-space heights), a little proud of the wall
-    const v = b.venue, p = v.plug, P = v.P;
-    NO_DECAL = [{ x0: p.x0 - 0.1, z0: p.z0 - 0.1, x1: p.x1 + 0.1, z1: p.z1 + 0.1, y0: p.y0 - P, y1: p.y1 - P + 0.05 }];
+  if (b.venues && b.venues.length) {
+    // the whole openings (pad-space heights), a little proud of the wall
+    NO_DECAL = b.venues.map((v) => { const p = v.plug, P = v.P; return { x0: p.x0 - 0.1, z0: p.z0 - 0.1, x1: p.x1 + 0.1, z1: p.z1 + 0.1, y0: p.y0 - P, y1: p.y1 - P + 0.05 }; });
   }
   try { dressBuildingInner(b, d, city); } finally { NO_DECAL = null; }
 }
@@ -246,7 +245,9 @@ function dressBuildingInner(b, d, city) {
       q.hidden = hiddenSpan(ctx, s, q);
       if (q.hidden >= 0.99) continue;
       ctx.obs = faceObstacles(ctx, s, q);
-      if (b.venue && s === b.venue.s) { for (const r of b.venue.keep) ctx.obs.push(r); ctx.obs.push(NO_DECAL[0]); }
+      for (const v of b.venues || []) if (s === v.s) for (const r of v.keep) ctx.obs.push(r);
+      if (NO_DECAL && s === b.shells[0]) ctx.obs.push(...NO_DECAL);
+      if (b.corr && s === b.corr.s) for (const r of b.corr.keeps) ctx.obs.push(r);
       const meta = q.M.meta;
       if (meta.curtain) curtainFins(ctx, s, q);
       else if (meta.ribbons) ribbonLedges(ctx, s, q);

@@ -8,9 +8,11 @@ import {
 } from '../world/data.js';
 import { drawAd, ADS, PORTRAIT, WIDE } from './ads.js';
 import { RAIL_LINES, SUBWAYS } from '../world/geo.js';
+import { drawGlyphs, GLYPH_ROWS } from './glyphs.js';
 import { stationNeighbours } from '../world/transit/boards.js';
 
-const W = 4096, H = 6272; // transit boards pack into the last rows
+const PACK_H = 6272;                   // transit boards pack into the last rows
+const W = 4096, H = PACK_H + GLYPH_ROWS;  // and after them the letters (glyphs.js)
 export const GOTHIC = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif';
 export const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif';
 export const LATIN = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
@@ -92,7 +94,7 @@ export async function buildSignAtlas(renderer, onProgress, transit = null) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
-  const pk = new Packer(W, H);
+  const pk = new Packer(W, PACK_H);
   const r = new RNG(4242);
   const SC = 0.7;
   const begin = (w, h, sc = SC) => {
@@ -661,7 +663,8 @@ export async function buildSignAtlas(renderer, onProgress, transit = null) {
 
   await tick(0.9);
 
-  if (typeof window !== 'undefined') window.__atlasUsed = pk.used;
+  const gh = drawGlyphs(ctx, W, H, pk.used + 8);
+  if (typeof window !== 'undefined') { window.__atlasUsed = pk.used; window.__glyphRows = gh; }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());

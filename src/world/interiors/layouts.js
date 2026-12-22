@@ -9,6 +9,7 @@
 import { L, LAYER_META } from '../../gfx/textures.js';
 import { F_ALWAYS } from '../../gfx/builder.js';
 import * as P from './parts.js';
+import { coreStyle, coreFill, hallStyle, hallFill } from './cores.js';
 import { variantName, FRONT_T } from './plan.js';
 import { RNG } from '../../core/rng.js';
 import { ROOMS, themeFinish } from './rooms.js';
@@ -45,6 +46,15 @@ function wallAt(ib, w, t, off = 0) {
 }
 const span = (ib, w) => (w === 'b' || w === 'f' ? [ib.r.x0, ib.r.x1] : [ib.r.z0, ib.r.z1]);
 const freeR = (ib, q, pad = 0) => ib.free(q[0], q[1], q[2], q[3], pad);
+// Would something standing against wall w from t0 to t1 cover a window? (Only the kinds that keep
+// their windows: shops, bars and clubs upstairs have theirs covered.)
+const COVERS = new Set(['store', 'bar', 'club', 'stage', 'booths', 'parlor', 'arcade', 'lounge', 'clothing', 'vintage', 'boutique', 'konbini', 'vending', 'workshop']);
+function overWindow(ib, w, t0, t1) {
+  const W = ib.v.wins;
+  if (!W || !W.length || COVERS.has(ib.kind)) return false;
+  for (const q of W) if (q.w === w && t1 > q.a0 + 0.02 && t0 < q.a1 - 0.02) return true;
+  return false;
+}
 // units of width uw along wall w between t0 and t1, where the floor is free: fn(x, z, a, k, t)
 function run(ib, w, t0, t1, uw, dd, fn, o = {}) {
   const len = t1 - t0;
@@ -54,7 +64,7 @@ function run(ib, w, t0, t1, uw, dd, fn, o = {}) {
   let c = 0;
   for (let k = 0; k < n && (o.max === undefined || c < o.max); k++) {
     const t = first + k * step;
-    if (!freeR(ib, wallRect(ib, w, t, uw, dd))) continue;
+    if (!freeR(ib, wallRect(ib, w, t, uw, dd)) || (!o.low && overWindow(ib, w, t - uw / 2, t + uw / 2))) continue;
     fn(...wallAt(ib, w, t, o.off || 0), c, t);
     c++;
   }
@@ -132,6 +142,7 @@ function wallDoor(ib, x, z, a, o = {}) {
 // A window in a wall: frame, a pane lit by the daylight outside, blinds or curtains.
 // Part frame on the wall (facing +z); y = sill height over the floor.
 function windowOn(ib, x, z, a, w, h, y, o = {}) {
+  if (ib.v.wins) return;       // (upstairs the real ones are there: build.js windowsIn)
   const p = ib.at(x, z, a), hw = w / 2, rng = ib.rng;
   const fc = o.frame || '#d8d8d4';
   bx(ib, L.METAL, fc, -hw - 0.05, y - 0.05, 0, hw + 0.05, y, 0.08, { sides: 15 });
@@ -188,7 +199,7 @@ function shopLights(ib, o = {}) {
 // ---------------------------------------------------------------- shared materials palette
 const WALLS = ['#ecebe6', '#e8e2d6', '#f0ece4', '#e4e8e6', '#ece6dc'];
 // footstep sound of each floor layer
-const FLOOR_SND = { I_CONCRETE: 'stone', I_CHECKER: 'tile', I_RUBBER: 'carpet', I_TERRAZZO: 'stone', I_MARBLE: 'stone', I_WOODFLOOR: 'wood', WOOD: 'wood', I_VINYL: 'vinyl', I_CARPET: 'carpet', I_TATAMI: 'tatami', I_TILE_WHITE: 'tile', TILE_SMALL: 'tile', CONCRETE: 'stone' };
+const FLOOR_SND = { I_LOOP: 'carpet', I_CONCRETE: 'stone', I_CHECKER: 'tile', I_RUBBER: 'carpet', I_TERRAZZO: 'stone', I_MARBLE: 'stone', I_WOODFLOOR: 'wood', WOOD: 'wood', I_VINYL: 'vinyl', I_CARPET: 'carpet', I_TATAMI: 'tatami', I_TILE_WHITE: 'tile', TILE_SMALL: 'tile', CONCRETE: 'stone' };
 // The room's surfaces, storefront and doors; the venue's theme (ib.T, themes.js) has the last
 // word on wall and floor finishes, colours, ambient level and the outside of the front.
 function style(ib, S, Fs, look, amb = 1, floor = 'wood') {
@@ -1534,9 +1545,12 @@ const LAYOUTS = {
   lobby: { n: 2, style: lobbyStyle, fill: lobbyFill },
   atrium: { n: 1, style: atriumStyle, fill: atriumFill },
   walkup: { n: 1, style: walkupStyle, fill: walkupFill },
+  core: { n: 1, style: coreStyle, fill: coreFill },
+  hall: { n: 1, style: hallStyle, fill: hallFill },
   // corridor units: furnished by their home theme (homes.js); untyped ones keep the three old flats
   apartment: { n: 3, style: (ib) => (ib.T ? homeStyle(ib) : apartmentStyle(ib)), fill: (ib) => (ib.T ? homeFill(ib) : apartmentFill(ib)) },
   home: { n: 1, style: homeStyle, fill: homeFill },
+  hotelroom: { n: 1, style: homeStyle, fill: homeFill },
   ...ROOMS,
 };
 
@@ -1578,9 +1592,9 @@ export function layout(ib) {
   let Lk = LAYOUTS[v.kind];
   const st = Lk.style(ib) || {};
   // the older kinds get their theme's extras after their own fill
-  if (ib.T && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
+  if (ib.T && !ROOMS[v.kind] && v.kind !== 'home' && v.kind !== 'apartment' && v.kind !== 'hotelroom') { const f = Lk.fill; Lk = { ...Lk, fill: (ib) => { f(ib); themeFinish(ib); } }; }
   return { Lk, S: st.S, Fs: st.Fs, look: st.look || {} };
 }
 export { FRONT_T };
 // shared with the themed rooms (rooms.js, homes.js)
-export { geo, entry, wallRect, wallAt, span, freeR, run, pt, bx, glow, grid, services, cassette, wallDoor, windowOn, dressWalls, shopLights, style, frontCols, track, neonSign, espresso, menuBoard, ticketMachine, waterJug, teaUrn, atm, crates, plinth, kitchen, tables, changeMachine };
+export { geo, entry, wallRect, wallAt, span, freeR, run, pt, bx, glow, grid, services, cassette, wallDoor, windowOn, overWindow, dressWalls, shopLights, style, frontCols, track, neonSign, espresso, menuBoard, ticketMachine, waterJug, teaUrn, atm, crates, plinth, kitchen, tables, changeMachine };

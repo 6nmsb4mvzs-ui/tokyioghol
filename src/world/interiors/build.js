@@ -149,33 +149,24 @@ export function roomShell(ib, S) {
   mb.flat(r.x0, r.z0, r.x1, r.z1, r.y0, S.floorTile || 2);
   ib.m(S.ceil).hex(S.ceilCol || '#ffffff');
   mb.flat(r.x0, r.z0, r.x1, r.z1, r.y1, S.ceilTile || 2.4, true);
-  const walls = [
-    [r.x0, r.z0, r.x1, r.z0], // back
-    [r.x0, r.z1, r.x0, r.z0], // left
-    [r.x1, r.z0, r.x1, r.z1], // right
-  ];
-  // a door-only front (apartments, walk-up halls): the inner face of the front wall
-  if (!ib.v.front) walls.push(null);
+  // the walls round their openings (windows onto the street, the doors of a hall's units)
   ib.m(S.wall).hex(S.wallCol || '#ffffff');
-  for (const w of walls) if (w) ib.wallIn(mb, w[0], w[1], w[2], w[3], r.y0, r.y1, S.wallTile || 3);
+  const cut = { l: wallOps(ib, 'l'), r: wallOps(ib, 'r'), b: wallOps(ib, 'b') };
+  for (const w of ['b', 'l', 'r']) wallPieces(ib, mb, w, cut[w], r.y0, r.y1, 0, S.wallTile || 3);
+  // a door-only front (apartments, walk-up halls): the inner face of the front wall
   if (!ib.v.front) frontWallIn(ib, S);
   if (S.wain) {
-    ib.m(S.wain.layer).hex(S.wain.col);
     const o = 0.012, h = r.y0 + S.wain.h;
-    ib.wallIn(mb, r.x0, r.z0 + o, r.x1, r.z0 + o, r.y0, h, S.wain.tile || 1);
-    ib.wallIn(mb, r.x0 + o, r.z1, r.x0 + o, r.z0, r.y0, h, S.wain.tile || 1);
-    ib.wallIn(mb, r.x1 - o, r.z0, r.x1 - o, r.z1, r.y0, h, S.wain.tile || 1);
-    ib.m(L.WOOD).hex(S.wain.rail || '#5a4030');
-    mb.box(r.x0, h, r.z0, r.x1, h + 0.04, r.z0 + 0.035, { sides: 4 });
-    mb.box(r.x0, h, r.z0, r.x0 + 0.035, h + 0.04, r.z1, { sides: 2 });
-    mb.box(r.x1 - 0.035, h, r.z0, r.x1, h + 0.04, r.z1, { sides: 8 });
+    for (const w of ['b', 'l', 'r']) {
+      ib.m(S.wain.layer).hex(S.wain.col);
+      wallPieces(ib, mb, w, cut[w], r.y0, h, o, S.wain.tile || 1);
+      ib.m(L.WOOD).hex(S.wain.rail || '#5a4030');
+      wallStrip(ib, mb, w, cut[w], h, h + 0.04, 0.035);
+    }
   }
   if (S.skirt) {
     ib.m(L.PAINT).hex(S.skirt);
-    const h = r.y0 + 0.08, t = 0.014;
-    mb.box(r.x0, r.y0, r.z0, r.x1, h, r.z0 + t, { sides: 4 });
-    mb.box(r.x0, r.y0, r.z0, r.x0 + t, h, r.z1, { sides: 2 });
-    mb.box(r.x1 - t, r.y0, r.z0, r.x1, h, r.z1, { sides: 8 });
+    for (const w of ['b', 'l', 'r']) wallStrip(ib, mb, w, cut[w], r.y0, r.y0 + 0.08, 0.014);
   }
   if (S.cornice) {
     ib.m(L.PAINT).hex(S.cornice);
@@ -187,10 +178,135 @@ export function roomShell(ib, S) {
   mb.soft = soft;
 }
 
+// ---------------------------------------------------------------- openings in the walls
+// The openings of a wall in along-wall coordinates (x for the back and front, z for the sides):
+// its windows (v.wins that the fittings left free, see windowsPass) and the doors of the units
+// that open off a hall (v.ops: { a0, a1, y0, y1 }).
+export function wallOps(ib, w) {
+  const out = [], v = ib.v;
+  if (v.wins) for (const q of v.wins) if (q.w === w && !q.shut) out.push({ x0: q.a0, x1: q.a1, y0: q.y0, y1: q.y1 });
+  const O = v.ops && v.ops[w];
+  if (O) for (const d of O) out.push({ x0: d.a0, x1: d.a1, y0: d.y0, y1: d.y1 });
+  return out;
+}
+// the wall w between two heights without its openings, facing the room, o proud of the wall
+function wallPieces(ib, b, w, ops, y0, y1, o, tile) {
+  const r = ib.r, side = w === 'l' || w === 'r';
+  const R = side ? { x0: r.z0, x1: r.z1, y0, y1 } : { x0: r.x0, x1: r.x1, y0, y1 };
+  for (const p of ops.length ? solidPieces(R, ops) : [R]) {
+    if (w === 'b') b.wallT(p.x0, r.z0 + o, p.x1, r.z0 + o, p.y0, p.y1, tile, tile, p.x0);
+    else if (w === 'l') b.wallT(r.x0 + o, p.x1, r.x0 + o, p.x0, p.y0, p.y1, tile, tile, -p.x1);
+    else if (w === 'r') b.wallT(r.x1 - o, p.x0, r.x1 - o, p.x1, p.y0, p.y1, tile, tile, p.x0);
+    else b.wallT(p.x1, r.z1 - o, p.x0, r.z1 - o, p.y0, p.y1, tile, tile, -p.x1);
+  }
+}
+// a strip (skirting, dado rail) along the wall, broken at the openings
+function wallStrip(ib, b, w, ops, y0, y1, t) {
+  const r = ib.r, side = w === 'l' || w === 'r';
+  const R = side ? { x0: r.z0, x1: r.z1, y0, y1 } : { x0: r.x0, x1: r.x1, y0, y1 };
+  for (const p of ops.length ? solidPieces(R, ops) : [R]) {
+    if (p.y1 - p.y0 < (y1 - y0) * 0.9) continue;
+    if (w === 'b') b.box(p.x0, y0, r.z0, p.x1, y1, r.z0 + t, { sides: 4 });
+    else if (w === 'l') b.box(r.x0, y0, p.x0, r.x0 + t, y1, p.x1, { sides: 2 });
+    else b.box(r.x1 - t, y0, p.x0, r.x1, y1, p.x1, { sides: 8 });
+  }
+}
+// Which of the room's windows stay windows: those with nothing standing or hanging in front of
+// them. Kinds that live from their walls (shops, bars, clubs, karaoke) may cover theirs, as the
+// painted-over windows of their buildings show; everyone else plans round them (run() in
+// layouts.js, homes.js). Runs after the room is filled and before its walls are drawn.
+export function windowsPass(ib) {
+  const v = ib.v, r = ib.r, W = v.wins;
+  if (!W || !W.length) return 0;
+  const F = v.F, N = W.map(() => 0);
+  const rect = W.map((q) => (q.w === 'b' ? [q.a0 + 0.05, r.z0 - 0.05, q.a1 - 0.05, r.z0 + 0.34] : q.w === 'f' ? [q.a0 + 0.05, r.z1 - 0.34, q.a1 - 0.05, r.z1 + 0.05]
+    : q.w === 'l' ? [r.x0 - 0.05, q.a0 + 0.05, r.x0 + 0.34, q.a1 - 0.05] : [r.x1 - 0.34, q.a0 + 0.05, r.x1 + 0.05, q.a1 - 0.05]));
+  const y0 = F.oy, hit = (x, y, z) => {
+    for (let i = 0; i < W.length; i++) {
+      const q = W[i], b = rect[i];
+      if (y > q.y0 + 0.12 && y < q.y1 - 0.1 && x > b[0] && x < b[2] && z > b[1] && z < b[3]) N[i]++;
+    }
+  };
+  for (const b of [ib.mb, ib.sb, ib.dm, ...Object.values(ib.togs)]) {
+    const n = b.n, P = b.pos, c = F.c, s = F.s;
+    for (let k = 0; k < n; k++) { const dx = P[k * 3] - F.ox, dz = P[k * 3 + 2] - F.oz; hit(dx * c - dz * s, P[k * 3 + 1] - y0, dx * s + dz * c); }
+  }
+  // (a tall box between its corners)
+  for (const c of ib.cols) {
+    if (c.t !== 0) continue;
+    const A = F.local(c.x0, c.z0), B = F.local(c.x1, c.z1), x0 = Math.min(A[0], B[0]), x1 = Math.max(A[0], B[0]), z0 = Math.min(A[1], B[1]), z1 = Math.max(A[1], B[1]);
+    W.forEach((q, i) => { const b = rect[i]; if (x0 < b[2] && x1 > b[0] && z0 < b[3] && z1 > b[1] && c.y1 - y0 > q.y0 + 0.25 && c.y0 - y0 < q.y1 - 0.2) N[i] += 50; });
+  }
+  let shut = 0;
+  W.forEach((q, i) => { q.shut = N[i] > 0; if (q.shut) shut++; });
+  return shut;
+}
+// The windows themselves: the reveal through the wall, an aluminium sash and its glass, a sill.
+export function windowsIn(ib, S, o = {}) {
+  const v = ib.v, r = ib.r;
+  for (const q of v.wins || []) {
+    if (q.shut) continue;
+    const len = q.a1 - q.a0, m = (q.a0 + q.a1) / 2, h = q.y1 - q.y0;
+    const at = q.w === 'b' ? [m, r.z0, 0] : q.w === 'f' ? [m, r.z1, Math.PI] : q.w === 'l' ? [r.x0, m, Math.PI / 2] : [r.x1, m, -Math.PI / 2];
+    const p = ib.at(at[0], at[1], at[2], q.y0), hw = len / 2, d = q.d + 0.02, mb = ib.mb;
+    const soft = mb.soft; mb.soft = 0;
+    // the reveal
+    ib.m(S.wall).hex(S.wallCol || '#ffffff');
+    mb.wall(-hw, 0, -hw, -d, 0, h, 0, 0, d / 3, h / 3); mb.wall(hw, -d, hw, 0, 0, h, 0, 0, d / 3, h / 3);
+    mb.quad(-hw, h, -d, hw, h, -d, hw, h, 0, -hw, h, 0);
+    const low = q.y0 - r.y0 < 0.3;
+    if (low) { ib.m(L.METAL).hex('#a8a8a4'); mb.quad(-hw, 0, 0, hw, 0, 0, hw, 0, -d, -hw, 0, -d); }
+    else { ib.m(L.PAINT).hex(o.sill || '#f0ede6'); mb.box(-hw - 0.03, -0.03, -d, hw + 0.03, 0.005, 0.035, { sides: 15, bottom: true }); }
+    // sash: a frame, a bar down the middle of wide ones (or where two panes meet), a transom low
+    // on floor-length ones
+    const fc = o.sash || '#5a5c60', t = 0.045, z0 = -d + 0.02, z1 = z0 + 0.05;
+    ib.m(L.METAL).hex(fc);
+    mb.box(-hw, 0, z0, hw, t, z1, { sides: 15 }); mb.box(-hw, h - t, z0, hw, h, z1, { sides: 15, bottom: true });
+    mb.box(-hw, t, z0, -hw + t, h - t, z1, { sides: 15, top: false }); mb.box(hw - t, t, z0, hw, h - t, z1, { sides: 15, top: false });
+    const bars = q.mull ? q.mull.map((a) => (q.w === 'b' || q.w === 'r' ? a - m : m - a)) : len > 1.25 ? [0] : [];
+    for (const x of bars) mb.box(x - 0.025, t, z0, x + 0.025, h - t, z1 + 0.012, { sides: 15, top: false });
+    if (h > 1.9 && !low) mb.box(-hw + t, 0.55, z0, hw - t, 0.59, z1, { sides: 15, bottom: true });
+    ib.gl.mat(0).hex('#c4d2d8').alpha(o.glassA ?? 0.07);
+    ib.gl.quad(-hw + t, t, (z0 + z1) / 2, hw - t, t, (z0 + z1) / 2, hw - t, h - t, (z0 + z1) / 2, -hw + t, h - t, (z0 + z1) / 2);
+    // a crescent lock
+    if (bars.length) { ib.m(L.METAL).hex('#c8c8c4'); mb.box(bars[0] - 0.02, h * 0.48, z1 + 0.012, bars[0] + 0.02, h * 0.48 + 0.07, z1 + 0.03, { sides: 15 }); }
+    if (o.curtain) curtains(ib, hw, h, low ? 0.02 : -Math.min(0.2, q.y0 - r.y0 - 0.05), o);
+    else if (o.blind) {
+      const bc = o.blindCol || '#e8e4dc', down = o.blind;
+      ib.m(L.PAINT).hex(bc);
+      for (let y = h - 0.06; y > h - h * down; y -= 0.06) mb.box(-hw + 0.02, y - 0.012, -d + 0.09, hw - 0.02, y, -d + 0.13, { sides: 5, bottom: true });
+      mb.box(-hw + 0.01, h - 0.05, -d + 0.08, hw - 0.01, h, -d + 0.14, { sides: 7, bottom: true });
+    }
+    mb.soft = soft;
+    p.end();
+  }
+}
+// curtains drawn back to either side of a window: a rail and two gathers of soft folds
+function curtains(ib, hw, h, y0, o) {
+  const mb = ib.mb, top = h + 0.1;
+  ib.m(L.METAL).hex(o.rail || '#c8c4bc');
+  mb.box(-hw - 0.16, top, 0.05, hw + 0.16, top + 0.025, 0.075, { sides: 15, bottom: true });
+  const k = o.drawn ?? 0.16, w = Math.max(0.2, hw * 2 * k);
+  ib.m(L.I_FABRIC).hex(o.curtain);
+  for (const s of [-1, 1]) {
+    const a = s < 0 ? -hw - 0.14 : hw + 0.14 - w, n = Math.max(4, Math.round(w / 0.055)) * 2;
+    let px = null, pz = null;
+    for (let i = 0; i <= n; i++) {
+      const x = a + (w * i) / n, z = 0.062 + Math.sin((i / 2) * Math.PI) * 0.03 + (i % 4 === 1 ? 0.008 : 0);
+      if (px !== null) {
+        mb.wall(px, pz, x, z, y0, top + 0.01, (i - 1) * 0.03, 0, i * 0.03, (top - y0) / 1.2);
+        mb.wall(x, z, px, pz, y0, top + 0.01, i * 0.03, 0, (i - 1) * 0.03, (top - y0) / 1.2);
+      }
+      px = x; pz = z;
+    }
+  }
+}
+
 // inner face of a solid front wall with its door openings (and their reveals)
 function frontWallIn(ib, S) {
   const r = ib.r, mb = ib.mb, z = r.z1;
-  const ops = ib.v.doors.filter((d) => d.main || d.front).map((d) => ({ x0: d.x0, x1: d.x1, y0: d.y0, y1: d.y0 + d.h }));
+  const ops = ib.v.doors.filter((d) => (d.main || d.front) && !d.lift).map((d) => ({ x0: d.x0, x1: d.x1, y0: d.y0, y1: d.y0 + d.h }));
+  ops.push(...wallOps(ib, 'f'));
   ib.m(S.wall).hex(S.wallCol || '#ffffff');
   for (const p of solidPieces({ x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }, ops)) mb.wallT(p.x1, z, p.x0, z, p.y0, p.y1, S.wallTile || 3, S.wallTile || 3, -p.x1);
 }
@@ -304,17 +420,17 @@ export function storefront(ib, Fs) {
 }
 
 // jambs, head and threshold of a door opening through the front wall
-export function doorReveal(ib, d, fc = '#3a3c40', fl = L.METAL) {
-  const xb = ib.xb, T = FRONT_T;
+export function doorReveal(ib, d, fc = '#3a3c40', fl = L.METAL, xb = ib.xb, occ = 0) {
+  const T = FRONT_T;
   const y0 = d.y0, y1 = d.y0 + d.h;
-  xb.mat(fl).hex(fc);
+  xb.mat(fl, 0, 0, occ).hex(fc);
   // jambs facing into the opening, the head facing down, a metal threshold
-  xb.wall(d.x0, -T, d.x0, 0, y0, y1, 0, 0, 1, 1);
-  xb.wall(d.x1, 0, d.x1, -T, y0, y1, 0, 0, 1, 1);
-  xb.quad(d.x0, y1, 0, d.x1, y1, 0, d.x1, y1, -T, d.x0, y1, -T);
-  xb.mat(L.METAL).hex('#8a8a86').quad(d.x0, y0 + 0.004, 0, d.x1, y0 + 0.004, 0, d.x1, y0 + 0.004, -T, d.x0, y0 + 0.004, -T);
+  xb.wall(d.x0, 0, d.x0, -T, y0, y1, 0, 0, 1, 1);
+  xb.wall(d.x1, -T, d.x1, 0, y0, y1, 0, 0, 1, 1);
+  xb.quad(d.x0, y1, -T, d.x1, y1, -T, d.x1, y1, 0, d.x0, y1, 0);
+  xb.mat(L.METAL, 0, 0, occ).hex('#8a8a86').quad(d.x0, y0 + 0.004, 0, d.x1, y0 + 0.004, 0, d.x1, y0 + 0.004, -T, d.x0, y0 + 0.004, -T);
   // a slim frame proud of the wall on the street side
-  xb.mat(fl).hex(fc);
+  xb.mat(fl, 0, 0, occ).hex(fc);
   xb.box(d.x0 - 0.05, y0, -0.005, d.x0, y1 + 0.05, 0.02, { sides: 14 });
   xb.box(d.x1, y0, -0.005, d.x1 + 0.05, y1 + 0.05, 0.02, { sides: 14 });
   xb.box(d.x0 - 0.05, y1, -0.005, d.x1 + 0.05, y1 + 0.05, 0.02, { sides: 14, bottom: true });
@@ -341,7 +457,7 @@ export function doorLeaves(ib, look) {
       L1({ px: d.x0 - 0.02, pz: -T - 0.04, type: 'slide', dir: left ? -1 : 1, travel: w - 0.08, w: w + 0.04, h, mode: look.slide || 'lattice' });
     } else {
       // hinged: shops open inward, flats outward (onto the corridor)
-      const out = !!d.steel;
+      const out = !!d.steel && !d.inward;
       const hingeLeft = d.hinge ? d.hinge === 'l' : ((v.seed >> 3) & 1) === 0;
       const z = out ? -0.035 : -T + 0.035;
       L1({ px: hingeLeft ? d.x0 + 0.005 : d.x1 - 0.005, pz: z, type: 'swing', dir: (hingeLeft ? 1 : -1) * (out ? -1 : 1), hinge: hingeLeft ? 1 : -1, w: w - 0.01, h, mode: d.steel ? 'steel' : look.swing || 'wood' });
@@ -369,10 +485,10 @@ function leafGeometry(ib, lf, d, look) {
   };
   const mode = lf.mode;
   if (mode === 'glass' || mode === 'elev') {
-    const fc = mode === 'elev' ? '#b8bcc0' : look.frame || '#3a3c40';
+    const fc = mode === 'elev' ? look.elev || '#b8bcc0' : look.frame || '#3a3c40';
     const fw = 0.05;
     if (mode === 'elev') {
-      both((B, k) => slab(B, L.METAL, fc, a, y0, b, h, -0.02, 0.02, k));
+      both((B, k) => slab(B, L.I_METAL, fc, a, y0, b, h, -0.02, 0.02, k));
     } else {
       both((B, k) => {
         slab(B, L.METAL, fc, a, y0, b, y0 + 0.11, -t / 2, t / 2, k);
@@ -402,7 +518,7 @@ function leafGeometry(ib, lf, d, look) {
     for (let x = a + 0.12; x < b - 0.08; x += 0.09) int.box(x, y0 + 1.0, -t / 2 - 0.012, x + 0.022, h - 0.07, -t / 2 + 0.005, { sides: 11, top: false });
   } else if (mode === 'steel') {
     const c = look.steel || '#5a6068';
-    both((B, k) => slab(B, L.DOOR_STEEL, c, a, y0, b, h, -t / 2, t / 2, k));
+    both((B, k) => slab(B, d.inward ? L.I_CLEAN : L.DOOR_STEEL, c, a, y0, b, h, -t / 2, t / 2, k));
     const hx = s > 0 ? b - 0.1 : a + 0.1;
     for (const [B, zz, k] of [[ext, t / 2, 0], [int, -t / 2, amb]]) {
       const sg = zz > 0 ? 1 : -1;
@@ -459,7 +575,11 @@ export function makeMeshes(ib, doors, mats) {
     return m;
   };
   add(ib.mb, mats.int);
-  add(ib.xb, mats.ext, group, { recv: true });
+  // (the doors and frames of a room off an indoor hall have no sky over them)
+  const indoor = !!ib.v.indoor, ext = indoor ? mats.int : mats.ext;
+  const amb = (b) => { for (let k = 0; k < b.n; k++) { b.dat[k * 4 + 3] = ib.amb; if (b.dat[k * 4 + 1] < 0) b.dat[k * 4 + 1] = 0; } return b; };
+  const lit = (b) => (indoor && b ? amb(b) : b);
+  add(lit(ib.xb), ext, group, { recv: !indoor });
   add(ib.sb, mats.sign);
   add(ib.dm, mats.decal);
   add(ib.gl, mats.glass, group, { order: 3 });
@@ -472,7 +592,8 @@ export function makeMeshes(ib, doors, mats) {
     for (const lf of door.leaves) {
       const g = new THREE.Group();
       g.matrixAutoUpdate = false;
-      add(lf.geo.ext, mats.ext, g, { recv: true });
+      // (a lift's doors never see the sky)
+      if (door.d.kind === 'elev') add(amb(lf.geo.ext), mats.int, g); else add(lit(lf.geo.ext), ext, g, { recv: !indoor });
       add(lf.geo.int, mats.int, g);
       add(lf.geo.gl, mats.glass, g, { order: 3 });
       lf.geo = null;
@@ -481,7 +602,22 @@ export function makeMeshes(ib, doors, mats) {
       group.add(g);
     }
   }
-  return { group, meshes, togs };
+  // the doors standing in for those of the rooms off this hall (hidden while a room is open)
+  const stand = new Map();
+  for (const q of ib.standIns || []) {
+    const G = new THREE.Group(), H = q.u.F;
+    G.matrixAutoUpdate = false;
+    for (const door of q.doors) for (const lf of door.leaves) {
+      const g = new THREE.Group();
+      g.matrixAutoUpdate = false;
+      add(amb(lf.geo.ext), mats.int, g); add(lf.geo.int, mats.int, g); add(lf.geo.gl, mats.glass, g, { order: 3 });
+      g.matrix.makeRotationY(H.yaw).setPosition(H.wx(lf.px, lf.pz), H.oy + door.d.y0, H.wz(lf.px, lf.pz));
+      G.add(g);
+    }
+    group.add(G);
+    stand.set(q.u.id, G);
+  }
+  return { group, meshes, togs, stand };
 }
 
 // ---------------------------------------------------------------- reach
