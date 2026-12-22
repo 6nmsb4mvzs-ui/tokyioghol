@@ -393,7 +393,7 @@ export function buildCharacter() {
   const props = buildProps(world);
   bones.handL.add(props.pack, props.lighter);
   return {
-    root, fig, bag, hips: bones.hips, torso: bones.spine, chest: bones.chest, neck: bones.neck, head: bones.head, hair: bones.hair,
+    root, fig, bag, hips: bones.hips, torso: bones.spine, chest: bones.chest, neck: bones.neck, head: bones.head, hair: bones.hair, pend: bones.pend, hang: bones.hang,
     armL: { g: bones.upL, low: bones.loL, hand: bones.handL }, armR: { g: bones.upR, low: bones.loR, hand: bones.handR },
     fingers: [[bones.f1L, bones.f2L], [bones.f1R, bones.f2R]], index: [[bones.i1L, bones.i2L], [bones.i1R, bones.i2R]], thumb: [[bones.t1L, bones.t2L], [bones.t1R, bones.t2R]],
     cl: [bones.clL, bones.clR], clRest: [bones.clL.position.clone(), bones.clR.position.clone()],

@@ -10,7 +10,9 @@
 import { Mesher, cross, norm, add, scl, sub, mix } from './mesh.js';
 import { TAU, TORSO, ARM, LEG, clamp01, lerp, sstep, ringPt, torsoW, byHeight } from './rig.js';
 import { ZONE, ARM_CUT, LEG_CUT, torso, arm, legs, upper, sole, rows, skirtW, wob, crease, openA, footX, footW, interp, hand } from './surf.js';
-import { headPoint, NECK, FEAT } from './body.js';
+import { headPoint, buildBody, FEAT } from './body.js';
+import { JEWELS, buildJewel, buildHardware, jewelFlags, setMaker, wrapOf } from './jewel.js';
+import { JT, tileAt, setTile } from './metal.js';
 
 const bits = (...z) => z.reduce((m, k) => m | (1 << ZONE[k]), 0);
 export const has = (f, w) => (' ' + f + ' ').includes(' ' + w + ' ');
@@ -107,25 +109,28 @@ const A = (slot, o) => ({ slot, rail: 'acc', tile: 'ACC', sex: 2, ...o });
 export const ACCS = {
   cap: A('hat'), beanie: A('hat'), skull: A('hat'), beret: A('hat'), bucket: A('hat'),
   glasses: A('glasses'), goggle: A('glasses'),
-  scarf: A('neck'), choker: A('neck'), neck: A('neck'),
+  scarf: A('neck'), tie: A('neck'), banda: A('neck'), webcol: A('neck'), bandana: A('hat'),
   bag: A('bag'), tote: A('bag'), sling: A('bag'), backpack: A('bag'),
-  belt: A('belt'), chain: A('belt'), gloves: A('arms'), armw: A('arms'),
+  belt: A('belt', { tile: 'JEW' }), gloves: A('arms'), armw: A('arms'), fless: A('arms'),
   socks: A('legs'), sockk: A('legs'), legw: A('legs'),
 };
 export const CUTS = {};
-for (const [k, v] of [...Object.entries(TOPS), ...Object.entries(LEGS), ...Object.entries(SKIRTS), ...Object.entries(DRESSES), ...Object.entries(SHOES), ...Object.entries(ACCS)]) CUTS[k] = { cut2: v.cut, ...v, id: k, kind: TOPS[k] ? 'top' : LEGS[k] ? 'legs' : SKIRTS[k] ? 'skirt' : DRESSES[k] ? 'dress' : SHOES[k] ? 'shoe' : 'acc' };
+for (const [k, v] of [...Object.entries(TOPS), ...Object.entries(LEGS), ...Object.entries(SKIRTS), ...Object.entries(DRESSES), ...Object.entries(SHOES), ...Object.entries(ACCS), ...Object.entries(JEWELS)]) CUTS[k] = { cut2: v.cut, ...v, id: k, kind: TOPS[k] ? 'top' : LEGS[k] ? 'legs' : SKIRTS[k] ? 'skirt' : DRESSES[k] ? 'dress' : SHOES[k] ? 'shoe' : JEWELS[k] ? 'jewel' : 'acc' };
 
 export const RAILS = [
   ['tee', 'T-shirts & tops'], ['long', 'Shirts & knitwear'], ['hoodie', 'Hoodies & sweats'], ['jacket', 'Jackets & coats'],
-  ['jeans', 'Jeans & trousers'], ['skirt', 'Skirts & shorts'], ['dress', 'Dresses'], ['shoes', 'Shoes'], ['acc', 'Accessories'],
+  ['jeans', 'Jeans & trousers'], ['skirt', 'Skirts & shorts'], ['dress', 'Dresses'], ['shoes', 'Shoes'], ['acc', 'Accessories'], ['jewel', 'Chains & jewellery'],
 ];
-export const SLOTS = ['top', 'outer', 'bottom', 'shoes', 'belt', 'hat', 'glasses', 'neck', 'bag', 'arms', 'legs'];
+export const SLOTS = ['top', 'outer', 'bottom', 'shoes', 'belt', 'hip', 'hat', 'glasses', 'ear', 'face', 'neck', 'pend', 'bag', 'arms', 'wrist', 'ring', 'legs'];
 
-// details that change the build and not only the picture
-export function geoFlags(cut, flags) {
+// details that change the build and not only the picture (G: the prints, q as in buildCut)
+export function geoFlags(cut, flags, G, q = 1) {
   const c = CUTS[cut];
   if (!c) throw new Error('no cut ' + cut);
+  if (c.kind === 'jewel') return jewelFlags(cut, flags, G, q);
   const o = [];
+  if (cut === 'belt') { if (q) return flags; for (const w of ['wide', 'drape']) if (has(flags, w)) o.push(w); }
+  if (cut === 'armw' && q) return flags;
   if (c.kind === 'dress' && has(flags, 'sleeves')) o.push('sleeves');
   if (c.kind === 'top' && c.slot === 'top' && has(flags, 'crop')) o.push('crop');
   if (cut === 'cap' && has(flags, 'back')) o.push('back');
@@ -168,18 +173,29 @@ const torsoFold = (c, q) => (y, a) => {
 // ---------------------------------------------------------------- building
 // cut, sex, quality (0: people, 1: the player), details -> { mesh, hide: zones of the skin it
 // covers, over: zones of the clothes under it, lift }
-export function buildCut(id, sex, q, flags = '') {
+// env: what else is worn (jewel.js: chains lie on it)
+export function buildCut(id, sex, q, flags = '', env = null) {
   const c0 = CUTS[id], M = new Mesher();
+  if (c0.kind === 'jewel' || RAW[id]) { if (RAW[id]) RAW[id](M, sex, q, flags, env); else buildJewel(M, sex, q, id, flags, env); return { ...M.finish(), hide: 0, over: 0, lift: 0 }; }
   let c = c0;
   if (has(flags, 'crop') && c.kind === 'top') c = { ...c, hem: Math.max(c.hem, 1.0) };
   if (has(flags, 'sleeves') && c.kind === 'dress') c = { ...c, sl: 0.855 };
   const r = { hide: 0, over: 0, lift: c.lift || 0 };
-  ({ top: buildTop, dress: buildTop, legs: buildLegs, skirt: buildSkirt, shoe: buildShoe, acc: buildAcc })[c.kind](M, sex, q, c, r);
-  const m = M.finish(sex);
+  ({ top: buildTop, dress: buildTop, legs: buildLegs, skirt: buildSkirt, shoe: buildShoe, acc: buildAcc })[c.kind](M, sex, q, c, r, flags);
+  let m = M.finish(sex);
+  if (id === 'belt' || (id === 'armw' && q)) { const H = new Mesher(); if (id === 'armw') setTile((u, v) => [u * 0.48, 0.42 + v * 0.56]); buildHardware(H, id, sex, q, flags, m); setTile(null); if (H.P.length) m = join(m, H.finish()); }
   // through the holes of ripped wide trousers the knees show
   if (has(flags, 'rip') && c.kind === 'legs') r.hide &= ~bits('leg2', 'leg3', 'leg4');
   return { ...m, ...r };
 }
+
+// two finished pieces as one
+function join(a, b) {
+  const o = { n: a.n + b.n, idx: a.idx.concat(b.idx.map((i) => i + a.n)) };
+  for (const k of ['pos', 'nor', 'uv', 'si', 'sw', 'ao', 'part', 'lo']) { const x = new a[k].constructor(a[k].length + b[k].length); x.set(a[k]); x.set(b[k], a[k].length); o[k] = x; }
+  return o;
+}
+setMaker((id, sex, q) => (id === 'body' ? buildBody(sex, q, (u, v) => [u, v]) : buildCut(id, sex, q)));
 
 function buildTop(M, sex, q, c, r) {
   const Q = TILE[c.tile || 'TOP'], uvT = (t, y) => at(Q.t, t, clamp01((Q.yT[0] - y) / (Q.yT[0] - Q.yT[1]))), dress = c.kind === 'dress';
@@ -459,7 +475,7 @@ function dome(M, q, sex, o) {
     return { p, uv: o.uv(j / nc, s), w: HW, part: ZONE.extra };
   }, { ref: [0, 1.6, -0.01] });
 }
-function buildAcc(M, sex, q, c, r) {
+function buildAcc(M, sex, q, c, r, flags = '') {
   const uv = (u, v) => [clamp01(u), clamp01(v)], T0 = TORSO[sex], t = [], id = c.id, dy = sex ? -0.004 : 0;
   if (id === 'cap') {
     // crown on the upper half of the tile, peak below
@@ -470,6 +486,11 @@ function buildAcc(M, sex, q, c, r) {
   } else if (id === 'beanie' || id === 'skull') {
     const b = id === 'beanie';
     dome(M, q, sex, { n: q ? 16 : 5, back: (b ? 1.598 : 1.606) + dy, front: (b ? 1.662 : 1.672) + dy, top: (b ? 1.768 : 1.744) + dy, out: (s, a) => (b ? 0.0135 + (s < 0.42 ? 0.0055 : 0) + 0.008 * Math.sin(s * Math.PI) : 0.008), uv: (u, s) => uv(u, 1 - s), up: b ? (s) => 0 : null });
+  } else if (id === 'bandana') {
+    // folded over the forehead, knotted at the back, two ends hanging
+    dome(M, q, sex, { n: q ? 14 : 5, back: 1.606 + dy, front: 1.682 + dy, top: 1.7455 + dy, out: (s, a) => 0.0112 + (q ? 0.0016 * Math.sin(a * 7 + s * 5) * sstep(0.5, -1, Math.cos(a)) : 0), uv: (u, s) => uv(u, 0.62 * (1 - s)) });
+    const K = [0, 1.613 + dy, headPoint(sex, Math.PI, 1.613, 0.012)[2]]; if (q) M.grid(4, 7, (i, j) => { const ph = (i / 4) * Math.PI, a = (j / 7) * TAU; return { p: add(K, [Math.sin(ph) * Math.cos(a) * 0.016, Math.cos(ph) * 0.011, Math.sin(ph) * Math.sin(a) * 0.011]), uv: uv(0.4 + 0.02 * j, 0.7 + 0.03 * i), w: HW, part: ZONE.extra }; }, { ref: K });
+    for (const sd of [-1, 1]) { const n = q ? 7 : 2, L2 = sd > 0 ? 0.13 : 0.105; M.grid(n, q ? 3 : 1, (i, j) => { const t = i / n, u = j / (q ? 3 : 1) - 0.5, wd = 0.012 + 0.03 * Math.sin(Math.min(1, t * 1.15) * 2.2); return { p: [K[0] + sd * (0.006 + 0.034 * t) + u * wd, K[1] - 0.004 - L2 * t, K[2] - 0.004 - 0.016 * Math.sin(t * 2.6) + (q ? 0.004 * Math.sin(u * 6 + t * 5) : 0)], uv: uv(0.5 + 0.4 * u * sd, 0.66 + 0.32 * t), w: [['head', 1 - 0.8 * t], ['hair', 0.8 * t]], part: ZONE.extra }; }, { dir: [0, 0, -1] }); }
   } else if (id === 'beret') {
     dome(M, q, sex, { back: 1.648 + dy, front: 1.674 + dy, top: 1.756 + dy, out: (s, a) => 0.01 + 0.058 * Math.sin(clamp01(s * 1.15) * Math.PI) * (1 + 0.5 * Math.sin(a + 0.4)), uv: (u, s) => uv(u, 1 - s), up: (s, a) => -0.02 * Math.sin(s * Math.PI) * Math.max(0, Math.sin(a + 0.4)) });
   } else if (id === 'bucket') {
@@ -484,43 +505,27 @@ function buildAcc(M, sex, q, c, r) {
     M.grid(q ? 4 : 2, n, (i, j) => { const u = j / n, v = i / (q ? 4 : 2), a = lerp(-0.86, 0.86, u), b = headPoint(sex, a, y, 0.002, 0); return { p: [b[0], y + H * (1 - 2 * v), zAt(a) - 0.002 * v], uv: uv(u, 0.7 * v), w: HW, part: ZONE.extra }; }, { dir: [0, 0, 1] });
     for (const sd of [-1, 1]) M.grid(1, q ? 6 : 2, (i, j) => { const u = j / (q ? 6 : 2), a = lerp(0.86, 1.95, u), b = headPoint(sex, a, y, 0.0045); if (u === 0) b[2] = zAt(0.86); return { p: [sd * (b[0] + 0.002), y + (g ? 0.0095 : 0.0035) * (1 - 2 * i) + 0.004 - 0.004 * u, b[2]], uv: uv(0.05 + 0.9 * u, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { dir: [sd, 0, 0.2] });
     if (g) { const nc = q ? 24 : 8; M.grid(1, nc, (i, j) => { const a = lerp(0.86, TAU - 0.86, j / nc), b = headPoint(sex, a > Math.PI ? a - TAU : a, y + 0.01, 0.011); return { p: [b[0], y + 0.004 + (i ? -0.011 : 0.011) + 0.012 * (1 - Math.cos(a)) * 0.5, b[2]], uv: uv(j / nc, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { ref: [0, y, 0] }); }
-  } else if (id === 'choker' || id === 'neck') {
-    const ck = id === 'choker', nc = q ? 32 : 10, k = NECK[sex];
-    M.grid(1, nc, (i, j) => {
-      const a = -Math.PI + (j / nc) * TAU, cf = (1 + Math.cos(a)) / 2;
-      if (ck) return { p: ringPt(0, 1.507 + (i ? -0.0095 : 0.0095) - 0.004 * Math.cos(a), -0.0055, 0.0545 * k + 0.003, 0.0545 * k + 0.003, 0.0545 * k + 0.003, 0.0575 * k + 0.003, a), uv: uv(j / nc, 0.4 * i), w: [['neck', 1]], part: ZONE.extra };
-      // a chain lying on the chest: a flat ribbon with the links painted
-      T0(1.44, t); const y = 1.462 - 0.105 * Math.pow(cf, 2.4), rr = lerp(0.066, 0.075, cf) * k + 0.018; T0(y, t);
-      const z = Math.cos(a) > 0 ? Math.max(-0.008 + Math.cos(a) * rr, t[4] + (t[2] + 0.028) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(Math.sin(a) * rr) / (t[1] + 0.02), 2.35)), 1 / 2.35) * sstep(0.1, 0.7, Math.cos(a))) : -0.008 + Math.cos(a) * (rr + 0.012);
-      return { p: [Math.sin(a) * rr, y + (i ? -0.007 : 0.007), z + 0.002], uv: uv(j / nc, 0.02 + 0.3 * i), w: [['chest', 0.7], ['neck', 0.3]], part: ZONE.extra };
-    }, { ref: [0, 1.46, -0.05] });
-    T0(1.35, t);
-    const y = ck ? 1.49 : 1.337, z = ck ? 0.0555 * k + 0.004 : t[4] + t[2] + 0.032, h = ck ? 0.012 : 0.022;
-    M.grid(1, 1, (i, j) => ({ p: [(j - 0.5) * 2 * h, y + (0.5 - i) * 2 * h, z], uv: uv(j * 0.5, 0.5 + 0.5 * i), w: [[ck ? 'neck' : 'chest', 1]], part: ZONE.extra }), { dir: [0, 0, 1] });
   } else if (id === 'scarf') {
     const n = q ? 10 : 4, nc = q ? 30 : 10;
     for (const [y0, rr, f] of [[1.492, 0.082, 0.032], [1.462, 0.09, 0.03]]) M.grid(n, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, ph = (i / n) * TAU, rad = rr + f * Math.cos(ph) * 0.75 + (q ? 0.004 * wob(a * 4, ph * 2, 3) : 0); return { p: [Math.sin(a) * rad * 0.98, y0 + Math.sin(ph) * f + 0.01 * Math.cos(a) * -1, -0.008 + Math.cos(a) * rad], uv: uv(j / nc, 0.45 * (i / n)), w: [['neck', 0.6], ['chest', 0.4]], part: ZONE.extra }; }, { ref: null, refRow: null, dir: null });
     for (const [x, y1, len] of [[0.035, 1.45, 0.36], [-0.03, 1.45, 0.29]]) { const m = q ? 12 : 4; M.grid(m, 4, (i, j) => { const y = y1 - (i / m) * len; T0(Math.max(0.95, y), t); const u = j / 4 - 0.5; return { p: [x + u * 0.095, y, t[4] + t[2] + 0.048 - u * u * 0.05 + (q ? 0.004 * Math.sin(u * 14 + y * 9) : 0)], uv: uv(0.25 + u * 0.4, 0.5 + 0.5 * (i / m)), w: torsoW([0, y, 0]), part: ZONE.extra }; }, { dir: [0, 0, 1] }); }
   } else if (id === 'belt') {
-    const nc = q ? 48 : 14, y0 = 0.982, H = q ? [[0.019, 0.02], [0.0185, 0.0245], [-0.0185, 0.0245], [-0.019, 0.02]] : [[0.019, 0.0225], [-0.019, 0.0225]];
-    M.grid(H.length - 1, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, [dy2, o] = H[i], y = y0 + dy2; T0(y, t); return { p: ringPt(0, y - 0.012 * Math.cos(a), t[4], t[1] + o, t[1] + o, t[2] + o, t[3] + o, a, 2.35), uv: uv(j / nc, 0.02 + 0.44 * (i / (H.length - 1))), w: torsoW([0, y, 0]), part: ZONE.extra }; }, { ref: [0, y0, 0] });
+    const nc = q ? 48 : 14, y0 = 0.982, wd = has(flags, 'wide') ? 1.42 : 1, H = (q ? [[0.019, 0.02], [0.0185, 0.0245], [-0.0185, 0.0245], [-0.019, 0.02]] : [[0.019, 0.0225], [-0.019, 0.0225]]).map(([h, o]) => [h * wd, o]);
+    M.grid(H.length - 1, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, [dy2, o] = H[i], y = y0 + dy2; T0(y, t); return { p: ringPt(0, y - 0.012 * Math.cos(a), t[4], t[1] + o, t[1] + o, t[2] + o, t[3] + o, a, 2.35), uv: tileAt(JT.b, j / nc, i / (H.length - 1)), w: torsoW([0, y, 0]), part: ZONE.extra }; }, { ref: [0, y0, 0] });
     T0(y0, t); const z = t[4] + t[2] + 0.031, n = q ? 4 : 1;
-    for (const f of [0, 1]) M.grid(n, n, (i, j) => { const u = j / n - 0.5, v = i / n - 0.5; return { p: [u * 0.066, y0 - 0.012 - v * 0.052, z - (f ? 0.007 : 0.012 * u * u * 4 * 0.4)], uv: uv(0.5 + (u + 0.5) * 0.5, 0.5 + (v + 0.5) * 0.5), w: torsoW([0, y0, 0]), part: ZONE.extra }; }, { dir: [0, 0, f ? -1 : 1] });
-  } else if (id === 'chain') {
-    // a wallet chain from the belt loop to the back pocket, on one side
-    for (const [sag, x0] of [[0.13, 0], [0.19, 0.01]]) { const n = q ? 20 : 6, up = []; for (let i = 0; i <= n; i++) { const u = i / n, a = lerp(0.75, 2.5, u); T0(0.96, t); const b = ringPt(0, 0.965 - sag * Math.sin(u * Math.PI), t[4], t[1] + 0.04, t[1] + 0.04, t[2] + 0.034, t[3] + 0.03, a, 2.2); up.push(b); } M.grid(n, 1, (i, j) => ({ p: [up[i][0] + x0 * Math.sin((i / n) * Math.PI), up[i][1] + (j ? -0.007 : 0.007), up[i][2]], uv: uv(0.02 + 0.96 * (i / n), 0.02 + 0.3 * j), w: [['hips', 0.55], ['thR', 0.45]], part: ZONE.extra }), { ref: [0, 0.9, 0] }); }
-  } else if (id === 'gloves' || id === 'armw') {
+    for (const f of [0, 1]) M.grid(n, n, (i, j) => { const u = j / n - 0.5, v = i / n - 0.5; return { p: [u * 0.066, y0 - 0.012 - v * 0.052 * wd, z - (f ? 0.007 : 0.012 * u * u * 4 * 0.4)], uv: [JT.c(3)[0] + (0.02 + 0.96 * (u + 0.5)) * JT.c(3)[2], JT.c(3)[1] + (0.02 + 0.96 * (v + 0.5)) * JT.c(3)[3]], w: torsoW([0, y0, 0]), part: ZONE.extra }; }, { dir: [0, 0, f ? -1 : 1] });
+  } else if (id === 'gloves' || id === 'armw' || id === 'fless') {
     for (const sd of [-1, 1]) {
-      if (id === 'gloves') hand(M, sex, sd, q, (u, v) => uv(u * 0.5, v), 0.0022);
-      const top = id === 'gloves' ? 0.9 : 1.09, end = id === 'gloves' ? 0.846 : 0.842, W = byHeight([[0.835, 'hand' + (sd < 0 ? 'L' : 'R')], [0.885, 'lo' + (sd < 0 ? 'L' : 'R')], [1.05, 'lo' + (sd < 0 ? 'L' : 'R')], [1.16, 'up' + (sd < 0 ? 'L' : 'R')]]);
-      arm(M, sex, sd, { top, end, ease: () => (id === 'gloves' ? 0.005 : 0.0042), n: id === 'gloves' ? 2 : q ? 16 : 4, nc: q ? 22 : 8, keep: [], uv: (a, y) => uv(0.5 + 0.5 * a, (top - y) / (top - end)), zone: ZONE.arm4, fold: q && id === 'armw' ? (y, a) => 0.0016 * Math.sin(y * 110 + 1.4 * Math.sin(a)) : null, w: () => (y) => W(y) });
+      const gl = id !== 'armw'; if (gl) hand(M, sex, sd, q, (u, v) => uv(u * 0.5, v), 0.0022, id === 'fless');
+      const top = gl ? 0.9 : 1.09, end = gl ? 0.846 : 0.842, W = byHeight([[0.835, 'hand' + (sd < 0 ? 'L' : 'R')], [0.885, 'lo' + (sd < 0 ? 'L' : 'R')], [1.05, 'lo' + (sd < 0 ? 'L' : 'R')], [1.16, 'up' + (sd < 0 ? 'L' : 'R')]]);
+      arm(M, sex, sd, { top, end, ease: () => (gl ? 0.005 : 0.0042), n: gl ? 2 : q ? 16 : 4, nc: q ? 22 : 8, keep: [], uv: (a, y) => uv(0.5 + 0.5 * a, (top - y) / (top - end)), zone: ZONE.arm4, fold: q && id === 'armw' ? (y, a) => 0.0016 * Math.sin(y * 110 + 1.4 * Math.sin(a)) : null, w: () => (y) => W(y) });
       if (id === 'armw') {
         // over the back of the hand, the thumb free
         const n = q ? 6 : 2, nc = q ? 20 : 8, X = sd * 0.165, k = sex ? 0.9 : 1;
         M.grid(n, nc, (i, j) => { const y = lerp(0.85, 0.797, i / n), a = -Math.PI + (j / nc) * TAU, z = sstep(0.862, 0.815, y); return { p: ringPt(X, y, -0.011 - 0.002 * z, 0.0195 * k + 0.003, 0.0195 * k + 0.003, lerp(0.028, 0.0395, z) * k + 0.003, lerp(0.028, 0.0375, z) * k + 0.003, a, 2.5), uv: uv(0.25 * (j / nc), 0.02 + 0.3 * (i / n)), w: [['hand' + (sd < 0 ? 'L' : 'R'), 1]], part: ZONE.arm4 }; }, { refRow: () => [X, 0.82, -0.011] });
       }
     }
-    if (id === 'gloves') r.hide |= bits('hand'); else r.hide |= bits('arm4');
+    if (id === 'gloves') r.hide |= bits('hand'); else if (id === 'armw') r.hide |= bits('arm4');
   } else if (id === 'socks' || id === 'sockk' || id === 'legw') {
     const top = id === 'socks' ? 0.235 : id === 'sockk' ? 0.6 : 0.4, end = id === 'legw' ? 0.045 : 0.08, lw = id === 'legw';
     for (const sd of [-1, 1]) { const s = sd < 0 ? 'L' : 'R', W = byHeight([[0.05, 'ft' + s], [0.13, 'sh' + s], [0.4, 'sh' + s], [0.535, 'th' + s]]), l = [], n = Math.round((top - end) / (q ? 0.018 : 0.07)), nc = q ? 26 : 9, R = rows(top, end, n, q ? [top - 0.006] : []);
@@ -529,6 +534,33 @@ function buildAcc(M, sex, q, c, r) {
     r.hide |= id === 'sockk' ? bits('leg3', 'leg4', 'leg5') : id === 'legw' ? bits('leg4', 'leg5') : bits('leg5');
   } else buildBag(M, sex, q, c, r, uv);
 }
+
+// neckties, bandanas and collars lie on the shirt: built on the slim figure (see jewel.js)
+const NW = byHeight([[1.45, 'chest'], [1.54, 'neck']]), TX = (u, v) => [clamp01(u), clamp01(v)];
+const RAW = {
+  tie(M, sex, q, f, env) {
+    const W = wrapOf(sex, f, env), wide = has(f, 'wide'), yK = 1.462, y1 = wide ? 1.1 : 1.07, n = q ? 18 : 6, m = q ? 6 : 2, w0 = wide ? 0.0165 : 0.013, w1 = wide ? 0.05 : 0.034, up = q ? 0 : 0.007;
+    // round the neck, under a collar if there is one
+    const nc = q ? 30 : 10; M.grid(1, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, y = 1.476 + (i ? -0.0095 : 0.0095) - 0.012 * Math.max(0, Math.cos(a)), r = W.neck.at(a, 1.49) + 0.0045 + 0.006 * i; return { p: [Math.sin(a) * r, y, -0.006 + Math.cos(a) * r], uv: TX(j / nc, 0.93 + 0.06 * i), w: NW(y), part: ZONE.extra }; }, { ref: [0, 1.47, -0.006] });
+    let zp = 0; const Z = []; for (let i = 0; i <= n; i++) { const y = lerp(yK - 0.012, y1, i / n); zp = Math.max(W.chest.pt(0, y, 0.0065 + up)[2], zp - 0.0035 - (y < 1.24 ? 0.002 : 0)); Z.push(zp); }
+    M.grid(n + 1, m, (i, j) => { const u = j / m - 0.5, tip = i > n, t = Math.min(1, i / n), y = lerp(yK - 0.012, y1, t) - (tip ? w1 * 0.5 * (1 - 2 * Math.abs(u)) : 0), wd = lerp(w0, w1, Math.pow(t, 0.8)); return { p: [u * wd, y, Z[Math.min(n, i)] + 0.002 * (1 - 4 * u * u) + (tip ? 0 : 0)], uv: TX(0.5 + u * (wd / 0.05) * 0.46, 0.03 + 0.86 * (tip ? 1 - 0.0 : t * 0.96) - (tip ? 0.0 : 0)), w: torsoW([0, y, 0]), part: ZONE.extra }; }, { dir: [0, 0, 1] });
+    // the knot
+    const K = W.chest.pt(0, yK, 0.009 + up), kw = wide ? 0.018 : 0.0145; M.grid(q ? 5 : 2, q ? 6 : 3, (i, j) => { const v = i / (q ? 5 : 2), u = (j / (q ? 6 : 3)) * 2 - 1, wd = kw * lerp(1, 0.62, v); return { p: [u * wd, yK + 0.0125 - 0.028 * v, K[2] + 0.0055 * Math.sqrt(Math.max(0, 1 - u * u)) * Math.sin(0.35 + v * 2.4) - 0.002], uv: TX(0.5 + u * 0.2, 0.9 + 0.03 * v), w: NW(yK), part: ZONE.extra }; }, { dir: [0, 0, 1] });
+    if (q) M.grid(n, 1, (i, j) => { const t = i / n, wd = lerp(w0, w1, Math.pow(t, 0.8)); return { p: [(j - 0.5) * wd * 0.96, lerp(yK - 0.012, y1, t), Z[i] - 0.0016], uv: TX(0.5 + (j - 0.5) * 0.3, 0.03 + 0.8 * t), w: torsoW([0, lerp(yK - 0.012, y1, t), 0]), part: ZONE.extra, ao: 0.6 }; }, { dir: [0, 0, -1] });
+  },
+  // a square of cloth folded to a triangle: rolled round the neck, the point on the chest
+  banda(M, sex, q, f, env) {
+    const W = wrapOf(sex, f, env), nc = q ? 34 : 10, n = q ? 6 : 3;
+    const roll = (a) => { const y = 1.474 - 0.018 * Math.max(0, Math.cos(a)); return [y, Math.max(W.neck.at(a, 1.49) + 0.013, W.chest.at(a, y) * 0.94 + 0.002)]; }, ang = (i) => -Math.PI + (i / nc) * TAU;
+    M.grid(nc, n, (i, j) => { const a = ang(i), ph = (j / n) * TAU, [y, r0] = roll(a), r = r0 + 0.0105 * Math.cos(ph); return { p: [Math.sin(a) * r, y + 0.0135 * Math.sin(ph) + (q ? 0.002 * Math.sin(a * 6 + ph) : 0), -0.006 + Math.cos(a) * r], uv: TX(i / nc, 0.02 + 0.18 * (j / n)), w: NW(y), part: ZONE.extra }; }, { refRow: (i) => { const a = ang(i + 0.5), [y, r] = roll(a); return [Math.sin(a) * r, y, -0.006 + Math.cos(a) * r]; } });
+    const m = q ? 14 : 4, k = q ? 14 : 4; let Zp = []; M.grid(m, k, (i, j) => { const v = i / m, u = (j / k) * 2 - 1, y = 1.468 - 0.135 * v - 0.012 * (1 - Math.abs(u)) * v, hw = 0.074 * (1 - v) + 0.0015, x = u * hw; let a = 0.4; for (let e = 0; e < 5; e++) a = Math.asin(clamp01(Math.abs(x) / W.chest.at(a, y))); const z = Math.max(W.chest.pt(a, y, 0.006)[2], (Zp[j] ?? 0) - 0.004) + (q ? 0.0035 * Math.sin(u * 7 + v * 3) * (1 - v) : 0); Zp[j] = z; return { p: [x, y, z], uv: TX(0.5 + 0.46 * u * (1 - v), 0.24 + 0.74 * v), w: torsoW([x * 0.7, y, 0]), part: ZONE.extra }; }, { dir: [0, 0, 1] });
+  },
+  // a wide collar cut like a spider's web, lying on the shoulders
+  webcol(M, sex, q, f, env) {
+    const W = wrapOf(sex, f, env), n = q ? 9 : 3, nc = q ? 48 : 16;
+    M.grid(n, nc, (i, j) => { const v = i / n, a = -Math.PI + (j / nc) * TAU, e = lerp(0.98, 0.1, Math.pow(v, 0.9)) - 0.1 * Math.max(0, Math.cos(a)) * v, r = W.dome.at(a, e) + 0.0045; return { p: [W.dome.cx + Math.sin(a) * Math.cos(e) * r, W.dome.oy + Math.sin(e) * r, W.dome.cz + Math.cos(a) * Math.cos(e) * r], uv: TX(j / nc, 0.02 + 0.96 * v), w: v < 0.12 ? NW(1.49) : (() => { const x = Math.sin(a) * Math.cos(e) * r, y = W.dome.oy + Math.sin(e) * r; return torsoW([x * 1.1, Math.min(y, 1.44), 0]); })(), part: ZONE.extra }; }, { ref: [0, 1.3, 0] });
+  },
+};
 
 // bags: hung over a shoulder, across the body, or on the back
 function boxy(M, q, c, h, uv, w, o = {}) {

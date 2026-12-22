@@ -7,7 +7,7 @@ import { fitScore } from '../world/npc/look.js';
 
 export const RAIL_NAME = Object.fromEntries(RAILS);
 // the lettering on the plate over a rail
-export const RAIL_SIGN = { tee: 'T-SHIRTS', long: 'SHIRTS & KNITS', hoodie: 'HOODIES', jacket: 'JACKETS', jeans: 'JEANS & PANTS', skirt: 'SKIRTS & SHORTS', dress: 'DRESSES', shoes: 'SHOES', acc: 'ACCESSORIES' };
+export const RAIL_SIGN = { tee: 'T-SHIRTS', long: 'SHIRTS & KNITS', hoodie: 'HOODIES', jacket: 'JACKETS', jeans: 'JEANS & PANTS', skirt: 'SKIRTS & SHORTS', dress: 'DRESSES', shoes: 'SHOES', acc: 'ACCESSORIES', jewel: 'CHAINS & JEWELLERY' };
 const FILL = 8;      // the fewest pieces on a rail of a shop with its own label
 const HANG = new Set(['tee', 'long', 'hoodie', 'jacket', 'jeans', 'skirt', 'dress']);
 
@@ -21,6 +21,8 @@ const BY_THEME = {
   gothsilver: 'dark', goth: 'dark', boxlogo: 'street', apecamo: 'street', surfscript: 'skate', triskate: 'skate', skateshop: 'skate', avantgarde: 'arch', brutalist: 'arch', basics: 'basic', basics2: 'basic', fastfashion: 'fast', minimalchain: 'minimal',
   swoosh: 'sport', threestripe: 'sport', greymile: 'sport', resale: 'sport', vintagecl: 'vintage', vintage3: 'vintage', y2kthrift: 'y2k', denim: 'denim', jpstreet: 'street', handbags: 'lux', jeweller: 'lux', watches: 'lux',
 };
+// shops that keep no chains and rings
+const PLAIN = new Set(['sport', 'basic', 'minimal']);
 const LUX = new Set(['Prada', 'Gucci', 'Versace', 'Gianni Versace', 'Balenciaga', 'Christian Dior', 'Jean Paul Gaultier', 'Maison Margiela', 'Roberto Cavalli', 'Helmut Lang', 'Vivienne Westwood', 'Raf Simons', 'Stuart Weitzman']);
 const key = (s) => String(s).normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
 const LABEL = new Map();
@@ -34,12 +36,12 @@ const rngOf = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5
 // → { rails: [ids of the rails, the fullest first], items: { rail: [piece, ...] } }
 export function assort(v) {
   if (v._stock) return v._stock;
-  const T = v.theme || {}, id = T.id || '', own = labelOf(v.name), [W, dear = 0] = P[BY_THEME[id] || (v.kind === 'vintage' ? 'vintage' : v.kind === 'boutique' ? 'lux' : 'street')];
-  const r = rngOf(((v.seed || 0) ^ 0x51ab) >>> 0), alone = own && LABEL.get(own) >= 11, lux = BY_THEME[id] === 'lux' || v.kind === 'boutique', styles = Object.entries(W);
+  const T = v.theme || {}, id = T.id || '', own = labelOf(v.name), sort = BY_THEME[id] || (v.kind === 'vintage' ? 'vintage' : v.kind === 'boutique' ? 'lux' : 'street'), [W, dear = 0] = P[sort];
+  const r = rngOf(((v.seed || 0) ^ 0x51ab) >>> 0), alone = own && LABEL.get(own) >= 11, lux = sort === 'lux' || (v.kind === 'boutique' && sort !== 'dark'), styles = Object.entries(W);
   const box = v.room ? (v.room.x1 - v.room.x0) * (v.room.z1 - v.room.z0) : 50, most = Math.round(9 + Math.min(9, box / 11));
   const by = {}; for (const [q] of RAILS) by[q] = [];
   for (const it of ITEMS) {
-    if (it.sh === 'backpack') continue;
+    if (it.sh === 'backpack' || (it.rail === 'jewel' && PLAIN.has(sort) && !(own && key(it.b) === own))) continue;
     const mine = key(it.b) === own && !!own; let w = 0;
     {
       for (const [s, k] of styles) w += k * fitScore(it, s);
@@ -53,7 +55,9 @@ export function assort(v) {
   for (const [q] of RAILS) {
     // a label with a line of its own hangs that, and fills a short rail up with what goes with it
     const L = by[q].sort((a, b) => (b[2] - a[2]) || b[0] - a[0]), mine = alone ? L.filter((e) => e[2]).length : 0; if (alone && !mine) continue;
-    const l = L.slice(0, alone ? Math.min(most, Math.max(mine, FILL)) : most).map((e) => e[1]);
+    // small things take little room: a goth shop has a wall full of silver
+    const top = q === 'jewel' ? (sort === 'dark' ? 24 : most) : most;
+    const l = L.slice(0, alone ? Math.min(top, Math.max(mine, FILL)) : top).map((e) => e[1]);
     if (l.length < 3) continue;
     // the same labels and cuts next to each other, as somebody tidying up would hang them
     l.sort((a, b) => ((key(b.b) === own) - (key(a.b) === own)) * !!own || (a.b < b.b ? -1 : a.b > b.b ? 1 : a.sh < b.sh ? -1 : a.sh > b.sh ? 1 : a.eu - b.eu));

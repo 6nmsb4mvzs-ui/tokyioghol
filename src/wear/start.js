@@ -9,5 +9,8 @@ export const OWN = [
   own('tops', 'Worn-out high-tops', 'high', ['d8d2c6', '6a4636'], { f: 'suede wash' }),
   own('band', 'Bone-print thermal', 'ls', ['d6d0c2', '2a2a2e'], { g: [['bones', '2a2a2e']], f: 'waffle wash' }),
   own('cords', 'Black work trousers', 'baggy', ['26262a'], { f: 'work canvas wash' }),
+  own('chain', 'Double wallet chain from a flea market', 'chain', ['b9bbc2'], { f: 'curb heavy two' }),
+  own('neck', 'Two chains with a cross', 'neck', ['c6c8ce'], { g: [['cross', 'c6c8ce']], f: 'cable l2' }),
+  own('cuff', 'Studded leather cuff', 'cuff', ['1a1a1c'], { f: 'pyr2 leather' }),
 ];
-export const OUTFIT0 = { outer: 'own-camo', top: 'own-tank', bottom: 'own-jeans', belt: 'own-belt', shoes: 'own-tops' };
+export const OUTFIT0 = { outer: 'own-camo', top: 'own-tank', bottom: 'own-jeans', belt: 'own-belt', shoes: 'own-tops', pend: 'own-neck', hip: 'own-chain', wrist: 'own-cuff' };

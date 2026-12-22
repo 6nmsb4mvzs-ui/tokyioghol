@@ -291,6 +291,9 @@ export function posePerson(n, t, dt) {
   OFF[0] = ox; OFF[1] = oy; OFF[2] = oz;
   rot(B.hips, V[0], V[1], V[2]); rot(B.spine, V[3], V[4], V[5]); rot(B.chest, V[6], V[7], V[8]); rot(B.neck, V[9], V[10], V[11]); rot(B.head, V[12], V[13], V[14]);
   rot(B.hair, clamp(-0.05 * n.v * wW - V[12] * 0.35, -0.3, 0.3) + 0.012 * sin(t * 2.1 + s0) + 0.02 * wW * cos(n.ph * TAU * 2), 0, 0.012 * wob(t, s0));
+  // necklaces and chains at the hip hang down however the body leans
+  rot(B.pend, clamp(-(V[0] + V[3] + V[6]) - 0.05 * wW * (1 + sin(n.ph * TAU * 2)), -1.2, 0.03), 0, clamp(-(V[2] + V[5] + V[8]), -0.2, 0.2) + 0.05 * wW * sin(n.ph * TAU));
+  rot(B.hang, clamp(-V[0] + 0.14 * wW * sin(n.ph * TAU + 0.7), -0.7, 0.6), 0, max(-0.02, -V[2] + 0.04 * wW * (1 + cos(n.ph * TAU * 2))));
   // legs: from the hip joint (in the hips' frame) to the ankle
   const hq = B.hips * 4, qx = -Q[hq], qy = -Q[hq + 1], qz = -Q[hq + 2], qw = Q[hq + 3], shx = S ? S[B.hips * 3] : 1, a = THIGH * legK, b = SHIN * legK, hipY = HIP_Y * legK + oy;
   for (let i = 0; i < 2; i++) {

@@ -151,9 +151,9 @@ export function legs(M, sex, o) {
 }
 
 // ---------------------------------------------------------------- hands
-const FZ = [0.0225, 0.0045, -0.0135, -0.0305], FL = [0.067, 0.074, 0.069, 0.055], FR = [0.0088, 0.009, 0.0086, 0.0076];
+export const FZ = [0.0225, 0.0045, -0.0135, -0.0305], FL = [0.067, 0.074, 0.069, 0.055], FR = [0.0088, 0.009, 0.0086, 0.0076];
 // q 0: the three outer fingers in one piece; 1: every finger. uv(u, v): place inside the hand's tile.
-export function hand(M, sex, sd, q, uv, grow = 0) {
+export function hand(M, sex, sd, q, uv, grow = 0, less = false) {
   const s = sd < 0 ? 'L' : 'R', k = sex ? 0.9 : 1, X = sd * 0.165, H = 'hand' + s;
   const palm = [[0.868, 0.0205, 0.0265, 0], [0.852, 0.0185, 0.0275, 0], [0.836, 0.0172, 0.033, -0.001], [0.815, 0.0165, 0.0385, -0.003], [0.796, 0.0148, 0.0395, -0.004], [0.783, 0.0118, 0.0385, -0.004]];
   const PW = (y) => { const t = sstep(0.862, 0.846, y); return [['lo' + s, 1 - t], [H, t]]; };
@@ -166,7 +166,7 @@ export function hand(M, sex, sd, q, uv, grow = 0) {
   }, { refRow: () => [X, 0.82, -0.012], cap1: { uv: uv(0.27, 0.5), smooth: !!q } });
   const fing = (z, rz, len, r, a1, a2, col) => {
     const y0 = 0.79, y1 = 0.786 - 0.033, y2 = 0.786 - len, hx = X - sd * 0.0055;
-    const prof = q
+    const prof = less ? [[y0 + 0.004, 0.95, 0], [y0 - 0.012, 0.99, 0], [y1 + 0.007, 0.97, 0.002]] : q
       ? [[y0 + 0.004, 0.86, 0], [y0 - 0.012, 0.98, 0], [y1 + 0.006, 0.93, 0.0022], [y1, 1.0, 0.003], [y1 - 0.007, 0.92, 0.0036], [lerp(y1, y2, 0.6), 0.84, 0.0055], [y2 + 0.007, 0.7, 0.007], [y2 + 0.002, 0.42, 0.0078]]
       : [[y0 + 0.004, 0.95, 0], [y1, 0.97, 0.003], [y2 + 0.008, 0.72, 0.007]];
     const n = q ? 8 : 5;
@@ -174,17 +174,17 @@ export function hand(M, sex, sd, q, uv, grow = 0) {
       const [y, f, cv] = prof[i], a = -Math.PI + (j / n) * TAU;
       const t = sstep(y1 + 0.007, y1 - 0.007, y), t0 = sstep(0.793, 0.78, y);
       return { p: ringPt(hx - sd * cv, y, z, r * f * k + grow, r * f * k + grow, rz * f * k + grow, rz * f * k + grow, a, 2.2), uv: uv(0.02 + 0.115 * col + 0.1 * (j / n), 0.54 + 0.44 * clamp01((0.794 - y) / 0.085)), w: [[H, 1 - t0], [a1 + s, t0 * (1 - t)], [a2 + s, t0 * t]], part: ZONE.hand };
-    }, { refRow: (i) => [hx, (prof[i][0] + prof[i + 1][0]) / 2, z], cap1: { uv: uv(0.07 + 0.115 * col, 0.98), smooth: true, p: [hx - sd * 0.0078, y2, z] } });
+    }, { refRow: (i) => [hx, (prof[i][0] + prof[i + 1][0]) / 2, z], cap1: less ? null : { uv: uv(0.07 + 0.115 * col, 0.98), smooth: true, p: [hx - sd * 0.0078, y2, z] } });
   };
   const zk = (z) => -0.01 + (z + 0.004) * k;
   if (q) for (let f = 0; f < 4; f++) fing(zk(FZ[f]), FR[f] * 1.02, FL[f] * (sex ? 0.95 : 1), FR[f] * 0.95, f ? 'f1' : 'i1', f ? 'f2' : 'i2', f);
   else { fing(zk(FZ[0]), 0.0092, 0.066, 0.0088, 'i1', 'i2', 0); fing(zk(-0.0135), 0.0268, 0.07, 0.0088, 'f1', 'f2', 2); }
   // the thumb: from the root of the hand forwards and down
   const A = [X - sd * 0.003, 0.846, 0.008], B = [X - sd * 0.0085, 0.807, 0.031 * k], C = [X - sd * 0.015, 0.773, 0.0395 * k];
-  const path = q ? [[A, 0.0135, 0], [mix(A, B, 0.5), 0.0125, 0.3], [B, 0.0108, 1], [mix(B, C, 0.5), 0.0098, 2], [mix(B, C, 0.9), 0.0078, 2]] : [[A, 0.013, 0], [B, 0.0108, 1], [mix(B, C, 0.85), 0.0085, 2]];
+  const path = less ? [[A, 0.0135, 0], [mix(A, B, 0.5), 0.0125, 0.3], [mix(A, B, 0.92), 0.0112, 0.85]] : q ? [[A, 0.0135, 0], [mix(A, B, 0.5), 0.0125, 0.3], [B, 0.0108, 1], [mix(B, C, 0.5), 0.0098, 2], [mix(B, C, 0.9), 0.0078, 2]] : [[A, 0.013, 0], [B, 0.0108, 1], [mix(B, C, 0.85), 0.0085, 2]];
   const n = q ? 8 : 5;
   M.tube(path.map(([c, r, w]) => ({ c, rx: r * k + grow, rz: r * 0.92 * k + grow, w: w < 1 ? [[H, 1 - w], ['t1' + s, w]] : w === 1 ? [['t1' + s, 0.5], ['t2' + s, 0.5]] : [['t2' + s, 1]] })), n,
-    { up: [0, 0, 1], uv: (u, v) => uv(0.56 + 0.12 * u, 0.54 + 0.44 * v), cap1: { p: C, uv: uv(0.62, 0.98), smooth: true }, isl: 0 });
+    { up: [0, 0, 1], uv: (u, v) => uv(0.56 + 0.12 * u, 0.54 + 0.44 * v), cap1: less ? null : { p: C, uv: uv(0.62, 0.98), smooth: true }, isl: 0 });
 }
 
 // ---------------------------------------------------------------- feet and shoes

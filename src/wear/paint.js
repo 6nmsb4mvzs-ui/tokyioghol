@@ -4,6 +4,7 @@
 // every pixel: weave, wash and fading, creases that sit where the model has them, soft shadow.
 // No DOM needed: it runs in a worker, or on the page if there is none.
 import { CUTS, TILE, SHU, has } from './shapes.js';
+import { OUT, PICTURED, kindOf } from './metal.js';
 import { TAU, clamp01, lerp, sstep } from './rig.js';
 import { crease, wob } from './surf.js';
 import { MOTIF, spike, poly, starPts } from './motifs.js';
@@ -49,7 +50,9 @@ function fabricOf(it, c) {
   if (['crew', 'hoodie', 'hoodc', 'zip', 'zipc', 'vesthood', 'sweat', 'wsweat', 'varsity'].includes(id)) return 'fleece';
   if (c.kind === 'shoe') return has(f, 'canvas') ? 'canvas' : 'leather';
   if (['cap', 'bucket', 'tote', 'backpack', 'sling'].includes(id)) return 'canvas';
-  if (['bag', 'belt', 'choker'].includes(id)) return 'leather';
+  if (['bag', 'belt'].includes(id) || c.kind === 'jewel') return has(f, 'velvet') ? 'velour' : 'leather';
+  if (id === 'tie') return 'satin';
+  if (id === 'fless') return 'knit';
   return 'cotton';
 }
 
@@ -58,6 +61,7 @@ function fabricOf(it, c) {
 const PAT = {
   stripe: (x, y, P, k) => (((y / k.w) % 1 + 1) % 1 < 0.5 ? null : P[1]),
   plaid: (x, y, P, k) => { const u = ((x / k.w) % 1 + 1) % 1, v = ((y / k.w) % 1 + 1) % 1, a = u < 0.42 ? 1 : 0, b = v < 0.42 ? 1 : 0; if (Math.abs(u - 0.7) < 0.025 || Math.abs(v - 0.7) < 0.025) return P[4]; if (Math.abs(u - 0.21) < 0.02 || Math.abs(v - 0.21) < 0.02) return P[2]; return a + b === 2 ? P[1] : a + b === 1 ? mixc(P[0], P[1], 0.5) : null; },
+  check: (x, y, P, k) => ((Math.floor(x / k.w) + Math.floor(y / k.w)) & 1 ? P[1] : null),
   gingham: (x, y, P, k) => { const a = (((x / k.w) % 1) + 1) % 1 < 0.5 ? 1 : 0, b = (((y / k.w) % 1) + 1) % 1 < 0.5 ? 1 : 0; return a + b === 2 ? P[1] : a + b === 1 ? mixc(P[0], P[1], 0.5) : null; },
   hound: (x, y, P) => { const u = ((x / 3.2) % 1 + 1) % 1 * 4, v = ((y / 3.2) % 1 + 1) % 1 * 4, i = Math.floor(u), j = Math.floor(v), g = [[1, 1, 0, 0], [1, 1, 1, 0], [0, 1, 1, 1], [0, 0, 1, 0]]; return g[j][i] ? P[1] : null; },
   argyle: (x, y, P) => { const u = x / 9, v = y / 13, a = Math.abs((((u + v) % 1) + 1) % 1 - 0.5), b = Math.abs((((u - v) % 1) + 1) % 1 - 0.5); if (a < 0.022 || b < 0.022) return P[4]; const i = Math.floor(u + v) + Math.floor(u - v); return ((i % 2) + 2) % 2 ? P[1] : null; },
@@ -122,10 +126,10 @@ function tools(sh, r, base, mirror) {
     zip(x, y0, y1, col, met, w = 0.55) {
       T.fill(col, x - w, y0, w * 2, y1 - y0);
       C((c) => { c.strokeStyle = css(met); c.lineWidth = w * 0.85; c.setLineDash([0.2, 0.14]); linePath(c, [[x, y0], [x, y1]]); c.stroke(); c.setLineDash([]); c.fillStyle = css(met); c.fillRect(x - 0.45, y0 + 0.8, 0.9, 1.0); c.fillRect(x - 0.22, y0 + 1.6, 0.44, 2.2); c.strokeStyle = css(BLACK, 0.6); c.lineWidth = 0.1; c.strokeRect(x - 0.45, y0 + 0.8, 0.9, 1.0); });
-      M((c) => { c.fillStyle = 'rgba(170,0,0,1)'; c.fillRect(x - w * 0.5, y0, w, y1 - y0); c.strokeStyle = 'rgba(80,0,0,1)'; c.lineWidth = 0.3; linePath(c, [[x - w * 1.2, y0], [x - w * 1.2, y1]]); c.stroke(); linePath(c, [[x + w * 1.2, y0], [x + w * 1.2, y1]]); c.stroke(); });
+      M((c) => { c.fillStyle = 'rgba(170,0,255,1)'; c.fillRect(x - w * 0.42, y0, w * 0.84, y1 - y0); c.fillRect(x - 0.45, y0 + 0.8, 0.9, 1); c.fillRect(x - 0.22, y0 + 1.6, 0.44, 2.2); c.strokeStyle = 'rgba(80,0,0,1)'; c.lineWidth = 0.3; linePath(c, [[x - w * 1.2, y0], [x - w * 1.2, y1]]); c.stroke(); linePath(c, [[x + w * 1.2, y0], [x + w * 1.2, y1]]); c.stroke(); });
     },
     button(x, y, rr, col) { C((c) => { c.fillStyle = css(BLACK, 0.45); c.beginPath(); c.arc(x + 0.06, y + 0.12, rr * 1.12, 0, TAU); c.fill(); c.fillStyle = css(col); c.beginPath(); c.arc(x, y, rr, 0, TAU); c.fill(); c.fillStyle = css(BLACK, 0.55); for (const [a, b] of [[-1, 0], [1, 0]]) { c.beginPath(); c.arc(x + a * rr * 0.3, y + b, rr * 0.16, 0, TAU); c.fill(); } c.strokeStyle = css(WHITE, 0.35); c.lineWidth = rr * 0.16; c.beginPath(); c.arc(x, y, rr * 0.82, Math.PI, 1.6 * Math.PI); c.stroke(); }); },
-    stud(x, y, rr, col = [198, 200, 206]) { C((c) => { const g = c.createRadialGradient(x - rr * 0.35, y - rr * 0.4, rr * 0.05, x, y, rr); g.addColorStop(0, '#fff'); g.addColorStop(0.45, css(col)); g.addColorStop(1, css(mixc(col, BLACK, 0.75))); c.fillStyle = g; c.beginPath(); c.arc(x, y, rr, 0, TAU); c.fill(); }); },
+    stud(x, y, rr, col = [198, 200, 206]) { C((c) => { const g = c.createRadialGradient(x - rr * 0.35, y - rr * 0.4, rr * 0.05, x, y, rr); g.addColorStop(0, '#fff'); g.addColorStop(0.45, css(col)); g.addColorStop(1, css(mixc(col, BLACK, 0.75))); c.fillStyle = g; c.beginPath(); c.arc(x, y, rr, 0, TAU); c.fill(); }); M((c) => { c.fillStyle = 'rgba(140,0,255,1)'; c.beginPath(); c.arc(x, y, rr, 0, TAU); c.fill(); }); },
     // a small label sewn on
     tag(x, y, w, h, col, txt, tc) { T.patch(`M${x} ${y}h${w}v${h}h${-w}Z`, col); C((c) => { c.save(); c.translate(x + w / 2, y + h / 2); c.fillStyle = css(tc); c.font = `700 ${h * 0.5}px Helvetica, Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; const m = c.measureText(txt).width; if (m > w * 0.86) c.scale((w * 0.86) / m, 1); c.fillText(txt, 0, 0.02); c.restore(); }); },
     cut(d) { sh.on(sh.C, r, (c) => { c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(new Path2D(d)); }, mirror); sh.on(sh.P, r, (c) => { c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(new Path2D(d)); }, mirror); },
@@ -169,10 +173,10 @@ export function paintGarment(it, S, o = {}) {
   const blue = fab === 'denim' && main[2] > main[0] + 12;
   x.st = fab === 'denim' ? (blue ? [196, 146, 78] : dark ? [128, 126, 130] : mixc(main, WHITE, 0.45)) : fab === 'canvas' || has(it.f, 'work') ? mixc(main, WHITE, 0.5) : mixc(main, dark ? WHITE : BLACK, 0.3);
   if (has(it.f, 'k')) x.st = [60, 58, 62];
-  x.metal = has(it.f, 'gold') ? [196, 158, 78] : [188, 190, 196];
+  x.metal = has(it.f, 'gold') ? [196, 158, 78] : has(it.f, 'gun') ? [116, 119, 127] : has(it.f, 'blk') ? [46, 46, 51] : [188, 190, 196]; x.flat = !!o.flat;
   x.wash = (has(it.f, 'wash') ? 0.55 : 0) + (has(it.f, 'fade') ? 0.45 : 0) + (fab === 'denim' ? 0.32 : 0) + (has(it.f, 'whisk') ? 0.2 : 0);
   sh.C.fillStyle = css(main); sh.C.fillRect(0, 0, S, S);
-  ({ top: paintTop, dress: paintTop, legs: paintLegs, skirt: paintSkirt, shoe: paintShoe, acc: paintAcc })[c.kind](x);
+  ({ top: paintTop, dress: paintTop, legs: paintLegs, skirt: paintSkirt, shoe: paintShoe, acc: paintAcc, jewel: paintJew })[c.kind](x);
   return finish(x, F, o);
 }
 
@@ -188,7 +192,7 @@ function pattern(x, regs) {
   if (n === 'acid') P[1] = x.has2 && lum(second) > lum(main) ? second : mixc(main, WHITE, 0.6);
   const f = PAT[n], C = sh.C;
   if (f) {
-    const w = { stripe: x.c.kind === 'acc' ? 2.6 : [2.6, 4.2, 7][Math.floor(R() * 3)], plaid: [7, 10, 5][Math.floor(R() * 3)], gingham: 2.2, dots: 3.2, leo: 3.4 + R() * 1.6, zebra: 0 }[n];
+    const w = { stripe: x.c.kind === 'acc' ? 2.6 : [2.6, 4.2, 7][Math.floor(R() * 3)], plaid: [7, 10, 5][Math.floor(R() * 3)], gingham: 2.2, check: 2.1, dots: 3.2, leo: 3.4 + R() * 1.6, zebra: 0 }[n];
     const id = C.getImageData(0, 0, S, S), D = id.data;
     for (const r of regs) {
       const x0 = Math.floor(r.R[0] * S), y0 = Math.floor(r.R[1] * S), x1 = Math.min(S, Math.ceil((r.R[0] + r.R[2]) * S)), y1 = Math.min(S, Math.ceil((r.R[1] + r.R[3]) * S)), kx = r.W / (r.R[2] * S), ky = r.H / (r.R[3] * S), k = { w, r: r.k };
@@ -470,9 +474,25 @@ function paintShoe(x) {
   if (id === 'skate' || id === 'low' || id === 'high') X.C((g) => { g.fillStyle = css(lum(acc) > 0.5 ? BLACK : WHITE); g.font = '700 .8px Arial, sans-serif'; g.textAlign = 'center'; g.fillText(it.b.toUpperCase().slice(0, 8), 9.9, 1.4, 3.2); });
 }
 
+// ties, bandanas and the web collar: cloth in real centimetres
+function paintCloth(x) {
+  const { it, c, sh, main, second } = x, id = c.id, r = sh.reg([0, 0, 1, 1], ...{ tie: [5.4, 46], banda: [16, 20], bandana: [58, 24], webcol: [100, 15] }[id], { k: 'a' }), T = tools(sh, r, main), G = it.g || [], P = (m, col, X, Y, s) => sh.on(sh.P, r, (g) => motif(g, m, X, Y, s, rgb(col), x.k));
+  if (id === 'webcol') {
+    T.C((g) => { g.clearRect(0, 0, 100, 15); g.strokeStyle = g.fillStyle = css(main); g.fillRect(0, 0, 100, 1.9); g.lineCap = 'round'; const n = 16, w = 100 / n; for (let i = 0; i <= n; i++) { g.lineWidth = 1; linePath(g, [[i * w, 0], [i * w, 14.4]]); g.stroke(); for (const y of [4.6, 7.6, 10.8, 14]) { g.lineWidth = y > 13 ? 1.1 : 0.72; g.beginPath(); g.moveTo(i * w, y); g.quadraticCurveTo(i * w + w / 2, y - 1.5 - y * 0.1, i * w + w, y); g.stroke(); } } });
+    for (let i = 0; i < 8; i++) T.stud(3.1 + i * 12.5, 0.95, 0.5, x.metal); return;
+  }
+  pattern(x, [r]);
+  if (id === 'tie') { T.seam([[0, 41.2], [5.4, 41.2]], {}); T.M((g) => { g.strokeStyle = 'rgba(80,0,0,.6)'; g.lineWidth = 0.18; for (const X of [2.1, 2.9, 3.3]) { linePath(g, [[X, 0], [2.7 + (X - 2.7) * 1.8, 12]]); g.stroke(); } }); G.forEach(([m, col]) => { for (const y of [9, 19, 29, 37]) P(m, col, 2.7, y, 1.35); }); return; }
+  const rim = second, tip = id === 'banda';
+  T.M((g) => { g.strokeStyle = 'rgba(165,60,0,.8)'; g.lineWidth = 0.4; if (tip) { linePath(g, [[0.8, 4.8], [8, 19.6], [15.2, 4.8]]); g.stroke(); } });
+  T.C((g) => { g.strokeStyle = css(rim, 0.85); g.lineWidth = tip ? 0.3 : 0.5; if (tip) for (const d of [1.1, 1.7]) { linePath(g, [[d, 4.8], [8, 19.6 - d * 1.9], [16 - d, 4.8]]); g.stroke(); } else { for (const y of [13.6, 12.6]) { linePath(g, [[0, y], [58, y]]); g.stroke(); } g.fillStyle = css(rim, 0.85); for (let i = 0; i < 29; i++) { g.beginPath(); g.arc(1 + i * 2, 11.3, 0.45, 0, TAU); g.fill(); } } });
+  G.forEach(([m, col], i) => { if (tip) P(m, col, 8, 11, 3.2); else for (const s of i ? [-1, 1] : [0]) P(m, col, 29 + s * 8.5, 7, 3.6); });
+}
 function paintAcc(x) {
+  if (['tie', 'banda', 'bandana', 'webcol'].includes(x.c.id)) return paintCloth(x);
+  if (x.c.tile === 'JEW') return paintJew(x);
   const { it, c, sh, main, second, R } = x, id = c.id, r = sh.reg([0, 0, 1, 1], 60, 60, { k: 'a' }), T = tools(sh, r, main), G = it.g || [];
-  if (!['glasses', 'goggle', 'chain', 'neck', 'choker'].includes(id)) pattern(x, [r]);
+  if (!['glasses', 'goggle'].includes(id)) pattern(x, [r]);
   const P = (m, col, X, Y, s, w = 1) => sh.on(sh.P, r, (g) => { g.save(); g.translate(X, Y); g.scale(w, 1); if (m === 'text') letter(g, it.b.toUpperCase(), 0, 0, s * 2, s * 0.6, rgb(col), { ...x.k, r: rng(hash(it.id) + 5) }, second); else motif(g, m, 0, 0, s, rgb(col), x.k); g.restore(); });
   const eachG = (X, Y, s, w = 1) => G.forEach(([m, col], i) => P(m, col, X, Y + i * s * 0.9, i ? s * 0.8 : s, w));
   if (id === 'cap') {
@@ -491,17 +511,7 @@ function paintAcc(x) {
       }
       g.strokeStyle = css(main); g.lineWidth = g2 ? 4 : 2; g.beginPath(); g.moveTo(24, 17); g.quadraticCurveTo(30, 12, 36, 17); g.stroke(); g.fillStyle = css(g2 ? [40, 38, 40] : main); g.fillRect(0, 45, 60, 13); if (x.f('stones') || x.f('heart')) { g.fillStyle = '#f4f0ea'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(6 + i * 3, 51, 1, 0, TAU); g.fill(); } }
     });
-  } else if (id === 'belt') {
-    T.fill(main, 0, 0, 60, 30); T.M((g) => { g.fillStyle = 'rgba(180,80,0,.8)'; g.fillRect(0, 1, 60, 1.6); g.fillRect(0, 25.6, 60, 1.6); });
-    const n = 62, m = x.metal; if (x.f('stud2') || x.f('stud')) for (let i = 0; i < n; i++) for (const y of x.f('stud2') ? [8, 14.5, 21] : [14.5]) T.C((g) => { g.save(); g.translate((i + 0.5) * (60 / n), y); g.scale(0.4, 2.55); g.rotate(Math.PI / 4); const q = g.createLinearGradient(-0.8, -0.8, 0.8, 0.8); q.addColorStop(0, '#fff'); q.addColorStop(0.5, css(m)); q.addColorStop(1, css(mixc(m, BLACK, 0.7))); g.fillStyle = q; g.fillRect(-0.72, -0.72, 1.44, 1.44); g.restore(); }); else { T.stitch([[0, 4], [60, 4]], mixc(main, WHITE, 0.3), [[0, 0], [0, 20]], [0.4, 0.25], 0.6); for (let i = 0; i < 9; i++) T.C((g) => { g.fillStyle = css(BLACK); g.beginPath(); g.ellipse(33.5 + i * 1.1, 14, 0.2, 1.1, 0, 0, TAU); g.fill(); }); }
-    // the buckle: lower half of the tile, on a clear ground
-    sh.on(sh.C, r, (g) => { g.clearRect(0, 29.6, 60, 31); }); const fancy = G[0] ? G[0][0] : x.f('web') ? 'web' : null, bw = 13.4;
-    T.C((g) => { const q = g.createLinearGradient(31, 31, 58, 59); q.addColorStop(0, '#f4f3f0'); q.addColorStop(0.4, css(m)); q.addColorStop(0.6, css(mixc(m, BLACK, 0.45))); q.addColorStop(1, css(mixc(m, WHITE, 0.5))); if (fancy && fancy !== 'text') { g.fillStyle = q; g.beginPath(); g.ellipse(45, 45, 14.4, 12.6, 0, 0, TAU); g.fill(); g.strokeStyle = css(mixc(m, BLACK, 0.6)); g.lineWidth = 0.7; g.beginPath(); g.ellipse(45, 45, 12.6, 10.8, 0, 0, TAU); g.stroke(); motif(g, fancy, 45, 45, 9.6, mixc(m, BLACK, 0.72), { ...x.k, d: m }); } else { g.strokeStyle = q; g.lineWidth = 3.6; g.beginPath(); g.roundRect(45 - bw, 33.6, bw * 2, 22.8, 4); g.stroke(); g.fillStyle = q; g.fillRect(43.6, 34, 2.4, 22); g.fillRect(34, 44, 22, 2.2); } });
-    sh.on(sh.C, r, (g) => { g.fillStyle = css(main); g.fillRect(0, 29, 0, 0); });
-  } else if (id === 'chain' || id === 'neck') {
-    sh.C.clearRect(0, 0, sh.S, sh.S); const m = it.c[0] && lum(main) > 0.35 ? main : x.metal;
-    T.C((g) => { g.lineWidth = 1.7; const n = id === 'chain' ? 26 : 40; for (let i = 0; i < n; i++) { const X = 1.4 + (i + 0.5) * (57.2 / n), w = (57.2 / n) * 0.72; g.strokeStyle = css(mixc(m, i % 2 ? BLACK : WHITE, i % 2 ? 0.35 : 0.35)); g.beginPath(); if (i % 2) { g.moveTo(X - w, 10.4); g.lineTo(X + w, 10.4); } else g.ellipse(X, 10.4, w, 5.4, 0, 0, TAU); g.stroke(); } if (id === 'neck') { const mm = G[0] ? G[0][0] : 'cross'; g.fillStyle = css(m); motif(g, MOTIF[mm] ? mm : 'cross', 15, 45, 13.4, mixc(m, WHITE, 0.2), { ...x.k, b: mixc(m, BLACK, 0.5), d: mixc(m, BLACK, 0.75) }); } });
-  } else if (id === 'choker') { sh.on(sh.C, r, (g) => g.clearRect(0, 25, 60, 36)); T.C((g) => { for (let i = 0; i < 24; i++) { g.fillStyle = css(x.metal); if (x.f('stud') || i % 2) { g.save(); g.translate(1.25 + i * 2.5, 12); g.scale(0.45, 2); g.rotate(0.785); g.fillRect(-1.2, -1.2, 2.4, 2.4); g.restore(); } } g.strokeStyle = css(x.metal); g.lineWidth = 2.4; g.beginPath(); g.arc(15, 41, 7.6, 0, TAU); g.stroke(); }); if (G[0]) T.C((g) => motif(g, G[0][0], 15, 45, 11, rgb(G[0][1]), x.k)); }
+  }
   else if (['bag', 'tote', 'sling', 'backpack'].includes(id)) {
     // the front 0-30 x 0-36, the back beside it, the strap below
     const lea = x.fab === 'leather'; T.M((g) => { g.strokeStyle = 'rgba(175,120,0,.9)'; g.lineWidth = 1; g.strokeRect(2.2, 3, 25.6, 30); }); T.fill(mixc(main, BLACK, lea ? 0.25 : 0.35), 0, 40, 60, 14); T.stitch([[0, 41.5], [60, 41.5]], mixc(main, WHITE, 0.35), [[0, 0], [0, 10]], [0.6, 0.35], 0.3);
@@ -513,18 +523,133 @@ function paintAcc(x) {
   } else if (id === 'scarf') { T.M((g) => { g.fillStyle = 'rgba(60,0,0,.5)'; for (let X = 0; X < 60; X += 1.4) g.fillRect(X, 56, 0.6, 4); }); sh.on(sh.C, r, (g) => { g.globalCompositeOperation = 'destination-out'; for (let X = 0; X < 60; X += 1.2) g.fillRect(X, 57, 0.6, 3); }); if (x.has2 && !it.p) for (const y of [48, 51, 54]) T.fill(second, 0, y, 60, 1.4); }
   else {
     // gloves, arm and leg warmers, socks: ribbed knit
-    if (id === 'gloves') { T.fill(main, 0, 0, 60, 60); if (x.f('leather') || x.fab === 'leather') for (const X of [8, 15, 22]) T.seam([[X, 4], [X, 28]], {}); } else { if (!it.p) T.rib(0, 0, 60, 60, null, true, id === 'legw' ? 2 : 1.3); if (id === 'armw') T.rib(30, 0, 30, 5, x.has2 && !it.p ? second : null, true, 1); if (id === 'socks' || id === 'sockk') { T.rib(0, 0, 60, id === 'sockk' ? 4 : 14, null, true, 1); if (x.has2 && !it.p) for (const y of id === 'sockk' ? [3, 6] : [12, 20]) T.fill(second, 0, y, 60, id === 'sockk' ? 1.6 : 4); } }
-    G.forEach(([m, col]) => { if (id === 'armw') P(m, col, 45, 28, 9, 0.8); else for (const X of [15, 45]) P(m, col, X, id === 'socks' ? 34 : 14, id === 'sockk' ? 7 : 9, 0.9); });
+    if (id === 'gloves' || (id === 'fless' && x.f('leather'))) { T.fill(main, 0, 0, 60, 60); if (x.f('leather') || x.fab === 'leather') for (const X of [8, 15, 22]) T.seam([[X, 4], [X, 28]], {}); } else { if (!it.p) T.rib(0, 0, 60, 60, null, true, id === 'legw' ? 2 : 1.3); if (id === 'armw') T.rib(30, 0, 30, 5, x.has2 && !it.p ? second : null, true, 1); if (id === 'socks' || id === 'sockk') { T.rib(0, 0, 60, id === 'sockk' ? 4 : 14, null, true, 1); if (x.has2 && !it.p) for (const y of id === 'sockk' ? [3, 6] : [12, 20]) T.fill(second, 0, y, 60, id === 'sockk' ? 1.6 : 4); } }
+    G.forEach(([m, col]) => { if (id === 'armw') P(m, col, 45, 28, 9, 0.8); else for (const X of [15, 45]) P(m, col, X, id === 'socks' ? 34 : id === 'fless' ? 20 : 14, id === 'sockk' ? 7 : 9, 0.9); });
     if (x.f('rip')) rips(x, r, [[40, 20], [50, 38], [20, 30]], 4); if (it.p === 'mesh') meshHoles(x, [r]);
+    // buckles, clips and chains sewn on: their metal in the free corner
+    if (id === 'armw' && /strap|clip|chain|ring/.test(it.f) && !x.flat) { r.not = [0, 0.42, 0.48, 0.56]; paintJew(x, r.not); }
   }
   function dk(q) { return lum(q) < 0.4; }
+}
+
+// ---------------------------------------------------------------- chains and jewellery
+// The picture of metal.js: strips of polished metal, links with holes between them, a leather
+// band with its studs, pendants. For the player links and studs are solids, so there the band
+// stays plain (x.flat: people in the streets, who get everything painted).
+// into: the part of the sheet it goes to (whole by default)
+const METAL = ['c6c8ce', 'a9aaad', 'c9a24e', '74777f'], GOLD = [201, 162, 78];
+function paintJew(x, into = [0, 0, 1, 1]) {
+  const { it, c, sh, main, R } = x, id = c.id, G = it.g || [], f = it.f || '', leather = ['choker', 'cuff', 'belt', 'bolo', 'armw'].includes(id), r = sh.reg(into, 60, 60, { k: 'j' });
+  const T = tools(sh, r, main), mc = leather ? x.metal : main, C = T.C, M = (g) => T.M(g), mark = (g, col = 'rgba(128,0,255,1)') => M((q) => { q.fillStyle = q.strokeStyle = col; g(q); });
+  C((g) => g.clearRect(0, 0, 60, 60));
+  const hiOf = (q) => (lum(q) < 0.25 ? mixc(q, [214, 214, 226], 0.62) : mixc(q, [255, 253, 248], 0.8)), loOf = (q) => mixc(q, q[0] > q[2] + 40 ? [58, 32, 8] : [14, 14, 20], lum(q) < 0.25 ? 0.6 : 0.78);
+  // polished metal: a bright band and a dark one side by side, as round things mirror a room
+  const shine = (g, col, y0, h) => { const q = g.createLinearGradient(0, y0, 0, y0 + h), hi = hiOf(col), lo = loOf(col); for (const [t, v, k] of [[0, lo, 0.75], [0.14, col, 1], [0.27, hi, 1], [0.38, col, 1], [0.52, lo, 0.85], [0.6, lo, 0.6], [0.74, col, 1], [0.86, hi, 0.6], [1, lo, 0.7]]) q.addColorStop(t, css(k === 1 ? v : mixc(col, v, k))); return q; };
+  const strip = (col, y0, h) => { C((g) => { g.fillStyle = shine(g, col, y0, h); g.fillRect(0, y0, 60, h); for (let i = 0; i < 26; i++) { const X = R() * 60, w = 0.4 + 2.4 * R(); g.fillStyle = css(i % 2 ? hiOf(col) : loOf(col), 0.1 + 0.16 * R()); g.beginPath(); g.moveTo(X, y0); g.lineTo(X + w, y0); g.lineTo(X + w + 1.4, y0 + h); g.lineTo(X + 1.4, y0 + h); g.fill(); } }); mark((g) => g.fillRect(0, y0, 60, h)); };
+  strip(mc, 0, 6.02);
+  // the second material: another metal, or a stone, pearl or bead
+  const sc = has(f, 'bullet') ? [196, 118, 70] : has(f, 'gold2') ? GOLD : it.c[1] ? rgb(it.c[1]) : has(f, 'pearl') ? [236, 230, 220] : kindOf(f) === 'beads' ? [190, 192, 198] : [30, 27, 36], stone = !(has(f, 'bullet') || has(f, 'gold2') || METAL.includes(it.c[1]) || (!it.c[1] && kindOf(f) === 'beads'));
+  if (stone) C((g) => { const q = g.createLinearGradient(0, 6, 0, 12); q.addColorStop(0, css(mixc(sc, BLACK, 0.3))); q.addColorStop(0.18, css(mixc(sc, WHITE, 0.25))); q.addColorStop(0.26, css(mixc(sc, WHITE, 0.95))); q.addColorStop(0.34, css(mixc(sc, WHITE, 0.2))); q.addColorStop(0.62, css(sc)); q.addColorStop(1, css(mixc(sc, BLACK, 0.45))); g.fillStyle = q; g.fillRect(0, 6, 60, 6); for (let i = 0; i < 9; i++) { g.fillStyle = css(BLACK, 0.16); g.fillRect(R() * 60, 6, 3 + 4 * R(), 6); } }); else strip(sc, 6, 6);
+  // a fine chain: small links seen from the side
+  strip(mc, 12, 3); C((g) => { for (let i = 0; i < 26; i++) { const X = (i / 26) * 60; g.strokeStyle = css(loOf(mc), 0.95); g.lineWidth = 0.6; g.beginPath(); g.moveTo(X, 11.8); g.quadraticCurveTo(X + 1.7, 13.5, X, 15.2); g.stroke(); g.strokeStyle = css(hiOf(mc), 0.8); g.lineWidth = 0.35; g.beginPath(); g.moveTo(X + 1, 12); g.quadraticCurveTo(X + 2.3, 13.5, X + 1, 15); g.stroke(); } });
+  // links with air between them
+  {
+    const kind = kindOf(f), hi = css(hiOf(mc)), lo = css(loOf(mc)), md = css(mc), y = 20;
+    const ring = (g, X, rx, ry, w, rot = 0, Y = y) => { for (const [cc, k, d] of [[lo, 1, 0], [md, 0.72, -0.1], [hi, 0.26, -0.3]]) { g.strokeStyle = cc; g.lineWidth = w * k; g.beginPath(); g.ellipse(X, Y + d, rx, ry, rot, 0, TAU); g.stroke(); } };
+    const bead = (g, X, q, Y = y, col = mc) => { const v = g.createRadialGradient(X - q * 0.35, Y - q * 0.4, q * 0.05, X, Y, q); v.addColorStop(0, css(hiOf(col))); v.addColorStop(0.5, css(col)); v.addColorStop(1, css(loOf(col))); g.fillStyle = v; g.beginPath(); g.arc(X, Y, q, 0, TAU); g.fill(); };
+    const bar = (g, X, w, h) => { g.fillStyle = lo; g.fillRect(X - w, y - h, w * 2, h * 2); g.fillStyle = md; g.fillRect(X - w, y - h * 0.6, w * 2, h * 1.1); g.fillStyle = hi; g.fillRect(X - w, y - h * 0.5, w * 2, h * 0.35); };
+    const spk = (g, X, d, l = 3.6, w = 1.2) => { g.fillStyle = md; g.beginPath(); g.moveTo(X - w, y); g.lineTo(X + w, y); g.lineTo(X + 0.4, y + d * l); g.fill(); g.fillStyle = hi; g.beginPath(); g.moveTo(X - w, y); g.lineTo(X - w * 0.2, y); g.lineTo(X + 0.4, y + d * l); g.fill(); };
+    C((g) => {
+      if (kind === 'rope' || kind === 'braid' || kind === 'box') { const h = kind === 'box' ? 1.5 : 2.4, q = kind === 'braid' ? main : mc; g.fillStyle = css(loOf(q)); g.fillRect(0, y - h, 60, h * 2); for (let X = -4; X < 62; X += 2.4) { g.strokeStyle = css(mixc(q, hiOf(q), 0.3)); g.lineWidth = 1.2; g.beginPath(); g.moveTo(X, y + h); g.lineTo(X + 2.2, y - h); g.stroke(); } g.clearRect(0, 16, 60, 4 - h); g.clearRect(0, y + h, 60, 4 - h); }
+      else if (kind === 'ball' || kind === 'beads') { const n = kind === 'ball' ? 14 : 12; for (let i = 0; i < n; i++) bead(g, ((i + 0.5) / n) * 60, 60 / n / 2 * 1.02, y, kind === 'beads' && i === 5 ? sc : mc); }
+      else if (kind === 'curb' || kind === 'fang') { for (let i = -1; i < 9; i++) { ring(g, i * 7.5 + 3.75, 4.6, 2.6, 2.1, -0.35); if (kind === 'fang') spk(g, i * 7.5 + 3.75, 1, 3.9, 1); } }
+      else if (kind === 'rings') for (let i = 0; i < 6; i++) ring(g, i * 10 + 5, 5.4, 3, 1.7);
+      else if (kind === 'bike') for (let i = 0; i < 8; i++) { g.save(); bar(g, i * 7.5 + 3.75, 3.4, i % 2 ? 1.9 : 2.8); g.fillStyle = lo; for (const k of [-2, 2]) { g.beginPath(); g.arc(i * 7.5 + 3.75 + k, y, 0.7, 0, TAU); g.fill(); } g.restore(); }
+      else if (kind === 'bone') for (let i = 0; i < 3; i++) { const X = i * 20 + 10; ring(g, X - 10, 3, 1.6, 1.2); bar(g, X, 6, 0.9); for (const k of [-6, 6]) for (const e of [-1.1, 1.1]) bead(g, X + k, 1.4, y + e); }
+      else if (kind === 'nug') for (let i = 0; i < 7; i++) { if (i % 3 === 2) bead(g, i * 8.57 + 4.3, 3); else bar(g, i * 8.57 + 4.3, 3.6, 2.6); }
+      else { const n = kind === 'square' ? 4 : 5; for (let i = 0; i < n; i++) { const X = ((i + 0.5) / n) * 60, w = 60 / n; bar(g, X + w / 2, w * 0.24, 0.8); if (!i) bar(g, 0, w * 0.24, 0.8); ring(g, X, w * 0.36, kind === 'square' ? 1.9 : 2.4, 1.7); if (kind === 'spikel') { bead(g, X, 1.7); spk(g, X, 1); } if (kind === 'barbed') for (const k of [-1, 1]) for (const e of [-1, 1]) { g.strokeStyle = md; g.lineWidth = 0.8; g.beginPath(); g.moveTo(X, y); g.lineTo(X + k * 2.6, y + e * 3.4); g.stroke(); } } }
+    });
+    mark((g) => g.fillRect(0, 15.4, 60, 9.2));
+  }
+  // plain leather for straps and cords
+  const lea = leather ? main : has(f, 'beads') ? main : [30, 28, 31];
+  C((g) => { g.fillStyle = css(lea); g.fillRect(0, 39.2, 60, 2.7); if (has(f, 'beads') || kindOf(f) === 'braid') { const q = g.createLinearGradient(0, 39.6, 0, 41.5); q.addColorStop(0, css(hiOf(lea), 0.75)); q.addColorStop(0.45, css(lea, 0)); q.addColorStop(1, css(BLACK, 0.5)); g.fillStyle = q; g.fillRect(0, 39.2, 60, 2.7); } });
+  // the band
+  if (leather) {
+    const n = id === 'belt' ? 54 : id === 'cuff' ? 13 : 24, k = 60 / n, rows = has(f, 'pyr3') || has(f, 'round3') || has(f, 'spike3') || has(f, 'stud2') ? [27.8, 32, 36.2] : has(f, 'pyr2') ? [29.4, 34.6] : [32];
+    if (has(f, 'lace')) { C((g) => { g.strokeStyle = css(main); g.fillStyle = css(main); g.fillRect(0, 25, 60, 1.6); g.fillRect(0, 36.4, 60, 1.2); g.lineWidth = 0.55; for (let i = 0; i < 20; i++) { const X = i * 3 + 1.5; g.beginPath(); g.arc(X, 38, 1.4, 0, Math.PI); g.fill(); for (let a = 0; a < 6; a++) { g.beginPath(); g.ellipse(X + Math.cos(a * 1.047) * 1, 31.5 + Math.sin(a * 1.047) * 2.4, 0.9, 1.9, a * 1.047, 0, TAU); g.stroke(); } g.beginPath(); g.moveTo(X - 1.5, 26); g.lineTo(X + 1.5, 36.5); g.moveTo(X + 1.5, 26); g.lineTo(X - 1.5, 36.5); g.stroke(); } }); }
+    else {
+      C((g) => { g.fillStyle = css(main); g.fillRect(0, 24.8, 60, 14.4); if (has(f, 'velvet')) { const q = g.createLinearGradient(0, 25, 0, 39); q.addColorStop(0, css(WHITE, 0.16)); q.addColorStop(0.4, css(WHITE, 0.02)); q.addColorStop(1, css(BLACK, 0.3)); g.fillStyle = q; g.fillRect(0, 25, 60, 14); } });
+      if (!has(f, 'velvet')) { M((g) => { g.fillStyle = 'rgba(172,90,0,.8)'; g.fillRect(0, 25.2, 60, 1); g.fillRect(0, 37.8, 60, 1); }); T.stitch([[0, 26.9], [60, 26.9]], mixc(main, x.dark ? WHITE : BLACK, 0.3), [[0, 0], [0, 10.2]], [k * 0.28, k * 0.16], 0.4); }
+      if (id === 'belt' && !/pyr|stud|round|bullet|rings|star|grommet|cone|spike/.test(f)) C((g) => { g.fillStyle = css(BLACK, 0.75); for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(2 + i * 1.4, 32, 0.24, 0.8, 0, 0, TAU); g.fill(); } });
+    }
+    if (x.flat) {
+      const met = (fn) => { C((g) => fn(g, 0)); mark((g) => fn(g, 1)); }, dome = (g, m, X, Y, rx, ry, col = mc) => { if (!m) { const v = g.createRadialGradient(-0.35, -0.4, 0.05, 0, 0, 1); v.addColorStop(0, css(hiOf(col))); v.addColorStop(0.5, css(col)); v.addColorStop(1, css(loOf(col))); g.fillStyle = v; } g.save(); g.translate(X, Y); g.scale(rx, ry); g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); };
+      met((g, m) => {
+        if (/stud2?\b|pyr/.test(f)) for (const y of rows) for (let i = 0; i < n; i++) { const X = (i + 0.5) * k, h = rows.length > 1 ? 1.9 : 3, w = k * 0.42; if (m) g.fillRect(X - w, y - h, w * 2, h * 2); else for (const [a, b, d, e, cc] of [[-1, -1, 1, -1, hiOf(mc)], [1, -1, 1, 1, loOf(mc)], [1, 1, -1, 1, loOf(mc)], [-1, 1, -1, -1, mc]]) { g.fillStyle = css(cc); g.beginPath(); g.moveTo(X + a * w, y + b * h); g.lineTo(X + d * w, y + e * h); g.lineTo(X, y); g.fill(); } }
+        else if (/round|spike|cone/.test(f)) for (const y of rows) for (let i = 0; i < n; i++) dome(g, m, (i + 0.5) * k, y, k * 0.4, rows.length > 1 ? 1.8 : 2.6);
+        if (has(f, 'grommet')) for (const y of [29, 35]) for (let i = 0; i < n * 0.7; i++) { dome(g, m, (i + 0.5) * k / 0.7, y, k * 0.5, 2.2); if (!m) { g.fillStyle = css(BLACK); g.beginPath(); g.ellipse((i + 0.5) * k / 0.7, y, k * 0.24, 1.05, 0, 0, TAU); g.fill(); } }
+        if (has(f, 'bullet')) for (let i = 0; i < 48; i++) { const X = (i + 0.5) * 1.25; if (!m) { const q = g.createLinearGradient(X - 0.5, 0, X + 0.5, 0); q.addColorStop(0, css(loOf(mc))); q.addColorStop(0.35, css(hiOf(mc))); q.addColorStop(1, css(loOf(mc))); g.fillStyle = q; } g.fillRect(X - 0.5, 27.5, 1, 11.2); if (!m) g.fillStyle = css(sc); g.beginPath(); g.moveTo(X - 0.5, 28); g.lineTo(X, 24.8); g.lineTo(X + 0.5, 28); g.fill(); }
+        if (has(f, 'chain') || has(f, 'rings')) for (const y of id === 'cuff' && has(f, 'wide') ? [28, 32, 36] : [32]) for (let i = 0; i < n * 0.8; i++) { const w = k / 0.8; if (!m) g.strokeStyle = css(i % 2 ? hiOf(mc) : mc); g.lineWidth = 0.7; g.beginPath(); g.ellipse((i + 0.5) * w, y, w * 0.55, has(f, 'rings') ? 5 : 1.6, 0, 0, TAU); g.stroke(); }
+        if (has(f, 'star')) for (let i = 0; i < n * 0.4; i++) { if (!m) g.fillStyle = css(i % 2 ? mc : hiOf(mc)); g.save(); g.translate((i + 0.5) * k / 0.4, 32); g.scale(k * 0.95, 4.4); poly(g, starPts(5, 1, 0.42)); g.fill(); g.restore(); }
+        if (has(f, 'razor')) for (let i = 0; i < n * 0.45; i++) { if (!m) g.fillStyle = css(mc); const X = (i + 0.5) * k / 0.45; g.fillRect(X - k * 0.55, 27.6, k * 1.1, 8.8); if (!m) { g.fillStyle = css(BLACK); g.fillRect(X - k * 0.08, 29.4, k * 0.16, 5.2); } }
+        if (has(f, 'ring') && id === 'choker') { if (!m) g.strokeStyle = css(mc); g.lineWidth = 0.7; g.beginPath(); g.ellipse(30, 33, 2.2, 4.8, 0, 0, TAU); g.stroke(); }
+      });
+    }
+  }
+  // pendants: cut out, or a whole face for the solid ones
+  const cell = (i, fn) => sh.on(sh.C, { R: [into[0] + into[2] * i * 0.25, into[1] + into[3] * 0.7, into[2] * 0.25, into[3] * 0.3], W: 1, H: 1 }, (g) => { g.translate(0.5, 0.5); g.scale(0.47, 0.47); fn(g); }), cellM = (i, w = 1, h = 1) => mark((g) => g.fillRect(i * 15 + 7.5 - 7.5 * w, 51 - 9 * h, 15 * w, 18 * h));
+  const face = (g, col) => { const q = g.createLinearGradient(-0.7, -1, 0.6, 1); q.addColorStop(0, css(hiOf(col))); q.addColorStop(0.3, css(col)); q.addColorStop(0.52, css(mixc(col, loOf(col), 0.55))); q.addColorStop(0.66, css(mixc(col, hiOf(col), 0.45))); q.addColorStop(1, css(mixc(col, loOf(col), 0.7))); g.fillStyle = q; g.fillRect(-1.1, -1.1, 2.2, 2.2); };
+  const trace = (g, P, k = 1) => { g.beginPath(); P.forEach(([X, Y], i) => (i ? g.lineTo(X * k, -Y * k) : g.moveTo(X * k, -Y * k))); g.closePath(); };
+  const oldPic = (g, name, col, k = 1) => {
+    // a flat casting: a dark rim round the shape, a bright side and a shaded one
+    const n = Math.max(24, Math.round(sh.S * into[2] * 0.25)), A = mk(n, n), B = mk(n, n), a = A.getContext('2d'), b = B.getContext('2d'), rim = 0.05; for (const [q, cc, dd] of [[a, col, loOf(col)], [b, loOf(col), loOf(col)]]) { q.translate(n / 2, n / 2); q.scale(n * 0.47 / 1.02, n * 0.47 / 1.02); motif(q, name, 0, 0, 0.94 * k, cc, { ...x.k, r: rng(5), b: q === a ? mixc(col, loOf(col), 0.5) : cc, d: dd, l: q === a ? hiOf(col) : cc }); }
+    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-in'; b.fillStyle = css(loOf(col)); b.fillRect(0, 0, n, n); const put = (I, dx, dy) => g.drawImage(I, -1.064 + dx, -1.064 + dy, 2.128, 2.128);
+    for (let i = 0; i < 8; i++) put(B, Math.cos(i * 0.785) * rim, Math.sin(i * 0.785) * rim); put(A, 0, 0); g.globalCompositeOperation = 'source-atop'; const q = g.createLinearGradient(-0.8, -1, 0.7, 1); q.addColorStop(0, css(hiOf(col), 0.5)); q.addColorStop(0.45, css(col, 0)); q.addColorStop(1, css(loOf(col), 0.5)); g.fillStyle = q; g.fillRect(-1.1, -1.1, 2.2, 2.2);
+  };
+  const pend = (g, name, col) => {
+    if (PICTURED.has(name)) { oldPic(g, name, col); return; }
+    const O = OUT[name], hi = css(hiOf(col)), lo = css(loOf(col));
+    if (name === 'pin') { for (const [cc, w] of [[lo, 0.16], [css(col), 0.1]]) { g.strokeStyle = cc; g.lineWidth = w; g.beginPath(); g.ellipse(0, 0.05, 0.3, 0.85, 0, 0, TAU); g.stroke(); } g.fillStyle = css(col); g.fillRect(-0.32, -1, 0.64, 0.28); return; }
+    if (name === 'cuffs') { for (const k of [-1, 1]) for (const [cc, w] of [[lo, 0.2], [css(col), 0.11]]) { g.strokeStyle = cc; g.lineWidth = w; g.beginPath(); g.arc(k * 0.42, 0.2 + 0.3 * k, 0.42, 0, TAU); g.stroke(); } g.fillStyle = css(col); g.fillRect(-0.2, -0.3, 0.4, 0.2); return; }
+    if (name === 'ballp') { g.scale(0.62, 0.62); g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.clip(); face(g, col); return; }
+    if (!O) { face(g, col); return; }
+    if (x.flat) { if (name === 'lock') for (const [cc, w] of [[lo, 0.26], [css(col), 0.16]]) { g.strokeStyle = cc; g.lineWidth = w; g.beginPath(); g.arc(0, -0.36, 0.42, Math.PI, TAU); g.lineTo(0.42, -0.2); g.moveTo(-0.42, -0.36); g.lineTo(-0.42, -0.2); g.stroke(); } trace(g, O); g.clip(); }
+    const gem = name === 'stone'; face(g, gem ? mc : col); g.lineJoin = 'round'; trace(g, O); g.strokeStyle = lo; g.lineWidth = x.flat ? 0.12 : 0.05; g.stroke(); trace(g, O, 0.74); g.strokeStyle = lo; g.lineWidth = 0.035; if (!['key', 'razor', 'kunai', 'spear', 'heart', 'lock', 'tag'].includes(name)) g.stroke();
+    if (gem) { trace(g, O, 0.8); const q = g.createRadialGradient(-0.2, -0.35, 0.04, 0, 0, 0.9), k = lum(col) < 0.12 ? [32, 29, 38] : col; q.addColorStop(0, css(mixc(k, WHITE, 0.92))); q.addColorStop(0.16, css(mixc(k, WHITE, 0.3))); q.addColorStop(0.55, css(k)); q.addColorStop(1, css(mixc(k, BLACK, 0.5))); g.fillStyle = q; g.fill(); }
+    if (name === 'heart' && has(f, 'stones')) for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const X = -0.9 + i * 0.225 + (j % 2) * 0.11, Y = -0.9 + j * 0.225; g.fillStyle = css((i + j) % 3 ? [238, 238, 244] : [170, 172, 184]); g.beginPath(); g.arc(X, Y, 0.095, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(X - 0.03, Y - 0.03, 0.035, 0, TAU); g.fill(); }
+    else if (name === 'heart') { g.fillStyle = css(WHITE, 0.75); g.beginPath(); g.ellipse(-0.42, -0.45, 0.2, 0.12, -0.7, 0, TAU); g.fill(); }
+    if (name === 'coin') { trace(g, O, 0.8); g.strokeStyle = lo; g.lineWidth = 0.05; g.stroke(); motif(g, ['cross', 'star', 'eye'][Math.floor(R() * 3)], 0, 0, 0.5, loOf(col), { ...x.k, b: col }); }
+    if (name === 'tag') { g.strokeStyle = lo; g.lineWidth = 0.05; for (const [Y, w] of [[-0.35, 0.3], [-0.15, 0.34], [0.05, 0.26], [0.25, 0.32], [0.45, 0.18]]) { g.beginPath(); g.moveTo(-0.34, Y); g.lineTo(-0.34 + w * 2, Y); g.stroke(); } g.fillStyle = css(BLACK, 0.8); g.beginPath(); g.arc(0, -0.8, 0.08, 0, TAU); g.fill(); }
+    if (name === 'lock') { g.fillStyle = lo; g.beginPath(); g.arc(0, 0.22, 0.13, 0, TAU); g.fill(); g.fillRect(-0.055, 0.22, 0.11, 0.38); }
+    if (name === 'coffin') motif(g, 'cross', 0, 0, 0.5, loOf(col), { ...x.k, b: loOf(col) });
+    if (name === 'razor') { g.fillStyle = lo; g.fillRect(-0.55, -0.06, 1.1, 0.12); for (const X of [-0.45, 0, 0.45]) { g.beginPath(); g.arc(X, 0, 0.11, 0, TAU); g.fill(); } }
+    if (name === 'rose') { g.strokeStyle = lo; g.lineWidth = 0.07; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(0, 0, 0.68 - i * 0.16, i * 1.3, i * 1.3 + 4.6); g.stroke(); } }
+    if (name === 'cross' || name === 'fleur' || name === 'sword' || name === 'dagger') { g.fillStyle = css(sc[0] + sc[1] + sc[2] < 160 || !it.c[1] ? loOf(col) : sc); g.beginPath(); g.arc(0, name === 'cross' ? -0.3 : name === 'fleur' ? -0.34 : -0.55, 0.09, 0, TAU); g.fill(); g.strokeStyle = hi; g.lineWidth = 0.04; g.beginPath(); g.moveTo(-0.03, -0.9); g.lineTo(-0.03, 0.85); g.stroke(); }
+  };
+  if (id === 'ring') {
+    if (has(f, 'spider')) { cell(0, (g) => oldPic(g, 'spider', mc)); }
+    else if (has(f, 'skulls')) cell(0, (g) => oldPic(g, 'skull', mc));
+    else cell(0, (g) => { face(g, mc); g.fillStyle = css(loOf(mc)); for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 0.34, -0.08, 0.2, 0.22, s * 0.3, 0, TAU); g.fill(); } g.beginPath(); g.moveTo(0, 0.12); g.lineTo(0.09, 0.34); g.lineTo(-0.09, 0.34); g.fill(); g.lineWidth = 0.05; g.strokeStyle = css(loOf(mc)); g.beginPath(); g.moveTo(-0.34, 0.58); g.lineTo(0.34, 0.58); for (let i = -3; i <= 3; i++) { g.moveTo(i * 0.1, 0.46); g.lineTo(i * 0.1, 0.72); } g.stroke(); });
+    cellM(0);
+  } else G.slice(0, 3).forEach(([m, col], i) => { cell(i, (g) => pend(g, m, rgb(col))); cellM(i); if (m === 'stone') M((g) => { g.fillStyle = 'rgba(128,0,0,1)'; g.beginPath(); g.ellipse(i * 15 + 7.5, 51, 3.7, 6.1, 0, 0, TAU); g.fill(); }); });
+  if (id === 'belt') buckleOn(x, r, G, mc);
+  else if (id === 'ear' && x.flat) { cell(3, (g) => { for (const [cc, w] of [[loOf(mc), 0.2], [mc, 0.13], [hiOf(mc), 0.05]]) { g.strokeStyle = css(cc); g.lineWidth = has(f, 'thick') ? w * 1.5 : w; g.beginPath(); g.arc(0, 0, 0.88, 0, TAU); g.stroke(); } }); cellM(3); }
+  else { cell(3, (g) => { face(g, mc); }); cellM(3); }
+}
+// a belt's buckle, in the last field of the picture (drawn for a square 30 wide round 45, 45)
+function buckleOn(x, r, G, m) {
+  const { sh, main, second } = x, T = tools(sh, r, main); let fancy = G[0] ? G[0][0] : x.f('web') ? 'web' : null, bw = 13.4;
+  const at = (fn) => (g) => { g.save(); g.beginPath(); g.rect(45, 42, 15, 18); g.clip(); g.translate(52.5, 51); g.scale(0.5, 0.6); g.translate(-45, -45); fn(g); g.restore(); };
+  T.C(at((g) => { const q = g.createLinearGradient(31, 31, 58, 59); q.addColorStop(0, '#f4f3f0'); q.addColorStop(0.4, css(m)); q.addColorStop(0.6, css(mixc(m, BLACK, 0.45))); q.addColorStop(1, css(mixc(m, WHITE, 0.5))); if (fancy && fancy !== 'text') { g.fillStyle = q; g.beginPath(); g.ellipse(45, 45, 14.4, 12.6, 0, 0, TAU); g.fill(); g.strokeStyle = css(mixc(m, BLACK, 0.6)); g.lineWidth = 0.7; g.beginPath(); g.ellipse(45, 45, 12.6, 10.8, 0, 0, TAU); g.stroke(); motif(g, fancy, 45, 45, 9.6, mixc(m, BLACK, 0.72), { ...x.k, d: m }); } else { g.strokeStyle = q; g.lineWidth = 3.6; g.beginPath(); g.roundRect(45 - bw, 33.6, bw * 2, 22.8, 4); g.stroke(); g.fillStyle = q; g.fillRect(43.6, 34, 2.4, 22); g.fillRect(34, 44, 22, 2.2); } }));
+  T.M((g) => { g.fillStyle = 'rgba(128,0,255,1)'; g.fillRect(45, 42, 15, 18); }); void second; void main;
 }
 
 // ---------------------------------------------------------------- the pixel pass
 function finish(x, F, o) {
   const { sh, S, c, main, fab } = x, D = sh.C.getImageData(0, 0, S, S), d = D.data, pr = sh.P.getImageData(0, 0, S, S).data, m = sh.M.getImageData(0, 0, S, S).data, nrm = o.normal ? new Uint8ClampedArray(S * S * 4) : null;
   const seed = hash(x.it.id) % 997, light = fab === 'denim' ? (main[2] > main[0] + 12 ? [186, 203, 219] : lum(main) < 0.25 ? [152, 152, 156] : mixc(main, WHITE, 0.72)) : mixc(main, WHITE, 0.62), fk = F.f;
-  const sc = S / 512, big = S > 700;
+  const sc = S / 512, big = S > 700; let metal = 0;
   if (nrm) for (let i = 0; i < nrm.length; i += 4) { nrm[i] = 128; nrm[i + 1] = 128; nrm[i + 2] = 255; nrm[i + 3] = 255; }
   for (const r of sh.regs) {
     const x0 = Math.floor(r.R[0] * S), y0 = Math.floor(r.R[1] * S), x1 = Math.min(S, Math.ceil((r.R[0] + r.R[2]) * S)), y1 = Math.min(S, Math.ceil((r.R[1] + r.R[3]) * S)), kx = r.W / (r.R[2] * S), ky = r.H / (r.R[3] * S);
@@ -535,6 +660,13 @@ function finish(x, F, o) {
       const gy = (py - y0) / q + 1, j0 = Math.floor(gy), fy = gy - j0;
       for (let px = x0; px < x1; px++) {
         const i = (py * S + px) * 4, a = d[i + 3]; if (a < 3 && !pr[i + 3]) continue;
+        if (r.not && px >= r.not[0] * S && px < (r.not[0] + r.not[2]) * S && py >= r.not[1] * S && py < (r.not[1] + r.not[3]) * S) continue;
+        // metal: no weave, no wear; its alpha tells the material (figure.js, materials.js)
+        if (m[i + 2] > 127 && a > 2 && !(pr[i + 3] > 40)) {
+          metal++; const iu = i - (py > y0 ? S * 4 : 0), id = i + (py < y1 - 1 ? S * 4 : 0), il = i - (px > x0 ? 4 : 0), ir = i + (px < x1 - 1 ? 4 : 0), my = (m[id] - m[iu]) / 255, L = 1 - my * 0.8 * sc;
+          if (nrm) { nrm[i] = 128 - 120 * Math.max(-1, Math.min(1, ((m[ir] - m[il]) / 255) * 1.5)); nrm[i + 1] = 128 + 120 * Math.max(-1, Math.min(1, my * 1.5)); }
+          d[i] *= L; d[i + 1] *= L; d[i + 2] *= L; d[i + 3] = a * 0.804; continue;
+        }
         const gx = (px - x0) / q + 1, i0 = Math.floor(gx), fx = gx - i0, k = j0 * gw + i0;
         const h00 = H[k], h10 = H[k + 1], h01 = H[k + gw], h11 = H[k + gw + 1];
         const dFx = ((h10 - h00) * (1 - fy) + (h11 - h01) * fy) / (q * kx), dFy = ((h01 - h00) * (1 - fx) + (h11 - h10) * fx) / (q * ky), hF = h00 + (h10 - h00) * fx + (h01 - h00) * fy;
@@ -577,7 +709,7 @@ function finish(x, F, o) {
     }
   }
   const gloss = F.g;
-  return { S, data: d, nrm, gloss };
+  return { S, data: d, nrm, gloss, metal: metal > 40 };
 }
 // soft shadow built into the cloth: under the arms, at the crotch, below collars, at hems
 function fo2(r, X, Y, c) {
@@ -589,6 +721,7 @@ function fo2(r, X, Y, c) {
 const fo = [0, 0];
 // how the cloth lies at a point (cm) of a region: height of the folds, and how worn it is
 function foldAt(x, r, X, Y, out, seed) {
+  if (r.k === 'j') { out[0] = Y > 25 && Y < 42 ? 0.3 * wob(X * 0.3, Y * 0.25, 2) : 0; out[1] = 0.2; return; }
   const c = x.c, y = (r.yT ?? 0) - Y / 100; let h = 0, w = 0.25;
   if (r.k === 't') {
     const a = (X / 100 - 0.5) * TAU, sd = Math.abs(a), loose = clamp01((c.wa || 0.01) / 0.035);

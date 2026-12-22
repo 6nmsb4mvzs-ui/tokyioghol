@@ -5,8 +5,16 @@ import { buildCut, geoFlags, CUTS } from '../wear/index.js';
 import { geometry, clothMaterial, tex } from '../player/figure.js';
 import { paint } from '../wear/painter.js';
 
-const W = 220, H = 264, YAW = { shoes: 0.95, bag: 0.5, hat: 0.55, glasses: 0.45, belt: 0.35 };
+const W = 220, H = 264, YAW = { shoes: 0.95, bag: 0.5, hat: 0.55, glasses: 0.45, belt: 0.35, neck: 0.2, pend: 0.08, hip: -1.45, wrist: -0.95, ring: -0.8, ear: -1.15, face: 0.25, arms: -0.6 };
+// worn on both sides: one of the two is enough to see what it is
+const PAIR = new Set(['wrist', 'ring', 'ear', 'arms']);
 const GAMMA = (() => { const t = new Uint8Array(4096); for (let i = 0; i < 4096; i++) { const c = i / 4095; t[i] = Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); } return t; })();
+
+function oneOf(m, it) {
+  if (!PAIR.has(it.slot)) return m; const n = [0, 0], S = [[], []], I = m.idx, P = m.pos;
+  for (let i = 0; i < I.length; i += 3) { const s = P[I[i] * 3] > 0 ? 0 : 1; n[s]++; S[s].push(I[i], I[i + 1], I[i + 2]); }
+  return n[0] && n[1] ? { ...m, idx: S[0] } : m;
+}
 
 export class Thumbs {
   constructor(renderer) {
@@ -29,12 +37,12 @@ export class Thumbs {
   // one picture per call
   update() {
     const e = this.queue.shift(); if (!e) return;
-    const { it, cv, r } = e, m = buildCut(it.sh, CUTS[it.sh].sex === 1 ? 1 : 0, 1, geoFlags(it.sh, it.f || '')), g = geometry(m), mat = clothMaterial(), t = tex(r.data, r.S, true);
-    e.r = null; mat.map = t; mat.emissiveMap = t; mat.roughness = 0.95 - 0.6 * r.gloss; mat.envMapIntensity = 0;
+    const { it, cv, r } = e, m = buildCut(it.sh, CUTS[it.sh].sex === 1 ? 1 : 0, 1, geoFlags(it.sh, it.f || '', it.g)), g = geometry(oneOf(m, it)), mat = clothMaterial(), t = tex(r.data, r.S, true);
+    e.r = null; mat.map = t; mat.emissiveMap = t; mat.roughness = 0.95 - 0.6 * r.gloss; mat.metalness = r.metal ? 0.35 : 0; mat.envMapIntensity = 0;
     const mesh = new THREE.Mesh(g, mat); g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new THREE.Vector3()), yaw = YAW[it.slot] ?? 0.28;
     // (arms hang a little off the body: the middle of what is there)
     const cs = Math.cos(yaw), sn = Math.sin(yaw), P = g.attributes.position; let x0 = 9, x1 = -9, y0 = 9, y1 = -9, d1 = 0;
-    for (let i = 0; i < P.count; i++) { const x = P.getX(i) - c.x, y = P.getY(i) - c.y, z = P.getZ(i) - c.z, u = x * cs + z * sn, w = -x * sn + z * cs; if (u < x0) x0 = u; if (u > x1) x1 = u; if (y < y0) y0 = y; if (y > y1) y1 = y; if (w > d1) d1 = w; }
+    const I0 = g.index; for (let q = 0; q < I0.count; q++) { const i = I0.getX(q), x = P.getX(i) - c.x, y = P.getY(i) - c.y, z = P.getZ(i) - c.z, u = x * cs + z * sn, w = -x * sn + z * cs; if (u < x0) x0 = u; if (u > x1) x1 = u; if (y < y0) y0 = y; if (y > y1) y1 = y; if (w > d1) d1 = w; }
     mesh.position.set(-c.x, -c.y, -c.z); const G = new THREE.Group(); G.add(mesh); G.rotation.y = yaw; this.scene.add(G);
     const C = this.cam, tn = Math.tan(C.fov * Math.PI / 360), hh = (y1 - y0) / 2 * 1.1, hw = (x1 - x0) / 2 * 1.12, D = Math.max(hh / tn, hw / (tn * C.aspect)) + d1, pt = it.slot === 'shoes' ? 0.32 : 0.06, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     C.position.set(mx, my + Math.sin(pt) * D, Math.cos(pt) * D); C.lookAt(mx, my, 0);

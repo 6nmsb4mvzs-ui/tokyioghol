@@ -3,7 +3,7 @@
 // skin (or of a shirt under a jacket) that are covered are left out, so nothing pokes through.
 import * as THREE from 'three';
 import { BONE_DEF } from '../wear/index.js';
-import { buildBody, buildCut, buildHoodUp, buildHair, CUTS, SLOTS, geoFlags, ZONE } from '../wear/index.js';
+import { buildBody, buildCut, buildHoodUp, buildHair, CUTS, SLOTS, geoFlags, drawn, ZONE } from '../wear/index.js';
 import { paint } from '../wear/painter.js';
 import { sstep } from '../wear/rig.js';
 
@@ -50,12 +50,14 @@ export function tex(data, S, srgb) {
 const GREY = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 68, 70, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })();
 const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
 // one kind of material for everything on the body, so the city compiles one program: cloth is
-// cut out by alpha and darker on its inside; the picture glows faintly at night
+// cut out by alpha and darker on its inside; the picture glows faintly at night. Where a picture
+// with metal in it (metalness 1) has an alpha round 0.8, it shines like polished metal.
 export function clothMaterial(o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: GREY, normalMap: FLAT, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0, ...o });
   m.normalScale.set(0.8, -0.8);
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.5;')
+      .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(roughnessFactor, 0.3, mK);')
       .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n totalEmissiveRadiance *= diffuseColor.rgb;\n#endif');
   };
   m.customProgramCacheKey = () => 'cloth';
@@ -93,7 +95,20 @@ export class Figure {
     for (const m of this.meshes) { this.g.remove(m); m.geometry.dispose(); }
     this.meshes = [];
     const sex = this.o.sex, q = this.q, L = [];
-    for (const s of SLOTS) { const it = this.wear[s]; if (!it) continue; const c = CUTS[it.sh]; L.push({ slot: s, it, c, tier: c.tier || 0, m: buildCut(it.sh, sex, q, geoFlags(it.sh, it.f || '')) }); }
+    // cloth first; ties and jewellery then lie on what is worn
+    const env = { body: this.body, sl: 9 }, put = (s, e) => { const it = this.wear[s]; if (!it) return null; const c = CUTS[it.sh], l = { slot: s, it, c, tier: c.tier || 0, m: buildCut(it.sh, sex, q, geoFlags(it.sh, it.f || '', it.g), e) }; L.push(l); return l; }, ON = { neck: 1, pend: 2, hip: 1, wrist: 1, ring: 1, ear: 1, face: 1 };
+    for (const s of SLOTS) {
+      if (ON[s]) continue;
+      const l = put(s, null); if (!l || l.c.id === 'chbelt') continue;
+      if (s === 'top' && l.m.tuck) env.long = true;
+      if (s === 'top' || s === 'outer' || s === 'bottom' || s === 'legs' || s === 'arms') env[s] = (s === 'top' && this.wear.outer) || (s === 'bottom' && env.long) ? drawn(l.m) : l.m;
+      if ((s === 'top' || s === 'outer') && l.c.sl && l.c.sl < env.sl) { env.sl = l.c.sl; env.loose = (l.c.sf || 0) > 0.011 && !l.c.cuff; }
+      if (s === 'top' && l.c.kind === 'dress') env.dress = true;
+      if (s === 'arms') env.glove = l.it.sh !== 'armw';
+    }
+    const chb = L.findIndex((l) => l.c.id === 'chbelt'); if (chb >= 0) { L.splice(chb, 1); put('belt', { ...env }); }
+    for (const s of SLOTS) if (ON[s] === 1) put(s, env);
+    { const t = L.find((l) => l.slot === 'neck' && l.c.kind !== 'jewel'); put('pend', { body: env.body, top: env.top, tie: t && t.c.id !== 'webcol' && t.m }); }
     let hide = 0, lift = 0;
     for (const l of L) { hide |= l.m.hide; lift = Math.max(lift, l.m.lift); }
     this.lift = lift;
@@ -105,12 +120,12 @@ export class Figure {
     this.add(geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0), this.mats.hair, 'head');
     const jobs = [];
     for (const l of L) {
-      if (l.slot === 'belt' && long) continue;
+      if (l.slot === 'belt' && long && l.c.kind !== 'jewel') continue;
       let mask = 0;
       if (l.slot === 'top') for (const d of L) if (d.tier > l.tier) mask |= d.m.over;
       if (up && l === hooded) mask |= bit('extra');
       if (l.slot === 'top' && l !== hooded && over && (l.c.col === 'hood')) mask |= bit('extra');
-      const mat = this.matOf(l.it, jobs), head = l.slot === 'hat' || l.slot === 'glasses';
+      const mat = this.matOf(l.it, jobs), head = ['hat', 'glasses', 'ear', 'face'].includes(l.slot) || (l.slot === 'neck' && (l.c.kind === 'jewel' ? l.c.id !== 'bolo' : l.c.id !== 'tie' && l.c.id !== 'scarf'));
       this.add(geometry(l.m, mask, -1, (l.slot === 'bottom' && long) || (l.slot === 'top' && over)), mat, head ? 'head' : l.slot);
       if (up && l === hooded) this.add(geometry(buildHoodUp(sex, q)), mat, 'head');
     }
@@ -125,7 +140,7 @@ export class Figure {
       e = { m, p: this.job({ t: 'item', it, S: this.S, normal: true }).then((r) => {
         m.color.set('#ffffff'); m.map = m.emissiveMap = tex(r.data, r.S, true);
         if (r.nrm) m.normalMap = tex(r.nrm, r.S, false);
-        m.roughness = 0.95 - 0.6 * r.gloss; m.needsUpdate = true;
+        m.roughness = 0.95 - 0.6 * r.gloss; m.metalness = r.metal ? 1 : 0; m.needsUpdate = true;
       }) };
       if (this.pics.size > 24) for (const [k, v] of this.pics) { if (Object.values(this.wear).some((w) => w && w.id === k)) continue; for (const t of [v.m.map, v.m.normalMap]) if (t && t !== GREY && t !== FLAT) t.dispose(); v.m.dispose(); this.pics.delete(k); break; }
     } else this.pics.delete(it.id);

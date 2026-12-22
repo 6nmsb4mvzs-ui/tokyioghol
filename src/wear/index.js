@@ -6,3 +6,4 @@ export { buildCut, buildHoodUp, CUTS, SLOTS, RAILS, geoFlags, has } from './shap
 export { HAIR, buildHair } from './hair.js';
 export { ITEMS, BYID } from './pool.js';
 export { OWN, OUTFIT0 } from './start.js';
+export { drawn } from './jewel.js';

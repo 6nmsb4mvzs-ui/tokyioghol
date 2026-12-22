@@ -22,7 +22,7 @@ export class Wardrobe {
     if (!s || typeof s !== 'object') return;
     const ok = (l) => (Array.isArray(l) ? l.filter((id) => pieceOf(id)) : []);
     if (isFinite(s.money)) this.money = Math.max(0, Math.round(+s.money));
-    const w = {}; for (const k in s.worn || {}) { const it = pieceOf(s.worn[k]); if (it && it.slot === k) w[k] = it.id; }
+    const w = {}; for (const k in s.worn || {}) { const it = pieceOf(s.worn[k]); if (it && (it.slot === k || !(it.slot in s.worn))) w[it.slot] = it.id; }  // (chains and necklaces once sat at the belt and the collar)
     this.worn = w; this.bag = ok(s.bag).slice(0, BAG_MAX); this.owned = ok(s.owned);
     // the pieces of the start are never lost, and nothing is there twice
     const have = new Set([...Object.values(w), ...this.bag]);
@@ -71,9 +71,10 @@ const TYPE = {
   crew: 'Sweatshirt', hoodc: 'Cropped hoodie', hoodie: 'Hoodie', track: 'Track jacket', vesthood: 'Hooded vest', zip: 'Zip hoodie', zipc: 'Cropped zip hoodie', blazer: 'Tailored jacket', bomber: 'Bomber jacket', coat: 'Coat', jacket: 'Jacket', leather: 'Leather jacket', parka: 'Parka', puffer: 'Puffer', pvest: 'Puffer vest', varsity: 'Varsity jacket', vest: 'Vest',
   baggy: 'Baggy trousers', capri: 'Capri trousers', cargo: 'Cargo trousers', flare: 'Flares', huge: 'Extra-wide jeans', jeans: 'Straight jeans', slacks: 'Slacks', slim: 'Slim jeans', sweat: 'Sweatpants', wsweat: 'Wide sweatpants', hot: 'Hot pants', jorts: 'Jorts', maxi: 'Maxi skirt', midi: 'Midi skirt', mini: 'Mini skirt', pleat: 'Pleated skirt', shorts: 'Shorts', maxid: 'Long dress', mdress: 'Short dress', slip: 'Slip dress',
   boot: 'Boots', boots: 'Low boots', clog: 'Clogs', flat: 'Flats', furb: 'Fluffy boots', high: 'High-tops', knee: 'Knee-high boots', loafer: 'Loafers', low: 'Sneakers', mary: 'Mary Janes', plat: 'Platform boots', plats: 'Platform shoes', skate: 'Skate shoes', sock: 'Sock boots',
-  armw: 'Arm warmers', bag: 'Bag', beanie: 'Beanie', belt: 'Belt', beret: 'Beret', bucket: 'Bucket hat', cap: 'Cap', chain: 'Chain', choker: 'Choker', glasses: 'Glasses', gloves: 'Gloves', legw: 'Leg warmers', scarf: 'Scarf', skull: 'Skull cap', sling: 'Sling bag', sockk: 'Over-knee socks', socks: 'Socks', tote: 'Tote bag',
+  neck: 'Necklace', chch: 'Chain choker', bolo: 'Bolo tie', tie: 'Tie', banda: 'Neck bandana', webcol: 'Collar', bandana: 'Bandana', keys: 'Key chain', chbelt: 'Chain belt', cuff: 'Bracelet', brace: 'Chain bracelet', bangle: 'Bangle', ring: 'Ring', ear: 'Earrings', pierce: 'Piercing', fless: 'Fingerless gloves',
+  armw: 'Arm warmers', bag: 'Bag', beanie: 'Beanie', belt: 'Belt', beret: 'Beret', bucket: 'Bucket hat', cap: 'Cap', chain: 'Wallet chain', choker: 'Choker', glasses: 'Glasses', gloves: 'Gloves', legw: 'Leg warmers', scarf: 'Scarf', skull: 'Skull cap', sling: 'Sling bag', sockk: 'Over-knee socks', socks: 'Socks', tote: 'Tote bag',
 };
-const PAT = { stripe: 'striped', mesh: 'mesh', floral: 'floral', dots: 'dotted', photo: 'photo print', paisley: 'paisley', plaid: 'plaid', camo: 'camo', patch: 'patchwork', zebra: 'zebra', leo: 'leopard', hound: 'houndstooth', ombre: 'ombré', argyle: 'argyle', tiedye: 'tie-dye', feather: 'feathers', lace: 'lace', snake: 'snake', block: 'colour block', crochet: 'crochet', acid: 'acid wash', fair: 'Fair Isle', gingham: 'gingham', baroque: 'baroque print', sequin: 'sequins', allover: 'allover print', shapes: 'printed' };
+const PAT = { check: 'checked', stripe: 'striped', mesh: 'mesh', floral: 'floral', dots: 'dotted', photo: 'photo print', paisley: 'paisley', plaid: 'plaid', camo: 'camo', patch: 'patchwork', zebra: 'zebra', leo: 'leopard', hound: 'houndstooth', ombre: 'ombré', argyle: 'argyle', tiedye: 'tie-dye', feather: 'feathers', lace: 'lace', snake: 'snake', block: 'colour block', crochet: 'crochet', acid: 'acid wash', fair: 'Fair Isle', gingham: 'gingham', baroque: 'baroque print', sequin: 'sequins', allover: 'allover print', shapes: 'printed' };
 const MAT = { denim: 'denim', leather: 'leather', velour: 'velour', satin: 'satin', nylon: 'nylon', mohair: 'mohair', fur: 'fur trim', stud: 'studs', stud2: 'studs', straps: 'straps', strap: 'straps', rip: 'distressed', wash: 'washed', lace: 'lace', mesh: 'mesh', fleece: 'fleece', canvas: 'canvas', wool: 'wool', linen: 'linen', cord: 'corduroy', paint: 'painted', plat: 'platform sole', quilt: 'quilted' };
 const COL = [['black', 24, 24, 26], ['charcoal', 62, 62, 66], ['grey', 140, 140, 144], ['white', 244, 244, 242], ['cream', 232, 220, 194], ['beige', 200, 178, 146], ['brown', 98, 66, 44], ['red', 190, 32, 40], ['burgundy', 104, 26, 40], ['pink', 240, 160, 190], ['hot pink', 232, 60, 140], ['orange', 230, 120, 40], ['yellow', 242, 208, 60], ['olive', 100, 100, 62], ['green', 48, 122, 66], ['mint', 170, 222, 200], ['teal', 36, 120, 124], ['light blue', 160, 196, 228], ['blue', 52, 92, 168], ['denim blue', 84, 110, 144], ['navy', 28, 36, 72], ['purple', 112, 62, 152], ['lilac', 196, 172, 222]];
 export function colourOf(hex) { const h = String(hex).replace('#', ''), r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16); let n = '', bd = 1e9; for (const [k, R, G, B] of COL) { const d = (r - R) ** 2 * 0.9 + (g - G) ** 2 * 1.3 + (b - B) ** 2; if (d < bd) { bd = d; n = k; } } return n; }
@@ -84,8 +85,16 @@ export function nameOf(it) {
   if (it.b && n.toLowerCase().startsWith(b.toLowerCase()) && !/^x /i.test(n.slice(b.length))) n = n.slice(b.length);
   return n.trim();
 }
+// chains and jewellery: the metal, the kind of links or studs, what hangs on it
+const LINK = { curb: 'curb links', cable: 'cable links', square: 'square links', figaro: 'figaro links', ball: 'ball chain', beads: 'beads', rope: 'rope chain', box: 'box links', bike: 'bike chain', barbed: 'barbed wire', spikel: 'spike links', fang: 'fangs', bone: 'bones', nug: 'nuggets', braid: 'braided', pyr: 'pyramid studs', pyr2: 'pyramid studs', pyr3: 'pyramid studs', cone: 'cone studs', spike: 'spikes', spike3: 'spikes', round: 'round studs', round3: 'round studs', star: 'star studs', razor: 'razor blades', grommet: 'eyelets', bullet: 'bullets', velvet: 'velvet', lace: 'lace', leather: 'leather', signet: 'signet', claw: 'claws', nail: 'nails', coffin: 'coffin', stone: 'stone', stones: 'stones', snake: 'snake', spider: 'spider', spine: 'spine', hoop: 'hoops', stud: 'studs', cuff: 'ear cuff', septum: 'septum ring', lip: 'lip ring', cuffs: 'handcuffs', crosses: 'crosses', charms: 'charms' };
+const METAL = new Set(['neck', 'chch', 'chain', 'keys', 'chbelt', 'brace', 'bangle', 'ring', 'ear', 'pierce']);
+const metalWord = (f) => (f.includes('gold') ? 'gold-toned' : f.includes('gun') ? 'gunmetal' : f.includes('blk') ? 'black' : 'silver-toned');
 // a short line on it: colour, pattern, what it is made with
 export function aboutOf(it) {
+  if (it.rail === 'jewel') {
+    const f = (it.f || '').split(' '), l = METAL.has(it.sh) ? [metalWord(f)] : [colourOf(it.c[0])], add = (w) => { if (w && !l.includes(w) && l.length < 4) l.push(w); };
+    for (const w of f) add(LINK[w]); for (const [m] of it.g || []) add(m === 'ballp' ? 'eight ball' : m); return l.join(' · ');
+  }
   const p = Array.isArray(it.p) ? it.p[0] : it.p, l = [colourOf(it.c[0])]; if (p && PAT[p]) l.push(PAT[p]); else if (it.g && it.g.length) l.push('printed');
   for (const w of (it.f || '').split(' ')) if (MAT[w] && !l.includes(MAT[w]) && l.length < 4) l.push(MAT[w]);
   return l.join(' · ');

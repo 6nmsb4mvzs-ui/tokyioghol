@@ -905,11 +905,13 @@ export function makeCrowdMaterial() {
         ${CROWD_F}
         ${GLSL_PERC_F}`)
       .replace('#include <map_fragment>', `
-        vec4 cT = crowdPic(); int cK = int(vPl.z + 0.5); bool cIn = vPl.w > 0.5; float cGlow = 0.0, cRough = 0.9;
+        vec4 cT = crowdPic(); int cK = int(vPl.z + 0.5); bool cIn = vPl.w > 0.5; float cGlow = 0.0, cRough = 0.9, cMetal = 0.0;
         if (cK == 0) {
           if (cT.a < 0.5) discard;
           diffuseColor.rgb = vPl.x < -0.5 ? pow(crowdCol(vPt.x), vec3(2.2)) : cT.rgb;
           cRough = 0.95 - 0.6 * vPt.z;
+          // chains, studs and buckles: marked by the alpha of the picture (paint.js)
+          cMetal = smoothstep(0.62, 0.7, cT.a) * smoothstep(0.94, 0.88, cT.a); cRough = mix(cRough, 0.3, cMetal);
         } else if (cK == 1) {
           diffuseColor.rgb = vPl.x < -0.5 ? pow(vec3(0.886, 0.729, 0.643), vec3(2.2)) : cT.rgb;
           diffuseColor.rgb *= mix(vec3(1.0), pow(crowdCol(vPt.x) * 1.25, vec3(2.2)), vPl.x < -0.5 ? 1.0 : cT.a);
@@ -927,6 +929,7 @@ export function makeCrowdMaterial() {
         diffuseColor.rgb *= vAo;
         if (!cIn && uWet > 0.0) { float w = smoothstep(0.05, 0.6, uWet) * (0.35 + 0.65 * clamp(vWNrmI.y, 0.0, 1.0)); if (cK == 0 || cK == 2) diffuseColor.rgb *= 1.0 - 0.28 * w; cRough = mix(cRough, 0.5, w * 0.6); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cRough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cMetal * 0.6;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * (cGlow + (cIn ? 0.0 : 0.1 * uNight));')
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
         'getDirectionalLightInfo( directionalLight, directLight ); if ( cIn ) directLight.color = vec3( 0.0 );').replace(PL_INFO, PL_INFO + ' if ( ( pointLight.decay > 2.001 ) != cIn ) directLight.color = vec3( 0.0 );'))

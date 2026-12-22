@@ -7,6 +7,7 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | A Bathing Ape | 1ST Camo Crack Print Cropped Fit Zip Hoodie | USD 475 | 444 | <https://us.bape.com/products/1m80-115-321-yel> |
 | A Bathing Ape | Abc Camo Heavy Wash Cropped Fit Zip Hoodie | USD 475 | 444 | <https://us.bape.com/products/1m30-115-308> |
 | A Bathing Ape | Abc Camo Reversible Down Jacket | USD 799 | 747 | <https://us.bape.com/products/1m80-144-001-pnk> |
+| A Bathing Ape | BAPE x LISA Camo Bandana | USD 49 | 46 | <https://us.bape.com/products/2m73-282-904-pnk> |
 | A Bathing Ape | Black All Over Print Football 88 T-Shirt | USD 199.9 | 187 | <https://ec.2ndstreetusa.com/products/2341491337403> |
 | A Bathing Ape | Black Shoes | USD 199 | 186 | <https://ec.2ndstreetusa.com/products/2300038859068> |
 | A Bathing Ape | Camo Fake Print Relaxed Fit Shark Full Zip Hoodie | USD 449 | 420 | <https://us.bape.com/products/1l30-115-315> |
@@ -28,18 +29,30 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Affliction | Collapse Bustier | USD 39.95 | 37 | <https://www.afflictionclothing.com/products/collapse-bustier> |
 | Affliction | Crows Tee | USD 48 | 45 | <https://www.afflictionclothing.com/products/crows-15> |
 | Affliction | Death Eyes Boxy Tee | USD 48 | 45 | <https://www.afflictionclothing.com/products/death-eyes-21> |
+| Affliction | Death Link Earrings | USD 39.95 | 37 | <https://www.afflictionclothing.com/products/death-link-earrings> |
+| Affliction | Death Mark Ring | USD 39.95 | 37 | <https://www.afflictionclothing.com/products/death-mark-ring> |
+| Affliction | Death Tag Necklace | USD 59.95 | 56 | <https://www.afflictionclothing.com/products/death-tag-necklace> |
 | Affliction | Death Wing Sweater | USD 69.95 | 65 | <https://www.afflictionclothing.com/products/death-wing-sweater> |
 | Affliction | Electric Horizon LS Thermal | USD 64 | 60 | <https://www.afflictionclothing.com/products/electric-horizon> |
 | Affliction | Flaming Dragon Baby Tee | USD 48 | 45 | <https://www.afflictionclothing.com/products/flaming-dragon-7> |
 | Affliction | Flaming Dragon Regulo Tank | USD 48.95 | 46 | <https://www.afflictionclothing.com/products/flaming-dragon-regulo> |
+| Affliction | Grave Wheel Earrings | USD 39.95 | 37 | <https://www.afflictionclothing.com/products/grave-wheel-earrings> |
+| Affliction | Grave Wheel Keychain | USD 39.95 | 37 | <https://www.afflictionclothing.com/products/grave-wheel-keychain> |
 | Affliction | Live Fast Zip Hood | USD 109.95 | 103 | <https://www.afflictionclothing.com/products/live-fast-zip-hood> |
 | Affliction | Night Screamer Regulo Baby Tee | USD 44.95 | 42 | <https://www.afflictionclothing.com/products/night-screamer-regulo> |
 | Affliction | Promised Regulo Zip Hood | USD 124 | 116 | <https://www.afflictionclothing.com/products/promised-regulo> |
+| Affliction | Razor Blade Bracelet | USD 49.95 | 47 | <https://www.afflictionclothing.com/products/razor-blade-bracelet> |
+| Affliction | Razor Saint Double Wallet Chain | USD 199.95 | 187 | <https://www.afflictionclothing.com/products/razor-saint> |
+| Affliction | Razor Saint Wallet Chain | USD 39.95 | 37 | <https://www.afflictionclothing.com/products/razor-saint-wallet-chain> |
 | Affliction | Reaper Returns | USD 128.95 | 121 | <https://www.afflictionclothing.com/products/reaper-returns> |
 | Affliction | Sacred Skull Sweater | USD 98 | 92 | <https://www.afflictionclothing.com/products/sacred-skull-sweater> |
 | Affliction | Skeleton Burnout Zip Hood | USD 88 | 82 | <https://www.afflictionclothing.com/products/skeleton-burnout-zip-hood> |
+| Affliction | Skeleton Necklace | USD 59.95 | 56 | <https://www.afflictionclothing.com/products/skeleton-necklace> |
+| Affliction | Skeleton Ring | USD 39.95 | 37 | <https://www.afflictionclothing.com/products/skeleton-ring> |
 | Affliction | Skeleton Tube Dress | USD 64.95 | 61 | <https://www.afflictionclothing.com/products/skeleton-tube-dress> |
 | Affliction | Skull Graveyard Glove | USD 69.95 | 65 | <https://www.afflictionclothing.com/products/skull-graveyard-glove> |
+| Affliction | Studded Fleur Bracelet | USD 49.95 | 47 | <https://www.afflictionclothing.com/products/studded-fleur-bracelet> |
+| Affliction | Winged Cross Necklace | USD 59.95 | 56 | <https://www.afflictionclothing.com/products/winged-cross-necklace> |
 | Alpha Industries | Essential Moto Tee | USD 35 | 33 | <https://www.alphaindustries.com/products/mte56506in-essential-relaxed-fit-tee-moto> |
 | Alpha Industries | Essential Relaxed Tee (replica Blue) | USD 40 | 37 | <https://www.alphaindustries.com/products/ute54000pk-essential-relaxed-tee-replica-blue> |
 | Alpha Industries | Grove Moto Jacket | USD 225 | 210 | <https://www.alphaindustries.com/products/wjm56502c1-grove-relaxed-fit-moto-jacket-w> |
@@ -92,21 +105,33 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Carhartt WIP | Black Duck Canvas Hooded Jacket Zip Up Hoodie | USD 149.9 | 140 | <https://ec.2ndstreetusa.com/products/2344340760841> |
 | Carhartt WIP | Yellow Straight Pants Beach Carpenters Brain Dead | USD 99.9 | 93 | <https://ec.2ndstreetusa.com/products/2347210338690> |
 | Christian Dior | Silver 06 gaucho dbl saddle Hand Bag | USD 2499.9 | 2339 | <https://ec.2ndstreetusa.com/products/2341531249901> |
+| Chrome Hearts | 1996 Quad-Link Wallet Chain | USD 18000 | 16838 | <https://archivereloaded.com/products/1996-quad-link-rings-b-chain-wallet-chain-1> |
+| Chrome Hearts | Baby Fat Pendant | USD 900 | 842 | <https://justinreed.com/products/chrome-hearts-baby-fat-pendant-68468468684> |
 | Chrome Hearts | Bad Seed Tank Top | USD 800 | 748 | <https://justinreed.com/products/chrome-hearts-bad-seed-tank-top-920725> |
 | Chrome Hearts | Black All Over Print Cemetery All Over Sweat P Pants | USD 749.9 | 701 | <https://ec.2ndstreetusa.com/products/2341550600776> |
 | Chrome Hearts | Black Las Vegas Logo Cap | USD 449.9 | 421 | <https://ec.2ndstreetusa.com/products/2341491437943> |
 | Chrome Hearts | Black Single Breasted Windbreaker | USD 1999.9 | 1871 | <https://ec.2ndstreetusa.com/products/2343730618984> |
 | Chrome Hearts | Brown Waterfalls Meshstacked Cross Skirt | USD 1499.9 | 1403 | <https://ec.2ndstreetusa.com/products/2344330727632> |
+| Chrome Hearts | Cross Embellished Plus Ball Wallet Chain | USD 15500 | 14500 | <https://justinreed.com/products/chrome-hearts-cross-embellished-plus-ball-wallet-chain-9279274> |
+| Chrome Hearts | Dagger Zipper Pull | USD 750 | 702 | <https://justinreed.com/products/chrome-hearts-dagger-zipper-pull-pendant-41525145415> |
+| Chrome Hearts | Filigree Cross Pendant | USD 1500 | 1403 | <https://justinreed.com/products/chrome-hearts-filigree-cross-pendant-68468464> |
+| Chrome Hearts | Forever Spacer Ring | USD 1400 | 1310 | <https://justinreed.com/products/chrome-hearts-ch-forever-spacer-ring-451451458515> |
 | Chrome Hearts | Grey Triple Cross Crew Heavy Sweater | USD 1799.9 | 1684 | <https://ec.2ndstreetusa.com/products/2341560707670> |
 | Chrome Hearts | Horseshoe Logo Thermal Long Sleeve T-Shirt | USD 1200 | 1123 | <https://justinreed.com/products/chrome-hearts-horseshoe-logo-thermal-long-sleeve-t-shirt-29035> |
 | Chrome Hearts | Monogram Horseshoe Logo Zip Up Hoodie | USD 1500 | 1403 | <https://justinreed.com/products/chrome-hearts-monogram-horseshoe-logo-zip-up-hoodie-98285> |
 | Chrome Hearts | Navy Triple Cross Paperjam Straight Pants | USD 1399.9 | 1310 | <https://ec.2ndstreetusa.com/products/2341550655837> |
+| Chrome Hearts | OG Large Dagger ID Bracelet | USD 4000 | 3742 | <https://archivereloaded.com/products/untitled-oct30_00-34-57> |
+| Chrome Hearts | Paper Chain Necklace | USD 2250 | 2105 | <https://justinreed.com/products/chrome-hearts-paper-chain-necklace-5264515> |
+| Chrome Hearts | Plus Cross Bangle | USD 1800 | 1684 | <https://justinreed.com/products/chrome-hearts-plus-cross-bangle-584526995874841> |
+| Chrome Hearts | Roll Chain | USD 600 | 561 | <https://justinreed.com/products/chrome-hearts-roll-chain-6846846846> |
+| Chrome Hearts | SBT Band Ring | USD 1250 | 1169 | <https://justinreed.com/products/chrome-hearts-sbt-band-ring-2458455> |
 | Chrome Hearts | Striped Dagger Socks | USD 150 | 140 | <https://justinreed.com/products/chrome-hearts-striped-dagger-socks-58645841541> |
 | Chrome Hearts | Vertical Logo T-Bar Tank Top | USD 700 | 655 | <https://justinreed.com/products/chrome-hearts-vertical-logo-t-bar-tank-top-68484468486> |
 | Chrome Hearts | Vintage Neck Logo Floral Cross Pocket T-Shirt | USD 650 | 608 | <https://justinreed.com/products/chrome-hearts-vintage-neck-logo-floral-cross-pocket-t-shirt-979796494> |
 | Chrome Hearts | White Foti Graphic Long Sleeve T-Shirt | USD 499.9 | 468 | <https://ec.2ndstreetusa.com/products/2343750569501> |
 | Chrome Hearts | White Red Dagger T-Shirt | USD 349.9 | 327 | <https://ec.2ndstreetusa.com/products/2342970399691> |
 | Chrome Hearts | Yellow Logo Beanie | USD 249.9 | 234 | <https://ec.2ndstreetusa.com/products/2343730571012> |
+| Chrome Hearts | Zip Tie Bracelet | USD 320 | 299 | <https://archivereloaded.com/products/sterling-silver-gold-tone-zip-tie-bracelet> |
 | Comme des Garçons | Beige Straight Pants | USD 99.9 | 93 | <https://ec.2ndstreetusa.com/products/2344830625674> |
 | Comme des Garçons | Black Gi-s016 2021 Runway Shape Skrt Long Skirt | USD 699.9 | 655 | <https://ec.2ndstreetusa.com/products/2343240889997> |
 | Comme des Garçons | Blue All Over Print Cityscape Tailored Shorts | USD 179.9 | 168 | <https://ec.2ndstreetusa.com/products/2341530834658> |
@@ -117,9 +142,12 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Demonia | Damned-60 | USD 119.95 | 112 | <https://www.demoniacult.com/products/damned-60bvl> |
 | Demonia | Echo-152 | USD 124.95 | 117 | <https://www.demoniacult.com/products/echo-152bvlbhg> |
 | Demonia | Emily-221 | USD 132.95 | 124 | <https://www.demoniacult.com/products/emily-221bvl> |
+| Demonia | Leather Choker | USD 23.95 | 22 | <https://www.demoniacult.com/products/demonia-leather-choker> |
 | Demonia | Ruffle Bat Print Socks | USD 14.95 | 14 | <https://www.demoniacult.com/products/heart-net-ruffle-sock-copy> |
 | Demonia | Shaker-37 | USD 108.95 | 102 | <https://www.demoniacult.com/products/shaker-37bvl> |
 | Demonia | Shaker-72 | USD 110.95 | 104 | <https://www.demoniacult.com/products/shaker-72wvl> |
+| Demonia | Spiderweb Cutout Collar | USD 33.95 | 32 | <https://www.demoniacult.com/products/demonia-spiderweb-cutout-collar> |
+| Demonia | Spiked Wrist Cuff | USD 27.95 | 26 | <https://www.demoniacult.com/products/demonia-spiked-wrist-cuff-pair> |
 | Demonia | Vampire Heart Knee High Socks | USD 16.95 | 16 | <https://www.demoniacult.com/products/vampire-heart-knee-high-socks> |
 | Dickies | 874® FLEX Work Pants | USD 34.99 | 33 | <https://www.dickies.com/products/874-r-flex-work-pants-dk00874f0ds> |
 | Dickies | Buchtell Short Sleeve Graphic T-Shirt | USD 39.99 | 37 | <https://www.dickies.com/products/buchtell-short-sleeve-graphic-t-shirt-dk0a883bblk> |
@@ -137,19 +165,45 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Disturbia | Alba Pansies Print Buckle Midi Skirt | GBP 55 | 66 | <https://disturbia.co.uk/products/alba-pansies-print-buckle-midi-skirt> |
 | Disturbia | Alba Pansies Print Fluted Sleeve Mini Dress | GBP 48 | 57 | <https://disturbia.co.uk/products/alba-pansies-print-fluted-sleeve-mini-dress> |
 | Disturbia | Azariah Cable Knit Cardigan | GBP 55 | 66 | <https://disturbia.co.uk/products/azariah-cable-knit-cardigan> |
+| Disturbia | Barbed Hoop Earrings | GBP 15 | 18 | <https://disturbia.co.uk/products/barbed-hoop-earrings> |
+| Disturbia | Cathedral Gothic Chunky Chain Choker | GBP 18 | 22 | <https://disturbia.co.uk/products/cathedral-gothic-chunky-chain-choker> |
 | Disturbia | Cecelia Check Pleated Midi Skirt | GBP 55 | 66 | <https://disturbia.co.uk/products/cecelia-check-pleated-midi-skirt> |
+| Disturbia | Chryx Layered Cross Necklace | GBP 20 | 24 | <https://disturbia.co.uk/products/chryx-layered-cross-necklace> |
+| Disturbia | Chunky Hoop Earrings | GBP 18 | 22 | <https://disturbia.co.uk/products/disturbia-chunky-hoop-earrings> |
+| Disturbia | Corvus Bird Skull Layered Necklace | GBP 18 | 22 | <https://disturbia.co.uk/products/corvus-bird-skull-layered-necklace> |
+| Disturbia | Corvus Ring Set | GBP 18 | 22 | <https://disturbia.co.uk/products/corvus-ring-set> |
+| Disturbia | Crixel Spike Stainless Steel Rings Set of 2 | GBP 30 | 36 | <https://disturbia.co.uk/products/crixel-spike-stainless-steel-rings-set-of-2> |
 | Disturbia | Disturbia x New Rock Korra Boots | GBP 250 | 299 | <https://disturbia.co.uk/products/disturbia-x-new-rock-korra-boots> |
 | Disturbia | Disturbia x New Rock Loxun Shoes | GBP 240 | 287 | <https://disturbia.co.uk/products/disturbia-x-new-rock-loxun-shoes> |
 | Disturbia | Disturbia x New Rock Vaelyn Mary Janes | GBP 180 | 215 | <https://disturbia.co.uk/products/disturbia-x-new-rock-vaelyn-mary-janes> |
+| Disturbia | Draxo Layered Chain Necklace | GBP 18 | 22 | <https://disturbia.co.uk/products/draxo-layered-chain-necklace> |
+| Disturbia | Electra Cross Link Chain Choker | GBP 22 | 26 | <https://disturbia.co.uk/products/electra-cross-link-chain-choker> |
+| Disturbia | Gloryx Spike Chain Choker | GBP 20 | 24 | <https://disturbia.co.uk/products/gloryx-spike-chain-choker> |
+| Disturbia | Gloryx Spike Pierced Hoops | GBP 18 | 22 | <https://disturbia.co.uk/products/gloryx-spike-pierced-hoops> |
+| Disturbia | Gothique Assorted Ring Set | GBP 25 | 30 | <https://disturbia.co.uk/products/gothique-assorted-ring-set> |
+| Disturbia | Harpe Dagger Earrings | GBP 20 | 24 | <https://disturbia.co.uk/products/harpe-dagger-earrings> |
 | Disturbia | Klya Skeleton and Bone Layered Necklace | GBP 18 | 22 | <https://disturbia.co.uk/products/klya-skeleton-and-bone-layered-necklace> |
+| Disturbia | Klya Skeleton and Cross Mismatch Earrings | GBP 18 | 22 | <https://disturbia.co.uk/products/klya-skeleton-and-cross-mismatch-earrings> |
+| Disturbia | Klya Skeleton Chain Choker | GBP 15 | 18 | <https://disturbia.co.uk/products/klya-skeleton-chain-choker> |
+| Disturbia | Larkin Spear Layered Chain Necklace | GBP 25 | 30 | <https://disturbia.co.uk/products/larkin-spear-layered-chain-necklace> |
+| Disturbia | Lenoxa Ornante Spider Ring | GBP 12 | 14 | <https://disturbia.co.uk/products/lenoxa-ornante-spider-ring> |
 | Disturbia | Lorvenna Embellished Cross Belt | GBP 30 | 36 | <https://disturbia.co.uk/products/lorvenna-embellished-cross-belt> |
+| Disturbia | Memento Mori Layered Chain Necklace | GBP 18 | 22 | <https://disturbia.co.uk/products/memento-mori-layered-chain-necklace> |
 | Disturbia | Navi Ombre Hooded Knit Cardigan | GBP 58 | 69 | <https://disturbia.co.uk/products/navi-ombre-hooded-knit-cardigan> |
+| Disturbia | Petra Dragon Ring Set | GBP 25 | 30 | <https://disturbia.co.uk/products/petra-dragon-ring-set> |
 | Disturbia | Prisma Bleached Embroidered Straight Leg Jean | GBP 58 | 69 | <https://disturbia.co.uk/products/prisma-bleached-embroidered-straight-leg-jean> |
 | Disturbia | Reese Check Pleated Mini Skort | GBP 45 | 54 | <https://disturbia.co.uk/products/reese-check-pleated-mini-skort> |
+| Disturbia | Rosamoth Cameo Velvet Choker | GBP 18 | 22 | <https://disturbia.co.uk/products/rosamoth-cameo-velvet-choker> |
+| Disturbia | Ruzar Stainless Steel Chunky Chain Choker | GBP 35 | 42 | <https://disturbia.co.uk/products/ruzar-stainless-steel-chunky-chain-choker> |
 | Disturbia | Samara Eyelet Detail Kick Flare Jean | GBP 62 | 74 | <https://disturbia.co.uk/products/samara-eyelet-detail-kick-flare-jean> |
 | Disturbia | Sarina Oversized Feline Graphic T-Shirt | GBP 38 | 45 | <https://disturbia.co.uk/products/sarina-oversized-feline-graphic-t-shirt> |
+| Disturbia | Shadowclaw Chunky Ring Set | GBP 18 | 22 | <https://disturbia.co.uk/products/shadowclaw-chunky-ring-set> |
+| Disturbia | Threx Spike Drop Hoop Earrings | GBP 18 | 22 | <https://disturbia.co.uk/products/threx-spike-drop-hoop-earrings> |
+| Disturbia | Vallum Cross Shard Earrings | GBP 14 | 17 | <https://disturbia.co.uk/products/vallum-cross-shard-earrings> |
+| Disturbia | Vanthrax Chainmail Sword Choker | GBP 20 | 24 | <https://disturbia.co.uk/products/vanthrax-chainmail-sword-choker> |
 | Disturbia | Winslet Embroidered Peplum Top | GBP 45 | 54 | <https://disturbia.co.uk/products/winslet-embroidered-peplum-top> |
 | Disturbia | Wolven Print Wrap Hanky Hem Shirt | GBP 48 | 57 | <https://disturbia.co.uk/products/wolven-print-wrap-hanky-hem-shirt> |
+| Dolls Kill | Run Afar Studded Hand Cuff | USD 15 | 14 | <https://www.dollskill.com/products/run-afar-studded-hand-cuff> |
 | Dr. Martens | Black Long Boots Jadon Ganni GANNI | USD 229.9 | 215 | <https://ec.2ndstreetusa.com/products/2347210331233> |
 | Dr. Martens | Black Side Zip Jadon Hdw Boots | USD 99.9 | 93 | <https://ec.2ndstreetusa.com/products/2347210331769> |
 | Ed Hardy | Black Rose Rhinestone Tank | USD 49 | 46 | <https://www.edhardyoriginals.com/products/black-rose-rhinestone-tank-top> |
@@ -167,10 +221,11 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Ed Hardy | Diamond Flower Denim Skirt | USD 65 | 61 | <https://www.edhardyoriginals.com/products/diamond-flower-denim-skirt> |
 | Ed Hardy | Dragons Baggy Wide Leg Jean Embroidered | USD 115 | 108 | <https://www.edhardyoriginals.com/products/dragons-baggy-wide-leg-jean-embroidered> |
 | Ed Hardy | Heart Web Boxy Tee | USD 60 | 56 | <https://www.edhardyoriginals.com/products/heart-web-boxy-tee> |
-| Ed Hardy | LKS Heart Baby Tee | USD 55 | 51 | <https://www.edhardyoriginals.com/products/lks-heart-baby-tee-grape> |
 | Ed Hardy | Leopard LKS Fur Bomber Jacket Embroidered | USD 90 | 84 | <https://www.edhardyoriginals.com/products/leopard-lks-fur-bomber-jacket-emb-deep-red> |
 | Ed Hardy | Leopard Panther Long Sleeve Fitted Tee | USD 60 | 56 | <https://www.edhardyoriginals.com/products/leopard-panther-ls-fitted-tee-teal> |
 | Ed Hardy | Leopard Panther Oversized Boxy Tee | USD 45 | 42 | <https://www.edhardyoriginals.com/products/leopard-panther-oversized-boxy-tee> |
+| Ed Hardy | LKS Heart Baby Tee | USD 55 | 51 | <https://www.edhardyoriginals.com/products/lks-heart-baby-tee-grape> |
+| Ed Hardy | Never Broke Again Bandana | USD 25 | 23 | <https://www.edhardyoriginals.com/products/never-broke-again-bandana> |
 | Ed Hardy | Panther Flame Quilted Motocross Jacket Patch Emb | USD 275 | 257 | <https://www.edhardyoriginals.com/products/panther-flame-quilted-motocross-jacket-patch-emb-black> |
 | Ed Hardy | Panther Flame Rhinestones Boxy Zip Hoodie | USD 115 | 108 | <https://www.edhardyoriginals.com/products/panther-flame-rhinestones-boxy-zip-hoodie-ivory> |
 | Ed Hardy | Panther Snake Long Sleeve Crop Shirt | USD 45 | 42 | <https://www.edhardyoriginals.com/products/panther-snake-long-sleeve-crop-shirt> |
@@ -192,12 +247,12 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Evisu | Boro Sashiko Denim Kimono Jacket | USD 425 | 398 | <https://us.evisu.com/products/boro-sashiko-denim-kimono-jacket> |
 | Evisu | Brushed Seagull Logo Beanie | USD 77 | 72 | <https://us.evisu.com/products/brushed-seagull-logo-beanie> |
 | Evisu | Daicock Multi-Pocket Cargo Pants | USD 255 | 239 | <https://us.evisu.com/products/rusty-daicock-multi-pocket-cargo-pants> |
+| Evisu | Evisu Boys Dry Goods Oversized T-Shirt | USD 100 | 94 | <https://us.evisu.com/products/evisu-boys-dry-goods-oversized-t-shirt> |
 | Evisu | EVISU Genes Seagull Sweatshirt | USD 229 | 214 | <https://us.evisu.com/products/evisu-genes-seagull-sweatshirt> |
 | Evisu | EVISU Logo Camouflage Sweatpants | USD 115 | 108 | <https://us.evisu.com/products/evisu-logo-camouflage-relax-fit-sweatpants> |
+| Evisu | Evisu Logo Print Denim Work Jacket | USD 475 | 444 | <https://us.evisu.com/products/evisu-logo-print-loose-fit-denim-work-jacket> |
 | Evisu | EVISU X SP5DER All-Over Logo Printed Belt | USD 75 | 70 | <https://us.evisu.com/products/evisu-x-sp5der-all-over-logo-printed-belt> |
 | Evisu | EVISU × FAF × BEAMS T Fabio DJ Distressed Sweatshirt | USD 255 | 239 | <https://us.evisu.com/products/evisu-faf-beams-t-fabio-dj-distressed-sweatshirt> |
-| Evisu | Evisu Boys Dry Goods Oversized T-Shirt | USD 100 | 94 | <https://us.evisu.com/products/evisu-boys-dry-goods-oversized-t-shirt> |
-| Evisu | Evisu Logo Print Denim Work Jacket | USD 475 | 444 | <https://us.evisu.com/products/evisu-logo-print-loose-fit-denim-work-jacket> |
 | Evisu | Flame Daicock Padded Bomber Jacket | USD 165 | 154 | <https://us.evisu.com/products/flame-daicock-padded-bomber-jacket> |
 | Evisu | Floral Embroidered Panelled Zip-Up Hoodie | USD 259 | 242 | <https://us.evisu.com/products/floral-embroidered-panelled-zip-up-hoodie> |
 | Evisu | Fortune Theme Hand-Painted All-Over Print Jeans #2020 | USD 475 | 444 | <https://us.evisu.com/products/fortune-theme-hand-painted-all-over-print-jeans-2020> |
@@ -229,6 +284,7 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Fiorucci | Love Club Regular T-Shirt White | EUR 130 | 130 | <https://fiorucci.com/products/pf26-mens-love-club-regular-t-shirt-white-mens-white> |
 | Fiorucci | Phone Relaxed T-Shirt Black | EUR 130 | 130 | <https://fiorucci.com/products/pf26-mens-phone-relaxed-t-shirt-black-mens-black> |
 | Fiorucci | Studded Belt | EUR 245 | 245 | <https://fiorucci.com/products/aw26-womens-studded-belt-womens-black> |
+| Fiorucci | Studded Heart Earrings | EUR 280 | 280 | <https://fiorucci.com/products/aw26-studded-heart-earrings-womens-red> |
 | FUCT | Camo Motocross Jersey | USD 75 | 70 | <https://fuct.com/products/camo-racing-jersey> |
 | FUCT | Fuct Forever Fuct Studded Cowhide Belt | USD 250 | 234 | <https://fuct.com/products/fuct-forever-fuct-studded-cowhide-belt> |
 | FUCT | Lavender Camo Mohair PULLOVER | USD 295 | 276 | <https://fuct.com/products/girls-mohair-pullover> |
@@ -241,6 +297,37 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | FUCT | Oval Parody PULLOVER Vtg Black | USD 100 | 94 | <https://fuct.com/products/oval-parody-pullover-vintage-black> |
 | FUCT | Pink Fuct Camo Tubino Dress | USD 275 | 257 | <https://fuct.com/products/camo-tubino-dress> |
 | FUCT | Pitbull Academy Logo Sleeveless Hood PULLOVER | USD 88 | 82 | <https://fuct.com/products/academy-logo-sleeveless-hoodie> |
+| Funk Plus | 1" Spike & Stud Wristband | USD 14 | 13 | <https://funkplus.com/products/bc185> |
+| Funk Plus | 2 Hooks Heavy Key Chain | USD 8 | 7 | <https://funkplus.com/products/kch-2-hooks-heavy-key-chain-key-ring-2-hooks> |
+| Funk Plus | 2 Row Pyramid Stud Wristband | USD 7 | 7 | <https://funkplus.com/products/bc277> |
+| Funk Plus | 2-Row Black Pyramid Stud Belt | USD 20 | 19 | <https://funkplus.com/products/bt117-bs> |
+| Funk Plus | 3 Row Pyramid Stud Wristband | USD 7 | 7 | <https://funkplus.com/products/bc127> |
+| Funk Plus | 3 Row Spike & Stud Wristband | USD 14 | 13 | <https://funkplus.com/products/bc149> |
+| Funk Plus | 3-Row Big Round Stud Belt | USD 24 | 22 | <https://funkplus.com/products/bt502> |
+| Funk Plus | 3-Row Pyramid Stud Belt | USD 24 | 22 | <https://funkplus.com/products/bt104> |
+| Funk Plus | Ball Chain Necklace | USD 4 | 4 | <https://funkplus.com/products/ck982-ball-chain-necklaces-multiple-size> |
+| Funk Plus | Bike Chain Key Chain | USD 8 | 7 | <https://funkplus.com/products/kck-bk> |
+| Funk Plus | Black Leather Star Stud Belt | USD 20 | 19 | <https://funkplus.com/products/bt159> |
+| Funk Plus | Black Spiked Cuff | USD 30 | 28 | <https://www.dollskill.com/products/black-spiked-cuff> |
+| Funk Plus | Black Studded Grommet Belt | USD 26 | 24 | <https://funkplus.com/products/bt508-bs> |
+| Funk Plus | Brass Bullet Belt | USD 38 | 36 | <https://funkplus.com/products/bt121brs> |
+| Funk Plus | Cuban Chain Padlock Necklace | USD 9 | 8 | <https://funkplus.com/products/fc948sq> |
+| Funk Plus | Double Black Key Chain | USD 11 | 10 | <https://funkplus.com/products/kc200blk-double-black-chiain-key-chain-24> |
+| Funk Plus | Fuzzy Leopard Studded Belt | USD 26 | 24 | <https://funkplus.com/products/bt104l-leopard-fuzzy-fabric-studded-belt> |
+| Funk Plus | Heavy Square Key Chain | USD 9 | 8 | <https://funkplus.com/products/kcsq-blk> |
+| Funk Plus | Large Pyramid 2 1/2" Belt | USD 28 | 26 | <https://funkplus.com/products/bt157> |
+| Funk Plus | Leather Choker With Spikes & Chain | USD 19 | 18 | <https://funkplus.com/products/ck108> |
+| Funk Plus | Nickel Bullet Belt | USD 38 | 36 | <https://funkplus.com/products/bt121blk-nic> |
+| Funk Plus | One Row Stud Wristband | USD 6 | 6 | <https://funkplus.com/products/bc253l> |
+| Funk Plus | Pinspike Chain Choker | USD 15 | 14 | <https://funkplus.com/products/fck327> |
+| Funk Plus | Pyramid Studded Pentagram Chain Belt | USD 28 | 26 | <https://funkplus.com/products/bt478> |
+| Funk Plus | Razor Blade Key Chain | USD 10 | 9 | <https://funkplus.com/products/kc-blade> |
+| Funk Plus | Red Plaid Pyramid Stud Belt | USD 21 | 20 | <https://funkplus.com/products/bt117pd-red> |
+| Funk Plus | Ring Link Belt With Chain | USD 29 | 27 | <https://funkplus.com/products/bt526> |
+| Funk Plus | Small Rings & Chains Belt | USD 24 | 22 | <https://funkplus.com/products/bt129> |
+| Funk Plus | Snap Bracelet With 4 Chains | USD 9 | 8 | <https://funkplus.com/products/bc123> |
+| Funk Plus | Star Studded Cuff Bracelet | USD 28 | 26 | <https://www.dollskill.com/products/star-studded-cuff-bracelet> |
+| Funk Plus | Very Heavy Square Chain Necklace | USD 7 | 7 | <https://funkplus.com/products/ck992hv-sq-very-heavy-square-chain-necklace> |
 | Gallery Dept. | Jessie J Denim Patchwork Repair Shorts | USD 300 | 281 | <https://justinreed.com/products/gallery-dept-jessie-j-denim-patchwork-repair-shorts-546464684> |
 | Gianni Versace | 1994 Silk Barocco Gold Flower Shirt | USD 1600 | 1497 | <https://archivereloaded.com/products/1994-silk-barocco-gold-flower-shirt> |
 | Gucci | All Over Print Cml tiger head tote Tote Bag | USD 349.9 | 327 | <https://ec.2ndstreetusa.com/products/2342820611164> |
@@ -252,9 +339,9 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Helmut Lang | Beige Suede suede beige loafer Loafers | USD 149.9 | 140 | <https://ec.2ndstreetusa.com/products/2346250092500> |
 | Helmut Lang | Black All Over Print Tera Hoodie Zip Up Hoodie | USD 149.9 | 140 | <https://ec.2ndstreetusa.com/products/2341490475748> |
 | Helmut Lang | Black Helmut Land T-Shirt | USD 59.9 | 56 | <https://ec.2ndstreetusa.com/products/2344340350325> |
+| Helmut Lang | Black hole punch Long Boots | USD 279.9 | 262 | <https://ec.2ndstreetusa.com/products/2346550046067> |
 | Helmut Lang | Black Mesh Tank T-Shirt | USD 149.9 | 140 | <https://ec.2ndstreetusa.com/products/2346540139335> |
 | Helmut Lang | Black Metal Heels Back Zipper Heels | USD 179.9 | 168 | <https://ec.2ndstreetusa.com/products/2344100166548> |
-| Helmut Lang | Black hole punch Long Boots | USD 279.9 | 262 | <https://ec.2ndstreetusa.com/products/2346550046067> |
 | Helmut Lang | Black quilted moto jkt Quilted Jacket | USD 279.9 | 262 | <https://ec.2ndstreetusa.com/products/2342970309294> |
 | Helmut Lang | Blue Fur Maxi Length Rabbit Fur Trench Coat | USD 299.9 | 281 | <https://ec.2ndstreetusa.com/products/2350840124885> |
 | Helmut Lang | Blue Pocket Tag Long Sleeve T-Shirt | USD 129.9 | 122 | <https://ec.2ndstreetusa.com/products/2350010067356> |
@@ -319,6 +406,7 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | JNCO | Crowned Eye Tee, Java | USD 65 | 61 | <https://jnco.com/products/crowned-eye-tee-java> |
 | JNCO | Faded Crewneck, Grey/ Black | USD 140 | 131 | <https://jnco.com/products/faded-crewneck-grey-black> |
 | JNCO | Flame Karatz, 23", Black Vintage | USD 220 | 206 | <https://jnco.com/products/flame-karatz-23-black-vintage> |
+| JNCO | Handyman Keychain. Black | USD 25 | 23 | <https://jnco.com/products/handyman-keychain-black> |
 | JNCO | Heritage Cannon, 26", Detroit Dark Stone | USD 180 | 168 | <https://jnco.com/products/heritage-cannon-26-detroit-dark-stone> |
 | JNCO | Indicator Cargo Pants, 22”, Olive | USD 170 | 159 | <https://jnco.com/products/indicator-cargo-pants-22-olive> |
 | JNCO | Skull Cards Tee, Black | USD 60 | 56 | <https://jnco.com/products/street-gambler-tee-black-copy> |
@@ -336,11 +424,25 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Juicy Couture | Bling Puffer Vest | USD 60 | 56 | <https://juicycouture.com/products/juicy-couture-bling-puffer-vest-black-beauty> |
 | Juicy Couture | Embroidered Knit Cropped Jacket | USD 90 | 84 | <https://juicycouture.com/products/juicy-couture-embroidered-knit-cropped-jacket-liquorice> |
 | Juicy Couture | Embroidered Knit Flare Pants | USD 80 | 75 | <https://juicycouture.com/products/juicy-couture-embroidered-knit-flare-pants-liquorice> |
+| Juicy Couture | Heart Charm Hoop Earrings | USD 30 | 28 | <https://juicycouture.com/products/juicy-couture-heart-charm-hoop-earrings-blue> |
+| Juicy Couture | Juicy Heart Toggle Bracelet | USD 35 | 33 | <https://juicycouture.com/products/juicy-couture-juicy-heart-toggle-bracelet-goldtone> |
+| Juicy Couture | Juicy Heart Toggle Necklace | USD 35 | 33 | <https://juicycouture.com/products/juicy-couture-juicy-heart-toggle-necklace-goldtone> |
 | Juicy Couture | OG Big Bling Ribbon Hoodie | USD 119 | 111 | <https://juicycouture.com/products/juicy-couture-og-big-bling-ribbon-hoodie-liquorice> |
 | Juicy Couture | OG Big Bling Ribbon Track Pants | USD 99 | 93 | <https://juicycouture.com/products/juicy-couture-og-big-bling-ribbon-track-pants-red-dahlia> |
 | Juicy Couture | OG Big Bling Velour Hoodie | USD 119 | 111 | <https://juicycouture.com/products/juicy-couture-og-big-bling-velour-hoodie-new-maraschino> |
+| Juicy Couture | Pavé Puffy Heart Pendant Necklace | USD 45 | 42 | <https://juicycouture.com/products/juicy-couture-pave-puffy-heart-pendant-necklace-goldtone> |
 | Junya Watanabe | Red All Over Print Reindeer Pattern Zip Up Hoodie | USD 299.9 | 281 | <https://ec.2ndstreetusa.com/products/2343250594690> |
 | Junya Watanabe | White All Over Print Blue Red Shapes Print Tank Top | USD 129.9 | 122 | <https://ec.2ndstreetusa.com/products/2341491258623> |
+| Justine Clenquet | Aya necklace | EUR 120 | 120 | <https://justineclenquet.com/products/aya-necklace> |
+| Justine Clenquet | Betty Choker | EUR 200 | 200 | <https://justineclenquet.com/products/betty-choker> |
+| Justine Clenquet | Bless ear cuff | EUR 45 | 45 | <https://justineclenquet.com/products/bless-earcuff> |
+| Justine Clenquet | Fisher silver bracelet | EUR 45 | 45 | <https://justineclenquet.com/products/fisher-silver-bracelet> |
+| Justine Clenquet | Griffin bracelets set | EUR 65 | 65 | <https://justineclenquet.com/products/griffin-bracelets-set> |
+| Justine Clenquet | Jacob necklace | EUR 85 | 85 | <https://justineclenquet.com/products/jacob-necklace> |
+| Justine Clenquet | Jay ear cuff | EUR 60 | 60 | <https://justineclenquet.com/products/jay-ear-cuff> |
+| Justine Clenquet | Percy necklace | EUR 75 | 75 | <https://justineclenquet.com/products/percy-necklace> |
+| Justine Clenquet | Sinead ring | EUR 50 | 50 | <https://justineclenquet.com/products/sinead-ring> |
+| Justine Clenquet | Troy silver keychain | EUR 70 | 70 | <https://justineclenquet.com/products/troy-silver-keychain> |
 | Kapital | Black All Over Print Skeltonbones Cardigan | USD 129.9 | 122 | <https://ec.2ndstreetusa.com/products/2350010020887> |
 | Kapital | Black Hooded Scarf Cargo Vest | USD 299.9 | 281 | <https://ec.2ndstreetusa.com/products/2350840034511> |
 | Kapital | Blue All Over Print Windbreaker | USD 599.9 | 561 | <https://ec.2ndstreetusa.com/products/2348140088143> |
@@ -368,9 +470,15 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Kapital | White Slimeysmile T-Shirt | USD 79.9 | 75 | <https://ec.2ndstreetusa.com/products/2343500465367> |
 | Killstar | Badlands Dress | EUR 115 | 115 | <https://eu.killstar.com/products/badlands-dress> |
 | Killstar | Crimson Bloodlust Maxi Skirt | EUR 65 | 65 | <https://eu.killstar.com/products/crimson-bloodlust-maxi-skirt> |
+| Killstar | Crucifix Choker | EUR 25 | 25 | <https://eu.killstar.com/products/crucifix-choker-black> |
 | Killstar | Deadliest Web Puffer Jacket | EUR 140 | 140 | <https://eu.killstar.com/products/deadliest-web-puffer-jacket-black> |
+| Killstar | Deadly Coil Choker | EUR 45 | 45 | <https://eu.killstar.com/products/deadly-coil-choker-gold> |
+| Killstar | Ethel Lace Choker | EUR 25 | 25 | <https://eu.killstar.com/products/ethel-choker> |
 | Killstar | Funeral Rose Blouse | EUR 60 | 60 | <https://eu.killstar.com/products/funeral-rose-blouse-multi> |
+| Killstar | Gravecast Studded Belt | EUR 35 | 35 | <https://eu.killstar.com/products/gravecast-studded-belt> |
 | Killstar | Grim Gretchen Dress [BROWN TARTAN] | EUR 72 | 72 | <https://eu.killstar.com/products/grim-gretchen-dress-brown-tartan> |
+| Killstar | Hope To Die Cross Belt | EUR 45 | 45 | <https://eu.killstar.com/products/hope-to-die-cross-belt> |
+| Killstar | Mercury Retrograde Chain Belt | EUR 40 | 40 | <https://eu.killstar.com/products/mercury-retrograde-chain-belt-silver> |
 | Killstar | Moon Crux Vest | EUR 35 | 35 | <https://eu.killstar.com/products/moon-crux-vest> |
 | Killstar | Morrisa Midi Skirt | EUR 65 | 65 | <https://eu.killstar.com/products/morrisa-midi-skirt> |
 | Killstar | Novaine Skirt | EUR 60 | 60 | <https://eu.killstar.com/products/novaine-skirt> |
@@ -379,25 +487,35 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Killstar | Raven's Lament Trousers | EUR 60 | 60 | <https://eu.killstar.com/products/ravens-lament-trousers> |
 | Killstar | Ravished Monologue Pullover Hoodie | EUR 90 | 90 | <https://eu.killstar.com/products/ravished-monologue-pullover-hoodie> |
 | Killstar | Rot In Hell T-shirt | EUR 50 | 50 | <https://eu.killstar.com/products/rot-in-hell-t-shirt-black> |
+| Killstar | Sacred Runes Chain Belt | EUR 35 | 35 | <https://eu.killstar.com/products/sacred-runes-chain-belt> |
 | Killstar | Selene Boots | EUR 150 | 150 | <https://eu.killstar.com/products/selene-boots> |
+| Killstar | Shadowmark Coffin Buckle Belt | EUR 35 | 35 | <https://eu.killstar.com/products/shadowmark-coffin-buckle-belt> |
 | Killstar | Shadows With Eyes Boxy T-Shirt | EUR 50 | 50 | <https://eu.killstar.com/products/shadows-with-eyes-boxy-t-shirt> |
+| Killstar | Silver Fang Bracelet | EUR 40 | 40 | <https://eu.killstar.com/products/silver-fang-bracelet> |
 | Killstar | Snake Chain Choker Necklace | EUR 60 | 60 | <https://eu.killstar.com/products/snakes-chain-choker-necklace> |
+| Killstar | Spears Choker | EUR 18 | 18 | <https://eu.killstar.com/products/spears-choker> |
 | Killstar | Spiderella Gloves | EUR 25 | 25 | <https://eu.killstar.com/products/spiderella-gloves-multi> |
 | Killstar | Strapped In Baggy Trousers | EUR 110 | 110 | <https://eu.killstar.com/products/strapped-in-baggy-trousers-black> |
+| Killstar | Susper Choker | EUR 25 | 25 | <https://eu.killstar.com/products/susper-choker> |
 | Killstar | Synthetic Love Crew Neck Sweater | EUR 70 | 70 | <https://eu.killstar.com/products/synthetic-love-crew-neck-sweater-black> |
 | Killstar | The Beauty Of Death Long Sleeve | EUR 65 | 65 | <https://eu.killstar.com/products/the-beauty-of-death-long-sleeve> |
 | Killstar | Trust Issues Striped Knit Sweater | EUR 75 | 75 | <https://eu.killstar.com/products/trust-issues-striped-knit-sweater-multi> |
 | Killstar | Venomous Rose Triple Buckle Belt | EUR 35 | 35 | <https://eu.killstar.com/products/venomous-rose-triple-buckle-belt> |
+| Killstar | Xena Ankh Belt | EUR 35 | 35 | <https://eu.killstar.com/products/xena-ankh-belt> |
 | KOI Footwear | Believe Graphic Cropped T-Shirt - White | GBP 45 | 54 | <https://www.koifootwear.com/products/believe> |
 | KOI Footwear | Coptic Faux Leather Mini Skirt- Black | GBP 55 | 66 | <https://www.koifootwear.com/products/coptic> |
+| KOI Footwear | Double Cherries Keychain | GBP 5 | 6 | <https://www.koifootwear.com/products/double-cherries-keychain> |
+| KOI Footwear | Glass Heart Keychain | GBP 5 | 6 | <https://www.koifootwear.com/products/glass-heart-keychain> |
 | KOI Footwear | Gravity Pinstripe Baggy Pants - Charcoal Grey | GBP 70 | 84 | <https://www.koifootwear.com/products/gravity> |
 | KOI Footwear | Honeydrop Striped Crop Shirt - Baby Blue | GBP 65 | 78 | <https://www.koifootwear.com/products/honeydrop> |
 | KOI Footwear | Jazmin Bean x KOI Blue Inside Whimsical Long Boots | GBP 80 | 96 | <https://www.koifootwear.com/products/blue-inside-lace-platform-long-boots> |
 | KOI Footwear | Magic Rabbit Gingham Flat Shoes - Pink | GBP 75 | 90 | <https://www.koifootwear.com/products/magic-rabbit> |
 | KOI Footwear | Malacath Zipper Baggy Utility Cargo Pants - Black | GBP 90 | 108 | <https://www.koifootwear.com/products/malacath> |
 | KOI Footwear | Metamorphosis Distressed Platform Trainers - Charcoal | GBP 85 | 102 | <https://www.koifootwear.com/products/metamorphosis-distressed-platform-trainers-charcoal> |
+| KOI Footwear | Muse Black Bow Keychain | GBP 5 | 6 | <https://www.koifootwear.com/products/muse-black-bow-keychain> |
 | KOI Footwear | Necromancer Chunky Platform Trainers - Black | GBP 75 | 90 | <https://www.koifootwear.com/products/necromancer-chunky-platform-trainers-black> |
 | KOI Footwear | Neptuna Chunky Hi Top Trainers - Multi | GBP 95 | 114 | <https://www.koifootwear.com/products/neptuna-chunky-hi-top-trainers-multi> |
+| KOI Footwear | Nova Star Necklace | GBP 30 | 36 | <https://www.koifootwear.com/products/nova-star-necklace> |
 | KOI Footwear | Novus KOI Chunky Lace Up Boots - Grey | GBP 60 | 72 | <https://www.koifootwear.com/products/novus-koi-chunky-lace-up-boots-grey> |
 | KOI Footwear | Phantom Emissary Long Boots - Distressed Black | GBP 180 | 215 | <https://www.koifootwear.com/products/phantom-emissary-long-boots-distressed-black> |
 | KOI Footwear | Purple Starshine Choker | GBP 7 | 8 | <https://www.koifootwear.com/products/purple-starshine-choker> |
@@ -407,6 +525,17 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | KOI Footwear | Tarnished Plaid Slip Dress - Red Tartan | GBP 75 | 90 | <https://www.koifootwear.com/products/tarnished> |
 | KOI Footwear | Vespertine Hybrid Loafers - Black | GBP 120 | 144 | <https://www.koifootwear.com/products/vespertine-men-s-hybrid-loafers-black> |
 | KOI Footwear | Vortex Mega Chunky Trainers - Slate | GBP 75 | 90 | <https://www.koifootwear.com/products/vortex-mega-chunky-trainers-slate> |
+| Kreepsville 666 | Bat Black Bolo Western Tie | USD 21.95 | 21 | <https://www.kreepsville666.com/products/bat-black-bolo-western-tie> |
+| Kreepsville 666 | Bat Outline Necklace | USD 14.95 | 14 | <https://www.kreepsville666.com/products/bat-outline-necklace> |
+| Kreepsville 666 | Batty Bats Black Chain Belt | USD 31.95 | 30 | <https://www.kreepsville666.com/products/batty-bats-black-chain-belt> |
+| Kreepsville 666 | Black Widow Spider Rosary Charm Necklace | USD 21.95 | 21 | <https://www.kreepsville666.com/products/black-widow-spider-rosary-charm-necklace> |
+| Kreepsville 666 | Black Widow Web Charm Keychain | USD 12.95 | 12 | <https://www.kreepsville666.com/products/black-widow-web-charm-keychain> |
+| Kreepsville 666 | Coffin Skull Bones Bolo Western Tie | USD 21.95 | 21 | <https://www.kreepsville666.com/products/coffin-skull-bones-bolo-western-tie> |
+| Kreepsville 666 | Flying Bats Charm Keychain | USD 12.95 | 12 | <https://www.kreepsville666.com/products/flying-bats-charm-keychain> |
+| Kreepsville 666 | Skull Chrome Bolo Western Tie | USD 21.95 | 21 | <https://www.kreepsville666.com/products/skull-chrome-bolo-western-tie> |
+| Kreepsville 666 | Skull Collection Necklace Black | USD 24.95 | 23 | <https://www.kreepsville666.com/products/skull-collection-necklace-black> |
+| Kreepsville 666 | Spiderweb Silver Chain Belt | USD 31.95 | 30 | <https://www.kreepsville666.com/products/spiderweb-silver-chain-belt> |
+| Kreepsville 666 | Web Heart Necklace | USD 14.95 | 14 | <https://www.kreepsville666.com/products/web-heart-necklace> |
 | Lamoda | Beauty Queen Chunky Platform Mary Jane Shoes | GBP 61.99 | 74 | <https://lamoda.co.uk/products/beauty-queen-chunky-platform-mary-jane-shoes> |
 | Lamoda | Devotion Chunky Platform Mary Jane Shoes | GBP 64.99 | 78 | <https://lamoda.co.uk/products/devotion-chunky-platform-mary-jane-shoes> |
 | Lamoda | Heart On My Sleeve Chunky Platform Sneakers | GBP 67.99 | 81 | <https://lamoda.co.uk/products/heart-on-my-sleeve-chunky-platform-sneakers> |
@@ -420,15 +549,40 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Maison Margiela | Grey side cuts Bootcut Pants | USD 249.9 | 234 | <https://ec.2ndstreetusa.com/products/2344830540434> |
 | Marithé + François Girbaud | Brand X Blue Ninja | EUR 290 | 290 | <https://www.girbaud.com/products/brand-x-blue-ninja> |
 | Marithé + François Girbaud | Tee 14 Indigo | EUR 135 | 135 | <https://www.girbaud.com/products/tee-14-indigo-homme> |
+| Martine Ali | Black Flame Cuff | USD 175 | 164 | <https://martineali.com/products/silver-black-flame-cuff-bracelet> |
+| Martine Ali | Boxer Lanyard Chain | USD 295 | 276 | <https://martineali.com/products/boxer-lanyard-chain> |
+| Martine Ali | Dana Wallet Chain Necklace | USD 325 | 304 | <https://martineali.com/products/dana-silver-wallet-chain> |
+| Martine Ali | Dylan Wallet Chain Necklace | USD 300 | 281 | <https://martineali.com/products/dylan-silver-wallet-chain> |
+| Martine Ali | Mixed Hardware Ball Chain | USD 775 | 725 | <https://martineali.com/products/silver-mixed-hardware-ball-chain-necklace> |
+| Martine Ali | Perez Link Ring | USD 50 | 47 | <https://martineali.com/products/perez-link-ring> |
+| Martine Ali | Richie Keychain | USD 195 | 182 | <https://martineali.com/products/richie-keychain> |
+| Martine Ali | Rolo Hardware Bracelet | USD 145 | 136 | <https://martineali.com/products/rolo-hardware-bracelet> |
+| Martine Ali | Twyla Keychain | USD 175 | 164 | <https://martineali.com/products/twyla-keychain> |
+| Martine Ali | Xl Ball Chain | USD 525 | 491 | <https://martineali.com/products/xl-ball-chain-necklace> |
 | Minga London | After Dark Chain Belt | GBP 46 | 55 | <https://mingalondon.com/products/after-dark-chain-belt> |
 | Minga London | Angels Whisper Black Graphic Layered T-Shirt | GBP 50 | 60 | <https://mingalondon.com/products/angels-whisper-black-graphic-layered-t-shirt-man> |
 | Minga London | Arden Grey Fur Vest Jacket | GBP 85 | 102 | <https://mingalondon.com/products/arden-grey-fur-vest-jacket> |
 | Minga London | Astra Black Furry Leg Warmers | GBP 37 | 44 | <https://mingalondon.com/products/astra-black-furry-leg-warmers> |
+| Minga London | Avery Studded Braid Belt | GBP 46 | 55 | <https://mingalondon.com/products/avery-studded-braid-belt> |
 | Minga London | Bad Heart Grey Sweater | GBP 53 | 63 | <https://mingalondon.com/products/bad-heart-grey-sweater> |
+| Minga London | Blind Faith Necklace Set | GBP 50 | 60 | <https://mingalondon.com/products/blind-faith-necklace-set> |
 | Minga London | Blood Cargo Jeans | GBP 120 | 144 | <https://mingalondon.com/products/blood-cargo-jeans> |
 | Minga London | Cadence Black Hussar Jacket | GBP 95 | 114 | <https://mingalondon.com/products/cadence-black-hussar-jacket-man> |
+| Minga London | Calibre Earring Set | GBP 34 | 41 | <https://mingalondon.com/products/calibre-earring-set> |
+| Minga London | Chained Bracelet Set | GBP 34 | 41 | <https://mingalondon.com/products/chained-bracelet-set> |
+| Minga London | Crash Bracelet Set | GBP 39 | 47 | <https://mingalondon.com/products/crash-bracelet-set> |
+| Minga London | Crossed Out Buckle Belt | GBP 34 | 41 | <https://mingalondon.com/products/crossed-out-buckle-belt> |
+| Minga London | Cruel Bracelet Set | GBP 44 | 53 | <https://mingalondon.com/products/cruel-bracelet-set> |
+| Minga London | Dusk Multi Chain Necklace | GBP 34 | 41 | <https://mingalondon.com/products/dusk-multi-chain-necklace> |
 | Minga London | Elix Blue Funnel Bomber Jacket | GBP 140 | 167 | <https://mingalondon.com/products/elix-blue-funnel-bomber-jacket-man> |
+| Minga London | Emo Bracelet Set | GBP 34 | 41 | <https://mingalondon.com/products/emo-bracelet-set> |
+| Minga London | Euphoria Earring Set | GBP 29 | 35 | <https://mingalondon.com/products/euphoria-earring-set> |
+| Minga London | Harsh Charm Necklace | GBP 29 | 35 | <https://mingalondon.com/products/harsh-charm-necklace> |
+| Minga London | Holy Hell Layered Necklace | GBP 44 | 53 | <https://mingalondon.com/products/holy-hell-layered-necklace> |
 | Minga London | Hot Line Zebra Sequins Tank Top | GBP 44 | 53 | <https://mingalondon.com/products/hot-line-zebra-sequins-tank-top> |
+| Minga London | Iron Veins Ring Set | GBP 29 | 35 | <https://mingalondon.com/products/iron-veins-ring-set> |
+| Minga London | Jax Wide Belt | GBP 39 | 47 | <https://mingalondon.com/products/jax-wide-belt> |
+| Minga London | Locked Up Earrings | GBP 29 | 35 | <https://mingalondon.com/products/locked-up-earrings> |
 | Minga London | Loner Washed Graphic Jumper | GBP 82 | 98 | <https://mingalondon.com/products/loner-washed-graphic-jumper> |
 | Minga London | Lustre Black Graphic Off Shoulder Top | GBP 50 | 60 | <https://mingalondon.com/products/lustre-black-graphic-off-shoulder-top> |
 | Minga London | Mayhem Zebra Hat | GBP 46 | 55 | <https://mingalondon.com/products/mayhem-zebra-hat> |
@@ -437,16 +591,25 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Minga London | No Strings Attached Lace Up Gloves | GBP 53 | 63 | <https://mingalondon.com/products/no-strings-attached-lace-up-gloves> |
 | Minga London | Obscure Leg Warmers | GBP 27 | 32 | <https://mingalondon.com/products/obscure-leg-warmers> |
 | Minga London | Obsession Moto Jacket | GBP 82 | 98 | <https://mingalondon.com/products/obsession-moto-jacket> |
+| Minga London | Penance Beaded Necklace | GBP 34 | 41 | <https://mingalondon.com/products/penance-beaded-necklace> |
 | Minga London | Petra Grey Studded Faux Fur Handbag | GBP 82 | 98 | <https://mingalondon.com/products/petra-grey-studded-faux-fur-handbag> |
+| Minga London | Razor Bracelet Set | GBP 39 | 47 | <https://mingalondon.com/products/razor-bracelet-set> |
 | Minga London | Rift Black Paint Splatter Straight Baggy Jeans | GBP 85 | 102 | <https://mingalondon.com/products/rift-black-paint-splatter-straight-baggy-jeans-man> |
 | Minga London | Scandal Faux Leather Mini Skirt | GBP 50 | 60 | <https://mingalondon.com/products/scandal-faux-leather-mini-skirt> |
+| Minga London | Secret Vice Studded Belt | GBP 46 | 55 | <https://mingalondon.com/products/secret-vice-studded-belt> |
 | Minga London | Sin City Studded Flared Jeans | GBP 106 | 127 | <https://mingalondon.com/products/sin-city-studded-flared-jeans> |
 | Minga London | Smoke Grey Washed Jorts | GBP 72 | 86 | <https://mingalondon.com/products/smoke-grey-washed-jorts-man> |
 | Minga London | Solistice Washed Studded Belt | GBP 39 | 47 | <https://mingalondon.com/products/solistice-washed-studded-belt> |
+| Minga London | Spine Earring Set | GBP 24 | 29 | <https://mingalondon.com/products/spine-earring-set> |
+| Minga London | Strux Ring Set | GBP 24 | 29 | <https://mingalondon.com/products/strux-ring-set> |
 | Minga London | Sweet Defiance Washed Black Long Sleeve Shirt | GBP 56 | 67 | <https://mingalondon.com/products/sweet-defiance-washed-black-long-sleeve-shirt> |
 | Minga London | Toxic Angel Rhinestone Flared Jeans | GBP 106 | 127 | <https://mingalondon.com/products/toxic-angel-rhinestone-flared-jeans> |
+| Minga London | Transmission Chain Necklace | GBP 39 | 47 | <https://mingalondon.com/products/transmission-chain-necklace> |
+| Minga London | Unchained Necklace | GBP 39 | 47 | <https://mingalondon.com/products/unchained-necklace> |
+| Minga London | Unholy Bracelet Set | GBP 34 | 41 | <https://mingalondon.com/products/unholy-bracelet-set> |
 | Minga London | Venom Snake Print Bootcut Jeans | GBP 85 | 102 | <https://mingalondon.com/products/venom-snake-print-bootcut-jeans> |
 | Minga London | Verge Grey Fitted Zip Up | GBP 82 | 98 | <https://mingalondon.com/products/verge-grey-fitted-zip-up> |
+| Minga London | Vicious Nail Ring Set | GBP 34 | 41 | <https://mingalondon.com/products/vicious-nail-ring-set> |
 | Minga London | Void Black Sigil Graphic Tech Pants | GBP 72 | 86 | <https://mingalondon.com/products/void-black-sigil-graphic-tech-pants-man> |
 | Minga London | Void Grey Sigil Graphic Windbreaker Jacket | GBP 76 | 91 | <https://mingalondon.com/products/void-grey-sigil-graphic-windbreaker-jacket-man> |
 | Minga London | Wild Thing Graphic Long Sleeve Top | GBP 56 | 67 | <https://mingalondon.com/products/wild-thing-graphic-long-sleeve-top> |
@@ -467,7 +630,14 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Miss Sixty | Sexy Slim Long Fishtail Skirt | EUR 169 | 169 | <https://www.misssixty.com/products/sexy-slim-long-fishtail-skirt> |
 | Miss Sixty | Studded Leather Belt | EUR 169 | 169 | <https://www.misssixty.com/products/studded-leather-belt> |
 | Miss Sixty | Wool Coat | EUR 469 | 469 | <https://www.misssixty.com/products/wool-coat-1> |
+| Mysticum Luna | Anarchy Multi Chain Necklace | GBP 45 | 54 | <https://www.mysticumluna.com/products/bound-multi-chain-necklace> |
+| Mysticum Luna | Gold Obsession Spike Chain Bracelet | GBP 35 | 42 | <https://www.mysticumluna.com/products/gold-obsession-spike-chain-bracelet> |
+| Mysticum Luna | Lament Cross Hoop Earrings | GBP 45 | 54 | <https://www.mysticumluna.com/products/lament-cross-hoop-earrings> |
+| Mysticum Luna | Lament Cross Ring | GBP 40 | 48 | <https://www.mysticumluna.com/products/resurrection-cross-ring> |
+| Mysticum Luna | Necromancy O Ring Layered Choker Necklace | GBP 40 | 48 | <https://www.mysticumluna.com/products/necromancy-o-ring-layered-choker-necklace> |
+| Mysticum Luna | Plain Coffin Signet Ring | GBP 45 | 54 | <https://www.mysticumluna.com/products/plain-coffin-signet-ring> |
 | Naked Wolfe | Adored White/Camo | USD 250 | 234 | <https://nakedwolfe.com/products/adored-white-camo> |
+| Naked Wolfe | Dea Bangle Gold | USD 150 | 140 | <https://nakedwolfe.com/products/dea-bangle-gold-brass-pvd-plating> |
 | Naked Wolfe | London Black Sunglasses | USD 180 | 168 | <https://nakedwolfe.com/products/london-black-sunglasses> |
 | Naked Wolfe | Melrose Tan Suede | USD 400 | 374 | <https://nakedwolfe.com/products/melrose-tan-suede> |
 | Naked Wolfe | Naked Wolfe Black Cotton Tote Bag | USD 40 | 37 | <https://nakedwolfe.com/products/naked-wolfe-black-cotton-tote-bag> |
@@ -499,8 +669,8 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Project X Paris | Sweat à capuche Gothic Roses | EUR 59.99 | 60 | <https://www.projectxparis.com/products/2522175-br> |
 | Project X Paris | T-shirt Bande épaules logo brodé | EUR 29.99 | 30 | <https://www.projectxparis.com/products/2310027-gris-clair> |
 | Project X Paris | T-shirt boxy Dune | EUR 24.99 | 25 | <https://www.projectxparis.com/products/f271015-cc> |
-| Project X Paris | Veste Fausse Fourrure Camo | EUR 119.99 | 120 | <https://www.projectxparis.com/products/f263400-sg> |
 | Project X Paris | Veste en denim rayé Office | EUR 89.99 | 90 | <https://www.projectxparis.com/products/2799002-jb> |
+| Project X Paris | Veste Fausse Fourrure Camo | EUR 119.99 | 120 | <https://www.projectxparis.com/products/f263400-sg> |
 | Project X Paris | Veste à capuche Néo Leopard Forest | EUR 79.99 | 80 | <https://www.projectxparis.com/products/2633608-og> |
 | Raf Simons | AW05 'History of My World' Poltergeist Hoodie | USD 1900 | 1777 | <https://justinreed.com/products/raf-simons-aw05-history-of-my-world-poltergeist-hoodie> |
 | Raf Simons | Black Ss21 "redux Freedom Window" Straight Pants | USD 199.9 | 187 | <https://ec.2ndstreetusa.com/products/2341501042686> |
@@ -511,6 +681,16 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Raf Simons | Purple Stripe Fw21 Purple Heart Striped Sweater | USD 349.9 | 327 | <https://ec.2ndstreetusa.com/products/2343250337792> |
 | Raf Simons | Redux Cargo Pocket Shirt | USD 300 | 281 | <https://justinreed.com/products/raf-simons-redux-cargo-pocket-shirt-975> |
 | Raf Simons | SS 2000 The Pyramid MA-1 Bomber Jacket | USD 5000 | 4677 | <https://justinreed.com/products/raf-simons-ss-2000-the-pyramid-ma-1-bomber-jacket> |
+| Regal Rose | CLEO. Circular Barbell Septum Ring - Gold | GBP 16 | 19 | <https://www.regalrose.co.uk/products/cleo-circular-titanium-barbell-ring-gold> |
+| Regal Rose | CLEO. Circular Barbell Septum Ring - Silver | GBP 16 | 19 | <https://www.regalrose.co.uk/products/cleo-circular-titanium-barbell-ring-silver> |
+| Regal Rose | LARA. Gold Titanium Clicker Ring | GBP 16 | 19 | <https://www.regalrose.co.uk/products/lara-gold-titanium-cartilage-ring> |
+| Regal Rose | MERCY. Sword Hoop Earrings - Silver | GBP 26 | 31 | <https://www.regalrose.co.uk/products/mercy-sword-hoop-earrings-silver> |
+| Regal Rose | MIA. Silver Titanium Clicker Ring | GBP 16 | 19 | <https://www.regalrose.co.uk/products/mia-silver-titanium-clicker-ring> |
+| Regal Rose | OPHELIA. Medieval Cross Hoop Earrings - Gold | GBP 64 | 77 | <https://www.regalrose.co.uk/products/ophelia-medieval-cross-hoop-earrings-gold> |
+| Regal Rose | SASHA. Rose Gold Titanium Clicker Ring | GBP 16 | 19 | <https://www.regalrose.co.uk/products/sasha-rose-gold-titanium-clicker-ring> |
+| Regal Rose | The Fine Nose Ring | GBP 12 | 14 | <https://www.regalrose.co.uk/products/the-fine-nose-ring> |
+| Regal Rose | TUTSI. Gold Titanium Septum Clicker | GBP 16 | 19 | <https://www.regalrose.co.uk/products/tutsi-extra-mini-gold-titanium-septum-clicker-ring> |
+| Regal Rose | ZEN. Silver Titanium Septum Clicker | GBP 16 | 19 | <https://www.regalrose.co.uk/products/zen-extra-mini-silver-titanium-septum-clicker-ring> |
 | Rick Owens | Black Ramones Jumbolace Hi-Sneakers | USD 599.9 | 561 | <https://ec.2ndstreetusa.com/products/2343320613795> |
 | Rick Owens | Black Tractor Bozo Boot | USD 450 | 421 | <https://archivereloaded.com/products/black-tractor-bozo-boot-1> |
 | Rick Owens | Contrast Sleeve Leather Bomber Jacket | USD 600 | 561 | <https://justinreed.com/products/rick-owens-contrast-sleeve-leather-bomber-jacket-2352> |
@@ -540,8 +720,8 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Roarguns | Studs Narrow Belt / Black | JPY 33000 | 191 | <https://roarguns.com/products/studs-narrow-belt-black> |
 | Roberto Cavalli | 1998 Transparent Floral Sparkle Top | USD 450 | 421 | <https://justinreed.com/products/roberto-cavalli-1998-transparent-floral-sparkle-top> |
 | Rock Revival | Camille Super Low-Rise Skinny Jeans in Black Croc Print | USD 199 | 186 | <https://www.rockrevival.com/products/camille-rs221-low-rise-skinny-jeans> |
-| Rock Revival | Cross Forme Tee in Black Dust/Pink/Blue | USD 65 | 61 | <https://www.rockrevival.com/products/rrw10092-black-dust-pink-tee> |
 | Rock Revival | Cross and Skull Emblem Pullover Hoodie in Cream | USD 225 | 210 | <https://www.rockrevival.com/products/rrh10302-fleece-hoodie-in-cream> |
+| Rock Revival | Cross Forme Tee in Black Dust/Pink/Blue | USD 65 | 61 | <https://www.rockrevival.com/products/rrw10092-black-dust-pink-tee> |
 | Rock Revival | Fleur De Lis Cross Dog Tag Necklace | USD 475 | 444 | <https://www.rockrevival.com/products/k10-7877-fleur-de-lis-cross-dog-tag-necklace> |
 | Rock Revival | Gothic Cross Long Sleeve | USD 84 | 79 | <https://www.rockrevival.com/products/w005-fl24-black-long-sleeve-shirt> |
 | Rock Revival | Logo graphic Tank Top in White | USD 48 | 45 | <https://www.rockrevival.com/products/rrw040-tt35-white-tank-top> |
@@ -553,6 +733,7 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Rock Revival | Starburst Flare Sweatpants in Pink | USD 78 | 73 | <https://www.rockrevival.com/products/w002-sp32-pink-sweatpants> |
 | Rock Revival | Truett Straight Jeans in Medium Blue | USD 189 | 177 | <https://www.rockrevival.com/products/truett-j200r-straight-jeans> |
 | Rock Revival | Zach Denim Shorts Overdyed in Black | USD 169 | 158 | <https://www.rockrevival.com/products/zach-h201-bk-denim-shorts-overdyed-in-black> |
+| Serge DeNimes | Silver Cross Pendant Earring | GBP 55 | 66 | <https://www.sergedenimes.com/products/silver-cross-earring> |
 | Sp5der | 5STAR PUFFER Jacket | USD 325 | 304 | <https://kingspider.co/products/pink-5star-puffer-jacket-archive> |
 | Sp5der | Beluga Star Jacquard Distressed Cardigan | USD 359 | 336 | <https://kingspider.co/products/black-sp5der-x-evisu-beluga-star-jacquared-distressed-cardigan> |
 | Sp5der | Big Star Tote | USD 75 | 70 | <https://kingspider.co/products/black-big-star-tote-archive> |
@@ -566,8 +747,8 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Sp5der | Rhinestone OG Web Sleeveless Hoodie | USD 200 | 187 | <https://kingspider.co/products/onyx-rhinestone-og-web-sleeveless-hoodie> |
 | Sp5der | Rhinestone Web Hat | USD 60 | 56 | <https://kingspider.co/products/onyx-rhinestone-web-hat> |
 | Sp5der | Rhinestone Web Zip Hoodie | USD 220 | 206 | <https://kingspider.co/products/red-rhinestone-web-zip-hoodie> |
-| Sp5der | SP5DER Rhinestone Track Top | USD 190 | 178 | <https://kingspider.co/products/black-sp5der-rhinestone-track-top> |
 | Sp5der | Scattered OG Web V2 Tee | USD 80 | 75 | <https://kingspider.co/products/black-scattered-og-web-v2-tee> |
+| Sp5der | SP5DER Rhinestone Track Top | USD 190 | 178 | <https://kingspider.co/products/black-sp5der-rhinestone-track-top> |
 | Sp5der | Star Rhinestone Skully | USD 60 | 56 | <https://kingspider.co/products/pink-star-rhinestone-skully-archive> |
 | Sp5der | Varsity Web Crewneck | USD 175 | 164 | <https://kingspider.co/products/white-varsity-web-crewneck> |
 | Sp5der | Warped Thermal | USD 90 | 84 | <https://kingspider.co/products/onyx-warped-thermal> |
@@ -586,24 +767,51 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Stüssy | Ripstop S Star Trucker | USD 50 | 47 | <https://www.stussy.com/products/1311252-ripstop-s-star-trucker-black> |
 | Stüssy | Stüssy & Dr. Martens 7735 Boot | USD 230 | 215 | <https://www.stussy.com/products/44106200-stussy-dr-martens-7735-boot-desert-brown> |
 | Stüssy | Wilkins Sunglasses | USD 180 | 168 | <https://www.stussy.com/products/338446-wilkins-sunglasses-matte-bronze-brown-lens> |
+| The Great Frog | Anatomical Skull Ring | GBP 615 | 736 | <https://www.thegreatfroglondon.com/products/anatomical-skull-ring> |
+| The Great Frog | Band of Skulls | GBP 155 | 185 | <https://www.thegreatfroglondon.com/products/band-of-skulls> |
+| The Great Frog | Bone Link Wallet Chain | GBP 810 | 969 | <https://www.thegreatfroglondon.com/products/bone-link-wallet-chain> |
+| The Great Frog | Bones Bracelet | GBP 535 | 640 | <https://www.thegreatfroglondon.com/products/bones-bracelet> |
+| The Great Frog | Flat Curb Chain | GBP 275 | 329 | <https://www.thegreatfroglondon.com/products/thick-flat-curb-chain> |
+| The Great Frog | Flat Curb Chain Bracelet | GBP 180 | 215 | <https://www.thegreatfroglondon.com/products/flat-curb-bracelet> |
+| The Great Frog | Leather Wallet Chain | GBP 440 | 526 | <https://www.thegreatfroglondon.com/products/leather-wallet-chain> |
+| The Great Frog | Lock Down Hoop | GBP 35 | 42 | <https://www.thegreatfroglondon.com/products/lock-down-hoop> |
+| The Great Frog | Micro Lock Down Necklace | GBP 590 | 706 | <https://www.thegreatfroglondon.com/products/micro-lock-down-necklace> |
+| The Great Frog | Round Silver Skull Hoop | GBP 35 | 42 | <https://www.thegreatfroglondon.com/products/round-silver-skull-hoop> |
+| The Great Frog | Silver Bat Earring | GBP 45 | 54 | <https://www.thegreatfroglondon.com/products/silver-bat-earring> |
+| The Great Frog | Skull Wallet Chain | GBP 1030 | 1232 | <https://www.thegreatfroglondon.com/products/skull-wallet-chain> |
+| The Great Frog | Smallest Evil Skull Ring | GBP 180 | 215 | <https://www.thegreatfroglondon.com/products/smallest-evil-skull-ring> |
+| The Great Frog | TGF Thick Belcher Chain | GBP 310 | 371 | <https://www.thegreatfroglondon.com/products/tgf-belcher-chain> |
 | Tripp NYC | Bondage Bucket Hat Red Plaid | USD 55 | 51 | <https://trippnyc.com/products/bondage-bucket-hat> |
 | Tripp NYC | Chain Strap Capri | USD 119 | 111 | <https://trippnyc.com/products/chain-strap-capri> |
+| Tripp NYC | Clip Armwarmer | USD 46 | 43 | <https://trippnyc.com/products/clip-armwarmer> |
 | Tripp NYC | Corduroy Moto Jacket Red Dye | USD 106 | 99 | <https://trippnyc.com/products/corduroy-moto-jacket-red-dye> |
+| Tripp NYC | Double Chain Armwarmer | USD 46 | 43 | <https://trippnyc.com/products/double-chain-armwarmer> |
+| Tripp NYC | Fingerless Gloves Lime | USD 7 | 7 | <https://trippnyc.com/products/fingerless-gloves-lime> |
+| Tripp NYC | Fingerless Gloves Pink | USD 7 | 7 | <https://trippnyc.com/products/fingerless-gloves-pink> |
 | Tripp NYC | Flame Dark Street Pant Red | USD 148 | 138 | <https://trippnyc.com/products/flame> |
 | Tripp NYC | Furtastic Armwarmer | USD 57 | 53 | <https://trippnyc.com/products/furtastic-armwarmer> |
 | Tripp NYC | Furtastic Jacket Lime | USD 117 | 109 | <https://trippnyc.com/products/furtastic-jacket-lime> |
 | Tripp NYC | Godfather Chain Pant | USD 144 | 135 | <https://trippnyc.com/products/power-chain-pant> |
+| Tripp NYC | Handcuff Chain | USD 26 | 24 | <https://trippnyc.com/products/handcuff-chain> |
+| Tripp NYC | Handcuff Gold Chain | USD 26 | 24 | <https://trippnyc.com/products/handcuff-gold-chain> |
+| Tripp NYC | Handcuff Keychain | USD 15 | 14 | <https://trippnyc.com/products/handcuff-keychain> |
 | Tripp NYC | Harness Dark Street Pant Red/blk | USD 162 | 152 | <https://trippnyc.com/products/harness-dark-street-pant-red-black> |
 | Tripp NYC | Hook Eye Dress | USD 81 | 76 | <https://trippnyc.com/products/hook-eye-dress> |
 | Tripp NYC | Jam Pant Green Slime Wash | USD 168 | 157 | <https://trippnyc.com/products/jam-pant-green-slime-wash> |
 | Tripp NYC | Leopard Trucker Jacket | USD 111 | 104 | <https://trippnyc.com/products/leopard-trucker-jacket> |
 | Tripp NYC | Mega Dark Street Pant PURPLE Haze Wash | USD 168 | 157 | <https://trippnyc.com/products/mega-dark-street-pant-purple-haze-wash> |
 | Tripp NYC | Mega Mesh Stripe Jersey Black | USD 68 | 64 | <https://trippnyc.com/products/mega-mesh-stripe-jersey-black> |
+| Tripp NYC | Mighty Link Wallet Chain | USD 25 | 23 | <https://trippnyc.com/products/mighty-link-wallet-chain> |
+| Tripp NYC | Name Plate Chain | USD 28 | 26 | <https://trippnyc.com/products/tripp-nyc-name-plate-chain> |
 | Tripp NYC | Off Track Pant Black/white | USD 212 | 198 | <https://trippnyc.com/products/off-track-pant-black-white> |
 | Tripp NYC | Pinhead Trench Coat | USD 211 | 197 | <https://trippnyc.com/products/pinhead-coat> |
 | Tripp NYC | Plaid PUNK Short Red Plaid | USD 108 | 101 | <https://trippnyc.com/products/plaid-punk-short-3> |
 | Tripp NYC | Pleated 3 Buckle Skirt Green Plaid | USD 62 | 58 | <https://trippnyc.com/products/pleated-3-buckle-skirt-green-plaid> |
 | Tripp NYC | Pleated Skirt Red Plaid | USD 44 | 41 | <https://trippnyc.com/products/pleated-skirt-red-plaid> |
+| Tripp NYC | Power Link Chain | USD 19 | 18 | <https://trippnyc.com/products/power-link-chain> |
+| Tripp NYC | Printed Tie Black/Grey Grid | USD 14.5 | 14 | <https://trippnyc.com/products/printed-tie-black-grey-gingham> |
+| Tripp NYC | Printed Tie Black/White Check | USD 15 | 14 | <https://trippnyc.com/products/printed-tie-black-white-checkerboard> |
+| Tripp NYC | Printed Tie Black/White Gingham | USD 15 | 14 | <https://trippnyc.com/products/printed-tie-black-white-gingham> |
 | Tripp NYC | Rag Stripe Sweater Red | USD 88 | 82 | <https://trippnyc.com/products/rag-stripe-sweater-4> |
 | Tripp NYC | Rock Out Skirt Black Plaid | USD 65 | 61 | <https://trippnyc.com/products/rock-out-skirt-black-plaid> |
 | Tripp NYC | Rocker Jean Red Tartan | USD 93 | 87 | <https://trippnyc.com/products/red-tartan-rocker-jean> |
@@ -611,13 +819,18 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | Tripp NYC | Scare Dark Street Pant Pink | USD 144 | 135 | <https://trippnyc.com/products/scare-dark-street-pant-pink> |
 | Tripp NYC | Skull Dagger Crop Top | USD 79 | 74 | <https://trippnyc.com/products/skull-dagger-crop-top> |
 | Tripp NYC | Skull Zip Off Pant White | USD 138 | 129 | <https://trippnyc.com/products/skull-zip-off-pant-white> |
+| Tripp NYC | Solid Tie Black | USD 14 | 13 | <https://trippnyc.com/products/solid-tie> |
+| Tripp NYC | Solid Tie Grey | USD 14 | 13 | <https://trippnyc.com/products/solid-tie-grey> |
+| Tripp NYC | Solid Tie Red | USD 14 | 13 | <https://trippnyc.com/products/solid-tie-1> |
 | Tripp NYC | Spider Web Sweater | USD 97 | 91 | <https://trippnyc.com/products/spider-web-sweater> |
+| Tripp NYC | Super Link Chain | USD 19 | 18 | <https://trippnyc.com/products/super-link-chain> |
 | Tripp NYC | Tiger Top Cat Blazer | USD 108 | 101 | <https://trippnyc.com/products/tiger-top-cat-blazer> |
 | Tripp NYC | Trash & Vaudeville Black Bootcut Jean | USD 88 | 82 | <https://trippnyc.com/products/trash-vaudeville-black-bootcut-jean> |
 | Tripp NYC | Trash & Vaudeville Black Skinny Jean | USD 88 | 82 | <https://trippnyc.com/products/trash-vaudeville-black-skinny-jean> |
 | Tripp NYC | Tripp NYC Armwarmer Black | USD 54 | 51 | <https://trippnyc.com/products/tripp-nyc-stripe-armwarmer-black> |
 | Tripp NYC | Tripp NYC Stripe Armwarmer Red | USD 54 | 51 | <https://trippnyc.com/products/tripp-nyc-stripe-armwarmer-red> |
 | Tripp NYC | Tripp NYC Stripe Beanie Cream Ivory | USD 36 | 34 | <https://trippnyc.com/products/tripp-nyc-logo-beanie-cream> |
+| Tripp NYC | Z Strap D-Ring Armwarmer | USD 46 | 43 | <https://trippnyc.com/products/z-strap-d-ring-armwarmer> |
 | Tripp NYC | Zip Off Crush Cargo Pant Black Denim | USD 145 | 136 | <https://trippnyc.com/products/zip-off-crush-cargo-pant-black-denim> |
 | Undercover | Black 00-01 A W "melting Pot'" Cargo Pants | USD 199.9 | 187 | <https://ec.2ndstreetusa.com/products/2341400921730> |
 | Undercover | Black Camouflage Uc1a9201 Uc1a9201 Puffer Jacket | USD 1099 | 1028 | <https://ec.2ndstreetusa.com/products/2300038854261> |
@@ -653,22 +866,53 @@ Looked up on 22 December 2026. Prices are the shop prices of that day (the price
 | UNIF | Vintage UNIF Leopard Print Top | USD 30.4 | 28 | <https://www.unifclothing.com/products/vintage-unif-leopard-print-top> |
 | VampireFreaks | Alice in Wonderland Dark Mary Jane Flats | USD 99.99 | 94 | <https://vampirefreaks.com/products/alice-in-wonderland-dark-womens-mary-jane-flats> |
 | VampireFreaks | Brairwood Dusty Rose Mini Dress | USD 54.99 | 51 | <https://vampirefreaks.com/products/brairwood-dusty-rose-mini-dress> |
+| VampireFreaks | Cathedral Solace Ring | USD 49.99 | 47 | <https://vampirefreaks.com/products/cathedral-solace-ring-silver> |
+| VampireFreaks | Citadel Pyramid Stud Belt | USD 29.99 | 28 | <https://vampirefreaks.com/products/citadel-pyramid-stud-belt-genuine-leather> |
+| VampireFreaks | Consprimus Ring | USD 42.99 | 40 | <https://vampirefreaks.com/products/consprimus-ring> |
 | VampireFreaks | Dark Cathedral Gothic Cross Skirt | USD 89.99 | 84 | <https://vampirefreaks.com/products/dark-cathedral-gothic-cross-skirt> |
 | VampireFreaks | Dark Heir Batwing Shirt [With Removable Necktie] | USD 74.99 | 70 | <https://vampirefreaks.com/products/dark-heir-batwing-shirt-with-removable-necktie> |
+| VampireFreaks | Dead Inside Skeleton Gloves | USD 8.99 | 8 | <https://vampirefreaks.com/products/dead-inside-fingerless-skeleton-gloves> |
 | VampireFreaks | Enchanted Rose Embroidered Cardigan | USD 64.99 | 61 | <https://vampirefreaks.com/products/enchanted-rose-embroidered-cardigan> |
 | VampireFreaks | Grave Garden Embroidered Lace-Up Pants | USD 59.99 | 56 | <https://vampirefreaks.com/products/grave-garden-embroidered-lace-up-pants> |
+| VampireFreaks | Gunmetal Outpost Studded Belt | USD 29.99 | 28 | <https://vampirefreaks.com/products/gunmetal-outpost-studded-belt-unisex> |
+| VampireFreaks | Iron Convoy Gunmetal Studded Belt | USD 29.99 | 28 | <https://vampirefreaks.com/products/iron-convoy-gunmetal-studded-belt-genuine-leather> |
 | VampireFreaks | Marianna Sunglasses [Black] | USD 19.99 | 19 | <https://vampirefreaks.com/products/marianna-sunglasses-black> |
+| VampireFreaks | Mourning Rose Victorian Necktie | USD 23.99 | 22 | <https://vampirefreaks.com/products/mourning-rose-victorian-necktie> |
 | VampireFreaks | Ragged Witch Distressed Leg Warmers | USD 79.99 | 75 | <https://vampirefreaks.com/products/ragged-witch-distressed-leg-warmers> |
 | VampireFreaks | Ravenlace Bustier Top | USD 49.99 | 47 | <https://vampirefreaks.com/products/ravenlace-bustier-top> |
 | VampireFreaks | Reaper Studded Sleeveless Top | USD 42.99 | 40 | <https://vampirefreaks.com/products/reaper-studded-sleeveless-top> |
 | VampireFreaks | Sheer Mesh Top [Garden Webs] | USD 33.99 | 32 | <https://vampirefreaks.com/products/sheer-mesh-top-garden-webs> |
 | VampireFreaks | Silver Headstone Vampire Vest | USD 74.99 | 70 | <https://vampirefreaks.com/products/silver-headstone-vampire-vest> |
 | VampireFreaks | Spiderlace Gloves | USD 14.99 | 14 | <https://vampirefreaks.com/products/spiderlace-gloves> |
+| VampireFreaks | Spooky Striped Arm Warmers | USD 9.99 | 9 | <https://vampirefreaks.com/products/spooky-striped-arm-warmers-multiple-colors> |
+| VampireFreaks | Striped Fingerless Gloves | USD 9.99 | 9 | <https://vampirefreaks.com/products/striped-fingerless-gloves> |
+| VampireFreaks | Vertebrae Ring | USD 37.99 | 36 | <https://vampirefreaks.com/products/vertebrae-ring> |
 | VampireFreaks | Victorian Circus Black and White Stripe Top | USD 54.99 | 51 | <https://vampirefreaks.com/products/victorian-circus-black-and-white-stripe-top> |
 | VampireFreaks | Witching Hour Cutout Crop Top | USD 34.99 | 33 | <https://vampirefreaks.com/products/witching-hour-cutout-crop-top> |
 | Versace | Beige 1990s Classic V2 Button Blazer Tailored Jacket | USD 129.9 | 122 | <https://ec.2ndstreetusa.com/products/2344340760346> |
 | Versace | Black Silk All Over Print silk barocco Shorts | USD 199.9 | 187 | <https://ec.2ndstreetusa.com/products/2343740541531> |
 | Vintage | Meiji Era Firefighter Boro Hanten Coat | USD 4000 | 3742 | <https://archivereloaded.com/products/meiji-era-firefighter-boro-hanten-coat> |
+| Vitaly | Chaos | USD 150 | 140 | <https://vitalydesign.com/products/chaos> |
+| Vitaly | Cobra | USD 110 | 103 | <https://vitalydesign.com/products/cobra> |
+| Vitaly | Cuban Chain | USD 50 | 47 | <https://vitalydesign.com/products/miami-chain-2-0> |
+| Vitaly | Figaro Chain | USD 50 | 47 | <https://vitalydesign.com/products/figaro-chain> |
+| Vitaly | Fuse | USD 255 | 239 | <https://vitalydesign.com/products/fuse> |
+| Vitaly | Halo | USD 70 | 65 | <https://vitalydesign.com/products/halo> |
+| Vitaly | Integer | USD 135 | 126 | <https://vitalydesign.com/products/integer> |
+| Vitaly | Kabel | USD 95 | 89 | <https://vitalydesign.com/products/kabel> |
+| Vitaly | Kunai | USD 85 | 80 | <https://vitalydesign.com/products/kunai> |
+| Vitaly | Paralyze | USD 225 | 210 | <https://vitalydesign.com/products/vt1068-c-plyz-paralyze> |
+| Vitaly | Poison | USD 220 | 206 | <https://vitalydesign.com/products/vt1180-c-posn-poison> |
+| Vitaly | Razor | USD 75 | 70 | <https://vitalydesign.com/products/razor> |
+| Vitaly | Realm | USD 100 | 94 | <https://vitalydesign.com/products/realm> |
+| Vitaly | Riot | USD 175 | 164 | <https://vitalydesign.com/products/riot> |
+| Vitaly | Rope Chain | USD 65 | 61 | <https://vitalydesign.com/products/rope-chain> |
+| Vitaly | Ruin | USD 95 | 89 | <https://vitalydesign.com/products/ruin> |
+| Vitaly | Safeguard | USD 105 | 98 | <https://vitalydesign.com/products/safeguard> |
+| Vitaly | Shard | USD 180 | 168 | <https://vitalydesign.com/products/vt1212-c-shrd-shard> |
+| Vitaly | Tessel | USD 95 | 89 | <https://vitalydesign.com/products/vt1253-b-tesl-tessel> |
+| Vitaly | Thorn | USD 70 | 65 | <https://vitalydesign.com/products/thorn> |
+| Vitaly | Trespass | USD 135 | 126 | <https://vitalydesign.com/products/trespass> |
 | Vivienne Westwood | Hercules Kiss Print Denim Skirt | USD 1000 | 935 | <https://justinreed.com/products/vivienne-westwood-painting-print-denim-skirt-226> |
 | Vivienne Westwood | Multicolour Plaid Heart Shape Handle Bag Orb Hand Bag | USD 499.9 | 468 | <https://ec.2ndstreetusa.com/products/2341571438921> |
 | Vivienne Westwood | Painting Print Jeans | USD 700 | 655 | <https://justinreed.com/products/vivienne-westwood-painting-print-jeans-2154> |

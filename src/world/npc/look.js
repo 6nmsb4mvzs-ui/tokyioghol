@@ -7,6 +7,7 @@
 // system passes them in).
 import { ITEMS, CUTS } from '../../wear/index.js';
 import { HAIR } from '../../wear/hair.js';
+import { FACES } from '../../wear/face.js';
 import { NB, BI, gaitOf } from './pose.js';
 
 const hx = (s) => parseInt(s.replace('#', '').slice(-6), 16);
@@ -35,86 +36,87 @@ const HAIR_OLD = [['#8f8d8a', 3], ['#b4b2ae', 3], ['#d6d4d0', 2], ['#2a2420', 1.
 // ---------------------------------------------------------------- styles
 // c: cuts and how much they belong to the style; b: its labels; p: how it takes to patterns;
 // dark / plain: how much it wants dark or quiet pieces; out / hat / bag / belt / glass / neck /
-// arms / legs: how often; dress, skirt: of the women; hairs, faces; dye
+// arms / legs: how often; jewel: necklaces, chains at the hip, wrists, rings, ears, piercings;
+// tie: with a shirt; dress, skirt: of the women; hairs, faces; dye
 const W = (s) => { const o = {}; for (const t of s.split(' ')) { const [k, v] = t.split(':'); o[k] = v === undefined ? 1 : +v; } return o; };
 const B = (s) => new Set(s.split('|'));
 const S = {
   street: {
-    b: B('A Bathing Ape|Stüssy|Sp5der|Evisu|Roarguns|Project X Paris|Hellstar|Chrome Hearts|Alpha Industries|FUCT|Number Nine|Jaded London|Balenciaga|Carhartt|Carhartt WIP|KOI Footwear|Comme des Garçons'),
-    c: W('tee:2 boxy:3 ls:2 hoodie:4 hoodc:2 crew:2 tank baby:1.5 lsfit shirtss bomber:2 puffer:1.5 varsity:2 zip:3 zipc:2 track:1.5 jacket:1.5 leather:.6 vesthood:2 pvest baggy:3 huge:2 cargo:3 jeans:2 wsweat:2 sweat:1.5 jorts:2 shorts:1.5 mini:.7 midi:.5 hot:.4 skate:3 low:2 high:2 sock:1.5 clog:.6 boot:.7 cap:3 beanie:2 skull:2 bucket:2 glasses belt chain sling:2 tote backpack bag:.6 socks:2 gloves:.3'),
-    p: 1, out: 0.5, hat: 0.42, bag: 0.4, belt: 0.3, glass: 0.12, neck: 0.1, arms: 0.05, legs: 0.35, dress: 0.02, skirt: 0.25,
+    b: B('A Bathing Ape|Stüssy|Sp5der|Evisu|Roarguns|Project X Paris|Hellstar|Chrome Hearts|Alpha Industries|FUCT|Number Nine|Jaded London|Balenciaga|Carhartt|Carhartt WIP|KOI Footwear|Comme des Garçons|Vitaly|Martine Ali|The Great Frog|Justine Clenquet'),
+    c: W('tee:2 boxy:3 ls:2 hoodie:4 hoodc:2 crew:2 tank baby:1.5 lsfit shirtss bomber:2 puffer:1.5 varsity:2 zip:3 zipc:2 track:1.5 jacket:1.5 leather:.6 vesthood:2 pvest baggy:3 huge:2 cargo:3 jeans:2 wsweat:2 sweat:1.5 jorts:2 shorts:1.5 mini:.7 midi:.5 hot:.4 skate:3 low:2 high:2 sock:1.5 clog:.6 boot:.7 cap:3 beanie:2 skull:2 bucket:2 glasses belt sling:2 tote backpack bag:.6 socks:2 gloves:.3 neck:3 chch:1.5 chain:2 keys:1.5 cuff:.5 brace:2 bangle ring:2 ear:2 pierce:.5 fless:.4 banda bandana chbelt:.5'),
+    p: 1, out: 0.5, hat: 0.42, bag: 0.4, belt: 0.3, glass: 0.12, neck: 0.1, jewel: [0.35, 0.25, 0.2, 0.2, 0.25, 0.03], tie: 0, arms: 0.05, legs: 0.35, dress: 0.02, skirt: 0.25,
     age: [['teen', 1.5], ['young', 5], ['adult', 1.2]], sex: 0.42, dye: 0.3, m: W('twoblock:3 crop:2 curtain:2 wolf mop buzz spiky:.7 afro:.4 sidepart:.5'), f: W('long:2 longpart:2 bob pony:1.5 bun layers wolf hime:.6'),
   },
   alt: {
-    b: B('Killstar|Tripp NYC|VampireFreaks|Disturbia|Minga London|Demonia|New Rock|Blackcraft|Affliction|UNIF|Lamoda|Rock Revival|Naked Wolfe|Dr. Martens'),
-    c: W('tee:2 boxy:1.5 ls:1.5 lsfit:3 baby:2 tank:3 corset:3 knit:2 vest hoodie:2 hoodc:1.5 crew shirt:.8 shirtc zip:2 zipc:2 leather:3 jacket coat:1.5 cardi cardic:1.5 track:.5 slim:3 huge:3 flare:2 baggy:1.5 cargo:1.5 capri:.5 jorts pleat:4 mini:3 midi:2 maxi:1.5 slip:2 mdress:2 maxid:2 hot:.6 plat:4 plats:3 knee:4 boot:3 boots:2 mary:3 furb:1.5 high:.7 skate:.6 skull:1.5 beanie beret bucket:.6 choker:4 neck:3 armw:4 gloves:2 legw:3 sockk:4 socks belt:3 chain:2 glasses bag backpack'),
-    p: 1.6, dark: 3, out: 0.4, hat: 0.14, bag: 0.3, belt: 0.65, glass: 0.1, neck: 0.55, arms: 0.4, legs: 0.7, dress: 0.16, skirt: 0.55,
+    b: B('Killstar|Tripp NYC|VampireFreaks|Disturbia|Minga London|Demonia|New Rock|Blackcraft|Affliction|UNIF|Lamoda|Rock Revival|Naked Wolfe|Dr. Martens|Funk Plus|Kreepsville 666|Mysticum Luna|Regal Rose|Dolls Kill|The Great Frog|Vitaly'),
+    c: W('tee:2 boxy:1.5 ls:1.5 lsfit:3 baby:2 tank:3 corset:3 knit:2 vest hoodie:2 hoodc:1.5 crew shirt:.8 shirtc zip:2 zipc:2 leather:3 jacket coat:1.5 cardi cardic:1.5 track:.5 slim:3 huge:3 flare:2 baggy:1.5 cargo:1.5 capri:.5 jorts pleat:4 mini:3 midi:2 maxi:1.5 slip:2 mdress:2 maxid:2 hot:.6 plat:4 plats:3 knee:4 boot:3 boots:2 mary:3 furb:1.5 high:.7 skate:.6 skull:1.5 beanie beret bucket:.6 armw:4 gloves:2 legw:3 sockk:4 socks belt:3 glasses bag backpack neck:4 choker:4 chch:3 webcol:2 bolo:1.5 tie:1.5 banda:.4 chain:4 keys:3 cuff:4 brace:2 bangle ring:3 ear:3 pierce:3 chbelt:3 fless:3 bandana:.4'),
+    p: 1.6, dark: 3, out: 0.4, hat: 0.14, bag: 0.3, belt: 0.65, glass: 0.1, neck: 0.55, jewel: [0.55, 0.5, 0.5, 0.5, 0.5, 0.3], tie: 0.35, arms: 0.4, legs: 0.7, dress: 0.16, skirt: 0.55,
     age: [['teen', 2], ['young', 5], ['adult', 0.5]], sex: 0.62, dye: 0.55, m: W('wolf:3 spiky:3 longpart:2 shag:2 curtain:2 buzz:.5'), f: W('hime:3 wolf:2 long:3 twin:2 bob:2 longpart:2 layers buns pixie'), goth: 0.6, ink: 0.4,
   },
   y2k: {
-    b: B('Baby Phat|Juicy Couture|Miss Sixty|Von Dutch|Ed Hardy|Jaded London|Fiorucci|Evisu|KOI Footwear|UNIF|Minga London|Roberto Cavalli|JNCO|Christian Dior|Naked Wolfe|Versace|Gucci|Prada|Lamoda|Gallery Dept.|Rock Revival'),
-    c: W('baby:4 tank:3 lsfit:2 corset tee boxy hoodc:2 zipc:4 zip:1.5 track:2 leather:1.5 jacket puffer:.8 pvest cardic:1.5 flare:4 baggy:2 huge jeans:1.5 cargo:1.5 wsweat:2 capri:2 mini:4 hot:2 pleat jorts:1.5 slip:2 mdress:1.5 furb:3 plats:2 knee:2 skate:1.5 low high:.7 flat boot:.5 loafer:.4 cap:4 bucket glasses:4 belt:4 chain:2 bag:4 tote choker:1.5 legw:2 socks'),
-    p: 1.4, out: 0.4, hat: 0.3, bag: 0.55, belt: 0.65, glass: 0.4, neck: 0.25, arms: 0.05, legs: 0.35, dress: 0.12, skirt: 0.45,
+    b: B('Baby Phat|Juicy Couture|Miss Sixty|Von Dutch|Ed Hardy|Jaded London|Fiorucci|Evisu|KOI Footwear|UNIF|Minga London|Roberto Cavalli|JNCO|Christian Dior|Naked Wolfe|Versace|Gucci|Prada|Lamoda|Gallery Dept.|Rock Revival|Justine Clenquet|Martine Ali|Regal Rose|Serge DeNimes'),
+    c: W('baby:4 tank:3 lsfit:2 corset tee boxy hoodc:2 zipc:4 zip:1.5 track:2 leather:1.5 jacket puffer:.8 pvest cardic:1.5 flare:4 baggy:2 huge jeans:1.5 cargo:1.5 wsweat:2 capri:2 mini:4 hot:2 pleat jorts:1.5 slip:2 mdress:1.5 furb:3 plats:2 knee:2 skate:1.5 low high:.7 flat boot:.5 loafer:.4 cap:4 bucket glasses:4 belt:4 bag:4 tote legw:2 socks neck:3 choker:1.5 chch:3 chain:1.5 keys:2 cuff:.8 brace:2 bangle:1.5 ring:2 ear:3 pierce chbelt:4 banda:.5 bandana:1.5 tie:.5 armw:.5 fless:.5'),
+    p: 1.4, out: 0.4, hat: 0.3, bag: 0.55, belt: 0.65, glass: 0.4, neck: 0.25, jewel: [0.35, 0.3, 0.3, 0.3, 0.5, 0.08], tie: 0.1, arms: 0.05, legs: 0.35, dress: 0.12, skirt: 0.45,
     age: [['teen', 2], ['young', 5], ['adult', 0.6]], sex: 0.74, dye: 0.55, m: W('spiky:3 twoblock:2 curtain:2 crop buzz'), f: W('longpart:4 long:2 layers:3 waves:2 pony:2 twin buns bun'),
   },
   dark: {
-    b: B('Rick Owens|Yohji Yamamoto|Undercover|Raf Simons|Helmut Lang|Number Nine|Balenciaga|Chrome Hearts|Maison Margiela|Comme des Garçons|Junya Watanabe|Jean Paul Gaultier|New Rock|Eytys|Hoorsenbuhs'),
-    c: W('tee:2 boxy ls:2 lsfit:1.5 tank:2 shirt:2 shirtss knit:2 knitc corset vestk crew hoodie leather:3 bomber:3 coat:3 parka:2 blazer:2 zip:1.5 zipc jacket:1.5 cardi slim:2 slacks:3 cargo:2 jeans:1.5 baggy flare maxi:2 midi:2 mdress maxid slip boot:4 boots:2 plat:2 high:2 loafer:1.5 low sock clog beanie skull glasses:2 belt neck:2 scarf gloves bag:.5 tote sling'),
-    p: 0.6, dark: 6, out: 0.65, hat: 0.12, bag: 0.25, belt: 0.3, glass: 0.18, neck: 0.25, arms: 0.05, legs: 0.2, dress: 0.12, skirt: 0.3,
+    b: B('Rick Owens|Yohji Yamamoto|Undercover|Raf Simons|Helmut Lang|Number Nine|Balenciaga|Chrome Hearts|Maison Margiela|Comme des Garçons|Junya Watanabe|Jean Paul Gaultier|New Rock|Eytys|Hoorsenbuhs|Vitaly|The Great Frog|Martine Ali|Justine Clenquet|Mysticum Luna'),
+    c: W('tee:2 boxy ls:2 lsfit:1.5 tank:2 shirt:2 shirtss knit:2 knitc corset vestk crew hoodie leather:3 bomber:3 coat:3 parka:2 blazer:2 zip:1.5 zipc jacket:1.5 cardi slim:2 slacks:3 cargo:2 jeans:1.5 baggy flare maxi:2 midi:2 mdress maxid slip boot:4 boots:2 plat:2 high:2 loafer:1.5 low sock clog beanie skull glasses:2 belt scarf gloves bag:.5 tote sling neck:3 chch:2 choker:.7 bolo chain:2 keys:2 cuff:1.5 brace:2 bangle:2 ring:3 ear:2 pierce chbelt:.7 fless tie:.7'),
+    p: 0.6, dark: 6, out: 0.65, hat: 0.12, bag: 0.25, belt: 0.3, glass: 0.18, neck: 0.25, jewel: [0.4, 0.25, 0.3, 0.4, 0.3, 0.08], tie: 0.15, arms: 0.05, legs: 0.2, dress: 0.12, skirt: 0.3,
     age: [['young', 5], ['adult', 2.5]], sex: 0.45, dye: 0.2, m: W('longpart:3 curtain:2 crop:2 buzz:2 wolf:2 sidepart'), f: W('hime:2 bob:3 longpart:3 pixie:2 bun:2 long:2'), ink: 0.15,
   },
   vintage: {
-    b: B('Kapital|Evisu|Vintage|Dickies|Vivienne Westwood|Fiorucci|Hysteric Glamour|Marithé + François Girbaud|Miss Sixty|Stüssy|Jean Paul Gaultier|Gianni Versace|Junya Watanabe|Dr. Martens|Carhartt'),
-    c: W('tee:2 boxy ls:2 baby lsfit shirt:2 shirtss:3 shirtc knit:3 knitc:2 crew:2 vestk:2 vest:2 cardi:3 cardic:2 jacket:3 leather:2 coat:1.5 varsity:2 zip track flare:2 jeans:3 slacks:2 baggy cargo:.7 jorts:1.5 shorts midi:3 maxi:3 mini pleat mdress:2 maxid slip loafer:3 mary:2 boot:2 low:2 clog high skate:.5 beret:3 bucket:2 cap glasses:2 belt:2 scarf:2 neck bag tote:3 backpack socks:2'),
-    p: 1.6, out: 0.45, hat: 0.25, bag: 0.5, belt: 0.35, glass: 0.25, neck: 0.15, arms: 0, legs: 0.35, dress: 0.14, skirt: 0.5,
+    b: B('Kapital|Evisu|Vintage|Dickies|Vivienne Westwood|Fiorucci|Hysteric Glamour|Marithé + François Girbaud|Miss Sixty|Stüssy|Jean Paul Gaultier|Gianni Versace|Junya Watanabe|Dr. Martens|Carhartt|The Great Frog|Justine Clenquet|Serge DeNimes'),
+    c: W('tee:2 boxy ls:2 baby lsfit shirt:2 shirtss:3 shirtc knit:3 knitc:2 crew:2 vestk:2 vest:2 cardi:3 cardic:2 jacket:3 leather:2 coat:1.5 varsity:2 zip track flare:2 jeans:3 slacks:2 baggy cargo:.7 jorts:1.5 shorts midi:3 maxi:3 mini pleat mdress:2 maxid slip loafer:3 mary:2 boot:2 low:2 clog high skate:.5 beret:3 bucket:2 cap glasses:2 belt:2 scarf:2 bag tote:3 backpack socks:2 neck:2 bolo:2 tie:2 chain keys:1.5 cuff:.6 brace bangle:1.5 ring:2 ear:2 bandana banda fless:.3'),
+    p: 1.6, out: 0.45, hat: 0.25, bag: 0.5, belt: 0.35, glass: 0.25, neck: 0.15, jewel: [0.2, 0.12, 0.2, 0.25, 0.25, 0], tie: 0.2, arms: 0, legs: 0.35, dress: 0.14, skirt: 0.5,
     age: [['young', 5], ['adult', 2], ['teen', 0.5]], sex: 0.55, dye: 0.25, m: W('mop:3 shag:2 curtain:2 sidepart:2 crop longpart afro:.5'), f: W('waves:2 bob:2 layers:2 pixie long bun:2 pony longpart shag'),
   },
   skate: {
-    b: B('JNCO|Osiris|Etnies|Dickies|FUCT|Stüssy|Tripp NYC|Rock Revival|Carhartt WIP|Von Dutch|Affliction'),
-    c: W('tee:4 boxy:2 ls:3 hoodie:4 crew:2 tank baby zip:3 jacket bomber:.6 shirtss:1.5 shirt:.6 huge:4 baggy:4 cargo:2 jeans:1.5 jorts:4 shorts:2 slacks:.6 sweat skate:6 low:2 high:1.5 beanie:3 skull:2 cap:3 bucket belt:2 chain:2 backpack:2 sling socks:3 armw:.3'),
-    p: 1, out: 0.3, hat: 0.5, bag: 0.3, belt: 0.45, glass: 0.04, neck: 0.08, arms: 0.05, legs: 0.5, dress: 0, skirt: 0.1, board: 0.4,
+    b: B('JNCO|Osiris|Etnies|Dickies|FUCT|Stüssy|Tripp NYC|Rock Revival|Carhartt WIP|Von Dutch|Affliction|Funk Plus|Vitaly|Serge DeNimes'),
+    c: W('tee:4 boxy:2 ls:3 hoodie:4 crew:2 tank baby zip:3 jacket bomber:.6 shirtss:1.5 shirt:.6 huge:4 baggy:4 cargo:2 jeans:1.5 jorts:4 shorts:2 slacks:.6 sweat skate:6 low:2 high:1.5 beanie:3 skull:2 cap:3 bucket belt:2 backpack:2 sling socks:3 armw:.3 neck:2 chch chain:4 keys:3 cuff:1.5 brace ring ear pierce tie:.7 fless bandana banda:.5'),
+    p: 1, out: 0.3, hat: 0.5, bag: 0.3, belt: 0.45, glass: 0.04, neck: 0.08, jewel: [0.25, 0.42, 0.2, 0.15, 0.15, 0.08], tie: 0.12, arms: 0.05, legs: 0.5, dress: 0, skirt: 0.1, board: 0.4,
     age: [['teen', 3], ['young', 4]], sex: 0.25, dye: 0.3, m: W('shag:3 mop:2 curtain:2 crop buzz spiky wolf longpart'), f: W('longpart:2 wolf:2 long pony shag'), ink: 0.12,
   },
   oversized: {
-    b: B('Balenciaga|Roarguns|Evisu|Yohji Yamamoto|Helmut Lang|Kapital|Stüssy|Raf Simons|Carhartt WIP|Undercover|Eytys'),
-    c: W('boxy:5 ls:2 tee:2 hoodie:3 crew:3 knit:2 shirtss:2 shirt:2 coat:2 parka:2 blazer:1.5 jacket:2 bomber:2 zip:1.5 cardi:2 huge:3 baggy:4 cargo:2 wsweat:3 slacks:2 jorts maxi midi skate:2 low:2 clog:2 sock:2 loafer:2 boot high bucket:2 cap beanie tote:3 sling:2 glasses socks'),
-    p: 0.5, plain: 1.5, out: 0.5, hat: 0.25, bag: 0.45, belt: 0.1, glass: 0.18, neck: 0.03, arms: 0, legs: 0.2, dress: 0.05, skirt: 0.25,
+    b: B('Balenciaga|Roarguns|Evisu|Yohji Yamamoto|Helmut Lang|Kapital|Stüssy|Raf Simons|Carhartt WIP|Undercover|Eytys|Vitaly|Justine Clenquet|Martine Ali|Serge DeNimes'),
+    c: W('boxy:5 ls:2 tee:2 hoodie:3 crew:3 knit:2 shirtss:2 shirt:2 coat:2 parka:2 blazer:1.5 jacket:2 bomber:2 zip:1.5 cardi:2 huge:3 baggy:4 cargo:2 wsweat:3 slacks:2 jorts maxi midi skate:2 low:2 clog:2 sock:2 loafer:2 boot high bucket:2 cap beanie tote:3 sling:2 glasses socks neck:2 chch:.7 chain:1.2 keys:1.2 brace ring:1.5 ear:2 bandana:.3'),
+    p: 0.5, plain: 1.5, out: 0.5, hat: 0.25, bag: 0.45, belt: 0.1, glass: 0.18, neck: 0.03, jewel: [0.2, 0.14, 0.1, 0.15, 0.2, 0.02], tie: 0, arms: 0, legs: 0.2, dress: 0.05, skirt: 0.25,
     age: [['young', 5], ['adult', 1.5], ['teen', 1]], sex: 0.5, dye: 0.25, m: W('twoblock:3 mop:2 curtain:2 crop:2'), f: W('bob:3 bun:3 long:2 longpart:2 pony'),
   },
   casual: {
-    b: B('Dickies|Carhartt WIP|Stüssy|Lamoda|Miss Sixty|Fiorucci|Kapital|Etnies|Helmut Lang|Marithé + François Girbaud|KOI Footwear|Alpha Industries|Juicy Couture|Prada'),
-    c: W('tee:4 ls:3 boxy:2 tank baby:2 lsfit:3 shirt:3 shirtc:2 shirtss:2 knit:3 knitc:2 crew:3 hoodie:2 vestk cardi:2 cardic:2 jacket:3 zip:2 zipc bomber coat:2 parka puffer:2 blazer track:.6 jeans:5 slacks:2 baggy:1.5 flare:2 slim:2 cargo sweat shorts jorts capri midi:2.5 maxi:2 mini mdress:2 maxid low:4 skate:2 high:2 loafer:2 boot:1.5 mary flat:2 sock cap beanie bucket beret glasses:2 belt tote:4 bag:3 backpack:3 sling scarf socks:2'),
-    p: 0.35, plain: 3, out: 0.5, hat: 0.12, bag: 0.5, belt: 0.15, glass: 0.18, neck: 0.03, arms: 0, legs: 0.15, dress: 0.1, skirt: 0.32,
+    b: B('Dickies|Carhartt WIP|Stüssy|Lamoda|Miss Sixty|Fiorucci|Kapital|Etnies|Helmut Lang|Marithé + François Girbaud|KOI Footwear|Alpha Industries|Juicy Couture|Prada|Justine Clenquet|Serge DeNimes|Vitaly'),
+    c: W('tee:4 ls:3 boxy:2 tank baby:2 lsfit:3 shirt:3 shirtc:2 shirtss:2 knit:3 knitc:2 crew:3 hoodie:2 vestk cardi:2 cardic:2 jacket:3 zip:2 zipc bomber coat:2 parka puffer:2 blazer track:.6 jeans:5 slacks:2 baggy:1.5 flare:2 slim:2 cargo sweat shorts jorts capri midi:2.5 maxi:2 mini mdress:2 maxid low:4 skate:2 high:2 loafer:2 boot:1.5 mary flat:2 sock cap beanie bucket beret glasses:2 belt tote:4 bag:3 backpack:3 sling scarf socks:2 neck:1.5 brace ring ear:2 keys:.4 tie:.2'),
+    p: 0.35, plain: 3, out: 0.5, hat: 0.12, bag: 0.5, belt: 0.15, glass: 0.18, neck: 0.03, jewel: [0.12, 0.03, 0.12, 0.1, 0.2, 0], tie: 0.04, arms: 0, legs: 0.15, dress: 0.1, skirt: 0.32,
     age: [['teen', 0.6], ['young', 4], ['adult', 4], ['older', 0.6]], sex: 0.52, dye: 0.25, m: W('twoblock:3 crop:4 sidepart:3 curtain mop buzz recede:.5'), f: W('long:3 bob:3 layers:2 pony:2 bun:2 longpart:2 waves pixie'),
   },
   business: {
-    b: B('Helmut Lang|Yohji Yamamoto|Versace|Undercover|Raf Simons|Fiorucci|Comme des Garçons|Vivienne Westwood'),
-    c: W('shirt:6 shirtc:3 lsfit knit:.6 tee:.3 blazer:8 coat:3 vest:.5 slacks:8 slim midi:2 pleat:.3 mdress loafer:7 mary:2 flat:2 boot:.8 glasses:2 bag:3 tote:2 belt scarf:.4'),
-    p: 0.12, plain: 8, dark: 1.5, out: 0.85, hat: 0, bag: 0.5, belt: 0.3, glass: 0.3, neck: 0.03, arms: 0, legs: 0, dress: 0.05, skirt: 0.35,
+    b: B('Helmut Lang|Yohji Yamamoto|Versace|Undercover|Raf Simons|Fiorucci|Comme des Garçons|Vivienne Westwood|Justine Clenquet'),
+    c: W('shirt:6 shirtc:3 lsfit knit:.6 tee:.3 blazer:8 coat:3 vest:.5 slacks:8 slim midi:2 pleat:.3 mdress loafer:7 mary:2 flat:2 boot:.8 glasses:2 bag:3 tote:2 belt scarf:.4 tie:6 brace:.4 ring:.5 ear:.7 neck:.3'),
+    p: 0.12, plain: 8, dark: 1.5, out: 0.85, hat: 0, bag: 0.5, belt: 0.3, glass: 0.3, neck: 0.03, jewel: [0.02, 0, 0.03, 0.03, 0.1, 0], tie: 0.8, arms: 0, legs: 0, dress: 0.05, skirt: 0.35,
     age: [['young', 2], ['adult', 5], ['older', 0.8]], sex: 0.38, dye: 0.03, m: W('sidepart:5 crop:4 recede twoblock:.7'), f: W('bun:3 bob:3 pony:2 longpart:2 long'), quiet: 1, brisk: 1.1,
   },
   student: {
     b: B('Dickies|Fiorucci|Vivienne Westwood|Tripp NYC|Kapital|Lamoda|Dr. Martens'),
-    c: W('shirt:5 shirtc:4 knit:3 vestk:4 knitc:2 cardi:3 cardic:3 blazer:5 crew slacks:5 pleat:9 loafer:5 mary:3 low:2 skate:.4 backpack:5 tote:2 bag socks:3 sockk:3'),
-    p: 0.7, plain: 3, out: 0.55, hat: 0, bag: 0.7, belt: 0, glass: 0.12, neck: 0, arms: 0, legs: 0.7, dress: 0, skirt: 0.9,
+    c: W('shirt:5 shirtc:4 knit:3 vestk:4 knitc:2 cardi:3 cardic:3 blazer:5 crew slacks:5 pleat:9 loafer:5 mary:3 low:2 skate:.4 backpack:5 tote:2 bag socks:3 sockk:3 tie:6 ear:.4 keys:.2'),
+    p: 0.7, plain: 3, out: 0.55, hat: 0, bag: 0.7, belt: 0, glass: 0.12, neck: 0, jewel: [0, 0.03, 0, 0, 0.05, 0], tie: 0.6, arms: 0, legs: 0.7, dress: 0, skirt: 0.9,
     age: [['teen', 1]], sex: 0.5, dye: 0, m: W('crop:3 twoblock:3 sidepart mop'), f: W('long:2 pony:3 bob:3 twin hime:.5'), quiet: 1,
   },
   older: {
     b: B('Kapital|Vintage|Yohji Yamamoto|Dickies|Helmut Lang|Miss Sixty'),
-    c: W('shirt:4 shirtc:2 shirtss knit:5 knitc vestk:2 ls:2 crew cardi:5 coat:3 jacket:3 blazer:2 parka slacks:7 jeans:2 midi:4 maxi:3 loafer:5 low:2 flat:2 bucket:3 beret:2 cap:.6 glasses:3 bag:3 tote:3 scarf:2 belt:.4'),
-    p: 0.35, plain: 5, out: 0.6, hat: 0.25, bag: 0.55, belt: 0.1, glass: 0.4, neck: 0.12, arms: 0, legs: 0, dress: 0, skirt: 0.45,
+    c: W('shirt:4 shirtc:2 shirtss knit:5 knitc vestk:2 ls:2 crew cardi:5 coat:3 jacket:3 blazer:2 parka slacks:7 jeans:2 midi:4 maxi:3 loafer:5 low:2 flat:2 bucket:3 beret:2 cap:.6 glasses:3 bag:3 tote:3 scarf:2 belt:.4 neck:.6 ring:.6 ear tie'),
+    p: 0.35, plain: 5, out: 0.6, hat: 0.25, bag: 0.55, belt: 0.1, glass: 0.4, neck: 0.12, jewel: [0.04, 0, 0.03, 0.05, 0.08, 0], tie: 0.12, arms: 0, legs: 0, dress: 0, skirt: 0.45,
     age: [['older', 1]], sex: 0.5, dye: 0, m: W('recede:4 crop:2 sidepart:2 buzz:.6'), f: W('pixie:3 bob:2 bun:3 waves'), quiet: 1,
   },
   worker: {
     b: B('Dickies|Carhartt|Carhartt WIP|Alpha Industries|Evisu|Kapital|Dr. Martens'),
-    c: W('tee:3 ls:3 crew:2 shirt hoodie jacket:4 zip:2 cargo:5 baggy:2 jeans:2 slacks boot:7 high:.5 cap:2 beanie:2 gloves:2 belt:2 tank:.5'),
-    p: 0.1, plain: 5, out: 0.45, hat: 0.4, bag: 0.05, belt: 0.4, glass: 0.05, neck: 0, arms: 0.15, legs: 0, dress: 0, skirt: 0, helmet: 0.45,
+    c: W('tee:3 ls:3 crew:2 shirt hoodie jacket:4 zip:2 cargo:5 baggy:2 jeans:2 slacks boot:7 high:.5 cap:2 beanie:2 gloves:2 belt:2 tank:.5 keys:2 ear:.3'),
+    p: 0.1, plain: 5, out: 0.45, hat: 0.4, bag: 0.05, belt: 0.4, glass: 0.05, neck: 0, jewel: [0, 0.15, 0, 0, 0.02, 0], tie: 0, arms: 0.15, legs: 0, dress: 0, skirt: 0, helmet: 0.45,
     age: [['young', 3], ['adult', 5], ['older', 1.2]], sex: 0.1, dye: 0.08, m: W('crop:4 buzz:3 recede twoblock'), f: W('pony:2 bun:2'), quiet: 1,
   },
   sporty: {
-    b: B('A Bathing Ape|Sp5der|Ed Hardy|Juicy Couture|Balenciaga|Osiris|Jaded London|Stüssy|Kapital'),
-    c: W('tee:3 tank:3 boxy baby:2 lsfit crew:1.5 hoodie:1.5 track:6 zip:2 zipc:3 puffer:.4 sweat:5 wsweat:4 shorts:4 slim hot low:5 skate:2 sock:4 high cap:4 skull socks:3 sling:2 backpack:2 glasses:.4'),
-    p: 0.6, out: 0.4, hat: 0.35, bag: 0.25, belt: 0, glass: 0.06, neck: 0, arms: 0, legs: 0.5, dress: 0, skirt: 0.05,
+    b: B('A Bathing Ape|Sp5der|Ed Hardy|Juicy Couture|Balenciaga|Osiris|Jaded London|Stüssy|Kapital|Serge DeNimes'),
+    c: W('tee:3 tank:3 boxy baby:2 lsfit crew:1.5 hoodie:1.5 track:6 zip:2 zipc:3 puffer:.4 sweat:5 wsweat:4 shorts:4 slim hot low:5 skate:2 sock:4 high cap:4 skull socks:3 sling:2 backpack:2 glasses:.4 neck:.7 chch:.3 ear ring:.3'),
+    p: 0.6, out: 0.4, hat: 0.35, bag: 0.25, belt: 0, glass: 0.06, neck: 0, jewel: [0.1, 0, 0.02, 0.03, 0.1, 0], tie: 0, arms: 0, legs: 0.5, dress: 0, skirt: 0.05,
     age: [['teen', 1], ['young', 3], ['adult', 3], ['older', 0.8]], sex: 0.5, dye: 0.1, m: W('crop:4 buzz:3 twoblock'), f: W('pony:5 bun:3 bob'), brisk: 1.12,
   },
 };
@@ -173,6 +175,7 @@ function info(it) {
   INFO.set(it.id, e);
   return e;
 }
+const WILD = /spik|skull|barbed|claw|bat|coffin|dagger|fang|bone|web|cone|pyr|razor|nail|snake/;
 // how much a piece belongs to a style (0: not at all)
 export function fitScore(it, style) {
   const st = S[style] || S.casual, c = st.c[it.sh];
@@ -181,6 +184,7 @@ export function fitScore(it, style) {
   let w = c * (st.b.has(it.b) ? 3 : 1);
   if (it.p) w *= st.p; else if (it.g) w *= 0.6 + 0.4 * st.p;
   if (st.dark) w *= e.lum < 0.22 ? st.dark : e.lum < 0.4 ? 1 : 0.4;
+  if (st.plain && WILD.test(it.f || '') && CUTS[it.sh].kind === 'jewel') w /= st.plain * 2;
   if (st.plain) { if (e.chroma > 0.35) w /= st.plain; if (it.g && it.g.length > 1) w /= Math.sqrt(st.plain); }
   return w;
 }
@@ -245,8 +249,18 @@ export function makeLook(closet, r, style, o = {}) {
   let helmet = false;
   if (st.helmet && r() < st.helmet) { helmet = true; if (!HAIR[hair].hat) hair = sex ? 'pony' : 'crop'; } else if (r() < st.hat * (HAIR[hair].hat ? 1 : 0)) take('hat');
   if (r() < st.glass) take('glasses');
-  if (r() < st.neck * (thin ? 1.2 : 0.8)) take('neck', (c) => c !== 'scarf' || !thin);
+  // round the neck: a tie or a bolo with a shirt, else a choker, a chain or a scarf; a necklace
+  // only where nothing hangs down the chest already
+  const J = st.jewel, col = CUTS[cover].col, shirt = col === 'shirt', upO = wear.outer ? CUTS[wear.outer.it.sh].col : '', high = upO === 'stand' || upO === 'hoodfur';
+  if (shirt) { if (r() < st.tie * (sex && style === 'business' ? 0.06 : 1)) take('neck', (c) => c === 'tie' || c === 'bolo'); } else if (!high && r() < st.neck * (thin ? 1.2 : 0.8)) take('neck', (c) => c !== 'tie' && c !== 'bolo' && (c !== 'scarf' || !thin));
+  const nk = wear.neck ? wear.neck.it.sh : '';
+  if (!high && (!nk || nk === 'choker' || nk === 'chch') && r() < J[0] * (nk ? 0.7 : thin ? 1.15 : 1)) take('pend');
+  // at the belt: not under a long coat or a dress
+  if (wear.bottom && !['coat', 'parka', 'blazer'].includes(wear.outer && wear.outer.it.sh) && r() < J[1]) take('hip');
   if (r() < st.arms && (!wear.outer && (thin || cover === 'tee' || cover === 'boxy'))) take('arms');
+  // bracelets only on bare wrists; rings show with any sleeve
+  if (!wear.outer && (thin || ['tee', 'boxy', 'shirtss'].includes(cover)) && r() < J[2] * 1.5 && !(wear.arms && wear.arms.it.sh === 'armw')) take('wrist');
+  if (r() < J[3] && !(wear.arms && wear.arms.it.sh === 'gloves')) take('ring');
   const umbrella = wet ? r() < 0.8 : o.rain > 0.1 && r() < 0.4;
   if (r() < st.bag) take('bag');
   const strap = wear.bag && wear.bag.it.sh !== 'backpack';
@@ -259,6 +273,10 @@ export function makeLook(closet, r, style, o = {}) {
   if (sex) face = age === 'older' ? 7 : st.goth && r() < st.goth ? one(r, [1, 4]) : st.quiet ? one(r, [0, 3, 5]) : style === 'y2k' ? one(r, [2, 6, 1, 2]) : one(r, FACES_F);
   else face = age === 'older' ? 15 : st.goth && r() < st.goth ? one(r, [12, 10]) : st.quiet ? one(r, [8, 9, 13, 14]) : age === 'teen' ? one(r, [8, 13, 12]) : one(r, FACES_M);
   if (age === 'older' && !sex && r() < 0.35) face = 14;
+
+  // earrings where hair and hood leave them to be seen, piercings on faces that have none painted
+  if (r() < J[4] * (sex ? 1 : 0.6)) take('ear');
+  if (r() < J[5] && !FACES[face].pierce) take('face');
 
   // what they carry and wear besides
   const props = [];
@@ -280,6 +298,7 @@ export function makeLook(closet, r, style, o = {}) {
   const legK = 0.975 + r() * 0.06, bw = 1 + heavy * 0.09 - slim * 0.045 + (r() - 0.5) * 0.04, sh = bw + (r() - 0.5) * 0.05, hp = bw + (r() - 0.5) * 0.04, limb = 1 + heavy * 0.07 - slim * 0.05;
   set('root', 1, legK, 1); set('hips', hp, 1, hp * (0.99 + heavy * 0.05)); set('spine', bw, 1, bw * (1 + heavy * 0.09)); set('chest', sh, 1, bw * (1 + heavy * 0.05));
   const hs = 0.975 + r() * 0.05 + (age === 'teen' ? 0.015 : 0);
+  set('pend', sh, 1, sh); set('hang', hp, 1, hp);
   set('head', hs, hs, hs); set('hair', hs, hs, hs);
   for (const s of ['L', 'R']) { set('up' + s, limb, 1, limb); set('lo' + s, limb, 1, limb); set('th' + s, limb, legK, limb); set('sh' + s, limb, legK, limb); }
   const g = Array.from({ length: 7 }, () => r());

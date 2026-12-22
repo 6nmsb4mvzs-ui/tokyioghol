@@ -311,7 +311,7 @@ export function showcase(ib, x, z, a, w, h, o = {}) {
   }
   ib.gl.mat(0).hex('#e8f0f4').alpha(0.12); ib.gl.quad(-hw + 0.02, base, d - 0.004, hw - 0.02, base, d - 0.004, hw - 0.02, h, d - 0.004, -hw + 0.02, h, d - 0.004);
   p.solid(-hw, 0, 0, hw, h + 0.05, d); p.take(-hw, 0, hw, d);
-  p.item(0, 1.2, d + 0.35, { label: o.label || 'Look in the case', text: o.text || 'Behind glass, each with a small card.', r: Math.max(1, hw) });
+  p.item(0, 1.2, d + 0.35, { label: o.label || 'Look in the case', text: o.text || 'Behind glass, each with a small card.', r: Math.max(1, hw), ...o.item });
   if (o.light) p.light(0, h - 0.3, d + 0.25, o.lightCol || '#fff0dc', 0.35, 2, { grp: 'lamp' });
   p.end();
 }

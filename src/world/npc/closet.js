@@ -23,8 +23,13 @@ const LARGE = [
 ];
 const SMALL = [
   [['skate', 'low', 'sock', 'clog'], 9], [['high'], 3], [['loafer', 'mary', 'flat'], 6], [['boot', 'boots'], 4], [['plat', 'plats', 'knee', 'furb'], 7],
-  [['cap'], 5], [['beanie', 'skull'], 3], [['bucket', 'beret'], 2], [['glasses'], 4], [['belt', 'chain'], 5], [['bag', 'tote', 'sling', 'backpack'], 7], [['choker', 'neck', 'scarf'], 3], [['gloves', 'armw'], 2], [['socks', 'sockk', 'legw'], 4],
+  [['cap'], 5], [['beanie', 'skull'], 3], [['bucket', 'beret', 'bandana'], 3], [['glasses'], 4], [['belt', 'chbelt'], 7], [['bag', 'tote', 'sling', 'backpack'], 7], [['scarf', 'banda', 'webcol', 'bolo'], 2], [['tie'], 3], [['gloves', 'armw', 'fless'], 4], [['socks', 'sockk', 'legw'], 4],
+  [['neck'], 8], [['choker', 'chch'], 5], [['chain', 'keys'], 6], [['cuff', 'brace', 'bangle'], 5], [['ring'], 3], [['ear'], 5], [['pierce'], 2],
 ];
+// what a chain lies on: skin or something thin, something thick, or (at the hip) under a long top
+const THIN = new Set(['tank', 'corset', 'baby', 'lsfit', 'slip', 'mdress', 'maxid', 'slim', 'mini', 'pleat', 'midi', 'maxi', 'hot', 'capri']), THICK = new Set(['hoodie', 'hoodc', 'crew', 'knit', 'knitc', 'huge', 'baggy', 'cargo', 'wsweat']);
+const SKIRT = new Set(['mini', 'pleat', 'midi', 'maxi']);
+const jewel = (id) => !!CUTS[id] && CUTS[id].kind === 'jewel';
 const TATTOO = [['snake', 0.06, 0.2, 0.05, 0, 0.6], ['star', 0.19, 0.62, 0.018], ['cross', 0.1, 0.72, 0.022], ['rose', 0.62, 0.38, 0.035], ['spider', 0.31, 0.88, 0.02]];
 const bit = (z) => 1 << ZONE[z], HATS = bit('trim');
 
@@ -89,14 +94,14 @@ export class Closet {
     let x = Math.random() * tot, it = W[W.length - 1][0];
     for (const [i, w] of W) { x -= w; if (x <= 0) { it = i; break; } }
     h.it = it; h.ready = false; h.since = this.time; h.seq++;
-    h.mesh = this.mesh('cut', it.sh, geoFlags(it.sh, it.f || ''));
+    h.gf = geoFlags(it.sh, it.f || '', it.g, 0); h.mesh = this.mesh('cut', it.sh, h.gf);
     if (CUTS[it.sh].col === 'hood' || CUTS[it.sh].col === 'hoodfur') this.mesh('hood', '');
     return true;
   }
   paintItem(h) {
     if (!this.gl || !h.it) return;
     const seq = h.seq;
-    this.job({ t: 'item', it: h.it, S: h.cell ? this.S / 2 : this.S }).then((r) => {
+    this.job({ t: 'item', it: h.it, S: h.cell ? this.S / 2 : this.S, flat: 1 }).then((r) => {
       if (h.seq !== seq) return;
       this.up.push({ layer: h.layer, cell: h.cell, r, ok: () => h.seq === seq, done: () => { h.ready = true; h.gloss = r.gloss; this.ver++; this.stats.painted++; } });
     });
@@ -154,11 +159,19 @@ export class Closet {
       g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
       const m = new THREE.Mesh(g, this.mat);
       m.name = 'npc:' + key; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.raycast = () => {};
-      m.castShadow = !['glasses', 'choker', 'neck', 'belt', 'chain', 'phone', 'mask'].includes(id); m.receiveShadow = true; m.customDepthMaterial = this.dep;
+      m.castShadow = !['glasses', 'belt', 'webcol', 'phone', 'mask'].includes(id) && !jewel(id); m.receiveShadow = true; m.customDepthMaterial = this.dep;
       m.layers.enable(LAYER_REFLECT);
       e.m = m; e.a = g.attributes.iA; e.b = g.attributes.iB; this.group.add(m); this.list.push(e);
     });
     return e;
+  }
+
+  // the mesh of a piece as this look wears it: necklaces and chains lie on what is under them
+  meshOf(L, k) {
+    const h = L.wear[k]; if (k !== 'pend' && k !== 'hip' && h.it.sh !== 'tie' && h.it.sh !== 'bolo') return h.mesh;
+    const W = L.wear, u = k === 'hip' ? W.bottom || W.top : W.top; if (!u) return h.mesh;
+    const v = (k !== 'hip' && CUTS[u.it.sh].col === 'shirt' ? ' sh' : k === 'hip' && L.sex && SKIRT.has(u.it.sh) ? ' sk' : THIN.has(u.it.sh) ? ' lo' : THICK.has(u.it.sh) ? ' hi' : '') + (k === 'hip' && W.top && W.bottom && W.top.mesh.ok && W.top.mesh.long[L.sex] ? ' in' : '');
+    return v ? this.mesh('cut', h.it.sh, (h.gf + v).trim()) : h.mesh;
   }
 
   // the draws of a look: which meshes with which pictures, colours and parts left out.
@@ -168,7 +181,7 @@ export class Closet {
     const s = L.sex, W = L.wear, D = [], body = this.mesh('body', ''), all = [body];
     const hooded = L.hood && W.outer && (W.outer.mesh.id === 'zip' || W.outer.mesh.id === 'zipc' || W.outer.mesh.id === 'parka') ? W.outer : L.hood && W.top && !W.outer && (W.top.mesh.id === 'hoodie' || W.top.mesh.id === 'hoodc') ? W.top : null;
     const hair = this.mesh('hair', L.hair, hooded && !W.hat ? 'hood' : ''); all.push(hair);
-    for (const k in W) all.push(W[k].mesh);
+    const M = {}; for (const k in W) all.push((M[k] = this.meshOf(L, k)));
     const props = L.props.map(([id]) => this.mesh('prop', id)); all.push(...props);
     const hood = hooded && !W.hat ? this.mesh('hood', '') : null; if (hood) all.push(hood);
     L.dv = this.ver; L.whole = all.every((e) => e.ok);
@@ -188,7 +201,7 @@ export class Closet {
       if (hood && h === hooded) mask |= bit('extra');
       if (k === 'top' && over && h !== hooded && col === 'hood') mask |= bit('extra');
       const o = { layer: h.ready ? h.layer : -1, cell: h.cell, mask, a: parseInt(h.it.c[0].slice(-6), 16), g: h.gloss, far: k === 'top' || k === 'outer' || k === 'bottom' || k === 'shoes' || k === 'hat' || k === 'bag' ? 1 : 0 };
-      add(h.mesh, { ...o, bits: B | ((k === 'bottom' && long) || (k === 'top' && over) ? 2 : 0) });
+      add(M[k], { ...o, bits: B | ((k === 'bottom' && long) || (k === 'top' && over) ? 2 : 0) });
       if (hood && h === hooded) add(hood, { ...o, mask: 0 });
     }
     L.props.forEach(([id, a, b], i) => add(props[i], { a, b, bits: B | 24, far: id === 'umbrella' || id === 'board' || id === 'shopper' || id === 'wrap' || id === 'helmet' ? 1 : 0 }));

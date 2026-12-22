@@ -113,6 +113,38 @@ function railSign(ib, C, cat, x, y, z, two = false) {
 }
 // something to press E at: opens the rail's pieces (ui/rail.js)
 const railItem = (p, cat, z, y = 1.15, r = 1.15) => p.item(0, y, z, { label: 'Browse ' + RAIL_NAME[cat].toLowerCase(), act: 'rail', rail: cat, r });
+// what the case, the board and the stand of a shop with jewellery open
+const jewelOf = (C) => { const cat = railFor(C, ['jewel']); return cat ? { label: 'Browse ' + RAIL_NAME.jewel.toLowerCase(), act: 'rail', rail: cat } : null; };
+// a chain along points of a part: thick and thin by turns, so that it reads as links
+function linksOn(ib, P, r = 0.0042, step = 0.0135) {
+  const D = [0]; for (let i = 1; i < P.length; i++) D.push(D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]));
+  const T = D[D.length - 1], n = Math.max(2, Math.round(T / step)); let j = 1;
+  const at = (s) => { while (j < P.length - 1 && D[j] < s) j++; const t = Math.min(1, (s - D[j - 1]) / (D[j] - D[j - 1] || 1)), a = P[j - 1], b = P[j]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+  for (let i = 0, a = at(0); i < n; i++) { const b = at(((i + 1) / n) * T), q = i % 2 ? r * 0.45 : r; ib.mb.rod(a[0], a[1], a[2], b[0], b[1], b[2], q, q, 4, false); a = b; }
+}
+const SILVER = ['#d2d2d8', '#b4b4ba', '#d2d2d8', '#5c5c64', '#d0a850'], metalOf = (ib, i) => { ib.m(L.METAL, 0, F_GLASS).hex(SILVER[i % SILVER.length]); return SILVER[i % SILVER.length]; };
+// a small thing on a chain, its upper edge at y
+function pendantOn(ib, x, y, z, i) {
+  const mb = ib.mb, c = metalOf(ib, i >> 1);
+  switch (i % 7) {
+    case 0: W.cross(ib, x, y - 0.062, z - 0.002, 0.062, c); break;
+    case 1: mb.softBox(x - 0.011, y - 0.04, z - 0.002, x + 0.011, y, z + 0.002, 0.002, 63, 1, 1); mb.softBox(x - 0.006, y - 0.052, z - 0.005, x + 0.016, y - 0.012, z - 0.002, 0.002, 63, 1, 1); break;
+    case 2: mb.blob(x, y - 0.018, z, 0.016, 0.018, 0.013, 7, 5, 0, 1); mb.softBox(x - 0.009, y - 0.043, z - 0.006, x + 0.009, y - 0.028, z + 0.009, 0.003, 63, 1, 1); ib.m(L.PAINT).hex('#141416'); for (const s of [-1, 1]) mb.blob(x + s * 0.0062, y - 0.019, z + 0.0115, 0.0042, 0.0046, 0.002, 5, 3, 0, 1); break;
+    case 3: plate(mb, Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * PI * 2 + PI / 2, r = k % 2 ? 0.0095 : 0.024; return [x + Math.cos(a) * r, y - 0.024 + Math.sin(a) * r]; }), z - 0.0015, z + 0.0015); break;
+    case 4: mb.softBox(x - 0.015, y - 0.044, z - 0.005, x + 0.015, y - 0.017, z + 0.005, 0.003, 63, 1, 1); mb.torus(x, y - 0.018, z, 0.0095, 0.0024, 8, 4, { up: true, a0: 0, a1: PI, k: 1.4 }); break;
+    case 5: plate(mb, disc2(x, y - 0.017, 0.017, 14), z - 0.0015, z + 0.0015); break;
+    default: mb.lathe(x, y - 0.075, z, [[0.0005, 0], [0.0045, 0.022], [0.005, 0.05], [0.003, 0.054], [0.003, 0.075]], 6, { caps: 0, sz: 0.6 }); mb.rod(x - 0.013, y - 0.022, z, x + 0.013, y - 0.022, z, 0.0028, 0.0028, 5);
+  }
+}
+// a necklace over a peg at (x, y): l long, w wide
+function necklaceOn(ib, x, y, z, l, w, i, r) {
+  metalOf(ib, i >> 1); const P = []; for (let k = 0; k <= 16; k++) { const s = k / 8 - 1, u = 1 - Math.abs(s); P.push([x + Math.sign(s) * w * 0.5 * Math.sin(PI * Math.pow(u, 0.7)), y - l * u, z]); }
+  linksOn(ib, P, r); pendantOn(ib, x, y - l, z + 0.004, i);
+}
+// a chain hung between two hooks
+const swag = (ib, x0, x1, y, z, sag, i, r) => { metalOf(ib, i); const P = []; for (let k = 0; k <= 12; k++) { const t = k / 12, e = 2 * t - 1; P.push([x0 + (x1 - x0) * t, y - sag * (1 - e * e), z]); } linksOn(ib, P, r); };
+// a collar: a band of leather with studs round a small stand
+function collarOn(ib, x, y, z, i) { const mb = ib.mb; ib.m(L.I_PLUSH).hex('#2a2a2e'); mb.lathe(x, y, z, [[0.045, 0], [0.05, 0.012], [0.03, 0.03], [0.034, 0.1], [0.03, 0.115]], 10); ib.m(L.I_LEATHER).hex(['#1a1a1c', '#1a1a1c', '#7a1c24'][i % 3]); mb.lathe(x, y + 0.045, z, [[0.0365, 0], [0.0385, 0.004], [0.0385, 0.022], [0.0365, 0.026]], 14, { caps: 0 }); metalOf(ib, 0); for (let k = 0; k < 7; k++) { const a = (k / 6 - 0.5) * 2.6; mb.rod(x + Math.sin(a) * 0.038, y + 0.058, z + Math.cos(a) * 0.038, x + Math.sin(a) * (i % 2 ? 0.054 : 0.044), y + 0.058, z + Math.cos(a) * (i % 2 ? 0.054 : 0.044), 0.0048, i % 2 ? 0.0008 : 0.003, 5); } }
 const arm = (ib, C, x, y, z) => { ib.m(L.METAL, 0, F_GLASS).hex(C.metal); ib.mb.rod(x, y, 0, x, y, z, 0.01, 0.01, 6); ib.mb.lathe(x, y - 0.022, 0.006, [[0.024, 0], [0.026, 0.022], [0.024, 0.044]], 8); };
 // a garment seen from the front, hung on the wall plane of a part at (x, z, a)
 function faceOut(ib, x, z, a, px, y, kind, col, layer) { const [qx, qz] = pt(x, z, a, px, 0.09); const p = ib.at(qx, qz, a + PI / 2); FN.garment(ib, 0, y, 0, kind, col, { layer }); p.end(); }
@@ -186,6 +218,43 @@ const WALL = {
     if (!cat && k % 2 === 0) p.item(0, 1.15, 0.95, { label: 'Look at the pieces', text: say(C, pick(ib, ['Ten pieces on two metres of rail, a hand\'s width between each.', 'No price tags in sight. The hangers alone weigh more than your jacket.'])), r: 1.2 });
     p.end();
   } },
+  // chains on a black board, rings and collars on the cabinet below it
+  chains: { w: 1.15, min: 0.95, d: 0.34, once: 1, f(ib, x, z, a, C, w, k) {
+    const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, h2 = w / 2, top = Math.min(2.14, C.H - 0.42), it = jewelOf(C), fr = C.dark ? '#2a1c14' : C.woodL === L.WOOD ? C.oak : '#26262a', cb = C.dark ? '#1c1618' : C.case;
+    ib.m(C.dark ? L.WOOD : C.caseL).hex(cb); mb.softBox(-h2, 0.05, 0, h2, 0.86, 0.33, 0.01, 63, 1, 1); ib.m(L.PAINT).hex('#17161a'); mb.box(-h2 + 0.03, 0, 0, h2 - 0.03, 0.05, 0.29, { sides: 4, top: false });
+    // drawers with ring pulls
+    for (const s of [-1, 1]) for (let j = 0; j < 3; j++) { const x0 = s < 0 ? -h2 + 0.025 : 0.008, y0 = 0.09 + j * 0.25; ib.m(C.dark ? L.WOOD : C.caseL).hex(shade(cb, C.dark ? 1.35 : 0.95)); mb.softBox(x0, y0, 0.32, x0 + h2 - 0.033, y0 + 0.235, 0.342, 0.006, 31, 1, 1); ib.m(L.METAL, 0, F_GLASS).hex(C.gold); mb.torus(x0 + (h2 - 0.033) / 2, y0 + 0.11, 0.35, 0.016, 0.0028, 12, 4, { up: true }); }
+    // the board
+    ib.m(L.I_PLUSH).hex(C.dark ? '#451019' : '#1c1c20'); mb.quad(-h2 + 0.03, 0.9, 0.022, h2 - 0.03, 0.9, 0.022, h2 - 0.03, top - 0.03, 0.022, -h2 + 0.03, top - 0.03, 0.022);
+    ib.m(C.dark || C.woodL === L.WOOD ? L.WOOD : L.PAINT).hex(fr); mb.softBox(-h2, 0.86, 0, h2, 0.905, 0.04, 0.006, 63, 1, 1); mb.softBox(-h2, top - 0.035, 0, h2, top, 0.06, 0.006, 63, 1, 1); for (const s of [-1, 1]) mb.softBox(s > 0 ? h2 - 0.035 : -h2, 0.86, 0, s > 0 ? h2 : -h2 + 0.035, top, 0.04, 0.006, 63, 1, 1);
+    ib.m(L.WHITE, 1.6, F_ALWAYS).hex(C.light); mb.box(-h2 + 0.05, top - 0.043, 0.036, h2 - 0.05, top - 0.036, 0.056, { sides: 0, top: false, bottom: true });
+    const n = Math.floor((w - 0.14) / 0.135), y1 = top - 0.12, peg = (px, py) => { ib.m(L.METAL, 0, F_GLASS).hex('#c8c8cc'); mb.rod(px, py, 0.02, px, py + 0.006, 0.058, 0.0035, 0.0035, 5); };
+    for (let i = 0; i < n; i++) { const px = -h2 + 0.07 + (i + 0.5) * (w - 0.14) / n; peg(px, y1); necklaceOn(ib, px, y1, 0.046, Math.min(0.46, (top - 1.45) * [0.6, 0.86, 0.5, 0.74][(i + k) % 4]), 0.085, i + k * 3, i % 3 ? 0.0034 : 0.005); }
+    // long ones for the belt loop, in bows from hook to hook
+    const y2 = Math.max(1.24, top - 0.8), m = Math.max(2, Math.floor((w - 0.14) / 0.26)); for (let i = 0; i <= m; i++) peg(-h2 + 0.09 + i * (w - 0.18) / m, y2); for (let i = 0; i < m; i++) { const x0 = -h2 + 0.09 + i * (w - 0.18) / m, x1 = x0 + (w - 0.18) / m; swag(ib, x0, x1, y2, 0.05, 0.13 + (i % 2) * 0.03, i + k, 0.0052); if ((i + k) % 2) swag(ib, x0 + 0.01, x1 - 0.01, y2, 0.047, 0.075, i + k, 0.0036); }
+    // on the cabinet: a roll of rings, collars, bracelets
+    ib.m(L.I_PLUSH).hex(C.velvet); mb.softBox(-h2 + 0.06, 0.86, 0.09, h2 - 0.06, 0.868, 0.31, 0.003, 63, 1, 1); const g = Math.floor((w - 0.16) / 0.2);
+    for (let i = 0; i < g; i++) { const gx = -h2 + 0.08 + (i + 0.5) * (w - 0.16) / g, t = (i + k) % 3; if (t === 0) collarOn(ib, gx, 0.868, 0.17, i + k); else if (t === 1) { ib.m(L.I_PLUSH).hex('#2a2a2e'); for (const e of [0, 0.045, 0.09]) mb.lathe(gx, 0.868, 0.13 + e, [[0.001, 0], [0.012, 0.004], [0.012, 0.02], [0.001, 0.024]], 8, { sx: 5.5 }); for (let j = 0; j < 9; j++) { metalOf(ib, j + i); mb.torus(gx - 0.042 + (j % 3) * 0.042, 0.889, 0.13 + Math.floor(j / 3) * 0.045, 0.0105, 0.0026, 9, 4, { up: true }); if (j % 2) mb.blob(gx - 0.042 + (j % 3) * 0.042, 0.901, 0.13 + Math.floor(j / 3) * 0.045, 0.0058, 0.005, 0.005, 5, 4, 0, 1); } } else W.jewel(ib, gx, 0.868, 0.19, rng, '#d2d2d8', '#2a2a2e'); }
+    if (it) railSign(ib, C, 'jewel', 0, top + 0.012, 0.03);
+    p.solid(-h2, 0, 0, h2, 0.9, 0.34); p.solid(-h2, 0.9, 0, h2, top, 0.07); p.take(-h2, 0, h2, 0.35); p.light(0, 1.75, 0.6, C.light, C.dark ? 0.8 : 0.35, 2.2, { grp: 'lamp' });
+    if (it) { p.item(0, 1.2, 0.7, { ...it, r: 1.15 }); p.person(k % 4 < 2 ? 0.34 : -0.34, 0.8, PI, 'browse', { rail: 'jewel' }); } else p.item(0, 1.2, 0.7, { label: 'Look at the chains', text: 'Chains, crosses and rings on black felt.', r: 1.1 }); p.end();
+  } },
+  // hats on a shelf, belts on a bar, bags on hooks
+  hooks: { w: 1.3, min: 1.1, d: 0.36, once: 1, f(ib, x, z, a, C, w, k) {
+    const p = ib.at(x, z, a), mb = ib.mb, h2 = w / 2, top = Math.min(2.1, C.H - 0.42), cat = railFor(C, ['acc']), l = cat ? C.stk.items[cat] : [], of = (s, d) => { const q = l.filter((e) => s.includes(e.sh)).map((e) => hexOf(e.c[0])); return q.length ? q : d; };
+    const hats = of(['cap', 'beanie', 'skull', 'bucket', 'beret', 'bandana'], C.pal), belts = of(['belt'], ['#1a1a1c', '#1a1a1c', '#6a4028']), bags = of(['bag', 'tote', 'sling'], C.leather), ys = Math.min(1.66, top - 0.3), yb = ys - 0.1;
+    ib.m(C.panelL).hex(C.panel); mb.softBox(-h2 + 0.02, 0.46, 0, h2 - 0.02, top, 0.022, 0.008, 31, 1, 1);
+    for (const [y, d] of [[ys, 0.3], [0.44, 0.34]]) { ib.m(C.woodL).hex(C.shelf); mb.softBox(-h2, y, 0, h2, y + 0.028, d, 0.008, 63, 1, 1); } ib.m(C.woodL).hex(C.shelf); for (const s of [-1, 1]) mb.softBox(s > 0 ? h2 - 0.03 : -h2, 0, 0, s > 0 ? h2 : -h2 + 0.03, 0.44, 0.33, 0.006, 63, 1, 1);
+    const nh = Math.floor(w / 0.27); for (let i = 0; i < nh; i++) { const hx = -h2 + (i + 0.5) * w / nh; ib.m(C.woodL).hex(C.shelf); mb.lathe(hx, ys + 0.028, 0.16, [[0.05, 0], [0.012, 0.012], [0.012, 0.06], [0.06, 0.075]], 10); W.cap(ib, hx, ys + 0.09, 0.15, hats[i % hats.length]); }
+    // the bar and the belts over it
+    ib.m(L.METAL, 0, F_GLASS).hex(C.metal); mb.rod(-h2 + 0.05, yb, 0.17, 0.02, yb, 0.17, 0.008, 0.008, 7); for (const s of [-h2 + 0.06, 0.01]) mb.rod(s, yb, 0.02, s, yb, 0.17, 0.007, 0.007, 6);
+    const nb = Math.floor((h2 - 0.1) / 0.068); for (let i = 0; i < nb; i++) { const bx2 = -h2 + 0.09 + i * 0.068, ln = 0.82 + (i % 3) * 0.06; ib.m(L.I_LEATHER).hex(belts[i % belts.length]); mb.softBox(bx2 - 0.019, yb - ln, 0.166, bx2 + 0.019, yb - 0.035, 0.1705, 0.0015, 63, 1, 1); ib.m(L.METAL, 0, F_GLASS).hex(i % 4 === 3 ? '#c8a050' : '#d2d2d8'); mb.torus(bx2, yb - 0.018, 0.17, 0.02, 0.003, 10, 4, { up: true, k: 0.95 }); for (let j = 0; j < 9 && i % 2 === 0; j++) for (const s of [-1, 1]) mb.rod(bx2 + s * 0.008, yb - 0.1 - j * 0.075, 0.17, bx2 + s * 0.008, yb - 0.1 - j * 0.075, 0.175, 0.0052, 0.0014, 4); }
+    // bags on hooks beside them and on the shelf below
+    for (let i = 0; i < 4; i++) { const gx = 0.18 + (i % 2) * (h2 - 0.3), gy = yb - (i < 2 ? 0.3 : 0.72); ib.m(L.METAL, 0, F_GLASS).hex(C.metal); mb.rod(gx, gy + 0.255, 0.02, gx, gy + 0.262, 0.13, 0.005, 0.005, 5); W.bag(ib, gx, gy, 0.1, bags[(i + k) % bags.length], i % 2 ? 'top' : 'flap', { s: 0.95, metal: '#d2d2d8' }); }
+    for (let i = 0; i < 4; i++) W.bag(ib, -h2 + (i + 0.5) * w / 4, 0.468, 0.18, bags[(i * 2 + k + 1) % bags.length], i % 2 ? 'tote' : 'flap', { s: 0.85, metal: C.gold });
+    if (cat) { railSign(ib, C, cat, 0, top + 0.012, 0.03); railItem(p, cat, 0.72, 1.2); p.person(k % 4 < 2 ? 0.4 : -0.4, 0.82, PI, 'browse', { rail: cat }); }
+    p.solid(-h2, 0, 0, h2, top, 0.34); p.take(-h2, 0, h2, 0.36); p.end();
+  } },
   mirror: { w: 0.95, d: 0.12, once: 2, f(ib, x, z, a, C) {
     const p = ib.at(x, z, a), arch = C.soft, h = Math.min(2.0, C.H - 0.5), g = archShape(0.7, h, 0.12), f = archShape(0.8, h + 0.1, 0.07);
     ib.m(C.woodL === L.PAINT ? L.METAL : C.woodL).hex(C.frame); plate(ib.mb, arch ? f : rr(-0.4, 0.07, 0.4, h + 0.17, 0.02, 2), 0, 0.03);
@@ -234,7 +303,7 @@ const WALL = {
         xx += 0.03; if (kd === 0) xx += 0.08;
       }
     }
-    p.solid(-w / 2, 0, 0, w / 2, top, 0.24); p.take(-w / 2, 0, w / 2, 0.3); if (k % 2 === 0) p.item(0, 1.2, 0.65, { label: 'Look along the hooks', text: say(C, pick(ib, ['Hundreds of little packets on hooks. One of them swings when you let go.', 'You read three labels and understand none of them, which makes you want all three.'])), r: 1.1 }); p.end();
+    p.solid(-w / 2, 0, 0, w / 2, top, 0.24); p.take(-w / 2, 0, w / 2, 0.3); const acc = C.wearShop && railFor(C, ['acc']); if (acc) { railItem(p, acc, 0.65, 1.2); railSign(ib, C, acc, 0, top + 0.012, 0.03); } else if (k % 2 === 0) p.item(0, 1.2, 0.65, { label: 'Look along the hooks', text: say(C, pick(ib, ['Hundreds of little packets on hooks. One of them swings when you let go.', 'You read three labels and understand none of them, which makes you want all three.'])), r: 1.1 }); p.end();
   } },
   decks: { w: 1.4, d: 0.16, f(ib, x, z, a, C, w) {
     const p = ib.at(x, z, a), rows = C.H > 2.95 ? 2 : 1, n = Math.floor(w / 0.24);
@@ -257,7 +326,7 @@ const WALL = {
   ebony: { w: 1.4, d: 0.46, f(ib, x, z, a, C, w, k) {
     const p = ib.at(x, z, a), mb = ib.mb, top = hh(C, 2.2), e = '#1c120c', g = '#b8b8bc', h2 = w / 2;
     const put = (gx, y, gz, row, i) => { const r = ib.rng; if (row === 0 && i % 2 === 0) W.cross(ib, gx, y, gz - 0.06, 0.2, g); else if (r.chance(0.3)) W.bag(ib, gx, y, gz, '#141212', 'top', { s: 0.62, metal: g }); else W.jewel(ib, gx, y, gz, r, g, '#2a0c10'); };
-    W.showcase(ib, x, z, a, w - 0.06, top - 0.14, { col: e, layer: L.WOOD, frame: g, back: '#5a1a1c', backGlow: 0.35, base: 0.75, step: 0.24, d: 0.42, lightCol: '#ffd8a0', light: k % 2 === 0, goods: put, label: 'Look at the silver', text: say(C, 'Heavy sterling rings, daggers and crosses on dark velvet. Every hinge on the cabinet is silver too.') });
+    W.showcase(ib, x, z, a, w - 0.06, top - 0.14, { col: e, layer: L.WOOD, frame: g, back: '#5a1a1c', backGlow: 0.35, base: 0.75, step: 0.24, d: 0.42, lightCol: '#ffd8a0', light: k % 2 === 0, goods: put, label: 'Look at the silver', item: jewelOf(C), text: say(C, 'Heavy sterling rings, daggers and crosses on dark velvet. Every hinge on the cabinet is silver too.') });
     ib.at(x, z, a); ib.m(L.WOOD).hex(e); mb.softBox(-h2, top - 0.1, 0, h2, top - 0.02, 0.5, 0.02, 63, 1, 1); mb.softBox(-h2 + 0.05, top - 0.02, 0, h2 - 0.05, top + 0.05, 0.45, 0.02, 63, 1, 1);
     for (const s of [-1, 1]) { ib.m(L.WOOD).hex(e); mb.lathe(s * (h2 - 0.045), 0.76, 0.43, [[0.045, 0], [0.045, 0.05], [0.026, 0.09], [0.032, 0.5], [0.024, top - 1.02], [0.045, top - 0.93], [0.045, top - 0.86]], 10); W.cross(ib, s * 0.32, 0.26, 0.425, 0.22, g); }
     p.end();
@@ -411,6 +480,16 @@ const top4 = (ib, w, d, h, col, ly, th = 0.045) => { ib.m(ly).hex(col); ib.mb.so
 const round = (ib, r, h, col, ly, y = 0) => { ib.m(ly).hex(col); ib.mb.lathe(0, y, 0, [[r - 0.02, 0], [r, 0.02], [r, h - 0.02], [r - 0.015, h - 0.004], [r - 0.03, h]], 28); };
 const tableItem = (p, C, d, txt, label = 'Look at the table') => { p.item(0, 0.95, d / 2 + 0.4, { label, text: say(C, txt), r: 1.1 }); };
 const MID = {
+  // a stand one can turn, chains on every side
+  spinner: { w: 0.66, d: 0.66, f(ib, x, z, a, C, k) {
+    let p = ib.at(x, z, a); const mb = ib.mb, it = jewelOf(C), c = C.dark ? '#1a1a1c' : C.metal; ib.m(L.PAINT).hex('#1c1c20'); mb.lathe(0, 0, 0, [[0.25, 0], [0.255, 0.012], [0.24, 0.026], [0.03, 0.036], [0.022, 0.05]], 24); ib.m(L.METAL, 0, F_GLASS).hex(c); mb.rod(0, 0.04, 0, 0, 1.62, 0, 0.013, 0.013, 10); mb.blob(0, 1.63, 0, 0.022, 0.022, 0.022, 8, 6, 0, 1); p.end();
+    for (const [y, R, n, l] of [[1.54, 0.17, 9, 0.36], [1.04, 0.2, 8, 0.44]]) {
+      p = ib.at(x, z, a); ib.m(L.METAL, 0, F_GLASS).hex(c); mb.torus(0, y, 0, R, 0.006, 26, 5); for (let i = 0; i < 4; i++) { const t = i * PI / 2 + 0.3; mb.rod(0, y, 0, Math.sin(t) * R, y, Math.cos(t) * R, 0.005, 0.005, 5, false); } p.end();
+      for (let i = 0; i < n; i++) { const t = (i / n) * PI * 2 + 0.2 + a, q = ib.at(x, z, t); ib.m(L.METAL, 0, F_GLASS).hex(c); mb.rod(0, y, R, 0, y + 0.012, R + 0.035, 0.0035, 0.003, 5); necklaceOn(ib, 0, y + 0.006, R + 0.022, l * [1, 0.72, 0.88][(i + k) % 3], 0.075, i * 2 + k, i % 2 ? 0.0034 : 0.0048); q.end(); }
+    }
+    const q = ib.at(x, z, a); if (it) { railSign(ib, C, 'jewel', 0, 1.655, 0, true); q.item(0, 1.15, 0.6, { ...it, r: 1.05 }); q.item(0, 1.15, -0.6, { ...it, r: 1.0 }); q.person(0, 0.66, PI, 'browse', { rail: 'jewel' }); }
+    q.solid(-0.22, 0, -0.22, 0.22, 1.62, 0.22); q.take(-0.33, -0.33, 0.33, 0.33); q.end();
+  } },
   rail: { w: 1.5, d: 0.62, f(ib, x, z, a, C, k) {
     const p = ib.at(x, z, a), mb = ib.mb, h = 1.42; ib.m(L.METAL, 0, F_GLASS).hex(C.metal);
     if (k % 2) for (const s of [-1, 1]) { mb.torus(s * 0.7, 0.012, 0, 0.18, 0.011, 16, 5); mb.rod(s * 0.7, h, 0, s * 0.7, 0.01, 0, 0.012, 0.012, 7, false); }
@@ -456,7 +535,7 @@ const MID = {
     const p = ib.at(x, z, a), mb = ib.mb, b = 0.76, h = 1.04, fr = C.metal; ib.m(C.vitL).hex(C.vit); mb.softBox(-0.75, b - 0.12, -0.31, 0.75, b, 0.31, 0.012, 63, 1, 1); ib.m(L.METAL, 0, F_GLASS).hex(fr); for (const s of [-1, 1]) for (const e of [-1, 1]) { mb.rod(s * 0.7, b - 0.12, e * 0.26, s * 0.7, 0, e * 0.26, 0.016, 0.01, 7); mb.rod(s * 0.742, b, e * 0.302, s * 0.742, h, e * 0.302, 0.007, 0.007, 5, false); } for (const e of [-1, 1]) mb.rod(-0.742, h, e * 0.302, 0.742, h, e * 0.302, 0.008, 0.008, 5); for (const s of [-1, 1]) mb.rod(s * 0.742, h, -0.302, s * 0.742, h, 0.302, 0.008, 0.008, 5);
     ib.m(L.I_PLUSH).hex(C.velvet); mb.quad(-0.73, b + 0.003, 0.29, 0.73, b + 0.003, 0.29, 0.73, b + 0.003, -0.29, -0.73, b + 0.003, -0.29); ib.m(L.WHITE, 1.6, F_ALWAYS).hex(C.light); mb.rod(-0.72, h - 0.012, -0.28, 0.72, h - 0.012, -0.28, 0.006, 0.006, 5, false);
     for (let i = 0; i < 5; i++) { const xx = -0.6 + i * 0.3; caseGood(ib, C, xx, b + 0.004, i % 2 ? 0.1 : -0.06, i); if (i % 2 === 0) caseGood(ib, C, xx + 0.12, b + 0.004, 0.15, i + 5); }
-    ib.gl.mat(0).hex('#e4eef2').alpha(0.13); ib.gl.softBox(-0.742, b, -0.302, 0.742, h, 0.302, 0.006, 31, 1, 1); p.solid(-0.75, 0, -0.31, 0.75, h, 0.31); p.take(-0.75, -0.31, 0.75, 0.31); p.item(0, 1.0, 0.7, { label: 'Look in the case', text: say(C, pick(ib, ['Small things on velvet under a warm light. You keep your hands behind your back.', 'You breathe on the glass by accident and wipe it with your sleeve.'])), r: 1.05 }); p.end();
+    ib.gl.mat(0).hex('#e4eef2').alpha(0.13); ib.gl.softBox(-0.742, b, -0.302, 0.742, h, 0.302, 0.006, 31, 1, 1); p.solid(-0.75, 0, -0.31, 0.75, h, 0.31); p.take(-0.75, -0.31, 0.75, 0.31); p.item(0, 1.0, 0.7, { label: 'Look in the case', ...jewelOf(C), text: say(C, pick(ib, ['Small things on velvet under a warm light. You keep your hands behind your back.', 'You breathe on the glass by accident and wipe it with your sleeve.'])), r: 1.05 }); p.end();
   } },
   blob: { w: 1.7, d: 1.3, f(ib, x, z, a, C, k) {
     const p = ib.at(x, z, a), mb = ib.mb, c = C.dark ? '#3a3a3a' : '#f8f8f5'; ib.m(L.WHITE_GLOSS).hex(c); mb.lathe(-0.25, 0, 0.05, [[0.5, 0], [0.56, 0.06], [0.52, 0.3], [0.34, 0.62], [0.3, 0.78], [0.34, 0.86], [0.3, 0.9], [0.001, 0.9]], 26, { caps: 0, sz: 0.82 }); mb.lathe(0.42, 0, -0.06, [[0.36, 0], [0.4, 0.05], [0.36, 0.24], [0.27, 0.42], [0.28, 0.5], [0.25, 0.54], [0.001, 0.54]], 24, { caps: 0, sz: 1.1 }); hero(ib, C, -0.25, 0.9, 0.05, 1.15); hero(ib, C, 0.42, 0.54, -0.04, 1);
@@ -706,6 +785,10 @@ export function* retailFill(ib) {
   C.far = left ? 'r' : 'l'; C.near = left ? 'l' : 'r';
   const wl = (fx.wall || '').split(' ').filter((q) => WALL[q] && !(WALL[q].wide && Math.min(w, D) < WALL[q].wide)), ml = (fx.mid || '').split(' ').filter((q) => MID[q]);
   C.hasScreen = wl.includes('screen');
+  // chains and belts have a place of their own in every clothes shop that sells some
+  const has = (q) => C.stk && C.stk.items[q];
+  if (has('jewel') && wl.length) wl.splice(1, 0, 'chains');
+  if (has('acc') && C.wearShop && wl.length && !wl.includes('bags') && !wl.includes('peg') && w * D > 44) wl.splice(3, 0, 'hooks');
   const sg = left ? 1 : -1, inDepth = D > 7 ? 2.0 : 1.6;
   entry(ib, inDepth, 0.3);
   // the till
@@ -758,19 +841,20 @@ export function* retailFill(ib) {
   }
   yield;
   // islands: rows across the room, each as deep as its deepest piece, a walkway between them
+  if (has('jewel') && ml.length && (!C.got.jewel || w * D > 80)) ml.splice(C.got.jewel ? 1 : 0, 0, 'spinner'); let spun = 0;
   if (ml.length) {
     const x0 = r.x0 + deep.l + 0.75, x1 = r.x1 - deep.r - 0.75, z0 = r.z0 + 2.25, z1 = r.z1 - (ib.v.front ? Math.max(inDepth, 1.75) : 1.4), g = C.sparse ? 1.35 : 0.98, X = x1 - x0, turn = X < Math.max(...ml.map((q) => MID[q].w)), dim = (q) => (turn ? [MID[q].d, MID[q].w] : [MID[q].w, MID[q].d]), rows = [];
     let k = 0, z = z0, tries = 0;
     while (z < z1 - 0.4 && tries++ < 40 && X > 0.4) {
       const row = []; let sum = 0, deepest = 0, miss = 0;
-      while (miss < ml.length) { const q = ml[k % ml.length], [qw, qd] = dim(q); if (sum + (row.length ? g : 0) + qw <= X + 1e-6 && z + qd <= z1) { row.push([q, k]); sum += (row.length > 1 ? g : 0) + qw; deepest = Math.max(deepest, qd); miss = 0; if (C.lux && row.length > 1) { k++; break; } } else miss++; k++; }
+      while (miss < ml.length) { const q = ml[k % ml.length], [qw, qd] = dim(q); if (q === 'spinner' && spun) { miss++; k++; continue; } if (sum + (row.length ? g : 0) + qw <= X + 1e-6 && z + qd <= z1) { row.push([q, k]); if (q === 'spinner') spun++; sum += (row.length > 1 ? g : 0) + qw; deepest = Math.max(deepest, qd); miss = 0; if (C.lux && row.length > 1) { k++; break; } } else miss++; k++; }
       if (!row.length) break; rows.push([row, sum, deepest]); z += deepest + g;
     }
     const used = rows.reduce((q, e) => q + e[2] + g, -g), slack = Math.max(0, (z1 - z0 - used) / Math.max(1, rows.length)); z = z0 + slack / 2; let c = 0;
     for (const [row, sum, deepest] of rows) {
       const gap = (X - sum) / row.length; let x = x0 + gap / 2;
       for (const [q0, i] of row) {
-        const [qw0] = dim(q0); if (q0 !== 'open') { let done = false; for (const q of [q0, ...ml]) { if (q === 'open' || done) continue; const U = MID[q], [qw, qd] = dim(q); if (q !== q0 && (qw > qw0 + 0.01 || qd > deepest + 0.01)) continue; for (const [dx, dz] of [[0, 0], [0.4 * sg, 0], [-0.4 * sg, 0], [0, 0.35], [0, -0.35]]) { const cx2 = x + qw0 / 2 + dx, cz2 = z + deepest / 2 + dz; if (cx2 - qw / 2 >= x0 - 0.12 && cx2 + qw / 2 <= x1 + 0.12 && ib.free(cx2 - qw / 2, cz2 - qd / 2, cx2 + qw / 2, cz2 + qd / 2, 0.62)) { U.f(ib, cx2, cz2, turn ? PI / 2 : 0, C, i); done = true; break; } } } }
+        const [qw0] = dim(q0); if (q0 !== 'open') { let done = false; for (const q of [q0, ...ml]) { if (q === 'open' || done || (q === 'spinner' && q0 !== q)) continue; const U = MID[q], [qw, qd] = dim(q); if (q !== q0 && (qw > qw0 + 0.01 || qd > deepest + 0.01)) continue; for (const [dx, dz] of [[0, 0], [0.4 * sg, 0], [-0.4 * sg, 0], [0, 0.35], [0, -0.35]]) { const cx2 = x + qw0 / 2 + dx, cz2 = z + deepest / 2 + dz; if (cx2 - qw / 2 >= x0 - 0.12 && cx2 + qw / 2 <= x1 + 0.12 && ib.free(cx2 - qw / 2, cz2 - qd / 2, cx2 + qw / 2, cz2 + qd / 2, 0.62)) { U.f(ib, cx2, cz2, turn ? PI / 2 : 0, C, i); done = true; break; } } } }
         x += qw0 + g + gap; if (++c % 2 === 0) yield;
       }
       z += deepest + g + slack;

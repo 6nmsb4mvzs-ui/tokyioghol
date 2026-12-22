@@ -35,6 +35,7 @@ export class Animator {
     this.lean = 0; this.pitchLean = 0;
     this.headYaw = 0; this.headPitch = 0;
     this.hairA = 0; this.hairV = 0; this.hairZ = 0; this.hairZV = 0;
+    this.sw = [[0, 0, 0, 0], [0, 0, 0, 0]];      // necklace and chain at the hip: angle and speed, forwards and sideways
     // breathing, and the upper body's own weight: springs for the chest dipping as a step
     // lands (ts) and lagging sideways (tl); the hips' accelerations that drive them
     this.breathPh = 0; this.ts = 0; this.tsV = 0; this.tl = 0; this.tlV = 0;
@@ -853,6 +854,19 @@ export class Animator {
     this.hairZV += ((zt - this.hairZ) * 70 - this.hairZV * 8) * dt;
     this.hairZ += this.hairZV * dt;
     c.hair.quaternion.setFromEuler(_e.set(clamp(this.hairA, -0.3, 0.5), 0, clamp(this.hairZ, -0.3, 0.3)));
+    // a necklace and a chain at the hip hang straight down whatever the body does: small pendulums
+    // that cannot swing into it. Steps and turns set them going
+    {
+      const sd = Math.min(dt, 0.033), push = clamp(ay * 0.012, -0.5, 0.5) * (s.grounded ? 1 : 0.4), side = clamp(turnRate * 0.06, -0.35, 0.35);
+      const go = (W, bone, q, x0, x1, z0, z1, k) => {
+        const g = _v2.set(0, -1, 0).applyQuaternion(_q1.copy(q).invert()), tx = Math.atan2(-g.z, -g.y) - Math.abs(push) * k, tz = Math.atan2(g.x, -g.y) + side + push * k * 0.6;
+        W[1] += ((tx - W[0]) * 70 - W[1] * 5.5) * sd; W[0] += W[1] * sd; if (W[0] > x1) { W[0] = x1; W[1] *= -0.25; } else if (W[0] < x0) { W[0] = x0; W[1] = 0; }
+        W[3] += ((tz - W[2]) * 70 - W[3] * 5) * sd; W[2] += W[3] * sd; if (W[2] < z0) { W[2] = z0; W[3] *= -0.25; } else if (W[2] > z1) { W[2] = z1; W[3] = 0; }
+        qE(bone.quaternion, W[0], 0, W[2]);
+      };
+      go(this.sw[0], c.pend, _q2.copy(qh).multiply(c.torso.quaternion).multiply(c.chest.quaternion), -1.2, 0.03, -0.16, 0.16, 0.35);
+      go(this.sw[1], c.hang, _q2.copy(qh), -0.7, 0.6, -0.02, 0.5, 0.8);
+    }
     // props
     c.root.updateMatrixWorld(true);
     this.flash = Math.max(P.flash, this.flash - dt * 4);

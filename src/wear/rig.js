@@ -26,6 +26,8 @@ export const BONE_DEF = [
       ['th' + s, 'hips', sd * HPX, 0.9, 0], ['sh' + s, 'th' + s, sd * HPX, 0.47, 0], ['ft' + s, 'sh' + s, sd * HPX, 0.08, 0], ['to' + s, 'ft' + s, sd * (HPX + 0.003), 0.024, 0.112],
     ];
   }),
+  // what swings: a necklace on the chest, a chain at the right hip
+  ['pend', 'chest', 0, 1.45, 0.012], ['hang', 'hips', 0.115, 0.96, 0.02],
 ];
 export const BONES = BONE_DEF.map((b) => b[0]);
 export const NB = BONES.length;
