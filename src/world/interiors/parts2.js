@@ -4,8 +4,10 @@
 // (centred), z from its back (0) toward its front (+z), y up from the floor.
 import { L } from '../../gfx/textures.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
+import * as FN from './furn.js';
 import { PI, faceZ, discZ, ringZ, signZ, chair, stool, table } from './parts.js';
 
+const { shade, latheZ } = FN;
 const band = (k, n = 4) => [1 - (((k % n) + n) % n + 1) / n, 1 - (((k % n) + n) % n) / n];
 function bx(ib, lay, col, x0, y0, z0, x1, y1, z1, o) { ib.m(lay).hex(col); ib.mb.box(x0, y0, z0, x1, y1, z1, o); }
 function glow(ib, col, e, x0, y0, z0, x1, y1, z1, o) { ib.m(L.WHITE, e, F_ALWAYS).hex(col); ib.mb.box(x0, y0, z0, x1, y1, z1, o); }
@@ -340,80 +342,56 @@ export function mat(ib, x, z, a, col, w = 0.62, d = 1.8) {
 
 // ---------------------------------------------------------------- game rooms
 // A pachinko / slot machine unit against z = 0, a stool in front
-export function pachinko(ib, x, z, a, kind = 'pachinko') {
-  const rng = ib.rng, p = ib.at(x, z, a), mb = ib.mb, w = 0.55, hw = w / 2;
-  bx(ib, L.PAINT, '#2a2a2c', -hw, 0, 0, hw, 0.75, 0.35, { sides: 15 });
-  bx(ib, L.PAINT, rng.pick(['#e8c020', '#d8262e', '#2a6ad8', '#e85aa8', '#f4f4f0']), -hw, 0.75, 0, hw, 1.85, 0.3, { sides: 15 });
-  const scr = rng.pick([['#ff4fd8', '#29d8ff'], ['#f0c020', '#ff5a1f'], ['#5ab84a', '#f4f4f0'], ['#b84fff', '#ffd24a']]);
-  ib.m(L.WHITE, 1.4, F_ALWAYS).hex(scr[0]); faceZ(mb, -hw + 0.05, 1.05, hw - 0.05, 1.7, 0.301, 0, 0, 1, 1);
-  ib.m(L.WHITE, 1.8, F_ALWAYS).hex(scr[1]); faceZ(mb, -0.12, 1.25, 0.12, 1.45, 0.303, 0, 0, 1, 1);
-  if (kind === 'pachinko') { ib.m(L.METAL, 0, F_GLASS).hex('#d8d8d8'); mb.box(-hw + 0.04, 0.78, 0.3, hw - 0.04, 0.95, 0.45, { sides: 15 }); for (let k = 0; k < 10; k++) mb.blob(rng.range(-hw + 0.08, hw - 0.08), 0.95 + 0.012, rng.range(0.33, 0.42), 0.012, 0.012, 0.012, 4, 3, 0, k); }
-  else { bx(ib, L.PAINT, '#1a1a1a', -hw + 0.04, 0.78, 0.3, hw - 0.04, 0.85, 0.45); for (let k = 0; k < 3; k++) glow(ib, '#ff3030', 1.4, -0.15 + k * 0.12, 0.85, 0.36, -0.09 + k * 0.12, 0.87, 0.42); }
-  glow(ib, scr[1], 2.0, -hw, 1.85, 0.0, hw, 1.95, 0.3);
-  p.solid(-hw, 0, 0, hw, 1.95, 0.45);
-  p.take(-hw, 0, hw, 1.0);
-  p.item(0, 1.1, 0.8, { label: kind === 'pachinko' ? 'Play pachinko' : 'Play the slot machine', text: rng.pick(['You feed in a thousand yen. Silver balls rattle down the pins and vanish. All of them.', 'The screen flashes a reach! ... and it misses. The man next to you does not look up.', 'A jackpot sequence starts two machines down. Lights, fanfare. Not yours.']), r: 0.7 });
-  p.end();
-  stool(ib, p.lx(0, 0.72), p.lz(0, 0.72), a + PI, 0.55, '#c8c8c8', '#8a1a2a');
+export function pachinko(ib, x, z, a, kind = 'pachinko', o = {}) { // o.lite: one of a long row, o.seat: its colour, o.item: false for no prompt
+  const rng = ib.rng, p = ib.at(x, z, a), mb = ib.mb, w = 0.55, hw = w / 2 - 0.004, col = rng.pick(['#e8c020', '#d8262e', '#2a6ad8', '#e85aa8', '#f4f4f0', '#8a4ae0', '#1c9a6a']), scr = rng.pick([['#ff4fd8', '#29d8ff'], ['#f0c020', '#ff5a1f'], ['#5ae07a', '#f4f4f0'], ['#b84fff', '#ffd24a']]);
+  ib.m(L.PAINT).hex('#2a2a2e'); mb.box(-hw, 0, 0, hw, 0.72, 0.28, { sides: 4 }); ib.m(L.METAL).hex('#8a8c90'); mb.box(-hw, 0.7, 0, hw, 0.73, 0.34, { sides: 4, bottom: true }); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(col); mb.softBox(-hw, 0.74, 0, hw, 1.84, 0.27, 0.03, 31, 1, 1);
+  const cy = 1.36, R = 0.215; if (kind === 'pachinko') {
+    ib.m(L.WHITE, 0.55, F_ALWAYS).hex(shade(scr[0], 0.5)); discZ(mb, 0, cy, 0.272, R, 24); ib.m(L.METAL, 0, F_GLASS).hex('#e8c860'); latheZ(mb, 0, cy, [[R + 0.035, 0.27], [R + 0.03, 0.29], [R + 0.004, 0.296], [R - 0.006, 0.276]], 26); ib.m(L.WHITE, 1.8, F_ALWAYS).hex(scr[1]); for (let k = 0; k < (o.lite ? 10 : 14); k++) { const t = k / (o.lite ? 10 : 14) * PI * 2; discZ(mb, Math.cos(t) * (R + 0.018), cy + Math.sin(t) * (R + 0.018), 0.2965, 0.0095, 5); }
+    ib.m(L.WHITE, 1.4, F_ALWAYS).hex(scr[0]); mb.softBox(-0.105, cy - 0.06, 0.27, 0.105, cy + 0.09, 0.281, 0.02, 31, 1, 1); ib.m(L.WHITE, 1.6, F_ALWAYS).hex(scr[1]); for (let k = 0; k < 3; k++) mb.quad(-0.085 + k * 0.06, cy - 0.03, 0.2822, -0.04 + k * 0.06, cy - 0.03, 0.2822, -0.04 + k * 0.06, cy + 0.06, 0.2822, -0.085 + k * 0.06, cy + 0.06, 0.2822);
+    ib.m(L.METAL, 0, F_GLASS).hex('#e8dca8'); for (let k = 0; k < (o.lite ? 9 : 22); k++) { const t = rng.range(0, PI * 2), q = rng.range(0.135, R - 0.015); discZ(mb, Math.cos(t) * q, cy + Math.sin(t) * q, 0.2835, 0.0044, 4); } for (let k = 0; k < 4; k++) { ib.m(L.WHITE, 1, F_ALWAYS).hex(['#ff5a5a', '#ffd24a', '#5ae08a', '#5ab0ff'][k]); const t = -2.6 + k * 0.68; discZ(mb, Math.cos(t) * 0.15, cy + Math.sin(t) * 0.15, 0.2838, 0.016, 7); }
+  } else { ib.m(L.PAINT).hex('#141418'); mb.softBox(-hw + 0.035, 1.12, 0.265, hw - 0.035, 1.5, 0.29, 0.02, 31, 1, 1); for (let k = 0; k < 3; k++) { ib.m(L.WHITE, 1.1, F_ALWAYS).hex('#fbf6e8'); mb.quad(-0.17 + k * 0.118, 1.2, 0.2915, -0.066 + k * 0.118, 1.2, 0.2915, -0.066 + k * 0.118, 1.44, 0.2915, -0.17 + k * 0.118, 1.44, 0.2915); for (let j = 0; j < 3; j++) { ib.m(L.WHITE, 0.9, F_ALWAYS).hex(rng.pick(['#d8202a', '#2a5ad8', '#e8b81c', '#1c1c20', '#8a3ad0'])); mb.softBox(-0.155 + k * 0.118, 1.213 + j * 0.078, 0.2915, -0.081 + k * 0.118, 1.268 + j * 0.078, 0.294, 0.012, 31, 1, 1); } } ib.m(L.WHITE, 1.4, F_ALWAYS).hex(scr[0]); mb.softBox(-hw + 0.04, 1.55, 0.265, hw - 0.04, 1.78, 0.285, 0.02, 31, 1, 1); for (let k = 0; k < 3; k++) { ib.m(L.WHITE, 1.4, F_ALWAYS).hex('#ff5a3a'); discZ(mb, -0.1 + k * 0.1, 1.05, 0.292, 0.022, 12); } ib.m(L.METAL, 0, F_GLASS).hex('#d8dadc'); mb.rod(-hw + 0.04, 0.98, 0.3, -hw + 0.04, 1.08, 0.36, 0.008, 0.008, 6); ib.m(L.PAINT).hex('#1c1c1e'); mb.blob(-hw + 0.04, 1.09, 0.365, 0.02, 0.02, 0.02, 8, 6, 0, 1); }
+  // the tray of balls (or coins), the knob one turns for hours
+  ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(shade(col, 0.82)); mb.pad(-hw + 0.02, 0.8, 0.24, hw - 0.02, 0.93, 0.44, 0.04, { side: 0.03 }); ib.m(L.METAL, 0, F_GLASS).hex('#dfe2e6'); for (let k = 0; k < (o.lite ? 4 : 8); k++) mb.blob(rng.range(-hw + 0.1, 0.1), 0.945, rng.range(0.3, 0.4), 0.0085, 0.0085, 0.0085, 5, 3, 0, 1); ib.m(L.PAINT).hex('#1c1c20'); latheZ(mb, hw - 0.075, 0.87, [[0.045, 0.43], [0.05, 0.45], [0.04, 0.485], [0.001, 0.49]], 14); ib.m(L.METAL, 0, F_GLASS).hex('#c8ccd0'); latheZ(mb, hw - 0.075, 0.87, [[0.03, 0.488], [0.028, 0.5], [0.001, 0.502]], 12);
+  ib.m(L.WHITE, 1.7, F_ALWAYS).hex(scr[1]); mb.softBox(-hw + 0.03, 1.87, 0, hw - 0.03, 1.97, 0.24, 0.03, 63, 1, 1); ib.m(L.WHITE, 1.4, F_ALWAYS).hex('#ff3a2a'); mb.quad(-0.1, 2.0, 0.12, 0.1, 2.0, 0.12, 0.1, 2.07, 0.12, -0.1, 2.07, 0.12); ib.m(L.PAINT).hex('#1c1c20'); mb.softBox(-0.13, 1.975, 0.02, 0.13, 2.09, 0.119, 0.015, 63, 1, 1);
+  p.solid(-hw, 0, 0, hw, 1.95, 0.45); p.take(-hw, 0, hw, 1.0);
+  if (o.item !== false) p.item(0, 1.1, 0.8, { label: kind === 'pachinko' ? 'Play pachinko' : 'Play the slot machine', text: rng.pick(['You feed in a thousand yen. Silver balls rattle down the pins and vanish. All of them.', 'The screen flashes a reach! ... and it misses. The man next to you does not look up.', 'A jackpot sequence starts two machines along. Everyone pretends not to watch.']), r: 0.7 });
+  const q = [p.lx(0, 0.74), p.lz(0, 0.74)]; p.end(); FN.stool(ib, q[0], q[1], a + PI, 0.55, '#c8c8c8', o.seat || '#8a1a2a', o.lite ? 'round' : 'back');
 }
 // Pool table centred at (x, z), long along local z, with its lamp
 export function poolTable(ib, x, z, a, o = {}) {
-  const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, hw = 0.72, hl = 1.3, h = 0.8;
-  bx(ib, L.WOOD, '#3a2418', -hw, 0.1, -hl, hw, h - 0.06, hl, { sides: 15 });
-  ib.m(L.WOOD).hex('#3a2418'); for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mb.box(sx * (hw - 0.1) - 0.07, 0, sz * (hl - 0.1) - 0.07, sx * (hw - 0.1) + 0.07, 0.1, sz * (hl - 0.1) + 0.07);
-  bx(ib, L.PAINT, o.cloth || '#2a6a3a', -hw + 0.1, h - 0.06, -hl + 0.1, hw - 0.1, h - 0.03, hl - 0.1, { sides: 0 });
-  ib.m(L.WOOD).hex('#4a2a18');
-  mb.box(-hw, h - 0.06, -hl, hw, h, -hl + 0.1).box(-hw, h - 0.06, hl - 0.1, hw, h, hl);
-  mb.box(-hw, h - 0.06, -hl + 0.1, -hw + 0.1, h, hl - 0.1).box(hw - 0.1, h - 0.06, -hl + 0.1, hw, h, hl - 0.1);
-  for (let k = 0; k < 9; k++) { ib.m(L.WHITE_GLOSS).hex(k === 0 ? '#f4f4f0' : rng.pick(['#e8c020', '#1d4fbf', '#c82820', '#5a2a8a', '#f08a1f', '#2a8a48', '#7a1a1a', '#1a1a1a'])); mb.blob(rng.range(-0.45, 0.45), h - 0.03 + 0.028, rng.range(-0.9, 0.9), 0.028, 0.028, 0.028, 6, 4, 0, k); }
-  ib.m(L.WOOD).hex('#c8a070'); mb.beam(-0.2, h + 0.01, 0.5, 0.25, h + 0.02, -0.6, 0.02, 0.02);
-  // the lamp over it
-  const H = ib.r.y1 - ib.r.y0;
-  bx(ib, L.METAL, '#2a2a2a', -0.005, H - 0.95 + 0.1, -0.005, 0.005, H, 0.005);
-  bx(ib, L.PAINT, o.shade || '#1a3a2a', -0.25, H - 0.95, -0.7, 0.25, H - 0.83, 0.7, { sides: 15, bottom: false });
-  ib.tb('lamps').mat(L.WHITE, 2.0, F_ALWAYS, 0).hex('#fff0d0').box(-0.23, H - 0.955, -0.68, 0.23, H - 0.95, 0.68);
-  p.light(0, H - 1.1, 0, '#ffe8c0', 1.2, 4);
-  p.solid(-hw, 0, -hl, hw, h, hl);
-  p.take(-hw - 0.9, -hl - 0.9, hw + 0.9, hl + 0.9);
-  p.item(0, h + 0.2, hl + 0.4, { label: 'Break', text: rng.pick(['A clean break: two stripes drop. You miss the next one by a mile.', 'You chalk the cue, line up the shot and sink the eight. Too early. You lose.']), r: 1.2 });
-  p.end();
+  const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, hw = 0.72, hl = 1.3, h = 0.8, wd = o.wood || '#5a3420', cl = o.cloth || '#2a6a3a';
+  ib.m(L.WOOD).hex(shade(wd, 0.85)); mb.softBox(-hw + 0.08, 0.5, -hl + 0.08, hw - 0.08, h - 0.08, hl - 0.08, 0.03, 63, 1, 1); ib.m(L.WOOD).hex(wd); for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]) mb.lathe(sx * (hw - 0.17), 0, sz * (hl - 0.19), [[0.06, 0], [0.075, 0.03], [0.05, 0.07], [0.06, 0.14], [0.095, 0.3], [0.07, 0.42], [0.085, 0.47], [0.085, 0.55]], 16, { caps: 0 });
+  ib.m(L.I_FABRIC).hex(cl); mb.flat(-hw + 0.1, -hl + 0.1, hw - 0.1, hl - 0.1, h - 0.03, 1); ib.m(L.WOOD).hex(wd); for (const s of [-1, 1]) { mb.softBox(s > 0 ? hw - 0.1 : -hw, h - 0.09, -hl, s > 0 ? hw : -hw + 0.1, h + 0.012, hl, 0.025, 63, 1, 1); mb.softBox(-hw + 0.02, h - 0.09, s > 0 ? hl - 0.1 : -hl, hw - 0.02, h + 0.0125, s > 0 ? hl : -hl + 0.1, 0.025, 63, 1, 1); }
+  ib.m(L.I_FABRIC).hex(shade(cl, 0.86)); for (const s of [-1, 1]) { for (const e of [-1, 1]) mb.softBox(s > 0 ? hw - 0.145 : -hw + 0.095, h - 0.032, e > 0 ? 0.09 : -hl + 0.19, s > 0 ? hw - 0.095 : -hw + 0.145, h + 0.004, e > 0 ? hl - 0.19 : -0.09, 0.014, 63, 1, 1); mb.softBox(-hw + 0.19, h - 0.032, s > 0 ? hl - 0.145 : -hl + 0.095, hw - 0.19, h + 0.004, s > 0 ? hl - 0.095 : -hl + 0.145, 0.014, 63, 1, 1); }
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]) { const px = sx * (hw - (sz ? 0.115 : 0.085)), pz = sz * (hl - 0.115); ib.m(L.PAINT).hex('#0c0c0e'); mb.disc(px, h + 0.0135, pz, 0.062, 14); ib.m(L.METAL, 0, F_GLASS).hex('#c8a050'); mb.torus(px, h + 0.012, pz, 0.064, 0.008, 16, 5); }
+  const bc = ['#f4f4f0', '#e8c020', '#1d4fbf', '#c82820', '#5a2a8a', '#f08a1f', '#2a8a48', '#7a1a1a', '#1a1a1a', '#e8c020']; const R = rng.chance(0.4); for (let k = 0; k < 10; k++) { let q, e; if (R && k) { const row = [0, 1, 1, 2, 2, 2, 3, 3, 3][k - 1], i = [0, 0, 1, 0, 1, 2, 0, 1, 2][k - 1]; q = (i - row / 2) * 0.059; e = -0.55 - row * 0.052; } else { q = rng.range(-0.46, 0.46); e = R ? 0.7 : rng.range(-1.0, 1.0); } ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(bc[k]); mb.blob(q, h - 0.03 + 0.0285, e, 0.0285, 0.0285, 0.0285, 11, 8, 0, 1); }
+  ib.m(L.WOOD).hex('#d8b078'); mb.rod(-0.24, h + 0.02, 1.2, 0.2, h + 0.034, -0.2, 0.013, 0.006, 8); ib.m(L.WOOD).hex('#3a1c14'); mb.rod(-0.245, h + 0.0205, 1.21, -0.13, h + 0.024, 0.85, 0.0145, 0.0135, 9); ib.m(L.PAINT).hex('#3a8ad8'); mb.softBox(hw - 0.07, h + 0.012, -0.5, hw - 0.045, h + 0.034, -0.475, 0.004, 63, 1, 1);
+  // three shades on one rail over it
+  const H = ib.r.y1 - ib.r.y0, y = Math.min(1.62, H - 0.6), sc = o.shade || '#1a4a34'; ib.m(L.METAL, 0, F_GLASS).hex('#c8a050'); mb.rod(0, y + 0.3, -0.72, 0, y + 0.3, 0.72, 0.014, 0.014, 8); for (const s of [-1, 1]) mb.rod(0, y + 0.3, s * 0.4, 0, H, s * 0.4, 0.005, 0.005, 5, false); for (const e of [-0.58, 0, 0.58]) { ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(sc); mb.lathe(0, y, e, [[0.2, 0], [0.19, 0.05], [0.12, 0.13], [0.045, 0.18], [0.03, 0.29]], 20, { caps: 0 }); ib.m(L.WHITE, 0.9, F_ALWAYS).hex('#fff4dc'); mb.lathe(0, y, e, [[0.115, 0.128], [0.186, 0.05], [0.196, 0.001]], 20, { caps: 0 }); ib.tb('lamps').mat(L.WHITE, 2.4, F_ALWAYS, 0).hex('#fff0d0').blob(0, y + 0.05, e, 0.045, 0.05, 0.045, 9, 6, 0, 1); }
+  p.light(0, y - 0.1, 0, '#ffe8c0', 1.3, 4); p.solid(-hw, 0, -hl, hw, h, hl); p.take(-hw - 0.9, -hl - 0.9, hw + 0.9, hl + 0.9);
+  p.item(0, h + 0.2, hl + 0.4, { label: 'Break', text: rng.pick(['A clean break: two stripes drop. You miss the next one by a mile.', 'You chalk the cue, line up the shot and sink the eight. Too early. You lose.']), r: 1.2 }); p.end();
 }
 // automatic mahjong table with four chairs
 export function mahjongTable(ib, x, z, o = {}) {
-  const p = ib.at(x, z, 0), mb = ib.mb, rng = ib.rng, hs = 0.46, h = 0.72;
-  bx(ib, L.PAINT, '#2a2a2c', -0.4, 0, -0.4, 0.4, h - 0.06, 0.4, { sides: 15 });
-  bx(ib, L.PAINT, '#d8d4cc', -hs, h - 0.06, -hs, hs, h, hs, { sides: 15, bottom: true });
-  bx(ib, L.PAINT, o.felt || '#2a6a3a', -0.36, h, -0.36, 0.36, h + 0.004, 0.36, { sides: 0 });
-  for (let s = 0; s < 4; s++) {
-    const q = ib.at(x, z, s * PI / 2, ib.r.y0 + h);
-    for (let k = 0; k < 9; k++) bx(ib, L.WHITE_GLOSS, '#f4f2e8', -0.26 + k * 0.058, 0.004, 0.25, -0.21 + k * 0.058, 0.04, 0.28);
-    if (rng.chance(0.6)) bx(ib, L.WHITE_GLOSS, '#f4f2e8', -0.1, 0.004, 0.05, -0.06, 0.03, 0.1);
-    q.end();
-  }
-  p.solid(-hs, 0, -hs, hs, h, hs);
-  p.take(-hs - 0.7, -hs - 0.7, hs + 0.7, hs + 0.7);
-  p.item(0, h + 0.1, 0, { label: 'Mahjong table', text: rng.pick(['Four players, a scoring stick tally, nobody talks. The table reshuffles itself with a rumble.', 'Riichi! A man sighs and pays out sticks across the table.']), r: 1.3 });
-  p.end();
-  for (let s = 0; s < 4; s++) { const t = s * PI / 2; chair(ib, x + Math.sin(t) * 0.78, z + Math.cos(t) * 0.78, t + PI, 'office', o.chair || '#3a2a2a'); }
+  const p = ib.at(x, z, 0), mb = ib.mb, rng = ib.rng, hs = 0.47, h = 0.72, ft = o.felt || '#2a6a3a';
+  ib.m(L.PAINT, 0, F_GLASS).hex('#2a2a2e'); mb.rbox(-0.2, 0, -0.2, 0.2, h - 0.12, 0.2, 0.08, 4, 0.01); mb.rbox(-0.34, 0, -0.34, 0.34, 0.04, 0.34, 0.12, 5, 0.01, true); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(o.rim || '#e8e4da'); mb.rbox(-hs, h - 0.13, -hs, hs, h, hs, 0.1, 6, 0.024, true); ib.m(L.I_FABRIC).hex(ft); mb.rbox(-0.37, h - 0.01, -0.37, 0.37, h + 0.003, 0.37, 0.03, 3, 0.001, true);
+  ib.m(L.PAINT).hex('#1c1c20'); mb.rbox(-0.085, h, -0.085, 0.085, h + 0.012, 0.085, 0.03, 4, 0.004, true); ib.gl.mat(0).hex('#dfeaf0').alpha(0.3); ib.gl.blob(0, h + 0.012, 0, 0.035, 0.025, 0.035, 12, 6, 0, 1); ib.m(L.WHITE_GLOSS).hex('#f4f0e8'); for (const s of [-1, 1]) mb.softBox(s * 0.012 - 0.008, h + 0.013, -0.008, s * 0.012 + 0.008, h + 0.028, 0.008, 0.002, 63, 1, 1); ib.m(L.WHITE, 1.2, F_ALWAYS).hex('#ff5a3a'); for (let s = 0; s < 4; s++) { const c = Math.cos(s * PI / 2), e = Math.sin(s * PI / 2); mb.flat(c * 0.062 - 0.012, e * 0.062 - 0.012, c * 0.062 + 0.012, e * 0.062 + 0.012, h + 0.0126, 1); }
+  for (let s = 0; s < 4; s++) { const q = ib.at(x, z, s * PI / 2, ib.r.y0 + h); const back = o.tile || '#2a8a5a', tl = (tx, y, tz, up) => { ib.m(L.WHITE_GLOSS).hex('#f6f3e8'); if (up) { mb.softBox(tx - 0.0135, y, tz - 0.011, tx + 0.0135, y + 0.036, tz + 0.003, 0.002, 63, 1, 1); ib.m(L.WHITE_GLOSS).hex(back); mb.box(tx - 0.0135, y, tz + 0.003, tx + 0.0135, y + 0.036, tz + 0.01, { sides: 15 }); } else mb.softBox(tx - 0.0135, y, tz - 0.018, tx + 0.0135, y + 0.02, tz + 0.018, 0.002, 63, 1, 1); };
+    for (let k = 0; k < 13; k++) tl(-0.18 + k * 0.03, 0.004, 0.335, 1); for (let k = 0; k < rng.int(4, 9); k++) { tl(-0.075 + (k % 6) * 0.03, 0.004, 0.125 + Math.floor(k / 6) * 0.042, 0); ib.m(L.PAINT).hex(rng.pick(['#c8202a', '#2a6a3a', '#26406a', '#26262a'])); mb.flat(-0.082 + (k % 6) * 0.03, 0.115 + Math.floor(k / 6) * 0.042, -0.068 + (k % 6) * 0.03, 0.135 + Math.floor(k / 6) * 0.042, 0.0245, 1); }
+    ib.m(L.WHITE_GLOSS).hex(back); for (let k = 0; k < 9; k++) mb.box(-0.14 + k * 0.03, 0.004, 0.235, -0.113 + k * 0.03, 0.044, 0.27, { sides: 15 }); ib.m(L.PAINT).hex('#f4ecd8'); for (let k = 0; k < 3; k++) mb.box(0.22, 0.004, 0.385 - 0 + k * 0.012 - 0.012, 0.3, 0.008, 0.392 + k * 0.012 - 0.012, { sides: 0 }); q.end(); }
+  p.solid(-hs, 0, -hs, hs, h, hs); p.take(-hs - 0.7, -hs - 0.7, hs + 0.7, hs + 0.7);
+  p.item(0, h + 0.1, 0, { label: 'Mahjong table', text: rng.pick(['Four players, a scoring stick tally, nobody talks. The table reshuffles itself with a rumble.', 'Riichi! A man sighs and pays out sticks across the table.']), r: 1.3 }); p.end();
+  for (let s = 0; s < 4; s++) { const t = s * PI / 2; FN.chair(ib, x + Math.sin(t) * 0.74, z + Math.cos(t) * 0.74, t + PI, o.style || 'round', o.chair || '#6a2a2a'); }
 }
 // a bowling lane along -z from z0 (approach) to z1 (pins, z1 < z0), width w, centred at x
 export function bowlingLane(ib, x, z0, z1, w = 1.05) {
-  const r = ib.r, mb = ib.mb, hw = w / 2, rng = ib.rng;
-  ib.home();
-  ib.m(L.WOOD, 0, F_GLASS).hex('#e8c898');
-  mb.box(x - hw, r.y0, z1, x + hw, r.y0 + 0.04, z0, { sides: 15 });
-  ib.m(L.PAINT).hex('#2a2a2a');
-  mb.box(x - hw - 0.12, r.y0, z1, x - hw, r.y0 + 0.03, z0).box(x + hw, r.y0, z1, x + hw + 0.12, r.y0 + 0.03, z0);
-  // arrows and pins
-  ib.m(L.PAINT).hex('#3a2a1a'); for (let k = -2; k <= 2; k++) mb.box(x + k * 0.15 - 0.015, r.y0 + 0.04, z0 - 4.6 - Math.abs(k) * 0.15, x + k * 0.15 + 0.015, r.y0 + 0.042, z0 - 4.5 - Math.abs(k) * 0.15);
-  ib.m(L.WHITE_GLOSS).hex('#f8f8f4');
-  for (let row = 0; row < 4; row++) for (let k = 0; k <= row; k++) { const px = x + (k - row / 2) * 0.3, pz = z1 + 0.9 - row * 0.26; mb.cyl(px, r.y0 + 0.04, pz, 0.04, 0.055, 0.38, 8, 1); }
-  // the pin deck hood
-  ib.m(L.PAINT).hex('#1a1a2a'); mb.box(x - hw - 0.12, r.y0 + 0.75, z1, x + hw + 0.12, r.y1, z1 + 0.6, { sides: 15, top: false, bottom: true });
-  ib.m(L.WHITE, 1.4, F_ALWAYS).hex(rng.pick(['#ff4fd8', '#29d8ff', '#f0c020'])); mb.box(x - hw - 0.12, r.y0 + 0.75, z1 + 0.6, x + hw + 0.12, r.y0 + 0.8, z1 + 0.61);
-  ib.solid(x - hw - 0.12, r.y0, z1, x + hw + 0.12, r.y0 + 0.45, z0 - 1.4);
-  ib.take(x - hw - 0.12, z1, x + hw + 0.12, z0);
-  ib.light(x, r.y0 + 0.6, z1 + 1.0, '#f4f4ff', 0.8, 3.5);
+  const r = ib.r, mb = ib.mb, hw = w / 2, rng = ib.rng; ib.home(); ib.m(L.I_WOODFLOOR, 0, F_GLASS).hex('#f0dcb4'); mb.box(x - hw, r.y0, z1, x + hw, r.y0 + 0.04, z0, { sides: 15 });
+  // round gutters
+  for (const s of [-1, 1]) { const gx = x + s * (hw + 0.075); ib.m(L.PAINT).hex('#3a3c44'); const n = 6; for (let k = 0; k < n; k++) { const t0 = PI + k / n * PI, t1 = PI + (k + 1) / n * PI, q = 0.07; mb.quad(gx + Math.cos(t0) * q, r.y0 + 0.042 + Math.sin(t0) * 0.035, z0, gx + Math.cos(t1) * q, r.y0 + 0.042 + Math.sin(t1) * 0.035, z0, gx + Math.cos(t1) * q, r.y0 + 0.042 + Math.sin(t1) * 0.035, z1, gx + Math.cos(t0) * q, r.y0 + 0.042 + Math.sin(t0) * 0.035, z1); } }
+  ib.m(L.PAINT).hex('#3a2a1a'); for (let k = -3; k <= 3; k++) { const e = z0 - 4.4 - (3 - Math.abs(k)) * 0.14; if (e - 0.1 > z1 + 1.4) mb.quad(x + k * 0.13 - 0.018, r.y0 + 0.0412, e, x + k * 0.13 + 0.018, r.y0 + 0.0412, e, x + k * 0.13, r.y0 + 0.0412, e - 0.12, x + k * 0.13, r.y0 + 0.0412, e - 0.12); } for (let k = -4; k <= 4; k++) if (k) mb.disc(x + k * 0.1, r.y0 + 0.0412, z0 - 1.5, 0.011, 8);
+  const gone = rng.chance(0.35) ? rng.int(0, 9) : -1; let i = 0; for (let row = 0; row < 4; row++) for (let k = 0; k <= row; k++, i++) { if (i === gone) continue; const px = x + (k - row / 2) * 0.3, pz = z1 + 1.12 - row * 0.26; ib.m(L.WHITE_GLOSS, 0.12, F_GLASS).hex('#fbfaf6'); mb.lathe(px, r.y0 + 0.04, pz, [[0.026, 0], [0.045, 0.06], [0.06, 0.115], [0.052, 0.18], [0.028, 0.25], [0.023, 0.28], [0.032, 0.33], [0.03, 0.36], [0.001, 0.38]], 12, { caps: 0 }); ib.m(L.PAINT).hex('#d8202a'); for (const [q, e] of [[0.0262, 0.262], [0.0245, 0.284]]) mb.lathe(px, r.y0 + 0.04 + e, pz, [[q + 0.002, 0], [q + 0.0015, 0.011]], 12, { caps: 0 }); }
+  ib.m(L.PAINT).hex('#101018'); mb.quad(x - hw - 0.15, r.y0, z1 + 0.02, x + hw + 0.15, r.y0, z1 + 0.02, x + hw + 0.15, r.y0 + 0.78, z1 + 0.02, x - hw - 0.15, r.y0 + 0.78, z1 + 0.02);
+  ib.solid(x - hw - 0.15, r.y0, z1, x + hw + 0.15, r.y0 + 0.45, z0 - 1.4); ib.take(x - hw - 0.15, z1, x + hw + 0.15, z0); ib.light(x, r.y0 + 0.68, z1 + 0.95, '#f4f4ff', 1.0, 3.2);
 }
 
 // ---------------------------------------------------------------- stages and studios

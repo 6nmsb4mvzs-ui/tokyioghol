@@ -9,23 +9,12 @@ import * as W from './wares.js';
 import { text } from './cores.js';
 import { wallRect, wallAt, freeR, overWindow } from './layouts.js';
 
-const PI = Math.PI, FAB = L.I_FABRIC, { shade } = FN, { plate, rr, disc2, glowQ } = W;
+const PI = Math.PI, FAB = L.I_FABRIC, { shade, latheZ } = FN, { plate, rr, disc2, glowQ } = W;
 export const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
 const pick = (ib, l) => ib.rng.pick(l);
 
 // ---------------------------------------------------------------- shapes
-// a turned shape round an axis along z: profile [[radius, z], ...]; the outside is drawn when z
-// rises along the profile, the inside when it falls
-export function latheZ(mb, cx, cy, prof, seg = 16) {
-  const n = prof.length; mb.grow(n * (seg + 1), (n - 1) * seg * 6); const base = mb.n;
-  for (let i = 0; i < n; i++) {
-    const [r, z] = prof[i], same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6; let a = prof[i], b = prof[i];
-    if (i > 0 && !same(prof[i - 1], prof[i])) a = prof[i - 1]; if (i < n - 1 && !same(prof[i + 1], prof[i])) b = prof[i + 1];
-    let dr = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dr, dz) || 1; dr /= l; dz /= l;
-    for (let k = 0; k <= seg; k++) { const t = (k / seg) * PI * 2, c = Math.cos(t), s = Math.sin(t); mb.vert(cx + c * r, cy + s * r, z, dz * c, dz * s, -dr, k / seg, i / n); }
-  }
-  const st = seg + 1; for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) { const p = base + i * st + k; mb.tri(p, p + 1, p + st); mb.tri(p + 1, p + st + 1, p + st); }
-}
+export { latheZ };
 // a loudspeaker cone in a front at z: a rubber ring, the dished cone, the cap
 export function cone(ib, x, y, z, r, col = '#1c1c1e', cap = '#2a2a2c') { const mb = ib.mb, n = r > 0.12 ? 18 : 12; ib.m(L.RUBBER ?? L.PAINT).hex('#2e2e31'); latheZ(mb, x, y, [[r * 1.1, z], [r * 1.09, z + 0.012], [r * 0.99, z + 0.017], [r * 0.94, z + 0.012]], n); ib.m(L.PAINT).hex(col); latheZ(mb, x, y, [[r * 0.94, z + 0.012], [r * 0.3, z + 0.003]], n); ib.m(L.PAINT, 0, F_GLASS).hex(cap); mb.blob(x, y, z + 0.004, r * 0.34, r * 0.34, r * 0.16, 10, 5, 0, 1); }
 // a horn mouth toward +z: the flare seen from inside
@@ -39,6 +28,7 @@ export function front(ib, kind, col, x0, x1, y0, y1, z, o = {}) {
   const mb = ib.mb, w = x1 - x0, h = y1 - y0, n = (s) => Math.max(1, Math.round(w / s));
   if (kind === 'panel') { const k = n(0.62), pw = w / k; for (let i = 0; i < k; i++) { const a = x0 + i * pw + 0.045, b = a + pw - 0.09; ib.m(L.WOOD).hex(shade(col, 1.12)); for (const q of [[a, y0 + 0.05, b, y0 + 0.09], [a, y1 - 0.09, b, y1 - 0.05], [a, y0 + 0.05, a + 0.04, y1 - 0.05], [b - 0.04, y0 + 0.05, b, y1 - 0.05]]) mb.softBox(q[0], q[1], z, q[2], q[3], z + 0.022, 0.007, 31, 1, 1); ib.m(L.WOOD).hex(shade(col, 0.88)); mb.softBox(a + 0.075, y0 + 0.125, z, b - 0.075, y1 - 0.125, z + 0.014, 0.012, 31, 1, 1); } }
   else if (kind === 'slat' || kind === 'flute' || kind === 'bamboo') { const s = kind === 'slat' ? 0.055 : kind === 'flute' ? 0.1 : 0.062, k = n(s), pw = w / k, r = pw * (kind === 'slat' ? 0.36 : 0.49); mb.half = true; for (let i = 0; i < k; i++) { ib.m(kind === 'flute' ? (o.frontL ?? L.I_MARBLE) : L.WOOD).hex(kind === 'bamboo' ? shade(col, 0.88 + ((i * 7) % 5) * 0.06) : col); mb.lathe(x0 + (i + 0.5) * pw, y0, z, kind === 'bamboo' ? [[r, 0], [r, h * 0.3], [r * 1.14, h * 0.32], [r, h * 0.34], [r, h * 0.7], [r * 1.14, h * 0.72], [r, h * 0.74], [r, h]] : [[r, 0], [r, h]], kind === 'slat' ? 6 : 8, { caps: 0 }); } mb.half = false; }
+  else if (kind === 'plain') { ib.m(o.frontL ?? L.PAINT).hex(col); mb.softBox(x0 - 0.02, y0 + 0.01, z - 0.01, x1 + 0.02, y1 - 0.01, z + 0.014, 0.012, 31, 1, 1); (o.bands || []).forEach((c, i) => { ib.m(L.PAINT).hex(c); mb.quad(x0, y1 - 0.2 - i * 0.055, z + 0.0146, x1, y1 - 0.2 - i * 0.055, z + 0.0146, x1, y1 - 0.145 - i * 0.055, z + 0.0146, x0, y1 - 0.145 - i * 0.055, z + 0.0146); }); }
   else if (kind === 'tuft') { const k = n(0.5), pw = w / k; for (let i = 0; i < k; i++) { ib.m(L.I_LEATHER).hex(col); mb.pad(x0 + i * pw + 0.006, y0 + 0.02, z - 0.03, x0 + (i + 1) * pw - 0.006, y1 - 0.02, z + 0.05, 0.035, { side: 0.02 }); ib.m(L.METAL, 0, F_GLASS).hex(o.metal || '#c8a050'); for (const [a, b] of [[0.25, 0.3], [0.75, 0.3], [0.5, 0.52], [0.25, 0.74], [0.75, 0.74]]) mb.blob(x0 + (i + a) * pw, y0 + h * b, z + 0.062, 0.011, 0.011, 0.007, 6, 4, 0, 1); } }
   else if (kind === 'tile') { ib.m(o.frontL ?? L.I_TILE_WHITE).hex(col); mb.box(x0 - 0.02, y0, z, x1 + 0.02, y1, z + 0.012, { sides: 14, top: false }); ib.m(L.PAINT).hex(o.accent || '#1c4a3a'); mb.softBox(x0 - 0.02, y1 - 0.12, z, x1 + 0.02, y1 - 0.06, z + 0.02, 0.006, 31, 1, 1); }
   else if (kind === 'brick' || kind === 'stone') { ib.m(kind === 'brick' ? L.BRICK_RED : L.STONE_PATH).hex(col); mb.box(x0 - 0.03, y0 - 0.02, z, x1 + 0.03, y1, z + 0.035, { sides: 14, top: false }); }
@@ -210,7 +200,7 @@ export function rect(x, z, a, x0, z0, x1, z1) { const c = Math.round(Math.cos(a)
 export function* alongWalls(ib, C, U, list, sides, o = {}) {
   const r = ib.r, once = C.once || (C.once = {}); let ui = list.length ? ib.rng.int(0, list.length - 1) : 0, n = 0; if (o.first) ui = 0;
   for (const s of sides) {
-    const a0 = s === 'b' ? r.x0 + 0.08 : Math.max(r.z0 + 0.08, o.z0 ?? -1e9), a1 = s === 'b' ? r.x1 - 0.08 : Math.min(r.z1 - (o.front ?? 1.0), o.z1 ?? 1e9); let t = a0, miss = 0;
+    const fb = s === 'b' || s === 'f', a0 = fb ? r.x0 + 0.08 : Math.max(r.z0 + 0.08, o.z0 ?? -1e9), a1 = fb ? r.x1 - 0.08 : Math.min(r.z1 - (o.front ?? 1.0), o.z1 ?? 1e9); let t = a0, miss = 0;
     while (t < a1 - 0.5 && miss < 120 && list.length) {
       let key = null, ww = 0;
       for (let q = 0; q < list.length && !key; q++) { const k = list[(ui + q) % list.length], u = U[k]; if (!u || (u.once && (once[k] || 0) >= u.once) || (u.on && !u.on.includes(s))) continue; for (const e of [u.w, u.min || 0]) { if (!e || t + e > a1 + 1e-6) continue; const R0 = wallRect(ib, s, t + e / 2, e, u.d), R1 = wallRect(ib, s, t + e / 2, e, u.d + (u.open ?? o.free ?? 0.72)); if (ib.free(...R0) && ib.free(...R1) && R1[0] >= r.x0 - 0.01 && R1[2] <= r.x1 + 0.01 && R1[1] >= r.z0 - 0.01 && (u.low || !overWindow(ib, s, t, t + e))) { key = k; ww = e; ui += q + 1; break; } } }

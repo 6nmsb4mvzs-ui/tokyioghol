@@ -6,9 +6,13 @@ import { L } from '../../gfx/textures.js';
 import { SIGNS } from '../../gfx/signs.js';
 import { DEC } from '../../gfx/decals.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
+import { writeText } from '../../gfx/glyphs.js';
+import * as FN from './furn.js';
 import { chair, stool, table, sofa, cushion, pendant, plant, clothesRail, foldTable, mannequin, tv, lowTable, bed, garment, foldStacks, shoes, handbag } from './furn.js';
 export { chair, stool, table, sofa, cushion, pendant, plant, clothesRail, foldTable, mannequin, tv, lowTable, bed, garment, foldStacks, shoes, handbag };
 export { armchair, pouf, rug, bunk, dresser, wardrobe, openShelf, floorLamp, tableLamp, laptop, toilet, vanity, bathtub, shade } from './furn.js';
+const { shade, latheZ } = FN;
+const text = (ib, str, x, y, z, o = {}) => { ib.sb.mat(0, o.glow || 0, o.glow ? F_ALWAYS : 0, 0).hex(o.col || '#2a2a2a'); return writeText(ib.sb, str, x, y, z, o); };
 
 export const PI = Math.PI;
 // v range of band k (0 = top) of a texture painted in n horizontal bands
@@ -462,96 +466,55 @@ export function vendingIn(ib, x, z, a) {
 }
 
 // Front-loading washer (or a stacked dryer pair), back at z = 0
-export function washer(ib, x, z, a, kind = 'washer') {
-  const p = ib.at(x, z, a), mb = ib.mb;
-  const stack = kind === 'dryer', w = stack ? 0.78 : 0.68, hw = w / 2, d = 0.7, h = stack ? 1.9 : 1.0;
-  ib.m(L.PAINT, 0, F_GLASS).hex(stack ? '#e8e8e4' : '#f4f4f2');
-  mb.box(-hw, 0, 0, hw, h, d, { sides: 15 });
-  const doors = stack ? [0.5, 1.4] : [0.48];
-  for (const cy of doors) {
-    const r = stack ? 0.27 : 0.22;
-    ib.m(L.METAL).hex('#c8c8c4');
-    ringZ(mb, 0, cy, d + 0.005, r, r + 0.045, 16);
-    ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex('#3a4248');
-    discZ(mb, 0, cy, d + 0.002, r, 16);
+export function washer(ib, x, z, a, kind = 'washer', o = {}) {
+  const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, stack = kind === 'dryer', w = stack ? 0.78 : 0.68, hw = w / 2 - 0.005, d = 0.68, h = stack ? 1.9 : 1.02, acc = o.acc || '#2a7ad8';
+  ib.m(L.PAINT).hex('#26262a'); mb.box(-hw + 0.03, 0, 0.02, hw - 0.03, 0.06, d - 0.05, { sides: 15, top: false });
+  ib.m(L.PAINT, 0, F_GLASS).hex(o.col || '#f0f0ee'); mb.softBox(-hw, 0.05, 0, hw, h, d, 0.026, 63, 1, 1);
+  const cells = stack ? [[0.08, 0.48, 0.27], [0.99, 1.39, 0.27]] : [[0.08, 0.46, 0.225]];
+  for (const [y0, cy, r] of cells) {
+    const top = stack ? y0 + 0.88 : h - 0.03; ib.m(L.PAINT).hex('#1c2024'); discZ(mb, 0, cy, d + 0.002, r, 20);
+    // what is going round: a few soft lumps against the glass
+    for (let k = 0; k < 6; k++) { const t = rng.range(-2.7, -0.4), q = r * rng.range(0.25, 0.68); ib.m(L.I_FABRIC).hex(rng.pick(['#e8e4dc', '#8aa8c8', '#c85a5a', '#f0d890', '#5a6a8a', '#a8c8a0', '#e8b0b8'])); mb.blob(Math.cos(t) * q, cy + Math.sin(t) * q * 0.9, d + 0.004, r * 0.34, r * 0.26, 0.012, 9, 5, 0.12, k); }
+    latheZ(ib.gl.mat(0).hex('#c8dce4').alpha(0.2), 0, cy, [[r, d + 0.012], [r * 0.75, d + 0.04], [0.001, d + 0.052]], 20);
+    ib.m(L.METAL, 0, F_GLASS).hex('#c8ccd0'); latheZ(mb, 0, cy, [[r + 0.052, d], [r + 0.05, d + 0.022], [r + 0.02, d + 0.034], [r, d + 0.026], [r - 0.012, d + 0.004]], 26); ib.m(L.PAINT).hex('#3a3e44'); mb.softBox(r + 0.012, cy - 0.05, d + 0.01, r + 0.05, cy + 0.05, d + 0.05, 0.012, 63, 1, 1);
+    ib.m(L.PAINT).hex(acc); mb.softBox(-hw + 0.02, top - 0.14, d - 0.01, hw - 0.02, top - 0.02, d + 0.012, 0.012, 31, 1, 1); const on = rng.chance(0.5); ib.m(L.WHITE, on ? 1.5 : 0.3, F_ALWAYS).hex(on ? '#ff6a3a' : '#3a3230'); mb.quad(hw - 0.2, top - 0.105, d + 0.013, hw - 0.07, top - 0.105, d + 0.013, hw - 0.07, top - 0.055, d + 0.013, hw - 0.2, top - 0.055, d + 0.013);
+    for (let k = 0; k < 3; k++) { ib.m(L.PAINT).hex(['#f4f4f0', '#f4f4f0', '#ffd24a'][k]); discZ(mb, -hw + 0.09 + k * 0.07, top - 0.08, d + 0.0135, 0.02, 12); } ib.m(L.METAL).hex('#1c1c1e'); mb.box(0.03, top - 0.1, d + 0.012, 0.036, top - 0.06, d + 0.014, { sides: 4 });
   }
-  ib.m(L.PAINT).hex('#3a3a3c');
-  mb.box(-hw + 0.04, h - 0.16, d, hw - 0.04, h - 0.04, d + 0.012);
-  ib.m(L.WHITE, 1.4, F_ALWAYS).hex('#ff5030');
-  mb.box(hw - 0.16, h - 0.12, d + 0.012, hw - 0.08, h - 0.08, d + 0.016);
-  p.solid(-hw, 0, 0, hw, h, d);
-  p.take(-hw, 0, hw, d);
-  p.item(0, 1.0, d + 0.4, { label: stack ? 'Start a dryer' : 'Start a washer', act: 'machine', r: 0.7, kind });
-  p.emitter('washer', 0, 0.5, d);
-  p.end();
+  p.solid(-hw, 0, 0, hw, h, d); p.take(-hw, 0, hw, d); if (o.item !== false) p.item(0, 1.0, d + 0.4, { label: stack ? 'Start a dryer' : 'Start a washer', act: 'machine', r: 0.7, kind }); if (o.item !== false) p.emitter('washer', 0, 0.5, d); p.end();
 }
 
 // Arcade cabinet, back at z = 0 (screen toward +z). kind: 'video' | 'crane' | 'medal' | 'rhythm'
 export function arcadeCab(ib, x, z, a, kind = 'video') {
   const rng = ib.rng, p = ib.at(x, z, a), mb = ib.mb;
-  const body = rng.pick(['#1a1a2a', '#2a1a1a', '#f0f0f0', '#1a2a3a', '#e83a5a', '#2a2a2a']);
   if (kind === 'crane') {
-    const w = 0.95, hw = w / 2, d = 0.95;
-    ib.m(L.PAINT).hex(rng.pick(['#e85a9a', '#3a8ae8', '#f0c020', '#5ac85a']));
-    mb.box(-hw, 0, 0, hw, 0.85, d, { sides: 15 });
-    mb.box(-hw, 1.95, 0, hw, 2.2, d, { sides: 15 });
-    ib.m(L.WHITE, 1.8, F_ALWAYS).hex(rng.pick(['#ffe0f0', '#e0f0ff', '#fff4c0']));
-    mb.box(-hw + 0.04, 2.05, d, hw - 0.04, 2.17, d + 0.01);
-    ib.m(L.METAL).hex('#d0d0d0');
-    for (const [xx, zz] of [[-hw, 0], [hw - 0.04, 0], [-hw, d - 0.04], [hw - 0.04, d - 0.04]]) mb.box(xx, 0.85, zz, xx + 0.04, 1.95, zz + 0.04);
-    // prizes: a heap of plush toys
-    for (let k = 0; k < 26; k++) {
-      ib.m(L.PAINT).hex(rng.pick(['#f4d0e0', '#a0d8f0', '#f8e080', '#c0e8a0', '#f4f0e8', '#e8a060', '#d0a0e8']));
-      const s = rng.range(0.07, 0.12);
-      mb.blob(rng.range(-hw + 0.12, hw - 0.12), 0.85 + s + rng.range(0, 0.15), rng.range(0.12, d - 0.15), s, s * 0.9, s, 6, 4, 0.1, k);
-    }
-    ib.m(L.METAL).hex('#e0c040');
-    mb.box(-0.03, 1.55, d / 2 - 0.03, 0.03, 1.95, d / 2 + 0.03);
-    mb.box(-0.08, 1.48, d / 2 - 0.08, 0.08, 1.55, d / 2 + 0.08);
-    ib.gl.mat(0).hex('#e8f0f4').alpha(0.14);
-    faceZ(ib.gl, -hw, 0.85, hw, 1.95, d, 0, 0, 1, 1);
-    ib.gl.quad(hw, 0.85, d, hw, 0.85, 0, hw, 1.95, 0, hw, 1.95, d);
-    ib.gl.quad(-hw, 0.85, 0, -hw, 0.85, d, -hw, 1.95, d, -hw, 1.95, 0);
-    ib.m(L.PAINT).hex('#202020');
-    mb.box(-0.25, 0.85, d, 0.25, 0.92, d + 0.12);
-    p.solid(-hw, 0, 0, hw, 2.2, d);
-    p.take(-hw, 0, hw, d + 0.5);
-    p.item(0, 1.0, d + 0.45, { label: 'Play the crane game', act: 'crane', r: 0.8 });
-    p.light(0, 1.8, d / 2, '#fff0f8', 0.5, 2.5);
-    p.end();
-    return;
+    const w = 0.95, hw = w / 2, d = 0.95, col = rng.pick(['#f078b0', '#4aa0f0', '#f4c838', '#6ad08a', '#f4f4f2', '#a878e8']), c2 = rng.pick(['#ffffff', '#ffe45a', '#ff8ac0']), lit = rng.pick(['#ffe0f0', '#e0f0ff', '#fff4c0']);
+    ib.m(L.PAINT).hex('#26262a'); mb.rbox(-hw + 0.04, 0, 0.04, hw - 0.04, 0.06, d - 0.04, 0.08, 4, 0.004); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(col); mb.rbox(-hw, 0.06, 0, hw, 0.84, d, 0.1, 5, 0.02, true); mb.rbox(-hw, 1.95, 0, hw, 2.2, d, 0.1, 5, 0.03, true);
+    ib.m(L.WHITE, 1.7, F_ALWAYS).hex(lit); mb.softBox(-hw + 0.13, 2.0, d - 0.01, hw - 0.13, 2.15, d + 0.008, 0.02, 31, 1, 1); text(ib, rng.pick(['CATCH!', 'LUCKY CLAW', 'FLUFFY', 'PRIZE', 'GET IT!', 'POM POM']), 0, 2.035, d + 0.012, { glow: 0.2, col: shade(col, 0.55), face: 'round', size: 0.1, maxW: 0.6 });
+    for (const [s, e] of [[-1, 0.06], [1, 0.06], [-1, d - 0.06], [1, d - 0.06]]) { ib.m(L.METAL, 0, F_GLASS).hex('#d8dadc'); mb.rod(s * (hw - 0.06), 0.84, e, s * (hw - 0.06), 1.96, e, 0.02, 0.02, 9, false); } ib.m(L.WHITE, 2.2, F_ALWAYS).hex(lit); for (const s of [-1, 1]) mb.rod(s * (hw - 0.095), 0.86, d - 0.1, s * (hw - 0.095), 1.94, d - 0.1, 0.008, 0.008, 6, false);
+    ib.m(L.PAINT).hex('#e8f0f4'); mb.flat(-hw + 0.06, 0.06, hw - 0.06, d - 0.06, 0.845, 1); ib.m(L.PAINT).hex(shade(col, 1.1)); mb.quad(-hw + 0.07, 0.85, 0.065, hw - 0.07, 0.85, 0.065, hw - 0.07, 1.94, 0.065, -hw + 0.07, 1.94, 0.065);
+    // a heap of soft toys with ears, one kind to a machine as often as not
+    const one = rng.chance(0.5) ? rng.pick(['#f4d0e0', '#a0d8f0', '#f8e080', '#f4f0e8', '#d8a070']) : null; for (let k = 0; k < 20; k++) { const c = one || rng.pick(['#f4d0e0', '#a0d8f0', '#f8e080', '#c0e8a0', '#f4f0e8', '#e8a060', '#d0a0e8']), s = rng.range(0.075, 0.11), q = rng.range(-hw + 0.17, hw - 0.17), e = rng.range(0.17, d - 0.3), y = 0.84 + s * 0.85 + (k > 11 ? rng.range(0.08, 0.17) : 0); if (q < -0.12 && e > d - 0.42) continue; ib.m(L.I_PLUSH).hex(c); mb.blob(q, y, e, s, s * 0.9, s * 0.9, 9, 6, 0.04, k); for (const u of [-1, 1]) mb.blob(q + u * s * 0.55, y + s * 0.82, e, s * 0.3, s * 0.34, s * 0.16, 6, 4, 0, 1); ib.m(L.PAINT).hex('#2a2220'); for (const u of [-1, 1]) mb.blob(q + u * s * 0.32, y + s * 0.15, e + s * 0.86, 0.007, 0.009, 0.004, 5, 3, 0, 1); }
+    ib.gl.mat(0).hex(col).alpha(0.3); ib.gl.box(-hw + 0.08, 0.85, d - 0.34, -0.14, 1.02, d - 0.09, { sides: 15 });
+    // the gantry and its claw
+    ib.m(L.METAL, 0, F_GLASS).hex('#c8ccd0'); mb.rod(-hw + 0.08, 1.9, 0.5, hw - 0.08, 1.9, 0.5, 0.012, 0.012, 7, false); ib.m(L.PAINT).hex(c2); mb.softBox(-0.03, 1.8, 0.42, 0.15, 1.93, 0.58, 0.03, 63, 1, 1); ib.m(L.METAL, 0, F_GLASS).hex('#e0e2e4'); mb.rod(0.06, 1.52, 0.5, 0.06, 1.8, 0.5, 0.01, 0.01, 7, false); mb.blob(0.06, 1.5, 0.5, 0.05, 0.035, 0.05, 11, 7, 0, 1); for (let k = 0; k < 3; k++) { const t = k * 2.094 + 0.5, c = Math.cos(t), s = Math.sin(t); mb.tube([[0.06 + c * 0.03, 1.49, 0.5 + s * 0.03], [0.06 + c * 0.1, 1.43, 0.5 + s * 0.1], [0.06 + c * 0.09, 1.34, 0.5 + s * 0.09], [0.06 + c * 0.035, 1.31, 0.5 + s * 0.035]], 0.008, 5); }
+    ib.gl.mat(0).hex('#e8f0f4').alpha(0.13); faceZ(ib.gl, -hw + 0.06, 0.85, hw - 0.06, 1.95, d - 0.02, 0, 0, 1, 1); for (const s of [-1, 1]) { const q = s * (hw - 0.012); if (s > 0) ib.gl.quad(q, 0.85, d - 0.06, q, 0.85, 0.06, q, 1.95, 0.06, q, 1.95, d - 0.06); else ib.gl.quad(q, 0.85, 0.06, q, 0.85, d - 0.06, q, 1.95, d - 0.06, q, 1.95, 0.06); }
+    // the panel: a stick, two lit buttons, the coin slot, the chute
+    ib.m(L.PAINT).hex('#f4f4f2'); mb.softBox(-0.28, 0.78, d - 0.03, 0.34, 0.87, d + 0.15, 0.03, 63, 1, 1); ib.m(L.METAL).hex('#3a3c40'); mb.rod(-0.17, 0.86, d + 0.07, -0.17, 0.94, d + 0.07, 0.006, 0.006, 6, false); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex('#d8202a'); mb.blob(-0.17, 0.955, d + 0.07, 0.022, 0.022, 0.022, 10, 7, 0, 1); for (const [q, c] of [[0.02, '#ff5a5a'], [0.14, '#4ab0ff']]) { ib.m(L.WHITE, 1.4, F_ALWAYS).hex(c); mb.lathe(q, 0.868, d + 0.07, [[0.034, 0], [0.032, 0.014], [0.001, 0.018]], 14, { caps: 0 }); }
+    ib.m(L.PAINT).hex('#1c1c20'); mb.softBox(-0.36, 0.22, d - 0.02, -0.06, 0.5, d + 0.006, 0.02, 31, 1, 1); ib.m(L.METAL, 0, F_GLASS).hex('#b8bcc0'); mb.softBox(0.16, 0.4, d - 0.01, 0.32, 0.66, d + 0.012, 0.01, 31, 1, 1); ib.m(L.WHITE, 1.2, F_ALWAYS).hex('#ffd24a'); mb.quad(0.2, 0.55, d + 0.013, 0.28, 0.55, d + 0.013, 0.28, 0.6, d + 0.013, 0.2, 0.6, d + 0.013);
+    p.solid(-hw, 0, 0, hw, 2.2, d); p.take(-hw, 0, hw, d + 0.5); p.item(0, 1.0, d + 0.45, { label: 'Play the crane game', act: 'crane', r: 0.8 }); p.light(0, 1.8, d / 2, '#fff0f8', 0.5, 2.5); p.end(); return;
   }
-  const w = kind === 'medal' ? 1.2 : 0.75, hw = w / 2, d = 0.85;
-  ib.m(L.PAINT, 0, F_GLASS).hex(body);
-  mb.box(-hw, 0, 0, hw, 0.82, d, { sides: 15 });
-  mb.box(-hw, 0.82, 0, hw, 1.85, 0.45, { sides: 15 });
-  mb.box(-hw, 1.85, 0, hw, 2.05, 0.6, { sides: 15 });
-  // the screen, tilted back a little, in bands of colour like a game in attract mode
-  const scr = [['#1a2a6a', '#3a7ae8', '#f8d040'], ['#0a0a1a', '#e83a5a', '#40e8f0'], ['#2a1a4a', '#a050f0', '#f0f0f0'], ['#103a20', '#40d060', '#f8e060']][rng.int(0, 3)];
-  const y0 = 0.98, y1 = 1.7, zb = 0.45, zt = 0.4;
-  for (let k = 0; k < 3; k++) {
-    ib.m(L.WHITE, 1.3, F_ALWAYS).hex(scr[k]);
-    const ya = y0 + (y1 - y0) * (k / 3), yb = y0 + (y1 - y0) * ((k + 1) / 3);
-    const za = zb + (zt - zb) * (k / 3), zc = zb + (zt - zb) * ((k + 1) / 3);
-    mb.quad(-hw + 0.06, ya, za + 0.005, hw - 0.06, ya, za + 0.005, hw - 0.06, yb, zc + 0.005, -hw + 0.06, yb, zc + 0.005);
-  }
-  ib.m(L.WHITE, 2.0, F_ALWAYS).hex(rng.pick(['#ffd040', '#40e0ff', '#ff60a0', '#a0ff60']));
-  mb.box(-hw + 0.04, 1.88, 0.6, hw - 0.04, 2.02, 0.61);
-  // control panel with buttons and a stick
-  ib.m(L.PAINT).hex('#202020');
-  mb.box(-hw, 0.82, 0.45, hw, 0.92, d, { sides: 15 });
-  for (let k = 0; k < (kind === 'rhythm' ? 4 : 3); k++) {
-    ib.m(L.PAINT, 0.6, F_ALWAYS).hex(['#e83a3a', '#3a8ae8', '#f8d040', '#40d060'][k]);
-    mb.cyl(0.05 + k * 0.08, 0.92, 0.68, 0.025, 0.025, 0.015, 8, 1);
-  }
-  ib.m(L.PAINT).hex('#c82020');
-  mb.cyl(-0.16, 0.92, 0.66, 0.008, 0.008, 0.08, 5, 0);
-  mb.blob(-0.16, 1.02, 0.66, 0.025, 0.025, 0.025, 6, 4, 0, 2);
-  p.solid(-hw, 0, 0, hw, 2.05, d);
-  p.take(-hw, 0, hw, d + 0.6);
-  p.item(0, 1.1, d + 0.4, { label: 'Play a credit', act: 'arcade', r: 0.75 });
-  p.end();
-  stool(ib, ...[p.lx(0, d + 0.45), p.lz(0, d + 0.45)], a + PI, 0.6, '#2a2a2a', '#202020');
+  const wide = kind === 'medal', w = wide ? 1.2 : 0.75, hw = w / 2 - 0.01, d = 0.86, body = rng.pick(['#f0f0ee', '#26282e', '#f0f0ee', '#e8e4d8', '#d8303a', '#2a4a9a']), trim = rng.pick(['#e85a9a', '#3a9ae8', '#f4c020', '#5ac88a', '#8a5ae0']);
+  ib.m(L.PAINT).hex('#1c1c20'); mb.box(-hw + 0.04, 0, 0.04, hw - 0.04, 0.05, 0.56, { sides: 15, top: false }); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(body); mb.rbox(-hw + 0.02, 0.05, 0.02, hw - 0.02, 0.76, 0.6, 0.06, 4, 0.01); mb.softBox(-hw, 0.8, 0.0, hw, 1.68, 0.5, 0.07, 63, 1, 1); ib.m(L.PAINT).hex(trim); mb.softBox(-hw - 0.004, 0.72, 0.28, hw + 0.004, 0.84, d, 0.04, 63, 1, 1); for (const s of [-1, 1]) mb.softBox(s * hw - 0.012, 0.9, 0.06, s * hw + 0.012, 1.58, 0.44, 0.01, 63, 1, 1);
+  ib.m(L.PAINT).hex('#141418'); mb.softBox(-hw + 0.045, 0.92, 0.47, hw - 0.045, 1.62, 0.508, 0.03, 31, 1, 1); const X0 = -hw + 0.09, X1 = hw - 0.09, Y0 = 0.97, Y1 = 1.57, Z = 0.51, g = rng.int(0, 3), px = (c, e, x0, y0, x1, y1, k = 1) => { ib.m(L.WHITE, e, F_ALWAYS).hex(c); const u = (t) => X0 + (X1 - X0) * t, v = (t) => Y0 + (Y1 - Y0) * t; mb.quad(u(x0), v(y0), Z + k * 0.0006, u(x1), v(y0), Z + k * 0.0006, u(x1), v(y1), Z + k * 0.0006, u(x0), v(y1), Z + k * 0.0006); };
+  if (g === 0) { px('#0c1230', 1, 0, 0, 1, 1, 0); for (let i = 0; i < 12; i++) px('#8ac8ff', 1.4, rng.next() * 0.97, rng.next() * 0.97, 0, 0, 1); for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { px(['#ff5a8a', '#5affb0', '#ffd24a'][j], 1.5, 0.12 + i * 0.16, 0.6 + j * 0.12, 0.21 + i * 0.16, 0.67 + j * 0.12); px(['#ff5a8a', '#5affb0', '#ffd24a'][j], 1.5, 0.145 + i * 0.16, 0.575 + j * 0.12, 0.185 + i * 0.16, 0.6 + j * 0.12); } px('#f4f8ff', 1.6, 0.44, 0.08, 0.56, 0.12); px('#f4f8ff', 1.6, 0.48, 0.12, 0.52, 0.18); px('#ff5a3a', 1.8, 0.495, 0.24, 0.505, 0.36); }
+  else if (g === 1) { px('#4a78c8', 1, 0, 0.35, 1, 1, 0); px('#e8a05a', 1, 0, 0, 1, 0.35, 0); px('#f4d8a8', 1.2, 0.62, 0.62, 0.82, 0.86); px('#ffd83a', 1.5, 0.04, 0.9, 0.44, 0.95, 2); px('#ffd83a', 1.5, 0.66, 0.9, 0.96, 0.95, 2); for (const [q, c] of [[0.24, '#d8303a'], [0.68, '#2a4ad8']]) { px(c, 1.2, q, 0.3, q + 0.11, 0.55, 2); px('#f4c8a0', 1.2, q + 0.02, 0.55, q + 0.09, 0.64, 2); px('#2a2a30', 1, q, 0.14, q + 0.04, 0.3, 2); px('#2a2a30', 1, q + 0.07, 0.14, q + 0.11, 0.3, 2); px(c, 1.2, q + (q < 0.5 ? 0.1 : -0.12), 0.46, q + (q < 0.5 ? 0.23 : 0.01), 0.51, 2); } }
+  else if (g === 2) { px('#201034', 1, 0, 0, 1, 1, 0); for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) if (j < 3 + ((i * 5) % 4)) px(['#ff4a6a', '#ffd23a', '#4ae08a', '#4ab0ff', '#c86aff'][rng.int(0, 4)], 1.3, 0.09 + i * 0.1, 0.05 + j * 0.095, 0.18 + i * 0.1, 0.135 + j * 0.095); px('#f4f4ff', 1.3, 0.76, 0.6, 0.94, 0.85); }
+  else { px('#58b0f0', 1, 0, 0.5, 1, 1, 0); px('#5ab04a', 1, 0, 0, 1, 0.5, 0); ib.m(L.WHITE, 0.9, F_ALWAYS).hex('#5a5c64'); mb.quad(X0 + 0.02, Y0, Z + 0.001, X1 - 0.02, Y0, Z + 0.001, 0.03, (Y0 + Y1) / 2, Z + 0.001, -0.03, (Y0 + Y1) / 2, Z + 0.001); px('#d8202a', 1.4, 0.4, 0.08, 0.6, 0.2, 3); px('#1c1c20', 1, 0.38, 0.06, 0.45, 0.12, 4); px('#1c1c20', 1, 0.55, 0.06, 0.62, 0.12, 4); px('#ffffff', 1.4, 0.06, 0.88, 0.36, 0.94, 2); }
+  ib.gl.mat(0).hex('#dfe8f0').alpha(0.1); ib.gl.quad(X0, Y0, 0.516, X1, Y0, 0.516, X1, Y1, 0.516, X0, Y1, 0.516);
+  ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(body); mb.softBox(-hw, 1.7, 0.02, hw, 1.95, 0.46, 0.05, 63, 1, 1); ib.m(L.WHITE, 1.6, F_ALWAYS).hex(trim); mb.softBox(-hw + 0.05, 1.745, 0.45, hw - 0.05, 1.905, 0.467, 0.02, 31, 1, 1); text(ib, rng.pick(['STAR KITE', 'GEM DROP', 'IRON PALM', 'NIGHT LAP', 'TURBO OTTER', 'MOON RAID', 'PUZZLE PUDDING', 'DRAGON GATE']), 0, 1.79, 0.47, { glow: 1.2, col: '#ffffff', face: 'heavy', size: 0.095, maxW: w - 0.16 });
+  for (const q of wide ? [-0.28, 0.28] : [0]) { ib.m(L.METAL).hex('#2a2c30'); mb.lathe(q - 0.2, 0.838, 0.68, [[0.045, 0], [0.04, 0.006]], 12); mb.rod(q - 0.2, 0.84, 0.68, q - 0.2, 0.92, 0.68, 0.006, 0.006, 6, false); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex('#d8202a'); mb.blob(q - 0.2, 0.935, 0.68, 0.021, 0.021, 0.021, 10, 7, 0, 1); for (let k = 0; k < 6; k++) { ib.m(L.WHITE_GLOSS, 0.25, F_ALWAYS).hex(['#e83a3a', '#3a8ae8', '#f8d040', '#40d060', '#f4f4f0', '#e87ab8'][k]); mb.lathe(q - 0.05 + (k % 3) * 0.085, 0.838, 0.64 + Math.floor(k / 3) * 0.085 - (k % 3) * 0.012, [[0.026, 0], [0.025, 0.012], [0.001, 0.015]], 11, { caps: 0 }); } }
+  ib.m(L.METAL, 0, F_GLASS).hex('#a8acb0'); mb.softBox(-0.09, 0.36, 0.59, 0.09, 0.6, 0.61, 0.008, 31, 1, 1); ib.m(L.WHITE, 1.2, F_ALWAYS).hex('#ff5a3a'); for (const s of [-1, 1]) mb.quad(s * 0.04 - 0.012, 0.5, 0.6115, s * 0.04 + 0.012, 0.5, 0.6115, s * 0.04 + 0.012, 0.54, 0.6115, s * 0.04 - 0.012, 0.54, 0.6115);
+  p.solid(-hw, 0, 0, hw, 1.95, d); p.take(-hw, 0, hw, d + 0.6); p.item(0, 1.1, d + 0.4, { label: 'Play a credit', act: 'arcade', r: 0.75 }); const q = [p.lx(0, d + 0.4), p.lz(0, d + 0.4)]; p.end(); FN.stool(ib, q[0], q[1], a + PI, 0.48, '#c8ccd0', trim, 'round');
 }
 
 // Back bar: shelves of bottles lit from behind, a mirror strip, at height y0, back at z = 0

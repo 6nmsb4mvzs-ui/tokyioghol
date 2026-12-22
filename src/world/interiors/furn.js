@@ -13,6 +13,18 @@ export const shade = (hex, k) => {
   return '#' + ((1 << 24) | (f(n >> 16) << 16) | (f((n >> 8) & 255) << 8) | f(n & 255)).toString(16).slice(1);
 };
 // four legs under a w x d rectangle centred on (0, cz), splayed outward by s, r at the top
+// a turned shape round an axis along z: profile [[radius, z], ...]; the outside is drawn when z
+// rises along the profile, the inside when it falls
+export function latheZ(mb, cx, cy, prof, seg = 16) {
+  const n = prof.length; mb.grow(n * (seg + 1), (n - 1) * seg * 6); const base = mb.n;
+  for (let i = 0; i < n; i++) {
+    const [r, z] = prof[i], same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6; let a = prof[i], b = prof[i];
+    if (i > 0 && !same(prof[i - 1], prof[i])) a = prof[i - 1]; if (i < n - 1 && !same(prof[i + 1], prof[i])) b = prof[i + 1];
+    let dr = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dr, dz) || 1; dr /= l; dz /= l;
+    for (let k = 0; k <= seg; k++) { const t = (k / seg) * PI * 2, c = Math.cos(t), s = Math.sin(t); mb.vert(cx + c * r, cy + s * r, z, dz * c, dz * s, -dr, k / seg, i / n); }
+  }
+  const st = seg + 1; for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) { const p = base + i * st + k; mb.tri(p, p + 1, p + st); mb.tri(p + 1, p + st + 1, p + st); }
+}
 function legs(mb, w, d, h, r, s = 0.03, cz = 0, seg = 7) {
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mb.rod(a * w / 2, h, cz + b * d / 2, a * (w / 2 + s), 0, cz + b * (d / 2 + s), r, r * 0.62, seg);
 }

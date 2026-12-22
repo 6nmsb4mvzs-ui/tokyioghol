@@ -200,6 +200,8 @@ export function cover(ib, x, y, z, w, h, rng, lean = 0.03, d = 0.006) {
 // a run of books on edge from x0 to x1
 export function spines(ib, x0, x1, y, zf, h, rng, o = {}) {
   const mb = ib.mb;
+  // sets of one series stand together: one body, its volumes marked by thin joints and a title band
+  if (o.run) { for (let x = x0; x < x1 - 0.03;) { const n = rng.int(3, o.run + 3), w = Math.min(x1 - x, n * 0.024), hh = h * rng.range(0.84, 1), c = rng.pick(o.pal || [...EARTH, ...BRIGHT]), z = zf - rng.range(0, 0.012); ib.m(L.PAINT).hex(c); mb.box(x, y, zf - 0.16, x + w - 0.003, y + hh, z, { sides: 14 }); ib.m(L.PAINT).hex(shade(c, 0.45)); for (let i = 1; i < n; i += 2) { const q = x + i * 0.024; if (q < x + w - 0.008) mb.quad(q - 0.0012, y, z + 0.0006, q + 0.0012, y, z + 0.0006, q + 0.0012, y + hh, z + 0.0006, q - 0.0012, y + hh, z + 0.0006); } ib.m(L.PAINT).hex('#f4f0e4'); mb.quad(x + 0.002, y + hh * 0.7, z + 0.0005, x + w - 0.005, y + hh * 0.7, z + 0.0005, x + w - 0.005, y + hh * 0.88, z + 0.0005, x + 0.002, y + hh * 0.88, z + 0.0005); x += w; } return; }
   for (let x = x0; x < x1 - 0.015;) { const w = Math.min(x1 - x, rng.range(0.018, 0.044)), hh = h * rng.range(0.78, 1), c = rng.pick(o.pal || [...EARTH, ...BRIGHT]); ib.m(L.PAINT).hex(c); mb.box(x, y, zf - 0.16, x + w - 0.002, y + hh, zf - rng.range(0, 0.02), { sides: 14 }); x += w; }
 }
 export function deck(ib, x, y, z, rng) {
