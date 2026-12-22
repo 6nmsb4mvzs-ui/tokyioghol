@@ -1,5 +1,70 @@
 # Tokyo Nights: development log
 
+## v0.21.0: real places, and every floor of the houses
+
+### What changed
+
+**Who is where (`src/world/interiors/brands.js`, `names.js`, `place.js`)**
+- **Real shops and chains:** 309 brands with a look, the trades they take and how many
+  branches the city can carry. 1,011 branches stand in it. Flagships only take the big
+  fronts of Ginza, Omotesandō, Harajuku, Shibuya and Shinjuku; streetwear goes to Harajuku,
+  electronics and figures to Akihabara, vintage to Shimokitazawa and Kōenji; the edge of the
+  map gets convenience stores, supermarkets and workwear.
+- **Real independents:** 1,188 bars, cafés, restaurants and small shops carry names from the
+  neighbourhood they stand in, collected from OpenStreetMap. Japanese names are translated.
+  Everybody else has an invented name.
+- **Lettering only:** no logos, mascots or slogans. Places with a real name never sell
+  anything under the counter (`build.js` drops such items); hotels by the hour, host clubs,
+  clinics, police boxes, embassies and homes keep invented names.
+- **Name boards** (`shopsigns.js`) on the street for the places behind them.
+
+**Upper floors (`floors.js`, `cores.js`, `flat.js`, `src/ui/lift.js`)**
+- **7,143 entrance halls** with a lift or stairs, and about 20,900 flats behind the doors of
+  open corridors. 3,008 houses have their own stairs and an upper floor.
+- **Nothing is there until it is needed:** a storey is planned, built and opened when its lift
+  sets off, its stairs are near or its door is a few steps away, and dropped again afterwards.
+
+**Rooms**
+- **Furniture (`furn.js`, `wares.js`, `dishes.js`, `tradekit.js`, `workkit.js`, `workkit2.js`):**
+  rounded edges, cushions, turned legs, real garments, food on plates, and goods on shelves.
+- **Homes (`homes.js`):** real floor plans with entry, bath, kitchen and bedrooms, 15 kinds of
+  households. Nothing tall stands before a window or in the swing of a door.
+- **Shops (`retail.js`)** follow a recipe per brand or trade: walls, islands, one thing you
+  remember, till, fitting rooms, window display.
+- **Bars and clubs (`nightlife.js`)**, over 40 looks; **cafés and restaurants (`dining.js`)**,
+  over 80; **other trades (`trades.js`, `tradehalls.js`)**: salons, clinics, banks, arcades,
+  karaoke, cinemas, capsule hotels, convenience stores.
+- **Places of work and exercise (`works.js`)**, 68 looks: gyms with racks and treadmills,
+  boxing rings, offices with desk islands and glass meeting rooms, language and art schools,
+  photo and recording studios, tailors, warehouses, storage units, garages, workshops, office
+  and hotel lobbies, department stores, police boxes, vending corners and smoking rooms.
+- **Placing (`serve.js`):** pieces line up along walls and in rows, know which walls have
+  windows, and leave the way from the door free. Rows start where the wall furniture ends.
+
+### Checks
+
+| | v0.20.1 | v0.21.0 |
+|---|---|---|
+| Street-level rooms | 11,874 | 18,363 |
+| Halls with a lift or stairs to the floors above | 0 | 7,143 |
+| Flats off open corridors | 0 | about 20,900 |
+| Draw calls on the same two streets, day / night | 894 / 1,452 | 824 / 1,461 |
+
+- All 18,363 street-level rooms build without an error; six are less than two thirds
+  walkable (three small music venues, two narrow houses, a cinema). Samples of upper floors, corridor
+  flats and houses (160 buildings each) build without an error too; two small flats among them
+  are only half walkable.
+- All 2,199 places with a real name were built and searched: none sells anything under the
+  counter. The same search finds such items in invented places.
+- In the game: walked into shops, a club, a sushi bar, a gym, lobbies and a department store,
+  took a lift up to a photo studio, climbed the stairs of a house and saved the game up there.
+- **Lettering** lost thin strokes at a distance (`materials.js`): fixed for all sign letters.
+- **Memory:** a room's vertex buffers now serve the next room (`build.js`). Full garbage
+  collections while building 171 rooms went from 24 to 6. Half of the build steps take under
+  7 ms, 90 % under 17 ms; a step that meets one of those collections still takes about 120 ms.
+- Still open: about 790 buildings (6 % of those with walls) have no way in. 743 of them stand
+  in the middle of a block without a side on any street.
+
 ## v0.20.1: the rivers, rebuilt
 
 A pass over every river and canal: 110 overhead views, a height comparison every half

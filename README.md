@@ -8,14 +8,17 @@ and canals lined with cherry trees, a big central park, shrines, beaches,
 promenades, quays and a container port. There is a full day/night cycle and
 changing weather.
 
-About 11,800 buildings, nearly nine in ten of those with walls, can be walked into, each
-with its own theme (about 160 of them): convenience stores, streetwear, designer,
-vintage and sneaker shops, ramen, sushi, yakiniku and curry shops, cafés and
-kissaten, bars, listening bars and techno clubs, karaoke boxes, pachinko parlours,
-game centres, cinemas, bowling alleys, gyms, salons, tattoo studios, clinics, offices,
-studios, classrooms, warehouses and homes from a capsule-sized studio to a penthouse.
-Doors open, lights switch on and off, and you can sit down, play a crane game or get
-a can from a vending machine with **E**. Nothing is required: there are no missions.
+About 12,700 buildings can be walked into, on every floor: lifts, staircases and corridors
+lead to flats, offices, bars and studios upstairs. Shopping streets carry real names where
+you would expect them (flagships in Ginza, Omotesandō and Shibuya, streetwear in Harajuku,
+electronics and figures in Akihabara, vintage in Shimokitazawa and Kōenji), small bars,
+cafés and restaurants are named after real ones of each neighbourhood, and the interiors
+follow what the place is known for. There are bars, listening bars and clubs, kissaten,
+ramen, sushi and yakiniku shops, karaoke boxes, pachinko parlours, cinemas, gyms, salons,
+clinics, offices, studios, schools, workshops, hotels, department stores and homes from a
+capsule-sized studio to a two-storey house. A room is only loaded and drawn when you are
+at its door. Doors open, lights switch on and off, and you can sit down, play a crane game
+or get a can from a vending machine with **E**. Nothing is required: there are no missions.
 
 Cars, trains, buses, pedestrians and animals move through the city; the rooms you
 walk into are open but empty.
@@ -120,9 +123,17 @@ Open `game/index.html` in a browser to test. To publish an update, raise `build`
 Project layout:
 
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision, and visibility culling (`visibility.js`: distance, LOD, frustum and occlusion)
-- `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), the theme catalogue (`themes.js`), room and door building (`build.js`), furniture (`parts.js`, `parts2.js`), layouts per kind (`layouts.js`, `rooms.js`, `homes.js`) and the run-time manager (`manager.js`)
+- `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), the theme catalogue (`themes.js`), room and door building (`build.js`), real names and where they may stand (`brands.js`, `names.js`, `place.js`), upper floors (`floors.js`, `cores.js`), furniture and goods (`furn.js`, `wares.js`, `dishes.js`, `parts.js`, `tradekit.js`, `workkit.js`), rooms by trade (`homes.js`, `retail.js`, `nightlife.js`, `dining.js`, `trades.js`, `works.js`) and the run-time manager (`manager.js`)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer
 - `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`), camera and input
 - `src/ui/`: HUD, map, menus, update checker
 - `src/audio/`: procedural soundscape and the venues' synthesized background music (`music.js`)
 - `macos/`: launcher and installer scripts; `Tokyo Nights.app` is the double-click launcher
+
+## Credits
+
+- Names of shops, bars, cafés and restaurants by district come from OpenStreetMap:
+  © OpenStreetMap contributors, available under the
+  [Open Database License (ODbL)](https://www.openstreetmap.org/copyright).
+- Brand and shop names belong to their owners. They appear as plain lettering only, without
+  logos or artwork. None of these companies made, sponsored or approved this game.

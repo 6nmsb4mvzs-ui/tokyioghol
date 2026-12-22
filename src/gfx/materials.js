@@ -600,7 +600,14 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
           float dd = distance(vWPos.xz, cameraPosition.xz);
           float fade = smoothstep(uFadeFar - 40.0, uFadeFar, dd);
           if (fade > 0.0 && h12(gl_FragCoord.xy) < fade) discard;
-        }` : ''}`)
+        }` : ''}
+        // the letters: seen small, their strokes fade into the clear ground of the smaller mip
+        // levels; what is left of them is made up for, or thin strokes would drop out
+        if (vMapUv.y < ${(atlas.userData.glyphV || 0).toFixed(6)}) {
+          vec2 ts = vec2(textureSize(map, 0)), gx = dFdx(vMapUv) * ts, gy = dFdy(vMapUv) * ts;
+          float la = dot(gx, gx), lb = dot(gy, gy), mip = 0.5 * log2(max(max(min(la, lb), max(la, lb) / 64.0), 1.0));
+          diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + 0.55 * min(mip, 3.2)));
+        }`)
       .replace('#include <emissivemap_fragment>', `
         {
           bool always = (fl & 4) != 0;

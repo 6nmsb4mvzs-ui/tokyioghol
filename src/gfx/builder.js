@@ -114,6 +114,11 @@ export class MeshBuilder {
     return dy;
   }
 
+  // scratch arrays handed on from one short-lived builder to the next (toGeometry copies what it
+  // needs): a room's worth of them is tens of megabytes, too much to throw away each time
+  give() { return this.cap > 600000 ? null : { cap: this.cap, icap: this.icap, pos: this.pos, nrm: this.nrm, uv: this.uv, col: this.col, dat: this.dat, idx: this.idx }; }
+  adopt(a) { if (a) Object.assign(this, a); return this; }
+
   get empty() { return this.ni === 0; }
 
   grow(nv, ni) {

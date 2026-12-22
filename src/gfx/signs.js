@@ -674,6 +674,7 @@ export async function buildSignAtlas(renderer, onProgress, transit = null) {
   if (typeof window !== 'undefined') { window.__atlasUsed = pk.used; window.__glyphRows = gh; }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.glyphV = 1 - (pk.used + 8) / H;      // the letters lie below this v (materials.js)
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;

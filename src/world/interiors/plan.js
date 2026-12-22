@@ -223,7 +223,7 @@ function planCore(b, city, rng, F, si, slot) {
   const front = f.g === L.G_SHOP || f.g === L.G_RESTAURANT || f.g === L.G_WOODSHOP || f.g === L.G_LOBBY || f.g === L.G_APT_ENTRANCE;
   const lodge = f.g === L.G_APT_ENTRANCE || slot === 'hall' || b.type === 'hotel';
   const wide = !stairs && (avail >= 13.5 || f.g === L.G_LOBBY || (lodge && avail >= 6));
-  const iw = stairs ? Math.max(1.06, Math.min(1.25, avail * 0.13)) : wide ? Math.min(3.4, avail * 0.45) : Math.max(1.72, Math.min(2.3, avail * 0.21));
+  const iw = stairs ? Math.max(1.06, Math.min(1.25, avail * 0.13)) : wide ? Math.max(1.72, Math.min(3.4, avail * 0.45)) : Math.max(1.72, Math.min(2.3, avail * 0.21));
   if (avail < iw) return null;
   let len, st = null;
   if (stairs) {

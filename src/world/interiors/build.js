@@ -17,6 +17,11 @@ import { FRONT_T } from './plan.js';
 
 const INDOOR = new Map([[L.PAINT, L.I_CLEAN], [L.WOOD, L.I_GRAIN], [L.METAL, L.I_METAL]]);
 
+// The big vertex arrays of a finished room serve the next one (recycle, after its meshes are made).
+const SPARE = [null, null, null];
+function scratch(k, cap) { const a = SPARE[k]; SPARE[k] = null; return a ? new MeshBuilder(1).adopt(a) : new MeshBuilder(cap); }
+export function recycle(ib) { [ib.mb, ib.xb, ib.gl].forEach((b, k) => { if (b) SPARE[k] = b.give(); }); ib.mb = ib.xb = ib.gl = null; }
+
 export class IB {
   constructor(v) {
     const F = v.F;
@@ -25,15 +30,15 @@ export class IB {
     this.T = v.theme || null;
     this.rng = new RNG(v.seed);
     this.variant = 0;
-    this.mb = F.use(new MeshBuilder(16384));
+    this.mb = F.use(scratch(0, 16384));
     // furniture and fittings have rounded edges (builder.js softBox)
     this.mb.soft = 0.012;
-    this.xb = F.use(new MeshBuilder(4096));
+    this.xb = F.use(scratch(1, 4096));
     // weathering on the street side measures heights from the pad, like the shell around it
     this.xb.groundRef = () => v.P;
     this.sb = F.use(new MeshBuilder(1024));
     this.dm = F.use(new MeshBuilder(1024));
-    this.gl = F.use(new MeshBuilder(1024));
+    this.gl = F.use(scratch(2, 1024));
     // window panes: lit by the daylight outside (a material the manager tints with the sky)
     this.wb = F.use(new MeshBuilder(256));
     this.togs = {};
@@ -645,6 +650,7 @@ export function makeMeshes(ib, doors, mats) {
     group.add(G);
     stand.set(q.u.id, G);
   }
+  recycle(ib);
   return { group, meshes, togs, stand };
 }
 
