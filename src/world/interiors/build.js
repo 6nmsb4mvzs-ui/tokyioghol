@@ -15,6 +15,8 @@ import { RNG } from '../../core/rng.js';
 import { lin } from '../kit.js';
 import { FRONT_T } from './plan.js';
 
+const INDOOR = new Map([[L.PAINT, L.I_CLEAN], [L.WOOD, L.I_GRAIN], [L.METAL, L.I_METAL]]);
+
 export class IB {
   constructor(v) {
     const F = v.F;
@@ -24,6 +26,8 @@ export class IB {
     this.rng = new RNG(v.seed);
     this.variant = 0;
     this.mb = F.use(new MeshBuilder(16384));
+    // furniture and fittings have rounded edges (builder.js softBox)
+    this.mb.soft = 0.012;
     this.xb = F.use(new MeshBuilder(4096));
     // weathering on the street side measures heights from the pad, like the shell around it
     this.xb.groundRef = () => v.P;
@@ -47,7 +51,8 @@ export class IB {
     };
   }
   // material state of the interior builder; amb is the ambient level of the room
-  m(layer, emis = 0, flags = 0) { return this.mb.mat(layer, emis, flags, this.amb); }
+  // (street-worn paint, planks and metal have clean indoor counterparts)
+  m(layer, emis = 0, flags = 0) { return this.mb.mat(INDOOR.get(layer) ?? layer, emis, flags, this.amb); }
   // a toggle builder: drawn into its own mesh that switches on and off
   tb(key) {
     let b = this.togs[key];
@@ -139,6 +144,7 @@ export class PF {
 //      skirt (hex | null), wain: { layer, col, h, tile } | null, cornice (hex | null) }
 export function roomShell(ib, S) {
   const r = ib.r, mb = ib.mb;
+  const soft = mb.soft; mb.soft = 0;
   ib.m(S.floor).hex(S.floorCol || '#ffffff');
   mb.flat(r.x0, r.z0, r.x1, r.z1, r.y0, S.floorTile || 2);
   ib.m(S.ceil).hex(S.ceilCol || '#ffffff');
@@ -178,6 +184,7 @@ export function roomShell(ib, S) {
     mb.box(r.x0, y, r.z0, r.x0 + t, r.y1, r.z1, { sides: 2, top: false, bottom: true });
     mb.box(r.x1 - t, y, r.z0, r.x1, r.y1, r.z1, { sides: 8, top: false, bottom: true });
   }
+  mb.soft = soft;
 }
 
 // inner face of a solid front wall with its door openings (and their reveals)

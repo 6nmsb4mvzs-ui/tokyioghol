@@ -27,6 +27,38 @@ const LIFT_SKIN = -0.6;  // (ground drawn a hair under street level is lifted in
 const LIFT_TOL = 0.025;  // ground tessellation tolerance (m)
 const LIFT_SEG = 12;     // and the longest piece it leaves (m)
 
+// softBox topology. Faces 0..5 = N E S W top bottom, corners as bits x y z.
+const SOFT_ID = new Int32Array(48);
+const SOFT_N = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 1, 0], [0, -1, 0]];
+const SOFT_FACES = [], SOFT_EDGES = [], SOFT_CORNERS = [];
+{
+  const P = (c) => [c & 1 ? 1 : -1, c & 2 ? 1 : -1, c & 4 ? 1 : -1];
+  const on = (f, c) => { const p = P(c), n = SOFT_N[f]; return p[0] * n[0] + p[1] * n[1] + p[2] * n[2] > 0; };
+  const turn = (a, b, c, n) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2]; };
+  // face corners in counter-clockwise order seen from outside
+  for (let f = 0; f < 6; f++) {
+    const cs = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => on(f, c));
+    let q = [cs[0], cs[1], cs[3], cs[2]];
+    if (turn(P(q[0]), P(q[1]), P(q[2]), SOFT_N[f]) < 0) q = q.reverse();
+    SOFT_FACES.push([f, ...q]);
+  }
+  for (let f = 0; f < 6; f++) for (let g = f + 1; g < 6; g++) {
+    const cs = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => on(f, c) && on(g, c));
+    if (cs.length !== 2) continue;
+    // the bevel's quad (f: c0 c1, g: c1 c0) must face outward: test with the faces inset
+    const at = (h, c) => { const p = P(c), n = SOFT_N[h]; return p.map((v, i) => (n[i] ? v : cs.length && (SOFT_N[h === f ? g : f][i]) ? v * 0.5 : v)); };
+    const n = SOFT_N[f].map((v, i) => v + SOFT_N[g][i]);
+    const [c0, c1] = turn(at(f, cs[0]), at(f, cs[1]), at(g, cs[1]), n) > 0 ? cs : [cs[1], cs[0]];
+    SOFT_EDGES.push([f, g, c0, c1]);
+  }
+  for (let c = 0; c < 8; c++) {
+    let q = [0, 1, 2, 3, 4, 5].filter((f) => on(f, c));
+    const at = (f) => P(c).map((v, i) => (SOFT_N[f][i] ? v : v * 0.5));
+    if (turn(at(q[0]), at(q[1]), at(q[2]), P(c)) < 0) q = [q[0], q[2], q[1]];
+    SOFT_CORNERS.push([...q, c]);
+  }
+}
+
 export class MeshBuilder {
   constructor(cap = 4096) {
     this.cap = cap;
@@ -50,6 +82,8 @@ export class MeshBuilder {
     this.flex = 0; this.flexFn = null;
     // flags OR-ed into every vertex (F_PLUG on the shells of accessible buildings)
     this.orFlags = 0;
+    // edge radius of every box() (0: sharp). The interiors set it for furniture and fittings.
+    this.soft = 0;
   }
 
   // Terrain: from now on every vertex is raised by fn(x, y, z) (world position before the
@@ -255,6 +289,11 @@ export class MeshBuilder {
     const top = !o || o.top !== false;
     const bottom = o && o.bottom !== undefined ? o.bottom : MeshBuilder.autoBottom !== null && this.oy + Math.min(y0, y1) >= MeshBuilder.autoBottom;
     const L0 = this.layer;
+    // furniture: rounded edges (see softBox)
+    if (this.soft > 0 && !(o && (o.sideLayer !== undefined || o.topLayer !== undefined)) && x1 > x0 && y1 > y0 && z1 > z0) {
+      const r = Math.min(this.soft, (x1 - x0) * 0.3, (y1 - y0) * 0.3, (z1 - z0) * 0.3);
+      if (r > 0.0012) return this.softBox(x0, y0, z0, x1, y1, z1, r, sides | (top ? 16 : 0) | (bottom ? 32 : 0), tile, (o && o.topTile) || tile);
+    }
     const sl = o && o.sideLayer !== undefined ? o.sideLayer : L0;
     const tl = o && o.topLayer !== undefined ? o.topLayer : L0;
     this.layer = sl;
@@ -270,6 +309,197 @@ export class MeshBuilder {
     if (top) this.flat(x0, z0, x1, z1, y1, (o && o.topTile) || tile);
     if (bottom) this.flat(x0, z0, x1, z1, y0, tile, true);
     this.layer = L0;
+    return this;
+  }
+  // ---------------------------------------------------------------- soft shapes (furniture)
+  // A box whose visible edges are rounded off by r. Each face keeps its own four vertices (with
+  // the face's normal) and the narrow bevels between them blend the normals, so an edge catches
+  // the light like a sanded one for the same number of vertices as a plain box.
+  // `mask`: drawn faces as bits N E S W top bottom (1 2 4 8 16 32).
+  softBox(x0, y0, z0, x1, y1, z1, r, mask, tile, topTile) {
+    this.grow(24, 132);
+    const id = SOFT_ID, ins = (f, g) => ((mask >> f) & 1 && (mask >> g) & 1 ? r : 0);
+    const L = this.layer;
+    for (let f = 0; f < 6; f++) {
+      if (!((mask >> f) & 1)) continue;
+      const t = f === 4 ? topTile : tile;
+      // insets of this face at x0 x1 y0 y1 z0 z1
+      const ix0 = ins(f, 3), ix1 = ins(f, 1), iy0 = ins(f, 5), iy1 = ins(f, 4), iz0 = ins(f, 0), iz1 = ins(f, 2);
+      const nx = f === 1 ? 1 : f === 3 ? -1 : 0, ny = f === 4 ? 1 : f === 5 ? -1 : 0, nz = f === 0 ? -1 : f === 2 ? 1 : 0;
+      for (let c = 0; c < 8; c++) {
+        const hx = c & 1, hy = c & 2, hz = c & 4;
+        if ((f === 0 && hz) || (f === 2 && !hz) || (f === 1 && !hx) || (f === 3 && hx) || (f === 4 && !hy) || (f === 5 && hy)) continue;
+        const x = f === 1 ? x1 : f === 3 ? x0 : hx ? x1 - ix1 : x0 + ix0;
+        const y = f === 4 ? y1 : f === 5 ? y0 : hy ? y1 - iy1 : y0 + iy0;
+        const z = f === 0 ? z0 : f === 2 ? z1 : hz ? z1 - iz1 : z0 + iz0;
+        const u = f === 0 ? -x : f === 2 ? x : f === 1 ? -z : f === 3 ? z : x, v = f >= 4 ? -z : y;
+        id[f * 8 + c] = this.vert(x, y, z, nx, ny, nz, u / t, v / t);
+      }
+    }
+    for (const q of SOFT_FACES) if ((mask >> q[0]) & 1) { const k = q[0] * 8; this.tri(id[k + q[1]], id[k + q[2]], id[k + q[3]]); this.tri(id[k + q[1]], id[k + q[3]], id[k + q[4]]); }
+    for (const e of SOFT_EDGES) {
+      if (!((mask >> e[0]) & 1) || !((mask >> e[1]) & 1)) continue;
+      const a = id[e[0] * 8 + e[2]], b = id[e[0] * 8 + e[3]], c = id[e[1] * 8 + e[3]], d = id[e[1] * 8 + e[2]];
+      this.tri(a, b, c); this.tri(a, c, d);
+    }
+    for (const q of SOFT_CORNERS) if ((mask >> q[0]) & 1 && (mask >> q[1]) & 1 && (mask >> q[2]) & 1) this.tri(id[q[0] * 8 + q[3]], id[q[1] * 8 + q[3]], id[q[2] * 8 + q[3]]);
+    this.layer = L;
+    return this;
+  }
+  // A cushion: a box with edges of radius r all round (k steps) and faces that swell by `crown`
+  // (top and bottom; `side` for the four sides). Smooth shaded.
+  pad(x0, y0, z0, x1, y1, z1, r = 0.05, o = {}) {
+    const k = o.k ?? 2, crown = o.crown ?? 0, side = o.side ?? 0;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, hx = (x1 - x0) / 2, hy = (y1 - y0) / 2, hz = (z1 - z0) / 2;
+    r = Math.min(r, hx * 0.98, hy * 0.98, hz * 0.98);
+    const tile = o.tile ?? defaultTile(this.layer);
+    // (a swelling face gets a middle sample)
+    const mids = crown || side ? [-1, 0, 1] : [-1, 1];
+    // a face spanned by unit axes U, V with normal N; h* half sizes along them
+    const face = (ux, uy, uz, vx, vy, vz, nx, ny, nz, hu, hv, hn, swell) => {
+      const S = (h) => { const a = []; for (let i = 0; i < k; i++) a.push([-(h - r), -Math.sin((1 - i / k) * Math.PI / 4)]); for (const m of mids) a.push([m * (h - r), 0]); for (let i = k - 1; i >= 0; i--) a.push([h - r, Math.sin((1 - i / k) * Math.PI / 4)]); return a; };
+      const A = S(hu), B = S(hv), na = A.length, nb = B.length;
+      this.grow(na * nb, (na - 1) * (nb - 1) * 6);
+      const base = this.n;
+      for (let j = 0; j < nb; j++) for (let i = 0; i < na; i++) {
+        const [pu, du] = A[i], [pv, dv] = B[j];
+        // direction from the inner box: the cube-sphere point (du, dv, 1)
+        const tu = du === 0 ? 0 : Math.tan(Math.asin(Math.min(0.7072, Math.abs(du)))) * Math.sign(du), tv = dv === 0 ? 0 : Math.tan(Math.asin(Math.min(0.7072, Math.abs(dv)))) * Math.sign(dv);
+        const l = Math.hypot(tu, tv, 1), a = tu / l, b = tv / l, c = 1 / l;
+        const su = hu > r ? pu / (hu - r + 1e-9) : 0, sv = hv > r ? pv / (hv - r + 1e-9) : 0;
+        const w = swell * (1 - su * su) * (1 - sv * sv);
+        const eu = pu + a * r, ev = pv + b * r, en = hn - r + c * r + w;
+        // the swell tilts the normal a little
+        const ga = a + (swell ? 2 * su * swell * (1 - sv * sv) / Math.max(0.05, hu) : 0), gb = b + (swell ? 2 * sv * swell * (1 - su * su) / Math.max(0.05, hv) : 0);
+        const gl = Math.hypot(ga, gb, c), Nu = ga / gl, Nv = gb / gl, Nn = c / gl;
+        this.vert(cx + ux * eu + vx * ev + nx * en, cy + uy * eu + vy * ev + ny * en, cz + uz * eu + vz * ev + nz * en,
+          ux * Nu + vx * Nv + nx * Nn, uy * Nu + vy * Nv + ny * Nn, uz * Nu + vz * Nv + nz * Nn, (cx + cz + eu) / tile, (cy + ev) / tile);
+      }
+      for (let j = 0; j < nb - 1; j++) for (let i = 0; i < na - 1; i++) {
+        const p = base + j * na + i;
+        this.tri(p, p + 1, p + na + 1); this.tri(p, p + na + 1, p + na);
+      }
+    };
+    face(1, 0, 0, 0, 0, -1, 0, 1, 0, hx, hz, hy, crown);          // top
+    if (o.bottom !== false) face(1, 0, 0, 0, 0, 1, 0, -1, 0, hx, hz, hy, o.under ?? 0);
+    face(1, 0, 0, 0, 1, 0, 0, 0, 1, hx, hy, hz, side);            // front (+z)
+    face(-1, 0, 0, 0, 1, 0, 0, 0, -1, hx, hy, hz, side);          // back
+    face(0, 0, -1, 0, 1, 0, 1, 0, 0, hz, hy, hx, side);           // +x
+    face(0, 0, 1, 0, 1, 0, -1, 0, 0, hz, hy, hx, side);           // -x
+    return this;
+  }
+  // A turned shape: profile [[radius, y], ...] from bottom to top round the axis (cx, cz). Two
+  // equal points in a row make a hard edge. Smooth shaded; ends are closed when o.caps.
+  lathe(cx, cy, cz, prof, seg = 14, o = {}) {
+    const n = prof.length, sx = o.sx ?? 1, sz = o.sz ?? 1;
+    this.grow(n * (seg + 1), (n - 1) * seg * 6);
+    const base = this.n;
+    let arc = 0;
+    for (let i = 0; i < n; i++) {
+      const [r, y] = prof[i];
+      const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+      let a = prof[i], b = prof[i];
+      if (i > 0 && !same(prof[i - 1], prof[i])) a = prof[i - 1];
+      if (i < n - 1 && !same(prof[i + 1], prof[i])) b = prof[i + 1];
+      let dr = b[0] - a[0], dy = b[1] - a[1];
+      const l = Math.hypot(dr, dy) || 1; dr /= l; dy /= l;
+      if (i > 0) arc += Math.hypot(r - prof[i - 1][0], y - prof[i - 1][1]);
+      for (let k = 0; k <= seg; k++) {
+        const t = (k / seg) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+        const nl = Math.hypot(dy * c / sx, dr, dy * s / sz) || 1;
+        this.vert(cx + c * r * sx, cy + y, cz + s * r * sz, dy * c / sx / nl, -dr / nl, dy * s / sz / nl, k / seg, arc);
+      }
+    }
+    const st = seg + 1;
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) {
+      const p = base + i * st + k;
+      this.tri(p, p + st, p + 1); this.tri(p + 1, p + st, p + st + 1);
+    }
+    if (o.caps !== 0) {
+      if (prof[n - 1][0] > 1e-4 && sx === sz) this.disc(cx, cy + prof[n - 1][1], cz, prof[n - 1][0] * sx, seg);
+      if (o.caps === 3 && prof[0][0] > 1e-4) this.disc(cx, cy + prof[0][1], cz, prof[0][0] * sx, seg, true);
+    }
+    return this;
+  }
+  // A tapering round rod between two points (chair legs, lamp arms), with a cap at the b end
+  rod(ax, ay, az, bx, by, bz, r0, r1 = r0, seg = 7, cap = true) {
+    let tx = bx - ax, ty = by - ay, tz = bz - az;
+    const L = Math.hypot(tx, ty, tz) || 1e-6; tx /= L; ty /= L; tz /= L;
+    let ux, uy, uz;
+    if (Math.abs(ty) < 0.9) { ux = -tz; uy = 0; uz = tx; } else { ux = 1; uy = 0; uz = 0; }
+    { const d = ux * tx + uy * ty + uz * tz; ux -= d * tx; uy -= d * ty; uz -= d * tz; const l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l; }
+    const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
+    this.grow((seg + 1) * 2 + (cap ? seg + 1 : 0), seg * 9);
+    const b = this.n;
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      const nx = ux * c + vx * s, ny = uy * c + vy * s, nz = uz * c + vz * s;
+      this.vert(ax + nx * r0, ay + ny * r0, az + nz * r0, nx, ny, nz, i / seg, 0);
+      this.vert(bx + nx * r1, by + ny * r1, bz + nz * r1, nx, ny, nz, i / seg, L);
+    }
+    for (let i = 0; i < seg; i++) { const p = b + i * 2; this.tri(p, p + 2, p + 1); this.tri(p + 1, p + 2, p + 3); }
+    if (cap && r1 > 0.004) {
+      const c0 = this.vert(bx, by, bz, tx, ty, tz, 0.5, 0.5);
+      for (let i = 0; i < seg; i++) { const q = b + i * 2 + 1; const j = b + ((i + 1) % seg) * 2 + 1; this.tri(c0, q, j); }
+    }
+    return this;
+  }
+  // A ring tube (torus) lying flat round (cx, cz), or upright facing +z with o.up
+  torus(cx, cy, cz, R, r, seg = 18, sides = 6, o = {}) {
+    const pts = [], a0 = o.a0 ?? 0, a1 = o.a1 ?? Math.PI * 2;
+    for (let i = 0; i <= seg; i++) { const t = a0 + (a1 - a0) * (i / seg); pts.push(o.up ? [cx + Math.cos(t) * R, cy + Math.sin(t) * R * (o.k ?? 1), cz] : [cx + Math.cos(t) * R, cy, cz + Math.sin(t) * R * (o.k ?? 1)]); }
+    return this.tube(pts, r, sides);
+  }
+  // A smooth round tube along points (bent wood, wire frames), closed at both ends
+  tube(pts, r, sides = 6) {
+    const n = pts.length;
+    if (n < 2) return this;
+    this.grow(n * (sides + 1), (n - 1) * sides * 6);
+    const base = this.n;
+    // parallel-transported frame, so bends do not twist or pinch
+    let ux = 0, uy = 0, uz = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      if (i === 0) { if (Math.abs(ty) < 0.9) { ux = -tz; uy = 0; uz = tx; } else { ux = 1; uy = 0; uz = 0; } }
+      const d = ux * tx + uy * ty + uz * tz; ux -= d * tx; uy -= d * ty; uz -= d * tz;
+      const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
+      const [x, y, z] = pts[i], rr = typeof r === 'function' ? r(i / (n - 1)) : r;
+      for (let k = 0; k <= sides; k++) {
+        const g = (k / sides) * Math.PI * 2, c = Math.cos(g), s = Math.sin(g);
+        const nx = ux * c + vx * s, ny = uy * c + vy * s, nz = uz * c + vz * s;
+        this.vert(x + nx * rr, y + ny * rr, z + nz * rr, nx, ny, nz, k / sides, i * 0.1);
+      }
+    }
+    const st = sides + 1;
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const p = base + i * st + k; this.tri(p, p + 1, p + st); this.tri(p + 1, p + st + 1, p + st); }
+    return this;
+  }
+  // A curved panel (chair backs, bent plywood, tub walls): an arc round (cx, cz) from angle a0 to
+  // a1 (0 = +z, turning toward +x), radii R (inside) to R + t, from y0 to y1, leaning back by
+  // `lean` over its height, with rounded upper corners when o.round.
+  arcPanel(cx, cz, R, t, a0, a1, y0, y1, o = {}) {
+    const n = o.n ?? 8, m = o.m ?? 3, lean = o.lean ?? 0, rc = o.round ?? 0;
+    const P = (i, j, k) => {
+      const f = i / n, a = a0 + (a1 - a0) * f, q = j / m;
+      // rounded top corners: the top edge drops toward both ends
+      const e = Math.min(f, 1 - f) * Math.abs(a1 - a0) * R, drop = rc && e < rc ? (rc - Math.sqrt(Math.max(0, rc * rc - (rc - e) ** 2))) : 0;
+      const y = y0 + (y1 - drop - y0) * q, rr = R + (k ? t : 0) + lean * q;
+      return [cx + Math.sin(a) * rr, y, cz + Math.cos(a) * rr, a];
+    };
+    for (const k of [0, 1]) {
+      this.grow((n + 1) * (m + 1), n * m * 6);
+      const base = this.n, s = k ? 1 : -1;
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const p = P(i, j, k); this.vert(p[0], p[1], p[2], Math.sin(p[3]) * s, 0, Math.cos(p[3]) * s, i / n, j / m); }
+      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const p = base + j * (n + 1) + i, fl = (k === 1) === (a1 > a0); if (fl) { this.tri(p, p + 1, p + n + 2); this.tri(p, p + n + 2, p + n + 1); } else { this.tri(p, p + n + 2, p + 1); this.tri(p, p + n + 1, p + n + 2); } }
+    }
+    // rims: top, bottom and both ends
+    const rim = (A, B, fl) => { for (let i = 0; i < A.length - 1; i++) { const a = A[i], b = A[i + 1], c = B[i + 1], d = B[i]; if (fl) this.quad(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]); else this.quad(d[0], d[1], d[2], c[0], c[1], c[2], b[0], b[1], b[2], a[0], a[1], a[2]); } };
+    const row = (j, k) => Array.from({ length: n + 1 }, (_, i) => P(i, j, k)), col = (i, k) => Array.from({ length: m + 1 }, (_, j) => P(i, j, k));
+    const up = a1 > a0;
+    rim(row(m, 1), row(m, 0), up); rim(row(0, 0), row(0, 1), up); rim(col(0, 0), col(0, 1), !up); rim(col(n, 1), col(n, 0), !up);
     return this;
   }
   // Centred box helper

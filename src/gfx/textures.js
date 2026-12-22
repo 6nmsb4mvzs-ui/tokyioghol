@@ -1539,6 +1539,76 @@ def('I_SHOES', { tile: 1 }, (p) => {
   }
 });
 
+// furniture and fittings (interiors/furn.js): clean, light and fine grained, so the vertex
+// colour is the colour you see
+def('I_CLEAN', { tile: 2 }, (p) => {
+  // satin paint or lacquer with a faint roller texture
+  groundTex(p, '#f4f4f2', { speck: 5000, lo: 0.985, hi: 1.015, size: 1.6, gloss: 62 });
+  weather(p, { mottle: 0.015, grain: 0.015, dirt: 0.0, streak: 0, protect: false });
+});
+def('I_GRAIN', { tile: 1.1 }, (p) => {
+  // planed timber: long wavy grain lines along u, a few darker growth rings, no planks
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#e6dfd6', 70);
+  for (let k = 0; k < 250; k++) {
+    const y0 = r.next() * S, a = r.range(1, 5), ph = r.next() * 6.283, d = r.chance(0.72);
+    p.a.strokeStyle = d ? `rgba(92,58,30,${r.range(0.04, 0.2).toFixed(3)})` : `rgba(255,250,240,${r.range(0.06, 0.2).toFixed(3)})`;
+    p.a.lineWidth = r.range(0.6, 2.4);
+    for (const oy of [0, y0 < 12 ? S : -S]) { p.a.beginPath(); for (let x = -4; x <= S + 4; x += 16) { const y = y0 + oy + Math.sin((x / S) * 6.283 + ph) * a; x < 0 ? p.a.moveTo(x, y) : p.a.lineTo(x, y); } p.a.stroke(); }
+  }
+  dots(p, 900, ['rgba(80,50,26,0.35)'], 0.4, 0.9, 0.6);
+});
+def('I_FABRIC', { tile: 0.7 }, (p) => {
+  // plain weave
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#e4e2de', 8);
+  for (let y = 0; y < S; y += 4) for (let x = (y / 4) % 2 ? 4 : 0; x < S; x += 8) { const v = r.range(0.86, 1.06); p.a.fillStyle = `rgba(${v > 1 ? '255,255,255' : '40,36,32'},${(Math.abs(v - 1) * 1.4 + 0.03).toFixed(3)})`; p.a.fillRect(x, y, 4, 4); }
+  dots(p, 1200, ['rgba(255,255,255,0.5)', 'rgba(60,54,50,0.35)'], 0.5, 1.1, 0.5);
+});
+def('I_LEATHER', { tile: 0.9 }, (p) => {
+  // pebbled hide with soft creases
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#e6e2de', 105);
+  for (let k = 0; k < 5200; k++) { const x = r.next() * S, y = r.next() * S, q = r.range(2, 5); p.a.strokeStyle = `rgba(40,30,24,${r.range(0.05, 0.13).toFixed(3)})`; p.a.lineWidth = 0.8; p.a.beginPath(); p.a.ellipse(x, y, q, q * r.range(0.6, 1), r.next() * 3, 0, 7); p.a.stroke(); }
+  for (let k = 0; k < 26; k++) { p.a.strokeStyle = 'rgba(40,28,20,0.08)'; p.a.lineWidth = r.range(1, 2.4); p.a.beginPath(); let x = r.next() * S, y = r.next() * S; p.a.moveTo(x, y); for (let i = 0; i < 5; i++) { x += r.range(-16, 34); y += r.range(-14, 14); p.a.lineTo(x, y); } p.a.stroke(); }
+});
+def('I_METAL', { tile: 1 }, (p) => {
+  // brushed, clean metal
+  const r = p.rng;
+  p.rect(0, 0, S, S, '#c4c6c8', 170);
+  for (let k = 0; k < 900; k++) { p.a.fillStyle = `rgba(${r.chance(0.5) ? '255,255,255' : '40,44,48'},${r.range(0.02, 0.08).toFixed(3)})`; p.a.fillRect(0, r.next() * S, S, r.range(0.5, 1.4)); }
+});
+def('I_HERRING', { tile: 1.6 }, (p) => {
+  // pale oak herringbone parquet
+  const r = p.rng, w = 32, n = 4, c2 = ['#d9bd94', '#d0b288', '#e0c69e', '#c8a97c', '#d6b98e'];
+  p.rect(0, 0, S, S, '#6a4c30', 60);
+  const T = S / w;
+  // blocks of n x 1, alternately across and down, on a w grid that wraps at S
+  const slab = (gx, gy, across) => {
+    const c = r.pick(c2), W0 = across ? n * w : w, H0 = across ? w : n * w;
+    for (const ox of [0, S]) for (const oy of [0, S]) {
+      const x = gx * w - ox, y = gy * w - oy;
+      if (x + W0 <= 0 || y + H0 <= 0 || x >= S || y >= S) continue;
+      p.rect(x + 1, y + 1, W0 - 2, H0 - 2, c, 110);
+    }
+    const seed = r.next();
+    for (let k = 0; k < 7; k++) { const f = r.next(), a = r.range(0.04, 0.12).toFixed(3); for (const ox of [0, S]) for (const oy of [0, S]) { p.a.fillStyle = `rgba(90,58,30,${a})`; if (across) p.a.fillRect(gx * w - ox + 1, gy * w - oy + 2 + f * (w - 5), W0 - 2, 1); else p.a.fillRect(gx * w - ox + 2 + f * (w - 5), gy * w - oy + 1, 1, H0 - 2); } }
+    void seed;
+  };
+  for (let gy = 0; gy < T; gy++) for (let gx = 0; gx < T; gx++) { const q = (((gx - gy) % (2 * n)) + 2 * n) % (2 * n); if (q === 0) slab(gx, gy, true); if (q === 2 * n - 1) slab(gx, gy, false); }
+});
+def('I_BOARDS', { tile: 2.4 }, (p) => {
+  // wide pale floorboards, tinted by the room
+  const r = p.rng, rows = 6, rh = S / rows;
+  for (let j = 0; j < rows; j++) { let x = -r.range(0, 300); while (x < S) { const w = r.range(260, 460); p.rect(x, j * rh, w - 1.5, rh - 1.5, r.pick(['#e6dccc', '#dfd3c0', '#ebe2d4', '#d9ccb8', '#e2d7c6']), 85); p.rect(x + w - 1.5, j * rh, 1.5, rh, '#8a7a66', 20); x += w; } p.rect(0, j * rh + rh - 1.5, S, 1.5, '#8a7a66', 20); }
+  woodGrain(p, 0.2);
+});
+def('I_PLUSH', { tile: 1.2 }, (p) => {
+  // short-pile carpet, tinted by the room
+  p.rect(0, 0, S, S, '#dcdad6', 3);
+  dots(p, 26000, ['#cfcdc8', '#e8e6e2', '#c2c0ba', '#f0eeea', '#d6d4ce'], 0.7, 1.7, 0.75);
+});
+
 // ---------------------------------------------------------------- build
 export async function buildTextureArrays(renderer, onProgress) {
   const n = defs.length;

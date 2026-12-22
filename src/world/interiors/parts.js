@@ -6,6 +6,9 @@ import { L } from '../../gfx/textures.js';
 import { SIGNS } from '../../gfx/signs.js';
 import { DEC } from '../../gfx/decals.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
+import { chair, stool, table, sofa, cushion, pendant, plant, clothesRail, foldTable, mannequin, tv, lowTable, bed, garment, foldStacks, shoes, handbag } from './furn.js';
+export { chair, stool, table, sofa, cushion, pendant, plant, clothesRail, foldTable, mannequin, tv, lowTable, bed, garment, foldStacks, shoes, handbag };
+export { armchair, pouf, rug, bunk, dresser, wardrobe, openShelf, floorLamp, tableLamp, laptop, toilet, vanity, bathtub, shade } from './furn.js';
 
 export const PI = Math.PI;
 // v range of band k (0 = top) of a texture painted in n horizontal bands
@@ -213,65 +216,6 @@ export function register(ib, x, z, a, y) {
 }
 
 // ---------------------------------------------------------------- seating and tables
-// Chair at (x, z), its sitter facing local angle a. style: 'wood' | 'metal' | 'cafe' | 'plastic' | 'office'
-export function chair(ib, x, z, a, style = 'wood', col = null) {
-  const p = ib.at(x, z, a), mb = ib.mb;
-  const c = col || { wood: '#7a5a3a', metal: '#3a3c40', cafe: '#2a2a2a', plastic: '#d8d4cc', office: '#2a2c34' }[style] || '#7a5a3a';
-  const lay = style === 'wood' ? L.WOOD : style === 'plastic' ? L.PAINT : L.METAL;
-  const sh = 0.45;
-  ib.m(lay).hex(c);
-  if (style === 'office') {
-    ib.m(L.PAINT).hex(c);
-    mb.box(-0.24, sh - 0.08, -0.22, 0.24, sh, 0.22, { sides: 15 });
-    mb.box(-0.22, sh + 0.06, -0.27, 0.22, sh + 0.55, -0.22, { sides: 15, bottom: true });
-    ib.m(L.METAL).hex('#202020');
-    mb.cyl(0, 0.08, 0, 0.03, 0.03, sh - 0.16, 6, 0);
-    for (let k = 0; k < 5; k++) { const t = (k / 5) * PI * 2; mb.beam(0, 0.06, 0, Math.cos(t) * 0.28, 0.04, Math.sin(t) * 0.28, 0.04, 0.04); }
-  } else {
-    mb.box(-0.21, sh - 0.04, -0.2, 0.21, sh, 0.2, { sides: 15, bottom: true });
-    const t = 0.03;
-    for (const [lx, lz] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) mb.box(lx - t / 2, 0, lz - t / 2, lx + t / 2, sh - 0.04, lz + t / 2, { sides: 15, top: false });
-    mb.box(-0.19, sh, -0.205, -0.16, 0.88, -0.175, { sides: 15 }).box(0.16, sh, -0.205, 0.19, 0.88, -0.175, { sides: 15 });
-    if (style === 'cafe') mb.box(-0.19, 0.7, -0.21, 0.19, 0.86, -0.18, { sides: 15, bottom: true });
-    else mb.box(-0.19, 0.6, -0.21, 0.19, 0.88, -0.18, { sides: 15, bottom: true });
-  }
-  p.seat(0, 0, sh, 0);
-  p.end();
-}
-
-// Bar stool (seat height h), its sitter facing a
-export function stool(ib, x, z, a, h = 0.72, col = '#2a2a2a', top = '#8a2a22') {
-  const p = ib.at(x, z, a), mb = ib.mb;
-  ib.m(L.METAL).hex(col);
-  mb.cyl(0, 0, 0, 0.2, 0.2, 0.025, 10, 1);
-  mb.cyl(0, 0.025, 0, 0.025, 0.025, h - 0.1, 6, 0);
-  if (h > 0.6) mb.cyl(0, 0.3, 0, 0.17, 0.17, 0.02, 10, 1);
-  ib.m(L.PAINT).hex(top);
-  mb.cyl(0, h - 0.075, 0, 0.18, 0.19, 0.075, 12, 1);
-  p.seat(0, 0, h, 0, { fwd: 0.18 });
-  p.end();
-}
-
-// Table centred at (x, z): w along local x, d along z. o: { round, h, top, col, pedestal }
-export function table(ib, x, z, w, d, o = {}) {
-  const p = ib.at(x, z, 0), mb = ib.mb, h = o.h ?? 0.72, hw = w / 2, hd = d / 2;
-  ib.m(o.top ?? L.WOOD).hex(o.col || '#8a6440');
-  if (o.round) mb.cyl(0, h - 0.035, 0, hw, hw, 0.035, 16, 3);
-  else mb.box(-hw, h - 0.035, -hd, hw, h, hd, { sides: 15, bottom: true });
-  ib.m(L.METAL).hex(o.leg || '#2a2a2a');
-  if (o.round || o.pedestal) {
-    mb.cyl(0, 0, 0, Math.min(0.24, hw * 0.7), Math.min(0.24, hw * 0.7), 0.025, 10, 1);
-    mb.cyl(0, 0.025, 0, 0.035, 0.035, h - 0.06, 6, 0);
-  } else {
-    const t = 0.04;
-    for (const [lx, lz] of [[-hw + 0.05, -hd + 0.05], [hw - 0.05, -hd + 0.05], [-hw + 0.05, hd - 0.05], [hw - 0.05, hd - 0.05]]) mb.box(lx - t / 2, 0, lz - t / 2, lx + t / 2, h - 0.035, lz + t / 2, { sides: 15, top: false });
-  }
-  p.solid(-hw, 0, -hd, hw, h, hd);
-  p.take(-hw, -hd, hw, hd);
-  p.end();
-  return h;
-}
-
 // small clutter on a table top at height h: cups, a menu stand, condiments, a napkin box
 export function tableTop(ib, x, z, h, kind = 'cafe') {
   const rng = ib.rng, p = ib.at(x, z, rng.int(0, 3) * PI / 2, ib.r.y0 + h), mb = ib.mb;
@@ -296,55 +240,7 @@ export function tableTop(ib, x, z, h, kind = 'cafe') {
   p.end();
 }
 
-// Sofa or bench seat along local x, sitters facing +z. o: { col, back, arms, depth }
-export function sofa(ib, x, z, a, w, o = {}) {
-  const p = ib.at(x, z, a), mb = ib.mb, hw = w / 2, d = o.depth ?? 0.8, sh = o.h ?? 0.43;
-  const back = o.back !== false;
-  ib.m(o.layer ?? L.PAINT).hex(o.col || '#5a4a6a');
-  mb.box(-hw, 0.08, 0, hw, sh, d, { sides: 15 });
-  if (back) mb.box(-hw, sh, 0, hw, sh + (o.backH ?? 0.42), 0.2, { sides: 15 });
-  if (o.arms !== false && back) { mb.box(-hw, sh, 0, -hw + 0.14, sh + 0.2, d, { sides: 15 }); mb.box(hw - 0.14, sh, 0, hw, sh + 0.2, d, { sides: 15 }); }
-  ib.m(L.METAL).hex('#202020');
-  mb.box(-hw + 0.04, 0, 0.04, hw - 0.04, 0.08, d - 0.04, { sides: 15, top: false });
-  const n = Math.max(1, Math.floor((w - (back && o.arms !== false ? 0.28 : 0)) / 0.62));
-  for (let k = 0; k < n; k++) p.seat(-hw + (w / n) * (k + 0.5), back ? d * 0.5 + 0.05 : d * 0.5, sh, 0, { out: d * 0.5 + 0.5 });
-  p.solid(-hw, 0, 0, hw, back ? sh + 0.3 : sh, d);
-  p.take(-hw, 0, hw, d);
-  p.end();
-}
-
-// Floor cushion (zabuton) for a low table: sitter facing a
-export function cushion(ib, x, z, a, col = '#6a2a2a', y) {
-  const p = ib.at(x, z, a, y ?? ib.r.y0), mb = ib.mb;
-  ib.m(L.PAINT).hex(col);
-  mb.box(-0.27, 0, -0.27, 0.27, 0.07, 0.27, { sides: 15 });
-  p.seat(0, 0, 0.07, 0, { out: 0.6 });
-  p.end();
-}
-
 // ---------------------------------------------------------------- lighting
-// Pendant lamp hanging at height y (bottom of the shade). o: { shade: 'cone' | 'globe' | 'drum' | 'paper', col, light, i, range, grp }
-export function pendant(ib, x, z, y, o = {}) {
-  const r = ib.r, p = ib.at(x, z, 0, r.y0), mb = ib.mb, top = r.y1 - r.y0;
-  const shade = o.shade || 'cone';
-  ib.m(L.METAL).hex('#202020');
-  mb.box(-0.005, y + 0.2, -0.005, 0.005, top, 0.005, { sides: 15, top: false });
-  mb.cyl(0, top - 0.02, 0, 0.05, 0.05, 0.02, 8, 2);
-  ib.m(shade === 'paper' ? L.SHOJI : L.METAL).hex(o.col || '#2a2a2a');
-  if (shade === 'cone') mb.cyl(0, y, 0, 0.2, 0.05, 0.22, 12, 1);
-  else if (shade === 'drum') mb.cyl(0, y, 0, 0.24, 0.24, 0.22, 14, 1);
-  else if (shade === 'paper') { ib.m(L.SHOJI, 0.9, F_ALWAYS).hex(o.col || '#fff0d8'); mb.blob(0, y + 0.15, 0, 0.22, 0.2, 0.22, 10, 6, 0.0, 1); }
-  else { ib.m(L.WHITE, 1.4, F_ALWAYS).hex(o.col || '#fff4e0'); mb.blob(0, y + 0.12, 0, 0.13, 0.13, 0.13, 10, 6, 0, 1); }
-  if (shade === 'cone' || shade === 'drum') {
-    const t = ib.tb('lamps');
-    t.mat(L.WHITE, 2.2, F_ALWAYS, 0).hex(o.glow || '#fff0d0');
-    if (shade === 'cone') t.cyl(0, y - 0.005, 0, 0.19, 0.19, 0.005, 12, 2); else t.cyl(0, y - 0.005, 0, 0.23, 0.23, 0.005, 14, 2);
-  }
-  const L1 = o.light === false ? null : p.light(0, y - 0.08, 0, o.light || '#ffd8a8', o.i ?? 1.4, o.range ?? 5, { grp: o.grp });
-  p.end();
-  return L1;
-}
-
 // Ceiling panel light (fluorescent / LED) w x d centred at (x, z)
 export function panel(ib, x, z, w, d, o = {}) {
   const r = ib.r, p = ib.at(x, z, 0, r.y1), mb = ib.mb, hw = w / 2, hd = d / 2;
@@ -373,18 +269,6 @@ export function tube(ib, x0, x1, y, z, col = '#f4f8ff', glow = 1.8) {
 }
 
 // ---------------------------------------------------------------- decoration
-export function plant(ib, x, z, s = 1, kind = 'leafy') {
-  const rng = ib.rng, p = ib.at(x, z, 0), mb = ib.mb;
-  ib.m(L.CONCRETE).hex(rng.pick(['#e8e4dc', '#3a3a3a', '#b0603a', '#c8c0b0']));
-  mb.cyl(0, 0, 0, 0.17 * s, 0.21 * s, 0.34 * s, 10, 1);
-  ib.m(L.FOLIAGE).hex(rng.pick(['#3f6b2e', '#4a7a34', '#2f5a28']));
-  if (kind === 'tall') { mb.blob(0, 0.9 * s, 0, 0.3 * s, 0.6 * s, 0.3 * s, 7, 5, 0.35, Math.round(x * 13 + z * 7)); ib.m(L.BARK).hex('#5a4030').cyl(0, 0.3 * s, 0, 0.025, 0.02, 0.5 * s, 5, 0); }
-  else mb.blob(0, 0.5 * s, 0, 0.32 * s, 0.3 * s, 0.32 * s, 7, 5, 0.35, Math.round(x * 13 + z * 7));
-  p.solid(-0.2 * s, 0, -0.2 * s, 0.2 * s, 0.4 * s, 0.2 * s);
-  p.take(-0.25 * s, -0.25 * s, 0.25 * s, 0.25 * s);
-  p.end();
-}
-
 // A framed print / poster / menu on a wall plane facing +z of a part frame at (x, z, a)
 export function wallPoster(ib, x, z, a, y, w, kind = 'poster', o = {}) {
   ib.at(x, z, a);
@@ -511,67 +395,6 @@ export function umbrellaStand(ib, x, z, a) {
 }
 
 // ---------------------------------------------------------------- shop goods
-// Clothes rail along local x at height h: free-standing (stand) or hung on a wall (wall).
-export function clothesRail(ib, x, z, a, w, h = 1.45, o = {}) {
-  const rng = ib.rng, p = ib.at(x, z, a), mb = ib.mb, hw = w / 2;
-  const pal = o.pal || ['#e8e4dc', '#2a2a30', '#3a5a8a', '#8a2a2a', '#c8b89a', '#4a5a3a', '#d87a5a', '#9aa0a8', '#6a4a8a', '#f0c84a'];
-  const cz = o.wall ? 0.3 : 0.3;
-  ib.m(L.METAL).hex(o.metal || '#c8c8c4');
-  mb.box(-hw, h - 0.02, cz - 0.012, hw, h, cz + 0.012, { sides: 15, bottom: true });
-  if (o.wall) { mb.box(-hw, h - 0.03, 0, -hw + 0.025, h, cz, { sides: 15 }).box(hw - 0.025, h - 0.03, 0, hw, h, cz, { sides: 15 }); }
-  else {
-    for (const xx of [-hw, hw]) { mb.box(xx - 0.015, 0, cz - 0.015, xx + 0.015, h, cz + 0.015, { sides: 15 }); mb.box(xx - 0.02, 0, cz - 0.28, xx + 0.02, 0.03, cz + 0.28, { sides: 15 }); }
-  }
-  const same = o.same ? rng.pick(pal) : null;
-  for (let xx = -hw + 0.06; xx < hw - 0.05; xx += rng.range(0.045, 0.075)) {
-    if (rng.chance(0.08)) { xx += 0.08; continue; }
-    const len = (o.long ? rng.range(0.8, 1.15) : rng.range(0.55, 0.85)), c = same && rng.chance(0.6) ? same : rng.pick(pal);
-    ib.m(o.layer ?? L.PAINT).hex(c);
-    mb.box(xx - 0.012, h - 0.06 - len, cz - 0.21, xx + 0.012, h - 0.06, cz + 0.21, { sides: 15, bottom: true });
-    ib.m(L.METAL).hex('#b8b8b4');
-    mb.box(xx - 0.004, h - 0.07, cz - 0.17, xx + 0.004, h - 0.045, cz + 0.17, { sides: 15 });
-  }
-  p.solid(-hw, 0.2, cz - 0.24, hw, h, cz + 0.24);
-  p.take(-hw - 0.05, 0, hw + 0.05, cz + 0.3);
-  p.item(0, 1.1, cz + 0.55, { label: 'Browse the rail', text: o.text || ib.rng.pick(['Shirts, a few jackets, a coat in your size that you put back.', 'Soft cotton tees in every colour. The tags are hand-written.', 'Wool and corduroy. Someone has hung them by colour.']), r: Math.max(1.1, hw) });
-  p.end();
-}
-
-// Table of folded clothes / goods (centre (x, z)), a stack of colourful slabs
-export function foldTable(ib, x, z, w = 1.4, d = 0.8, kind = 'clothes') {
-  const rng = ib.rng, h = table(ib, x, z, w, d, { col: '#c8b8a0', top: L.WOOD, h: 0.8 });
-  const p = ib.at(x, z, 0, ib.r.y0 + h), mb = ib.mb;
-  for (let xx = -w / 2 + 0.2; xx < w / 2 - 0.15; xx += 0.32) for (let zz = -d / 2 + 0.2; zz < d / 2 - 0.15; zz += 0.36) {
-    let y = 0;
-    const n = kind === 'clothes' ? rng.int(2, 6) : rng.int(1, 3);
-    for (let k = 0; k < n; k++) {
-      const t = kind === 'clothes' ? 0.035 : rng.range(0.06, 0.15);
-      ib.m(L.PAINT).hex(rng.pick(kind === 'clothes' ? ['#e8e4dc', '#2a2a30', '#3a5a8a', '#8a2a2a', '#c8b89a', '#d8c8e8', '#4a6a4a'] : ['#8a6a4a', '#3a3a3a', '#c8b090', '#6a2a2a', '#2a4a6a', '#e8e0c8']));
-      mb.box(xx - 0.13, y, zz - 0.15, xx + 0.13, y + t, zz + 0.15, { sides: 15 });
-      y += t;
-    }
-  }
-  p.item(0, 0.2, d / 2 + 0.3, { label: 'Look through the table', text: kind === 'clothes' ? 'Folded knitwear and tees. You refold one you picked up.' : 'Old things: a tin robot, a camera, records, a cast-iron kettle.', r: 1.1 });
-  p.end();
-}
-
-// Mannequin standing at (x, z) facing a
-export function mannequin(ib, x, z, a, col = '#2a2a30') {
-  const p = ib.at(x, z, a), mb = ib.mb;
-  ib.m(L.METAL).hex('#b8b8b4');
-  mb.cyl(0, 0, 0, 0.2, 0.2, 0.02, 10, 1);
-  mb.cyl(0, 0.02, 0, 0.012, 0.012, 0.9, 5, 0);
-  ib.m(L.PAINT).hex(col);
-  mb.blob(0, 1.25, 0, 0.2, 0.34, 0.12, 8, 6, 0.02, 3);
-  mb.box(-0.15, 0.85, -0.08, 0.15, 1.0, 0.08);
-  ib.m(L.WHITE_GLOSS).hex('#e8e0d8');
-  mb.cyl(0, 1.56, 0, 0.035, 0.04, 0.09, 6, 0);
-  mb.blob(0, 1.73, 0, 0.09, 0.115, 0.1, 8, 6, 0, 5);
-  p.solid(-0.22, 0, -0.18, 0.22, 1.8, 0.18);
-  p.take(-0.3, -0.3, 0.3, 0.3);
-  p.end();
-}
-
 // Tall mirror on a wall, facing +z
 export function mirror(ib, x, z, a, w = 0.6, h = 1.7, y = 0.15) {
   const p = ib.at(x, z, a), mb = ib.mb;
@@ -770,57 +593,6 @@ export function speaker(ib, x, z, a, h = 1.2) {
   p.solid(-0.32, 0, 0, 0.32, h, 0.5);
   p.take(-0.32, 0, 0.32, 0.5);
   p.emitter('bass', 0, h / 2, 0.5);
-  p.end();
-}
-
-// Television on a stand or a wall bracket; its screen is a toggle
-export function tv(ib, x, z, a, y, w = 0.9, key = 'tv') {
-  const p = ib.at(x, z, a), mb = ib.mb, h = w * 0.58;
-  ib.m(L.PAINT).hex('#151515');
-  mb.box(-w / 2, y, 0, w / 2, y + h, 0.06, { sides: 15, bottom: true });
-  ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex('#101418');
-  faceZ(mb, -w / 2 + 0.02, y + 0.02, w / 2 - 0.02, y + h - 0.02, 0.061, 0, 0, 1, 1);
-  const t = ib.tb(key);
-  const cols = ['#4a7ac8', '#e8c070', '#5aa860', '#c85a4a'];
-  for (let k = 0; k < 4; k++) {
-    t.mat(L.WHITE, 1.1, F_ALWAYS, 0).hex(cols[(k + ib.rng.int(0, 3)) % 4]);
-    const ya = y + 0.02 + (h - 0.04) * k / 4, yb = y + 0.02 + (h - 0.04) * (k + 1) / 4;
-    faceZ(t, -w / 2 + 0.02, ya, w / 2 - 0.02, yb, 0.064, 0, 0, 1, 1);
-  }
-  p.item(0, y + h / 2, 0.6, { label: 'Television', act: 'toggle', key, r: 1.3, on: 'It mutters a late-night variety show.', off: 'The screen goes dark.' });
-  p.end();
-}
-
-// Low table (chabudai / kotatsu), centre (x, z)
-export function lowTable(ib, x, z, w = 0.9, d = 0.7, o = {}) {
-  const p = ib.at(x, z, 0, o.y ?? ib.r.y0), mb = ib.mb, h = 0.35;
-  ib.m(L.WOOD).hex(o.col || '#7a5434');
-  mb.box(-w / 2, h - 0.03, -d / 2, w / 2, h, d / 2, { sides: 15, bottom: true });
-  if (o.kotatsu) { ib.m(L.PAINT).hex(o.quilt || '#8a3a3a'); mb.box(-w / 2 - 0.1, 0.02, -d / 2 - 0.1, w / 2 + 0.1, h - 0.03, d / 2 + 0.1, { sides: 15 }); }
-  else { for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mb.box(lx * (w / 2 - 0.06) - 0.025, 0, lz * (d / 2 - 0.06) - 0.025, lx * (w / 2 - 0.06) + 0.025, h - 0.03, lz * (d / 2 - 0.06) + 0.025); }
-  p.solid(-w / 2, 0, -d / 2, w / 2, h, d / 2);
-  p.take(-w / 2 - 0.1, -d / 2 - 0.1, w / 2 + 0.1, d / 2 + 0.1);
-  p.end();
-}
-
-// Futon laid out / a bed, head at z = 0 (against a wall)
-export function bed(ib, x, z, a, kind = 'futon', col = '#e8e0d0') {
-  const p = ib.at(x, z, a), mb = ib.mb, w = kind === 'futon' ? 1.0 : 1.0, d = 2.0;
-  if (kind === 'bed') {
-    ib.m(L.WOOD).hex('#6a4a30');
-    mb.box(-w / 2, 0, 0, w / 2, 0.3, d, { sides: 15 });
-    mb.box(-w / 2, 0, 0, w / 2, 0.75, 0.05, { sides: 15 });
-  }
-  const y0 = kind === 'bed' ? 0.3 : 0;
-  ib.m(L.PAINT).hex('#f4f2ee');
-  mb.rbox(-w / 2 + 0.02, y0, 0.05, w / 2 - 0.02, y0 + 0.12, d - 0.02, 0.04, 2, 0.03, true);
-  ib.m(L.PAINT).hex(col);
-  mb.rbox(-w / 2 + 0.03, y0 + 0.12, 0.5, w / 2 - 0.03, y0 + 0.2, d - 0.04, 0.05, 2, 0.04, true);
-  ib.m(L.PAINT).hex('#e8e8f0');
-  mb.rbox(-0.28, y0 + 0.12, 0.08, 0.28, y0 + 0.22, 0.42, 0.05, 2, 0.04, true);
-  if (kind === 'bed') p.solid(-w / 2, 0, 0, w / 2, 0.45, d);
-  p.take(-w / 2, 0, w / 2, d);
-  p.seat(0, d * 0.55, y0 + 0.2, PI / 2, { out: 0.75, label: kind === 'bed' ? 'Sit on the bed' : 'Sit on the futon' });
   p.end();
 }
 
