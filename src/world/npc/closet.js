@@ -181,7 +181,7 @@ export class Closet {
     const s = L.sex, W = L.wear, D = [], body = this.mesh('body', ''), all = [body];
     const hooded = L.hood && W.outer && (W.outer.mesh.id === 'zip' || W.outer.mesh.id === 'zipc' || W.outer.mesh.id === 'parka') ? W.outer : L.hood && W.top && !W.outer && (W.top.mesh.id === 'hoodie' || W.top.mesh.id === 'hoodc') ? W.top : null;
     const hair = this.mesh('hair', L.hair, hooded && !W.hat ? 'hood' : ''); all.push(hair);
-    const M = {}; for (const k in W) all.push((M[k] = this.meshOf(L, k)));
+    const M = {}; for (const k in W) { M[k] = this.meshOf(L, k); if (!jewel(W[k].it.sh)) all.push(M[k]); }     // jewellery follows when it is there
     const props = L.props.map(([id]) => this.mesh('prop', id)); all.push(...props);
     const hood = hooded && !W.hat ? this.mesh('hood', '') : null; if (hood) all.push(hood);
     L.dv = this.ver; L.whole = all.every((e) => e.ok);
@@ -194,7 +194,7 @@ export class Closet {
     add(body, { layer: this.base[s] ? (L.ink && this.base[2 + s] ? 2 : 0) + s : -1, mask: hide, a: L.tone, bits: B | 2 | 8, g: this.base[FACE0 + (L.face >> 2)] ? (FACE0 + (L.face >> 2)) * 8 + (L.face & 3) + 1 : -8, face: 1 });
     add(hair, { layer: this.base[HAIR_L] ? HAIR_L : -1, mask: W.hat ? HATS : 0, a: L.hc1, b: L.hc2, bits: B | 16 });
     for (const k of SLOTS) {
-      const h = W[k]; if (!h || (k === 'belt' && long)) continue;
+      const h = W[k]; if (!h || !M[k].ok || (k === 'belt' && long)) continue;
       let mask = 0;
       if (k === 'top') for (const j in W) if (tier(W[j]) > tier(h)) mask |= W[j].mesh.over[s];
       const col = CUTS[h.it.sh].col;
