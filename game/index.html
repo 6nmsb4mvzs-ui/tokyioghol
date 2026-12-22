@@ -126,9 +126,10 @@
   #shop .x { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.06); color: #fff; cursor: pointer; }
   #shop .x:hover { background: rgba(255, 255, 255, 0.16); }
   #shop .tabs2 { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 20px 0; min-height: 10px; }
+  #shop.home .tabs2 { padding-bottom: 14px; }
   #shop .tabs2 button { padding: 5px 11px; border-radius: 99px; border: 1px solid var(--line2); background: rgba(12, 12, 20, 0.6); color: var(--dim); font-size: 12px; cursor: pointer; }
   #shop .tabs2 button.on { background: #fff; color: #14121a; border-color: #fff; font-weight: 600; }
-  #shop .stage { position: relative; height: clamp(190px, 31vh, 270px); perspective: 1500px; cursor: grab; touch-action: none; }
+  #shop .stage { position: relative; height: clamp(222px, 32vh, 275px); perspective: 1500px; cursor: grab; touch-action: none; }
   #shop .stage:active { cursor: grabbing; }
   #shop .ring { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
   #shop .card { position: absolute; left: 0; top: 0; width: 146px; height: 196px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; will-change: transform;
