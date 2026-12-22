@@ -109,6 +109,9 @@
   /* the clothes on a rail, and the wardrobe at home (ui/rail.js) */
   #shop { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; justify-content: flex-end; user-select: none; -webkit-user-select: none; color: var(--txt);
     background: linear-gradient(to top, rgba(7, 6, 12, 0.94) 0%, rgba(8, 7, 14, 0.86) 34%, rgba(8, 7, 14, 0.4) 56%, rgba(8, 7, 14, 0) 72%); }
+  #shop.home { background: linear-gradient(to top, rgba(7, 6, 12, 0.95) 0%, rgba(8, 7, 14, 0.88) 38%, rgba(8, 7, 14, 0.25) 56%, rgba(8, 7, 14, 0) 64%); }
+  #shop.home .st span, #shop.home .sr { color: #e6e2ee; }
+  #shop.home .sh > * { padding: 7px 12px; border-radius: 12px; background: rgba(10, 9, 16, 0.55); }
   #shop.open { display: flex; animation: shopin 0.22s ease-out; }
   body.shopping #minimap, body.shopping #hints, body.shopping #district, body.shopping #clock, body.shopping #prompt { opacity: 0 !important; }
   @keyframes shopin { from { opacity: 0; transform: translateY(18px); } }

@@ -8,6 +8,7 @@ import { L } from '../../gfx/textures.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
 import * as P from './parts.js';
 import * as Q from './parts2.js';
+import * as W from './wares.js';
 import { around, solidPieces, wallOps } from './build.js';
 import { glow, style } from './layouts.js';
 import { planFlat, raiseWalls, spot, middle, lounge, onWall, isFree, isClear, offDoors, tall, rectAt, passes } from './flat.js';
@@ -16,6 +17,8 @@ const PI = Math.PI, FAB = L.I_FABRIC;
 
 // per household: floor, walls, trim and doors, woods and cloths, what it lives with
 const HM = {
+  // the player's own flat (world/home.js)
+  mine: { floor: 'I_WOODFLOOR', fcol: '#cdb08c', wall: '#ece8df', accent: '#4a5a58', trim: '#3a332e', door: '#d8cdb8', wood: '#8a6848', cloth: ['#5c6858', '#6a5a4e'], pop: ['#c8745a', '#d8a860'], curtain: ['#4a5260', '#6a6256'], beds: 1, bed: 'low', bedCol: '#66745c', dine: 2, posters: 4, art: 1, plants: 2, lamp: 'paper', mine: true },
   family: { floor: 'I_WOODFLOOR', fcol: '#dcc4a0', wall: '#f2eee4', accent: '#dfe6e0', wood: '#b8895a', cloth: ['#8a7f70', '#5f7484', '#a9977c'], pop: ['#e0a548', '#5a9ab0', '#c86a4a'], curtain: ['#c9d3d8', '#e2d6bc', '#cfd8c4'], beds: 3, bed: 'double', dine: 4, tatami: 0.5 },
   oldhouse: { floor: 'I_WOODFLOOR', fcol: '#9a7048', wall: '#dccfb2', trim: '#4a3424', door: '#efe6d0', fusuma: true, shoji: true, wood: '#5a3a22', cloth: ['#7a3a34', '#3a5068', '#6a5a3a'], pop: ['#8a3a3a', '#c89a4a'], beds: 3, bed: 'futon', living: 'kotatsu', tatami: 1, japanese: true, amb: 0.85, lamp: 'andon', light: '#ffe6c0' },
   elderly: { floor: 'I_WOODFLOOR', fcol: '#b08a5c', wall: '#e4dac4', trim: '#5a4230', door: '#efe6d0', fusuma: true, shoji: true, wood: '#6a4a2e', cloth: ['#8a6a5a', '#6a7a6a'], pop: ['#b85a4a', '#d8b050'], beds: 2, bed: 'futon', living: 'kotatsu', tatami: 1, japanese: true, altar: true, amb: 0.9, lamp: 'paper', light: '#fff0d4' },
@@ -151,6 +154,7 @@ export function* homeFill(ib) {
   const wet = { floor: L.TILE_SMALL, col: pick(ib, ['#d8dcd8', '#c4ccd0', '#dcd4c8']) };
   const ctx = { M, m, t, plan, fy, up, wood: M.wood, cloth: pick(ib, M.cloth), pop: pick(ib, M.pop) };
   let slept = 0, done = 0;
+  if (M.mine) myWardrobe(ib, plan, ctx);
   for (const R of plan.rooms) {
     if (R.kind === 'void') { ib.home(); continue; }
     if (done > 9) { ib.home(); yield; done = 0; }
@@ -174,6 +178,7 @@ export function* homeFill(ib) {
     else if (R.kind === 'ldk') living(ib, R, ctx);
     else if (R.kind === 'one') oneRoom(ib, R, ctx);
     else if (R.kind === 'tatami') tatamiRoom(ib, R, ctx);
+    else if (R.kind === 'bed' && R === ctx.dressing) dressing(ib, R, ctx);
     else if (R.kind === 'bed') bedroom(ib, R, ctx, slept++);
   }
   ib.home();
@@ -540,7 +545,44 @@ function sleep(ib, R, C, i) {
   else if (kind === 'futon') { const x = s.x + c * s.side * (W / 2 + 0.22) + q * 0.25, z = s.z - q * s.side * (W / 2 + 0.22) + c * 0.25, b = [x - 0.16, z - 0.16, x + 0.16, z + 0.16]; if (isFree(ib, R, b) && offDoors(R, b) && passes(ib, R, [b])) P.floorLamp(ib, x, z, 'paper', { i: 0.5 }); }
   return s;
 }
+// The wardrobe of the player's home: an open rail with what hangs there between a tall mirror
+// and a chest of drawers, shoes under it, boxes on top. It gets its place before anything else.
+function myWardrobe(ib, plan, C) {
+  const R0 = plan.rooms, rooms = [...R0.filter((q) => q.kind === 'bed'), ...R0.filter((q) => q.kind === 'one' || q.kind === 'ldk')];
+  for (const w of [2.1, 1.8, 1.5]) for (const R of rooms) {
+    const s = spot(ib, R, w, 0.62, { h: 2.0, clear: 0.95, want: 'corner' }); if (!s) continue;
+    const p = ib.at(s.x, s.z, s.a), mb = ib.mb, rng = ib.rng, hw = w / 2, D = 0.58, H = 1.98, wood = C.M.wood, m = 0.46, x1 = -hw + m, y = 1.72;
+    ib.m(L.WOOD).hex(wood); for (const [a, b] of [[-hw, -hw + 0.025], [x1 - 0.0125, x1 + 0.0125], [hw - 0.025, hw]]) mb.softBox(a, 0, 0, b, H, D - 0.01, 0.004, 63, 1, 1);
+    mb.softBox(-hw, H - 0.03, 0, hw, H, D, 0.004, 63, 1, 1); mb.softBox(-hw, 0.06, 0, hw, 0.09, D - 0.01, 0.004, 63, 1, 1); ib.m(L.WOOD).hex(P.shade(wood, 0.72)); mb.box(-hw + 0.02, 0.05, 0, hw - 0.02, H - 0.01, 0.012, { sides: 4 }); mb.box(-hw + 0.03, 0, 0.03, hw - 0.03, 0.06, D - 0.05);
+    // the mirror door
+    ib.m(L.WOOD).hex(P.shade(wood, 1.08)); mb.pad(-hw + 0.004, 0.09, D - 0.022, x1 - 0.004, H - 0.035, D, 0.006, { k: 1 }); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex('#aebabe'); mb.softBox(-hw + 0.05, 0.16, D - 0.001, x1 - 0.05, H - 0.1, D + 0.005, 0.003, 63, 1, 1); ib.m(L.METAL, 0, F_GLASS).hex('#b8a880'); mb.rod(x1 - 0.026, 0.95, D + 0.024, x1 - 0.026, 1.12, D + 0.024, 0.007, 0.007, 6);
+    // the rail
+    ib.m(L.METAL, 0, F_GLASS).hex('#c8c8c4'); mb.rod(x1, y, 0.3, hw - 0.02, y, 0.3, 0.012, 0.012, 8); const kinds = ['jacket', 'hoodie', 'shirt', 'tee', 'jacket', 'trousers', 'coat', 'trousers', 'tee', 'hoodie'], pal = ['#5a6248', '#1e1e22', '#e8e4da', '#6a2a30', '#3a4a6a', '#4a6a9a', '#26262a', '#8a7a5a', '#c84a7a', '#7a7a80'];
+    let i = rng.int(0, 9); for (let xx = x1 + 0.08; xx < hw - 0.1; xx += rng.range(0.075, 0.11), i++) { const k = kinds[i % 10]; P.garment(ib, xx, y - 0.075, 0.3, k, pal[(i * 3) % 10]); ib.m(L.METAL).hex('#c8c8c4'); mb.rod(xx, y - 0.08, 0.3, xx, y + 0.012, 0.3, 0.003, 0.003, 4, false); }
+    // two drawers and the shoes under it, boxes and a cap on top
+    const dx = x1 + (hw - x1) * 0.46; ib.m(L.WOOD).hex(P.shade(wood, 1.12)); for (const q of [0, 1]) mb.pad(x1 + 0.02, 0.1 + q * 0.19, D - 0.03, dx, 0.28 + q * 0.19, D - 0.008, 0.006, { k: 1 }); ib.m(L.WOOD).hex(wood); mb.softBox(x1 + 0.012, 0.09, 0.02, dx + 0.01, 0.48, D - 0.03, 0.004, 63, 1, 1); ib.m(L.METAL).hex('#b8a880'); for (const q of [0, 1]) mb.rod((x1 + dx) / 2 - 0.05, 0.2 + q * 0.19, D + 0.004, (x1 + dx) / 2 + 0.05, 0.2 + q * 0.19, D + 0.004, 0.006, 0.006, 5);
+    for (let xx = dx + 0.13, q = 0; xx < hw - 0.09; xx += 0.24, q++) P.shoes(ib, xx, 0.09, 0.36, q % 2 ? 'boot' : 'sneaker', ['#e8e4da', '#1c1c1e', '#8a2a30'][q % 3], { stripe: q % 2 ? null : '#c83a3a' });
+    ib.m(L.PAINT).hex('#c8a878'); mb.softBox(-hw + 0.08, H, 0.08, -hw + 0.44, H + 0.17, 0.46, 0.006, 63, 1, 1); ib.m(L.PAINT).hex('#e8e2d6'); mb.softBox(-hw + 0.5, H, 0.1, -hw + 0.84, H + 0.13, 0.42, 0.006, 63, 1, 1);
+    p.light((x1 + hw) / 2, 1.9, 0.75, '#ffe2b8', 0.5, 2.2, { grp: 'deco' });
+    p.solid(-hw, 0, 0, hw, H, D); p.take(-hw, 0, hw, D); p.item((x1 + hw) / 2 - 0.1, 1.2, D + 0.1, { label: 'Open your wardrobe', act: 'wardrobe', r: 1.35, a: s.a }); p.end(); ib.home();
+    ib.wardrobe = { x: s.x, z: s.z, a: s.a, w }; if (R0.filter((q) => q.kind === 'bed').length > 1 && R.kind === 'bed') C.dressing = R; return;
+  }
+}
+// the second room of the player's home: the wardrobe, a desk, shoes along the wall
+function dressing(ib, R, C) {
+  const { M } = C, rng = ib.rng;
+  accentWall(ib, R, C);
+  const s = spot(ib, R, 1.15, 0.36, { h: 0.7, clear: 0.55 }); if (s) { const p = ib.at(s.x, s.z, s.a), mb = ib.mb; ib.m(L.WOOD).hex(M.wood); for (const y of [0.1, 0.36, 0.62]) mb.softBox(-0.56, y, 0, 0.56, y + 0.022, 0.32, 0.004, 63, 1, 1); for (const x of [-0.56, 0.538]) mb.softBox(x, 0, 0, x + 0.022, 0.642, 0.32, 0.004, 63, 1, 1); for (const [j, y] of [0.122, 0.382].entries()) for (let i = 0; i < 4; i++) P.shoes(ib, -0.41 + i * 0.273, y, 0.15, (i + j) % 3 === 1 ? 'boot' : 'sneaker', rng.pick(['#e8e4da', '#1c1c1e', '#8a2a30', '#4a5a7a', '#c8a878']), { stripe: rng.chance(0.4) ? '#f4f4f0' : null, s: 0.92 }); ib.m(L.PAINT).hex('#c87838'); mb.softBox(-0.46, 0.643, 0.04, -0.14, 0.76, 0.26, 0.005, 63, 1, 1); p.solid(-0.56, 0, 0, 0.56, 0.7, 0.32); p.take(-0.56, 0, 0.56, 0.32); p.item(0, 0.7, 0.75, { label: 'Look at the shoes', text: 'Eight pairs, five of them muddy. The box on top still has its tissue paper.', r: 0.9 }); p.end(); }
+  const q = middle(ib, R, 1.1, 0.8, { pad: 0.05, wall: 0.3 }) || { x: R.cx, z: R.cz }; P.rug(ib, q.x, q.z, 1.5, 1.1, { col: P.shade(C.pop, 0.8), edge: C.cloth }); const u = spot(ib, R, 0.62, 0.62, { h: 0.5, want: 'corner', clear: 0.2 }); if (u) { const e = onWall(R, u.w, u.t, 0.33); P.pouf(ib, e[0], e[1], 0.24, C.cloth); }
+  lamp(ib, R.cx, R.cz, '#fff0dc', 1.1, 'disc'); extras(ib, R, C, R.area * 0.5);
+}
+// three old decks on the wall of the living room
+function wallDecks(ib, R) {
+  const s = spot(ib, R, 1.0, 0.06, { above: 1.0, top: 2.0, want: 'centre' }); if (!s) return; high(ib, R, s, 1.0, 0.08, 1.0, 2.0);
+  const p = ib.at(s.x, s.z, s.a); for (const k of [-1, 0, 1]) { W.deck(ib, k * 0.31, 1.08 + (k ? 0 : 0.06), 0.03, ib.rng); ib.m(L.METAL).hex('#8a8a88'); ib.mb.rod(k * 0.31, 1.75, 0, k * 0.31, 1.75, 0.03, 0.006, 0.006, 5); } p.item(0, 1.4, 0.55, { label: 'Look at the decks', text: 'Three boards too worn to ride and too good to throw away.', r: 0.9 }); p.end();
+}
 function wardrobeIn(ib, R, C) {
+  if (C.M.mine) return null;
   const { M } = C, col = M.japanese ? '#6a4428' : M.gamer ? '#26262e' : M.lux ? '#e4ddd0' : pick(ib, ['#e4dccb', M.wood, '#f1eee8']);
   for (const w of R.area > 11 ? [1.5, 1.1, 0.9] : [1.0, 0.8]) { const s = spot(ib, R, w, 0.6, { h: 1.95, clear: 0.6 }); if (s) { P.wardrobe(ib, s.x, s.z, s.a, w, M.japanese ? 1.7 : 1.98, 0.56, { col, mirror: ib.rng.chance(0.3), text: { family: 'School uniforms on hangers, a box of baby clothes kept "just in case".', oldhouse: 'A paulownia chest: kimono wrapped in paper, mothballs, a folded flag.', y2k: 'Mini skirts, platform boots, a see-through backpack.', gamer: 'Eight identical black hoodies.' }[C.m] }); return s; } }
   if (R.area > 7) { const s = spot(ib, R, 1.1, 0.5, { h: 1.5, clear: 0.5 }); if (s) { P.clothesRail(ib, s.x, s.z, s.a, 1.0, 1.45, { dense: 0.09 }); return s; } }
@@ -639,6 +681,7 @@ function hotelRoom(ib, R, C) {
 
 // ---------------------------------------------------------------- the rest: shelves, plants, pictures, the odd thing
 function extras(ib, R, C, area) {
+  if (C.M.mine && !C.decks && R.kind !== 'bed') { C.decks = true; wallDecks(ib, R); }
   const { M, m } = C, rng = ib.rng;
   if (M.artist && !C.easel) { C.easel = true; for (let k = 0; k < 2; k++) { const q = middle(ib, R, 0.75, 0.75, { pad: 0.2, wall: 0.25, x: k ? R.x1 : R.x0, z: R.z0 }); if (q) Q.easel(ib, q.x, q.z, rng.range(-0.5, 0.5), { text: rng.pick(['A half-finished canvas: a woman on a train platform, her face still blank.', 'A big abstract in three blues. The paint is still wet.']) }); } const t = spot(ib, R, 1.1, 0.6, { h: 0.8, clear: 0.55 }); if (t) { const c = onWall(R, t.w, t.t, 0.3), h = P.table(ib, c[0], c[1], t.w === 'l' || t.w === 'r' ? 0.55 : 1.0, t.w === 'l' || t.w === 'r' ? 1.0 : 0.55, { col: '#c8b898' }), p = ib.at(c[0], c[1], t.a, ib.r.y0 + h); for (let k = 0; k < 9; k++) { ib.m(L.PAINT).hex(rng.pick(['#c83828', '#2a5a9a', '#e8c040', '#f4f2ea', '#2a7a4a', '#e87a3a'])); ib.mb.lathe(rng.range(-0.4, 0.4), 0, rng.range(-0.18, 0.18), [[0.026, 0], [0.028, 0.06], [0.02, 0.07]], 10); } p.end(); } }
   if (M.loft && !C.bike && area > 14) { C.bike = true; const s = spot(ib, R, 1.8, 0.4, { h: 1.2, clear: 0.4 }); if (s) P.openShelf(ib, s.x, s.z, s.a, 1.7, 1.15, 0.34, { metal: '#2a2a2c', n: 3, label: 'Records', text: 'Two metres of records, filed by mood.' }); }

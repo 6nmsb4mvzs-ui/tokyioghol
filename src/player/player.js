@@ -294,6 +294,9 @@ export class Player {
     const up = V && V.up ? V.up : 0, was = this.viewUp || 0, u = Math.abs(up - was) < 0.002 ? up : was + (up - was) * (1 - Math.exp(-dt * 6));
     if (u > 0) { const w = innerWidth, h = innerHeight; if (Math.abs(u - was) > 1e-5 || !camera.view || camera.view.fullWidth !== w || camera.view.fullHeight !== h) camera.setViewOffset(w, h, 0, Math.round(u * h), w, h); } else if (was > 0) camera.clearViewOffset();
     this.viewUp = u;
+    const lw = V && V.low || 0; this.viewLow = (this.viewLow || 0) + (lw - (this.viewLow || 0)) * (1 - Math.exp(-dt * 6));
+    // a wider or narrower lens for the scene
+    const fa = V && V.fov ? V.fov - (this.fovSet || camera.fov) : 0; this.fovAdd = (this.fovAdd || 0) + (fa - (this.fovAdd || 0)) * (1 - Math.exp(-dt * 6)); if (!fa && Math.abs(this.fovAdd) < 0.05) this.fovAdd = 0;
   }
   autoStep(dt) {
     const A = this.auto, p = this.pos;
@@ -594,7 +597,7 @@ export class Player {
     if (this.pivY === undefined || Math.abs(hy - this.pivY) > 3) this.pivY = hy;
     this.pivY += (hy - this.pivY) * (1 - Math.exp(-14 * dt));
     this.pivY = clamp(this.pivY, hy - 0.3, hy + 0.3);
-    let py = this.pivY;
+    let py = this.pivY - (this.viewLow || 0);
     // ...but never above a low ceiling (a stair flight overhead, a corridor slab)
     if (!free && py > p.y + 1.0) py = p.y + 1.0 + col.cast(p.x, p.y + 1.0, p.z, 0, 1, 0, py - p.y - 1.0, nearR);
     // over the right shoulder, pulled in at once where a wall is beside the head, eased back out
@@ -631,7 +634,7 @@ export class Player {
     camera.position.set(cx, cy, cz);
     camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     // back to the set field of view after first person looked down
-    if (this.fovSet && Math.abs(camera.fov - this.fovSet) > 0.01) { camera.fov = this.fovSet; camera.updateProjectionMatrix(); }
+    { const f = this.fovSet + (this.fovAdd || 0); if (this.fovSet && Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); } }
     this.fitNear(camera, near, k, cx, cy, cz);
     this.char.root.visible = this.camDist > 0.7;
   }

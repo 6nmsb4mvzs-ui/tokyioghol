@@ -21,6 +21,7 @@ const LOOP = { name: 'Loop Line', jp: '環状線', color: '#6abf3a' };
 
 // the layers, in the order they give way to each other (first wins)
 export const LAYERS = [
+  { id: 'home', name: 'Your home', icon: 'home', col: '#ff4f9a', on: true },
   { id: 'station', name: 'Stations', icon: 'train', col: '#f4f6fa', on: true },
   { id: 'landmark', name: 'Landmarks', icon: 'landmark', col: '#ffcf8a', on: true },
   { id: 'club', name: 'Clubs', icon: 'club', col: '#ff5cb8', on: true },
@@ -194,6 +195,8 @@ export class CityMap {
       const T = v.theme || {}, kl = T.label || K.label || v.kind;
       P.push({ layer, icon: LAYER[layer].icon, name: v.name || kl, short: v.name || '', jp: T.jp || K.jp || '', kind: kl, x: vx, z: vz, venue: v, named: !!v.name });
     }
+    // where the player lives
+    if (city.home) { const h = city.home, a = h.entrance.approach; this.home = { layer: 'home', icon: 'home', name: 'Home', short: 'Home', jp: '自宅', kind: `Your apartment, floor ${h.floor + 1}`, x: a.x, z: a.z, venue: h.entrance, named: true }; P.push(this.home); }
     for (const d of city.districts) P.push({ layer: 'district', name: d.name, short: d.name, jp: d.jp, kind: 'Area', x: d.x, z: d.z, district: d });
     this.places = P;
     // a coarse grid for the minimap's lookups
@@ -287,10 +290,11 @@ export class CityMap {
     for (const p of this.byRank) {
       if (!on[p.layer]) continue;
       // zoomed far out: the stations, landmarks and clubs only
-      if (far && p.layer !== 'station' && p.layer !== 'landmark' && p.layer !== 'club') continue;
+      if (far && p.layer !== 'station' && p.layer !== 'landmark' && p.layer !== 'club' && p.layer !== 'home') continue;
       const [sx, sy] = toS(p.x, p.z);
       if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
       const L = p.layer;
+      if (L === 'home') { take(sx - 17 * dpr, sy - 40 * dpr, sx + 17 * dpr, sy + 4 * dpr, p); drawn.push({ p, x: sx, y: sy - 21 * dpr, r: 20 * dpr }); labels.unshift({ p, x: sx, y: sy + 5 * dpr, big: true, force: true }); continue; }
       if (L === 'station') {
         const R = (z < 0.3 ? 7 : 9) * dpr;
         this.station(x, sx, sy, R, p, dpr);
@@ -362,6 +366,7 @@ export class CityMap {
         x.fillStyle = `rgba(214,220,232,${a * 0.7})`; x.fillText(p.jp, sx, sy + 13 * dpr);
       }
     }
+    if (on.home && this.home) { const [hx, hy] = toS(this.home.x, this.home.z); this.homeMark(x, hx, hy, dpr); }
     // the waypoint, with a line from the player
     const pl = this.g.player.pos, [px, py] = toS(pl.x, pl.z);
     if (this.waypoint) {
@@ -409,6 +414,15 @@ export class CityMap {
     x.lineWidth = 2.2; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#10131c'; x.stroke(iconPath('train'));
     x.restore();
   }
+  // the mark of the player's home: a big pin with a house in it and a ring going out from its foot
+  homeMark(x, sx, sy, dpr) {
+    const t = (performance.now() / 1800) % 1; x.save();
+    x.strokeStyle = `rgba(255,79,154,${(0.9 * (1 - t)).toFixed(2)})`; x.lineWidth = 2.5 * dpr; x.beginPath(); x.ellipse(sx, sy, (4 + 24 * t) * dpr, (2.4 + 14 * t) * dpr, 0, 0, Math.PI * 2); x.stroke();
+    x.shadowColor = 'rgba(255,79,154,0.9)'; x.shadowBlur = 14 * dpr; x.fillStyle = '#ff4f9a'; const cy = sy - 24 * dpr, r = 16 * dpr;
+    x.beginPath(); x.arc(sx, cy, r, Math.PI * 0.82, Math.PI * 0.18); x.quadraticCurveTo(sx + 5 * dpr, sy - 7 * dpr, sx, sy); x.quadraticCurveTo(sx - 5 * dpr, sy - 7 * dpr, sx + Math.cos(Math.PI * 0.82) * r, cy + Math.sin(Math.PI * 0.82) * r); x.closePath(); x.fill(); x.shadowBlur = 0;
+    x.strokeStyle = '#ffffff'; x.lineWidth = 2.2 * dpr; x.stroke(); this.house(x, sx, cy - 0.5 * dpr, 0.86 * dpr, '#ffffff'); x.restore();
+  }
+  house(x, cx, cy, k, col) { x.save(); x.translate(cx - 12 * k, cy - 12 * k); x.scale(k, k); x.strokeStyle = col; x.lineWidth = 2.4; x.lineCap = x.lineJoin = 'round'; x.stroke(iconPath('home')); x.restore(); }
   pin(x, sx, sy, dpr, col) {
     const k = 1.15 * dpr;
     x.save(); x.translate(sx - 12 * k, sy - 22 * k); x.scale(k, k);
@@ -453,6 +467,11 @@ export class CityMap {
     }
     this.near(px, pz, reach + 20, (p) => { if (p.layer === 'station' && on.station) this.station(x, (p.x - px) * k, (p.z - pz) * k, 11, p, 1); });
     x.restore();
+    // home: a house in its disc, at its place or on the rim in its direction
+    if (this.home && on.home) {
+      const dx = this.home.x - px, dz = this.home.z - pz, cs = Math.cos(yaw), sn = Math.sin(yaw), a = (dx * cs - dz * sn) * k, b = (dx * sn + dz * cs) * k, d = Math.hypot(a, b), q = d > R - 20 ? (R - 20) / d : 1, hx = W / 2 + a * q, hy = H / 2 + b * q;
+      x.fillStyle = '#ff4f9a'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(hx, hy, q < 1 ? 13 : 17, 0, Math.PI * 2); x.fill(); x.stroke(); this.house(x, hx, hy - 0.5, q < 1 ? 0.72 : 0.95, '#fff');
+    }
     // the waypoint: a pin inside, an arrow on the rim when further
     if (this.waypoint) {
       const dx = this.waypoint.x - px, dz = this.waypoint.z - pz;
@@ -540,7 +559,7 @@ export class CityMap {
       let s = n.startsWith(q) ? 3 : n.includes(' ' + q) ? 2.5 : k.startsWith(q) || k.includes(' ' + q) ? 2.2 : n.includes(q) || (p.jp && p.jp.includes(q)) ? 1 : 0;
       if (!s) continue;
       if (p.layer === 'station' || p.layer === 'district') s += 0.6;
-      if (p.layer === 'landmark') s += 0.4;
+      if (p.layer === 'landmark') s += 0.4; if (p.layer === 'home') s += 3;
       out.push([s - Math.hypot(p.x - me.x, p.z - me.z) / 4000, p]);
     }
     return out.sort((a, b) => b[0] - a[0]).slice(0, 8).map((e) => e[1]);
@@ -553,7 +572,7 @@ export class CityMap {
   // the sidebar's card for the picked place
   card() {
     const p = this.sel, el = $('map-card');
-    if (!p) { if (this.cardKey !== '') { this.cardKey = ''; el.innerHTML = '<div class="empty">Click a place on the map, or search for one.</div>'; } return; }
+    if (!p) { if (this.cardKey !== '') { this.cardKey = ''; el.innerHTML = '<div class="empty">Click a place on the map, or search for one.</div>' + (this.home ? '<button class="btn" data-act="home" style="margin-top:10px;width:100%">Show my home</button>' : ''); } return; }
     const me = this.g.player.pos, d = Math.hypot(p.x - me.x, p.z - me.z);
     const dist = d < 30 ? 'You are here' : d < 1000 ? Math.round(d / 10) * 10 + ' m away' : (d / 1000).toFixed(1) + ' km away';
     const area = p.layer === 'district' || p.point ? '' : this.city.districtAt(p.x, p.z).name;

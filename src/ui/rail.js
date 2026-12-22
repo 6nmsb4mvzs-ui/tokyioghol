@@ -7,7 +7,7 @@ import { RAIL_NAME, assort } from '../shop/stock.js';
 import { BAG_MAX, money, pieceOf, nameOf, typeOf, aboutOf } from '../shop/wardrobe.js';
 import { Thumbs } from './thumbs.js';
 
-const esc = (t) => String(t == null ? '' : t).replace(/[<>&"]/g, '');
+const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const STEP = 0.158, TW = 560, BEND = 26;           // radians between two cards; the scrollbar's length and bend
 const barAt = (u) => [TW * u, BEND * 4 * u * (1 - u) + 8];
@@ -61,7 +61,8 @@ export class RailMenu {
     this.mode = 'shop'; this.v = v; this.el.querySelector('.nm').textContent = RAIL_NAME[rail]; this.el.querySelector('.sb').textContent = v.name || 'Clothes shop'; this.el.className = 'shop';
     this.all = l.map((it) => ({ it })); this.tab = 'all'; this.tabs.innerHTML = ''; this.fill(0); this.g.hud.show('shop'); return null;
   }
-  openWardrobe(v) {
+  openWardrobe(v, item) {
+    this.away = v.F.yaw + (item && item.a || 0); this.at = item;
     this.mode = 'home'; this.v = v; this.el.querySelector('.nm').textContent = 'Your wardrobe'; this.el.querySelector('.sb').textContent = 'Everything you own'; this.el.className = 'home';
     this.tab = 'all'; this.list(); this.fill(0); this.g.hud.show('shop'); return null;
   }
@@ -95,7 +96,7 @@ export class RailMenu {
     q('.bg').innerHTML = `Backpack <em>${Array.from({ length: BAG_MAX }, (_, i) => `<s class="${i < W.bag.length ? 'f' : ''}"></s>`).join('')}</em>`;
     if (!e) { q('.in b').textContent = 'Nothing here yet'; q('.in .lb').textContent = ''; q('.in .ab').textContent = ''; q('.pr').textContent = ''; q('.bt').innerHTML = ''; this.does = []; return; }
     const it = e.it; q('.in b').textContent = nameOf(it); q('.in .lb').textContent = it.b || 'Made over by hand'; q('.in .ab').textContent = `${typeOf(it)} · ${aboutOf(it)}`;
-    q('.pr').innerHTML = it.eu ? `<b>${it.eu.toLocaleString('en-US')}</b> Money` : '';
+    q('.pr').innerHTML = it.eu && this.mode === 'shop' ? `<b>${it.eu.toLocaleString('en-US')}</b> Money` : '';
     this.does = this.mode === 'shop' ? [['Buy', () => this.buy(it), W.refuse(it)]] : e.where === 'bag' ? [['Hang it up', () => this.hang(e)]] : e.where === 'on' ? (W.canDrop(it.id) ? [['Take it off', () => this.dress(() => W.drop(it.id), it)]] : [['Wearing', null, '']]) : [['Equip', () => this.dress(() => W.equip(it.id), it)]];
     if (this.mode === 'home' && W.bag.length > 1 && e.where === 'bag') this.does.push([`Hang up all ${W.bag.length}`, () => { for (const id of [...W.bag]) W.hang(id); this.after(it.id); }]);
     const B = q('.bt'); B.innerHTML = this.does.map(([t, f, no], i) => `<button class="${i ? '' : 'pri'}"${f && !no ? '' : ' disabled'}>${esc(t)}</button>`).join('') + (this.does[0][2] ? `<span class="no">${esc(this.does[0][2])}</span>` : '');
@@ -128,9 +129,11 @@ export class RailMenu {
     const on = this.isOpen, P = this.g.player; if (on !== this._on) { this._on = on; document.body.classList.toggle('shopping', on); if (on) this.enter(P); else this.leave(P); }
     if (!on) return;
     this.thumbs.update();
+    // before the wardrobe the player turns round and steps clear of it, so that one sees what is on
+    if (this.mode === 'home') { const d = Math.atan2(Math.sin(this.away - P.facing), Math.cos(this.away - P.facing)); P.facing += Math.max(-4 * dt, Math.min(4 * dt, d)); }
     if (!this.drag || !this.drag.moved) if (!this.slide) { const d = this.to - this.pos; this.pos += d * (1 - Math.exp(-dt * 11)); if (Math.abs(d) < 0.001) this.pos = this.to; }
     this.place();
   }
-  enter(P) { if (this.mode === 'home') P.view = this.vw = { yaw: P.facing + 0.28, pitch: -0.04, dist: 2.5, up: 0.2 }; }
-  leave(P) { if (P.view && P.view === this.vw) P.view = null; this.drag = null; this.slide = false; }
+  enter(P) { if (this.mode === 'home') { P.view = this.vw = { yaw: this.away + 0.3, pitch: -0.06, dist: 2.7, up: 0.225, low: 0.3, fov: 70 }; P.script = this.hold = { dx: 0, dz: 0, len: 0 }; } }
+  leave(P) { if (P.view && P.view === this.vw) P.view = null; if (P.script && P.script === this.hold) P.script = null; this.drag = null; this.slide = false; }
 }

@@ -204,6 +204,7 @@ export class Interiors {
       if (k === 0) names = (b.venues || []).filter((q) => q.kind !== 'core' && q.name).map((q) => q.name);
       else if (use === 'flats' || use === 'hotel') names = [use === 'hotel' ? 'Rooms' : 'Flats'];
       else { const S = storey(b, k); if (!S || !S.hall) continue; names = S.units.map((q) => q.name || this.label(q)); }
+      if (k && b.homeFloor === k) names = ['Your apartment'];
       if (k && !b.corr && use !== 'mixed' && !(storey(b, k) || {}).hall) continue;
       stops.push({ k, label: k + 1 + 'F', names: names.length ? names : ['Entrance'] });
     }
@@ -402,6 +403,7 @@ export class Interiors {
   label(v) {
     // themed venues say what they are (the theme's label); the old kinds name their variant
     const th = v.theme, vl = VARIANT_LABELS[v.kind];
+    if (v.home) return `Your apartment · ${v.floor + 1}F`;
     const k = th && th.label ? th.label : vl ? vl[v.variant || 0] || vl[0] : KINDS[v.kind].label;
     if (v.kind === 'apartment' || v.kind === 'home' || v.kind === 'hotelroom') return k + (v.unit && v.unit.num ? ` · ${v.kind === 'hotelroom' ? 'room' : 'flat'} ${v.unit.num}` : v.floor ? ` · ${v.floor + 1}F` : '');
     if (v.kind === 'hall' && v.corr) return `Lift · ${(v.floor || 0) + 1}F`;
@@ -814,7 +816,7 @@ export class Interiors {
       }
       // the clothes on a rail, and the wardrobe at home (ui/rail.js)
       case 'rail': return this.g.rail ? this.g.rail.openRail(f.it.v, f.it.rail) : null;
-      case 'wardrobe': return this.g.rail ? this.g.rail.openWardrobe(f.it.v) : null;
+      case 'wardrobe': return this.g.rail ? this.g.rail.openWardrobe(f.it.v, f.it) : null;
       case 'lift':
         if (this.ride) return null;
         if (this.g.lift) this.g.lift.show(this.liftMenu(f.it.v));

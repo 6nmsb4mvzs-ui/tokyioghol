@@ -207,6 +207,11 @@ export function doorPlates(ib, K) {
     const mid = (r.x0 + r.x1) / 2, lo = (w === 'f' ? r.x0 : r.z0) + 0.14, hi = (w === 'f' ? r.x1 : r.z1) - 0.14, side = w === 'f' && (d.a0 + d.a1) / 2 < mid ? [d.a1 + 0.32, d.a0 - 0.32] : [d.a0 - 0.32, d.a1 + 0.32];
     const zc = side.find((t) => t > lo && t < hi) ?? (d.a0 + d.a1) / 2, home = u.kind === 'apartment' || u.kind === 'hotelroom';
     const at = (t) => ib.at(...wallAt(ib, w, t), d.y0);
+    if (u.home) {
+      // the player's own door: a lit plate over it, the number beside it, a mat before it
+      const t0 = (d.a0 + d.a1) / 2, av = r.y1 - d.y1 - 0.06, q = at(t0), y0 = d.y1 - d.y0 + 0.06; if (av > 0.16) { glow(ib, '#ff4f9a', 1.1, -0.3, y0, 0, 0.3, y0 + 0.15, 0.05, { sides: 15, bottom: true }); text(ib, 'HOME', 0, y0 + 0.045, 0.053, { face: 'heavy', size: 0.09, col: '#ffffff', glow: 1.6, maxW: 0.5 }); q.light(0, y0, 0.4, '#ff8ab8', 0.35, 1.8, { grp: 'deco' }); }
+      ib.m(L.I_PLUSH ?? L.PAINT).hex('#3a3632'); ib.mb.pad(-0.36, 0.001, 0.06, 0.36, 0.014, 0.48, 0.01, { k: 1 }); q.end();
+    }
     if (home) {
       const p = at(zc);
       bx(ib, L.PAINT, K.board, -0.09, 1.42, 0, 0.09, 1.6, 0.012);

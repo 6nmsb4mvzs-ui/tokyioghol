@@ -207,6 +207,8 @@ export class HUD {
     const g = this.g;
     const v = p.venue && p.venue.approach;
     g.travel(v ? v.x : p.x, v ? v.z : p.z, !!v);
+    // (one arrives looking at the door)
+    if (v && v.yaw !== undefined) { g.player.facing = v.yaw; g.player.yaw = v.yaw - Math.PI; }
     this.show(null);
   }
 
@@ -284,7 +286,9 @@ export class HUD {
     $('map-me').onclick = () => { const p = g.player.pos; M.centre(p.x, p.z); };
     $('map-card').addEventListener('click', (e) => {
       const b = e.target.closest('button');
-      if (!b || !M.sel) return;
+      if (!b) return;
+      if (b.dataset.act === 'home') { M.centre(M.home.x, M.home.z, 1); this.pickPlace(M.home, false); M.cardKey = null; M.card(); return; }
+      if (!M.sel) return;
       if (b.dataset.act === 'travel') this.travelTo(M.sel);
       else if (b.dataset.act === 'wp') { M.setWaypoint(M.sel); M.cardKey = null; M.card(); }
     });
