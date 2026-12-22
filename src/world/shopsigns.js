@@ -5,6 +5,9 @@ import { L } from '../gfx/textures.js';
 import { Frame, isClear, claim } from './kit.js';
 import { hashInt } from '../core/rng.js';
 import { writeText, writeWord, textWidth } from '../gfx/glyphs.js';
+import { writeEmblem, emblemOf } from '../gfx/emblems.js';
+import { ownSign, writeOwn } from '../gfx/ownsigns.js';
+import { dressFront } from './fronts.js';
 
 const PI = Math.PI;
 // board, lettering and typeface of the places without a brand, by the kind of sign
@@ -57,6 +60,9 @@ export function board(ctx, F, v, x0, x1, y0, y1, d = 0.09, o = {}) {
     mb.hex('#2a1c12').box(x0 - 0.04, y1, 0, x1 + 0.04, y1 + 0.05, d + 0.06, { bottom: true }).box(x0 - 0.02, y0 - 0.03, 0, x1 + 0.02, y0, d + 0.02, { bottom: true });
   } else if (s.bg) mb.mat(L.PAINT, pale ? 0.42 : 0, 0, phase).hex(s.bg).box(x0, y0, 0, x1, y1, d * 0.6, { bottom: true });
   const z = s.style === 'plain' ? (s.bg ? d * 0.6 : 0) : d;
+  // an image the player has put in for this shop takes the place of the lettering
+  const own = ownSign(name);
+  if (own) { F.use(sb).mat(0, 0.75, 0, phase).white(); writeOwn(sb, own, (x0 + x1) / 2, (y0 + y1) / 2, z + 0.02, W * 0.94, H * 0.92); mb.reset(); sb.reset(); return; }
   // the word for the trade: a block at one end, or over the name on a tall board
   let a = x0 + 0.1, b = x1 - 0.1;
   const th = H * (s.style === 'plank' ? 0.62 : 0.56);
@@ -69,9 +75,11 @@ export function board(ctx, F, v, x0, x1, y0, y1, d = 0.09, o = {}) {
     if (left) a = jx + jw / 2 + 0.1; else b = jx - jw / 2 - 0.1;
   }
   // the name
-  const room = b - a, base = 0.72;                       // (capitals are 0.72 em tall)
+  // (the emblem of the trade before it, where the board has the room)
+  const em = !s.jp && o.jp !== false && (s.h >>> 17) % 10 < 7 ? emblemOf(v) : null, es = em && b - a > H * 3.4 ? H * 0.62 : 0;
+  const room = b - a - es * 1.25, base = 0.72;                       // (capitals are 0.72 em tall)
   let size = Math.min((H * (0.34 + 0.32 * s.size)) / base, (room * 0.92) / Math.max(0.1, textWidth(name, s.face, 1)));
-  const cx = (a + b) / 2, ty = y0 + H / 2 - size * base / 2;
+  const cx = (a + b) / 2 + es * 0.6, ty = y0 + H / 2 - size * base / 2, ex = cx - textWidth(name, s.face, size) / 2 - es * 0.68 - (s.box ? size * 0.22 : 0);
   if (s.box) { const w = textWidth(name, s.face, size); mb.mat(L.WHITE, 0.55, 0, phase).hex(s.box).box(cx - w / 2 - size * 0.22, ty - size * 0.2, z, cx + w / 2 + size * 0.22, ty + size * 0.92, z + 0.035, { sides: 15, bottom: true }); }
   const zt = z + (s.box ? 0.035 : 0);
   F.use(sb);
@@ -85,6 +93,7 @@ export function board(ctx, F, v, x0, x1, y0, y1, d = 0.09, o = {}) {
     sb.mat(0, s.style === 'plank' ? 0.55 : 1.3, 0, phase).hex(s.ink);
     writeText(sb, name, cx, ty, zt + 0.012, { face: s.face, size });
   }
+  if (es) { sb.mat(0, s.style === 'tube' ? 3.4 : s.style === 'plank' ? 0.55 : pale ? 0.3 : 1.5, 0, phase).hex(s.box && !s.bg ? s.box : s.ink); writeEmblem(sb, em, ex, y0 + H / 2, z + 0.03, es); }
   if (s.style === 'tube') {
     const t = 0.018, i = 0.05;
     F.use(mb).mat(L.WHITE, 2.4, 0, phase).hex(s.ink);
@@ -106,12 +115,14 @@ export function bracketSign(ctx, b, F, v, x, y) {
   if (s.style === 'plank') mb.mat(L.WOOD).hex(bg); else mb.mat(L.WHITE, s.style === 'plain' ? 0.25 : 0.5, 0, phase).hex(bg);
   mb.box(x - t, y, z0, x + t, y + h, z0 + w, { bottom: true });
   mb.reset();
-  const words = (v.name || '').split(' '), sb = ctx.sb;
+  const words = (v.name || '').split(' '), sb = ctx.sb, em = !s.jp && emblemOf(v), own = ownSign(v.name);
   for (const sg of [1, -1]) {
     // (the face looking along the pavement: its own frame, x running over the board)
     const G = new Frame(F.wx(x + sg * (t + 0.006), z0 + w / 2), F.wz(x + sg * (t + 0.006), z0 + w / 2), F.yaw + sg * PI / 2, F.oy);
     G.use(sb).mat(0, s.style === 'plank' ? 0.4 : 1.4, 0, phase).hex(ink);
-    if (s.jp) { writeWord(sb, s.jp, 0, y + h * 0.6, 0, { size: 0.2, maxW: w - 0.08, bold: true }); writeText(sb, words.join(' '), 0, y + h * 0.16, 0, { face: s.face, size: 0.1, maxW: w - 0.08 }); }
+    if (own) { sb.mat(0, 0.75, 0, phase).white(); writeOwn(sb, own, 0, y + h / 2, 0, w - 0.06, h - 0.06); }
+    else if (em && (s.h >>> 18) % 3) { writeEmblem(sb, em, 0, y + h * 0.61, 0, h * 0.62); writeText(sb, words.join(' '), 0, y + h * 0.12, 0, { face: s.face, size: 0.11, maxW: w - 0.08 }); }
+    else if (s.jp) { writeWord(sb, s.jp, 0, y + h * 0.6, 0, { size: 0.2, maxW: w - 0.08, bold: true }); writeText(sb, words.join(' '), 0, y + h * 0.16, 0, { face: s.face, size: 0.1, maxW: w - 0.08 }); }
     else if (words.length > 1 && words.length < 5) {
       const m = Math.ceil(words.length / 2), l = [words.slice(0, m).join(' '), words.slice(m).join(' ')];
       l.forEach((q, i) => writeText(sb, q, 0, y + h * (i ? 0.2 : 0.56), 0, { face: s.face, size: 0.2, maxW: w - 0.08 }));
@@ -135,6 +146,7 @@ export function nameBoards(ctx, b, rng, helpers) {
     board(ctx, F, v, a, e, y1 - H, y1, s.style === 'lit' ? 0.13 : 0.09);
     claim(b, F.wbox(a, y1 - H, 0, e, y1, 0.14));
     done.push(v);
+    dressFront(ctx, b, v, y1 - H);
     // a cloth awning in the shop's colour
     if (!(v.br && v.br.tier === 3) && s.bg && s.style !== 'tube' && s.style !== 'plank' && (s.h >>> 12) % 100 < 42 && helpers.fitSpan) {
       const y = y1 - H - 0.08, q = helpers.fitSpan(b, F, x0 + 0.05, x1 - 0.05, y - 0.82, y + 0.03, 1.1, 0.6);

@@ -9,6 +9,7 @@ import { WORLD, DTYPES } from './data.js';
 import { RAIL, SCRAMBLE } from './layout.js';
 import { buildGeoStatic, buildGeoDetail, buildMainland } from './shore.js';
 import { bridgeStatic, bridgeNear, vergeStatic } from './banks.js';
+import { reach } from './fronts.js';
 import { buildShell, buildFarSigns, buildDetail, torii, stoneLantern, occluderBoxes } from './buildings.js';
 import { Visibility, LAYER_REFLECT } from './visibility.js';
 import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
@@ -943,6 +944,9 @@ export class World {
       for (const v of (lot.b && lot.b.venues) || []) {
       const d = v.doors[0], F = v.F;
       for (let k = 0.5; k <= 3.3; k += 0.7) for (let u = d.x0 + 0.2; u <= d.x1 - 0.2 + 1e-6; u += Math.max(0.3, (d.x1 - d.x0 - 0.4) / 2)) take(F.wx(u, k), F.wz(u, k), 0.6);
+      // (and what a shop puts out along its front: fronts.js)
+      const out = v.front ? reach(v) : 0;
+      if (out) for (let u = v.front.x0 + 0.3; u < v.front.x1; u += 0.6) take(F.wx(u, out / 2), F.wz(u, out / 2), 0.4);
       }
     }
     if (blk.passages) for (const p of blk.passages) this.passageDetail(blk, p, ctx);

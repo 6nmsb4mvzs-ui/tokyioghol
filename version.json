@@ -1,14 +1,13 @@
 {
-  "version": "0.21.0",
-  "build": 29,
+  "version": "0.22.0",
+  "build": 30,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-22",
   "notes": [
-    "94 % of all buildings can be entered, on every floor: lifts, staircases and corridors lead to flats, offices, bars and studios upstairs",
-    "Real shops, bars and restaurants by neighbourhood, from H&M and Chrome Hearts to small one-off places, with interiors that match",
-    "Bars, clubs, cafés, restaurants, gyms, offices, hotels, homes: hundreds of different looks with new, rounded furniture set out the way a room is really used",
-    "Rooms are only loaded and drawn when you are at their door",
-    "Name boards on the street for the places behind them"
+    "Shop fronts by trade: about 3,000 shops with their own materials and colours, from polished stone to tiles and timber",
+    "Out on the pavement: lamps, clipped trees, crates, clothes rails, chalk boards, flags, lanterns, door curtains, food cases and tall lit signs",
+    "46 emblems drawn for the game show at a glance what a shop sells",
+    "Your own shop signs: put images into the folder \"Tokyo Nights Signs\" in your home folder"
   ]
 }

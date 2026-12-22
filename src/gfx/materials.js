@@ -572,8 +572,11 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
   });
   m.defines = detail ? { DETAIL: 1 } : {};
   if (interior) m.defines.INTERIOR = 1;
+  // the player's own shop signs, a second sheet: its places have u from 2 up (ownsigns.js)
+  const mine = atlas.userData.mine || null;
   m.onBeforeCompile = (shader) => {
     for (const k in U) shader.uniforms[k] = U[k];
+    if (mine) shader.uniforms.uMine = { value: mine };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;
@@ -590,7 +593,7 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uLamps; uniform float uTime; uniform float uFadeFar; uniform float uSignBoost;
-        uniform vec3 uInAmb; varying vec3 vWNrmI;
+        uniform vec3 uInAmb; varying vec3 vWNrmI;${mine ? ' uniform sampler2D uMine;' : ''}
         varying vec4 vData; varying vec3 vWPos;
         ${GLSL_UTIL}
         ${GLSL_PERC_F}`)
@@ -607,7 +610,10 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
           vec2 ts = vec2(textureSize(map, 0)), gx = dFdx(vMapUv) * ts, gy = dFdy(vMapUv) * ts;
           float la = dot(gx, gx), lb = dot(gy, gy), mip = 0.5 * log2(max(max(min(la, lb), max(la, lb) / 64.0), 1.0));
           diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + 0.55 * min(mip, 3.2)));
-        }`)
+        }
+        ${mine ? `if (vMapUv.x > 1.5) {
+          diffuseColor = vec4(diffuse, opacity) * texture2D(uMine, vMapUv - vec2(2.0, 0.0));
+        }` : ''}`)
       .replace('#include <emissivemap_fragment>', `
         {
           bool always = (fl & 4) != 0;
@@ -626,7 +632,7 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
         }`);
     if (interior) interiorLighting(shader, '1.0', 'vWNrmI'); else outdoorLighting(shader);
   };
-  m.customProgramCacheKey = () => 'sign' + (detail ? 'D' : 'S') + (interior ? 'I' : '');
+  m.customProgramCacheKey = () => 'sign' + (detail ? 'D' : 'S') + (interior ? 'I' : '') + (mine ? 'M' : '');
   return m;
 }
 

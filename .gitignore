@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 *.log
 /scratch/
+# the player's own shop signs (written by the launcher)
+/game/ownsigns.js

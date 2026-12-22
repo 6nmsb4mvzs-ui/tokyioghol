@@ -130,6 +130,21 @@ Project layout:
 - `src/audio/`: procedural soundscape and the venues' synthesized background music (`music.js`)
 - `macos/`: launcher and installer scripts; `Tokyo Nights.app` is the double-click launcher
 
+## Your own shop signs
+
+You can hang your own pictures over the shops:
+
+1. Make a folder called **Tokyo Nights Signs** in your home folder (next to Documents and
+   Downloads).
+2. Put images into it, named after the shop as its sign reads: `Los Apson?.png`,
+   `Yayoiken.jpg`. PNG, JPG, WebP and SVG work, up to 4 MB each and 32 in all. Capitals,
+   accents and punctuation do not matter.
+3. Start the game with the Tokyo Nights app. The picture takes the place of the lettering on
+   the board and on the small hanging sign of every shop with that name.
+
+The images stay on your computer. They are not part of this repository and are not sent
+anywhere. Take a file out of the folder and the normal sign is back at the next start.
+
 ## Credits
 
 - Names of shops, bars, cafés and restaurants by district come from OpenStreetMap:

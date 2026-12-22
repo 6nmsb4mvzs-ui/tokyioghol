@@ -1,5 +1,5 @@
 #!/bin/bash
-# launcher-rev: 2
+# launcher-rev: 3
 # Tokyo Nights launcher for macOS.
 #
 # 1. Keeps a copy of the game in ~/Library/Application Support/Tokyo Nights/current
@@ -19,7 +19,7 @@ GAME="$SUPPORT/current"
 LOG="$SUPPORT/launcher.log"
 BUNDLE_ROOT="$1"   # folder holding the .app (a checkout of the repo), may be empty or read-only
 MODE="$2"          # "app" when started by Tokyo Nights.app itself
-LAUNCHER_REV=2
+LAUNCHER_REV=3
 WORK=""          # scratch folder this launcher made (and only that one gets deleted)
 drop_work() { case "$WORK" in */tokyonights.*) rm -rf "$WORK" ;; esac; WORK=""; }
 
@@ -141,6 +141,35 @@ if [ ! -f "$GAME/game/index.html" ]; then
   alert "The game could not be downloaded. Please check your internet connection and open Tokyo Nights again."
   exit 1
 fi
+
+# ---------------------------------------------------------------- the player's own shop signs
+# Images in "~/Tokyo Nights Signs" (named after a shop) go to the game as one small script.
+# They are read here and written only next to the installed game, never sent anywhere.
+own_signs() {
+  DIR="$HOME/Tokyo Nights Signs"; OUT="$GAME/game/ownsigns.js"
+  rm -f "$OUT"
+  [ -d "$DIR" ] || { echo "window.TOKYO_OWN_SIGNS = [];" > "$OUT"; return 0; }
+  N=0
+  {
+    echo "window.TOKYO_OWN_SIGNS = ["
+    for f in "$DIR"/*; do
+      [ -f "$f" ] || continue
+      case "$f" in
+        *.png|*.PNG) T=image/png ;; *.jpg|*.JPG|*.jpeg|*.JPEG) T=image/jpeg ;;
+        *.webp|*.WEBP) T=image/webp ;; *.svg|*.SVG) T=image/svg+xml ;; *) continue ;;
+      esac
+      [ "$(wc -c < "$f")" -le 4000000 ] || { echo "sign too large, skipped: $f" >&2; continue; }
+      NAME=$(basename "$f"); NAME=$(printf '%s' "${NAME%.*}" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')
+      printf '{ "name": "%s", "src": "data:%s;base64,' "$NAME" "$T"
+      base64 < "$f" | tr -d '\n'
+      printf '" },\n'
+      N=$((N + 1)); [ "$N" -ge 32 ] && break
+    done
+    echo "];"
+  } > "$OUT"
+  echo "own shop signs: $N"
+}
+own_signs
 
 # ---------------------------------------------------------------- open the game
 INDEX="$GAME/game/index.html"

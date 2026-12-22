@@ -1,6 +1,7 @@
 // Puts one room together: its layout, the walls round the windows that stay free, the street
 // front or the door, the door leaves. A generator, so the manager can spread the work over a
 // few frames; compose() runs it at once (tests, restoring a save).
+import { frontOf } from '../fronts.js';
 import { IB, roomShell, storefront, doorReveal, doorLeaves, reachPass, windowsPass, windowsIn } from './build.js';
 import { layout } from './layouts.js';
 import { facadeWindows } from './floors.js';
@@ -20,7 +21,9 @@ export function* composeSteps(v) {
   roomShell(ib, S);
   if (ib.after) ib.after(ib);          // (what goes on the walls once it is known which windows stay)
   if (v.wins && v.wins.length) { windowsIn(ib, S, ib.windowLook || {}); ib.home(); }
-  if (v.front) storefront(ib, { ...(S && S.wall !== undefined ? { inLayer: S.wall, inCol: S.wallCol || '#ffffff', inTile: S.wallTile, wain: S.wain } : {}), ...Fs });
+  // (the front its trade gives it, seen from the street too: fronts.js)
+  const fq = v.front && frontOf(v);
+  if (v.front) storefront(ib, { ...(S && S.wall !== undefined ? { inLayer: S.wall, inCol: S.wallCol || '#ffffff', inTile: S.wallTile, wain: S.wain } : {}), ...Fs, ...(fq ? fq.Fs : {}) });
   else if (!v.indoor) for (const d of v.doors) if (!d.lift) doorReveal(ib, d, look.frame || '#6a6e72');
   // the doors of the rooms off this hall: their frames, and leaves that stand in for the
   // rooms' own until those are built

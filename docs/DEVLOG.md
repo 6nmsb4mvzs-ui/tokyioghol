@@ -1,5 +1,39 @@
 # Tokyo Nights: development log
 
+## v0.22.0: shop fronts
+
+Only 35 of 309 named shops had a street front of their own; the rest took one of five greys.
+
+### What changed
+
+- **Fronts (`src/world/fronts.js`):** 67 designs for the trades: materials of piers, fascia and
+  plinth, window frames, and what is added on the street side. A shop takes one by its seed
+  and colours it from its board. Old wooden houses keep their front.
+- **On the pavement:** wall lamps, strips of light, bulbs, clipped trees, benches, chalk boards,
+  crates, clothes rails, flags, tall lit signs, notices, lanterns, door curtains, battens and food
+  cases. They keep the doorway free, and the street's own clutter keeps clear of them.
+- **Emblems (`src/gfx/emblems.js`):** 46 pictograms drawn for this game, one per trade, on boards,
+  hanging signs, flags and chalk boards. No company's logo is reproduced anywhere.
+- **Own signs (`src/gfx/ownsigns.js`, `macos/launcher.sh`):** the launcher hands images from
+  "Tokyo Nights Signs" in the home folder to the game as a script beside it. They go on a second
+  sheet that exists only when there are any. The file is git-ignored.
+
+### Checks
+
+| On the same two streets, day / night | v0.21.0 | v0.22.0 |
+|---|---|---|
+| Draw calls | 824 / 1,461 | 843 / 1,458 |
+| Triangles | 3.52 M / 4.45 M | 3.54 M / 4.46 M |
+
+- 3,011 of 11,733 street fronts have a design. The others are mostly stair halls, flats and old
+  wooden shops.
+- All 18,363 street-level rooms build without an error, as before.
+- The near detail of every building with a new front was built. Nearly everything finds its
+  place; flags and clothes rails are left out most often, where there is no wall for them.
+- In the game: walked into a record shop, a diner and a karaoke house through their new fronts.
+- Own signs: tried with test images on two shops, and the launcher's part with odd file names.
+  Not yet tried on a Mac.
+
 ## v0.21.0: real places, and every floor of the houses
 
 ### What changed
