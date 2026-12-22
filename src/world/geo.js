@@ -61,21 +61,24 @@ const LIGHTHOUSE = { x: 1448, z: 1300, r: 26 };
 // Main river: [x, z, half width]. Rises in a spring pond in the north-west and runs east
 // right across the city to the sea, widening on the way.
 const MAIN_RIVER = [
-  [-1262, -722, 8], [-1180, -704, 9], [-1060, -686, 10], [-900, -660, 11], [-760, -640, 12], [-627, -616, 13],
+  [-1262, -694, 8], [-1190, -698, 9], [-1060, -686, 10], [-900, -660, 11], [-760, -640, 12], [-627, -616, 13],
   [-500, -608, 14], [-360, -622, 16], [-180, -622, 16], [0, -622, 16], [190, -622, 16], [380, -622, 16], [480, -628, 18], [587, -608, 20],
   [740, -572, 23], [900, -534, 26], [1080, -504, 29], [1300, -492, 32],
 ];
 // Meguro-style canal river in the south (the original river of the city), into the port.
+// It comes out of a culvert in the western suburbs, and passes the avenues' junctions well
+// clear of them (every avenue it meets, it meets once and nearly square).
 const MEGURO = [
   [-1340, 642, 7], [-1215, 650, 9], [-1050, 640, 9], [-900, 680, 9], [-760, 700, 9], [-620, 690, 9], [-480, 722, 9],
-  [-360, 702, 9], [-250, 738, 9], [-170, 760, 9], [-118, 820, 9], [-60, 858, 9], [80, 878, 9], [240, 902, 9],
-  [420, 890, 9], [600, 922, 9], [760, 952, 9], [900, 942, 9], [1030, 960, 9], [1200, 962, 10], [1360, 966, 12],
+  [-360, 702, 9], [-250, 738, 9], [-200, 752, 9], [-142, 758, 9], [-113, 768, 9], [-97, 792, 9], [-88, 822, 9], [-58, 850, 9], [0, 864, 9],
+  [73, 880, 9], [106, 889, 9], [160, 896, 9], [240, 902, 9],
+  [420, 886, 9], [520, 900, 9], [572, 912, 9], [630, 928, 9], [760, 952, 9], [900, 942, 9], [1030, 960, 9], [1200, 962, 10], [1360, 966, 12],
 ];
 // Old canals of the merchant quarter, branching from the main river.
 const CANALS = [
   { pts: [[700, -580, 8], [716, -420, 8], [722, -300, 8], [706, -150, 8], [702, -40, 8], [740, 120, 8], [770, 200, 8], [782, 330, 8], [790, 520, 8], [800, 700, 8], [790, 845, 8], [770, 950, 8]] },
-  { pts: [[770, 200, 7], [900, 186, 7], [1050, 172, 7], [1290, 166, 8]] },
-  { pts: [[930, -530, 9], [966, -700, 9], [990, -900, 9], [1012, -1080, 10], [1090, -1240, 12]] },
+  { pts: [[758, 161, 7], [800, 172, 7], [860, 180, 7], [920, 182, 7], [1050, 172, 7], [1290, 166, 8]] },
+  { pts: [[930, -530, 9], [962, -650, 9], [974, -700, 9], [990, -900, 9], [997, -985, 9], [1010, -1024, 9.5], [1044, -1040, 10], [1100, -1040, 10], [1220, -1036, 12]] },
 ];
 // Central park (Central-Park-like rectangle in the middle of the loop line).
 // (centre lines of the avenues around it; the river runs straight along its north side)
@@ -85,15 +88,18 @@ const PONDS = [
   { kind: 'reservoir', x: 70, z: -470, rx: 96, rz: 46, rect: true, water: -0.55, bed: -1.5 },
   { kind: 'pond', x: 300, z: -320, rx: 30, rz: 22, lobes: 3, water: -0.4, bed: -1.2, seed: 7 },
   // Yoyogi park pond is drawn by its landmark; the spring pond feeds the main river
-  { kind: 'spring', x: -1290, z: -728, rx: 34, rz: 24, lobes: 4, water: SEA.water, bed: SEA.bed, seed: 11 },
+  { kind: 'spring', x: -1290, z: -690, rx: 34, rz: 24, lobes: 4, water: SEA.water, bed: SEA.bed, seed: 11 },
 ];
 
+// carriageway of the riverside roads: this far from the water (their 3 m pavement and the
+// river path lie between)
+export const RIVER_WAY_GAP = 7;
 // Curved and diagonal roads. pts are control points (smoothed). w: carriageway, sw: pavement each side.
 // 'river' entries are derived from the main river banks, 'coast' entries from the coastline.
 const WAYS = [
-  { id: 'riverN', name: 'Kandagawa-dōri', derive: 'river', side: -1, from: -1220, to: 1140, w: 9, sw: 3 },
-  { id: 'riverSW', name: 'Kandagawa-dōri', derive: 'river', side: 1, from: -1220, to: -400, w: 9, sw: 3 },
-  { id: 'riverSE', name: 'Sumida-dōri', derive: 'river', side: 1, from: 420, to: 1140, w: 9, sw: 3 },
+  { id: 'riverN', name: 'Kandagawa-dōri', derive: 'river', side: -1, from: -1190, to: 1131, w: 9, sw: 3 },
+  { id: 'riverSW', name: 'Kandagawa-dōri', derive: 'river', side: 1, from: -1190, to: -345, w: 9, sw: 3 },
+  { id: 'riverSE', name: 'Sumida-dōri', derive: 'river', side: 1, from: 384, to: 1131, w: 9, sw: 3 },
   { id: 'beachBlvd', name: 'Kaigan-dōri', derive: 'coast', from: 46.6, to: 51.6, off: 7, w: 12, sw: 4 },
   { id: 'northShore', name: 'Kita-kaigan-dōri', derive: 'coast', from: 1.2, to: 8.5, off: 6, w: 9, sw: 3 },
   { id: 'southShore', name: 'Minami-kaigan-dōri', derive: 'coast', from: 38.6, to: 41.6, off: 8, w: 9, sw: 3 },
@@ -301,14 +307,16 @@ export function buildGeo() {
   geo.coasts.push(mkCoast(blobCtrl(LIGHTHOUSE, 'rocks', 8), 3, 2));
 
   // --- inland water
+  // walk: width of the paved path along both banks. portal: the first point is the mouth of
+  // a culvert (a square end with a headwall) instead of a round one.
   const mkWater = (ctrl, kind, o = {}) => {
     const pts = catmull(densify(ctrl, 140), 4, false);
-    return { kind, pts, nrm: frames(pts), water: o.water ?? SEA.water, bed: o.bed ?? SEA.bed, bank: o.bank || 'wall', id: geo.waters.length + 1, name: o.name };
+    return { kind, pts, nrm: frames(pts), water: o.water ?? SEA.water, bed: o.bed ?? SEA.bed, walk: o.walk ?? 3.5, portal: !!o.portal, id: geo.waters.length + 1, name: o.name };
   };
-  geo.waters.push(mkWater(MAIN_RIVER, 'river', { bank: 'terrace', name: 'Kanda River' }));
+  geo.waters.push(mkWater(MAIN_RIVER, 'river', { walk: RIVER_WAY_GAP - 3, name: 'Kanda River' }));
   geo.main = geo.waters[0];
-  geo.waters.push(mkWater(MEGURO, 'river', { bank: 'wall', name: 'Meguro River' }));
-  for (const c of CANALS) geo.waters.push(mkWater(c.pts, 'canal', { bank: 'wall', name: 'Canal' }));
+  geo.waters.push(mkWater(MEGURO, 'river', { walk: 4.5, portal: true, name: 'Meguro River' }));
+  for (const c of CANALS) geo.waters.push(mkWater(c.pts, 'canal', { walk: 3.5, name: 'Canal' }));
   for (const p of PONDS) {
     const poly = p.rect ? rrectPoly(p.x, p.z, p.rx, p.rz, 18) : blobPoly(p.x, p.z, p.rx, p.rz, p.lobes, p.seed);
     geo.ponds.push({ ...p, poly, id: geo.waters.length + geo.ponds.length + 1 });
@@ -323,7 +331,7 @@ export function buildGeo() {
       const sel = [];
       R.pts.forEach((p, i) => { if (p[0] >= w.from && p[0] <= w.to) sel.push(i); });
       // left normal of an eastward river points south: side +1 = south bank, -1 = north bank
-      const off = (i) => R.pts[i][2] + 7 + w.w / 2;
+      const off = (i) => R.pts[i][2] + RIVER_WAY_GAP + w.w / 2;
       pts = sel.map((i) => [R.pts[i][0] + R.nrm[i].nx * off(i) * w.side, R.pts[i][1] + R.nrm[i].nz * off(i) * w.side]);
       pts = resample(thin(pts, 12), 6);
     } else if (w.derive === 'coast') {
@@ -463,8 +471,10 @@ function computeFields(geo) {
     const P = w.pts;
     for (let i = 0; i < P.length - 1; i++) {
       const a = P[i], b = P[i + 1];
-      brush(a[0], a[1], b[0], b[1], Math.max(a[2], b[2]) + 50, (k, d, t) => {
-        const sd = d - (a[2] + (b[2] - a[2]) * t);
+      const mouth = i < 6 && w.portal, [m0] = P, mt = w.nrm[0];
+      brush(a[0], a[1], b[0], b[1], Math.max(a[2], b[2]) + 50, (k, d, t, tr, x, z) => {
+        let sd = d - (a[2] + (b[2] - a[2]) * t);
+        if (mouth) sd = Math.max(sd, (m0[0] - x) * mt.tx + (m0[1] - z) * mt.tz);
         if (sd < waterSD[k]) { waterSD[k] = sd; waterId[k] = w.id; }
       });
     }
@@ -529,7 +539,10 @@ function computeFields(geo) {
     // railway corridors sit in 1..3: they open the blocks but not the streets they cross
     const rail = wy && wy.kind !== 'road';
     const b = !wy ? wd : rail ? (wd < 0 ? 1 : 1 + wd * (2 / Math.max(0.5, wy.sw))) : wd < 0 ? wd : wd * (3 / Math.max(0.5, wy.sw));
-    tex[k * 4] = enc(waterSD[k]);
+    // (rivers and canals open the ground as far as the outer edge of the path along them,
+    // which shore.js paves; inside the shore band the shore covers the ground)
+    const body = geo.waterBodies[waterId[k]];
+    tex[k * 4] = enc(waterSD[k] - (body && body.walk && coastSD[k] / FS > W ? body.walk : 0));
     tex[k * 4 + 1] = enc(coastSD[k] / FS - W);
     tex[k * 4 + 2] = enc(b);
     tex[k * 4 + 3] = 255;

@@ -99,6 +99,8 @@ export class CityMap {
       x.fillStyle = b.type === 'park' || b.type === 'pocketpark' ? '#173323' : b.type === 'temple' ? '#2b261d' : DCOL[b.dtype] || '#20242c';
       x.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * MS, (b.z1 - b.z0) * MS);
     }
+    x.fillStyle = '#1b3324';
+    for (const v of city.verges) x.fillRect(X(v.x0), Z(v.z0), (v.x1 - v.x0) * MS, (v.z1 - v.z0) * MS);
     for (const b of city.buildings) {
       for (const s of b.shells) {
         const l = Math.min(1, s.y1 / 120);

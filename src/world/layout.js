@@ -3,9 +3,11 @@
 import { RNG, hashF, valueNoise, clamp } from '../core/rng.js';
 import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
 import { buildNatural, gradeCity } from './terrain.js';
-import { buildGeo, stampCoverage, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
+import { buildGeo, stampCoverage, RIVER_WAY_GAP, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
 import { planBuilding, settleSigns } from './buildings.js';
 import { planVenues } from './interiors/plan.js';
+import { findBridges } from './banks.js';
+import { onCrossing } from './xings.js';
 
 export const ROAD_W = { arterial: 24, street: 8, lane: 4.4, alley: 2.7 };
 
@@ -207,6 +209,7 @@ export function generateLayout(seed = 1337) {
   // ------------------------------------------------------------ fit the plan to the land
   clipRoads(city);
   clipBlocks(city);
+  planVerges(city);
   markDeadEnds(city, new RNG(seed ^ 0xdead));
 
   // ------------------------------------------------------------ lots
@@ -237,6 +240,7 @@ export function generateLayout(seed = 1337) {
   planVenues(city);
   stampCoverage(city.geo, [
     ...city.blocks,
+    ...city.verges,
     ...city.roads,
     ...city.nodes.filter((n) => n.wx > 0 && n.wz > 0).map((n) => ({ x0: n.x - n.wx / 2, z0: n.z - n.wz / 2, x1: n.x + n.wx / 2, z1: n.z + n.wz / 2 })),
   ]);
@@ -256,8 +260,11 @@ function installQueries(city) {
   city.wayCorridorSD = (x, z) => wayCorridorSD(geo, x, z);
   city.waterAt = (x, z) => waterAt(geo, x, z);
   city.shoreAt = (x, z) => shoreAt(geo, x, z);
-  // true where props and furniture must not stand: water, the shore band, a curved road
-  city.blockedAt = (x, z, m = 0) => waterSD(geo, x, z) < m || landSD(geo, x, z) < m || waySD(geo, x, z) < m || (city.wildSD ? city.wildSD(x, z) < m : false);
+  // true on the paved path along a river or canal (banks.js furnishes it)
+  city.onRiverPath = (x, z, m = 0) => { const sd = waterSD(geo, x, z); if (sd > 8) return false; const w = waterAt(geo, x, z); return !!(w && w.walk) && sd < w.walk + m; };
+  // true where props and furniture must not stand: water, a river path (unless path is
+  // false), the shore band, a curved road
+  city.blockedAt = (x, z, m = 0, path = true) => waterSD(geo, x, z) < m || (path && city.onRiverPath(x, z, Math.min(m, 0.3))) || landSD(geo, x, z) < m || waySD(geo, x, z) < m || (city.wildSD ? city.wildSD(x, z) < m : false) || onCrossing(city, x, z, Math.min(m, 1));
   // block slabs (raised pavement) are open here: the ground cut in the shader matches
   city.slabCut = (x, z) => waterSD(geo, x, z) < 0 || landSD(geo, x, z) < 0 || waySD(geo, x, z) < 0;
 }
@@ -273,36 +280,16 @@ function clipRoads(city) {
       const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
       if (city.landSD(x, z) < r.w / 2 + 1) return false;
       if (city.wildSD(x, z) < r.w / 2 + 3) return false;
-      const wsd = city.waterSD(x, z);
-      if (wsd < 2) {
+      if (city.waterSD(x, z) < 2) {
         const body = city.waterAt(x, z);
         if (body && body.kind === 'pond') return false;
-        const wide = body && body.pts && body.pts.some((p) => p[2] > 12 && Math.hypot(p[0] - x, p[1] - z) < 60);
-        if (wide && (r.kind === 'lane' || r.kind === 'alley')) return false;
       }
       return true;
     };
-    // a road may cross water (bridge) but not run along it
     const STEP = 2;
     const n = Math.floor(len / STEP) + 1;
     const okArr = new Uint8Array(n + 1);
     for (let k = 0; k <= n; k++) okArr[k] = okAt(Math.min(r.a0 + k * STEP, r.a1)) ? 1 : 0;
-    {
-      let k = 0;
-      while (k <= n) {
-        const a = Math.min(r.a0 + k * STEP, r.a1);
-        const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
-        if (city.waterSD(x, z) < 1.5 && okArr[k]) {
-          let e = k;
-          while (e + 1 <= n) { const b = Math.min(r.a0 + (e + 1) * STEP, r.a1); const x2 = r.axis === 'x' ? b : r.c, z2 = r.axis === 'x' ? r.c : b; if (city.waterSD(x2, z2) < 1.5) e++; else break; }
-          const body = city.waterAt(x, z);
-          let wid = 20;
-          if (body && body.pts) { let bd = 1e9; for (const p of body.pts) { const dd = Math.hypot(p[0] - x, p[1] - z); if (dd < bd) { bd = dd; wid = p[2] * 2; } } }
-          if ((e - k + 1) * STEP > Math.max(36, wid * 2.2)) for (let q = k; q <= e; q++) okArr[q] = 0;
-          k = e + 1;
-        } else k++;
-      }
-    }
     let start = null;
     for (let s = 0; s <= len + 0.01; s += STEP) {
       const a = Math.min(r.a0 + s, r.a1);
@@ -320,37 +307,208 @@ function clipRoads(city) {
       }
     }
   }
-  // A road whose junction was cut away (the street it met ran along the water) would end on
-  // its bridge in mid-river: pull such ends back to the bank, unless another road goes on.
-  // (another road "goes on" when the end meets it away from that road's own ends)
-  const covered = (x, z, self) => out.some((o) => {
-    if (o === self || x < o.x0 - 0.5 || x > o.x1 + 0.5 || z < o.z0 - 0.5 || z > o.z1 + 0.5) return false;
-    const a = o.axis === 'x' ? x : z;
-    return a > o.a0 + 3 && a < o.a1 - 3;
-  });
-  const wetEnd = (r, a) => {
-    const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
-    return city.waterSD(x, z) < 1.5 && !covered(x, z, r);
+  city.roads = fitRivers(city, out);
+  city.roads.forEach((r, i) => { r.id = i; });
+}
+
+// ---------------------------------------------------------------- roads and rivers
+const setSpan = (r, a0, a1) => { r.a0 = a0; r.a1 = a1; if (r.axis === 'x') { r.x0 = a0; r.x1 = a1; } else { r.z0 = a0; r.z1 = a1; } };
+const onAxis = (r, a, o = 0) => (r.axis === 'x' ? [a, r.c + o] : [r.c + o, a]);
+
+// The street plan was drawn without the rivers and canals. Where a street meets one it
+// either crosses it cleanly, near enough at right angles, on a bridge from bank to bank, or it
+// gives way: a street along the water, or one that would end on a bridge or run into the river
+// path, is cut back. The riverside roads take over from the avenues they replace, and the
+// streets that led there end on them (T-junctions), or at the path along the water.
+// The ground of the pieces cut away is kept in city.cuts: planVerges lays green strips there.
+function fitRivers(city, roads) {
+  const geo = city.geo, cuts = city.cuts = [];
+  const inland = (x, z) => { const w = city.waterAt(x, z); return w && w.walk ? w : null; };
+  // direction of the river nearest to a point, and its half width there
+  const course = (w, x, z) => {
+    let bi = 0, bd = 1e9;
+    for (let i = 0; i < w.pts.length; i++) { const d = (w.pts[i][0] - x) ** 2 + (w.pts[i][1] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+    return { tx: w.nrm[bi].tx, tz: w.nrm[bi].tz, hw: w.pts[bi][2] };
   };
-  const kept = out.filter((r) => {
-    if (r.seaBridge) return true;
-    let a0 = r.a0, a1 = r.a1;
-    while (a1 - a0 > 14 && wetEnd(r, a1)) a1 -= 2;
-    while (a1 - a0 > 14 && wetEnd(r, a0)) a0 += 2;
-    if (wetEnd(r, a0) || wetEnd(r, a1)) return false;
-    if (a0 !== r.a0 || a1 !== r.a1) {
-      r.a0 = a0; r.a1 = a1; r.clipped = true;
-      if (r.axis === 'x') { r.x0 = a0; r.x1 = a1; } else { r.z0 = a0; r.z1 = a1; }
+  const riverWay = (x, z) => { const w = city.wayAt(x, z); return w && w.derive === 'river' ? w : null; };
+  const wayDir = (w, x, z) => { let b = 0, bd = 1e9; w.pts.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < bd) { bd = d; b = i; } }); return w.nrm[b]; };
+  // what is under a road at a: 0 open ground, 1 beside the water, 2 over it, 3 along a riverside road
+  const MID = RIVER_WAY_GAP + 4.5;       // the centre line of the riverside road, from the water
+  const under = (r, a) => {
+    const [x, z] = onAxis(r, a), sd = city.waterSD(x, z);
+    if (sd > 48) return 0;
+    const w = inland(x, z);
+    if (!w) return 0;
+    let m = sd;
+    for (const o of [-1, -0.5, 0.5, 1]) { const [px, pz] = onAxis(r, a, o * (r.w / 2 + 0.6)); m = Math.min(m, city.waterSD(px, pz)); }
+    if (m < 0.4) return 2;
+    const way = riverWay(x, z), ws = way ? city.waySD(x, z) : 99;
+    if (way && ws < 12 && sd < MID) return 1;
+    if (way && ws < r.w / 2 + way.sw + 1) { const f = wayDir(way, x, z); if (Math.abs(r.axis === 'x' ? f.tx : f.tz) > 0.76) return 3; }
+    return m < w.walk + 0.4 ? 1 : 0;
+  };
+  const STEP = 0.5, out = [];
+  for (const r of roads) {
+    if (r.seaBridge) { out.push(r); continue; }
+    const n = Math.max(1, Math.round((r.a1 - r.a0) / STEP)), at = (k) => r.a0 + (r.a1 - r.a0) * k / n;
+    const U = new Uint8Array(n + 1);
+    let any = false;
+    for (let k = 0; k <= n; k++) { U[k] = under(r, at(k)); if (U[k]) any = true; }
+    if (!any) { out.push(r); continue; }
+    // runs beside, over or along: a clean crossing stays, the rest goes
+    for (let k = 0; k <= n; k++) {
+      if (!U[k]) continue;
+      let e = k;
+      while (e < n && U[e + 1]) e++;
+      let w0 = -1, w1 = -1, parts = 0, along = false;
+      for (let q = k; q <= e; q++) { if (U[q] === 2) { if (w0 < 0) w0 = q; if (w1 !== q - 1) parts++; w1 = q; } if (U[q] === 3) along = true; }
+      let ok = false;
+      if (w0 >= 0 && parts === 1 && k > 0 && e < n && !along) {
+        const [x, z] = onAxis(r, (at(w0) + at(w1)) / 2), w = inland(x, z), c = course(w, x, z);
+        const s = Math.abs(r.axis === 'x' ? c.tz : c.tx), t = Math.sqrt(1 - s * s) / Math.max(0.05, s);
+        // the angle to the river, and no longer over the water than a crossing at that angle is
+        // (nor does a lane cross right beside a curved road's own bridge)
+        let beside = false;
+        if (r.kind === 'lane' || r.kind === 'alley') for (let q = w0; q <= w1 && !beside; q++) beside = city.wayCorridorSD(...onAxis(r, at(q))) < r.w / 2 + 1.5;
+        ok = !beside && s > 0.74 && (w1 - w0) * STEP < (2 * c.hw) / s + (r.w + 1.2) * t + 7;
+      }
+      if (!ok) for (let q = k; q <= e; q++) U[q] = 9;
+      k = e;
     }
-    return true;
-  });
-  kept.forEach((r, i) => { r.id = i; });
-  city.roads = kept;
+    let s = -1;
+    for (let k = 0; k <= n + 1; k++) {
+      const keep = k <= n && U[k] !== 9;
+      if (keep && s < 0) s = k;
+      if (!keep && s >= 0) {
+        if (at(k - 1) - at(s) > 1) { const nr = { ...r }; setSpan(nr, at(s), at(k - 1)); if (s > 0) nr.cut0 = true; if (k <= n) nr.cut1 = true; nr.clipped = r.clipped || nr.cut0 || nr.cut1; out.push(nr); }
+        s = -1;
+      }
+      if (!keep && k <= n) { let e = k; while (e < n && U[e + 1] === 9) e++; cuts.push({ axis: r.axis, c: r.c, w: r.w, a0: at(Math.max(0, k - 1)), a1: at(Math.min(n, e + 1)) }); k = e; }
+    }
+  }
+  // --- loose ends: on to the riverside road or the river path just ahead, else back to the last junction
+  const joined = (r, a) => {
+    const [x, z] = onAxis(r, a);
+    for (const o of out) if (o !== r && !o.gone && x > o.x0 - 0.5 && x < o.x1 + 0.5 && z > o.z0 - 0.5 && z < o.z1 + 0.5) return true;
+    return false;
+  };
+  const nearRiver = (x, z) => city.waterSD(x, z) < 46 && !!inland(x, z);
+  const end = (r, k, a) => { const c = { axis: r.axis, c: r.c, w: r.w, a0: Math.min(a, r[k]), a1: Math.max(a, r[k]) }; if (k === 'a0') setSpan(r, a, r.a1); else setSpan(r, r.a0, a); r.clipped = true; return c; };
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const r of out) {
+      if (r.seaBridge || r.gone) continue;
+      for (const [k, d] of [['a0', -1], ['a1', 1]]) {
+        const [x, z] = onAxis(r, r[k]);
+        if (!nearRiver(x, z) || joined(r, r[k]) || r['done_' + k]) continue;
+        // ahead: the centre line of a riverside road, or the edge of the path
+        let hit = null;
+        for (let q = 0; q <= 34; q += 0.25) {
+          const a = r[k] + d * q, [px, pz] = onAxis(r, a), way = riverWay(px, pz);
+          if (q > 0 && joined(r, a)) { hit = { a, road: true }; break; }
+          if (city.wildSD(px, pz) < r.w / 2 + 3 || city.landSD(px, pz) < r.w / 2 + 1) break;
+          if (way && city.waySD(px, pz) < -way.w / 2 + 1.7) { hit = { a, way: true }; break; }
+          const w = inland(px, pz);
+          let m = city.waterSD(px, pz);
+          for (const o of [-1, 1]) { const [ex, ez] = onAxis(r, a, o * r.w / 2); m = Math.min(m, city.waterSD(ex, ez)); }
+          if (w && m < w.walk + 0.6) { hit = { a }; break; }
+        }
+        const major = r.kind === 'arterial' || r.kind === 'street';
+        const J = out.filter((o) => o !== r && !o.gone && o.axis !== r.axis && o.c > r.a0 - 0.5 && o.c < r.a1 + 0.5 && r.c > o.a0 - 0.5 && r.c < o.a1 + 0.5).map((o) => o.c);
+        const last = J.length ? (d > 0 ? Math.max(...J) : Math.min(...J)) : null;
+        const stub = last === null ? r.a1 - r.a0 : Math.abs(r[k] - last);
+        if (hit && (hit.way || hit.road)) { if (hit.a !== r[k]) { end(r, k, hit.a); moved = true; } r['done_' + k] = true; continue; }
+        // nothing to join: a short stub of a wide street goes, a lane may lead to the river path
+        if (last === null || stub < (major ? 60 : 12)) {
+          moved = true;
+          if (last === null) { r.gone = true; cuts.push({ axis: r.axis, c: r.c, w: r.w, a0: r.a0, a1: r.a1 }); break; }
+          cuts.push(end(r, k, last)); r['done_' + k] = true;
+          continue;
+        }
+        if (hit && hit.a !== r[k]) { end(r, k, hit.a); moved = true; }
+        r['done_' + k] = true; r['lead_' + k] = !major;
+      }
+    }
+    if (!moved) break;
+    // an end that sat on a road since removed or cut back is loose again
+    for (const r of out) for (const k of ['a0', 'a1']) if (r['done_' + k] && !r['lead_' + k] && !joined(r, r[k])) { const [x, z] = onAxis(r, r[k]); if (!(riverWay(x, z) && city.waySD(x, z) < 0)) r['done_' + k] = false; }
+  }
+  return out.filter((r) => !r.gone && (r.seaBridge || r.a1 - r.a0 >= 6));
+}
+
+// The strips where a street was cut back from a river: green verges, level with the blocks
+// either side. Rectangles, clear of the streets that stayed, the blocks and each other.
+function planVerges(city) {
+  // (the square of a junction reaches past the end of a street that ends on another)
+  const squares = [];
+  for (const r of city.roads) for (const k of ['a0', 'a1']) for (const o of city.roads) {
+    if (o.axis === r.axis || Math.abs(o.c - r[k]) > o.w / 2 || r.c < o.a0 - 0.5 || r.c > o.a1 + 0.5) continue;
+    const u = { a0: o.c - o.w / 2, a1: o.c + o.w / 2, c0: r.c - r.w / 2, c1: r.c + r.w / 2 };
+    squares.push(r.axis === 'x' ? { x0: u.a0, x1: u.a1, z0: u.c0, z1: u.c1 } : { x0: u.c0, x1: u.c1, z0: u.a0, z1: u.a1 });
+  }
+  const solid = [...city.roads, ...city.blocks, ...squares];
+  const sub = (list, q) => {
+    const o = [];
+    for (const r of list) {
+      if (q.x0 >= r.x1 - 0.01 || q.x1 <= r.x0 + 0.01 || q.z0 >= r.z1 - 0.01 || q.z1 <= r.z0 + 0.01) { o.push(r); continue; }
+      const z0 = Math.max(r.z0, q.z0), z1 = Math.min(r.z1, q.z1);
+      if (q.z0 > r.z0) o.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: q.z0 });
+      if (q.z1 < r.z1) o.push({ x0: r.x0, x1: r.x1, z0: q.z1, z1: r.z1 });
+      if (q.x0 > r.x0) o.push({ x0: r.x0, x1: q.x0, z0, z1 });
+      if (q.x1 < r.x1) o.push({ x0: q.x1, x1: r.x1, z0, z1 });
+    }
+    return o;
+  };
+  const V = [];
+  // blocks the river took most of, too: what is left of them is bank
+  const src = city.cuts.map((c) => (c.axis === 'x' ? { x0: c.a0, x1: c.a1, z0: c.c - c.w / 2, z1: c.c + c.w / 2 } : { x0: c.c - c.w / 2, x1: c.c + c.w / 2, z0: c.a0, z1: c.a1 }));
+  for (const b of city.lostBlocks || []) src.push({ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 });
+  for (const c of src) {
+    let list = [c];
+    for (const q of solid) if (rectsOverlap(c, q)) { list = sub(list, q); if (!list.length) break; }
+    for (const q of V) if (list.length && rectsOverlap(c, q)) list = sub(list, q);
+    for (const r of list) {
+      if (r.x1 - r.x0 < 0.3 || r.z1 - r.z0 < 0.3) continue;
+      // only where ground shows: not all under water, the river path or a riverside road
+      let show = false;
+      const nx = Math.max(2, Math.ceil((r.x1 - r.x0) / 3)), nz = Math.max(2, Math.ceil((r.z1 - r.z0) / 3));
+      for (let i = 0; i <= nx && !show; i++) for (let j = 0; j <= nz && !show; j++) {
+        const x = r.x0 + (r.x1 - r.x0) * i / nx, z = r.z0 + (r.z1 - r.z0) * j / nz;
+        if (city.waterSD(x, z) > 2 && city.wayCorridorSD(x, z) > 0 && city.landSD(x, z) > 0) show = true;
+      }
+      if (!show) continue;
+      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, d = city.districtAt(cx, cz);
+      V.push({ ...r, type: 'verge', lots: [], sw: { n: 0, s: 0, e: 0, w: 0 }, d, dtype: d.type, id: V.length, seed: hashInt3(r.x0, r.z0, 77) });
+    }
+  }
+  // at the sea a street was cut off well short of the shore: its verge runs on to the quay
+  const all = [...solid, ...V], dry = (x, z) => city.landSD(x, z) > 1 && city.waterSD(x, z) > 5 && city.wayCorridorSD(x, z) > 0;
+  for (const v of V) for (const [k, s] of [['x0', -1], ['x1', 1], ['z0', -1], ['z1', 1]]) {
+    const ax = k[0] === 'x', w = ax ? v.z1 - v.z0 : v.x1 - v.x0;
+    let far = 0, n = 0;
+    for (let d = 0.5; d < 60; d++) {
+      let any = false, hit = null;
+      for (let q = 0.25; q < w && !hit; q += 0.5) {
+        const x = ax ? v[k] + s * d : v.x0 + q, z = ax ? v.z0 + q : v[k] + s * d;
+        hit = all.find((r) => r !== v && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+        if (!hit && dry(x, z)) { any = true; n++; }
+      }
+      if (hit) {
+        const gap = ax ? (s > 0 ? hit.x0 - v.x1 : v.x0 - hit.x1) : s > 0 ? hit.z0 - v.z1 : v.z0 - hit.z1;
+        if (far && gap - far < 2) far = gap;
+        break;
+      }
+      if (any) far = d + 0.5;
+    }
+    if (n > 4) v[k] += s * far;
+  }
+  city.verges = V;
 }
 
 // Drop blocks that are mostly sea or water; blocks cut by the shore keep their land part.
 function clipBlocks(city) {
   const keep = [];
+  city.lostBlocks = [];
   for (const b of city.blocks) {
     if (b.type !== 'urban' && b.type !== 'pocketpark') { keep.push(b); continue; }
     let n = 0, k = 0, wild = false;
@@ -361,7 +519,11 @@ function clipBlocks(city) {
     // no block reaches into the mountains
     for (let x = b.x0; x <= b.x1 + 0.01; x += Math.max(2, (b.x1 - b.x0) / Math.ceil((b.x1 - b.x0) / 6))) for (let z = b.z0; z <= b.z1 + 0.01; z += Math.max(2, (b.z1 - b.z0) / Math.ceil((b.z1 - b.z0) / 6))) if (city.wildSD(x, z) < 2) wild = true;
     const f = k ? n / k : 0;
-    if (f < 0.25 || wild) continue;
+    if (f < 0.25 || wild) {
+      const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+      if (!wild && city.waterSD(cx, cz) < 30 && city.landSD(cx, cz) > 0) city.lostBlocks.push(b);
+      continue;
+    }
     b.shoreCut = f < 0.98;
     // a side whose street was cut away at the shore has no street any more
     keep.push(b);
@@ -749,27 +911,6 @@ export function railDist(rail, x, z) {
   return Math.min(Math.abs(x - xw), Math.abs(x - xe), Math.abs(z - zn), Math.abs(z - zs));
 }
 
-// ---------------------------------------------------------------- bridges
-function findBridges(city) {
-  for (const r of city.roads) {
-    const len = r.a1 - r.a0;
-    let inR = false, start = 0;
-    const wet = (x, z) => r.seaBridge ? city.coastSD(x, z) < 2 || city.waterSD(x, z) < 1.5 : city.waterSD(x, z) < 1.5;
-    for (let s = 0; s <= len; s += 1) {
-      const a = r.a0 + s;
-      const x = r.axis === 'x' ? a : r.c, z = r.axis === 'x' ? r.c : a;
-      const inside = wet(x, z) || wet(r.axis === 'x' ? x : x - r.w / 2, r.axis === 'x' ? z - r.w / 2 : z) || wet(r.axis === 'x' ? x : x + r.w / 2, r.axis === 'x' ? z + r.w / 2 : z);
-      if (inside && !inR) { inR = true; start = a; }
-      if ((!inside || s >= len) && inR) {
-        inR = false;
-        const a0 = Math.max(r.a0, start - 2.5), a1 = Math.min(r.a1, a + 2.5);
-        const b = r.axis === 'x' ? { x0: a0, x1: a1, z0: r.z0 - 0.6, z1: r.z1 + 0.6 } : { x0: r.x0 - 0.6, x1: r.x1 + 0.6, z0: a0, z1: a1 };
-        city.bridges.push({ ...b, road: r, axis: r.axis, a0, a1, sea: !!r.seaBridge });
-      }
-    }
-  }
-}
-
 // ---------------------------------------------------------------- road graph
 function buildGraph(city) {
   const nodes = city.nodes;
@@ -837,7 +978,7 @@ function indexChunks(city) {
   city.chunkGrid = { C, nx, nz, x0: WORLD.x0, z0: WORLD.z0 };
   const chunks = [];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    chunks.push({ i, j, id: j * nx + i, x0: WORLD.x0 + i * C, z0: WORLD.z0 + j * C, x1: WORLD.x0 + (i + 1) * C, z1: WORLD.z0 + (j + 1) * C, blocks: [], lots: [], roads: [], nodes: [], edges: [], bridges: [] });
+    chunks.push({ i, j, id: j * nx + i, x0: WORLD.x0 + i * C, z0: WORLD.z0 + j * C, x1: WORLD.x0 + (i + 1) * C, z1: WORLD.z0 + (j + 1) * C, blocks: [], lots: [], roads: [], nodes: [], edges: [], bridges: [], verges: [] });
   }
   city.chunks = chunks;
   const each = (r, fn) => {
@@ -851,6 +992,7 @@ function indexChunks(city) {
   };
   city.chunkAt = owner;
   for (const b of city.blocks) owner((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2).blocks.push(b);
+  for (const b of city.verges) owner((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2).verges.push(b);
   for (const l of city.lots) owner((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2).lots.push(l);
   for (const r of city.roads) each(r, (c) => c.roads.push(r));
   for (const n of city.nodes) owner(n.x, n.z).nodes.push(n);

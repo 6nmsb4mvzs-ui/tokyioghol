@@ -1,5 +1,66 @@
 # Tokyo Nights: development log
 
+## v0.20.1: the rivers, rebuilt
+
+A pass over every river and canal: 110 overhead views, a height comparison every half
+metre along all of them, and a walk along every path and over every bridge.
+
+### What changed
+
+**Placement (`src/world/geo.js`, `layout.js`)**
+- **The courses:** the Meguro, two canals and the head of the Kanda were moved clear of
+  avenue junctions. The Meguro now comes out of a culvert in the western suburbs.
+- **Riverside roads** keep an even 7 m from the water, with the path between.
+- **Streets that ran along or half over the water** are cut back to the bank or cross it
+  square. Blocks end at the bank, and what is left over is green verge.
+- **Nothing stands in the water or on the paths:** containers and cranes at the Meguro's
+  mouth, a pocket park and Akihabara station's back wall on the Kanda, vending machines,
+  planters, a phone box and guard rails across the way onto a path.
+
+**Banks (`src/world/banks.js`, new; `clip.js`, new)**
+- **One continuous bank** along each side: wall, coping, paved path, planting, railings,
+  cherry trees in pits, lamps and benches. Each piece is cut exactly to the streets,
+  bridges and curved roads it meets.
+- **Bridges:** girders, piers, footways, kerbs and parapets all come from the same outline
+  as the road. The road surface and its markings carry on over the bridge.
+- **Curved roads** have their pavements cut exactly to the streets that cross them, and
+  their bridge parapets end at the water instead of blocking the path.
+
+**Heights (`src/world/terrain.js`, `collision.js`)**
+- **Banks no longer tower over the water:** junctions beside a river stay put and the hill
+  behind gives way.
+- **Bridges are level** (2 % at most) and the street climbs on either side.
+- **Footways, paths and bridge kerbs** are walked on at the height they are drawn.
+
+**Level crossings (`src/world/xings.js`, new; `shore.js`, `lines.js`)**
+- The port railway used to run its ballast straight over three curved roads. They now have
+  real crossings: rubber panels, dipped pavements, barriers, lights and fences.
+- Rails ramp evenly down into the road at all 43 crossings, and the trains follow them.
+- Barriers look for a free spot beside a road that crosses at an angle. Where two roads leave
+  no room between them, there is none instead of one in the carriageway.
+
+**Curved roads and the shore (`src/world/world.js`, `dress.js`, `shore.js`)**
+- **Nothing stands on a curved road any more:** about 45 bollards, bicycles, lanterns,
+  railings and barriers did. Gutter strips and tactile paving stop at its kerb.
+- **The promenade slab** lying across the beach boulevard is gone.
+- **Where a wide promenade turns into a narrow sea wall**, the ground between is closed.
+
+### Checks
+
+| | v0.20.0 | v0.20.1 |
+|---|---|---|
+| Samples with no ground drawn, of about 930,000 | 858 | 0 |
+| Samples drawn more than 9 cm off where one walks | 16,550 | 271 |
+| Samples along the paths steeper than 20 % | 33 | 0 |
+| Highest ground on a bank | 5.5 m | 1.6 m |
+
+- What is left of the height differences is planted medians and kerb edges.
+- 95 bridges walked on the road and both footways without a stop. On 22 km of river path
+  the only stops are where a railway fence closes the path.
+- 7 bus routes, as before. 11,874 rooms, 6 fewer than before; all of them build.
+- Still open: a strip of about 10 m² without ground on the steep north shore, at
+  (-822, -1431), and 7 rooms where one walks less than two metres straight in.
+
 ## v0.20.0: a bigger, steeper city, and nearly every building opens
 
 ### What changed

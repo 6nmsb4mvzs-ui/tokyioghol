@@ -288,6 +288,13 @@ export function gradeCity(city) {
     for (const r of rects) if (nd.x > r.x0 - 14 && nd.x < r.x1 + 14 && nd.z > r.z0 - 14 && nd.z < r.z1 + 14) { nd.h = 0; pinned[nd.id] = 1; }
     if (nd.roads.some((r) => r.seaBridge)) { nd.h = 0; pinned[nd.id] = 1; }
   }
+  // Junctions by a river stay at the level of its banks: where a street is too steep the
+  // hill behind gives way, not the bank (else the river runs between walls metres high).
+  for (const nd of nodes) {
+    const w = city.waterAt(nd.x, nd.z);
+    nd.give = pinned[nd.id] ? 0 : w && w.walk ? 0.03 + 0.97 * smoothstep(12, 70, city.waterSD(nd.x, nd.z)) : 1;
+  }
+  const links = [];     // what limits the heights: { A, B, maxd }
   const bridged = new Set(city.bridges.map((b) => b.road));
   for (const e of edges) {
     const r = e.road;
@@ -307,26 +314,47 @@ export function gradeCity(city) {
     } else if (amp >= 8 && r.kind === 'lane') g = 0.17;
     else if (amp >= 8 && r.kind === 'street') g = 0.11;
     else if (amp >= 8 && r.kind === 'alley') g = 0.22;
-    if (bridged.has(r)) {
-      const c0 = Math.min(e.s0, e.s1), c1 = Math.max(e.s0, e.s1);
-      if (city.bridges.some((b) => b.road === r && b.a1 > c0 && b.a0 < c1)) g = Math.min(g, 0.03);
-    }
     e.maxd = g * Math.max(1, e.s1 - e.s0);
+    // over a river the street runs level from bank to bank, and climbs away on either side:
+    // points of its profile at both ends of the bridge, graded with the junctions
+    if (bridged.has(r) && !r.seaBridge) {
+      const on = city.bridges.filter((b) => b.road === r && b.a1 > e.s0 && b.a0 < e.s1).sort((p, q) => p.a0 - q.a0);
+      if (on.length) {
+        const pts = [{ a: e.s0, n: lo }];
+        const add = (a, max) => {
+          const last = pts[pts.length - 1];
+          if (a < e.s0 + 3 || a > e.s1 - 3 || a - last.a < 0.5) return;
+          const [x, z] = ax ? [a, r.c] : [r.c, a], n = { h: T.N(x, z), give: 0.03 };
+          links.push({ A: last.n, B: n, maxd: max * (a - last.a) });
+          pts.push({ a, n });
+        };
+        for (const b of on) { add(b.a0, g); add(b.a1, 0.02); }
+        const last = pts[pts.length - 1], over = on[on.length - 1].a1 > e.s1 - 3;
+        links.push({ A: last.n, B: hi, maxd: (over ? 0.02 : g) * Math.max(1, e.s1 - last.a) });
+        pts.push({ a: e.s1, n: hi });
+        e.prof = pts;
+        continue;
+      }
+    }
+    links.push({ A: lo, B: hi, maxd: e.maxd });
   }
   for (let it = 0; it < 400; it++) {
     let worst = 0;
-    for (const e of edges) {
-      const A = e.lo, B = e.hi, d = A.h - B.h, ex = Math.abs(d) - e.maxd;
+    for (const e of links) {
+      const A = e.A, B = e.B, d = A.h - B.h, ex = Math.abs(d) - e.maxd;
       if (ex <= 1e-4) continue;
       worst = Math.max(worst, ex);
-      const pa = pinned[A.id], pb = pinned[B.id];
-      if (pa && pb) continue;
-      const s = Math.sign(d);
-      if (pa) B.h += s * ex; else if (pb) A.h -= s * ex; else { A.h -= s * ex / 2; B.h += s * ex / 2; }
+      const ga = A.give, gb = B.give;
+      if (ga + gb <= 0) continue;
+      const s = Math.sign(d) * ex / (ga + gb);
+      A.h -= s * ga; B.h += s * gb;
     }
     if (worst < 0.002) break;
   }
-  for (const e of edges) { e.h0 = e.lo.h; e.h1 = e.hi.h; }
+  for (const e of edges) {
+    e.h0 = e.lo.h; e.h1 = e.hi.h;
+    if (e.prof) e.prof = e.prof.map((p) => [p.a, p.n.h]);
+  }
 
   // --- spatial hash of the graded pieces
   const HC = 16, hnx = Math.ceil(WX / HC), hnz = Math.ceil(WZ / HC);
@@ -352,6 +380,13 @@ export function gradeCity(city) {
     const a = e.road.axis === 'x' ? x : z;
     const L = e.s1 - e.s0;
     if (L <= 0.01) return (e.h0 + e.h1) / 2;
+    if (e.prof) {
+      const P = e.prof;
+      let k = 0;
+      while (k < P.length - 2 && a > P[k + 1][0]) k++;
+      const [a0, h0] = P[k], [a1, h1] = P[k + 1];
+      return h0 + (h1 - h0) * clamp((a - a0) / Math.max(0.01, a1 - a0), 0, 1);
+    }
     const t = clamp((a - e.s0) / L, 0, 1);
     return e.h0 + (e.h1 - e.h0) * t;
   };
@@ -388,12 +423,30 @@ export function gradeCity(city) {
   };
 
   // --- blocks: Coons patches over the street heights around them
+  // (sides without a street, at a river, the shore or a verge: the heights of the nearest
+  // streets carried out and blended into the relief, so neighbouring patches meet)
+  const carry = (heightAt) => {
+    const g = new Grid(C4), seed = new Uint8Array(g.a.length), val = new Float32Array(g.a.length), carried = new Float32Array(g.a.length);
+    for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
+      const k = j * g.nx + i, h = heightAt(g.x(i), g.z(j));
+      if (!Number.isNaN(h)) { seed[k] = 1; val[k] = h; }
+    }
+    const dd = distanceField(g, seed, val, carried);
+    for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
+      const k = j * g.nx + i;
+      if (seed[k]) { g.a[k] = val[k]; continue; }
+      const nat = T.N(g.x(i), g.z(j));
+      g.a[k] = dd[k] > 1e8 ? nat : carried[k] + (nat - carried[k]) * smoothstep(2, 44, dd[k]);
+    }
+    return g;
+  };
+  const streets = carry(roadAt);
   const BS = 2;
-  for (const blk of city.blocks) {
+  for (const blk of [...city.blocks, ...city.verges]) {
     const w = blk.x1 - blk.x0, d = blk.z1 - blk.z0;
     const nu = Math.max(1, Math.ceil(w / BS)), nv = Math.max(1, Math.ceil(d / BS));
     const side = (n, f) => { const a = new Float32Array(n + 1); for (let q = 0; q <= n; q++) a[q] = f(q / n); return a; };
-    const at = (x, z, fx, fz) => { let h = roadAt(x, z); if (Number.isNaN(h)) h = roadAt(fx, fz); return Number.isNaN(h) ? T.N(x, z) : h; };
+    const at = (x, z, fx, fz) => { let h = roadAt(x, z); if (Number.isNaN(h)) h = roadAt(fx, fz); return Number.isNaN(h) ? streets.sample(x, z) : h; };
     const o = 0.3;
     const bN = side(nu, (t) => at(blk.x0 + w * t, blk.z0 - o, blk.x0 + w * t, blk.z0 - 2));
     const bS = side(nu, (t) => at(blk.x0 + w * t, blk.z1 + o, blk.x0 + w * t, blk.z1 + 2));
@@ -442,8 +495,6 @@ export function gradeCity(city) {
   }
 
   // --- off-grid ground: nearest graded height blending into the natural relief
-  const og = new Grid(C4);
-  const seed = new Uint8Array(og.a.length), val = new Float32Array(og.a.length), carried = new Float32Array(og.a.length);
   const gradedAt = (x, z) => {
     const i = Math.floor((x - X0) / HC), j = Math.floor((z - Z0) / HC);
     if (i < 0 || j < 0 || i >= hnx || j >= hnz) return NaN;
@@ -456,17 +507,7 @@ export function gradeCity(city) {
     }
     return NaN;
   };
-  for (let j = 0; j < og.nz; j++) for (let i = 0; i < og.nx; i++) {
-    const k = j * og.nx + i, h = gradedAt(og.x(i), og.z(j));
-    if (!Number.isNaN(h)) { seed[k] = 1; val[k] = h; }
-  }
-  const dd = distanceField(og, seed, val, carried);
-  for (let j = 0; j < og.nz; j++) for (let i = 0; i < og.nx; i++) {
-    const k = j * og.nx + i;
-    if (seed[k]) { og.a[k] = val[k]; continue; }
-    const nat = T.N(og.x(i), og.z(j));
-    og.a[k] = dd[k] > 1e8 ? nat : carried[k] + (nat - carried[k]) * smoothstep(2, 44, dd[k]);
-  }
+  const og = carry(gradedAt);
 
   // --- queries
   const lotIn = (blk, x, z, m) => {

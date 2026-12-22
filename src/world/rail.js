@@ -292,11 +292,19 @@ function buildStation(city, ctx, st) {
     }
   }
   use().mat(L.F_BLANK).hex('#e4e0d8');
-  box(-40, 0, -13.4, 40, UNDER, -13.0);
+  // (the back wall stops short of a river running under the station)
+  const wetAt = (x, o, m) => { const wx = F.wx(x, o), wz = F.wz(x, o), w = city.waterAt(wx, wz); return city.waterSD(wx, wz) < ((w && w.walk) || 0) + m || city.wayCorridorSD(wx, wz) < m; };
+  const dry = (x0, x1, o, m = 0.4) => { for (let x = x0; x <= x1 + 1e-6; x += 0.5) if (wetAt(x, o, m)) return false; return true; };
+  for (let x = -40, x0 = null; x <= 40.01; x += 0.5) {
+    const ok = x < 40 && !wetAt(x, -13.2, 0.4) && !wetAt(x + 0.5, -13.2, 0.4);
+    if (ok && x0 === null) x0 = x;
+    if (!ok && x0 !== null) { if (x - x0 > 2) box(x0, 0, -13.4, x, UNDER, -13.0); x0 = null; }
+  }
   // posters on the back wall (lit)
   sb.at(st.x, 0, st.z, yaw).white();
   const ads = SIGNS.adv || SIGNS.poster;
   for (let x = -34; x <= 34; x += 5.5) {
+    if (!dry(x - 1, x + 1, -13.2)) continue;
     const e = ads[Math.abs(Math.round(x * 3 + st.s)) % ads.length];
     sb.mat(0, 0.9 * (e.em ?? 1), 0, 0.0);
     sb.sign(x, 0.9, -12.98, 1.1, 2.2, 0, e);
@@ -319,8 +327,10 @@ function buildStation(city, ctx, st) {
     for (const o of [-12.6, 0, 12.6]) {
       if (Math.abs(o) > 1 && x > STAIR.x0 - 2.5 && x < STAIR.x1 + 1) continue;
       const wx = F.wx(x, o), wz = F.wz(x, o);
-      if (inRoad(city, wx, wz, 0.8) || city.waySD(wx, wz) < 2 || Math.abs(city.waterSD(wx, wz)) < 3) continue;
-      box(x - 0.6, 0, o - 0.6, x + 0.6, UNDER, o + 0.6);
+      // (off the road, the banks and the path along a river; in the water they stand on its bed)
+      const wsd = city.waterSD(wx, wz), wa = city.waterAt(wx, wz);
+      if (inRoad(city, wx, wz, 0.8) || city.wayCorridorSD(wx, wz) < 1 || (wsd > -3 && wsd < Math.max(3, ((wa && wa.walk) || 0) + 0.8))) continue;
+      box(x - 0.6, wsd < 0 ? -4.6 : 0, o - 0.6, x + 0.6, UNDER, o + 0.6);
     }
   }
   // big station sign facing the plaza (+o side)
@@ -335,7 +345,7 @@ function buildStation(city, ctx, st) {
   // plaza: trees, benches, lamps, a bronze dog statue, bollards
   const rng = ctx.rng;
   const place = (x, o) => [F.wx(x, o), F.wz(x, o)];
-  const free = (x, o) => { const [wx, wz] = place(x, o); return !inRoad(city, wx, wz, 2) ? [wx, wz] : null; };
+  const free = (x, o) => { const [wx, wz] = place(x, o); return !inRoad(city, wx, wz, 2) && !city.blockedAt(wx, wz, 1.2) ? [wx, wz] : null; };
   for (const [x, o] of [[-24, 22], [24, 22], [-24, 40], [24, 40], [-8, 46], [10, 46]]) {
     const p = free(x, o); if (!p) continue;
     mb.reset().mat(L.CONCRETE).hex('#8a8680').box(p[0] - 1, 0.14, p[1] - 1, p[0] + 1, 0.55, p[1] + 1);

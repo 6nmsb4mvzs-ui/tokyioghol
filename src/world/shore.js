@@ -13,6 +13,9 @@ import { PROM_STEPS } from './collision.js';
 import { PORT_APRON } from './layout.js';
 import { lin } from './kit.js';
 import { tree, streetLamp, bench, bollard, chochin } from './props.js';
+import { buildBanks, bankDetail } from './banks.js';
+import { clipTo, cutAll, clipPoly, cutPolys, polyParts, polyUp, face, segParts, boxOf, meets, mix } from './clip.js';
+import { wayCrossings, crossRoadSD, onCrossing, railLift } from './xings.js';
 import { torii, stoneLantern } from './buildings.js';
 
 const EDGE = 0.6;          // granite edging where shore and banks meet the ground
@@ -26,49 +29,30 @@ function onGrid(city, x, z, m = 0) {
   for (const r of ch.roads) if (x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m) return true;
   return false;
 }
-// Split segment i of a way (at(k, d) gives the point at offset d across from vertex k) into
-// pieces along it that are either wholly on a street of the grid or not: [t0, t1, onStreet].
-// Clear of the grid, one piece; where a street crosses, 1 m pieces, each on the street only
-// when all four of its corners are (the street surface carries on there); anything else
-// is drawn by the way, so the ground the way cuts away is always covered.
-function gridPieces(city, at, i, d0, d1) {
-  const A0 = at(i, d0), A1 = at(i, d1), B0 = at(i + 1, d0), B1 = at(i + 1, d1);
-  const g = [A0, A1, B0, B1].map((q) => onGrid(city, q[0], q[1]));
-  if (!g[0] && !g[1] && !g[2] && !g[3]) return [[0, 1, false]];
-  const L = Math.max(Math.hypot(B0[0] - A0[0], B0[1] - A0[1]), Math.hypot(B1[0] - A1[0], B1[1] - A1[1]));
-  const n = Math.max(1, Math.ceil(L));
-  // on the street across the band at t (both edges and the middle)
-  const across = (t) => {
-    const p0 = [A0[0] + (B0[0] - A0[0]) * t, A0[1] + (B0[1] - A0[1]) * t], p1 = [A1[0] + (B1[0] - A1[0]) * t, A1[1] + (B1[1] - A1[1]) * t];
-    return onGrid(city, p0[0], p0[1]) && onGrid(city, p1[0], p1[1]) && onGrid(city, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2);
-  };
-  const on = [];
-  for (let q = 0; q <= 2 * n; q++) on.push(across(q / (2 * n)));
-  const out = [];
-  for (let q = 0; q < n; q++) {
-    const st = on[2 * q] && on[2 * q + 1] && on[2 * q + 2], t0 = q / n, t1 = (q + 1) / n;
-    const last = out[out.length - 1];
-    if (last && last[2] === st) last[1] = t1; else out.push([t0, t1, st]);
-  }
-  return out;
+// the streets of the grid that meet a box
+function streetsAt(city, b) {
+  const out = new Set();
+  for (const [x, z] of [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]]) for (const r of city.chunkAt(x, z).roads) if (meets(r, b)) out.add(r);
+  return [...out];
 }
 // A short apron past each end of a way. The cut texture is filtered: the ground it opens
 // for the way reaches a few tenths of a metre past the way's last point, so the way's
-// surfaces go on 0.6 m further, a little proud of the ground beyond so the two never fight.
+// surfaces go on 1 m further, a little proud of the ground beyond so the two never fight.
 function wayAprons(city, mb, w, bands) {
   const P = w.pts, at = wayFrame(w), n = P.length - 1;
   for (const [k, k2] of [[0, 1], [n, n - 1]]) {
-    const dx = P[k][0] - P[k2][0], dz = P[k][1] - P[k2][1], l = Math.hypot(dx, dz) || 1, ux = (dx / l) * 0.6, uz = (dz / l) * 0.6;
+    const dx = P[k][0] - P[k2][0], dz = P[k][1] - P[k2][1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
     if (overWater(city, P[k][0], P[k][1])) continue;
     for (const [d0, d1, y, setMat] of bands) {
       const a = at(k, d0), b = at(k, d1);
-      if (onGrid(city, a[0], a[1]) && onGrid(city, b[0], b[1])) continue;
+      let yy = y;
+      if (onGrid(city, a[0], a[1]) && onGrid(city, b[0], b[1])) { if (y > 0.05) continue; yy = -0.012; }   // under the street it ends on
       setMat();
       const c = [b[0] + ux, b[1] + uz], d = [a[0] + ux, a[1] + uz];
       // upward winding
       const ny = (b[1] - a[1]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[1] - a[1]);
-      if (ny > 0) mb.quad(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], d[0], y, d[1], 0, 0, 1, 0.1);
-      else mb.quad(a[0], y, a[1], d[0], y, d[1], c[0], y, c[1], b[0], y, b[1], 0, 0, 0.1, 1);
+      if (ny > 0) mb.quad(a[0], yy, a[1], b[0], yy, b[1], c[0], yy, c[1], d[0], yy, d[1], 0, 0, 1, 0.1);
+      else mb.quad(a[0], yy, a[1], d[0], yy, d[1], c[0], yy, c[1], b[0], yy, b[1], 0, 0, 0.1, 1);
     }
   }
 }
@@ -113,6 +97,9 @@ const SHORE_MATS = {
   riser: { L: L.CONCRETE_DARK, c: '#a09c94', t: 2 },
   edge: { L: L.CONCRETE, c: '#bab6ae', t: 2 },
 };
+// the same where a curved road runs over the shore: its top gives way to the road
+const SHORE_CUT = {};
+for (const k in SHORE_MATS) SHORE_CUT[k] = k === 'wall' || k === 'sand' || k === 'rock' ? SHORE_MATS[k] : { ...SHORE_MATS[k], f: (SHORE_MATS[k].f || 0) | F_WALKCUT };
 function shoreProfile(type, W) {
   const top = (d0, deck = 'deck') => [[d0, CURB, deck], [W - 0.2, CURB, 'edge'], [W - 0.2, CURB + 0.025, 'edge'], [W + EDGE, CURB + 0.025, 'riser'], [W + EDGE, -0.1, null]];
   // all profiles have the same vertex count, so neighbouring types can be stitched
@@ -165,6 +152,12 @@ function profY(prof, d) {
   return y === Infinity ? CURB : y;
 }
 
+// is the open ground cut away here (or nearly) for the shore band?
+function bandCut(geo, x, z) {
+  const i = Math.floor((x - FIELD.x0) / FIELD.cs), j = Math.floor((z - FIELD.z0) / FIELD.cs);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (geo.tex[((j + b) * FIELD.nx + i + a) * 4 + 1] < 128) return true;
+  return false;
+}
 function buildShores(city, ctx) {
   const mb = ctx.mb, geo = city.geo;
   for (const c of geo.coasts) {
@@ -181,7 +174,9 @@ function buildShores(city, ctx) {
       const skip = city.waterSD(ix, iz) < 1 || city.waterSD(mx, mz) < 1 || onStreetBridge(city, mx, mz, 2) || onGrid(city, ix, iz) || onGrid(city, mx, mz);
       if (!skip) {
         const prof = shoreProfile(type, W);
-        sweep(mb, PP, NN, i, prof, prof, SHORE_MATS, flip, S[i], S[i + 1]);
+        let road = 99;
+        for (let d = W; d > 0; d -= 1.5) for (const q of [i, i + 1]) road = Math.min(road, city.wayCorridorSD(PP[q][0] + NN[q].nx * d, PP[q][1] + NN[q].nz * d));
+        sweep(mb, PP, NN, i, prof, prof, road < 0.4 ? SHORE_CUT : SHORE_MATS, flip, S[i], S[i + 1]);
       }
       // end wall where the shore type changes (closes the step between two profiles)
       if (prevType && prevType !== type && !skip) {
@@ -199,6 +194,21 @@ function buildShores(city, ctx) {
         }
         ctx.seg(P[i][0], P[i][1], P[i][0] + N[i].nx * Wm, P[i][1] + N[i].nz * Wm, -8, CURB - 0.02, 0.15);
       }
+      // beside a change of width the open ground is cut back for the wider shore along a little of
+      // the narrower one: paving just under it (at the height of a block, or of the open ground)
+      if (prevType && prevType !== type) {
+        const Wp = SHORE_BY_ID.find((q) => q && q.name === prevType).W, w0 = Math.min(W, Wp), w1 = Math.max(W, Wp) + 1.5;
+        for (let q = i - 3; W !== Wp && q < i + 3; q++) {
+          const u = (q + n) % n, v = (u + 1) % n, at = (k, d) => [P[k][0] + N[k].nx * d, P[k][1] + N[k].nz * d];
+          for (let d = w0 - 0.5; d < w1; d++) {
+            const A = at(u, d), B = at(v, d), C = at(v, d + 1), D = at(u, d + 1), cx = (A[0] + C[0]) / 2, cz = (A[1] + C[1]) / 2;
+            if (city.waterSD(cx, cz) < 2 || onStreetBridge(city, cx, cz, 1) || !bandCut(geo, cx, cz)) continue;
+            const o = city.terrain.find(cx, cz), y = !o ? 0 : o.kindT === 2 ? CURB - 0.012 : -0.045;
+            mb.mat(L.PLAZA, 0, F_GROUND | F_WALKCUT).hex('#d6d2ca');
+            polyUp(mb, [A, B, C, D], y, 4);
+          }
+        }
+      }
       prevType = type;
     }
     // boulders along the rocky shores
@@ -214,46 +224,27 @@ function buildShores(city, ctx) {
   }
 }
 
-// ------------------------------------------------------------------ rivers, canals, ponds
-function buildBanks(city, ctx) {
+// ------------------------------------------------------------------ ponds (rivers: banks.js)
+function buildPonds(city, ctx) {
   const mb = ctx.mb, geo = city.geo;
   mb.reset().white();
-  for (const w of geo.waters) {
-    const P = w.pts, N = w.nrm;
-    const up = upward(P, N, 0);
-    const at = (k, s, e) => { const d = s * (P[k][2] + e); return [P[k][0] + N[k].nx * d, P[k][1] + N[k].nz * d]; };
-    for (let i = 0; i < P.length - 1; i++) {
-      for (const side of [1, -1]) {
-        const a = at(i, side, 0), b = at(i + 1, side, 0);
-        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-        if (onStreetBridge(city, mx, mz, 1) || city.coastSD(mx, mz) < 3 || city.waySD(mx, mz) < 1) continue;
-        // where another body of water joins: no wall
-        if (city.waterSD(mx + N[i].nx * side * 1.5, mz + N[i].nz * side * 1.5) < 0) continue;
-        const ai = at(i, side, -0.5), bi = at(i + 1, side, -0.5), ao = at(i, side, EDGE), bo = at(i + 1, side, EDGE);
-        const L0 = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const yT = CURB + 0.03;
-        // wall facing the water: normal -side*N
-        const facePos = side < 0, fwd = up ? facePos : !facePos;
-        mb.mat(L.CONCRETE_DARK).hex(w.kind === 'canal' ? '#8a8680' : '#9a968e');
-        if (fwd) mb.quad(bi[0], BED, bi[1], ai[0], BED, ai[1], ai[0], yT, ai[1], bi[0], yT, bi[1], 0, BED / 4, L0 / 4, yT / 4);
-        else mb.quad(ai[0], BED, ai[1], bi[0], BED, bi[1], bi[0], yT, bi[1], ai[0], yT, ai[1], 0, BED / 4, L0 / 4, yT / 4);
-        // coping: from just over the water to a little over the ground (always facing up)
-        mb.mat(L.CONCRETE).hex('#c8c4bc');
-        const inner = side > 0 ? [ai, bi] : [ao, bo], outer = side > 0 ? [ao, bo] : [ai, bi];
-        const [A, B] = inner, [D, C] = outer;
-        if (up) mb.quad(A[0], yT, A[1], B[0], yT, B[1], C[0], yT, C[1], D[0], yT, D[1], 0, 0, L0 / 2, 0.5);
-        else mb.quad(A[0], yT, A[1], D[0], yT, D[1], C[0], yT, C[1], B[0], yT, B[1], 0, 0, 0.5, L0 / 2);
-      }
-    }
-  }
   // ponds: stone edge
   for (const p of geo.ponds) {
     const Q = p.poly, n = Q.length;
     let cx = 0, cz = 0;
     for (const q of Q) { cx += q[0] / n; cz += q[1] / n; }
+    const io = (q, d) => { const dx = q[0] - cx, dz = q[1] - cz, l = Math.hypot(dx, dz) || 1; return [q[0] + (dx / l) * d, q[1] + (dz / l) * d]; };
+    // no edge where a river runs out of the pond (cut to the river's walls in short pieces)
+    const runs = [];
     for (let i = 0; i < n; i++) {
-      const a = Q[i], b = Q[(i + 1) % n];
-      const io = (q, d) => { const dx = q[0] - cx, dz = q[1] - cz, l = Math.hypot(dx, dz) || 1; return [q[0] + (dx / l) * d, q[1] + (dz / l) * d]; };
+      const a = Q[i], b = Q[(i + 1) % n], at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const wet = (t) => { const o = io(at(t), 1.3); return city.waterSD(o[0], o[1]) < -0.35; };
+      const N = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.4));
+      let any = false;
+      for (let k = 0; k <= N && !any; k++) any = wet(k / N);
+      if (!any) runs.push([a, b]); else for (let k = 0; k < N; k++) if (!wet((k + 0.5) / N)) runs.push([at(k / N), at((k + 1) / N)]);
+    }
+    for (const [a, b] of runs) {
       const ai = io(a, -0.5), bi = io(b, -0.5), ao = io(a, EDGE), bo = io(b, EDGE);
       const y = CURB + 0.03;
       mb.mat(L.STONE_PATH).hex('#8e8a80');
@@ -303,6 +294,8 @@ function roadWay(city, ctx, w) {
     if (fwd) mb.quad(b[0], y0, b[1], a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1], 0, 0, 1, 0.1);
     else mb.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], 0, 0, 1, 0.1);
   };
+  // the railways across this road: its pavements dip there
+  const rails = wayCrossings(city).filter((X) => X.road === w).flatMap((X) => X.railQ);
   const n = P.length - 1;
   for (let i = 0; i < n; i++) {
     const m = at(i, 0), m1 = at(i + 1, 0);
@@ -325,9 +318,9 @@ function roadWay(city, ctx, w) {
     // street really is: the ground under the rest of the pavement band is cut away)
     for (const side of [1, -1]) {
       const d0 = side > 0 ? hw : -hw - sw, d1 = side > 0 ? hw + sw : -hw;
-      for (const [t0, t1, street] of wet ? [[0, 1, false]] : gridPieces(city, at, i, side * hw, side * (hw + sw))) {
-        if (street) continue;
-        T0 = t0; T1 = t1;
+      const Q = [at(i, side * hw), at(i + 1, side * hw), at(i + 1, side * (hw + sw)), at(i, side * (hw + sw))];
+      const bq = boxOf(Q), streets = wet ? [] : streetsAt(city, bq), tr = wet ? [] : rails.filter((q) => meets(boxOf(q), { x0: bq.x0 - 4, x1: bq.x1 + 4, z0: bq.z0 - 4, z1: bq.z1 + 4 }));
+      if (!streets.length && !tr.length) {
         mb.mat(L.SIDEWALK, 0, F_GROUND).white();
         strip(i, d0, d1, CURB, CURB, 3);
         mb.mat(L.CONCRETE).hex('#b8b4ac');
@@ -336,19 +329,60 @@ function roadWay(city, ctx, w) {
         // along a steep slope (the hillside there is drawn in 4 m triangles that can lie well
         // below the road's edge); on level ground it is buried
         vstrip(i, side * (hw + sw), -1.9, CURB, side > 0);
-      }
-      T0 = 0; T1 = 1;
-      if (wet) {
-        // parapet on the bridge + collider
+      } else {
+        // a street crosses or ends here: cut the pavement exactly to its edges, with a kerb
+        // round the cut. The cut texture is filtered, so the street's own surface may open a
+        // little way past the carriageway: a strip of asphalt lies under it there. (Beside a
+        // railway the blocks are not cut back exactly: the pavement lies a hair over them.)
+        const nx = N[i].nx * side, nz = N[i].nz * side;
+        mb.mat(L.SIDEWALK, 0, F_GROUND).white();
+        // (in pieces of up to 2 m: the pavement follows the slope)
+        const n2 = Math.ceil(Math.hypot(Q[1][0] - Q[0][0], Q[1][1] - Q[0][1]) / 2);
+        for (let k = 0; k < n2; k++) for (const p of cutAll([mix(Q[0], Q[1], k / n2), mix(Q[0], Q[1], (k + 1) / n2), mix(Q[3], Q[2], (k + 1) / n2), mix(Q[3], Q[2], k / n2)], streets)) for (const c of cutPolys([p], tr)) polyUp(mb, c, tr.length ? CURB + 0.013 : CURB, 3);
         mb.mat(L.CONCRETE).hex('#b8b4ac');
-        const o = side * (hw + sw);
-        vstrip(i, o - side * 0.3, CURB, CURB + 1.0, side < 0);
+        const edge = (a, b, fn) => { for (const [s0, s1] of segParts(a, b, streets)) { const p = mix(a, b, s0), q = mix(a, b, s1); for (const [u0, u1] of polyParts(p, q, tr)) fn(mix(p, q, u0), mix(p, q, u1)); } };
+        edge(Q[0], Q[1], (a, b) => face(mb, a, b, 0, CURB, -nx, -nz));
+        edge(Q[3], Q[2], (a, b) => face(mb, a, b, -1.9, CURB, nx, nz));
+        for (const C of tr) {
+          // a railway crosses: flush asphalt with a kerb down to it on either side
+          for (const [a, b, o] of [[C[0], C[1], C[3]], [C[3], C[2], C[0]]]) for (const [s0, s1] of polyParts(a, b, [Q], true)) face(mb, mix(a, b, s0), mix(a, b, s1), -0.02, CURB, o[0] - a[0], o[1] - a[1]);
+          const c = clipPoly(Q, C);
+          if (c) { mb.mat(L.ASPHALT, 0, F_GROUND).white(); polyUp(mb, c, 0, 8); mb.mat(L.CONCRETE).hex('#b8b4ac'); }
+        }
+        for (const r of streets) {
+          const c = clipTo(Q, r), others = streets.filter((o) => o !== r);
+          if (!c) continue;
+          for (let k = 0; k < c.length; k++) {
+            const p = c[k], q = c[(k + 1) % c.length], w0 = Math.abs(p[0] - q[0]) < 1e-6 && (Math.abs(p[0] - r.x0) < 1e-6 ? 1 : Math.abs(p[0] - r.x1) < 1e-6 ? -1 : 0), w1 = Math.abs(p[1] - q[1]) < 1e-6 && (Math.abs(p[1] - r.z0) < 1e-6 ? 1 : Math.abs(p[1] - r.z1) < 1e-6 ? -1 : 0);
+            if (w0 || w1) for (const [s0, s1] of segParts(p, q, others)) face(mb, mix(p, q, s0), mix(p, q, s1), -0.02, CURB, w0 || 0, w0 ? 0 : w1);
+          }
+          const u = clipTo([Q[0], Q[1], at(i + 1, side * (hw + 0.6)), at(i, side * (hw + 0.6))], r);
+          if (u) { mb.mat(L.ASPHALT, 0, F_GROUND).white(); polyUp(mb, u, -0.012, 8); mb.mat(L.CONCRETE).hex('#b8b4ac'); }
+        }
+      }
+      // parapet and its collider, over the water only (not on across the bank and its path)
+      const o = side * (hw + sw), oi = o - side * 0.3, K = 24, spans = [];
+      for (let k = 0; k < K; k++) {
+        const p = mix(at(i, oi), at(i + 1, oi), (k + 0.5) / K);
+        if (city.waterSD(p[0], p[1]) > 0.55 && city.coastSD(p[0], p[1]) > 0.55) continue;
+        const l = spans[spans.length - 1];
+        if (l && Math.abs(l[1] - k / K) < 1e-6) l[1] = (k + 1) / K; else spans.push([k / K, (k + 1) / K]);
+      }
+      for (const [s0, s1] of spans) {
+        T0 = s0; T1 = s1;
+        mb.mat(L.CONCRETE).hex('#b8b4ac');
+        vstrip(i, oi, CURB, CURB + 1.0, side < 0);
         vstrip(i, o, -1.4, CURB + 1.0, side > 0);
-        const t0 = at(i, o - side * 0.3), t1 = at(i + 1, o - side * 0.3), q0 = at(i, o), q1 = at(i + 1, o);
+        const t0 = pa(i, oi), t1 = pb(i, oi), q0 = pa(i, o), q1 = pb(i, o);
         if (up === side > 0) mb.quad(t0[0], CURB + 1, t0[1], t1[0], CURB + 1, t1[1], q1[0], CURB + 1, q1[1], q0[0], CURB + 1, q0[1]);
         else mb.quad(t0[0], CURB + 1, t0[1], q0[0], CURB + 1, q0[1], q1[0], CURB + 1, q1[1], t1[0], CURB + 1, t1[1]);
+        // (closed at the ends)
+        const ex = t1[0] - t0[0], ez = t1[1] - t0[1];
+        if (s0 > 0) face(mb, t0, q0, CURB, CURB + 1.0, -ex, -ez);
+        if (s1 < 1) face(mb, t1, q1, CURB, CURB + 1.0, ex, ez);
         ctx.seg(t0[0], t0[1], t1[0], t1[1], -8, CURB + 1.0, 0.2);
       }
+      T0 = 0; T1 = 1;
     }
     if (wet) {
       // deck underside
@@ -361,6 +395,22 @@ function roadWay(city, ctx, w) {
         const c0 = at(i, 0);
         mb.mat(L.CONCRETE).hex('#a29e96').cyl(c0[0], BED - 2, c0[1], 1.4, 1.2, -1.4 - (BED - 2), 10, 0);
       }
+    }
+  }
+  // the four corners where a railway crosses: the cut texture knows only the nearer of the
+  // two there, so one piece of paving covers what is left between road, tracks and blocks
+  for (const X of wayCrossings(city)) {
+    if (X.road !== w) continue;
+    for (const [e, f] of [[0, 1], [3, 2]]) for (const side of [1, -1]) {
+      let best = 1e9, p = null;
+      for (const C of X.railQ) for (let t = 0; t < 1; t += 0.05) {
+        const q = mix(C[e], C[f], t), d = Math.abs(crossRoadSD(city, q[0], q[1], 8, true));
+        if (d < best && (q[0] - P[X.j0][0]) * N[X.j0].nx * side + (q[1] - P[X.j0][1]) * N[X.j0].nz * side > 0) { best = d; p = q; }
+      }
+      if (!p || best > 0.5 || city.waterSD(p[0], p[1]) < 2.5) continue;
+      if (city.waterSD(p[0], p[1]) < 9) mb.mat(L.PLAZA, 0, F_GROUND).hex('#dcd6ca'); else mb.mat(L.SIDEWALK, 0, F_GROUND).white();
+      const h = 4.5;
+      for (const q of cutPolys([[[p[0] - h, p[1] - h], [p[0] + h, p[1] - h], [p[0] + h, p[1] + h], [p[0] - h, p[1] + h]]], [...X.railQ, ...X.roadQ])) polyUp(mb, q, CURB + 0.014, 4);
     }
   }
   const asphalt = () => mb.mat(L.ASPHALT, 0, F_GROUND).white(), walk = () => mb.mat(L.SIDEWALK, 0, F_GROUND).white();
@@ -393,51 +443,69 @@ function railWay(city, ctx, w) {
   else if (w.w >= 9) tracks.push(-2.25, 2.25);
   else tracks.push(0);
   w.tracks = tracks;
+  // where the line crosses a street or a curved road the ballast stops exactly at the road's
+  // edge and the rails come down into the surface between rubber panels
+  const roads = wayCrossings(city).filter((X) => X.rail === w).flatMap((X) => X.roadQ).map((q) => [q, boxOf(q)]);
+  const onRoad = (p) => onGrid(city, p[0], p[1]) || (roads.length > 0 && crossRoadSD(city, p[0], p[1], 2, true) < 0);
+  // four heights: at the start and the end of the piece, on its d0 and d1 side
+  const slope = (i, d0, d1, a0, b0, b1, a1, tile) => {
+    const a = pa(i, d0), b = pb(i, d0), c = pb(i, d1), d = pa(i, d1), u0 = ((i + T0) * 2) / tile, u1 = ((i + T1) * 2) / tile;
+    if (up) mb.quad(a[0], a0, a[1], b[0], b0, b[1], c[0], b1, c[1], d[0], a1, d[1], u0, d0 / tile, u1, d1 / tile);
+    else mb.quad(a[0], a0, a[1], d[0], a1, d[1], c[0], b1, c[1], b[0], b0, b[1], d0 / tile, u0, d1 / tile, u1);
+  };
+  const side = (i, d, ya, yb, h, facePos) => {
+    const a = pa(i, d), b = pb(i, d);
+    if (up ? facePos : !facePos) mb.quad(b[0], yb - h, b[1], a[0], ya - h, a[1], a[0], ya, a[1], b[0], yb, b[1], 0, 0, 1, 0.1);
+    else mb.quad(a[0], ya - h, a[1], b[0], yb - h, b[1], b[0], yb, b[1], a[0], ya, a[1], 0, 0, 1, 0.1);
+  };
   for (let i = 0; i < P.length - 1; i++) {
     const m = at(i, 0), m1 = at(i + 1, 0);
     const mx = (m[0] + m1[0]) / 2, mz = (m[1] + m1[1]) / 2;
     const wet = overWater(city, mx, mz);
-    // ballast wherever the corridor is not wholly on a street: the blocks either side are
-    // cut away over the whole corridor, so it must be covered right up to the street
-    for (const [t0, t1, grid] of wet ? [[0, 1, false]] : gridPieces(city, at, i, -hw - sw, hw + sw)) {
-      T0 = t0; T1 = t1;
-      if (!grid) {
-        // verges and ballast
-        mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82');
-        strip(i, -hw - sw, hw + sw, wet ? 0 : 0.02, wet ? 0 : 0.02, 3);
-        mb.mat(L.GRAVEL).hex('#7a7468');
-        for (const t of tracks) {
-          strip(i, t - 1.6, t - 1.3, 0.02, 0.22, 2);
-          strip(i, t - 1.3, t + 1.3, 0.22, 0.22, 2);
-          strip(i, t + 1.3, t + 1.6, 0.22, 0.02, 2);
+    const tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1], tl = Math.hypot(tx, tz) || 1, ux = tx / tl, uz = tz / tl;
+    const lift = (p) => railLift(city, p[0], p[1], ux, uz);
+    const E = [at(i, -hw - sw), at(i + 1, -hw - sw), at(i + 1, hw + sw), at(i, hw + sw)], be = boxOf(E);
+    const cross = !wet && streetsAt(city, be), rq = wet ? [] : roads.filter((q) => meets(q[1], be)).map((q) => q[0]);
+    const near = (cross && cross.length) || rq.length || tracks.some((t) => lift(at(i, t)) < 0.369 || lift(at(i + 1, t)) < 0.369);
+    const n = near ? Math.max(1, Math.ceil(tl * 4)) : 1;
+    // ballast wherever the corridor is not on a street: the blocks either side are cut away
+    // over the whole corridor, so it must be covered right up to the street
+    mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82');
+    if ((cross && cross.length) || rq.length) { for (const p of cutPolys(cutAll(E, cross), rq)) polyUp(mb, p, 0.02, 3); }
+    else strip(i, -hw - sw, hw + sw, wet ? 0 : 0.02, wet ? 0 : 0.02, 3);
+    for (let k = 0; k < n; k++) {
+      T0 = k / n; T1 = (k + 1) / n;
+      const mid = (d) => mix(at(i, d), at(i + 1, d), (T0 + T1) / 2);
+      for (const t of tracks) {
+        const ra = near ? lift(pa(i, t)) : 0.37, rb = near ? lift(pb(i, t)) : 0.37, ya = ra - 0.15, yb = rb - 0.15;
+        if (near && !wet && onRoad(mid(t))) {
+          // level crossing: rubber panels between the rails
+          mb.mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#5a5a5a');
+          strip(i, t - 1.0, t + 1.0, 0.03, 0.03, 2);
+        } else if (Math.max(ya, yb) > 0.02) {
+          mb.mat(L.GRAVEL).hex('#7a7468');
+          slope(i, t - 1.6, t - 1.3, Math.min(0.02, ya), Math.min(0.02, yb), yb, ya, 2);
+          slope(i, t - 1.3, t + 1.3, ya, yb, yb, ya, 2);
+          slope(i, t + 1.3, t + 1.6, ya, yb, Math.min(0.02, yb), Math.min(0.02, ya), 2);
           // sleepers (one per segment, at its start)
-          if (t0 === 0) {
+          if (k === 0 && ra > 0.2) {
             mb.mat(L.CONCRETE).hex('#9a968e');
-            const a = at(i, t - 1.25), b = at(i, t + 1.25);
-            const tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1], tl = Math.hypot(tx, tz) || 1;
-            const ex = (tx / tl) * 0.12, ez = (tz / tl) * 0.12;
-            mb.quad(a[0] - ex, 0.27, a[1] - ez, b[0] - ex, 0.27, b[1] - ez, b[0] + ex, 0.27, b[1] + ez, a[0] + ex, 0.27, a[1] + ez);
-            mb.quad(a[0] - ex, 0.27, a[1] - ez, a[0] + ex, 0.27, a[1] + ez, b[0] + ex, 0.27, b[1] + ez, b[0] - ex, 0.27, b[1] - ez);
-            mb.mat(L.GRAVEL).hex('#7a7468');
+            const a = at(i, t - 1.25), b = at(i, t + 1.25), ex = ux * 0.12, ez = uz * 0.12, y = ra - 0.1;
+            mb.quad(a[0] - ex, y, a[1] - ez, b[0] - ex, y, b[1] - ez, b[0] + ex, y, b[1] + ez, a[0] + ex, y, a[1] + ez);
+            mb.quad(a[0] - ex, y, a[1] - ez, a[0] + ex, y, a[1] + ez, b[0] + ex, y, b[1] + ez, b[0] - ex, y, b[1] - ez);
           }
         }
-        // corridor edges (the blocks either side are kerb height)
-        mb.mat(L.CONCRETE).hex('#a8a49c');
-        vstrip(i, -hw - sw, 0.02, CURB, true);
-        vstrip(i, hw + sw, 0.02, CURB, false);
-      } else {
-        // level crossing: rubber panels between the rails
-        mb.mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#5a5a5a');
-        for (const t of tracks) strip(i, t - 1.0, t + 1.0, 0.03, 0.03, 2);
+        // rails
+        mb.mat(L.METAL, 0, F_GLASS).hex('#a8a8a4');
+        for (const g of [-0.75, 0.75]) {
+          slope(i, t + g - 0.035, t + g + 0.035, ra, rb, rb, ra, 1);
+          side(i, t + g - 0.035, ra, rb, 0.12, false);
+          side(i, t + g + 0.035, ra, rb, 0.12, true);
+        }
       }
-      // rails
-      mb.mat(L.METAL, 0, F_GLASS).hex('#a8a8a4');
-      const yr = grid ? 0.05 : 0.37;
-      for (const t of tracks) for (const g of [-0.75, 0.75]) {
-        strip(i, t + g - 0.035, t + g + 0.035, yr, yr, 1);
-        vstrip(i, t + g - 0.035, yr - 0.12, yr, false);
-        vstrip(i, t + g + 0.035, yr - 0.12, yr, true);
-      }
+      // corridor edges (the blocks either side are kerb height)
+      mb.mat(L.CONCRETE).hex('#a8a49c');
+      for (const s of [-1, 1]) if (!near || !onRoad(mid(s * (hw + sw)))) vstrip(i, s * (hw + sw), 0.02, CURB, s < 0);
     }
     T0 = 0; T1 = 1;
     if (wet) {
@@ -875,11 +943,14 @@ function portCranes(city, ctx, c) {
     const nx = (pA.nx + pB.nx) / 2, nz = (pA.nz + pB.nz) / 2;
     // only where the district is the port (the apron is open there), away from bridges
     const isPort = (x, z) => city.districtAt(x + nx * 30, z + nz * 30).type === 'port' && !onStreetBridge(city, x, z, 40);
+    // clear of a river mouth that opens on the quay, and of the paths along it
+    const dry = (x, z, hl, hw, m) => [[0, 0], [hl, hw], [-hl, hw], [hl, -hw], [-hl, -hw], [0, hw], [0, -hw]].every(([a, b]) => { const px = x + tx * a + nx * b, pz = z + tz * a + nz * b, w = city.waterAt(px, pz); return city.waterSD(px, pz) > ((w && w.walk) || 0) + m; });
     const count = Math.max(1, Math.floor(len / 70));
     let placed = 0;
     for (let k = 0; k < count; k++) {
-      const f = (k + 0.5) / count;
-      const x = pA.x + dx * f, z = pA.z + dz * f;
+      const f = (k + 0.5) / count, by = [0, 12, -12, 24, -24].find((o) => dry(pA.x + dx * f + tx * o + nx * 13.5, pA.z + dz * f + tz * o + nz * 13.5, 9.5, 14.5, 1));
+      if (by === undefined) continue;
+      const x = pA.x + dx * f + tx * by, z = pA.z + dz * f + tz * by;
       if (!isPort(x, z)) continue;
       crane(ctx, x, z, tx, tz, nx, nz, rng);
       placed++;
@@ -897,7 +968,7 @@ function portCranes(city, ctx, c) {
         const d = 28 + row * 5.6;
         if (d > PORT_APRON - 4) continue;
         const x = pA.x + tx * s + nx * d, z = pA.z + tz * s + nz * d;
-        if (!isPort(pA.x + tx * s, pA.z + tz * s)) continue;
+        if (!isPort(pA.x + tx * s, pA.z + tz * s) || !dry(x, z, 6.1, 1.3, 2)) continue;
         const h = rng.int(1, 4);
         mb.at(x, 0, z, yaw);
         for (let q = 0; q < h; q++) mb.hex(rng.pick(cols)).box(-1.22, CURB + q * 2.6, -6.1, 1.22, CURB + q * 2.6 + 2.58, 6.1, { tile: 2.6 });
@@ -1109,6 +1180,7 @@ export function buildGeoStatic(city, ctx) {
   ctx.setLift(city.terrain.liftS, { tess: true });
   buildShores(city, ctx);
   buildBanks(city, ctx);
+  buildPonds(city, ctx);
   buildWays(city, ctx);
   const main = city.geo.coasts[0], odaiba = city.geo.coasts[1];
   // piers off the beaches and promenades
@@ -1150,6 +1222,8 @@ export function buildGeoDetail(city, ctx, ch) {
       if (city.waterSD(P[i][0], P[i][1]) < 2 || onStreetBridge(city, P[i][0], P[i][1], 3) || onGrid(city, P[i][0] + N[i].nx * W * 0.5, P[i][1] + N[i].nz * W * 0.5)) continue;
       const rail = (d, h, col) => {
         const a = [P[i][0] + N[i].nx * d, P[i][1] + N[i].nz * d], b = [P[j][0] + N[j].nx * d, P[j][1] + N[j].nz * d];
+        // (open where a curved road runs through)
+        if (city.waySD(a[0], a[1]) < 0.3 || city.waySD(b[0], b[1]) < 0.3 || city.waySD((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) < 0.3) return;
         mb.reset().mat(L.METAL).hex(col);
         mb.beam(a[0], h + 1.05, a[1], b[0], h + 1.05, b[1], 0.06, 0.06);
         mb.beam(a[0], h + 0.55, a[1], b[0], h + 0.55, b[1], 0.04, 0.04);
@@ -1160,6 +1234,7 @@ export function buildGeoDetail(city, ctx, ch) {
       const lamp = (d, every) => {
         if (i % every !== 0) return;
         const x = P[i][0] + N[i].nx * d, z = P[i][1] + N[i].nz * d;
+        if (city.waySD(x, z) < 0.4) return;
         if (city.piers && city.piers.some((p) => Math.hypot(p.sx - x, p.sz - z) < 5)) return;
         streetLamp(ctx, x, z, Math.atan2(-N[i].nx, -N[i].nz), 'classic', 0.12 + rng.next() * 0.1);
       };
@@ -1215,38 +1290,8 @@ export function buildGeoDetail(city, ctx, ch) {
       ctx.light(x, p.y + 3.4, z, lin('#ffe2b0'), 1.2, 10, 0.12, { pool: 3.2, halo: 0.6, groundY: p.y });
     }
   }
-  // --- river and canal promenades: railings, lamps, cherry trees
-  for (const w of city.geo.waters) {
-    const P = w.pts, N = w.nrm;
-    for (let i = 0; i < P.length - 1; i++) {
-      for (const side of [1, -1]) {
-        const o = (k, d) => [P[k][0] + N[k].nx * side * d, P[k][1] + N[k].nz * side * d];
-        const a = o(i, P[i][2] + 0.25), b = o(i + 1, P[i + 1][2] + 0.25);
-        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-        if (!inCh(mx, mz)) continue;
-        if (onStreetBridge(city, mx, mz, 1) || city.coastSD(mx, mz) < 3 || city.waySD(mx, mz) < 1.5) continue;
-        if (city.waterSD(mx + N[i].nx * side * 1.5, mz + N[i].nz * side * 1.5) < 0) continue;
-        mb.reset().mat(L.METAL).hex(w.kind === 'canal' ? '#4a5a6a' : '#5a6a5a');
-        mb.beam(a[0], CURB + 1.05, a[1], b[0], CURB + 1.05, b[1], 0.06, 0.06);
-        mb.beam(a[0], CURB + 0.55, a[1], b[0], CURB + 0.55, b[1], 0.04, 0.04);
-        mb.at(a[0], CURB, a[1], 0).cyl(0, 0, 0, 0.05, 0.05, 1.1, 4, 1);
-        mb.reset();
-        ctx.seg(a[0], a[1], b[0], b[1], -8, CURB + 1.1, 0.08);
-        if (i % 2 === 0) {
-          const t = o(i, P[i][2] + 3.2);
-          if (inCh(t[0], t[1]) && !onGrid(city, t[0], t[1], 1.5) && !city.blockedAt(t[0], t[1], 1) && city.waterSD(t[0], t[1]) < 5) {
-            if (i % 6 === 0) tree(ctx, t[0], t[1], 'cherry', rng.range(1.0, 1.3), CURB);
-            else if (i % 6 === 3 && w.kind === 'river') {
-              mb.reset().mat(L.WOOD).hex('#6a4a30').at(t[0], CURB, t[1], 0).cbox(0, 0, 0, 0.14, 2.6, 0.14);
-              mb.reset();
-              chochin(ctx, t[0], CURB + 1.9, t[1], rng.range(0.05, 0.25), 0.9, 'bonbori');
-              ctx.box(t[0] - 0.1, 0, t[1] - 0.1, t[0] + 0.1, 2.6, t[1] + 0.1);
-            }
-          }
-        }
-      }
-    }
-  }
+  // --- river and canal banks, verges
+  bankDetail(city, ctx, ch, rng);
   // --- curved roads: street lamps and roadside trees on the pavements
   for (const w of city.geo.ways) {
     if (w.kind !== 'road') continue;
@@ -1257,7 +1302,7 @@ export function buildGeoDetail(city, ctx, ch) {
       if (i % 5 !== 0) continue;
       for (const side of [1, -1]) {
         const p = at(i, side * (hw + 0.7));
-        if (onGrid(city, p[0], p[1], 1.5) || overWater(city, p[0], p[1])) continue;
+        if (onGrid(city, p[0], p[1], 1.5) || overWater(city, p[0], p[1]) || onCrossing(city, p[0], p[1], 1.5)) continue;
         const nx = w.nrm[i].nx * side, nz = w.nrm[i].nz * side;
         if ((i / 5 + (side > 0 ? 0 : 1)) % 2 === 0) streetLamp(ctx, p[0], p[1], Math.atan2(-nx, -nz), 'modern', 0.1 + rng.next() * 0.1);
         else if (w.sw >= 3.5) {

@@ -17,6 +17,7 @@ import { lin } from './kit.js';
 import { bench, streetLamp } from './props.js';
 import { closedGate } from './modern.js';
 import { boardKey } from './transit/boards.js';
+import { crossRoadSD } from './xings.js';
 
 const CURB = 0.14;
 const TREAD = 0.34, RISE = 0.19;
@@ -29,6 +30,8 @@ function inGrid(city, x, z, m = 0) {
   for (const n of ch.nodes) if (Math.abs(x - n.x) < n.wx / 2 + m && Math.abs(z - n.z) < n.wz / 2 + m) return true;
   return false;
 }
+// on the carriageway of a street, or of a curved road a railway crosses
+const inRoad = (city, x, z) => inGrid(city, x, z, 0) || crossRoadSD(city, x, z) < 0;
 // a local frame: x along (dx, dz), z across (left normal), y up
 class LF {
   constructor(x, z, dx, dz) {
@@ -560,6 +563,27 @@ function boardFaces(sb, city, st, F, a, y, o, sg, fallback) {
 }
 
 // ------------------------------------------------------------------ level crossings, fences
+// Where the gear of a crossing stands: beside the tracks at offset o, just short of the road at
+// track position s (dir 1: the road lies ahead). A road that crosses at an angle reaches
+// further back beside the tracks than on them: the nearest free spot, a little further along or
+// out. Where two roads lie so close that there is none, it stays between them, or goes if that
+// is out on the carriageway.
+function gearAt(city, l, s, dir, o) {
+  const sg = Math.sign(o), D = [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]];
+  const taken = (q) => D.some(([u, v]) => inRoad(city, q[0] + u, q[1] + v));
+  let best = null;
+  for (let a = 1.2; a < 9; a += 0.2) {
+    const p = at(l, s - dir * a), F = new LF(p.x, p.z, p.dx, p.dz);
+    for (let e = 0; e <= 1.21; e += 0.4) {
+      const c = a + e * 1.5, oo = o + sg * e;
+      if (best && best.c <= c) break;
+      if (!taken(F.p(0, oo)) && !taken(F.p(0, oo + sg * 0.6))) { best = { p, F, a, o: oo, c }; break; }
+    }
+  }
+  if (best) return best;
+  const p = at(l, s - dir * 1.2), F = new LF(p.x, p.z, p.dx, p.dz), q = F.p(0, o);
+  return inRoad(city, q[0], q[1]) ? null : { p, F, a: 1.2, o };
+}
 function crossings(city, ctx, l, stations) {
   const mb = ctx.mb;
   const H = l.half, step = 1;
@@ -568,19 +592,18 @@ function crossings(city, ctx, l, stations) {
   let cur = null;
   for (let s = 0; s <= l.total; s += step) {
     const p = at(l, s);
-    const g = inGrid(city, p.x, p.z, 0);
+    const g = inRoad(city, p.x, p.z);
     if (g && !cur) cur = { s0: s };
     if (!g && cur) { cur.s1 = s - step; runs.push(cur); cur = null; }
   }
   const inSt = (s) => stations.some((q) => s > q.a0 - 4 && s < q.a1 + 4);
   for (const r of runs) {
     if (r.s1 - r.s0 < 3) continue;
-    const pa = at(l, r.s0 - 1.2), pb = at(l, r.s1 + 1.2);
     const span = r.s1 - r.s0 + 2.4;
-    for (const [p, side, dir] of [[pa, 1, 1], [pb, -1, -1]]) {
-      const F = new LF(p.x, p.z, p.dx, p.dz);
-      const o = side * (H + 0.9);
-      const [x, z] = F.p(0, o);
+    for (const [s, dir] of [[r.s0, 1], [r.s1, -1]]) {
+      const g = gearAt(city, l, s, dir, dir * (H + 0.9));
+      if (!g) continue;
+      const { F, o } = g, [x, z] = F.p(0, o);
       if (city.waterSD(x, z) < 1 || city.coastSD(x, z) < 1) continue;
       crossingGear(ctx, F, o, dir, Math.min(span / 2 + 0.5, 7.5));
     }
@@ -589,8 +612,9 @@ function crossings(city, ctx, l, stations) {
   const fenceOK = (s, o) => {
     const p = at(l, s); const F = new LF(p.x, p.z, p.dx, p.dz);
     const [x, z] = F.p(0, o);
-    if (inGrid(city, x, z, 2.5) || inSt(s)) return false;
-    if (city.waterSD(x, z) < 2 || city.coastSD(x, z) < 6) return false;
+    if (inGrid(city, x, z, 2.5) || inSt(s) || crossRoadSD(city, x, z, 8, true) < 0.3) return false;
+    // (right up to the bridge over a river: it closes the river path off from the tracks)
+    if (city.waterSD(x, z) < 0.45 || city.coastSD(x, z) < 6) return false;
     if (l.yard && p.z > l.yard.z0 - 10 && p.z < l.yard.z1 + 10) return false;
     return true;
   };
@@ -599,9 +623,15 @@ function crossings(city, ctx, l, stations) {
   const segL = 6;
   mb.reset();
   for (const side of [-1, 1]) {
-    for (let s = 0; s < l.total - segL; s += segL) {
-      if (!fenceOK(s, side * fo) || !fenceOK(s + segL, side * fo)) continue;
-      const pa = at(l, s), pb = at(l, s + segL);
+    // panels of up to 6 m over every stretch where a fence can stand
+    const panels = [];
+    for (let s = 0, s0 = -1; s <= l.total; s += 0.5) {
+      const ok = s < l.total - 0.5 && fenceOK(s, side * fo);
+      if (ok && s0 < 0) s0 = s;
+      if (!ok && s0 >= 0) { const len = s - 0.5 - s0, n = Math.ceil(len / segL); if (len >= 1) for (let k = 0; k < n; k++) panels.push([s0 + (len * k) / n, s0 + (len * (k + 1)) / n]); s0 = -1; }
+    }
+    for (const [sa, sb] of panels) {
+      const pa = at(l, sa), pb = at(l, sb), segL = sb - sa;
       const a = [pa.x - pa.dz * side * fo, pa.z + pa.dx * side * fo], b = [pb.x - pb.dz * side * fo, pb.z + pb.dx * side * fo];
       mb.mat(L.CHAINLINK, 0, F_CUTOUT).hex('#c0c6c8');
       mb.quad(a[0], 0.1, a[1], b[0], 0.1, b[1], b[0], 1.6, b[1], a[0], 1.6, a[1], 0, 0, segL / 1.2, 1.25);
@@ -661,22 +691,23 @@ export function crossingSites(city) {
     const runs = [];
     let cur = null;
     for (let s = 0; s <= l.total; s += 1) {
-      const p = at(l, s), g = inGrid(city, p.x, p.z, 0);
+      const p = at(l, s), g = inRoad(city, p.x, p.z);
       if (g && !cur) cur = { s0: s };
       if (!g && cur) { cur.s1 = s - 1; runs.push(cur); cur = null; }
     }
     for (const r of runs) {
       if (r.s1 - r.s0 < 3) continue;
-      const pa = at(l, r.s0 - 1.2), pb = at(l, r.s1 + 1.2), pm = at(l, (r.s0 + r.s1) / 2);
+      const pm = at(l, (r.s0 + r.s1) / 2);
       const span = r.s1 - r.s0 + 2.4;
       const X = { line: l, x: pm.x, z: pm.z, dx: pm.dx, dz: pm.dz, span, gears: [] };
-      for (const [p, side, dir] of [[pa, 1, 1], [pb, -1, -1]]) {
-        const F = new LF(p.x, p.z, p.dx, p.dz);
-        const o = side * (l.half + 0.9);
+      for (const [s, dir] of [[r.s0, 1], [r.s1, -1]]) {
+        const at0 = gearAt(city, l, s, dir, dir * (l.half + 0.9));
+        if (!at0) continue;
+        const { p, F, a, o } = at0;
         const [x, z] = F.p(0, o);
         if (city.waterSD(x, z) < 1 || city.coastSD(x, z) < 1) continue;
         const ob = o + Math.sign(o) * 0.6, [bx, bz] = F.p(0, ob);
-        X.gears.push({ yaw: F.yaw, px: p.x, pz: p.z, o, ob, dir, arm: Math.min(span / 2 + 0.5, 7.5), x, z, bx, bz, y: city.terrain.liftS(bx, 0, bz) });
+        X.gears.push({ yaw: F.yaw, px: p.x, pz: p.z, o, ob, dir, arm: Math.min(Math.min(span / 2 + 0.5, 7.5) + a - 1.2, 10), x, z, bx, bz, y: city.terrain.liftS(bx, 0, bz) });
       }
       if (X.gears.length) out.push(X);
     }

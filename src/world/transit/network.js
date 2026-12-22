@@ -11,6 +11,7 @@
 // curves, stop at shelters on the kerb, and turn round at the ends of their routes by
 // going round a block (no U-turns).
 import { Path } from './path.js';
+import { railLift } from '../xings.js';
 import { RAIL } from '../layout.js';
 
 const TO_LOOP = 2.4;            // track offsets from the viaduct / corridor axis
@@ -42,18 +43,12 @@ function frameOf(pts, S, u) {
   const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
   return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, tx, tz };
 }
-function inGrid(city, x, z) {
-  const ch = city.chunkAt(x, z);
-  if (!ch) return false;
-  for (const r of ch.roads) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return true;
-  return false;
-}
 // rail top height along a line
 function railTop(city, line) {
   const T = city.terrain;
   if (line.kind === 'elevated') { const y = line.y + (line.id === 'chuo' ? 0.16 : 0.1); return () => y; }
-  // ground: ballast track 0.37 over the graded surface, rails let into the street at crossings
-  return (x, z) => T.s(x, z) + (inGrid(city, x, z) ? 0.05 : 0.37);
+  // ground: rails on their ballast over the graded surface, let into the road at crossings
+  return (x, z, tx, tz) => T.s(x, z) + railLift(city, x, z, tx, tz);
 }
 // moving average of the heights over +-w metres (smooths the dips at level crossings)
 function smoothY(pts, w) {
@@ -77,7 +72,7 @@ function linePath(city, line, u0, u1, o, yAt, smoothW = 0) {
     const f = frameOf(line.pts, line.s, u);
     const off = o(u);
     const x = f.x + f.tz * off, z = f.z - f.tx * off;
-    pts.push(x, yAt(x, z), z); us.push(u);
+    pts.push(x, yAt(x, z, f.tx, f.tz), z); us.push(u);
   }
   if (smoothW) smoothY(pts, smoothW);
   void dir;

@@ -6,6 +6,7 @@
 // sea floor.
 import { WORLD } from './data.js';
 import { SEA, CURB } from './geo.js';
+import { bridgeStep } from './banks.js';
 
 const CELL = 8;
 const GX0 = WORLD.x0 - 40, GZ0 = WORLD.z0 - 40;
@@ -139,7 +140,25 @@ export class Collision {
     if (cs < sh.W) {
       // the shore profile, raised with the terrain from its foot at the sea bed (as drawn)
       const y = shoreHeight(sh.name, cs, sh.W);
+      // (its top gives way to a curved road that runs over it)
+      if (y > CURB - 0.02 && city.wayCorridorSD(x, z) < 0 && city.wayAt(x, z)?.kind === 'road') {
+        const o = city.waySD(x, z) < 0 ? null : city.terrain.find(x, z);
+        return (city.waySD(x, z) < 0 || (o && o.kindT < 2) ? 0 : CURB) + city.terrain.s(x, z);
+      }
       return y + city.terrain.s(x, z) * liftRamp(y);
+    }
+    // the footways of a street bridge, and the paved path along a river or canal where no
+    // block or street carries it
+    if (ws < 8 && city.onRiverPath(x, z, 0.15)) {
+      const step = bridgeStep(city, x, z);
+      if (step) return step + city.terrain.s(x, z);
+      if (city.wayCorridorSD(x, z) >= 0 && !city.terrain.find(x, z)) return CURB + city.terrain.s(x, z);
+    }
+    // the pavements of a curved road over open ground (blocks carry them elsewhere)
+    const wd = city.waySD(x, z);
+    if (wd >= 0 && wd < 6 && city.wayCorridorSD(x, z) < 0) {
+      const w = city.wayAt(x, z);
+      if (w && w.kind === 'road' && !city.terrain.find(x, z)) return CURB + city.terrain.s(x, z);
     }
     // graded streets, kerbed blocks and lot pads (open over water, shore and curved roads)
     return city.terrain.groundY(x, z, this.slabCut(x, z));
@@ -147,8 +166,8 @@ export class Collision {
   bridgeDeck(x, z) {
     const w = this.city.wayAt(x, z);
     const h = this.city.terrain.s(x, z);
-    if (w && w.kind === 'road' && this.city.waySD(x, z) > 0) return CURB + h;
-    return h;
+    if (w && w.kind === 'road' && this.city.waySD(x, z) > 0 && this.city.wayCorridorSD(x, z) < 0) return CURB + h;
+    return h + bridgeStep(this.city, x, z);
   }
   // water surface at a point (null = dry land or a bridge / pier above it)
   waterLevel(x, z) {

@@ -1,12 +1,13 @@
 {
-  "version": "0.20.0",
-  "build": 27,
+  "version": "0.20.1",
+  "build": 28,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-21",
+  "released": "2026-12-22",
   "notes": [
-    "Nearly every building opens: about 11,800 rooms in 161 themes, from capsule hotels and corner sushi bars to techno basements and pharmacies",
-    "Steeper streets, stair streets, curving roads in the suburbs and by the sea, building sites and skateparks",
-    "New bicycles, and a map-wide fix pass: floating and sunken props, the bright station floors, doors that led into walls"
+    "Every river and canal rebuilt: continuous stone banks, paved paths under the cherry trees, planting and railings that meet the streets cleanly",
+    "All 95 river bridges lie level with the road on either side, with footways that join the pavements",
+    "Proper level crossings where the port railway crosses curved roads",
+    "No more bollards, bikes, lanterns or paving in the middle of curved roads, and no containers, parks or station walls in the water"
   ]
 }
