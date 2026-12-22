@@ -23,8 +23,8 @@ or get a can from a vending machine with **E**. Nothing is required: there are n
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
 customers, and there are guests in bars and restaurants.
 
-**Clothes.** The people wear, and the shops sell, about 700 pieces of Y2K, archive, vintage and
-alternative clothing that really were on sale, at their real price (1 Money = 1 €; sources in
+**Clothes.** The people wear, and the shops sell, about 950 pieces of Y2K, archive, vintage and
+alternative clothing, chains and jewellery that really were on sale, at their real price (1 Money = 1 €; sources in
 [docs/CLOTHES.md](docs/CLOTHES.md)). Go to a rail in a clothes shop, press **E**, pick something and
 buy it. The backpack holds three pieces. Your own flat is the pink pin on the map: its
 wardrobe is where you hang things up and change. You start with 1,500 Money; the settings

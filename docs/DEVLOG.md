@@ -1,5 +1,29 @@
 # Tokyo Nights: development log
 
+## v0.26.0: chains and jewellery
+
+Accessories in the alternative style, through the whole clothing system: pool, shops, menu, backpack, wardrobe, player and people.
+
+- **244 new pieces** that were on sale on 22 December 2026, with label and price: wallet and key chains, necklaces with
+  pendants, chokers, studded and spiked cuffs, bangles, rings, earrings, face piercings, ties, bolo ties, scarves, bandanas,
+  chain belts, fingerless gloves. The pool now holds 949 pieces in 102 cuts; `docs/CLOTHES.md` lists every source.
+- **More places on the body:** neck, pendant, hip, wrist, ring, ear and face are separate, so they can be combined.
+  A saved wardrobe from an earlier version is moved to the new places when it is loaded.
+- **Models (new: `wear/jewel.js`, `wear/metal.js`):** links, studs, spikes and pendants are real shapes, laid over whatever
+  is worn beneath. Metal reflects the surroundings. Pendants and hip chains hang on springs of their own and swing.
+- **Shops (`interiors/retail.js`, `shop/stock.js`):** chain walls over a drawer cabinet, turning stands, hooks for hats, belts
+  and bags. 523 of the 741 clothes shops keep jewellery; sports, basics and minimal shops do not.
+- **People (`npc/look.js`, `closet.js`):** each style has its own habits: goth and punk wear much metal, office people a tie or
+  nothing. No tie without a collar, no bracelet over a sleeve, no wallet chain sunk into the trousers.
+- **Start:** the player owns and wears a double wallet chain, two chains with a cross and a studded cuff.
+
+### Checks
+
+- All 949 pieces build at both levels of detail. 8,784 ways between door, rails and till are clear in the 741 clothes shops.
+- All 17,512 street-level rooms build without an error, and so do samples of upper floors, corridors, houses and stairwells.
+- Buying a pendant, hanging it up, changing and loading an old save were played through in the running game.
+- Load on the street and in a shop: within 4 % of v0.25.1.
+
 ## v0.25.1
 
 - The rail menu and the wardrobe no longer have a scrollbar under the cards. The wheel, dragging and A / D move the row.

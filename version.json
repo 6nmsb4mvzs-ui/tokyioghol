@@ -1,15 +1,15 @@
 {
-  "version": "0.25.1",
-  "build": 35,
+  "version": "0.26.0",
+  "build": 36,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-22",
   "notes": [
-    "No more scrollbar under the cards in the clothes menu: use the wheel, drag the cards or press A / D",
-    "New player and new people: slim bodies, better faces, and clothes that are separate layers",
-    "New movement: walking, running, turning and standing with hips, spine, shoulders and hands at work",
-    "705 real Y2K, archive, vintage and alternative pieces with real prices, worn by the people and sold in 741 shops",
-    "Go to a rail, pick from the curved menu and pay at the till; the backpack holds three pieces",
-    "Your own flat with a wardrobe to hang things up and change, marked with a pink pin on the map"
+    "Chains and jewellery: 244 new real accessories, from wallet chains, chokers and layered necklaces to studded cuffs, rings, earrings, ties and bandanas",
+    "Sold in 523 shops on chain walls, turning stands and in glass cases, with their own rail in the menu",
+    "They have their own places on the body: a necklace, a choker, a belt and a wallet chain can be worn together",
+    "Chains and pendants swing as one walks, and metal shines",
+    "The people wear them to match their style, and you start with a wallet chain, a necklace and a studded cuff",
+    "Clothes you already own carry over"
   ]
 }
