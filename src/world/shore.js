@@ -439,8 +439,12 @@ function railWay(city, ctx, w) {
     else mb.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], 0, 0, 1, 0.1);
   };
   // track centres across the corridor
-  const tracks = [];
-  if (w.kind === 'yard') { const nT = w.line.yard.tracks; for (let k = 0; k < nT; k++) tracks.push(-hw + 4.3 + 4.6 * k); }
+  const tracks = w.kind === 'yard' ? w.tracks : [];
+  // the bed's two edges; the yard's ends where the line's own begins, and there is no kerb between
+  const e0 = -hw - sw, e1 = w.inner ?? hw + sw;
+  const yd = w.kind === 'rail' && city.geo.ways.find((q) => q.kind === 'yard' && q.line === w.line);
+  const openEdge = (s, i) => (w.kind === 'yard' ? s > 0 : !!yd && s < 0 && yd.pts.includes(P[i]) && yd.pts.includes(P[i + 1]));
+  if (w.kind === 'yard') { /* given */ }
   else if (w.w >= 9) tracks.push(-2.25, 2.25);
   else tracks.push(0);
   w.tracks = tracks;
@@ -465,7 +469,7 @@ function railWay(city, ctx, w) {
     const wet = overWater(city, mx, mz);
     const tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1], tl = Math.hypot(tx, tz) || 1, ux = tx / tl, uz = tz / tl;
     const lift = (p) => railLift(city, p[0], p[1], ux, uz);
-    const E = [at(i, -hw - sw), at(i + 1, -hw - sw), at(i + 1, hw + sw), at(i, hw + sw)], be = boxOf(E);
+    const E = [at(i, e0), at(i + 1, e0), at(i + 1, e1), at(i, e1)], be = boxOf(E);
     const cross = !wet && streetsAt(city, be), rq = wet ? [] : roads.filter((q) => meets(q[1], be)).map((q) => q[0]);
     const near = (cross && cross.length) || rq.length || tracks.some((t) => lift(at(i, t)) < 0.369 || lift(at(i + 1, t)) < 0.369);
     const n = near ? Math.max(1, Math.ceil(tl * 4)) : 1;
@@ -473,7 +477,7 @@ function railWay(city, ctx, w) {
     // over the whole corridor, so it must be covered right up to the street
     mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82');
     if ((cross && cross.length) || rq.length) { for (const p of cutPolys(cutAll(E, cross), rq)) polyUp(mb, p, 0.02, 3); }
-    else strip(i, -hw - sw, hw + sw, wet ? 0 : 0.02, wet ? 0 : 0.02, 3);
+    else strip(i, e0, e1, wet ? 0 : 0.02, wet ? 0 : 0.02, 3);
     for (let k = 0; k < n; k++) {
       T0 = k / n; T1 = (k + 1) / n;
       const mid = (d) => mix(at(i, d), at(i + 1, d), (T0 + T1) / 2);
@@ -498,7 +502,7 @@ function railWay(city, ctx, w) {
         }
         // rails
         mb.mat(L.METAL, 0, F_GLASS).hex('#a8a8a4');
-        for (const g of [-0.75, 0.75]) {
+        for (const g of [-0.72, 0.72]) {
           slope(i, t + g - 0.035, t + g + 0.035, ra, rb, rb, ra, 1);
           side(i, t + g - 0.035, ra, rb, 0.12, false);
           side(i, t + g + 0.035, ra, rb, 0.12, true);
@@ -506,7 +510,7 @@ function railWay(city, ctx, w) {
       }
       // corridor edges (the blocks either side are kerb height)
       mb.mat(L.CONCRETE).hex('#a8a49c');
-      for (const s of [-1, 1]) if (!near || !onRoad(mid(s * (hw + sw)))) vstrip(i, s * (hw + sw), 0.02, CURB, s < 0);
+      for (const s of [-1, 1]) if (!openEdge(s, i) && (!near || !onRoad(mid(s * (hw + sw))))) vstrip(i, s * (hw + sw), 0.02, CURB, s < 0);
     }
     T0 = 0; T1 = 1;
     if (wet) {
@@ -524,7 +528,7 @@ function railWay(city, ctx, w) {
       if (i % 12 === 0) mb.mat(L.CONCRETE).hex('#a29e96').cyl(m[0], BED - 2, m[1], 1.6, 1.4, -1.2 - (BED - 2), 10, 0);
     }
   }
-  wayAprons(city, mb, w, [[-hw - sw, hw + sw, 0.03, () => mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82')]]);
+  wayAprons(city, mb, w, [[e0, e1, 0.03, () => mb.mat(L.GRAVEL, 0, F_GROUND).hex('#8c8a82')]]);
 }
 
 // ------------------------------------------------------------------ land base
@@ -652,6 +656,8 @@ const CEDAR = ['#2c4428', '#32492b', '#284026', '#2f4a2c'];
 function buildWilds(city, ctx, covered) {
   const mb = ctx.mb, T = city.terrain;
   mb.setLift(null);
+  // what stops a walker: the trunk, or the heart of a boulder (nothing to stand on)
+  const solid = (x, z, y0, y1, r) => { ctx.cols.push({ t: 2, ax: x, az: z, bx: x, bz: z, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0, y1, r, m: 0 }); };
   for (const M of MASSIFS) {
     const R = Math.max(M.rx, M.rz) + 40, G = 7;
     for (let gx = M.x - R; gx < M.x + R; gx += G) for (let gz = M.z - R; gz < M.z + R; gz += G) {
@@ -675,6 +681,7 @@ function buildWilds(city, ctx, covered) {
           const r = 1.4 + hs * 6;
           if (near && fit(r * 1.5, r)?.[2] !== 1) continue;
           mb.at(x, h - r * 0.35, z, hs * 20).mat(L.GRAVEL).hex(hs < 0.15 ? '#8a867e' : '#7b776f').blob(0, 0, 0, r * 1.2, r * 0.8, r, 6, 4, 0.35, Math.floor(hs * 1e4));
+          solid(x, z, h - 1, h + r * 0.42, r * 0.8);
         } else if (hs > 0.8 && fit(2.0, 2)?.[2] === 1) {
           mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#4f6a34').blob(0, 0.6, 0, 1.6, 1.1, 1.6, 5, 3, 0.3, Math.floor(hs * 1e5));
         }
@@ -684,7 +691,7 @@ function buildWilds(city, ctx, covered) {
       // fewer, smaller trees in the open; nothing on the bare tops
       if (fo.cover < 0.12) {
         if (near && fit(1.8, 1.5)?.[2] !== 1) continue;
-        if (hs < 0.05) mb.at(x, h - 0.4, z, hs * 50).mat(L.GRAVEL).hex('#86827a').blob(0, 0, 0, 1.3, 0.9, 1.1, 6, 3, 0.35, Math.floor(hs * 1e5));
+        if (hs < 0.05) mb.at(x, h - 0.4, z, hs * 50).mat(L.GRAVEL).hex('#86827a').blob(0, 0, 0, 1.3, 0.9, 1.1, 6, 3, 0.35, Math.floor(hs * 1e5)), solid(x, z, h - 1, h + 0.42, 0.85);
         else if (hs > 0.9) mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#5d7238').blob(0, 0.5, 0, 1.4, 1.0, 1.4, 5, 3, 0.3, Math.floor(hs * 1e5));
         continue;
       }
@@ -699,8 +706,9 @@ function buildWilds(city, ctx, covered) {
           const th = (9 + h2 * 4) * s;
           if (near && shellsIn(city, px - 1.8 * s, pz - 1.8 * s, px + 1.8 * s, pz + 1.8 * s, ph - 1, ph + th).length) continue;
           mb.at(px, ph - 0.3, pz, a).mat(L.BARK).hex('#4b3a2c').cyl(0, 0, 0, 0.2 * s, 0.12 * s, th * 0.4, 4, 0);
+          solid(px, pz, ph - 0.5, ph + th * 0.4, 0.17 * s);
           mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[(q + Math.floor(hs * 4)) % 4]);
-          mb.cyl(0, th * 0.22, 0, 1.6 * s, 0, th * 0.8, 6, 0);
+          mb.cyl(0, th * 0.22, 0, 1.6 * s, 0, th * 0.8, 6, 2);
         }
       } else if (fo.cover > 0.55 && sl < 0.95) {
         // closed broadleaf woods: one broad lumpy crown on a stub of trunk standing for a
@@ -709,7 +717,8 @@ function buildWilds(city, ctx, covered) {
         const f = fit(cr * 1.45, ch + cr * 1.5);
         if (!f) continue;
         cr *= f[2]; ch *= 0.5 + 0.5 * f[2];
-        mb.at(f[0], T.s(f[0], f[1]) - 0.3, f[1], hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.3 * s, 0.2 * s, ch * 0.7, 5, 0);
+        mb.at(f[0], T.s(f[0], f[1]) - 0.3, f[1], hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.3 * s, 0.2 * s, ch + cr * 0.2, 5, 0);   // (up into the crown)
+        solid(f[0], f[1], T.s(f[0], f[1]) - 0.5, T.s(f[0], f[1]) + ch, 0.26 * s);
         mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
         mb.blob(0, ch + cr * 0.45, 0, cr, cr * 0.72, cr * 0.9, 7, 4, 0.3, Math.floor(hs * 1e5));
         if (h2 > 0.6 && f[2] === 1 && (!near || fit(cr * 1.75, ch + cr * 1.5)?.[2] === 1)) mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(hs * BROAD.length)]).blob(cr * 0.8, ch * 0.8 + cr * 0.3, cr * 0.3, cr * 0.65, cr * 0.5, cr * 0.6, 6, 3, 0.3, Math.floor(h2 * 1e5));
@@ -718,14 +727,16 @@ function buildWilds(city, ctx, covered) {
         const th = 6.5 * s;
         if (near && fit(2.1 * s, th)?.[2] !== 1) continue;
         mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#4e3e30').cyl(0, 0, 0, 0.22 * s, 0.12 * s, th * 0.5, 5, 0);
+        solid(x, z, h - 0.5, h + th * 0.5, 0.19 * s);
         mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[Math.floor(h2 * 4)]);
-        mb.cyl(0, th * 0.25, 0, 2.0 * s, 0, th * 0.55, 6, 0);
-        mb.cyl(0, th * 0.55, 0, 1.4 * s, 0, th * 0.5, 6, 0);
+        mb.cyl(0, th * 0.25, 0, 2.0 * s, 0, th * 0.55, 6, 2);
+        mb.cyl(0, th * 0.55, 0, 1.4 * s, 0, th * 0.5, 6, 2);
       } else {
         // a single broadleaf tree
         const th = 3.2 * s;
         if (near && fit(3.1 * s, th * 2)?.[2] !== 1) continue;
         mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.24 * s, 0.14 * s, th, 5, 0);
+        solid(x, z, h - 0.5, h + th, 0.2 * s);
         mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
         mb.blob(0, th + 1.2 * s, 0, 2.6 * s, 2.0 * s, 2.6 * s, 6, 4, 0.25, Math.floor(hs * 1e5));
       }
@@ -799,6 +810,7 @@ function summitDecks(city, ctx) {
     mb.mat(L.WOOD).hex('#7a5c40');
     const back = T.s(...P(0, -D / 2 - 1.5));
     const n = Math.max(1, Math.min(8, Math.round((top - back) / 0.2)));
+    for (const x of [-1.14, 1.04]) mb.beam(x + 0.05, top - 0.16, -D / 2 + 0.05, x + 0.05, back - 0.1, -D / 2 - n * 0.3, 0.1, 0.24);
     for (let k = 1; k < n; k++) mb.box(-1.1, top - k * (top - back) / n - 0.15, -D / 2 - k * 0.3, 1.1, top - k * (top - back) / n, -D / 2 - (k - 1) * 0.3);
     // open pavilion: four posts and a hipped roof, at one end
     const px0 = -W / 2 + 0.6, px1 = -W / 2 + 4.0, pz0 = -D / 2 + 0.8, pz1 = D / 2 - 1.2;
@@ -807,7 +819,8 @@ function summitDecks(city, ctx) {
     mb.mat(L.ROOF_TILE_GREY).hex('#ffffff').hipRoof(px0 - 0.6, pz0 - 0.6, px1 + 0.6, pz1 + 0.6, top + 2.5, 1.2, 0.2);
     // benches, a coin binocular on a post at the rail, a board naming the peak
     mb.mat(L.WOOD).hex('#8a6a4c').box(px0 + 0.3, top + 0.42, pz1 - 0.5, px1 - 0.3, top + 0.48, pz1 - 0.1);
-    mb.box(1.5, top + 0.42, D / 2 - 1.1, 4.2, top + 0.48, D / 2 - 0.7);
+    mb.box(1.5, top + 0.42, D / 2 - 1.1, 4.2, top + 0.48, D / 2 - 0.7, { bottom: true });
+    for (const [a, b, z] of [[px0 + 0.3, px1 - 0.3, pz1 - 0.3], [1.5, 4.2, D / 2 - 0.9]]) for (const x of [a + 0.25, b - 0.33]) mb.box(x, top, z - 0.17, x + 0.08, top + 0.43, z + 0.17);
     mb.mat(L.PAINT).hex('#2f6e4a').cyl(0.2, top, D / 2 - 0.6, 0.06, 0.06, 1.1, 6, 1);
     mb.mat(L.PAINT).hex('#3a8a5a').box(-0.05, top + 1.1, D / 2 - 0.85, 0.45, top + 1.35, D / 2 - 0.35);
     mb.mat(L.METAL).hex('#202224').cyl(0.08, top + 1.2, D / 2 - 0.33, 0.05, 0.05, 0.1, 6, 1).cyl(0.32, top + 1.2, D / 2 - 0.33, 0.05, 0.05, 0.1, 6, 1);
@@ -983,7 +996,7 @@ function portCranes(city, ctx, c) {
         if (!isPort(pA.x + tx * s, pA.z + tz * s) || !dry(x, z, 6.1, 1.3, 2)) continue;
         const h = rng.int(1, 4);
         mb.at(x, 0, z, yaw);
-        for (let q = 0; q < h; q++) mb.hex(rng.pick(cols)).box(-1.22, CURB + q * 2.6, -6.1, 1.22, CURB + q * 2.6 + 2.58, 6.1, { tile: 2.6 });
+        for (let q = 0; q < h; q++) mb.hex(rng.pick(cols)).box(-1.22, q ? CURB + q * 2.6 : -0.1, -6.1, 1.22, CURB + q * 2.6 + 2.58, 6.1, { tile: 2.6 });
         const hx = Math.abs(tz) * 1.22 + Math.abs(tx) * 6.1, hz = Math.abs(tx) * 1.22 + Math.abs(tz) * 6.1;
         ctx.box(x - hx, 0, z - hz, x + hx, CURB + h * 2.6, z + hz);
       }
@@ -1159,7 +1172,7 @@ function shrineIslet(city, ctx) {
   torii(ctx, ex + dx * 3, ez + dz * 3, yaw, 3.6, 4.2);
   mb.reset();
   const hx = I.x + (I.x - ex) * 0.15, hz = I.z + (I.z - ez) * 0.15;
-  mb.at(hx, CURB, hz, yaw).mat(L.WOOD).hex('#8a5a3a').box(-3, 0, -2.5, 3, 0.6, 2.5);
+  mb.at(hx, CURB, hz, yaw).mat(L.WOOD).hex('#8a5a3a').box(-3, -0.5, -2.5, 3, 0.6, 2.5);
   mb.mat(L.WOOD).hex('#c8402a').box(-2.6, 0.6, -2.1, 2.6, 3.0, 2.1, { top: false });
   mb.mat(L.SHOJI).hex('#ffffff').box(-1.6, 0.8, 2.08, 1.6, 2.6, 2.12, { top: false });
   mb.mat(L.ROOF_TILE_GREEN).hex('#ffffff').hipRoof(-3.4, -3.0, 3.4, 3.0, 3.0, 1.8, 0.4, 2);
@@ -1232,21 +1245,22 @@ export function buildGeoDetail(city, ctx, ch) {
       if (!inCh(P[i][0], P[i][1])) continue;
       const type = P[i].type, W = SHORE_BY_ID.find((q) => q && q.name === type).W;
       if (city.waterSD(P[i][0], P[i][1]) < 2 || onStreetBridge(city, P[i][0], P[i][1], 3) || onGrid(city, P[i][0] + N[i].nx * W * 0.5, P[i][1] + N[i].nz * W * 0.5)) continue;
-      const rail = (d, h, col) => {
+      const rail = (d, h, col, ends) => {
         const a = [P[i][0] + N[i].nx * d, P[i][1] + N[i].nz * d], b = [P[j][0] + N[j].nx * d, P[j][1] + N[j].nz * d];
         // (open where a curved road runs through)
         if (city.waySD(a[0], a[1]) < 0.3 || city.waySD(b[0], b[1]) < 0.3 || city.waySD((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) < 0.3) return;
         mb.reset().mat(L.METAL).hex(col);
         mb.beam(a[0], h + 1.05, a[1], b[0], h + 1.05, b[1], 0.06, 0.06);
         mb.beam(a[0], h + 0.55, a[1], b[0], h + 0.55, b[1], 0.04, 0.04);
-        if (i % 2 === 0) mb.at(a[0], h, a[1], 0).cyl(0, 0, 0, 0.045, 0.045, 1.1, 4, 1);
+        if (i % 2 === 0 || ends) mb.at(a[0], h, a[1], 0).cyl(0, 0, 0, 0.045, 0.045, 1.1, 4, 1);
+        if (ends) mb.at(b[0], h, b[1], 0).cyl(0, 0, 0, 0.045, 0.045, 1.1, 4, 1);
         mb.reset();
         ctx.seg(a[0], a[1], b[0], b[1], -8, h + 1.1, 0.08);
       };
       const lamp = (d, every) => {
         if (i % every !== 0) return;
         const x = P[i][0] + N[i].nx * d, z = P[i][1] + N[i].nz * d;
-        if (city.waySD(x, z) < 0.4) return;
+        if (city.waySD(x, z) < 0.4 || (ctx.walkY && ctx.liftFn && ctx.walkY(x, z) < ctx.liftFn(x, 0, z) - 0.3)) return;
         if (city.piers && city.piers.some((p) => Math.hypot(p.sx - x, p.sz - z) < 5)) return;
         streetLamp(ctx, x, z, Math.atan2(-N[i].nx, -N[i].nz), 'classic', 0.12 + rng.next() * 0.1);
       };
@@ -1287,7 +1301,7 @@ export function buildGeoDetail(city, ctx, ch) {
         if (i % 4 === 0) { const x = P[i][0] + N[i].nx * 0.45, z = P[i][1] + N[i].nz * 0.45; mb.reset().at(x, CURB + 0.06, z, 0).mat(L.METAL).hex('#3a3e42').cyl(0, 0, 0, 0.22, 0.28, 0.55, 8, 1).reset(); ctx.box(x - 0.25, 0, z - 0.25, x + 0.25, CURB + 0.6, z + 0.25); }
         lamp(W - 1.5, 10);
       } else if (type === 'rocks') {
-        if (i % 3 === 0) rail(W - 1.6, CURB, '#6a6e72');
+        if (i % 3 === 0) rail(W - 1.6, CURB, '#6a6e72', true);
       }
     }
   }
@@ -1316,6 +1330,7 @@ export function buildGeoDetail(city, ctx, ch) {
         const p = at(i, side * (hw + 0.7));
         if (onGrid(city, p[0], p[1], 1.5) || overWater(city, p[0], p[1]) || onCrossing(city, p[0], p[1], 1.5)) continue;
         const nx = w.nrm[i].nx * side, nz = w.nrm[i].nz * side;
+        if (ctx.walkY && ctx.liftFn && ctx.walkY(p[0], p[1]) < ctx.liftFn(p[0], 0, p[1]) - 0.3) continue;
         if ((i / 5 + (side > 0 ? 0 : 1)) % 2 === 0) streetLamp(ctx, p[0], p[1], Math.atan2(-nx, -nz), 'modern', 0.1 + rng.next() * 0.1);
         else if (w.sw >= 3.5) {
           const q = at(i, side * (hw + w.sw * 0.55));

@@ -115,7 +115,7 @@ export function vehicle(ctx, x, z, yaw, kind, rng, collide = true) {
     mb.hex('#2a2a2a').rbox(-hw + 0.02, 0.26, hl - 0.12, hw - 0.02, 0.5, hl + 0.04, 0.14, 1, 0.04);
     mb.rbox(-hw + 0.02, 0.26, -hl - 0.04, hw - 0.02, 0.5, -hl + 0.12, 0.14, 1, 0.04);
     // side mirrors
-    mb.hex(col).box(-hw - 0.12, 0.95, 0.75, -hw, 1.08, 0.85).box(hw, 0.95, 0.75, hw + 0.12, 1.08, 0.85);
+    mb.hex(col).box(-hw - 0.12, 0.95, 0.75, -hw, 1.08, 0.85).box(hw, 0.95, 0.75, hw + 0.12, 1.08, 0.85).box(-hw, 0.97, 0.78, -hw + 0.16, 1.0, 0.82, { bottom: true }).box(hw - 0.16, 0.97, 0.78, hw, 1.0, 0.82, { bottom: true });
     wheels(mb, hw, hl - 0.75, -hl + 0.75, 0.31, 0.2);
     lamps(mb, hw, hl, -hl, 0.66, 0.7);
     plates(mb, hl + 0.04, -hl - 0.04, 0.3, false);
@@ -153,7 +153,7 @@ export function scooter(ctx, x, z, yaw, rng) {
   mb.hex('#2a2a2a').rbox(-0.16, 0.62, -0.7, 0.16, 0.72, -0.1, 0.07, 2, 0.03); // seat
   mb.mat(L.METAL).hex('#3a3c3e').pipe(0, 0.95, 0.55, 0, 1.08, 0.5, 0.025, 4);
   mb.pipe(-0.32, 1.08, 0.5, 0.32, 1.08, 0.5, 0.018, 4);
-  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#e8ecf0').box(-0.07, 0.98, 0.6, 0.07, 1.06, 0.66);
+  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#e8ecf0').box(-0.07, 0.9, 0.56, 0.07, 1.04, 0.66);
   if (rng.chance(0.5)) mb.mat(L.PAINT).hex('#2a2a2a').box(-0.2, 0.72, -0.78, 0.2, 1.0, -0.42); // top box
   mb.reset();
   // nose to tail (its length runs along local z)

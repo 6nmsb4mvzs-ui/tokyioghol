@@ -115,7 +115,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
             mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#4a8a34', '#5a9a3a', '#3f7b2e'])).blob(lx, 0.45, 0, 0.26, 0.18, 0.16, 6, 3, 0.4, j + Math.round(x));
           }
           mb.reset();
-          ctx.box(x - 0.35 * k, 0, z - 0.35 * k, x + 0.35 * k, 0.4, z + 0.35 * k);
+          ctx.turned(x, z, yawOut, 0.33 * k, 0.21, 0, 0.5);
           take(x, z, 0.35 * k);
         } else if (kind === 'bike' || kind === 'bikes') {
           const many = kind === 'bikes' && sw >= 1.8;
@@ -136,7 +136,8 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
         } else if (kind === 'ac' || kind === 'acwall') {
           // outdoor units against the wall, stacked up the floors on brackets for 'acwall'
           const wo = wallO(lot.b, a);
-          if (wo === null || wo > sw + 2.5) return;
+          // (against the wall itself: not at the kerb of a yard, nor sunk into a raised pad or a garden wall)
+          if (wo === null || wo > sw + (lot.pad > 0.05 || lot.b.type === 'house' ? 0.02 : 0.3)) return;
           const [x, z] = pos(a, Math.min(wo, sw + 0.3) - 0.3);
           if (!ok(x, z, 0.5)) return;
           acUnit(mb, x, 0, z, yawOut);
@@ -180,8 +181,8 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
             const hgt = rng.int(1, 6);
             for (let c = 0; c < hgt; c++) {
               mb.at(x, c * 0.3, z, yawOut + rng.range(-0.12, 0.12)).mat(L.PAINT).hex(rng.chance(0.85) ? col : rng.pick(CRATE));
-              mb.box(-0.2, 0, -0.23, 0.2, 0.29, 0.23, { top: c === hgt - 1 });
-              mb.hex('#1a1a1a').box(-0.16, 0.25, -0.19, 0.16, 0.26, 0.19, { sides: 0, bottom: false });
+              mb.box(-0.2, 0, -0.23, 0.2, 0.29, 0.23);
+              if (c === hgt - 1) mb.hex('#1a1a1a').box(-0.17, 0.29, -0.2, 0.17, 0.296, 0.2, { sides: 0, bottom: false });
             }
             take(x, z, 0.3);
             ctx.box(x - 0.25, 0, z - 0.25, x + 0.25, hgt * 0.3, z + 0.25);
@@ -202,7 +203,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           mb.mat(L.METAL).hex('#8a8c8e').beam(-0.25 * k, 0.8, -0.2, 0.25 * k, 0.8, -0.2, 0.015, 0.015);
           mb.reset();
           take(x, z, 0.25 * k + 0.1);
-          ctx.box(x - 0.22 * k, 0, z - 0.22, x + 0.22 * k, 1.1, z + 0.22);
+          ctx.turned(x, z, yawOut, 0.24 * k, 0.22, 0, 1.1);
         } else if (kind === 'bags') {
           // rubbish bags under a green net
           const [x, z] = at(0, 0.8);
@@ -213,10 +214,16 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
             const lx = rng.range(-0.45, 0.45), lz = rng.range(-0.25, 0.25), s = rng.range(0.7, 1.1);
             mb.mat(L.WHITE_GLOSS).hex(rng.pick(['#e4e8ec', '#c8d8e8', '#d8dcd8', '#2a2c30', '#e8e0c8'])).blob(lx, 0.2 * s + (j > 4 ? 0.25 : 0), lz, 0.28 * s, 0.24 * s, 0.26 * s, 6, 4, 0.25, j * 7 + Math.round(x));
           }
-          if (rng.chance(0.6)) mb.mat(L.NETTING).hex('#3a8a4a').box(-0.6, 0.55, -0.35, 0.6, 0.57, 0.35, { sides: 0, bottom: false });
+          if (rng.chance(0.6)) {
+            // (the net lies over them, its hem on the ground)
+            const h = k > 5 ? 0.66 : 0.46, a = 0.46, b = 0.24, A = 0.76, B = 0.54;
+            mb.mat(L.NETTING).hex('#3a8a4a').quad(-a, h, b, a, h, b, a, h, -b, -a, h, -b);
+            mb.quad(-A, 0.02, B, A, 0.02, B, a, h, b, -a, h, b).quad(A, 0.02, -B, -A, 0.02, -B, -a, h, -b, a, h, -b);
+            mb.quad(A, 0.02, B, A, 0.02, -B, a, h, -b, a, h, b).quad(-A, 0.02, -B, -A, 0.02, B, -a, h, b, -a, h, -b);
+          }
           mb.reset();
           take(x, z, 0.6);
-          ctx.box(x - 0.55, 0, z - 0.55, x + 0.55, 0.55, z + 0.55);
+          ctx.turned(x, z, yawOut, 0.6, 0.42, 0, 0.55);
         } else if (kind === 'sign') {
           const [x, z] = at(0, 0.5);
           if (!ok(x, z, 0.45)) return;
@@ -229,7 +236,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           const k = rng.int(2, 4);
           for (let j = 0; j < k; j++) {
             mb.at(x + rng.range(-0.25, 0.25), 0, z + rng.range(-0.15, 0.15), 0).mat(L.PAINT).hex(rng.pick(['#2a58b0', '#c83028', '#e8c020', '#e8e8e0', '#3a8a4a']));
-            mb.cyl(0, 0, 0, 0.12, 0.15, 0.3, 7, 0);
+            mb.cyl(0, 0, 0, 0.15, 0.12, 0.3, 7, 1);   // turned over to dry
           }
           mb.reset();
           take(x, z, 0.4);
@@ -271,7 +278,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           if (rng.chance(0.5)) mb.mat(L.PAINT).hex('#c83028').box(-0.7, 0.44, -0.18, 0.7, 0.46, 0.18, { bottom: false });
           mb.reset();
           take(x, z, 0.8);
-          ctx.box(x - 0.75, 0, z - 0.25, x + 0.75, 0.44, z + 0.25);
+          ctx.turned(x, z, yawOut, 0.75, 0.2, 0, 0.44);
         } else if (kind === 'rack') {
           // stepped shelf of bonsai and pots
           const [x, z] = at(0, 0.5);
@@ -287,7 +294,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           }
           mb.reset();
           take(x, z, 0.7);
-          ctx.box(x - 0.6, 0, z - 0.25, x + 0.6, 0.65, z + 0.25);
+          ctx.turned(x, z, yawOut, 0.6, 0.25, 0, 0.85);
         } else if (kind === 'pallets') {
           const [x, z] = at(0, 1.0);
           if (sw < 1.2 && e.kind !== 'street' && e.kind !== 'arterial') return;
@@ -297,7 +304,7 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           for (let j = 0; j < k; j++) mb.box(-0.6 + rng.range(-0.04, 0.04), j * 0.14, -0.5, 0.6, j * 0.14 + 0.13, 0.5, { bottom: false });
           mb.reset();
           take(x, z, 0.8);
-          ctx.box(x - 0.6, 0, z - 0.6, x + 0.6, k * 0.14, z + 0.6);
+          ctx.turned(x, z, yawOut, 0.62, 0.5, 0, k * 0.14);
         } else if (kind === 'drums') {
           const [x, z] = at(0, 0.6);
           if (!ok(x, z, 0.7)) return;
@@ -305,11 +312,11 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           for (let j = 0; j < k; j++) {
             const lx = (j % 2) * 0.62 - 0.3, lz = j > 1 ? 0.3 : -0.3;
             const [dx, dz] = sd.ax === 'x' ? [lx, lz] : [lz, lx];
-            mb.at(x + dx, 0, z + dz * 0.5, 0).mat(L.METAL).hex(rng.pick(['#2a58b0', '#b83028', '#5a4a3a', '#3a6a3a', '#8a8c8e'])).cyl(0, 0, 0, 0.29, 0.29, 0.88, 8, 1);
+            mb.at(x + dx, 0, z + dz, 0).mat(L.METAL).hex(rng.pick(['#2a58b0', '#b83028', '#5a4a3a', '#3a6a3a', '#8a8c8e'])).cyl(0, 0, 0, 0.29, 0.29, 0.88, 8, 1);
+            ctx.seg(x + dx, z + dz, x + dx, z + dz, 0, 0.88, 0.29);
           }
           mb.reset();
           take(x, z, 0.7);
-          ctx.box(x - 0.6, 0, z - 0.6, x + 0.6, 0.9, z + 0.6);
         }
       }
     }

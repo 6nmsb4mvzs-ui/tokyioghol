@@ -75,7 +75,7 @@ export function roofStatic(b, mb, lod = false) {
       mb.mat(L.PAINT).hex(it.tint).cyl(cx, y + it.leg, cz, r, r, it.h, 10, 1);
       mb.cyl(cx, y + it.leg + it.h, cz, r, r * 0.25, 0.3, 10, 1);
     } else {
-      mb.reset().mat(L.METAL).hex('#5a6066').box(it.x0 + 0.1, y, it.z0 + 0.1, it.x1 - 0.1, y + it.leg, it.z1 - 0.1, { top: false });
+      mb.reset().mat(L.METAL).hex('#5a6066').box(it.x0 + 0.17, y, it.z0 + 0.17, it.x1 - 0.17, y + it.leg, it.z1 - 0.17, { top: false });
       mb.mat(L.PANEL_GRID).hex(it.tint).box(it.x0, y + it.leg, it.z0, it.x1, y + it.leg + it.h, it.z1);
     }
   }
@@ -139,7 +139,7 @@ function shadeHex(hex, f) {
 // standing on a roof are not)
 export function acUnit2(mb, x, y, z, yaw, s = 1, col = '#e6e6e0', under = false) {
   mb.at(x, y, z, yaw).mat(L.PAINT).hex(col).rbox(-0.42 * s, 0, 0, 0.42 * s, 0.62 * s, 0.3 * s, 0.035, 2, 0.03, under);
-  mb.mat(L.GRATING).hex('#8e908c').cyl(0.12 * s, 0.31 * s, 0.302 * s, 0.21 * s, 0.21 * s, 0.001, 10, 0);
+  mb.mat(L.GRATING).hex('#8e908c').zcyl(0.12 * s, 0.31 * s, 0.29 * s, 0.306 * s, 0.21 * s, 12, false);
   mb.at(x, y, z, yaw).mat(L.LOUVER).hex('#d0d0ca').box(-0.38 * s, 0.08 * s, 0.301 * s, -0.16 * s, 0.54 * s, 0.305 * s, { sides: 4, top: false });
   mb.mat(L.METAL).hex('#3c3e40').box(-0.4 * s, -0.04, 0.04, -0.32 * s, 0, 0.26 * s).box(0.32 * s, -0.04, 0.04, 0.4 * s, 0, 0.26 * s);
   mb.reset();
@@ -214,7 +214,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       if (!r) continue;
       mb.reset().mat(L.METAL).hex('#a8acb0');
       const hgt = rng.range(0.5, 1.0);
-      mb.rbox(r.x0, y + hgt - 0.25, r.z0, r.x1, y + hgt + 0.25, r.z1, 0.06, 2, 0.04, false);
+      mb.rbox(r.x0, y + hgt - 0.25, r.z0, r.x1, y + hgt + 0.25, r.z1, 0.06, 2, 0.04, true);
       // supports
       const L0 = alongX ? r.x0 : r.z0, L1 = alongX ? r.x1 : r.z1;
       mb.hex('#6a6e72');
@@ -324,7 +324,7 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
     for (let q = 0; q < 4; q++) {
       const ins = 0.4 + rc[q] * 0.32;
       const x = C[q][0] + C[q][2] * ins, z = C[q][1] + C[q][3] * ins;
-      mb.reset().mat(L.METAL).hex('#5a5e62').cyl(x, y + 1.0, z, 0.06, 0.06, 0.5, 6, 0);
+      mb.reset().mat(L.METAL).hex('#5a5e62').cyl(x, y, z, 0.06, 0.06, 1.67, 6, 1);
       mb.mat(L.WHITE, 4, F_ALWAYS).hex('#ff3020').cyl(x, y + 1.5, z, 0.14, 0.14, 0.18, 8, 1);
       ctx.gb.halo(x, y + 1.6, z, 1.6, RED, 0.9, 0, true);
     }
@@ -347,7 +347,10 @@ function wireLine(mb, ax, ay, az, bx, by, bz) {
 
 function laundry(mb, x0, x1, y, z, rng) {
   mb.mat(L.WHITE, 0, F_SWAY);
+  const zl = z;
+  let k = 0;
   for (let x = x0; x < x1 - 0.2; x += rng.range(0.35, 0.6)) {
+    z = zl + (k++ % 2) * 0.014;   // (neighbours overlap: one hangs before the other)
     if (rng.chance(0.25)) continue;
     const w = rng.range(0.25, 0.5), h = rng.range(0.35, 0.8);
     mb.hex(rng.pick(['#f4f4f0', '#e8e0d0', '#9ab8d8', '#d88a8a', '#f0e090', '#a8c8a0', '#606870', '#f0c0d0']));
@@ -399,8 +402,9 @@ function tankDetail(ctx, it, y, rng) {
   ladder(mb, it.x1 + 0.22, y, (it.z0 + it.z1) / 2, y + it.leg + it.h + 0.3, PI / 2);
   ladderCol(ctx, it.x1 + 0.22, y, (it.z0 + it.z1) / 2, PI / 2);
   mb.reset().mat(L.METAL).hex('#8a9aa6');
-  const px = it.x0 + 0.3, pz = it.z1 + 0.15;
-  mb.pipeLine([[px, y + it.leg + 0.2, pz - 0.15], [px, y + it.leg + 0.2, pz], [px, y + 0.15, pz], [px - 1.2, y + 0.15, pz]], 0.05, 6);
+  // (out of the side of a square tank, out of the belly of a round one; down into the roof)
+  const px = it.kind === 'tank' ? (it.x0 + it.x1) / 2 : it.x0 + 0.3, pz = it.z1 + 0.15;
+  mb.pipeLine([[px, y + it.leg + 0.2, pz - 0.3], [px, y + it.leg + 0.2, pz], [px, y, pz]], 0.05, 6);
   mb.reset();
   void rng;
 }

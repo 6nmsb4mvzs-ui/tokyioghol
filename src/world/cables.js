@@ -54,9 +54,9 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
   mb.mat(L.METAL).hex('#6a6c6e');
   for (let y = 2.4, k = 0; y < H - 1.2; y += 0.45, k++) { const sg = k % 2 ? -1 : 1; mb.box(sg < 0 ? -0.34 : 0.1, y, -0.02, sg < 0 ? -0.1 : 0.34, y + 0.03, 0.02, BOLT); }
   // pole number plate + blue address plate + a few stickers
-  mb.mat(L.WHITE).hex('#e8e6dc').box(-0.12, 3.0, 0.16, 0.12, 3.35, 0.175, { sides: 4 });
+  mb.mat(L.WHITE).hex('#e8e6dc').box(-0.12, 3.0, 0.09, 0.12, 3.35, 0.175, { sides: 14, bottom: true });
   if (rng.chance(0.55)) {
-    mb.mat(L.PAINT).hex('#1d4f9f').box(-0.11, 2.15, -0.175, 0.11, 2.75, -0.16, { sides: 1 });
+    mb.mat(L.PAINT).hex('#1d4f9f').box(-0.11, 2.15, -0.175, 0.11, 2.75, -0.09, { sides: 11, bottom: true });
     mb.hex('#f0f0f0').box(-0.08, 2.5, -0.177, 0.08, 2.56, -0.175, { sides: 1 }).box(-0.08, 2.3, -0.177, 0.08, 2.4, -0.175, { sides: 1 });
   }
   const stick = rng.int(0, 4);
@@ -101,7 +101,7 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
     }
     // cut-out switches on the lower arm
     mb.mat(L.METAL).hex('#cfcfc8');
-    for (const sx of [sh - 0.45, sh + 0.45]) mb.box(sx - 0.04, yL - 0.42, -0.06, sx + 0.04, yL - 0.1, 0.06);
+    for (const sx of [sh - 0.45, sh + 0.45]) mb.box(sx - 0.04, yL - 0.42, -0.06, sx + 0.04, yL, 0.06);
     // leads from the arm down to the cans
     mb.reset().mat(L.WHITE).hex(CABLE);
     const P = (lx, ly, lz) => ({ x: x + lx * Math.cos(yaw) + lz * Math.sin(yaw), y: ly, z: z - lx * Math.sin(yaw) + lz * Math.cos(yaw) });
@@ -112,7 +112,7 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
   if (coil) {
     const cy = yC[0] - 0.45, cr = rng.range(0.28, 0.4);
     const pts = [];
-    for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI * 2; pts.push([0.24, cy + Math.sin(a) * cr, Math.cos(a) * cr * 0.9]); }
+    for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI * 2; pts.push([0.24 * rd, cy + 0.08 + Math.sin(a) * cr, Math.cos(a) * cr * 0.9]); }
     mb.mat(L.WHITE).hex(CABLE);
     const wp = pts.map(([lx, ly, lz]) => [x + lx * Math.cos(yaw) + lz * Math.sin(yaw), ly, z - lx * Math.sin(yaw) + lz * Math.cos(yaw)]);
     mb.reset().cable(wp, 0.022, 4);
@@ -169,10 +169,11 @@ export function drop(ctx, a, w, rng, down = true) {
     const yb = w.y - rng.range(0.75, 0.95);
     const ox = w.x - w.nx * 0.03, oz = w.z - w.nz * 0.03;
     mb.mat(L.WHITE).hex(CABLE).cable([[w.x, w.y, w.z], [ox, w.y - 0.2, oz], [ox, yb + 0.26, oz]], 0.013, 3);
-    // little meter box where it ends
+    // little meter box where it ends (no two of a depth: neighbouring ones may overlap)
+    const dd = Math.abs((w.y * 97.3 + w.x * 13.7 + w.z * 7.1) % 1) * 0.04;
     const mx = w.x + w.nx * 0.02, mz = w.z + w.nz * 0.02;
-    mb.at(mx, yb - 0.1, mz, Math.atan2(w.nx, w.nz)).mat(L.PAINT).hex('#d8d8d0').box(-0.13, 0, -0.06, 0.13, 0.38, 0.06);
-    mb.mat(L.GLASS, 0, 0).hex('#7a8a90').box(-0.08, 0.16, 0.06, 0.08, 0.3, 0.07, { sides: 4 });
+    mb.at(mx, yb - 0.1, mz, Math.atan2(w.nx, w.nz)).mat(L.PAINT).hex('#d8d8d0').box(-0.13, 0, -0.06, 0.13, 0.38, 0.05 + dd);
+    mb.mat(L.GLASS, 0, 0).hex('#7a8a90').box(-0.08, 0.16, 0.05 + dd, 0.08, 0.3, 0.06 + dd, { sides: 4 });
     mb.reset();
   }
 }
@@ -188,7 +189,10 @@ export function facadePoint(blk, k, along, rng, maxOff = 6) {
       if (s.y1 - s.y0 < 3.5 || s.y0 > 1) continue;
       const lo = k === 'n' || k === 's' ? s.x0 : s.z0, hi = k === 'n' || k === 's' ? s.x1 : s.z1;
       if (hi - lo < 1.6) continue;
-      const a = clamp(along + rng.range(-maxOff, maxOff), lo + 0.6, hi - 0.6);
+      // (not on a rounded corner: there is no wall there)
+      const R = s.rc || [0, 0, 0, 0], ra = R[k === 's' ? 1 : k === 'e' ? 3 : 0], rb = R[k === 'n' ? 3 : k === 'w' ? 1 : 2];
+      if (hi - lo < ra + rb + 1.6) continue;
+      const a = clamp(along + rng.range(-maxOff, maxOff), lo + 0.6 + ra, hi - 0.6 - rb);
       const face = k === 'n' ? s.z0 : k === 's' ? s.z1 : k === 'w' ? s.x0 : s.x1;
       // distance of the face from the block edge (prefer faces near the street)
       const edge = k === 'n' ? blk.z0 : k === 's' ? blk.z1 : k === 'w' ? blk.x0 : blk.x1;

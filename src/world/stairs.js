@@ -113,6 +113,7 @@ export function stairNear(ctx, e) {
       const [x, z] = P(a, o);
       const y = tread(a) + 0.22;
       mb.mat(L.METAL).hex('#4a4e52').cyl(x, y, z, 0.05, 0.05, 2.9, 6, 0);
+      ctx.box(x - 0.06, y - 0.3, z - 0.06, x + 0.06, y + 2.9, z + 0.06);
       mb.mat(L.WHITE, 1.6, 0, 0.08).hex('#fff2dc').box(x - 0.12, y + 2.9, z - 0.12, x + 0.12, y + 3.15, z + 0.12);
       ctx.light(x, y + 3.0, z, '#ffe8c8', 1.6, 9, 0.08, { pool: 3.2, groundY: tread(a) - 0.14, halo: 0.35, haloI: 0.35 });
     }

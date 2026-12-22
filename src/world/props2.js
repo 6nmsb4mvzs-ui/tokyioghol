@@ -42,7 +42,7 @@ export function utilityCabinet(ctx, x, z, yaw, rng) {
   ctx.spot(x + s * (d / 2 + 0.01), 0.12 + h * 0.55, z + c * (d / 2 + 0.01), s, c, w * 0.9, h * 0.75, 'box');
   ctx.spot(x + c * (w / 2 + 0.01), 0.12 + h * 0.55, z - s * (w / 2 + 0.01), c, -s, d * 0.9, h * 0.75, 'box');
   ctx.spot(x - c * (w / 2 + 0.01), 0.12 + h * 0.55, z + s * (w / 2 + 0.01), -c, s, d * 0.9, h * 0.75, 'box');
-  ctx.box(x - Math.max(w, d) / 2, 0, z - Math.max(w, d) / 2, x + Math.max(w, d) / 2, h + 0.12, z + Math.max(w, d) / 2);
+  ctx.turned(x, z, yaw, w / 2, d / 2, 0, h + 0.12);
   if (rng.chance(0.6)) ctx.emit('hum', x, 0.8, z);
 }
 
@@ -66,10 +66,10 @@ export function garbagePoint(ctx, x, z, yaw, rng) {
   }
   // collection day board
   mb.mat(L.METAL).hex('#c8ccce').cyl(0.95, 0, 0, 0.025, 0.025, 1.3, 4, 1);
-  mb.mat(L.WHITE).hex('#f2f0e8').box(0.7, 1.0, -0.01, 1.2, 1.35, 0.01);
+  mb.mat(L.WHITE).hex('#f2f0e8').box(0.7, 1.0, -0.01, 1.2, 1.28, 0.01);
   mb.mat(L.PAINT).hex('#2a8a4a').box(0.7, 1.28, -0.012, 1.2, 1.35, 0.012);
   mb.reset();
-  ctx.box(x - 0.85, 0, z - 0.85, x + 0.85, 0.9, z + 0.85);
+  ctx.turned(x, z, yaw, 0.85, 0.5, 0, 0.9);
 }
 
 // Small roadside shrine (hokora) with a jizo statue in a red bib
@@ -122,10 +122,10 @@ export function noticeBoard(ctx, x, z, yaw, rng) {
   // posters
   for (let i = 0; i < rng.int(3, 6); i++) {
     const px = rng.range(-0.75, 0.6), py = rng.range(0.9, 1.5);
-    mb.mat(L.WHITE).hex(rng.pick(['#f4f2ea', '#fff8c8', '#e8f0f8', '#ffe0e0', '#e0f4e0'])).box(px, py, 0.03, px + rng.range(0.2, 0.32), py + rng.range(0.25, 0.32), 0.035 + i * 0.001, { sides: 4, top: false });
+    mb.mat(L.WHITE).hex(rng.pick(['#f4f2ea', '#fff8c8', '#e8f0f8', '#ffe0e0', '#e0f4e0'])).box(px, py, 0.03, px + rng.range(0.2, 0.32), py + rng.range(0.25, 0.32), 0.035 + i * 0.004, { sides: 4, top: false });
   }
   mb.reset();
-  ctx.box(x - 0.6, 0, z - 0.6, x + 0.6, 1.95, z + 0.6);
+  ctx.turned(x, z, yaw, 1.0, 0.12, 0, 1.95);
 }
 
 export function bikeRack(ctx, x, z, yaw, n, rng) {
@@ -150,10 +150,10 @@ export function barrier(ctx, x, z, yaw, thr = 0) {
   mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#f0f0ea');
   mb.box(-0.62, 0, -0.18, -0.55, 0.85, 0.18).box(0.55, 0, -0.18, 0.62, 0.85, 0.18);
   for (let i = 0; i < 6; i++) mb.hex(i % 2 ? '#1a1a1a' : '#f0c020').box(-0.6 + i * 0.2, 0.62, -0.02, -0.4 + i * 0.2, 0.8, 0.02);
-  mb.mat(L.WHITE, 2.6, F_ALWAYS).hex('#ff4020').blob(0.58, 0.95, 0, 0.06, 0.06, 0.06, 5, 3, 0, 1);
+  mb.mat(L.WHITE, 2.6, F_ALWAYS).hex('#ff4020').blob(0.58, 0.9, 0, 0.06, 0.07, 0.06, 6, 4, 0, 1);
   mb.reset();
   ctx.gb.halo(x + Math.cos(yaw) * 0.58, 0.95, z - Math.sin(yaw) * 0.58, 0.35, RED_LAMP, 0.8, thr, true);
-  ctx.box(x - 0.6, 0, z - 0.6, x + 0.6, 0.9, z + 0.6);
+  ctx.turned(x, z, yaw, 0.62, 0.18, 0, 0.9);
 }
 
 // Short roadworks zone at the edge of a carriageway: cones, barriers, a lamp, a kei truck

@@ -296,6 +296,19 @@ export class BuildCtx {
     this.setLift(fn);
     try { return cb(); } finally { this.setLift(f0, o0); }
   }
+  // things fixed to the front of a building, seen as one with the wall behind them: all at the
+  // height of its frame F (out over a sloping street the lift would let them sink one by one)
+  onWall(F, cb) {
+    if (!this.liftFn) return cb();
+    const k = this.liftFn(F.ox, F.oy, F.oz);
+    return this.withLift(() => k, cb);
+  }
+  // something that stands as a whole on the walkable surface, over a footprint about (x, z)
+  standAt(x, z, r, cb) {
+    if (!this.walkY) return cb();
+    const k = Math.min(this.walkY(x, z), this.walkY(x - r, z - r), this.walkY(x + r, z - r), this.walkY(x + r, z + r), this.walkY(x - r, z + r));
+    return this.withLift(() => k, cb);
+  }
   // props that stand on the walkable surface (a kerb over a block's or a pad's lift base)
   stand(cb) { return this.walkLift ? this.withLift(this.walkLift, cb) : cb(); }
   // lift range of a footprint: [min at y0, max at y1] over its corners and centre
@@ -330,6 +343,17 @@ export class BuildCtx {
       y0 += f(lo[0], y0, lo[1]); y1 += f(hi[0], y1, hi[1]);
     }
     this.cols.push({ t: 1, x0, y0, z0, x1, y1, z1, d: dir, m: mat, th });
+  }
+  // the footprint of a thing 2 hw wide and 2 hd deep turned by yaw about (x, z): a box where it
+  // stands (nearly) along the axes, else a capsule along its longer side
+  turned(x, z, yaw, hw, hd, y0, y1, mat = 0) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), ac = Math.abs(c), as = Math.abs(s);
+    if (Math.min(ac, as) < 0.26) {
+      const [ex, ez] = ac > as ? [hw, hd] : [hd, hw];
+      return this.box(x - ex, y0, z - ez, x + ex, y1, z + ez, mat);
+    }
+    const r = Math.min(hw, hd), l = Math.max(hw, hd) - r, [ux, uz] = hw >= hd ? [c, -s] : [s, c];
+    this.seg(x - ux * l, z - uz * l, x + ux * l, z + uz * l, y0, y1, r, mat);
   }
   seg(ax, az, bx, bz, y0, y1, r = 0.15, mat = 0) {
     if (this.liftFn) {

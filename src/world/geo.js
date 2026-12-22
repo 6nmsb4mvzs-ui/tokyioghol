@@ -378,7 +378,11 @@ export function buildGeo() {
   if (fr && fr.yard) {
     const sel = fr.pts.filter((p) => p[1] >= fr.yard.z0 && p[1] <= fr.yard.z1);
     fr.yardPts = sel;
-    geo.ways.push({ id: 'yard', name: 'Freight Yard', kind: 'yard', pts: sel, nrm: frames(sel), w: fr.yard.tracks * 4.6 + 4, sw: 1.5, line: fr, idx: geo.ways.length + 1, offset: -(fr.yard.tracks * 4.6) / 2 + 2.3 });
+    const yw = fr.yard.tracks * 4.6 + 4, yo = -(fr.yard.tracks * 4.6) / 2 + 2.3;
+    // the sidings lie beside the line's own two tracks: `tracks` are their centres across the
+    // yard, measured like `inner` (where the line's bed begins) from the yard's own axis
+    const sid = Array.from({ length: fr.yard.tracks }, (_, k) => -yw / 2 + 4.3 + 4.6 * k).filter((t) => Math.abs(yo + t) > 6.4);
+    geo.ways.push({ id: 'yard', tracks: sid, inner: -yo - fr.half - 1.2, name: 'Freight Yard', kind: 'yard', pts: sel, nrm: frames(sel), w: yw, sw: 1.5, line: fr, idx: geo.ways.length + 1, offset: yo });
   }
 
   computeFields(geo);

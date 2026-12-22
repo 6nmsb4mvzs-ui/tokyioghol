@@ -66,9 +66,20 @@ export function footbridge(ctx, fb, rng) {
       mb.box(cx - 0.15, 0, st.dir * 0.85 - 0.15, cx + 0.15, DY - 0.5, st.dir * 0.85 + 0.15);
       F.box(ctx, cx - 0.15, 0, st.dir * 0.85 - 0.15, cx + 0.15, DY - 0.5, st.dir * 0.85 + 0.15);
     }
-    // lamp at the top of the flight
-    F.use(mb).mat(L.WHITE, 2.4, 0, 0.1).hex('#f4f8ff').box(st.o - 0.2, DY + 1.16, st.dir * H - 0.06, st.o + 0.2, DY + 1.22, st.dir * H + 0.06);
-    F.light(ctx, st.o, DY + 1.1, st.dir * (H + 0.6), LEDW, 1.2, 6, 0.1, { pool: 2.4, groundY: DY + 0.02, halo: 0.3 });
+    // the side panels are walls: a run of boxes that climb with the flight, open underneath
+    for (const sx of [xa - 0.03, xb + 0.03]) for (let i = 0, n = 9; i < n; i++) {
+      const p = za + (zb - za) * i / n, q = za + (zb - za) * (i + 1) / n, hi = DY + (CURB - DY) * i / n, lo = DY + (CURB - DY) * (i + 1) / n;
+      F.box(ctx, sx - 0.05, lo - 0.3, Math.min(p, q), sx + 0.05, hi + 1.08, Math.max(p, q));
+    }
+    // a lamp on a post beside the head of the flight, on the parapet's outer face
+    {
+      const sd = st.o < 0 ? 1 : -1, lx = st.o + sd * (SW / 2 + 0.28), lz = st.dir * (H + 0.035), arm = (a, b) => [Math.min(lx - sd * a, lx - sd * b), Math.max(lx - sd * a, lx - sd * b)];
+      F.use(mb).mat(L.METAL).hex('#8a9096').box(lx - 0.035, DY - 0.3, lz - 0.035, lx + 0.035, DY + 2.44, lz + 0.035);
+      const [a0, a1] = arm(-0.035, 0.42), [b0, b1] = arm(0.08, 0.4);
+      mb.box(a0, DY + 2.44, lz - 0.035, a1, DY + 2.5, lz + 0.035);
+      mb.mat(L.WHITE, 2.4, 0, 0.1).hex('#f4f8ff').box(b0, DY + 2.39, lz - 0.05, b1, DY + 2.44, lz + 0.05, { top: false, bottom: true });
+      F.light(ctx, lx - sd * 0.25, DY + 2.35, lz, LEDW, 1.2, 6, 0.1, { pool: 2.4, groundY: DY + 0.02, halo: 0.3 });
+    }
   }
   // name plates on the girder, facing the traffic both ways, and lights under the deck
   const e = SIGNS.hodo && SIGNS.hodo[Math.floor(rng.next() * SIGNS.hodo.length)];
@@ -118,12 +129,12 @@ export function subwayEntrance(ctx, x, z, yaw, rng) {
   const X0 = -3.2, X1 = 3.2, Z = 1.1, Y = CURB, RY = 2.55;
   F.use(mb);
   // the stairwell: a dark pit with lit step nosings receding downward
-  mb.mat(L.PAINT).hex('#0c0d10').flat(X0 + 0.15, -Z + 0.15, X1, Z - 0.15, Y + 0.012, 1);
+  mb.mat(L.PAINT).hex('#0c0d10').flat(X0 + 0.15, -Z + 0.15, X1, Z - 0.15, Y + 0.009, 1);
   let px = X1 - 0.05, sp = 0.36;
   for (let k = 0; k < 11; k++) {
     const sh = Math.round(200 * Math.pow(0.8, k));
     const hc = '#' + [sh, sh, Math.round(sh * 0.9)].map((v) => v.toString(16).padStart(2, '0')).join('');
-    mb.mat(L.WHITE, 1.4 * Math.pow(0.78, k), 0, 0.15).hex(hc).flat(px - 0.05, -Z + 0.2, px, Z - 0.2, Y + 0.014, 1);
+    mb.mat(L.WHITE, 1.4 * Math.pow(0.78, k), 0, 0.15).hex(hc).flat(px - 0.05, -Z + 0.2, px, Z - 0.2, Y + 0.015, 1);
     px -= sp; sp *= 0.86;
   }
   // stone kerb around the opening, granite base walls with glass above
@@ -169,8 +180,8 @@ export function standSign(ctx, x, z, yaw, rng, thr) {
   const list = SIGNS.tenant || SIGNS.vsign;
   const e = list[Math.floor(rng.next() * list.length)];
   const w = 0.42, h = 1.1, d = 0.26;
-  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#2a2a2c').box(-w / 2 - 0.03, CURB, -d / 2 - 0.03, w / 2 + 0.03, CURB + 0.12, d / 2 + 0.03);
-  mb.hex(rng.pick(['#e8e8e4', '#1a1a1a', '#c82a2a'])).box(-w / 2, CURB + 0.12, -d / 2, w / 2, CURB + 0.12 + h, d / 2, { sides: 10 });
+  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#2a2a2c').box(-w / 2 - 0.03, 0, -d / 2 - 0.03, w / 2 + 0.03, CURB + 0.12, d / 2 + 0.03);
+  mb.hex(rng.pick(['#e8e8e4', '#1a1a1a', '#c82a2a'])).box(-w / 2, CURB + 0.12, -d / 2, w / 2, CURB + 0.12 + h, d / 2);
   mb.reset();
   sb.at(x, 0, z, yaw).mat(0, 1.5, 0, thr).white();
   sb.sign(0, CURB + 0.14, d / 2 + 0.003, w - 0.04, h - 0.04, 0, e, false);

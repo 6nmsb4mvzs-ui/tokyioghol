@@ -10,7 +10,7 @@ import { RAIL, SCRAMBLE } from './layout.js';
 import { buildGeoStatic, buildGeoDetail, buildMainland } from './shore.js';
 import { bridgeStatic, bridgeNear, vergeStatic } from './banks.js';
 import { reach } from './fronts.js';
-import { buildShell, buildFarSigns, buildDetail, torii, stoneLantern, occluderBoxes } from './buildings.js';
+import { buildShell, buildFarSigns, buildDetail, footSign, torii, stoneLantern, occluderBoxes } from './buildings.js';
 import { Visibility, LAYER_REFLECT } from './visibility.js';
 import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
 import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
@@ -70,6 +70,32 @@ function dryRect(city, r) {
     }
   }
   return all ? r : best || { x0: r.x0, x1: r.x0, z0: r.z0, z1: r.z0 };
+}
+
+// Closed outlines matched point by point, cut at the same places wherever one of them would
+// leave the surface it follows: strips drawn between them share every point.
+function bendOutlines(lists, lift) {
+  const out = lists.map(() => []), n = lists[0].length;
+  for (let i = 0; i < n; i++) {
+    const A = lists.map((l) => l[i]), B = lists.map((l) => l[(i + 1) % n]);
+    A.forEach((a, k) => out[k].push(a));
+    const cut = (t0, t1, depth) => {
+      let long = 0, bend = false;
+      for (let k = 0; k < A.length; k++) {
+        const a = A[k], b = B[k], P = (t) => [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t];
+        const p = P(t0), q = P(t1), m = P((t0 + t1) / 2), L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        long = Math.max(long, L);
+        if (L > 0.6 && Math.abs(lift(m[0], 0, m[1]) - (lift(p[0], 0, p[1]) + lift(q[0], 0, q[1])) / 2) > 0.01) bend = true;
+      }
+      if (depth > 7 || (!bend && long <= 11.5)) return;
+      const tm = (t0 + t1) / 2;
+      cut(t0, tm, depth + 1);
+      for (let k = 0; k < A.length; k++) out[k].push({ x: A[k].x + (B[k].x - A[k].x) * tm, z: A[k].z + (B[k].z - A[k].z) * tm });
+      cut(tm, t1, depth + 1);
+    };
+    cut(0, 1, 0);
+  }
+  return out;
 }
 
 export class World {
@@ -327,6 +353,10 @@ export class World {
     const over = (x0, z0, x1, z1, road) => this.city.bridges.some((b) => !b.sea && (!road || b.road === road) && b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1);
     for (const e of ch.edges) this.roadEdge(B.ground, B.sign, e, e.road.seaBridge ? 0 : over(e.rx0, e.rz0, e.rx1, e.rz1, e.road) ? F_ROADCUT : cut, B.marks);
     for (const n of ch.nodes) this.roadNode(B.ground, B.sign, n, over(n.rx0, n.rz0, n.rx1, n.rz1) ? F_ROADCUT : cut, B.marks);
+    B.ground.setLift(null);
+    for (const e of ch.edges) if (!e.road.seaBridge && e.s1 > e.s0) this.streetSkirt(B.ground, e, over(e.rx0, e.rz0, e.rx1, e.rz1, e.road) ? F_ROADCUT : cut);
+    for (const n of ch.nodes) if (n.wx && n.wz && !n.roads.some((r) => r.seaBridge)) this.streetSkirt(B.ground, n, over(n.rx0, n.rz0, n.rx1, n.rz1) ? F_ROADCUT : cut);
+    B.ground.setLift(T.liftS, { tess: true });
     for (const br of ch.bridges) if (br.sea) this.seaBridgeStatic(B.shell, br); else bridgeStatic(this.city, B.shell, br, (c) => this.addLifted(c));
     for (const v of ch.verges) vergeStatic(this.city, B.ground, v);
     // blocks: pavements and yards over the block's patch, lots as flat pads
@@ -340,6 +370,40 @@ export class World {
       buildFarSigns(lot.b, B.sign, B.fine);
     }
     for (const k in B) B[k].setLift(null);
+  }
+
+  // Where a street lies higher or lower than the ground beside it (a dead end, the edge of the
+  // grid, a stair street along a slope), a low wall closes the step between the two. o: a
+  // street edge or a junction, with its rect rx0..rz1.
+  streetSkirt(mb, o, cut) {
+    const T = this.city.terrain, city = this.city, x0 = o.rx0, x1 = o.rx1, z0 = o.rz0, z1 = o.rz1;
+    if (x1 - x0 < 0.05 || z1 - z0 < 0.05) return;
+    const X = o.road && o.road.axis === 'x';
+    // (a stair street as its slope: the cheek walls cover its steps)
+    const at = (x, z) => (o.stair ? o.h0 + (o.h1 - o.h0) * Math.max(0, Math.min(1, ((X ? x : z) - o.s0) / (o.s1 - o.s0))) : T.s(Math.max(x0 + 0.02, Math.min(x1 - 0.02, x)), Math.max(z0 + 0.02, Math.min(z1 - 0.02, z))));
+    for (const [ax, az, bx, bz, nx, nz] of [[x1, z0, x0, z0, 0, -1], [x1, z1, x1, z0, 1, 0], [x0, z1, x1, z1, 0, 1], [x0, z0, x0, z1, -1, 0]]) {
+      const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / 1.5));
+      let p = null;
+      for (let q = 0; q <= n; q++) {
+        const t = q / n, t2 = Math.max(0.01 / len, Math.min(1 - 0.01 / len, t)), x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+        const px = ax + (bx - ax) * t2 + nx * 0.06, pz = az + (bz - az) * t2 + nz * 0.06, f = T.find(px, pz);
+        // a block (its kerb goes down to the street), or water: nothing to do
+        // (beside a stair street, behind the face of its cheek wall)
+        const ix = o.stair && (X ? nz : nx) ? 0.03 : 0;
+        const c = (f && f.kindT === 2) || city.waterSD(px, pz) < 0.5 || city.coastSD(px, pz) < 2 ? null : [x - nx * ix, z - nz * ix, at(x, z), f ? T.s(px, pz) : T.meshY(px, pz), !f];
+        if (p && c) {
+          const d0 = c[2] - c[3], d1 = p[2] - p[3], off = p[4] || c[4];
+          if (Math.max(d0, d1) > 0.012 || (off && Math.max(d0, d1) > -0.012)) {
+            const f0 = Math.min(p[2], p[3]) - 0.05, f1 = Math.min(c[2], c[3]) - 0.05;
+            mb.mat(L.CONCRETE, 0, cut).hex('#a29e94').quad(p[0], f0, p[1], c[0], f1, c[1], c[0], c[2], c[1], p[0], p[2], p[1], (len * (q - 1)) / n / 2, f0 / 2, (len * q) / n / 2, c[2] / 2);
+          }
+          // (between two streets, the higher one draws the wall)
+          if (off && Math.min(d0, d1) < -0.012) mb.mat(L.CONCRETE, 0, cut).hex('#a29e94').quad2(c[0], c[2] - 0.05, c[1], p[0], p[2] - 0.05, p[1], p[0], Math.max(p[2], p[3]), p[1], c[0], Math.max(c[2], c[3]), c[1], (len * q) / n / 2, c[2] / 2, (len * (q - 1)) / n / 2, Math.max(p[2], p[3]) / 2);
+        }
+        p = c;
+      }
+    }
+    mb.white();
   }
 
   // road surface into mb, painted markings into mk (their own mesh: polygon-offset against
@@ -436,11 +500,11 @@ export class World {
           const a0 = a, a1 = a + len, o0 = off - wid / 2, o1 = off + wid / 2;
           // reads from the bottom of the text upward for a driver heading d
           if (r.axis === 'x') {
-            if (d < 0) sb.quad(a1, yy, r.c + o0, a1, yy, r.c + o1, a0, yy, r.c + o1, a0, yy, r.c + o0, txt.u0, txt.v0, txt.u1, txt.v1);
-            else sb.quad(a0, yy, r.c + o1, a0, yy, r.c + o0, a1, yy, r.c + o0, a1, yy, r.c + o1, txt.u0, txt.v0, txt.u1, txt.v1);
+            if (d < 0) sb.quad(a1, yy, r.c + o1, a1, yy, r.c + o0, a0, yy, r.c + o0, a0, yy, r.c + o1, txt.u0, txt.v0, txt.u1, txt.v1);
+            else sb.quad(a0, yy, r.c + o0, a0, yy, r.c + o1, a1, yy, r.c + o1, a1, yy, r.c + o0, txt.u0, txt.v0, txt.u1, txt.v1);
           } else {
-            if (d < 0) sb.quad(r.c + o0, yy, a0, r.c + o1, yy, a0, r.c + o1, yy, a1, r.c + o0, yy, a1, txt.u0, txt.v0, txt.u1, txt.v1);
-            else sb.quad(r.c + o1, yy, a1, r.c + o0, yy, a1, r.c + o0, yy, a0, r.c + o1, yy, a0, txt.u0, txt.v0, txt.u1, txt.v1);
+            if (d < 0) sb.quad(r.c + o0, yy, a1, r.c + o1, yy, a1, r.c + o1, yy, a0, r.c + o0, yy, a0, txt.u0, txt.v0, txt.u1, txt.v1);
+            else sb.quad(r.c + o1, yy, a0, r.c + o0, yy, a0, r.c + o0, yy, a1, r.c + o1, yy, a1, txt.u0, txt.v0, txt.u1, txt.v1);
           }
         }
       }
@@ -467,29 +531,36 @@ export class World {
         mk.mat(L.WHITE, 0, fl);
         stripe(Math.min(sl, sl + dir * 0.4), Math.max(sl, sl + dir * 0.4), -r.w / 2 + 0.3, r.w / 2 - 0.3, '#ececea');
         const t = SIGN_BY_KEY['roadtext_止まれ'];
-        if (t && hashF(n.id, r.id) < 0.8) {
+        // (a block too short for the lettering at both ends has it at one)
+        if (t && hashF(n.id, r.id) < 0.8 && (dir === 1 || s1 - s0 > 13)) {
           sb.reset().white().mat(0, 0, F_GROUND);
           const cx = sEdge + dir * 4.2, len = 3.2, wid = Math.min(1.4, r.w * 0.3);
           // text reads toward an approaching driver
           if (r.axis === 'x') {
             const xa = cx - len / 2, xb = cx + len / 2;
-            if (dir === 1) sb.quad(xb, Y + 0.002, r.c - wid / 2, xb, Y + 0.002, r.c + wid / 2, xa, Y + 0.002, r.c + wid / 2, xa, Y + 0.002, r.c - wid / 2, t.u0, t.v0, t.u1, t.v1);
-            else sb.quad(xa, Y + 0.002, r.c + wid / 2, xa, Y + 0.002, r.c - wid / 2, xb, Y + 0.002, r.c - wid / 2, xb, Y + 0.002, r.c + wid / 2, t.u0, t.v0, t.u1, t.v1);
+            if (dir === 1) sb.quad(xb, Y + 0.002, r.c + wid / 2, xb, Y + 0.002, r.c - wid / 2, xa, Y + 0.002, r.c - wid / 2, xa, Y + 0.002, r.c + wid / 2, t.u0, t.v0, t.u1, t.v1);
+            else sb.quad(xa, Y + 0.002, r.c - wid / 2, xa, Y + 0.002, r.c + wid / 2, xb, Y + 0.002, r.c + wid / 2, xb, Y + 0.002, r.c - wid / 2, t.u0, t.v0, t.u1, t.v1);
           } else {
             const za = cx - len / 2, zb = cx + len / 2;
-            if (dir === 1) sb.quad(r.c - wid / 2, Y + 0.002, za, r.c + wid / 2, Y + 0.002, za, r.c + wid / 2, Y + 0.002, zb, r.c - wid / 2, Y + 0.002, zb, t.u0, t.v0, t.u1, t.v1);
-            else sb.quad(r.c + wid / 2, Y + 0.002, zb, r.c - wid / 2, Y + 0.002, zb, r.c - wid / 2, Y + 0.002, za, r.c + wid / 2, Y + 0.002, za, t.u0, t.v0, t.u1, t.v1);
+            if (dir === 1) sb.quad(r.c - wid / 2, Y + 0.002, zb, r.c + wid / 2, Y + 0.002, zb, r.c + wid / 2, Y + 0.002, za, r.c - wid / 2, Y + 0.002, za, t.u0, t.v0, t.u1, t.v1);
+            else sb.quad(r.c + wid / 2, Y + 0.002, za, r.c - wid / 2, Y + 0.002, za, r.c - wid / 2, Y + 0.002, zb, r.c + wid / 2, Y + 0.002, zb, t.u0, t.v0, t.u1, t.v1);
           }
         }
       }
     }
   }
 
+  // the other junctions with signals that touch this one
+  signalTwins(n) {
+    if (!n._twins) n._twins = this.city.nodes.filter((m) => m !== n && m.signal && Math.abs(m.x - n.x) < (m.wx + n.wx) / 2 + 2.4 && Math.abs(m.z - n.z) < (m.wz + n.wz) / 2 + 2.4);
+    return n._twins;
+  }
+
   roadNode(mb, sb, n, cut, mk = mb) {
     if (n.wx <= 0 || n.wz <= 0) return;
     const fl = F_GROUND | cut;
     mb.reset().white().mat(n.roads.every((r) => r.kind === 'alley') ? L.ASPHALT_LIGHT : L.ASPHALT, 0, fl);
-    mb.flat(n.x - n.wx / 2, n.z - n.wz / 2, n.x + n.wx / 2, n.z + n.wz / 2, 0, 8);
+    mb.flat(n.x - n.wx / 2, n.z - n.wz / 2, n.x + n.wx / 2, n.z + n.wz / 2, n.roads.every((r) => r.kind === 'alley') ? -0.004 : 0, 8);
     if (n.scramble) {
       // diagonal zebra crossings
       mk.reset().mat(L.WHITE, 0, fl).hex('#ececea');
@@ -553,11 +624,13 @@ export class World {
     }
     const T = this.city.terrain;
     mb.setLift(T.liftS, { tess: true });
-    // sidewalk ring, curbstone band, bevel and curb face
-    mb.mat(swL, 0, fl).white().outlineRing(stone, inner, CURB, 3);
-    mb.mat(L.CONCRETE, 0, fl).hex('#c4c0b8').outlineRing(bev, stone, CURB, 2);
-    mb.hex('#b8b4ac').outlineSlope(outer, bev, CURB - 0.04, CURB);
-    mb.mat(L.CONCRETE, 0, cut).hex('#a8a49c').outlineWalls(outer, 0, CURB - 0.04, 2);
+    // sidewalk ring, curbstone band, bevel and curb face, all cut at the same points along
+    // the kerb where the street bends (no cracks between them)
+    const [o2, b2, s2, i2] = bendOutlines([outer, bev, stone, inner], T.liftS);
+    mb.mat(swL, 0, fl).white().outlineRing(s2, i2, CURB, 3);
+    mb.mat(L.CONCRETE, 0, fl).hex('#c4c0b8').outlineRing(b2, s2, CURB, 2);
+    mb.hex('#b8b4ac').outlineSlope(o2, b2, CURB - 0.04, CURB);
+    mb.mat(L.CONCRETE, 0, cut).hex('#a8a49c').outlineWalls(o2, -0.06, CURB - 0.04, 2);
     // yards, passages and open ground between the lots
     mb.mat(innerL, 0, innerL === L.GRASS || innerL === L.DIRT ? cut : fl).white();
     this.openGround(mb, blk, ix0, iz0, ix1, iz1);
@@ -619,47 +692,72 @@ export class World {
     mb.setLift(null);
     for (const lot of blk.lots) {
       const top = lot.pad + CURB;
-      mb.mat(innerL, 0, fl).white().flat(lot.x0, lot.z0, lot.x1, lot.z1, top, 4);
-      mb.mat(wallL[0], 0, 0).hex(wallL[1]);
       // edges: start, end, outward normal
       const E = [[lot.x1, lot.z0, lot.x0, lot.z0, 0, -1], [lot.x1, lot.z1, lot.x1, lot.z0, 1, 0], [lot.x0, lot.z1, lot.x1, lot.z1, 0, 1], [lot.x0, lot.z0, lot.x0, lot.z1, -1, 0]];
-      for (const [ax, az, bx, bz, nx, nz] of E) {
-        const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / 1.5));
-        const S = [];
+      const runs = E.map(([ax, az, bx, bz, nx, nz]) => {
+        const len = Math.hypot(bx - ax, bz - az);
+        let n = Math.max(1, Math.ceil(len / 1.5));
+        const S = [], ts = [];
+        for (let q = 0; q <= n; q++) ts.push(q / n);
+        // where a neighbouring plot begins or ends along the edge, the wall changes right there
+        for (const l of blk.lots) {
+          if (l === lot) continue;
+          const px = ax + nx * 0.06, pz = az + nz * 0.06, X = nx === 0;
+          if (X ? pz < l.z0 || pz > l.z1 : px < l.x0 || px > l.x1) continue;
+          for (const v of X ? [l.x0, l.x1] : [l.z0, l.z1]) {
+            const t = (v - (X ? ax : az)) / (X ? bx - ax : bz - az);
+            for (const d of [-0.03 / len, 0.03 / len]) if (t + d > 0.001 && t + d < 0.999) ts.push(t + d);
+          }
+        }
+        ts.sort((p, q) => p - q); n = ts.length - 1;
         for (let q = 0; q <= n; q++) {
-          const t = q / n, x = ax + (bx - ax) * t + nx * 0.06, z = az + (bz - az) * t + nz * 0.06;
+          const t = ts[q], x = ax + (bx - ax) * t + nx * 0.06, z = az + (bz - az) * t + nz * 0.06;
           const other = T.lotAt(x, z, -0.001);
           const o = other && other !== lot ? other.pad + CURB : T.groundY(x, z, this.city.slabCut(x, z));
           S.push([o, !!(other && other !== lot)]);
         }
+        // an edge on the block's own outline (no pavement on that side): the kerb runs along its foot
+        const curbed = nx < 0 ? ax - blk.x0 < 0.02 : nx > 0 ? blk.x1 - ax < 0.02 : nz < 0 ? az - blk.z0 < 0.02 : blk.z1 - az < 0.02;
+        return { S, n, len, curbed, ts };
+      });
+      // (on level ground the curbstone band stays in sight in front of the pad: the two lie in one plane)
+      const [en, ee, es, ew] = runs.map((r) => (r.curbed && r.S.every((q) => q[1] || Math.abs(q[0] + CURB - top) < 0.03) ? 0.2 : 0));
+      mb.mat(innerL, 0, fl).white().flat(lot.x0 + ew, lot.z0 + en, lot.x1 - ee, lot.z1 - es, top, 4);
+      mb.mat(wallL[0], 0, 0).hex(wallL[1]);
+      for (let e = 0; e < 4; e++) {
+        const [ax, az, bx, bz, nx, nz] = E[e], { S, n, len, curbed, ts } = runs[e];
         // merge runs where the ground along the edge is straight (within 4 cm)
         const keys = [0];
         for (let q = 1; q <= n; q++) {
           const a = keys[keys.length - 1];
           let straight = q < n && S[q + 1][1] === S[a][1];
           for (let r = a + 1; straight && r <= q; r++) {
-            const t = (r - a) / (q + 1 - a);
+            const t = (ts[r] - ts[a]) / (ts[q + 1] - ts[a]);
             if (Math.abs(S[r][0] - (S[a][0] + (S[q + 1][0] - S[a][0]) * t)) > 0.04) straight = false;
           }
           if (!straight) keys.push(q);
         }
         for (let k = 0; k < keys.length - 1; k++) {
-          const qa = keys[k], qb = keys[k + 1], t0 = qa / n, t1 = qb / n;
+          const qa = keys[k], qb = keys[k + 1], t0 = ts[qa], t1 = ts[qb];
           const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
           const [o0, l0] = S[qa], [o1, l1] = S[qb];
           const u0 = (len * t0) / 2, u1 = (len * t1) / 2;
+          const foot = curbed ? CURB - 0.09 : -0.1;   // (from the top of the kerb, or a little below the ground)
           // down to lower ground (facing out); damp rises from the ground at its foot
-          if (top - Math.min(o0, o1) > 0.05) {
-            const b0 = Math.min(top, o0) - 0.1, b1 = Math.min(top, o1) - 0.1;
+          if (top - Math.min(o0, o1) > (curbed ? CURB + 0.01 : 0.05)) {
+            const b0 = Math.min(top, Math.min(top, o0) + foot), b1 = Math.min(top, Math.min(top, o1) + foot);
             const ex = x1 - x0, ez = z1 - z0, el = ex * ex + ez * ez || 1;
-            mb.groundRef = (x, z) => { const t = Math.max(0, Math.min(1, ((x - x0) * ex + (z - z0) * ez) / el)); return b0 + 0.1 + (b1 - b0) * t; };
-            mb.quad(x0, b0, z0, x1, b1, z1, x1, top, z1, x0, top, z0, u0, b0 / 2, u1, top / 2);
+            mb.groundRef = (x, z) => { const t = Math.max(0, Math.min(1, ((x - x0) * ex + (z - z0) * ez) / el)); return b0 - foot + (b1 - b0) * t; };
+            // (a little inside the plot's edge: the kerb, a neighbour's wall and the house's own
+            // wall stand in the plane of the edge itself)
+            const ix = nx * 0.025, iz = nz * 0.025;
+            mb.quad(x0 - ix, b0, z0 - iz, x1 - ix, b1, z1 - iz, x1 - ix, top, z1 - iz, x0 - ix, top, z0 - iz, u0, b0 / 2, u1, top / 2);
           }
           // holding back higher open ground (facing in), from the pad up
           if (!l0 && !l1 && Math.max(o0, o1) - top > 0.05) {
             const h0 = Math.max(top, o0), h1 = Math.max(top, o1);
             mb.groundRef = () => top;
-            mb.quad(x1, top - 0.05, z1, x0, top - 0.05, z0, x0, h0, z0, x1, h1, z1, u1, top / 2, u0, Math.max(h0, h1) / 2);
+            mb.quad2(x1, top - 0.05, z1, x0, top - 0.05, z0, x0, h0, z0, x1, h1, z1, u1, top / 2, u0, Math.max(h0, h1) / 2);
           }
           mb.groundRef = null;
         }
@@ -821,7 +919,15 @@ export class World {
     ctx.walkY = (x, z) => liftW(x, 0, z);
     this.poolGround(gb);
     // each building's detail sits on its pad
-    for (const lot of ch.lots) if (lot.b) { ctx.setLift(T.liftLot(lot)); buildDetail(lot.b, ctx); yield; }
+    // (on its own plot a building's things stand on that plot's pad, up to the very edge, where
+    // a higher neighbour begins)
+    for (const lot of ch.lots) if (lot.b) {
+      ctx.setLift(T.liftLot(lot));
+      ctx.walkLift = T.walkLot(lot, liftW);
+      buildDetail(lot.b, ctx);
+      yield;
+    }
+    ctx.walkLift = liftW;
     // steps, railings and weep holes where the pads stand above the street
     ctx.setLift(null);
     for (const lot of ch.lots) slopeDetail(city, lot, ctx);
@@ -1062,7 +1168,7 @@ export class World {
             if (blk.dtype === 'oldtown' && rng.chance(0.5)) {
               const lo = o < 0.35 ? -0.3 : 0.3; // (on the lane side when the pole stands close to a wall)
               const lx = x + (sd.ax === 'z' ? sd.inward * lo : 0), lz = z + (sd.ax === 'x' ? sd.inward * lo : 0);
-              if (openAir(ctx, lx - 0.24, 2.6, lz - 0.24, lx + 0.24, 3.3, lz + 0.24)) chochin(ctx, lx, 3.2, lz, thr(), 0.9);
+              if (openAir(ctx, lx - 0.24, 2.6, lz - 0.24, lx + 0.24, 3.3, lz + 0.24)) chochin(ctx, lx, 3.2, lz, thr(), 0.9, 'lantern', 0, [x - lx, z - lz]);
             } else streetLamp(ctx, x, z, yawOut, 'pole', thr());
           }
           this.poleLine(blk, sd, e, poles, pos, ctx, crng);
@@ -1074,12 +1180,15 @@ export class World {
       } else if (e.kind === 'alley') {
         // lantern strings across alleys in nightlife districts
         if ((blk.dtype === 'entertainment' || blk.dtype === 'neon' || blk.dtype === 'oldtown') && (sd.k === 'n' || sd.k === 'w')) {
+          // (each hangs from the line, which is tied to a cross wire at both ends)
+          const w0 = sd.a0 + 2, w1 = sd.a1 - 2, wY = (a) => { const t = Math.floor(((a - w0) / (w1 - w0)) * 6) / 6, y = (q) => 4.1 - 1.2 * q * (1 - q); return y(t) + (y(t + 1 / 6) - y(t)) * (((a - w0) / (w1 - w0) - t) * 6); };
           for (let a = sd.a0 + 3; a < sd.a1 - 2; a += 2.2) {
-            const [x, z] = pos(a, -e.w / 2);
-            chochin(ctx, x, 3.4 + Math.sin(a * 0.7) * 0.15, z, thr() * 0.6, 0.75);
+            const [x, z] = pos(a, -e.w / 2), y = wY(a);
+            chochin(ctx, x, y - 0.62 - Math.abs(Math.sin(a * 0.7)) * 0.2, z, thr() * 0.6, 0.75, 'lantern', y);
           }
-          const [xa, za] = pos(sd.a0 + 2, -e.w / 2), [xb, zb] = pos(sd.a1 - 2, -e.w / 2);
+          const [xa, za] = pos(w0, -e.w / 2), [xb, zb] = pos(w1, -e.w / 2);
           wire(ctx.mb, { x: xa, y: 4.1, z: za }, { x: xb, y: 4.1, z: zb }, 0.3, 0.02);
+          for (const a of [w0, w1]) { const p = pos(a, 0.05), q = pos(a, -e.w - 0.05); this.crossWire(ctx, p[0], p[1], q[0], q[1], 4.1); }
         }
         if (sd.k === 'n' || sd.k === 'w') this.acrossCables(blk, sd, e, pos, ctx, blk.dtype === 'towers' || blk.dtype === 'upscale' ? 0 : 2 + Math.floor(len / (DIRTY_DT[blk.dtype] ? 9 : 14)));
         // lit standing signs outside the bars and snacks along nightlife alleys
@@ -1126,7 +1235,14 @@ export class World {
     if (night && rng.chance(0.75)) {
       const e = SIGNS.hsign[Math.floor(rng.next() * SIGNS.hsign.length)];
       const sw = Math.min(W + 0.6, 3.2), sh = sw / e.aspect;
-      F.use(mb).mat(L.METAL).hex('#2a2a2e').box(-0.3, 3.4, -0.1, W + 0.3, 3.5, 0.05);
+      F.use(mb).mat(L.METAL).hex('#2a2a2e').box(-0.3, 3.4, -0.1, W + 0.3, 3.5, 0.05, { bottom: true });
+      // (posts at its ends where the houses stand back from the mouth)
+      for (const x of [-0.05, W + 0.05]) {
+        const px = F.wx(x, -0.02), pz = F.wz(x, -0.02);
+        if (this.hitsBuilding(px - 0.2, pz - 0.2, px + 0.2, pz + 0.2, 3.35, 3.5, 0)) continue;
+        F.use(mb).mat(L.METAL).hex('#2a2a2e').box(x - 0.045, -0.4, -0.065, x + 0.045, 3.42, 0.025);
+        F.box(ctx, x - 0.045, 0, -0.065, x + 0.045, 3.42, 0.025);
+      }
       F.use(ctx.sb).mat(0, 2.2, 0, rng.range(0.02, 0.2)).white().sign(W / 2, 3.5, 0.06, sw, Math.min(0.9, sh), 0, e, false);
       ctx.sb.reset();
       F.light(ctx, W / 2, 3.4, 0.8, lin(rng.pick(['#ffb070', '#ff8ab0', '#fff0d0'])), 1.6, 7, 0.1, { pool: 2.6, halo: 0.3, poolI: 0.5 });
@@ -1136,12 +1252,15 @@ export class World {
     const yW = rng.range(3.0, 3.6);
     const xs = rng.range(0.3, 0.7) * W;
     if (lanterns) {
-      wire(mb, { x: F.wx(xs, -0.5), y: yW + 0.2, z: F.wz(xs, -0.5) }, { x: F.wx(xs, -D + 1), y: yW + 0.2, z: F.wz(xs, -D + 1) }, 0.25, 0.015);
+      wire(mb, { x: F.wx(xs, -0.5), y: yW + 0.45, z: F.wz(xs, -0.5) }, { x: F.wx(xs, -D + 1), y: yW + 0.45, z: F.wz(xs, -D + 1) }, 0.2, 0.015);
+      for (const z of [-0.5, -D + 1]) this.crossWire(ctx, F.wx(-0.05, z), F.wz(-0.05, z), F.wx(W + 0.05, z), F.wz(W + 0.05, z), yW + 0.45);
+      const wY = (z) => { const q = Math.max(0, Math.min(1, (z + 0.5) / (1.5 - D))), t = Math.min(5, Math.floor(q * 6)) / 6, y = (r) => yW + 0.45 - 0.8 * r * (1 - r); return y(t) + (y(t + 1 / 6) - y(t)) * (q - t) * 6; };
       const red = blk.dtype === 'entertainment' || blk.dtype === 'oldtown';
       for (let z = -1.2; z > -D + 1; z -= rng.range(2.2, 3.4)) {
-        if (red) chochin(ctx, F.wx(xs, z), yW - 0.15, F.wz(xs, z), rng.range(0, 0.25), 0.7);
+        if (red) chochin(ctx, F.wx(xs, z), wY(z) - 0.52, F.wz(xs, z), rng.range(0, 0.25), 0.7, 'lantern', wY(z));
         else {
-          F.use(mb).mat(L.WHITE, 3, 0, rng.range(0, 0.3)).hex('#ffe2b0').box(xs - 0.06, yW - 0.1, z - 0.06, xs + 0.06, yW + 0.02, z + 0.06);
+          mb.at(F.wx(xs, z), 0, F.wz(xs, z), F.yaw).mat(L.WHITE, 3, 0, rng.range(0, 0.3)).hex('#ffe2b0').box(-0.06, wY(z) - 0.17, -0.06, 0.06, wY(z) - 0.05, 0.06, { bottom: true });
+          mb.mat(L.METAL).hex('#1c1c1c').box(-0.02, wY(z) - 0.06, -0.02, 0.02, wY(z) + 0.01, 0.02);
           mb.reset();
         }
         if (Math.abs(z + 1.2) < 0.01 || rng.chance(0.35)) F.light(ctx, xs, yW - 0.3, z, lin(red ? '#ff9a5a' : '#ffd8a0'), 1.1, 5.5, 0.1, { pool: 2.2, halo: red ? 0 : 0.25, poolI: 0.45 });
@@ -1176,8 +1295,7 @@ export class World {
     // a standing sign at the mouth
     if (night && rng.chance(0.6)) {
       const e = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
-      F.use(ctx.sb).mat(0, 2.2, 0, 0.1).white().sign(W - 0.35, 0.1, -0.4, 0.32, 1.2, 0, e, true, false);
-      ctx.sb.reset();
+      footSign(ctx, F, W - 0.35, -0.4, 0.32, 1.2, e, 2.2, 0.1);
     }
   }
 
@@ -1407,6 +1525,22 @@ export class World {
   }
 
   // Does a box (world x/z, heights over the ground at its centre) run into a building?
+  // a thin wire from wall to wall over an alley, with a post where there is no wall to tie it to
+  crossWire(ctx, ax, az, bx, bz, y) {
+    const l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, e = [];
+    for (const [x, z, s] of [[ax, az, -1], [bx, bz, 1]]) {
+      let q = null;
+      for (let d = 0; d < 1.3 && q === null; d += 0.1) if (this.hitsBuilding(x + ux * s * d - 0.02, z + uz * s * d - 0.02, x + ux * s * d + 0.02, z + uz * s * d + 0.02, y - 0.1, y + 0.1, 0)) q = d;
+      const X = x + ux * s * (q === null ? 0 : q + 0.05), Z = z + uz * s * (q === null ? 0 : q + 0.05);
+      if (q === null) {
+        ctx.mb.reset().mat(L.METAL).hex('#4a4e52').cyl(X, 0, Z, 0.04, 0.035, y + 0.06, 6, 1).reset();
+        ctx.seg(X, Z, X, Z, 0, y, 0.05);
+      }
+      e.push({ x: X, y, z: Z });
+    }
+    wire(ctx.mb, e[0], e[1], 0.04, 0.015);
+  }
+
   hitsBuilding(x0, z0, x1, z1, y0 = 0, y1 = 1e4, tol = 0.03) {
     const city = this.city, g = city.chunkGrid;
     const gy = city.terrain.groundY((x0 + x1) / 2, (z0 + z1) / 2);
@@ -1516,20 +1650,27 @@ export class World {
     }
     const tess = mb.liftTess;
     mb.liftTess = true;
-    mb.reset().white().mat(L.GRASS, 0, F_GROUND).flat(r.x0 + 2, r.z0 + 2, r.x1 - 2, r.z1 - 2, 0.02, 4);
+    mb.reset().white().mat(L.GRASS, 0, F_GROUND).flat(r.x0 + 2, r.z0 + 2, r.x1 - 2, r.z1 - 2, 0.05, 4);
     mb.liftTess = tess;
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
     // playground: slide, swings, sandbox
     mb.mat(L.PAINT).hex('#e8a020');
     mb.box(cx - 1.2, 0, cz - 0.6, cx - 0.2, 2, cz + 0.6);
+    // (the chute: a tray with raised sides, open underneath, on two legs)
     mb.hex('#3a8ae8').quad(cx - 0.2, 2, cz - 0.5, cx - 0.2, 2, cz + 0.5, cx + 2.5, 0.3, cz + 0.5, cx + 2.5, 0.3, cz - 0.5);
+    mb.quad(cx - 0.2, 1.95, cz + 0.5, cx - 0.2, 1.95, cz - 0.5, cx + 2.5, 0.25, cz - 0.5, cx + 2.5, 0.25, cz + 0.5);
+    for (const q of [-0.5, 0.5]) mb.beam(cx - 0.2, 2.06, cz + q, cx + 2.5, 0.36, cz + q, 0.06, 0.24);
+    mb.box(cx + 2.38, 0, cz - 0.5, cx + 2.46, 0.32, cz - 0.42).box(cx + 2.38, 0, cz + 0.42, cx + 2.46, 0.32, cz + 0.5);
     ctx.box(cx - 1.2, 0, cz - 0.6, cx - 0.2, 2, cz + 0.6);
+    ctx.ramp(cx - 0.2, 0.3, cz - 0.53, cx + 2.5, 2, cz + 0.53, 1, 0, 0.2);
     mb.mat(L.METAL).hex('#d84a3a');
     const sx = cx - 5, sz = cz + 4;
     mb.beam(sx - 2, 0, sz, sx - 1.5, 2.4, sz, 0.08, 0.08).beam(sx + 2, 0, sz, sx + 1.5, 2.4, sz, 0.08, 0.08);
     mb.beam(sx - 1.5, 2.4, sz, sx + 1.5, 2.4, sz, 0.08, 0.08);
     ctx.seg(sx - 2, sz, sx - 1.5, sz, 0, 2.4, 0.08); ctx.seg(sx + 1.5, sz, sx + 2, sz, 0, 2.4, 0.08);
     mb.hex('#333').box(sx - 1, 0.45, sz - 0.2, sx - 0.4, 0.5, sz + 0.2).box(sx + 0.4, 0.45, sz - 0.2, sx + 1, 0.5, sz + 0.2);
+    mb.mat(L.METAL).hex('#9aa0a4');
+    for (const q of [-0.96, -0.44, 0.44, 0.96]) mb.pipe(sx + q, 0.5, sz, sx + q, 2.38, sz, 0.012, 3);   // (the chains)
     mb.mat(L.DIRT).hex('#d8c8a0').box(cx + 3, 0, cz - 5, cx + 6, 0.2, cz - 2, { tile: 2 });
     mb.reset();
     // a ring of trees with shrubs between them, so the park reads as a green island
@@ -1572,8 +1713,12 @@ export class World {
       // four corner poles; heads face the approaching traffic
       const hx = n.wx / 2 + 1.2, hz = n.wz / 2 + 1.2;
       const corners = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]];
+      // (two junctions run into each other where the side streets do not quite line up: no pole
+      // stands on the other one's roadway, and a corner the two share gets one pole)
+      const twins = this.signalTwins(n);
       corners.forEach(([ox, oz], i) => {
         const x = n.x + ox, z = n.z + oz;
+        if (twins.some((m) => { const ax = Math.abs(x - m.x), az = Math.abs(z - m.z); return (ax < m.wx / 2 + 0.3 && az < m.wz / 2 + 0.3) || (m.id < n.id && Math.abs(ax - m.wx / 2 - 1.2) < 2.6 && Math.abs(az - m.wz / 2 - 1.2) < 2.6); })) return;
         if (this.city.blockedAt(x, z, 1) || this.hitsBuilding(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, 6)) return;
         const mb = ctx.mb;
         mb.reset().mat(L.METAL).hex('#8a9096').cyl(x, 0, z, 0.1, 0.09, 5.8, 6, 1);
@@ -1594,7 +1739,7 @@ export class World {
           mb.beam(x, 5.6, z, hxw, 5.6, hzw, 0.1, 0.1);
           mb.at(hxw, 5.25, hzw, yaw).mat(L.METAL).hex('#3a3e44').box(-1.0, 0, -0.18, 1.0, 0.5, 0.0);
           mb.hex('#111').box(-1.2, 0.48, -0.25, 1.2, 0.52, 0.05);
-          for (const lx of [-0.65, 0, 0.65]) mb.hex('#1a1a1a').cyl(lx, 0.25, 0.0, 0.17, 0.17, 0.01, 8, 0);
+          for (const lx of [-0.65, 0, 0.65]) mb.hex('#1a1a1a').zcyl(lx, 0.25, 0.0, 0.012, 0.17, 12, false);
           mb.reset();
           ctx.signals.push({ kind: 'car', x: hxw, y: 5.5 + (ctx.liftFn ? ctx.liftFn(hxw, 5.5, hzw) : 0), z: hzw, yaw, node: n, axis: alongX ? 'x' : 'z' });
         }
@@ -1608,7 +1753,7 @@ export class World {
         // street name plate
         if (rng.chance(0.5)) {
           const pl = SIGN_BY_KEY['plaque_' + (this.city.districtAt(n.x, n.z).id)];
-          if (pl) { ctx.sb.at(x, 0, z, yaw + Math.PI).mat(0, 0.3, 0, 1).white().sign(0, 4.2, 0.12, 1.1, 0.42, 0, pl, true, false); ctx.sb.reset(); }
+          if (pl) { ctx.sb.at(x, 0, z, yaw + Math.PI).mat(0, 0.3, 0, 1).white().sign(0, 4.2, 0.105, 1.1, 0.42, 0, pl, true, false); ctx.sb.reset(); mb.at(x, 0, z, yaw + Math.PI).mat(L.METAL).hex('#6a6e72').box(-0.12, 4.38, -0.11, 0.12, 4.44, 0.1, { bottom: true }).reset(); }
         }
       });
       // tactile paving + extra lamps at big crossings
@@ -1616,7 +1761,7 @@ export class World {
         for (const [ox, oz] of corners) {
           const x = n.x + ox * 1.05, z = n.z + oz * 1.05;
           if (this.city.waySD(x, z) < 1.3) continue;
-          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff').flat(x - 0.9, z - 0.9, x + 0.9, z + 0.9, 0.005, 0.6);
+          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff').flat(x - 0.9, z - 0.9, x + 0.9, z + 0.9, 0.012, 0.6);
         }
       }
     } else if (n.roads.length >= 2 && n.roads.every((r) => r.kind === 'lane' || r.kind === 'alley' || r.kind === 'street')) {

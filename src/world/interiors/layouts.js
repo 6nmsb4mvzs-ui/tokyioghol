@@ -1190,7 +1190,8 @@ export function elevatorCore(ib, cx, cw, cd, n, o = {}) {
     cp.solid(carW / 2, 0, -0.05, carW / 2 + 0.15, dh + 0.3, cz1);
     cp.solid(-carW / 2, 0, -0.05, carW / 2, dh + 0.3, 0.0);
     cp.solid(-carW / 2 - 0.15, dh + 0.25, -0.05, carW / 2 + 0.15, H, cz1 + 0.2);
-    cp.item(carW / 2 - 0.4, 1.2, cz1 * 0.5 + 0.2, { label: 'Floor buttons', act: 'lift', text: rng.pick(['The buttons for the upper floors need a key card. You press "1" and the doors open again.', 'Floors 2 to 12 light up and go dark again. A key card reader blinks red.']), r: 0.7 });
+    cp.item(carW / 2 - 0.4, 1.2, cz1 * 0.5 + 0.2, { label: 'Choose a floor', act: 'lift', r: 1.0 });
+    (ib.cabs || (ib.cabs = [])).push({ cx: ex, cz: z0 + 0.05 + cz1 / 2, hw: carW / 2, hd: cz1 / 2 });
     cp.light(0, dh, cz1 * 0.5, '#fff8ec', 0.8, 2.5, { grp: 'lift' });
     cp.end();
     // the wall of the core around this car's doorway

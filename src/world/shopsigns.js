@@ -53,13 +53,13 @@ export function board(ctx, F, v, x0, x1, y0, y1, d = 0.09, o = {}) {
   F.use(mb);
   // the panel
   if (s.style === 'lit') {
-    mb.mat(L.METAL).hex('#3a3c40').box(x0, y0, 0, x1, y1, d - 0.012, { bottom: true });
+    mb.mat(L.METAL).hex('#3a3c40').box(x0, y0, 0, x1, y1, d - 0.012, { sides: 14, bottom: true });
     mb.mat(L.WHITE, 0.5, 0, phase).hex(s.bg).box(x0 + 0.025, y0 + 0.025, d - 0.02, x1 - 0.025, y1 - 0.025, d, { sides: 15, bottom: true });
   } else if (s.style === 'plank') {
-    mb.mat(L.WOOD).hex(s.bg).box(x0, y0, 0, x1, y1, d, { bottom: true });
+    mb.mat(L.WOOD).hex(s.bg).box(x0, y0, 0, x1, y1, d, { sides: 14, bottom: true });
     mb.hex('#2a1c12').box(x0 - 0.04, y1, 0, x1 + 0.04, y1 + 0.05, d + 0.06, { bottom: true }).box(x0 - 0.02, y0 - 0.03, 0, x1 + 0.02, y0, d + 0.02, { bottom: true });
-  } else if (s.bg) mb.mat(L.PAINT, pale ? 0.42 : 0, 0, phase).hex(s.bg).box(x0, y0, 0, x1, y1, d * 0.6, { bottom: true });
-  const z = s.style === 'plain' ? (s.bg ? d * 0.6 : 0) : d;
+  } else if (s.bg) mb.mat(L.PAINT, pale ? 0.42 : 0, 0, phase).hex(s.bg).box(x0, y0, 0, x1, y1, d * 0.6, { sides: 14, bottom: true });
+  const z = s.style === 'plain' || s.style === 'tube' ? (s.bg ? d * 0.6 : 0) : d;
   // an image the player has put in for this shop takes the place of the lettering
   const own = ownSign(name);
   if (own) { F.use(sb).mat(0, 0.75, 0, phase).white(); writeOwn(sb, own, (x0 + x1) / 2, (y0 + y1) / 2, z + 0.02, W * 0.94, H * 0.92); mb.reset(); sb.reset(); return; }
@@ -97,8 +97,8 @@ export function board(ctx, F, v, x0, x1, y0, y1, d = 0.09, o = {}) {
   if (s.style === 'tube') {
     const t = 0.018, i = 0.05;
     F.use(mb).mat(L.WHITE, 2.4, 0, phase).hex(s.ink);
-    mb.box(x0 + i, y0 + i, d, x1 - i, y0 + i + t, d + t, { sides: 15, bottom: true }).box(x0 + i, y1 - i - t, d, x1 - i, y1 - i, d + t, { sides: 15, bottom: true });
-    mb.box(x0 + i, y0 + i, d, x0 + i + t, y1 - i, d + t, { sides: 15 }).box(x1 - i - t, y0 + i, d, x1 - i, y1 - i, d + t, { sides: 15 });
+    mb.box(x0 + i, y0 + i, z, x1 - i, y0 + i + t, z + t, { sides: 15, bottom: true }).box(x0 + i, y1 - i - t, z, x1 - i, y1 - i, z + t, { sides: 15, bottom: true });
+    mb.box(x0 + i, y0 + i, z, x0 + i + t, y1 - i, z + t, { sides: 15 }).box(x1 - i - t, y0 + i, z, x1 - i, y1 - i, z + t, { sides: 15 });
   }
   mb.reset(); sb.reset();
 }
@@ -137,7 +137,7 @@ export function bracketSign(ctx, b, F, v, x, y) {
 export function nameBoards(ctx, b, rng, helpers) {
   const L0 = (b.venues || []).filter((v) => v.front && v.kind !== 'core' && v.kind !== 'home' && v.kind !== 'konbini' && v.kind !== 'walkup' && v.name && v.k === undefined);
   const done = [];
-  for (const v of L0) {
+  for (const v of L0) ctx.onWall(v.Fp, () => {
     const F = v.Fp, f = v.front, x0 = f.x0 + 0.05, x1 = f.x1 - 0.05, top = f.top, W = x1 - x0;
     const s = signOf(v);
     const y1 = top - 0.1, H = Math.min(top > 4.8 ? 1.15 : 0.92, Math.max(0.42, (top - 2.72) * 0.62)) * (s.style === 'plain' && !s.bg ? 0.7 : 1);
@@ -155,7 +155,7 @@ export function nameBoards(ctx, b, rng, helpers) {
       const left = s.h & 32, y = Math.max(2.55, y1 - H - 0.62);
       bracketSign(ctx, b, F, v, left ? x0 + 0.12 : x1 - 0.12, y) || bracketSign(ctx, b, F, v, left ? x1 - 0.12 : x0 + 0.12, y);
     }
-  }
+  });
   // places behind a plain door: a small board over it
   for (const v of b.venues || []) {
     if (v.front || !v.sdoor || !v.name || v.kind === 'core' || v.kind === 'home' || v.k !== undefined) continue;

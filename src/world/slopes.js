@@ -101,6 +101,7 @@ export function slopeDetail(city, lot, ctx) {
           const p0 = rail[0], p1 = rail[rail.length - 1];
           mb.pipe(p0[0], p0[1] + 0.9, p0[2], p1[0], p1[1] + 0.9, p1[2], 0.024, 6);
           for (const p of [p0, rail[rail.length >> 1], p1]) mb.pipe(p[0], p[1], p[2], p[0], p[1] + 0.9, p[2], 0.02, 5);
+          for (let i = 0; i + 1 < rail.length; i++) { const p = rail[i], q = rail[i + 1]; ctx.seg(p[0], p[2], q[0], q[2], Math.min(p[1], q[1]), Math.max(p[1], q[1]) + 0.88, 0.04); }
         }
         stepAt = [dir > 0 ? [land0, s] : [s, land1]];
       }
@@ -122,7 +123,7 @@ export function slopeDetail(city, lot, ctx) {
         // weep hole: a short PVC drain pipe through the wall, with a stain below it
         const y = g + 0.35 + hashF(lot.id, q, 5) * 0.25;
         mb.setLift(null).reset().mat(L.PAINT).hex('#3d4044');
-        mb.pipe(x + nx * 0.02, y, z + nz * 0.02, x + nx * 0.14, y - 0.01, z + nz * 0.14, 0.045, 6);
+        mb.pipe(x - nx * 0.1, y + 0.01, z - nz * 0.1, x + nx * 0.14, y - 0.01, z + nz * 0.14, 0.045, 6, true);
       }
       const inStep = stepAt && k === lot.front && stepAt.some((q) => s > q[0] - 0.3 && s < q[1] + 0.3);
       fence.push(drop > 1.0 && !inStep && !walled(x, z, nx, nz, other) && (!other || other.pad + 0.8 < lot.pad) ? s : null);

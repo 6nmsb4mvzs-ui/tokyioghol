@@ -2,6 +2,7 @@
 // around the corners, and faceSegments() exposes the exact texture mapping so that
 // detail geometry (sills, frames, AC units ...) can line up with the painted windows.
 import { L, LAYER_META } from '../gfx/textures.js';
+import { SHOP_KIND } from '../gfx/shopglass.js';
 import { rrOutline } from '../gfx/builder.js';
 import { clamp } from '../core/rng.js';
 
@@ -41,6 +42,16 @@ export function assignCorners(b, rng) {
     if (rc.every((v) => v < 0.01)) continue;
     s.rc = rc;
     s.seg = seg;
+    // round a wide corner the ground floor runs on: glass on one half and a wall of windows on
+    // the other would meet in the middle of the curve
+    if (s.y0 < 1) for (let k = 0; k < 4; k++) {
+      if (rc[k] < ARC) continue;
+      const p = s.f['nwse'[k]], q = s.f['nwse'[(k + 1) % 4]];
+      if (!p || !q || (p.g >= 0) === (q.g >= 0)) continue;
+      const [has, not] = p.g >= 0 ? [p, q] : [q, p];
+      not.g = has.g; not.gh = has.gh;
+      if (has.gt !== undefined) not.gt = has.gt;
+    }
   }
   // keep projecting blade signs off rounded front corners
   const s0 = b.shells[0];
@@ -50,6 +61,35 @@ export function assignCorners(b, rng) {
     for (const fs of b.farSigns) if (fs.kind === 'vsign') fs.x = clamp(fs.x, rmax + 0.5, (fs.F || b.F).W - rmax - 0.5);
   }
 }
+
+// Corners rounder than this are a face of their own, with whole windows round the curve
+const ARC = 1.5;
+
+// How tall the ground floor of a shell is where one of its faces has a shop front, a lobby...
+// (0: none has). Its other faces have their lowest row of windows as tall as that, so the
+// storeys line up all the way round.
+export function groundRow(s) {
+  let h = 0;
+  if (s.y0 < 1) for (const k of ['n', 'w', 's', 'e']) { const f = s.f[k]; if (f && f.g >= 0 && f.gh > h) h = f.gh; }
+  return h;
+}
+// height over the first row of a face at which row v (in repeats of the texture) begins
+function rowY(M, v) {
+  const t = 1 / M.vs;
+  if (!M.tall) return v * t;
+  const n = M.meta.floors, r = v * n, fh = t / n;
+  return r <= 1 ? r * M.tall : M.tall + (r - 1) * fh;
+}
+export const rowAt = (s, M, v) => (M.g ? M.gTop : s.y0) + rowY(M, v);
+
+// What the shader has to know to put a room behind the glass of a ground floor (aData.w): how
+// many bays the front has and how wide they are, and whether a shop is let behind a lobby's
+// glass. Its v runs from a number of its own, so no two places get the same room.
+export function shopData(layer, nb, len, s) {
+  if (!SHOP_KIND[LAYER_META[layer].name]) return 1;
+  return 2 + nb + Math.min(0.49, len / nb / 16) + (s.shops ? 0.5 : 0);
+}
+export const shopSeed = (fo) => (fo[0] * 7 + fo[1] * 13) % 251;
 
 // Texture mapping of one face (straight part only)
 function faceMap(f, len, s) {
@@ -61,6 +101,7 @@ function faceMap(f, len, s) {
     M.g = true;
     M.gTop = Math.min(s.y1, s.y0 + f.gh);
     M.ug1 = nb / (mg.bays || 1);
+    M.gw = shopData(f.g, nb, len, s);
   }
   const m = LAYER_META[f.L];
   M.meta = m;
@@ -69,7 +110,9 @@ function faceMap(f, len, s) {
     M.bays = true;
     M.nb = nb;
     M.uu1 = nb / m.bays;
+    M.shop = SHOP_KIND[m.name] ? shopData(f.L, nb, len, s) : 0;
     M.vs = 1 / (f.fh * m.floors);
+    if (!M.g) { const t = groundRow(s); if (Math.abs(t - f.fh) > 0.05 && t > 0) M.tall = t; }
   } else {
     M.t = m.tile || 4;
     M.uu1 = len / M.t;
@@ -101,14 +144,31 @@ function strip(mb, ax, az, bx, bz, nax, naz, nbx, nbz, s, M, occ, ug0, ug1, uu0,
   let y0 = s.y0;
   const y1 = s.y1;
   if (M.g) {
-    mb.mat(f.g, 0, 0, 1.0).hex(f.gt || '#ffffff');
-    mb.wallN(ax, az, bx, bz, y0, M.gTop, nax, naz, nbx, nbz, ug0, 0, ug1, 1);
+    const v = shopSeed(fo);
+    mb.mat(f.g, 0, 0, M.gw).hex(f.gt || '#ffffff');
+    mb.wallN(ax, az, bx, bz, y0, M.gTop, nax, naz, nbx, nbz, ug0, v, ug1, v + 1);
     y0 = M.gTop;
     if (y0 >= y1 - 0.01) return;
   }
+  if (M.shop) {
+    // (a konbini: its whole front is one)
+    const v = shopSeed(fo);
+    mb.mat(f.L, 0, 0, M.shop).hex(f.t || s.tint || '#ffffff');
+    mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, uu0, v, uu1, v + (y1 - y0) * M.vs);
+    return;
+  }
   mb.mat(f.L, 0, 0, occ).hex(f.t || s.tint || '#ffffff');
   const [fu, fv] = fo;
-  if (M.bays) mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, fu + uu0, fv, fu + uu1, fv + (y1 - y0) * M.vs);
+  if (M.bays) {
+    let v = fv;
+    if (M.tall) {
+      const yt = Math.min(y1, y0 + M.tall), dv = (yt - y0) / M.tall / M.meta.floors;
+      mb.wallN(ax, az, bx, bz, y0, yt, nax, naz, nbx, nbz, fu + uu0, v, fu + uu1, v + dv);
+      v += dv; y0 = yt;
+      if (y0 >= y1 - 0.01) return;
+    }
+    mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, fu + uu0, v, fu + uu1, v + (y1 - y0) * M.vs);
+  }
   else mb.wallN(ax, az, bx, bz, y0, y1, nax, naz, nbx, nbz, fu + uu0, fv + y0 / M.t, fu + uu1, fv + y1 / M.t);
 }
 
@@ -129,11 +189,15 @@ export function drawRoundedShell(mb, s, occ, fo = [[0, 0], [0, 0], [0, 0], [0, 0
     const ox = cx + sx * r, oz = cz + sz * r;
     const dl = (r * Math.PI / 2) / seg;
     const half = Math.ceil(seg / 2);
+    // a wide curve: whole bays of its own (seeded like a fifth to eighth face)
+    const wide = r >= ARC && P.M && N.M && P.f.L === N.f.L && P.f.g === N.f.g && P.f.t === N.f.t ? faceMap(P.f, seg * dl, s) : null;
+    const fw = wide && [fo[k][0] + 388, fo[k][1]];
     for (let i = 0; i < seg; i++) {
       const ta = a0 - (i / seg) * Math.PI / 2, tb = a0 - ((i + 1) / seg) * Math.PI / 2;
       const ca = Math.cos(ta), sa = Math.sin(ta), cb = Math.cos(tb), sb = Math.sin(tb);
       const ax = ox + ca * r, az = oz + sa * r, bx = ox + cb * r, bz = oz + sb * r;
-      if (i < half) {
+      if (wide) strip(mb, ax, az, bx, bz, ca, sa, cb, sb, s, wide, occ, i * dl * wide.ugpm, (i + 1) * dl * wide.ugpm, i * dl * wide.uupm, (i + 1) * dl * wide.uupm, fw);
+      else if (i < half) {
         const M = MP;
         const ug = M.g ? M.ug1 : 0, uu = M.uu1;
         const d0 = i * dl, d1 = (i + 1) * dl;
@@ -180,7 +244,7 @@ export function forEachWindow(s, q, fn, maxY = Infinity) {
   const floors = M.meta.floors;
   for (let iv = 0; iv < nV; iv++) {
     for (const w of M.meta.wins) {
-      const y0 = yS + (iv + w.v0) * tileH, y1 = yS + (iv + w.v1) * tileH;
+      const y0 = yS + rowY(M, iv + w.v0), y1 = yS + rowY(M, iv + w.v1);
       if (y1 > s.y1 - 0.05 || y1 > maxY) continue;
       const fl = iv * floors + Math.floor(w.v0 * floors);
       for (let iu = 0; iu < nU; iu++) {

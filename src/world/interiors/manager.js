@@ -215,7 +215,18 @@ export class Interiors {
     (B && B.cabs || []).forEach((c, i) => { const d = Math.hypot(lx - c.cx, lz - c.cz); if (d < bd) { bd = d; best = i; } });
     if (best < 0) return null;
     const c = B.cabs[best];
-    return { i: best, c, lx, lz, in: Math.abs(lx - c.cx) < c.hw && lz - c.cz < c.hd - 0.12 && lz - c.cz > -c.hd - 0.1 };
+    // (half in the doorway counts as well: the ride pulls one in, see stepRide)
+    return { i: best, c, lx, lz, in: Math.abs(lx - c.cx) < c.hw + 0.05 && lz - c.cz < c.hd + 0.16 && lz - c.cz > -c.hd - 0.1 };
+  }
+  // the open venue in whose lift car somebody stands (its room box may touch another room's)
+  cabHere(p) {
+    for (const v of this.open) {
+      const B = this.built.get(v.id), b = v.box;
+      if (!B || !B.cabs || p.y < b.y0 - 0.5 || p.y > b.y0 + 2.2) continue;
+      const c = this.cabAt(v, p);
+      if (c && c.in) return v;
+    }
+    return null;
   }
   cabDoor(v, c) {
     const B = this.built.get(v.id);
@@ -230,7 +241,9 @@ export class Interiors {
     if (!cab || !cab.in) return 'Step into the lift first.';
     const s = this.cabDoor(v, cab.c), cur = v.floor || 0;
     if (k === cur) { s.force = false; this.setDoor(s, 1); return null; }
-    const dest = liftStop(v.b, k);
+    // (down again to the hall one came from: a hotel's reception and the hall beside it both have lifts)
+    if (!cur) this.hall0 = v;
+    const dest = k === 0 && this.hall0 && this.hall0.b === v.b ? this.hall0 : liftStop(v.b, k);
     if (!dest) return 'That button does nothing.';
     if (k && !v.b.corr) this.wake(v.b, k); else if (v.b.corr) this.addDyn(dest);
     s.force = true; s.callT = -1; this.setDoor(s, 0);
@@ -244,6 +257,12 @@ export class Interiors {
     R.t += dt;
     if (R.phase === 'close') {
       const c = this.cabAt(R.from, p);
+      // out of the way of the doors, and off the walls
+      if (c && c.in) {
+        const h = c.c, m = 0.33, wx = Math.max(-h.hw + m, Math.min(h.hw - m, c.lx - h.cx)) + h.cx, wz = Math.max(-h.hd + m, Math.min(h.hd - m, c.lz - h.cz)) + h.cz;
+        const ex = wx - c.lx, ez = wz - c.lz, d = Math.hypot(ex, ez);
+        if (d > 0.002) { const q = Math.min(1, dt * 1.4 / d), F = R.from.F, y = player.pos.y; p.x += F.wx(c.lx + ex * q, c.lz + ez * q) - F.wx(c.lx, c.lz); p.z += F.wz(c.lx + ex * q, c.lz + ez * q) - F.wz(c.lx, c.lz); p.y = y; }
+      }
       if (!c || !c.in || R.t > 6) { R.s.force = false; this.setDoor(R.s, 1); this.ride = null; return; }
       if (R.s.k === 0 && R.s.closedIn) { R.phase = 'move'; R.t = 0; R.T = Math.min(8, 1.4 + 0.55 * Math.abs(R.k - R.k0)); this.sounds.push({ type: 'lift-run', x: p.x, y: p.y + 2, z: p.z, dur: R.T }); }
       return;
@@ -356,6 +375,8 @@ export class Interiors {
       inV = v; depth = v.indoor ? 1 : Math.max(0, Math.min(1, (-lz - 0.15) / 1.2));
       if (v.kind !== 'hall' && v.kind !== 'core') break;
     }
+    // a lift car belongs to its own hall, whatever room lies behind its wall
+    { const v = this.cabHere(p); if (v && v !== inV) { inV = v; depth = 1; } this.inCab = v; }
     if (inV !== this.inside) {
       const was = this.inside;
       this.inside = inV;
@@ -722,6 +743,12 @@ export class Interiors {
       }
       if (v !== this.inside) continue;
       for (const it of B.items) offer({ act: it.act, it, label: it.label }, it.x, it.y, it.z, it.r || 1.1);
+      // in a lift the buttons are at hand wherever one looks
+      if (this.inCab === v && !this.ride) {
+        let near = null, nd = Infinity;
+        for (const it of B.items) if (it.act === 'lift') { const d = Math.hypot(it.x - p.x, it.z - p.z); if (d < nd) { nd = d; near = it; } }
+        if (near) { this.focus = { act: 'lift', it: near, label: near.label }; return; }
+      }
       for (const st of B.seats) offer({ act: 'sit', st, label: st.label }, st.cx, st.y + 0.5, st.cz, 1.1);
     }
     this.focus = best;

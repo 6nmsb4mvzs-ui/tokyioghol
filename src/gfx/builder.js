@@ -604,9 +604,12 @@ export class MeshBuilder {
     for (let r = 0; r <= rings; r++) {
       const phi = (r / rings) * Math.PI;
       const sp = Math.sin(phi), cp = Math.cos(phi);
+      let j0 = 1;
       for (let i = 0; i <= seg; i++) {
         const th = h0 + (i / seg) * span;
-        const j = (r === 0 || r === rings) ? 1 : jit[i % seg] * (1 + (rnd() - 0.5) * jitter);
+        // (all the way round it ends where it began: no slit at the seam)
+        let j = (r === 0 || r === rings) ? 1 : jit[i % seg] * (1 + (rnd() - 0.5) * jitter);
+        if (i === 0) j0 = j; else if (i === seg && !this.half) j = j0;
         const nx = Math.cos(th) * sp, ny = cp, nz = Math.sin(th) * sp;
         this.vert(cx + nx * rx * j, cy + ny * ry * j, cz + nz * rz * j, nx, ny, nz, (i / seg) * 2, (r / rings) * 2);
       }
@@ -669,8 +672,13 @@ export class MeshBuilder {
       this.quad2(x1, y, z0, x0, y, z0, x0, yt, zm, x1, yt, zm, 0, 0, w / tile, r / tile * 1.3);
       const L0 = this.layer, c0 = [this.cr, this.cg, this.cb], us = gt ? r * 2 / gt : 1, vs = gt ? h / gt : 1;
       if (gableLayer !== null) this.layer = gableLayer; if (gable) this.hex(gable);
-      this.triFace(x1 - overhang, y, z1 - overhang, x1 - overhang, y, z0 + overhang, x1 - overhang, yt, zm, us, vs);
-      this.triFace(x0 + overhang, y, z0 + overhang, x0 + overhang, y, z1 - overhang, x0 + overhang, yt, zm, us, vs);
+      const xa = x0 + overhang, xb = x1 - overhang, za = z0 + overhang, zb = z1 - overhang, ye = y + h * overhang / r;
+      // the long walls go on up to the slope above the eaves
+      if (overhang > 0.02) { const q = (xb - xa) / (gt || 3), v = (ye - y) / (gt || 3); this.quad(xa, y, zb, xb, y, zb, xb, ye, zb, xa, ye, zb, 0, 0, q, v).quad(xb, y, za, xa, y, za, xa, ye, za, xb, ye, za, 0, 0, q, v); }
+      this.triFace(xb, y, zb, xb, y, za, xb, yt, zm, us, vs);
+      this.triFace(xa, y, za, xa, y, zb, xa, yt, zm, us, vs);
+      // the slivers between the wall's corner and the slope above it
+      if (overhang > 0.02) { this.triFace(xb, y, zb, xb, yt, zm, xb, ye, zb, 0.2, 0.2).triFace(xb, y, za, xb, ye, za, xb, yt, zm, 0.2, 0.2); this.triFace(xa, y, za, xa, yt, zm, xa, ye, za, 0.2, 0.2).triFace(xa, y, zb, xa, ye, zb, xa, yt, zm, 0.2, 0.2); }
       this.layer = L0; [this.cr, this.cg, this.cb] = c0;
     } else {
       const xm = (x0 + x1) / 2, d = z1 - z0, r = (x1 - x0) / 2;
@@ -678,8 +686,11 @@ export class MeshBuilder {
       this.quad2(x0, y, z0, x0, y, z1, xm, yt, z1, xm, yt, z0, 0, 0, d / tile, r / tile * 1.3);
       const L0 = this.layer, c0 = [this.cr, this.cg, this.cb], us = gt ? r * 2 / gt : 1, vs = gt ? h / gt : 1;
       if (gableLayer !== null) this.layer = gableLayer; if (gable) this.hex(gable);
-      this.triFace(x0 + overhang, y, z1 - overhang, x1 - overhang, y, z1 - overhang, xm, yt, z1 - overhang, us, vs);
-      this.triFace(x1 - overhang, y, z0 + overhang, x0 + overhang, y, z0 + overhang, xm, yt, z0 + overhang, us, vs);
+      const xa = x0 + overhang, xb = x1 - overhang, za = z0 + overhang, zb = z1 - overhang, ye = y + h * overhang / r;
+      if (overhang > 0.02) { const q = (zb - za) / (gt || 3), v = (ye - y) / (gt || 3); this.quad(xb, y, zb, xb, y, za, xb, ye, za, xb, ye, zb, 0, 0, q, v).quad(xa, y, za, xa, y, zb, xa, ye, zb, xa, ye, za, 0, 0, q, v); }
+      this.triFace(xa, y, zb, xb, y, zb, xm, yt, zb, us, vs);
+      this.triFace(xb, y, za, xa, y, za, xm, yt, za, us, vs);
+      if (overhang > 0.02) { this.triFace(xa, y, zb, xm, yt, zb, xa, ye, zb, 0.2, 0.2).triFace(xb, y, zb, xb, ye, zb, xm, yt, zb, 0.2, 0.2); this.triFace(xb, y, za, xm, yt, za, xb, ye, za, 0.2, 0.2).triFace(xa, y, za, xa, ye, za, xm, yt, za, 0.2, 0.2); }
       this.layer = L0; [this.cr, this.cg, this.cb] = c0;
     }
     return this;
@@ -809,15 +820,23 @@ export class MeshBuilder {
     if (depth < 8 && this.liftFn && Math.max(ab, bc, ca) > 1.2) {
       const f = this.liftFn, oy = this.oy;
       const fa = f(ax, oy + ay, az), fb = f(bx, oy + by, bz), fc = f(cx, oy + cy, cz);
-      // split the longest edge where the lift bends along it
-      let e = 0, m = ab;
-      if (bc > m) { m = bc; e = 1; }
-      if (ca > m) { m = ca; e = 2; }
-      const P = e === 0 ? [ax, ay, az, bx, by, bz, fa, fb] : e === 1 ? [bx, by, bz, cx, cy, cz, fb, fc] : [cx, cy, cz, ax, ay, az, fc, fa];
-      const mx = (P[0] + P[3]) / 2, my = (P[1] + P[4]) / 2, mz = (P[2] + P[5]) / 2;
-      const err = Math.abs(f(mx, oy + my, mz) - (P[6] + P[7]) / 2);
-      const cen = Math.abs(f((ax + bx + cx) / 3, oy + (ay + by + cy) / 3, (az + bz + cz) / 3) - (fa + fb + fc) / 3);
-      if (err > LIFT_TOL || cen > LIFT_TOL) {
+      // split the longest edge the lift bends along. What happens to an edge depends on that
+      // edge alone, so two triangles sharing one always agree on it (no cracks between them)
+      const bend = (px, py, pz, qx, qy, qz, fp, fq) => Math.abs(f((px + qx) / 2, oy + (py + qy) / 2, (pz + qz) / 2) - (fp + fq) / 2) > LIFT_TOL;
+      let e = -1, m = 1.2;
+      if (ab > m && bend(ax, ay, az, bx, by, bz, fa, fb)) { m = ab; e = 0; }
+      if (bc > m && bend(bx, by, bz, cx, cy, cz, fb, fc)) { m = bc; e = 1; }
+      if (ca > m && bend(cx, cy, cz, ax, ay, az, fc, fa)) { m = ca; e = 2; }
+      if (e < 0) {
+        // straight edges over a bump: a point in the middle
+        const gx = (ax + bx + cx) / 3, gy = (ay + by + cy) / 3, gz = (az + bz + cz) / 3;
+        if (Math.abs(f(gx, oy + gy, gz) - (fa + fb + fc) / 3) > LIFT_TOL) {
+          this._triUV(ax, ay, az, bx, by, bz, gx, gy, gz, tile, depth + 2); this._triUV(bx, by, bz, cx, cy, cz, gx, gy, gz, tile, depth + 2); this._triUV(cx, cy, cz, ax, ay, az, gx, gy, gz, tile, depth + 2);
+          return;
+        }
+      } else {
+        const P = e === 0 ? [ax, ay, az, bx, by, bz] : e === 1 ? [bx, by, bz, cx, cy, cz] : [cx, cy, cz, ax, ay, az];
+        const mx = (P[0] + P[3]) / 2, my = (P[1] + P[4]) / 2, mz = (P[2] + P[5]) / 2;
         if (e === 0) { this._triUV(ax, ay, az, mx, my, mz, cx, cy, cz, tile, depth + 1); this._triUV(mx, my, mz, bx, by, bz, cx, cy, cz, tile, depth + 1); }
         else if (e === 1) { this._triUV(ax, ay, az, bx, by, bz, mx, my, mz, tile, depth + 1); this._triUV(ax, ay, az, mx, my, mz, cx, cy, cz, tile, depth + 1); }
         else { this._triUV(ax, ay, az, bx, by, bz, mx, my, mz, tile, depth + 1); this._triUV(mx, my, mz, bx, by, bz, cx, cy, cz, tile, depth + 1); }
@@ -871,7 +890,8 @@ export class MeshBuilder {
     return this;
   }
   // Round pipe between two points (smooth shaded, open ends)
-  pipe(ax, ay, az, bx, by, bz, r, seg = 6) {
+  // (cap: closed ends)
+  pipe(ax, ay, az, bx, by, bz, r, seg = 6, cap = false) {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const L = Math.hypot(dx, dy, dz) || 1e-6;
     const tx = dx / L, ty = dy / L, tz = dz / L;
@@ -891,6 +911,15 @@ export class MeshBuilder {
       const p = b + i * 2;
       this.tri(p, p + 2, p + 1);
       this.tri(p + 1, p + 2, p + 3);
+    }
+    if (cap) for (const e of [0, 1]) {
+      this.grow(seg, (seg - 2) * 3);
+      const q = this.n, px = e ? bx : ax, py = e ? by : ay, pz = e ? bz : az, sg = e ? 1 : -1;
+      for (let i = 0; i < seg; i++) {
+        const a = (i / seg) * Math.PI * 2, c = Math.cos(a) * r, s = Math.sin(a) * r;
+        this.vert(px + ux * c + vx * s, py + uy * c + vy * s, pz + uz * c + vz * s, tx * sg, ty * sg, tz * sg, 0.5, 0.5);
+      }
+      for (let i = 1; i < seg - 1; i++) if (e) this.tri(q, q + i, q + i + 1); else this.tri(q, q + i + 1, q + i);
     }
     return this;
   }
@@ -969,6 +998,32 @@ export class MeshBuilder {
           if (nx < 0) this.tri(c0, c0 + 1 + i, c0 + 2 + i); else this.tri(c0, c0 + 2 + i, c0 + 1 + i);
         }
       }
+    }
+    return this;
+  }
+
+  // The same along local z: discs and drums that face the front (signs, fans, lenses, mirrors).
+  // back: false leaves out the far cap
+  zcyl(cx, cy, z0, z1, r, seg = 10, back = true) {
+    this.grow((seg + 1) * 2 + (seg + 2) * 2, seg * 12);
+    const b = this.n;
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      this.vert(cx + c * r, cy + s * r, z0, c, s, 0, i / seg, 0);
+      this.vert(cx + c * r, cy + s * r, z1, c, s, 0, i / seg, 1);
+    }
+    for (let i = 0; i < seg; i++) {
+      const p = b + i * 2;
+      this.tri(p, p + 2, p + 1);
+      this.tri(p + 1, p + 2, p + 3);
+    }
+    for (const [z, nz] of back ? [[z0, -1], [z1, 1]] : [[z1, 1]]) {
+      const c0 = this.vert(cx, cy, z, 0, 0, nz, 0.5, 0.5);
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        this.vert(cx + c * r, cy + s * r, z, 0, 0, nz, 0.5 + c * 0.5, 0.5 + s * 0.5);
+      }
+      for (let i = 0; i < seg; i++) if (nz > 0) this.tri(c0, c0 + 1 + i, c0 + 2 + i); else this.tri(c0, c0 + 2 + i, c0 + 1 + i);
     }
     return this;
   }

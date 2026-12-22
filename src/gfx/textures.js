@@ -709,6 +709,9 @@ def('F_BLANK_DARK', { bays: 2, floors: 2, tile: 6 }, (p) => {
 });
 
 // --- ground floors (tile = bays x 1 floor; the bottom edge sits on the pavement)
+// Panes are marked by their gloss: the shader looks through them into a room (shopglass.js);
+// what is painted there shows only where these layers are used indoors.
+const PANE = 246;
 def('G_SHOP', { bays: 2, floors: 1 }, (p) => {
   const r = p.rng;
   p.rect(0, 0, S, S, '#2a2a2c', 40);
@@ -741,10 +744,12 @@ def('G_SHOP', { bays: 2, floors: 1 }, (p) => {
     p.e.globalAlpha = 0.35; p.e.fillStyle = '#000';
     for (let s = 0; s < 4; s++) p.e.fillRect(x + 14, y + 34 + s * 80, w - 28, 26);
     p.e.globalAlpha = 1;
+    p.gloss(x, y, w, h, PANE);
     // window stickers / posters
     if (r.chance(0.6)) { const c = r.pick(['#e8382e', '#ffd21f', '#1d6fd8', '#ffffff']); p.rect(x + 12, y + h - 120, 50, 70, c, 60); p.rect(x + 16, y + h - 112, 42, 10, '#111'); }
     p.rect(x, y, w, 6, '#888', 150);
     p.rect(x + w / 2 - 2, y, 4, h, '#777', 150);
+    p.e.fillStyle = '#000'; p.e.fillRect(x + w / 2 - 3, y, 6, h); p.e.fillRect(x, y, w, 7);
   }
   p.rect(0, 0, S, 64, '#3c3c40', 40);
   p.rect(0, 62, S, 3, 'rgba(255,255,255,0.18)');
@@ -765,7 +770,11 @@ def('G_RESTAURANT', { bays: 2, floors: 1 }, (p) => {
     for (let k = 0; k < 4; k++) { p.a.fillStyle = 'rgba(40,25,15,0.6)'; p.a.beginPath(); p.a.arc(x + 30 + k * 55, y + 210, 14, 0, 7); p.a.fill(); p.a.fillRect(x + 18 + k * 55, y + 222, 24, 40); }
     p.light(x, y, w, h, '#ffb866', 0.0);
     p.rect(x, y, w, 8, '#2a1a10');
-    for (let k = 0; k < w; k += 32) p.rect(x + k, y, 4, h, '#2a1a10');
+    p.gloss(x, y, w, h, PANE);
+    p.rect(x, y, w, 8, '#2a1a10', 30);
+    for (let k = 0; k < w; k += 56) { p.rect(x + k, y, 4, h, '#2a1a10', 30); p.e.fillStyle = '#000'; p.e.fillRect(x + k - 1, y, 6, h); }
+    p.rect(x, y + h - 60, w, 60, '#3a2416', 30); p.rect(x, y + h - 60, w, 3, '#6a4628', 30);
+    p.e.fillStyle = '#000'; p.e.fillRect(x, y + h - 60, w, 60);
   }
   p.rect(0, 0, S, 70, '#6a1c1c', 40);
   p.rect(0, 68, S, 3, 'rgba(0,0,0,0.35)');
@@ -803,7 +812,9 @@ def('G_KONBINI', { bays: 2, floors: 1 }, (p) => {
     // magazine rack along the window
     for (let k = 0; k < 16; k++) p.rect(x + 8 + k * 14.5, y + h - 70, 12, 30, r.pick(['#e83a5a', '#3a6ad8', '#f8f8f8', '#f0c020', '#202020']));
     p.light(x, y, w, h, '#ffffff', 0.0);
+    p.gloss(x, y, w, h, PANE);
     p.rect(x + w / 2 - 2, y, 4, h, '#c8ccd0', 150);
+    p.e.fillStyle = '#000'; p.e.fillRect(x + w / 2 - 3, y, 6, h);
   }
   weather(p, { mottle: 0.05, grain: 0.04, dirt: 0.2, streak: 0.2, damp: { h: 20, k: 0.25 } });
 });
@@ -812,10 +823,10 @@ def('G_LOBBY', { bays: 2, floors: 1 }, (p) => {
   p.rect(0, 0, S, S, '#2f3338', 80);
   for (let b = 0; b < 4; b++) {
     const x = b * 128 + 6, y = 30, w = 116, h = 470;
-    p.rect(x, y, w, h, '#6a7a86', 230);
+    p.rect(x, y, w, h, '#6a7a86', PANE);
     p.light(x, y + 200, w, h - 200, '#ffe8c4', 0.0);
     p.light(x, y, w, 200, '#7a6a52', 0.0);
-    p.rect(x, y + 200, w, 2, 'rgba(255,255,255,0.2)');
+    p.rect(x, y + 118, w, 3, '#3c4148', 120);
     if (r.chance(0.4)) { p.a.fillStyle = 'rgba(30,30,36,0.5)'; p.a.beginPath(); p.a.arc(x + r.range(30, 90), y + 330, 10, 0, 7); p.a.fill(); p.a.fillRect(x + 40, y + 340, 22, 90); }
   }
   weather(p, { mottle: 0.05, grain: 0.04, dirt: 0.2, streak: 0.2, damp: { h: 20, k: 0.2 } });
@@ -829,13 +840,16 @@ def('G_WOODSHOP', { bays: 2, floors: 1 }, (p) => {
     p.rect(x, y, w, h, '#f1e3c2', 30);
     p.light(x, y, w, h, '#ffbe70', r.next() * 0.3);
     for (let k = 0; k <= w; k += 54) { p.rect(x + k - 4, y, 8, h, '#3a2616'); p.e.fillStyle = '#000'; p.e.fillRect(x + k - 4, y, 8, h); }
+    p.rect(x, y + h - 70, w, 70, '#4a3220', 20); p.e.fillStyle = '#000'; p.e.fillRect(x, y + h - 70, w, 70);
     // noren curtain
     const nc = r.pick(['#1f2f5a', '#7a1f1f', '#2c2c2c', '#5a3a1a']);
     p.rect(x, y, w, 120, nc, 10);
     p.e.fillStyle = '#000'; p.e.fillRect(x, y, w, 120);
-    for (let k = 1; k < 4; k++) p.rect(x + (w * k) / 4 - 2, y + 30, 4, 90, '#000');
+    for (let k = 1; k < 4; k++) p.rect(x + (w * k) / 4 - 2, y + 30, 4, 90, '#000', 10);
   }
   weather(p, { mottle: 0.12, grain: 0.08, dirt: 0.3, streak: 0.3, damp: { h: 40, k: 0.3 }, protect: false });
+  // the panes between the bars, below the curtain
+  for (let b = 0; b < 2; b++) for (let k = 0; k < 4; k++) p.gloss(b * 256 + 24 + k * 54, 232, 46, 208, PANE);
 });
 def('G_GARAGE', { bays: 1, floors: 1 }, (p) => {
   const r = p.rng;
@@ -847,7 +861,7 @@ def('G_GARAGE', { bays: 1, floors: 1 }, (p) => {
 def('G_APT_ENTRANCE', { bays: 2, floors: 1 }, (p) => {
   const r = p.rng;
   p.rect(0, 0, S, S, '#cfc8bb', 20);
-  p.rect(150, 90, 212, 420, '#55626c', 220);
+  p.rect(150, 90, 212, 420, '#55626c', PANE);
   p.light(150, 90, 212, 420, '#ffeccc', 0.0);
   p.rect(254, 90, 4, 420, '#999', 150);
   p.rect(150, 86, 212, 4, 'rgba(0,0,0,0.3)');
@@ -998,6 +1012,19 @@ def('G_GRILLE', { bays: 2, floors: 1 }, (p) => {
     for (let k = 0; k <= w; k += 38) { p.rect(x + k - 3, y, 6, h, '#7e8286', 130); p.e.fillStyle = '#000'; p.e.fillRect(x + k - 3, y, 6, h); }
   }
   weather(p, { mottle: 0.12, grain: 0.06, dirt: 0.4, streak: 0.4, damp: { h: 40, k: 0.3 }, tint: [0.74, 0.66, 0.58], protect: false });
+  // the panes behind the lattice
+  for (let b = 0; b < 2; b++) {
+    const x = b * 256 + 14, y = 80, w = 228, h = 432;
+    p.g.save(); p.g.beginPath(); p.g.rect(x, y, w, h); p.g.clip();
+    p.gloss(x, y, w, h, PANE);
+    p.g.strokeStyle = grey(110); p.g.lineWidth = 3;
+    for (let k = -h; k < w; k += 24) {
+      p.g.beginPath(); p.g.moveTo(x + k, y); p.g.lineTo(x + k + h * 0.5, y + h); p.g.stroke();
+      p.g.beginPath(); p.g.moveTo(x + k + h * 0.5, y); p.g.lineTo(x + k, y + h); p.g.stroke();
+    }
+    for (let k = 0; k <= w; k += 38) p.gloss(x + k - 3, y, 6, h, 130);
+    p.g.restore();
+  }
   rustSpots(p, r.int(4, 8), { min: 3, max: 10 });
 });
 

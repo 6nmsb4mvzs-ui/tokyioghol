@@ -2,11 +2,14 @@
 // read the same global uniforms (time of day, wetness, reflections ...).
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
+import { GLSL_SHOP, SHOP_KIND } from './shopglass.js';
 
 // Window grid of every facade layer (cells per texture repeat) so that each window can
 // decide on its own when its light is on.
 const NL = Math.max(1, LAYER_META.length);
 const GRID = LAYER_META.map((m) => {
+  // (ground floors with glass: no window cells but whole rooms, see shopglass.js; z = which kind)
+  if (SHOP_KIND[m.name]) return new THREE.Vector3(0, 0, SHOP_KIND[m.name]);
   if (!m.bays || m.name.startsWith('G_') || (m.bays === 1 && m.floors === 1)) return new THREE.Vector3(0, 0, 0);
   const g = m.lgrid || [m.bays, m.floors];
   return new THREE.Vector3(g[0], g[1], 0);
@@ -314,6 +317,7 @@ function cityCompile(shader, material) {
         lit = off ? 0.7 + 0.55 * h.y : 0.4 + 1.3 * exp(-2.5 * dot(h - vec3(0.5, 0.97, 0.5), h - vec3(0.5, 0.97, 0.5)));
         return col;
       }
+      ${GLSL_SHOP}
       // Lived-in windows: every window cell (unique per building through its uv offset)
       // switches on and off on its own slow random schedule, with its own colour,
       // brightness and curtains or blinds.
@@ -438,6 +442,37 @@ function cityCompile(shader, material) {
         // glass is not a diffuse surface: keep only a trace of the painted pane
         diffuseColor.rgb *= 1.0 - 0.85 * glassM;
       }
+      // --- shop fronts, lobbies, entrances: a room behind the pane (see shopglass.js)
+      float shopM = 0.0; vec3 shopE = vec3(0.0);
+      if (wGrid.z > 1.5 && wGrid.x < 0.5 && vData.y <= 0.0) {
+        shopM = smoothstep(0.88, 0.93, gloss);
+        vec3 sN = normalize(vWNrm), sR = normalize(vWPos - cameraPosition);
+        vec3 eu = normalize(cross(vec3(0.0, 1.0, 0.0), sN) + vec3(0.0, 0.0, 1e-6));
+        float sw = vData.w + 1e-3, fr = fract(sw), sn = sw > 2.5 ? floor(sw) - 2.0 : 2.0;
+        bool shopIn = fr > 0.499;                                    // a shop behind a lobby's glass
+        float bw = sw > 2.5 ? (fr - (shopIn ? 0.5 : 0.0) - 1e-3) * 16.0 : 2.0;
+        float sv = max(fract(vTUv.y), 0.02), hy = max(vWPos.y - (vData.y < -0.5 ? -vData.y - 10.0 : 0.0), 0.02);
+        float gh = clamp(hy / sv, 2.6, 7.0);
+        vec3 rd = vec3(dot(sR, eu), sR.y, -dot(sR, sN));
+        if (shopM > 0.0 && rd.z > 0.01) {
+          float kind = wGrid.z, su = vTUv.x * 2.0;
+          if (kind == 8.0 || (kind == 5.0 && shopIn)) kind = 2.0;
+          float units = kind == 5.0 || kind == 7.0 || kind == 4.0 ? 1.0 : max(1.0, floor(sn / 2.0));
+          float uk = clamp(floor(su / 2.0), 0.0, units - 1.0), lo = uk * 2.0, hi = uk > units - 1.5 ? sn : lo + 2.0;
+          float W = (hi - lo) * bw, sd = floor(vTUv.y) + uk * 17.3;
+          rd.x = rd.x >= 0.0 ? max(rd.x, 1e-4) : min(rd.x, -1e-4);
+          rd.y = rd.y >= 0.0 ? max(rd.y, 1e-4) : min(rd.y, -1e-4);
+          float px = 0.5 * length(fwidth(vWPos)), sl = 0.0;
+          // (from far away a front is a few pixels: just how bright it is on average)
+          vec3 room = vec3(0.46, 0.43, 0.38);
+          if (px < 0.1) room = mix(shopView(kind, vec3(clamp((su - lo) * bw, 0.01, W - 0.01), sv * gh, 0.0), rd, W, gh * 0.95, sd, px, sl), room, smoothstep(0.06, 0.1, px));
+          // the lights are on while the place is open; after hours one is left on at the back
+          float open = step(h12(vec2(sd, 77.0)), uOcc * 1.35);
+          float on = mix(1.0, mix(0.09, 1.0, open), uNight);
+          shopE = (room * mix(0.4, 0.42, uNight) + room * sl * 0.9) * on;
+        }
+        diffuseColor.rgb *= 1.0 - 0.97 * shopM;
+      }
       // World-space weathering on every surface: fine grain, grime blotches, rain streaks,
       // rising damp at the foot of walls and large-scale tone drift. It never repeats with
       // the texture layers, so tiled walls and floors stop looking stamped.
@@ -502,7 +537,8 @@ function cityCompile(shader, material) {
       if ((fl & 1) != 0) roughnessFactor = max(roughnessFactor, 0.72);   // dry streets are matte
       roughnessFactor = mix(roughnessFactor, 0.62, damp * 0.6);
       roughnessFactor = mix(roughnessFactor, 0.2, puddle);
-      roughnessFactor = mix(roughnessFactor, mix(0.03, 0.2, paneH), glassM);`)
+      roughnessFactor = mix(roughnessFactor, mix(0.03, 0.2, paneH), glassM);
+      roughnessFactor = mix(roughnessFactor, 0.03, shopM);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // panes are never perfectly flat or aligned: each catches the sky a little differently
       if (glassM > 0.0) {
@@ -523,6 +559,7 @@ function cityCompile(shader, material) {
         } else {
           totalEmissiveRadiance = windowLight(tEw, vData.w * uOcc, int(vData.x + 0.5)) * winMul * uNight * 1.6
             + roomDay * glassM;
+          totalEmissiveRadiance = mix(totalEmissiveRadiance, shopE, shopM);
         }
         if (!INSIDE) totalEmissiveRadiance = percLight(totalEmissiveRadiance, vWPos);
       }`)
@@ -543,6 +580,11 @@ function cityCompile(shader, material) {
         float gv = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
         float gf = 0.2 + 0.8 * pow(1.0 - gv, 4.0);
         outgoingLight = outgoingLight * (1.0 - gf * 0.5 * glassM) + radiance * gf * glassM * mix(1.1, 1.7, paneH);
+      }
+      if (shopM > 0.0) {
+        float gv = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
+        float gf = 0.05 + 0.75 * pow(1.0 - gv, 4.0);
+        outgoingLight = outgoingLight * (1.0 - gf * shopM) + radiance * gf * shopM;
       }
       #include <opaque_fragment>`);
 }

@@ -234,8 +234,8 @@ export function chainFence(ctx, r, gate, h = 2.2) {
       mb.reset().mat(L.CHAINLINK, 0, F_CUTOUT).hex('#c8ccc8').box(bx0, 0.05, bz0, bx1, h, bz1, { top: false, bottom: false });
       mb.mat(L.METAL).hex('#8a9096');
       const n = Math.max(1, Math.round((b - a) / 2.5));
-      for (let q = 0; q <= n; q++) { const x = x0 + (x1 - x0) * q / n, z = z0 + (z1 - z0) * q / n; mb.pipe(x, 0, z, x, h + 0.05, z, 0.03, 5); }
-      mb.pipe(x0, h, z0, x1, h, z1, 0.025, 5);
+      for (let q = 0; q <= n; q++) { const x = x0 + (x1 - x0) * q / n, z = z0 + (z1 - z0) * q / n; mb.pipe(x, 0, z, x, h + 0.05, z, 0.032, 5); }
+      mb.pipe(x0, h, z0, x1, h, z1, 0.032, 5);
       ctx.box(bx0, 0, bz0, bx1, h, bz1);
     }
   }
@@ -398,9 +398,9 @@ export function siteDetail(b, ctx, rng) {
   F.use(mb).mat(L.CHAINLINK, 0, F_CUTOUT).hex('#d8dcd8').box(g0, 0.05, -0.12, g0 + gw * 0.45, 2.6, -0.08);
   F.box(ctx, g0, 0, -0.12, g0 + gw * 0.45, 2.6, -0.08);
   // notice boards on the hoarding: the plan, the safety slogan, the permit
-  F.use(mb).mat(L.WHITE).hex('#f4f4f0').box(0.8, 1.0, 0.0, 2.2, 2.1, 0.03);
+  F.use(mb).mat(L.WHITE).hex('#f4f4f0').box(0.8, 1.0, -0.05, 2.2, 2.1, 0.03);
   mb.mat(L.PAINT).hex('#2a8a4a').box(0.8, 1.9, 0.031, 2.2, 2.1, 0.034, { sides: 4 });
-  mb.mat(L.WHITE).hex('#ffffff').box(W - 2.6, 1.2, 0.0, W - 1.0, 2.2, 0.03);
+  mb.mat(L.WHITE).hex('#ffffff').box(W - 2.6, 1.2, -0.05, W - 1.0, 2.2, 0.03);
   mb.mat(L.PAINT).hex('#e8c020').box(W - 2.6, 2.05, 0.031, W - 1.0, 2.2, 0.034, { sides: 4 });
   mb.reset();
   // red warning lamps along the top of the hoarding (lit at night)
@@ -416,7 +416,7 @@ export function siteDetail(b, ctx, rng) {
   if (W > 12 && D > 12) {
     const cx0 = W - 4.6, cx1 = W - 0.6, cz0 = -3.6, cz1 = -1.4;
     F.use(mb).mat(L.CORRUGATED).hex('#e4e4dc').box(cx0, 0, cz0, cx1, 2.5, cz1);
-    mb.box(cx0, 2.55, cz0, cx1, 5.0, cz1);
+    mb.box(cx0, 2.5, cz0, cx1, 5.0, cz1).mat(L.METAL).hex('#8a8c88').box(cx0 - 0.02, 2.46, cz0 - 0.02, cx1 + 0.02, 2.54, cz1 + 0.02, { bottom: true });
     mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#506070').box(cx0 + 0.5, 1.1, cz1, cx0 + 1.8, 1.9, cz1 + 0.01, { sides: 4 }).box(cx0 + 0.5, 3.6, cz1, cx0 + 1.8, 4.4, cz1 + 0.01, { sides: 4 });
     mb.mat(L.WHITE, 1.4, 0, 0.12).hex('#fff4dc').box(cx0 + 2.4, 3.7, cz1, cx0 + 3.4, 4.3, cz1 + 0.01, { sides: 4 });
     F.box(ctx, cx0, 0, cz0, cx1, 5.0, cz1);
@@ -438,6 +438,7 @@ export function siteDetail(b, ctx, rng) {
     mb.beam(0, 0, -0.3, 0, 2.4, 0, 0.04, 0.04).beam(0.26, 0, 0.15, 0, 2.4, 0, 0.04, 0.04).beam(-0.26, 0, 0.15, 0, 2.4, 0, 0.04, 0.04);
     mb.mat(L.WHITE, 2.6, 0, 0.1).hex('#fff4e0').box(-0.25, 2.4, -0.1, 0.25, 2.65, 0.1);
     mb.reset();
+    ctx.seg(lx, lz, lx, lz, 0, 2.4, 0.2);
     ctx.light(lx, 2.5, lz, '#fff0d8', 1.8, 10, 0.1, { pool: 4, halo: 0.5 });
   }
 }
@@ -469,6 +470,7 @@ function digStage(ctx, b, rng) {
   mb.mat(L.DIRT).hex('#8a7254').blob(F.wx(F.W - 2.2, -F.D + 2.2), 0.2, F.wz(F.W - 2.2, -F.D + 2.2), 1.7, 1.0, 1.4, 7, 4, 0, 1);
   mb.hex('#7a6448').blob(F.wx(F.W - 3.6, -F.D + 1.9), 0.15, F.wz(F.W - 3.6, -F.D + 1.9), 1.2, 0.7, 1.1, 7, 4, 0, 1);
   mb.reset();
+  for (const [hx, hz, r, y] of [[F.W - 2.2, -F.D + 2.2, 1.15, 0.95], [F.W - 3.6, -F.D + 1.9, 0.8, 0.6]]) { const X = F.wx(hx, hz), Z = F.wz(hx, hz); ctx.seg(X, Z, X, Z, 0, y, r); }
   if (F.W > 9) vehicle(ctx, F.wx(F.W / 2 + 1.2, -3.4), F.wz(F.W / 2 + 1.2, -3.4), F.yaw + Math.PI / 2, 'truck', rng);
 }
 
@@ -476,9 +478,9 @@ function frameStage(ctx, b, rng) {
   const mb = ctx.mb, S = b.site, r = S.rect, F = b.F;
   // rebar sticking up from the top columns, material piles, a concrete mixer at the gate
   mb.reset().mat(L.METAL).hex('#7a4a2a');
-  const H = S.floors * S.fh;
+  const H = S.floors * S.fh - (S.floors < 3 ? 1.2 : 0);   // (where the columns end, below)
   for (const [x, z] of siteColumns(S)) {
-    for (const [dx, dz] of [[-0.18, -0.18], [0.18, -0.18], [0.18, 0.18], [-0.18, 0.18]]) mb.pipe(x + dx, H + 1.2, z + dz, x + dx, H + 2.1, z + dz, 0.016, 3);
+    for (const [dx, dz] of [[-0.18, -0.18], [0.18, -0.18], [0.18, 0.18], [-0.18, 0.18]]) mb.pipe(x + dx, H + 0.9, z + dz, x + dx, H + 2.1, z + dz, 0.016, 3);
   }
   // rebar bundles and pipes on timbers
   for (let i = 0; i < 2; i++) {
@@ -528,6 +530,8 @@ function excavator(ctx, x, z, yaw, rng) {
   mb.beam(-0.3, 3.6, 3.0, -0.3, 1.2, 4.6, 0.26, 0.3);            // stick
   mb.mat(L.METAL).hex('#4a4a4a').box(-0.8, 0.2, 4.4, 0.2, 1.1, 5.2);   // bucket
   mb.reset();
-  ctx.box(x - 1.8, 0, z - 1.8, x + 1.8, 2.9, z + 1.8);
+  ctx.box(x - 1.6, 0, z - 1.6, x + 1.6, 2.9, z + 1.6);
+  // (the bucket and the stick over it, out in front)
+  { const c = Math.cos(yaw), s = Math.sin(yaw), at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c], [ax, az] = at(-0.3, 4.2), [bx, bz] = at(-0.3, 4.85); ctx.seg(ax, az, bx, bz, 0, 1.6, 0.45); }
 }
 

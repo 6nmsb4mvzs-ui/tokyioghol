@@ -67,8 +67,20 @@ const tryBox = (e, x0, y0, x1, y1, z, solid, door) => {
   const box = e.F.wbox(x0, y0, 0.03, x1, y1, z);
   // (the strip a shop keeps free along its front is its own to use; its doorway is not)
   if (!isClear(e.b, box, { busy: (e.b.busy || []).filter((q) => (door ? !e.v.keep.includes(q) : q !== e.v.keep[0])) })) return false;
+  const c = e.ctx;
+  let k = null;
+  if (solid && c.walkY) {
+    // (each piece stands on the pavement where it is, not where the house's corner is; and not
+    // half over the edge of a terrace)
+    const Y = [0.05, z].flatMap((d) => [x0 + 0.05, (x0 + x1) / 2, x1 - 0.05].map((x) => c.walkY(e.F.wx(x, d), e.F.wz(x, d))));
+    k = Math.min(...Y);
+    if (Math.max(...Y) - k > 0.3) return false;
+  }
   claim(e.b, box);
-  if (solid) e.F.box(e.ctx, x0, y0, 0, x1, y1, z);
+  if (solid) {
+    if (k !== null) c.setLift(() => k);
+    e.F.box(c, x0, y0, 0, x1, y1, z);
+  }
   return true;
 };
 const EXTRA = {
@@ -133,7 +145,7 @@ const EXTRA = {
   rack(e) {
     const a = e.at(1.3); if (a === null || !tryBox(e, a, 0, a + 1.3, 1.5, 0.6, true)) return;
     const mb = e.ctx.mb; e.F.use(mb).mat(L.METAL).hex('#8a8e92'); for (const x of [a + 0.04, a + 1.23]) mb.box(x, 0, 0.3, x + 0.03, 1.42, 0.33).box(x, 0, 0.1, x + 0.03, 0.04, 0.54); mb.box(a + 0.04, 1.4, 0.3, a + 1.26, 1.43, 0.33, { bottom: true });
-    const pal = ['#8a4a2a', '#4a5a3a', '#c8a05a', '#2a3a5a', '#7a2a30', '#d8c8a8', '#3a3a3c']; for (let i = 0; i < 13; i++) { const x = a + 0.12 + i * 0.086, len = 0.62 + ((e.h >>> i) & 3) * 0.09; mb.mat(L.I_FABRIC).hex(pal[(e.h >>> (i + 3)) % 7]).box(x, 1.36 - len, 0.13, x + 0.045, 1.34, 0.5, { bottom: true }); }
+    const pal = ['#8a4a2a', '#4a5a3a', '#c8a05a', '#2a3a5a', '#7a2a30', '#d8c8a8', '#3a3a3c']; for (let i = 0; i < 13; i++) { const x = a + 0.12 + i * 0.086, len = 0.62 + ((e.h >>> i) & 3) * 0.09; mb.mat(L.I_FABRIC).hex(pal[(e.h >>> (i + 3)) % 7]).box(x, 1.36 - len, 0.13, x + 0.045, 1.34, 0.5, { bottom: true }); mb.mat(L.METAL).hex('#8a8e92').box(x + 0.015, 1.34, 0.305, x + 0.03, 1.405, 0.325); }
     mb.reset();
   },
   // cloth banners on poles
@@ -160,12 +172,12 @@ const EXTRA = {
   },
   lanterns(e) {
     const n = Math.min(3, Math.floor((e.x1 - e.x0) / 1.5)), y = e.top - 0.78; if (y < 2.05) return;
-    for (let i = 0; i < n; i++) { const x = e.x0 + ((e.x1 - e.x0) * (i + 0.5)) / n; if (tryBox(e, x - 0.3, y - 0.1, x + 0.3, y + 0.75, 0.72)) chochin(e.ctx, e.F.wx(x, 0.4), y, e.F.wz(x, 0.4), 0.1, 0.85); }
+    for (let i = 0; i < n; i++) { const x = e.x0 + ((e.x1 - e.x0) * (i + 0.5)) / n; if (tryBox(e, x - 0.3, y - 0.1, x + 0.3, y + 0.75, 0.72)) chochin(e.ctx, e.F.wx(x, 0.4), y, e.F.wz(x, 0.4), 0.1, 0.85, 'lantern', 0, [e.F.wx(x, 0) - e.F.wx(x, 0.4), e.F.wz(x, 0) - e.F.wz(x, 0.4)]); }
   },
   // a split curtain over the door
   noren(e) {
     const y1 = e.dt + 0.02, y0 = y1 - 0.42, w = e.d1 - e.d0; if (!tryBox(e, e.d0 - 0.05, y0, e.d1 + 0.05, y1 + 0.05, 0.13, false, true)) return;
-    const mb = e.ctx.mb, n = w > 1.3 ? 4 : 3; e.F.use(mb).mat(L.WOOD).hex('#6a4a30').box(e.d0 - 0.05, y1, 0.06, e.d1 + 0.05, y1 + 0.03, 0.09, { bottom: true });
+    const mb = e.ctx.mb, n = w > 1.3 ? 4 : 3; e.F.use(mb).mat(L.WOOD).hex('#6a4a30').box(e.d0 - 0.05, y1, 0.06, e.d1 + 0.05, y1 + 0.03, 0.09, { bottom: true }).box(e.d0 - 0.045, y1, 0, e.d0 - 0.015, y1 + 0.03, 0.06, { bottom: true }).box(e.d1 + 0.015, y1, 0, e.d1 + 0.045, y1 + 0.03, 0.06, { bottom: true });
     for (let i = 0; i < n; i++) mb.mat(L.I_FABRIC).hex(e.col.deep).box(e.d0 + (w * i) / n + 0.012, y0, 0.068, e.d0 + (w * (i + 1)) / n - 0.012, y1, 0.078, { bottom: true }); mb.reset();
     const sb = e.ctx.sb; e.F.use(sb).mat(0, 0.15, 0, 0.2).hex('#f2ead8'); if (e.em) writeEmblem(sb, e.em, (e.d0 + e.d1) / 2, (y0 + y1) / 2, 0.084, 0.3); sb.reset();
   },
@@ -203,5 +215,5 @@ export function dressFront(ctx, b, v, top) {
   const gaps = [[x0 + 0.1, d.x0 - 0.45], [d.x1 + 0.45, x1 - 0.1]];
   e.free = () => Math.max(gaps[0][1] - gaps[0][0], gaps[1][1] - gaps[1][0]);
   e.at = (w) => { const g = gaps[0][1] - gaps[0][0] >= gaps[1][1] - gaps[1][0] ? 0 : 1, r = gaps[g]; if (r[1] - r[0] < w) return null; const a = g ? r[1] - w : r[0]; if (g) r[1] -= w + 0.15; else r[0] += w + 0.15; return a; };
-  for (const k of q.design.x) { const n = (b.busy || []).length, t = TALLY[k] || (TALLY[k] = [0, 0]); EXTRA[k](e); t[1]++; if ((b.busy || []).length > n) t[0]++; }
+  for (const k of q.design.x) { const n = (b.busy || []).length, t = TALLY[k] || (TALLY[k] = [0, 0]); if (STAND.has(k)) ctx.stand(() => EXTRA[k](e)); else EXTRA[k](e); t[1]++; if ((b.busy || []).length > n) t[0]++; }
 }

@@ -161,15 +161,15 @@ export function bridgeStatic(city, mb, br, addCol) {
     } else mb.mat(L.CONCRETE).hex('#c4c0b8');
     // the kerb along the carriageway (without a footway: the end of the river path)
     const runs = fw > 0 ? [br.fa[i]] : [[br.a0, br.par[i][0] + 0.3], [br.par[i][1] - 0.3, br.a1]];
-    for (const [q0, q1] of runs) face(mb, pt(q0, sd * hw), pt(q1, sd * hw), 0, YP, X ? 0 : -sd, X ? -sd : 0, 2);
+    for (const [q0, q1] of runs) face(mb, pt(q0, sd * (hw - 0.006)), pt(q1, sd * (hw - 0.006)), 0, YP, X ? 0 : -sd, X ? -sd : 0, 2);
     // under the open edge of the footway, on the deck
     // parapet: a plinth with a pillar at each end (the railing on it is near detail)
     const p0 = sd * (hw + fw), a = Math.min(p0, p0 + sd * PARA), b = Math.max(p0, p0 + sd * PARA), [q0, q1] = br.par[i];
     mb.mat(L.CONCRETE).hex(stone ? '#bdb29e' : '#bab6ae');
-    box(q0, a, -0.05, q1, b, PARA_H, { bottom: false });
+    box(q0, a + sd * 0.006, -0.05, q1, b + sd * 0.006, PARA_H, { bottom: false });
     for (const q of [q0, q1]) {
-      const e0 = q === q0 ? q - 0.12 : q - 0.38;
-      box(e0, a - 0.08, -0.05, e0 + 0.5, b + 0.08, 1.2, { bottom: false });
+      const e0 = q === q0 ? q - 0.133 : q - 0.367;
+      box(e0, a - 0.09, -0.05, e0 + 0.5, b + 0.09, 1.2, { bottom: false });
       box(e0 - 0.05, a - 0.13, 1.2, e0 + 0.55, b + 0.13, 1.28);
       col(e0, a - 0.08, 0, e0 + 0.5, b + 0.08, 1.28);
     }

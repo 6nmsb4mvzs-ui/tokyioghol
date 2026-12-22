@@ -46,6 +46,8 @@ export function forestTree(ctx, x, z, rng, kind, y = CURB) {
   const s = rng.range(0.9, 1.5);
   const h = (kind === 'pine' ? 6 : 5) * s;
   mb.at(x, y, z, rng.next() * 6.28).mat(L.BARK).hex('#4a3a2c').cyl(0, 0, 0, 0.3 * s, 0.18 * s, h, 5, 0);
+  // (a pine's trunk goes on up through its pads, and a bough carries each of them)
+  if (kind === 'pine') mb.cyl(0, h, 0, 0.18 * s, 0.07 * s, 2.2 * s - 0.6, 5, 0);
   const cols = kind === 'pine' ? ['#2c4628', '#35502e', '#28402a'] : kind === 'cherry' ? ['#f6c6d3', '#f2b6c8', '#f9d6e0'] : ['#3e6a2c', '#4a7834', '#36602a', '#527f3a', '#2f5426'];
   mb.mat(kind === 'cherry' ? L.BLOSSOM : L.FOLIAGE, 0, F_SWAY);
   const n = kind === 'pine' ? 3 : 2;
@@ -54,7 +56,7 @@ export function forestTree(ctx, x, z, rng, kind, y = CURB) {
   for (let i = 0; i < n; i++) {
     const a = rng.next() * 6.28, r = i === 0 ? 0 : rng.range(0.8, 1.6) * s;
     let cy, rx, ry;
-    if (kind === 'pine') { cy = h - 0.6 + i * 1.1 * s; rx = 2.0 * s; ry = 0.8 * s; mb.hex(rng.pick(cols)).blob(Math.cos(a) * r, cy, Math.sin(a) * r, 2.2 * s, 0.8 * s, 2.0 * s, 6, 3, 0.25, (x * 7 + z * 3 + i) | 0); }
+    if (kind === 'pine') { cy = h - 0.6 + i * 1.1 * s; rx = 2.0 * s; ry = 0.8 * s; if (i) mb.mat(L.BARK).hex('#4a3a2c').beam(0, cy - 0.75 * s, 0, Math.cos(a) * r, cy - 0.25 * s, Math.sin(a) * r, 0.1 * s, 0.1 * s).mat(L.FOLIAGE, 0, F_SWAY); mb.hex(rng.pick(cols)).blob(Math.cos(a) * r, cy, Math.sin(a) * r, 2.2 * s, 0.8 * s, 2.0 * s, 6, 3, 0.25, (x * 7 + z * 3 + i) | 0); }
     else {
       const col = rng.pick(cols);
       cy = h + rng.range(0, 1.2) * s; rx = rng.range(2.4, 3.2) * s; ry = rng.range(2.0, 2.8) * s;
@@ -74,7 +76,8 @@ export function shrub(ctx, x, z, rng, s = 1, y = CURB, flowering = 0) {
   const mb = ctx.mb;
   const seed = Math.abs(Math.round(x * 17 + z * 5)) + 3;
   const n = rng.chance(0.5) ? 2 : 1;
-  mb.at(x, y, z, rng.next() * 6.28).mat(L.FOLIAGE, 0, F_SWAY);
+  const yaw = rng.next() * 6.28, yc = Math.cos(yaw), ys = Math.sin(yaw);
+  mb.at(x, y, z, yaw).mat(L.FOLIAGE, 0, F_SWAY);
   for (let i = 0; i < n; i++) {
     const ox = i ? rng.range(-0.9, 0.9) * s : 0, oz = i ? rng.range(-0.9, 0.9) * s : 0;
     const rr = rng.range(0.7, 1.15) * s;
@@ -83,10 +86,11 @@ export function shrub(ctx, x, z, rng, s = 1, y = CURB, flowering = 0) {
       mb.mat(L.BLOSSOM, 0, F_SWAY).hex(rng.pick(['#e8508a', '#f07aa8', '#ffffff', '#d83a5a', '#c070d8'])).blob(ox, rr * 0.85, oz, rr * 0.8, rr * 0.35, rr * 0.8, 6, 2, 0.35, seed + 9 + i);
       mb.mat(L.FOLIAGE, 0, F_SWAY);
     }
+    // (a little inside the leaves; nothing to stand on)
+    const X = x + ox * yc + oz * ys, Z = z - ox * ys + oz * yc;
+    ctx.seg(X, Z, X, Z, y, y + rr * 0.9, rr * 0.72).soft = true;
   }
   mb.reset();
-  // (a little inside the leaves; nothing to stand on)
-  ctx.seg(x, z, x, z, y, y + 0.75 * s, 0.6 * s).soft = true;
 }
 // flower bed with a stone kerb: rows of low colourful blooms
 export function flowerBed(ctx, x0, z0, x1, z1, rng, y = CURB) {
@@ -151,7 +155,7 @@ function hall(ctx, x, z, yaw, w, d, h, o = {}) {
   const ov = o.over || 2.6;
   mb.mat(roofL).hex(roofC);
   // skirt (flatter, wider)
-  skirt(mb, -w / 2 - ov, -d / 2 - ov, w / 2 + ov, d / 2 + ov, base + h + 0.5, 1.4, 1.6);
+  skirt(mb, -w / 2 - ov, -d / 2 - ov, w / 2 + ov, d / 2 + ov, base + h + 0.5, 1.4, 1.6, ov - 0.7);
   mb.hipRoof(-w / 2 - ov + 1.6, -d / 2 - ov + 1.6, w / 2 + ov - 1.6, d / 2 + ov - 1.6, base + h + 1.9, rh, 0, 3);
   // ridge
   mb.mat(L.ROOF_TILE_GREY).hex('#404448');
@@ -160,15 +164,17 @@ function hall(ctx, x, z, yaw, w, d, h, o = {}) {
   return base + h + 1.9 + rh;
 }
 // shallow flared roof band around a rectangle (eaves)
-function skirt(mb, x0, z0, x1, z1, y, h, inset) {
+// (under: how far in its underside runs, up to the wall below it: else one looks up into the roof)
+function skirt(mb, x0, z0, x1, z1, y, h, inset, under = inset) {
   const a = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
   const b = [[x0 + inset, z0 + inset], [x1 - inset, z0 + inset], [x1 - inset, z1 - inset], [x0 + inset, z1 - inset]];
+  const u = [[x0 + under, z0 + under], [x1 - under, z0 + under], [x1 - under, z1 - under], [x0 + under, z1 - under]];
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
     // outer edge slightly raised at corners for the upturned look
     mb.quad(a[j][0], y + 0.25, a[j][1], a[i][0], y + 0.25, a[i][1], b[i][0], y + h, b[i][1], b[j][0], y + h, b[j][1], 0, 0, Math.hypot(a[j][0] - a[i][0], a[j][1] - a[i][1]) / 3, h / 2);
     // underside
-    mb.quad(a[i][0], y + 0.25, a[i][1], a[j][0], y + 0.25, a[j][1], b[j][0], y, b[j][1], b[i][0], y, b[i][1]);
+    mb.quad(a[i][0], y + 0.25, a[i][1], a[j][0], y + 0.25, a[j][1], u[j][0], y, u[j][1], u[i][0], y, u[i][1]);
   }
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
@@ -193,7 +199,7 @@ function pagoda(ctx, x, z, levels = 5, base = 9) {
     const ov = 2.4 - i * 0.12;
     mb.mat(L.PAINT).hex('#e8e0c8').box(-w / 2 - 0.3, y + lh - 0.4, -w / 2 - 0.3, w / 2 + 0.3, y + lh, w / 2 + 0.3);
     mb.mat(L.ROOF_TILE_GREY).hex('#ffffff');
-    skirt(mb, -w / 2 - ov, -w / 2 - ov, w / 2 + ov, w / 2 + ov, y + lh, 1.3, ov + 0.1);
+    skirt(mb, -w / 2 - ov, -w / 2 - ov, w / 2 + ov, w / 2 + ov, y + lh, 1.3, ov + 0.1 + w * 0.06, ov + 0.1);   // (up to the narrower storey above)
     y += lh + 1.1;
     w *= 0.88;
   }
@@ -225,12 +231,12 @@ function gate(ctx, x, z, yaw, w, d, h, o = {}) {
   }
   mb.mat(L.PAINT).hex(o.col || VERM).box(-w / 2 - 0.4, h * 0.48, -d / 2 - 0.4, w / 2 + 0.4, h * 0.48 + 0.8, d / 2 + 0.4);
   mb.mat(L.ROOF_TILE_GREY).hex('#ffffff');
-  skirt(mb, -w / 2 - 2, -d / 2 - 2, w / 2 + 2, d / 2 + 2, h * 0.48 + 0.8, 1.2, 2);
+  skirt(mb, -w / 2 - 2, -d / 2 - 2, w / 2 + 2, d / 2 + 2, h * 0.48 + 0.8, 1.2, o.upper !== false ? 3.1 : 2, 2);
   if (o.upper !== false) {
     mb.mat(L.PAINT).hex(o.col || VERM).box(-w / 2 + 1, h * 0.48 + 1.6, -d / 2 + 1, w / 2 - 1, h * 0.8, d / 2 - 1);
     mb.mat(L.SHOJI, 0.9, 0, 0.12).hex('#ffe6c0').box(-w / 2 + 2, h * 0.52 + 1.6, d / 2 - 0.99, w / 2 - 2, h * 0.76, d / 2 - 0.98, { sides: 4, top: false });
     mb.mat(L.ROOF_TILE_GREY).hex('#ffffff');
-    skirt(mb, -w / 2 - 1.5, -d / 2 - 1.5, w / 2 + 1.5, d / 2 + 1.5, h * 0.8, 1.3, 2.2);
+    skirt(mb, -w / 2 - 1.5, -d / 2 - 1.5, w / 2 + 1.5, d / 2 + 1.5, h * 0.8, 1.3, 2.2, 2.7);
     mb.hipRoof(-w / 2 + 0.7, -d / 2 + 0.7, w / 2 - 0.7, d / 2 - 0.7, h * 0.8 + 1.3, h * 0.2, 0, 3);
   } else {
     mb.hipRoof(-w / 2 + 0, -d / 2 + 0, w / 2, d / 2, h * 0.48 + 2.0, h * 0.25, 0, 3);
@@ -283,7 +289,9 @@ function yoyogi(blk, ctx, city, rng) {
       const za = bz0 + (bz1 - bz0) * t0, zb = bz0 + (bz1 - bz0) * t1;
       mb.mat(L.WOOD).hex('#8a6440').quad(bx - 1.2, y0, za, bx - 1.2, y1, zb, bx + 1.2, y1, zb, bx + 1.2, y0, za);
       mb.mat(L.PAINT).hex(VERM).beam(bx - 1.2, y0 + 0.9, za, bx - 1.2, y1 + 0.9, zb, 0.1, 0.1).beam(bx + 1.2, y0 + 0.9, za, bx + 1.2, y1 + 0.9, zb, 0.1, 0.1);
+      for (const sx of [-1.2, 1.2]) mb.box(bx + sx - 0.05, y0 - 0.1, za - 0.05, bx + sx + 0.05, y0 + 1.0, za + 0.05);
       ctx.ramp(bx - 1.2, CURB, Math.min(za, zb), bx + 1.2, Math.max(y0, y1), Math.max(za, zb), y1 > y0 ? 2 : 3);
+      for (const sx of [-1.2, 1.2]) ctx.seg(bx + sx, za, bx + sx, zb, CURB, Math.max(y0, y1) + 0.95, 0.06);
     }
     // pond edge stops walking in
     for (let i = 0; i < n; i++) {
@@ -321,7 +329,7 @@ function yoyogi(blk, ctx, city, rng) {
     stoneLantern(ctx, cx + sx * 10, pr.z1 - 10, 1.4, 0.05);
   }
   // offering box + rope + hanging lanterns at the haiden
-  for (const sx of [-6, -2, 2, 6]) chochin(ctx, cx + sx, CURB + 5.2, pr.z0 + 56.2, 0.05, 1.3, 'lantern');
+  for (const sx of [-6, -2, 2, 6]) chochin(ctx, cx + sx, CURB + 5.2, pr.z0 + 56.2, 0.05, 1.3, 'lantern', CURB + 6.2);
   // grand torii on the approach + more torii
   torii(ctx, cx, r.z1 - 12, 0, 12, 12, '#6a5444');
   torii(ctx, cx, pr.z1 + 60, 0, 13, 13.5, '#6a5444');
@@ -338,7 +346,8 @@ function yoyogi(blk, ctx, city, rng) {
         if (z > z1 - 0.8) continue;
         mb.mat(L.PAINT).hex(cols[(k * 3 + row * 5 + (sx > 0 ? 1 : 0)) % cols.length]);
         mb.at(bx, CURB + 0.6 + row * 1.15 + 0.55, z, 0);
-        mb.box(-0.55, -0.55, -0.75, 0.55, 0.55, 0.75);
+        // (a straw-wrapped barrel, its rope, standing on the row below)
+        mb.cyl(0, -0.575, 0, 0.56, 0.6, 1.15, 10, 1).hex('#e8dcb8').cyl(0, 0.3, 0, 0.625, 0.625, 0.07, 10, 0).cyl(0, -0.35, 0, 0.615, 0.615, 0.07, 10, 0);
         mb.reset();
       }
       ctx.box(bx - 0.9, 0, z0, bx + 0.9, CURB + 4.2, z1);
@@ -418,7 +427,8 @@ function shiba(blk, ctx, city, rng) {
     mb.blob(x, CURB + 0.85, z, 0.17, 0.2, 0.17, 6, 4, 0, k);
     mb.mat(L.PAINT).hex('#d02a20').cyl(x, CURB + 0.45, z, 0.25, 0.2, 0.22, 6, 0);
     mb.mat(L.PAINT).hex('#f0e8d8');
-    mb.beam(x, CURB + 1.15, z, x + 0.01, CURB + 1.5, z + 0.01, 0.02, 0.02);
+    mb.beam(x + 0.27, CURB, z + 0.1, x + 0.28, CURB + 1.5, z + 0.1, 0.02, 0.02);
+    ctx.seg(x, z, x, z, 0, CURB + 1.05, 0.2);
   }
   for (const p of paths) {
     for (let i = 0; i < p.pts.length - 1; i++) {
@@ -467,6 +477,11 @@ function latticeTower(ctx, x, z, H) {
     const legW = y0 < 60 ? 1.4 : 0.9;
     const corners = (h) => [[-h, -h], [h, -h], [h, h], [-h, h]];
     const A = corners(h0), Bc = corners(h1);
+    // (the legs lean in: a stack of boxes up to where nobody gets)
+    if (y0 < 30) for (let k = 0; k < 4; k++) for (let q = 0; q < 5; q++) {
+      const t = (q + 0.5) / 5, lx = x + A[k][0] + (Bc[k][0] - A[k][0]) * t, lz = z + A[k][1] + (Bc[k][1] - A[k][1]) * t;
+      ctx.box(lx - 0.95, y0 + (q / 5) * (y1 - y0), lz - 0.95, lx + 0.95, y0 + ((q + 1) / 5) * (y1 - y0), lz + 0.95);
+    }
     for (let k = 0; k < 4; k++) B(A[k][0], y0, A[k][1], Bc[k][0], y1, Bc[k][1], legW);
     for (let k = 0; k < 4; k++) {
       const j = (k + 1) % 4;
@@ -504,7 +519,7 @@ function latticeTower(ctx, x, z, H) {
   deck(90, half(90) + 2.5, 8);
   deck(150, half(150) + 1.6, 5);
   // antenna
-  mb.mat(L.PAINT, 0.55, 0, 0).hex('#f2f0ea').cyl(x, 170, z, 1.2, 0.8, 14, 6, 1);
+  mb.mat(L.PAINT, 0.55, 0, 0).hex('#f2f0ea').cyl(x, 164, z, 1.3, 0.8, 20, 6, 1).box(x - 3.2, 167.8, z - 3.2, x + 3.2, 168.3, z + 3.2, { bottom: true });
   mb.hex('#e8501e').cyl(x, 184, z, 0.7, 0.3, H - 184, 6, 1);
   mb.reset();
   // aviation lights
@@ -513,7 +528,6 @@ function latticeTower(ctx, x, z, H) {
   // floodlights glow on the legs
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     ctx.light(x + sx * 22, 2, z + sz * 22, lin('#ffb060'), 3.0, 30, 0.0, { pool: 8, halo: 1.2, haloI: 0.6 });
-    ctx.box(x + sx * 21.6 - 1.6, 0, z + sz * 21.6 - 1.6, x + sx * 21.6 + 1.6, 30, z + sz * 21.6 + 1.6);
   }
   // foot building under the legs
   mb.mat(L.F_GLASS_TEAL, 0, 0, 0.9).hex('#ffffff');
@@ -558,7 +572,7 @@ function asakusa(blk, ctx, city, rng) {
       const F = Frame.forRect({ x0: xa, z0: z - 4, x1: xb, z1: z }, side > 0 ? 'w' : 'e');
       F.use(mb).mat(L.F_BLANK).hex('#f0e8dc').box(0, CURB, -depth, 4, CURB + 3.6, 0, { top: false });
       // lit shop opening
-      mb.mat(rng.chance(0.5) ? L.G_SHOP : L.G_WOODSHOP, 0, 0, rng.range(0.5, 1)).white().wall(0.2, 0.01, 3.8, 0.01, CURB, CURB + 2.6, 0, 0, 1, 1);
+      { const g = rng.chance(0.5) ? L.G_SHOP : L.G_WOODSHOP, v = Math.floor(rng.range(0.5, 1) * 240); mb.mat(g, 0, 0, 4 + 1.8 / 16).white().wall(0.2, 0.01, 3.8, 0.01, CURB, CURB + 2.6, 0, v, 1, v + 1); }
       mb.mat(L.ROOF_TILE_GREY).white().gableRoof(-0.1, -depth - 0.2, 4.1, 0.4, CURB + 3.6, 1.0, true, 0.2, 3);
       mb.mat(L.PAINT).hex(VERM).box(-0.05, CURB + 2.6, -0.1, 4.05, CURB + 3.0, 0.05);
       mb.reset();
@@ -568,7 +582,7 @@ function asakusa(blk, ctx, city, rng) {
       sb.reset();
       F.use(sb).mat(0, 0.9, 0, 0.1).white().sign(2, CURB + 2.62, 0.08, 3.4, 3.4 / kb.aspect > 0.4 ? 0.4 : 3.4 / kb.aspect, 0, kb);
       sb.reset();
-      chochin(ctx, F.wx(0.3, 0.4), CURB + 2.0, F.wz(0.3, 0.4), 0.05 + rng.next() * 0.1, 0.8);
+      chochin(ctx, F.wx(0.3, 0.4), CURB + 2.0, F.wz(0.3, 0.4), 0.05 + rng.next() * 0.1, 0.8, 'lantern', 0, [F.wx(0.3, 0) - F.wx(0.3, 0.4), F.wz(0.3, 0) - F.wz(0.3, 0.4)]);
       F.light(ctx, 2, CURB + 2.2, 1.0, lin('#ffd8a8'), 1.2, 6, 0.05, { pool: 2.4, halo: 0 });
       void yaw;
     }
@@ -578,7 +592,8 @@ function asakusa(blk, ctx, city, rng) {
   for (let z = zGate - 16; z > zHozo + 14; z -= 20) {
     mb.reset().mat(L.METAL).hex('#3a3a3a');
     mb.beam(cx - 5.3, CURB + 5.4, z, cx + 5.3, CURB + 5.4, z, 0.15, 0.15);
-    for (let k = -2; k <= 2; k++) chochin(ctx, cx + k * 1.8, CURB + 4.3, z, 0.05, 0.9, 'lantern');
+    for (const s of [-5.28, 5.28]) { mb.box(cx + s - 0.075, CURB, z - 0.075, cx + s + 0.075, CURB + 5.48, z + 0.075); ctx.box(cx + s - 0.075, CURB, z - 0.075, cx + s + 0.075, CURB + 5.48, z + 0.075); }
+    for (let k = -2; k <= 2; k++) chochin(ctx, cx + k * 1.8, CURB + 4.3, z, 0.05, 0.9, 'lantern', CURB + 5.4);
   }
   // Hozomon two-storey gate
   gate(ctx, cx, zHozo, 0, 22, 11, 20);

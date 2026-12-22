@@ -63,12 +63,16 @@ export function buildRailStatic(city, ctx) {
   for (const r of list) {
     const nx = -r.dz, nz = r.dx; // +o (inside of the loop)
     const len = Math.hypot(r.bx - r.ax, r.bz - r.az);
-    const P = (s, o) => [s === 0 ? r.ax + nx * o : r.bx + nx * o, s === 0 ? r.az + nz * o : r.bz + nz * o];
-    // to keep curved joints closed, extend curved pieces slightly
-    const ext = r.straight ? 0 : 0.05;
-    const ax = r.ax - r.dx * ext, az = r.az - r.dz * ext, bx = r.bx + r.dx * ext, bz = r.bz + r.dz * ext;
-    const Q = (s, o) => [s === 0 ? ax + nx * o : bx + nx * o, s === 0 ? az + nz * o : bz + nz * o];
-    void P;
+    // mitred joints: neighbouring pieces of a curve share the cut between them, so the deck has
+    // neither a gap on the outside of the bend nor a double surface on the inside
+    const k = list.indexOf(r), prev = list[(k + list.length - 1) % list.length], next = list[(k + 1) % list.length];
+    const miter = (q, joined) => {
+      if (!joined) return [nx, nz];
+      const mx = nx - q.dz, mz = nz + q.dx, l = 2 / (mx * mx + mz * mz);
+      return [mx * l, mz * l];
+    };
+    const m0 = miter(prev, Math.hypot(prev.bx - r.ax, prev.bz - r.az) < 0.05), m1 = miter(next, Math.hypot(next.ax - r.bx, next.az - r.bz) < 0.05);
+    const Q = (s, o) => (s === 0 ? [r.ax + m0[0] * o, r.az + m0[1] * o] : [r.bx + m1[0] * o, r.bz + m1[1] * o]);
     mb.reset().white();
     // deck top: concrete side strips + two ballast track beds
     mb.mat(L.CONCRETE).hex('#b4b0a8');
@@ -82,7 +86,7 @@ export function buildRailStatic(city, ctx) {
       mb.quad(a[0], DECK_Y - 0.02, a[1], d[0], DECK_Y - 0.02, d[1], c[0], DECK_Y - 0.02, c[1], b[0], DECK_Y - 0.02, b[1], 0, r.s0 / 4, 1, r.s0 / 4 + len / 4);
       // rails (top + inner face)
       mb.mat(L.METAL).hex('#9aa0a6');
-      for (const g of [-0.533, 0.533]) {
+      for (const g of [-0.72, 0.72]) {   // (the gauge of every track in town, and of the wheels on it)
         const o = tc + g;
         const p0 = Q(0, o - 0.035), p1 = Q(1, o - 0.035), p2 = Q(1, o + 0.035), p3 = Q(0, o + 0.035);
         mb.quad(p0[0], DECK_Y + 0.16, p0[1], p3[0], DECK_Y + 0.16, p3[1], p2[0], DECK_Y + 0.16, p2[1], p1[0], DECK_Y + 0.16, p1[1]);
@@ -155,19 +159,26 @@ export function buildRailStatic(city, ctx) {
       mb.at(p[0], 0, p[1], yaw).mat(L.METAL).hex('#7a8088');
       const offs = st ? [-4.2, 4.2] : [-(RAIL.half - 0.6), RAIL.half - 0.6];
       for (const o of offs) mb.box(-0.12, DECK_Y, o - 0.12, 0.12, DECK_Y + 6.2, o + 0.12);
-      mb.box(-0.08, DECK_Y + 5.6, offs[0], 0.08, DECK_Y + 5.8, offs[1]);
+      mb.box(-0.08, DECK_Y + 5.6, offs[0], 0.08, DECK_Y + 5.8, offs[1], { bottom: true });
+      // (the arms that hold the two wires over each track)
+      for (const tc of [-TRACK_OFF, TRACK_OFF]) mb.box(-0.03, DECK_Y + 5.28, tc - 0.03, 0.03, DECK_Y + 5.62, tc + 0.03, { bottom: true });
       mb.reset();
       for (const o of offs) ctx.box(p[0] + nx * o - 0.15, DECK_Y, p[1] + nz * o - 0.15, p[0] + nx * o + 0.15, DECK_Y + 6.2, p[1] + nz * o + 0.15);
     }
   }
   // contact wires: one long thin beam per run (merged on straights)
   mb.reset().mat(L.METAL).hex('#2a2a2a');
-  for (const r of list) {
-    const nx = -r.dz, nz = r.dx;
-    for (const tc of [-TRACK_OFF, TRACK_OFF]) {
-      mb.beam(r.ax + nx * tc, DECK_Y + 5.3, r.az + nz * tc, r.bx + nx * tc, DECK_Y + 5.3, r.bz + nz * tc, 0.03, 0.03);
-      mb.beam(r.ax + nx * tc, DECK_Y + 5.75, r.az + nz * tc, r.bx + nx * tc, DECK_Y + 5.75, r.bz + nz * tc, 0.025, 0.025);
-    }
+  // (where two runs meet at an angle the wires meet halfway)
+  const wireEnd = (r, x, z, tc) => {
+    let nx = 0, nz = 0;
+    for (const q of list) if (Math.hypot(q.ax - x, q.az - z) < 0.05 || Math.hypot(q.bx - x, q.bz - z) < 0.05) { nx -= q.dz; nz += q.dx; }
+    const l = Math.hypot(nx, nz);
+    return l > 0.1 ? [x + (nx / l) * tc, z + (nz / l) * tc] : [x - r.dz * tc, z + r.dx * tc];
+  };
+  for (const r of list) for (const tc of [-TRACK_OFF, TRACK_OFF]) {
+    const a = wireEnd(r, r.ax, r.az, tc), b = wireEnd(r, r.bx, r.bz, tc);
+    mb.beam(a[0], DECK_Y + 5.3, a[1], b[0], DECK_Y + 5.3, b[1], 0.03, 0.03);
+    mb.beam(a[0], DECK_Y + 5.75, a[1], b[0], DECK_Y + 5.75, b[1], 0.025, 0.025);
   }
   for (const st of city.stations) buildStation(city, ctx, st);
 }
@@ -338,9 +349,13 @@ function buildStation(city, ctx, st) {
   const big = SIGN_BY_KEY['stationbig_' + st.id];
   if (big) {
     sb.at(st.x, 0, st.z, yaw).mat(0, 2.2, F_ALWAYS, 0).white();
-    sb.sign(0, UNDER + 0.2, 13.06, 16, 16 / big.aspect, Math.PI, big, false);
-    sb.sign(0, UNDER + 0.2, -13.06, 16, 16 / big.aspect, 0, big, false);
+    sb.sign(0, UNDER + 0.2, 13.13, 16, 16 / big.aspect, Math.PI, big, false);
+    sb.sign(0, UNDER + 0.2, -13.13, 16, 16 / big.aspect, 0, big, false);
     sb.reset();
+    // (the light box behind the letters)
+    mb.at(st.x, 0, st.z, yaw).mat(L.METAL).hex('#2e3236');
+    for (const s of [-1, 1]) mb.box(-8.06, UNDER + 0.14, s > 0 ? 12.95 : -13.12, 8.06, UNDER + 0.26 + 16 / big.aspect, s > 0 ? 13.12 : -12.95, { bottom: true });
+    mb.reset();
     F.light(ctx, 0, UNDER + 1.5, 15.5, lin('#c8ffd8'), 2.2, 14, 0, { pool: 6, halo: 0, always: true, poolI: 0.3 });
   }
   // plaza: trees, benches, lamps, a bronze dog statue, bollards

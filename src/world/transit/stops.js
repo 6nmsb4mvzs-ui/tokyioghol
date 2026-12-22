@@ -31,7 +31,7 @@ export function routeStop(ctx, q, sd, sw, pos, yawOut, take) {
   mb.reset().at(px, 0, pz, 0).mat(L.METAL).hex('#c8ccce').cyl(0, 0, 0, 0.045, 0.045, 2.62, 6, 1);
   // round top marker
   const along = sd.ax === 'x' ? Math.PI / 2 : 0;
-  mb.reset().at(px, 0, pz, along).mat(L.PAINT).hex('#1d5fbf').cyl(0, 2.62, 0, 0.26, 0.26, 0.05, 12, 0);
+  mb.reset().at(px, 0, pz, along).mat(L.PAINT).hex('#1d5fbf').xcyl(-0.03, 0.03, 2.62, 0, 0.26, 16);
   // name board, route plates (facing along the kerb, both ways), timetable box (facing the pavement)
   mb.mat(L.METAL).hex('#2a2e34').box(-0.03, 1.86, -0.36, 0.03, 2.3, 0.36);
   const rp = q.routes.length;

@@ -6,7 +6,7 @@ import { L, LAYER_META } from '../gfx/textures.js';
 import { DEC } from '../gfx/decals.js';
 import { F_GROUND, F_ROADCUT, F_FLAP, rrOffset } from '../gfx/builder.js';
 import { RNG, clamp, hashF, hashInt, valueNoise } from '../core/rng.js';
-import { faceSegments, forEachWindow } from './facade.js';
+import { faceSegments, forEachWindow, rowAt } from './facade.js';
 import { DTYPES } from './data.js';
 import { Frame, shellsAround } from './kit.js';
 import { ivyPatch, vines, weed, potPlant, planterBox, card } from './green.js';
@@ -21,7 +21,7 @@ const NO_WIN = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR, L.F_WOOD_MACHIYA, L.F
 const BOX_B = { sides: 14, bottom: true };
 const BOX_T = { sides: 14 };
 const BAR = { sides: 14, top: false };
-const SILL = { sides: 4, bottom: true };
+const SILL = { sides: 14, bottom: true };
 // how green each district is (ivy, weeds, vines, plants)
 const GREEN = { residential: 1, oldtown: 1, mixed: 0.75, upscale: 0.55, neon: 0.35, entertainment: 0.3, office: 0.3, towers: 0.15, harbor: 0.45, industrial: 0.5, port: 0.3, seaside: 0.8, alt: 0.6, suburb: 1.1, shotengai: 0.7 };
 const NO_IVY = new Set([L.F_APT_BALCONY, L.F_APT_CORRIDOR]);
@@ -331,7 +331,7 @@ function gutters(ctx, s) {
       if (q[u + '0'] > m) L0[hi] = Math.min(L0[hi], q[u + '0'] - 0.01); else if (q[u + '1'] < m) L0[lo] = Math.max(L0[lo], q[u + '1'] + 0.01); else L0[hi] = L0[lo];
     }
     if (L0[hi] - L0[lo] < 0.5) continue;
-    mb.pipe(L0.ax, y, L0.az, L0.bx, y, L0.bz, 0.055, 5);
+    mb.pipe(L0.ax, y, L0.az, L0.bx, y, L0.bz, 0.055, 5, true);
     // downpipe near one end, bending back to the wall
     const t = grng.chance(0.5) ? 0.12 : 0.88;
     const gx = L0.ax + (L0.bx - L0.ax) * t, gz = L0.az + (L0.bz - L0.az) * t;
@@ -414,17 +414,18 @@ function apartmentBalconies(ctx) {
         mb.reset();
       }
       // bamboo blind hanging behind the parapet line
-      if (g.chance(0.12)) {
+      // (these two hang from the balcony above: the top one is open to the sky)
+      if (g.chance(0.12) && f < floors - 1) {
         const a = g.range(ux0, Math.max(ux0 + 0.01, ux1 - 1.4)), bw = g.range(1.0, Math.min(2.4, ux1 - a));
         const zl = zOut - sg * 0.25;
         F.use(mb).mat(L.WOOD).hex(g.pick(['#b89a64', '#a8885a', '#c4a874']));
-        mb.box(a, y + g.range(1.4, 2.0), Math.min(zl, zl + 0.02 * sg), a + bw, y + fh - 0.25, Math.max(zl, zl + 0.02 * sg));
+        mb.box(a, y + g.range(1.4, 2.0), Math.min(zl, zl + 0.02 * sg), a + bw, y + fh - 0.2, Math.max(zl, zl + 0.02 * sg));
         mb.reset();
       }
       // striped awning over the balcony opening
-      if (g.chance(0.05)) {
+      if (g.chance(0.05) && f < floors - 1) {
         const a = ux0, bw = ux1 - ux0;
-        const y1 = y + fh - 0.25, y2 = y + fh - 0.75;
+        const y1 = y + fh - 0.2, y2 = y + fh - 0.72;
         F.use(mb).mat(L.PAINT).hex(g.pick(['#2a7a4a', '#d8642a', '#2a5ab8', '#c83a3a', '#e8e0d0']));
         const za = zOut - sg * 0.1, zb = zOut + sg * 0.55;
         mb.quad(a, y1, za, a + bw, y1, za, a + bw, y2, zb, a, y2, zb);
@@ -442,8 +443,9 @@ function apartmentBalconies(ctx) {
         mb.box(x - 0.02, top + 0.06, Math.min(zOut, zo - sg * 0.01), x + 0.02, top + 0.34, Math.max(zOut, zo - sg * 0.01)); // mast
         const [px, py, pz] = P(x, zOut + sg * 0.025, top + 0.32);
         mb.reset().mat(L.WHITE).hex('#e8e8e4');
-        mb.at(px, py, pz, Math.atan2(Wd.nx, Wd.nz) + g.range(-0.5, 0.5)).cyl(0, 0, 0.06, 0.2, 0.26, 0.06, 9, 1);
-        mb.mat(L.METAL).hex('#6a6a6a').box(-0.015, 0.06, 0.06, 0.015, 0.09, 0.3); // feed arm
+        // (the dish stands upright on the mast and looks out over the parapet)
+        mb.at(px, py, pz, Math.atan2(Wd.nx, Wd.nz) - Math.PI / 2 + g.range(-0.5, 0.5)).xcyl(-0.015, 0.035, 0.1, 0, 0.23, 12, true);
+        mb.mat(L.METAL).hex('#6a6a6a').beam(0, -0.08, 0, 0.26, 0.04, 0, 0.02, 0.02).box(0.24, 0.03, -0.03, 0.31, 0.09, 0.03); // feed arm
         mb.reset();
       }
     }
@@ -505,6 +507,9 @@ function windows(ctx, s, q) {
     mb.quad(x0, y0, f, x0, y0, 0, x0, y1, 0, x0, y1, f);
     mb.quad(x1, y0 - 0.02, f, x1 + f, y0 - 0.02, f, x1 + f, y1, f, x1, y1, f);
     mb.quad(x1, y0, 0, x1, y0, f, x1, y1, f, x1, y1, 0);
+    mb.quad(x0 - f, y0 - 0.02, 0, x0 - f, y0 - 0.02, f, x0 - f, y1 + f, f, x0 - f, y1 + f, 0);
+    mb.quad(x1 + f, y0 - 0.02, f, x1 + f, y0 - 0.02, 0, x1 + f, y1 + f, 0, x1 + f, y1 + f, f);
+    mb.quad(x0 - f, y1 + f, f, x1 + f, y1 + f, f, x1 + f, y1 + f, 0, x0 - f, y1 + f, 0);
     const low = y0 < 9;
     if (w.kind === 'home') {
       // shutter box (amado) over the window with a side pocket on houses
@@ -598,7 +603,7 @@ function curtainFins(ctx, s, q) {
     mb.box(x - 0.04, yS, 0, x + 0.04, yTop, deep, BOX_T);
   }
   // floor transoms as continuous ledges (straight part only, arcs keep the glass smooth)
-  for (let y = yS + fh; y < yTop - 0.5; y += fh) mb.box(0, y - 0.06, 0, q.len, y, 0.06, BOX_B);
+  for (let y = yS + (M.tall || fh); y < yTop - 0.5; y += fh) mb.box(0, y - 0.06, 0, q.len, y, 0.06, BOX_B);
   mb.reset();
 }
 
@@ -613,7 +618,7 @@ function ribbonLedges(ctx, s, q) {
   mb.at(q.ax, 0, q.az, q.yaw).mat(L.CONCRETE).hex('#e8e6e0');
   for (let iv = 0; iv * tileH < s.y1 - yS; iv++) {
     for (const r of rib) {
-      const y0 = yS + (iv + r.v0) * tileH, y1 = yS + (iv + r.v1) * tileH;
+      const y0 = rowAt(s, M, iv + r.v0), y1 = rowAt(s, M, iv + r.v1);
       if (y1 > s.y1 - 0.1 || y1 > 120) continue;
       mb.box(0, y0 - 0.12, 0, q.len, y0 - 0.02, 0.16, BOX_B);
       mb.box(0, y1 + 0.08, 0, q.len, y1 + 0.14, 0.45, BOX_B);
@@ -693,7 +698,7 @@ function wallUtilities(ctx, s, q) {
     mb.box(x - 0.11, top - 0.28, 0.02, x + 0.11, top, 0.26, BOX_B);
     if (k === 2) {
       mb.pipe(x, 0.35, 0.14, x, top - 0.28, 0.14, 0.05, 5);
-      mb.pipe(x, 0.35, 0.14, x, 0.18, 0.3, 0.05, 5);
+      mb.pipe(x, 0.35, 0.14, x, 0.18, 0.3, 0.05, 5, true);
     } else mb.pipe(x, 0, 0.14, x, top - 0.28, 0.14, 0.05, 5);
     for (let y = 1.6; y < Math.min(top - 0.6, 14); y += 3) mb.hex('#6a6a66').box(x - 0.07, y, 0.02, x + 0.07, y + 0.05, 0.2, BOX_T).hex(pc);
     mb.reset();

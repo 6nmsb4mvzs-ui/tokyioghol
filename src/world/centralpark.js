@@ -580,9 +580,9 @@ function terrace(ctx, P, rng) {
   fillPoly(mb, ellipse(fx, fz, R, R, n), CURB + 0.4, 4);
   mb.reset().mat(L.CONCRETE).hex('#cfc7b6');
   mb.cyl(fx, CURB, fz, 1.1, 0.8, 1.4, 10, 1);
-  mb.cyl(fx, CURB + 1.4, fz, 2.4, 2.6, 0.35, 12, 1);
+  mb.cyl(fx, CURB + 1.4, fz, 2.4, 2.6, 0.35, 12, 3);
   mb.cyl(fx, CURB + 1.75, fz, 0.45, 0.35, 1.1, 8, 1);
-  mb.cyl(fx, CURB + 2.85, fz, 1.2, 1.3, 0.25, 10, 1);
+  mb.cyl(fx, CURB + 2.85, fz, 1.2, 1.3, 0.25, 10, 3);
   // a bronze figure with spread wings on top (abstract)
   mb.mat(L.METAL).hex('#5c6e5a');
   mb.cyl(fx, CURB + 3.1, fz, 0.28, 0.2, 1.3, 7, 1);
@@ -623,8 +623,8 @@ function archBridge(ctx, x, z0, z1, w, rise, water) {
       // balustrade: rails and posts
       mb.hex('#eae2cc').beam(xs, ya + 1.0, za, xs, yb + 1.0, zb, 0.09, 0.09).beam(xs, ya + 0.45, za, xs, yb + 0.45, zb, 0.05, 0.05);
       mb.box(xs - 0.05, ya, za - 0.05, xs + 0.05, ya + 1.0, za + 0.05);
-      // little ornamental ring between the rails
-      mb.hex('#cfc4aa').cyl(xs, ya + 0.55, (za + zb) / 2, 0.16, 0.16, 0.34, 6, 0);
+      // a turned baluster between the rails
+      mb.hex('#cfc4aa').cyl(xs, (ya + yb) / 2 + 0.43, (za + zb) / 2, 0.09, 0.06, 0.54, 6, 0);
     }
     ctx.ramp(x - hw, CURB, Math.min(za, zb), x + hw, Math.max(ya, yb), Math.max(za, zb), yb > ya ? 2 : 3);
     for (const s of [-1, 1]) ctx.seg(x + s * hw, za, x + s * hw, zb, CURB, Math.max(ya, yb) + 1.05, 0.12);
@@ -826,7 +826,9 @@ function gazebo(ctx, gz, water) {
   const H = 2.7;
   for (let i = 0; i < n; i++) {
     const p = pt(i, r - 0.3), q = pt(i + 1, r - 0.3);
-    mb.mat(L.WOOD).hex('#5a3e2a').box(p[0] - 0.12, yD, p[1] - 0.12, p[0] + 0.12, yD + H, p[1] + 0.12);
+    // (up into the roof, which rises inward from its eaves; a beam from post to post under it)
+    const yP = yD + H + 1.9 * (1.4 / (r + 1.1));
+    mb.mat(L.WOOD).hex('#5a3e2a').box(p[0] - 0.12, yD, p[1] - 0.12, p[0] + 0.12, yP, p[1] + 0.12).beam(p[0], yP - 0.2, p[1], q[0], yP - 0.2, q[1], 0.16, 0.2);
     ctx.box(p[0] - 0.12, yD, p[1] - 0.12, p[0] + 0.12, yD + H, p[1] + 0.12);
     // rail except where the walkway arrives (south side, larger z)
     const mz = (p[1] + q[1]) / 2, mx = (p[0] + q[0]) / 2;
@@ -869,6 +871,7 @@ function rowboats(ctx, P, rng) {
     mb.quad(0.05, 0.0, 1.8, 0.4, -0.1, 1.2, 0.7, 0.45, 1.3, 0.05, 0.5, 2.0);
     mb.mat(L.WOOD).hex('#9a7c5c').box(-0.55, 0.05, -1.4, 0.55, 0.12, 1.2).box(-0.6, 0.28, -0.2, 0.6, 0.34, 0.1);
     mb.mat(L.WOOD).hex('#7a5e44').beam(-0.65, 0.42, 0, -1.6, 0.05, 0.4, 0.06, 0.06).beam(0.65, 0.42, 0, 1.6, 0.05, 0.4, 0.06, 0.06);
+    ctx.turned(x, z, yaw, 0.62, 1.6, y - 0.3, y + 0.45);
   }
   mb.reset();
 }
@@ -886,7 +889,8 @@ function outcrop(ctx, x, z, s, rng) {
     mb.hex(rng.pick(['#8c8a84', '#96928a', '#7e7c78', '#a29e96'])).blob(bx, CURB + ry * 0.35, bz, rx, ry, rz, 7, 4, 0.3, (bx * 13 + bz * 7) | 0);
     const top = CURB + ry * 1.25;
     hMax = Math.max(hMax, top);
-    ctx.box(bx - rx * 0.75, 0, bz - rz * 0.75, bx + rx * 0.75, top, bz + rz * 0.75);
+    // (round, and low enough that one stands on the rock and not over it)
+    ctx.turned(bx, bz, 0.8, rx * 0.8, rz * 0.8, 0, top - 0.05);
   }
   mb.reset();
   return hMax;

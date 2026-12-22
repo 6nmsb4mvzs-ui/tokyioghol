@@ -17,7 +17,7 @@ import { lin } from './kit.js';
 import { bench, streetLamp } from './props.js';
 import { closedGate } from './modern.js';
 import { boardKey } from './transit/boards.js';
-import { crossRoadSD } from './xings.js';
+import { crossRoadSD, railLift } from './xings.js';
 
 const CURB = 0.14;
 const TREAD = 0.34, RISE = 0.19;
@@ -43,9 +43,15 @@ class LF {
   wz(a, o) { return this.oz + a * this.dz + o * this.dx; }
   p(a, o) { return [this.wx(a, o), this.wz(a, o)]; }
   use(mb, y = 0) { mb.at(this.ox, y, this.oz, this.yaw); return mb; }
-  // oriented box collider (a capsule along the longer side, ends trimmed to the box)
+  // oriented box collider: a box where the frame lies along the axes, else a capsule along the
+  // longer side, ends trimmed to the box
   col(ctx, a0, y0, o0, a1, y1, o1) {
     const la = a1 - a0, lo = o1 - o0;
+    if (Math.min(Math.abs(this.dx), Math.abs(this.dz)) < 1e-3) {
+      const p = this.p(a0, o0), q = this.p(a1, o1);
+      ctx.box(Math.min(p[0], q[0]), y0, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y1, Math.max(p[1], q[1]));
+      return;
+    }
     if (la >= lo) {
       const r = lo / 2, oc = (o0 + o1) / 2;
       const p = this.p(a0 + Math.min(r, la / 2), oc), q = this.p(a1 - Math.min(r, la / 2), oc);
@@ -155,7 +161,7 @@ function viaduct(city, ctx, l, stations) {
         mb.mat(L.RAIL_TRACK).white();
         quadUp(off(i, tc - 2), off(i + 1, tc - 2), off(i + 1, tc + 2), off(i, tc + 2), DECK - 0.02, 0, l.s[i] / 4, 1, l.s[i + 1] / 4);
         mb.mat(L.METAL).hex('#9aa0a6');
-        for (const g of [-0.533, 0.533]) {
+        for (const g of [-0.72, 0.72]) {
           quadUp(off(i, tc + g - 0.035), off(i + 1, tc + g - 0.035), off(i + 1, tc + g + 0.035), off(i, tc + g + 0.035), DECK + 0.16);
           mb.hex('#4a4440');
           vface(i, tc + g - 0.035, DECK, DECK + 0.16, -1); vface(i, tc + g + 0.035, DECK, DECK + 0.16, 1);
@@ -221,7 +227,8 @@ function viaduct(city, ctx, l, stations) {
       const F = LF0(s);
       F.use(mb).mat(L.METAL).hex('#7a8088');
       for (const o of [-(H - 0.6), H - 0.6]) mb.box(-0.12, DECK, o - 0.12, 0.12, DECK + 6.2, o + 0.12);
-      mb.box(-0.08, DECK + 5.6, -(H - 0.6), 0.08, DECK + 5.8, H - 0.6);
+      mb.box(-0.08, DECK + 5.6, -(H - 0.6), 0.08, DECK + 5.8, H - 0.6, { bottom: true });
+      for (const tc of [-TO, TO]) mb.box(-0.03, DECK + 5.28, tc - 0.03, 0.03, DECK + 5.62, tc + 0.03, { bottom: true });
       mb.reset();
       for (const o of [-(H - 0.6), H - 0.6]) { const p = F.p(0, o); ctx.box(p[0] - 0.15, DECK, p[1] - 0.15, p[0] + 0.15, DECK + 6.2, p[1] + 0.15); }
     }
@@ -329,7 +336,7 @@ function elevStation(city, ctx, l, st) {
     if (e) {
       for (const a of [-28, 0, 28]) {
         sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.6, 0, 0.05).white();
-        boardFaces(sb, city, st, F, a, PLAT + 2.3, sg * (p0 + 1.4), sg, e);
+        boardFaces(sb, city, st, F, a, PLAT + 2.3, sg * (p0 + 1.4), sg, e, mb, PLAT + 3.6);
         sb.reset();
       }
     }
@@ -347,9 +354,12 @@ function elevStation(city, ctx, l, st) {
   const big = SIGN_BY_KEY['stationbig_' + st.id];
   if (big) {
     sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 2.2, F_ALWAYS, 0).white();
-    sb.sign(0, UNDER + 0.15, W + 0.06, 14, 14 / big.aspect, Math.PI, big, false);
-    sb.sign(0, UNDER + 0.15, -W - 0.06, 14, 14 / big.aspect, 0, big, false);
+    sb.sign(0, UNDER + 0.15, W + 0.13, 14, 14 / big.aspect, Math.PI, big, false);
+    sb.sign(0, UNDER + 0.15, -W - 0.13, 14, 14 / big.aspect, 0, big, false);
     sb.reset();
+    F.use(mb).mat(L.METAL).hex('#2e3236');
+    for (const s of [-1, 1]) mb.box(-7.06, UNDER + 0.09, s > 0 ? W - 0.05 : -W - 0.12, 7.06, UNDER + 0.21 + 14 / big.aspect, s > 0 ? W + 0.12 : -W + 0.05, { bottom: true });
+    mb.reset();
   }
   // piers under the station, lit underside
   for (let a = -A + 6; a <= A - 6; a += 16) {
@@ -506,7 +516,7 @@ function groundStation(city, ctx, l, st) {
     const e = SIGN_BY_KEY['station_' + st.id];
     if (e) for (const a of [-10, 10]) {
       sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.6, 0, 0.05).white();
-      boardFaces(sb, city, st, F, a, PH + 2.05, sg * (p0 + 0.9), sg, e);
+      boardFaces(sb, city, st, F, a, PH + 2.05, sg * (p0 + 0.9), sg, e, mb, PH + 3.1);
       sb.reset();
     }
     // exit signs over both ends of the platform, toward the ramps
@@ -517,7 +527,10 @@ function groundStation(city, ctx, l, st) {
       sb.sign(a, PH + 2.35, o, 1.1, 1.1 / ex.aspect, end > 0 ? -Math.PI / 2 : Math.PI / 2, ex, true);
       sb.reset();
       F.use(mb).mat(L.METAL).hex('#555');
-      for (const d of [-0.45, 0.45]) mb.box(a - 0.015, PH + 2.35 + 1.1 / ex.aspect, o + d - 0.015, a + 0.015, PH + 2.95, o + d + 0.015);
+      const y1 = PH + 2.35 + 1.1 / ex.aspect;
+      if (Math.abs(a) < 19.5) for (const d of [-0.45, 0.45]) mb.box(a - 0.015, y1, o + d - 0.015, a + 0.015, PH + 3.1, o + d + 0.015);
+      // (past the end of the roof: on a frame of its own)
+      else { for (const d of [-0.62, 0.62]) mb.box(a - 0.04, PH, o + d - 0.04, a + 0.04, y1 + 0.12, o + d + 0.04); mb.box(a - 0.035, y1 + 0.02, o - 0.6, a + 0.035, y1 + 0.1, o + 0.6, { bottom: true }); for (const d of [-0.45, 0.45]) mb.box(a - 0.015, y1 - 0.02, o + d - 0.015, a + 0.015, y1 + 0.03, o + d + 0.015); const q = [F.p(a, o - 0.62), F.p(a, o + 0.62)]; for (const p of q) ctx.seg(p[0], p[1], p[0], p[1], PH, y1, 0.05); }
       mb.reset();
     }
     mb.mat(L.WOOD).hex('#8a6a4a');
@@ -554,11 +567,15 @@ function groundStation(city, ctx, l, st) {
 
 // a station nameboard hung across the platform edge: one face each way, each with the
 // neighbouring stations on the sides where they lie
-function boardFaces(sb, city, st, F, a, y, o, sg, fallback) {
+// (mb, top: the board itself and the two rods it hangs by from the roof)
+function boardFaces(sb, city, st, F, a, y, o, sg, fallback, mb, top) {
+  F.use(mb).mat(L.METAL).hex('#3a3e44').box(a - 1.23, y - 0.03, o - 0.04, a + 1.23, y + 0.69, o + 0.04, { bottom: true });
+  for (const d of [-0.9, 0.9]) mb.box(a + d - 0.018, y + 0.69, o - 0.018, a + d + 0.018, top, o + 0.018);
+  mb.reset();
   for (const yl of [sg > 0 ? Math.PI : 0, sg > 0 ? 0 : Math.PI]) {
     const ra = Math.cos(yl);
     const e = SIGN_BY_KEY[boardKey(city.transit, st, F.dx * ra, F.dz * ra)] || fallback;
-    sb.sign(a, y, o, 2.4, 0.66, yl, e, false);
+    sb.sign(a, y, o + (yl ? -0.045 : 0.045), 2.4, 0.66, yl, e, false);
   }
 }
 
@@ -777,7 +794,7 @@ function coveredWay(city, ctx, l, t) {
     if (i % 2 === 1) {
       mb.mat(L.WHITE, 1.8, F_ALWAYS).hex('#ffc070');
       const o = (i % 4 === 1 ? 1 : -1) * (H - Wt - 0.02);
-      mb.box(-0.35, 4.3, o - 0.04, 0.35, 4.45, o + 0.04);
+      mb.box(-0.35, 4.3, o - 0.09, 0.35, 4.45, o + 0.09, { bottom: true });
     }
     mb.reset();
     F.col(ctx, -h, 0, H - Wt, h, TOP, H);
@@ -808,11 +825,10 @@ function yard(city, ctx, l) {
   const line = { pts, s: arcOf(pts) };
   line.total = line.s[line.s.length - 1];
   const hw = way.w / 2;
-  const tracks = way.tracks || Array.from({ length: l.yard.tracks }, (_, k) => -hw + 4.3 + 4.6 * k);
+  const tracks = way.tracks.map((t) => way.offset + t);
   const YR = 0.37;
   const cols = ['#9a3a2a', '#2a5a8a', '#c8a830', '#3a6a4a', '#7a7a78', '#6a4a7a', '#b85a28'];
   for (const tc of tracks) {
-    if (Math.abs(tc) < 3.5) continue; // the through tracks stay clear
     let s = 18 + rng.range(0, 30);
     while (s < line.total - 30) {
       const n = rng.int(3, 9);
@@ -821,6 +837,10 @@ function yard(city, ctx, l) {
       for (let k = 0; k < n + (loco ? 1 : 0) && s < line.total - 22; k++) {
         const isLoco = loco && k === 0;
         const len = isLoco ? 16 : kind === 'cont' ? 20 : kind === 'tank' ? 13.5 : 14;
+        // (never on a street that crosses the yard: the train is parted there)
+        let clear = true;
+        for (let d = -2.5; d <= len + 2.5 && clear; d += 1.5) { const q = at(line, s + d); if (railLift(city, q.x - q.dz * tc, q.z + q.dx * tc, q.dx, q.dz) < 0.369) clear = false; }
+        if (!clear) { s += 3; k--; continue; }
         const p = at(line, s + len / 2);
         const F = new LF(p.x - p.dz * tc, p.z + p.dx * tc, p.dx, p.dz);
         wagon(ctx, F, isLoco ? 'loco' : kind, len, YR, rng, cols);
@@ -832,14 +852,15 @@ function yard(city, ctx, l) {
   // floodlight masts along the yard edge
   for (const f of [0.15, 0.5, 0.85]) {
     const p = at(line, line.total * f);
-    const o = hw + 2.5;
-    const x = p.x - p.dz * o, z = p.z + p.dx * o;
+    const o = way.offset - hw + 0.7;   // (on the far side of the sidings)
+    let x = p.x - p.dz * o, z = p.z + p.dx * o;
+    for (let k = 0; k < 40 && city.chunkAt(x, z)?.roads.some((r) => x > r.x0 - 2 && x < r.x1 + 2 && z > r.z0 - 2 && z < r.z1 + 2); k++) { x += p.dx; z += p.dz; }
     mb.reset().mat(L.METAL).hex('#7a8088').cyl(x, 0, z, 0.35, 0.22, 24, 8, 1);
     mb.box(x - 1.6, 24, z - 0.5, x + 1.6, 25.2, z + 0.5);
     mb.mat(L.WHITE, 2.0, 0, 0.05).hex('#fff4e0').box(x - 1.5, 23.9, z - 0.45, x + 1.5, 24.0, z + 0.45, { bottom: true, top: false });
     mb.reset();
     ctx.box(x - 0.35, 0, z - 0.35, x + 0.35, 24, z + 0.35);
-    ctx.light(x - p.dz * -10, 23, z + p.dx * -10, lin('#ffe8c0'), 3.0, 40, 0.05, { pool: 22, halo: 1.2, haloI: 0.6 });
+    ctx.light(x - p.dz * 10, 23, z + p.dx * 10, lin('#ffe8c0'), 3.0, 40, 0.05, { pool: 22, halo: 1.2, haloI: 0.6 });
   }
   mb.reset();
 }
@@ -852,7 +873,7 @@ function wagon(ctx, F, kind, len, YR, rng, cols) {
   mb.mat(L.METAL).hex('#2a2a2a');
   for (const b of [-h + 2.2, h - 2.2]) {
     mb.box(b - 1.3, YR + 0.1, -1.0, b + 1.3, YR + 0.75, 1.0);
-    for (const w of [-0.9, 0.9]) for (const s of [-0.76, 0.76]) mb.cyl(b + w, YR + 0.43, s, 0.43, 0.43, 0.08, 8, 1);
+    for (const w of [-0.9, 0.9]) for (const s of [-0.72, 0.72]) mb.zcyl(b + w, YR + 0.43, s - 0.06, s + 0.06, 0.43, 12);   // (on the rails)
   }
   mb.hex('#3a3a3a').box(-h, YR + 0.75, -1.3, h, YR + 1.15, 1.3);
   const deck = YR + 1.15;
@@ -889,6 +910,8 @@ function wagon(ctx, F, kind, len, YR, rng, cols) {
       mb.quad(h - 0.8, y1, z1, h - 0.8, y0, z0, h - 0.8, yc, 0, h - 0.8, yc, 0);
     }
     mb.mat(L.METAL).hex('#8a8a88').cyl(0, yc + R - 0.1, 0, 0.45, 0.45, 0.35, 8, 1);
+    // (the saddles it lies in)
+    for (const a of [-h + 2.2, h - 2.2]) mb.box(a - 0.25, deck - 0.02, -1.05, a + 0.25, deck + 0.55, 1.05);
     mb.box(-h + 0.6, deck, -1.45, h - 0.6, deck + 0.08, -1.3).box(-h + 0.6, deck, 1.3, h - 0.6, deck + 0.08, 1.45);
     top = yc + R;
   } else if (kind === 'hopper') {
@@ -988,6 +1011,7 @@ function subwayEntrance(ctx, e) {
   mb.mat(L.WHITE, 0.6, 0, 0).hex('#40444a').box(-L2 + 0.18, 0.16, -W2 + 0.18, -L2 + 0.22, 1.0, W2 - 0.18);
   // a handrail down the middle
   mb.mat(L.METAL).hex('#c0c6cc').beam(L2 - 0.2, 1.0, 0, -L2 + 0.5, 0.95, 0, 0.05, 0.05);
+  for (const x of [L2 - 0.3, 0, -L2 + 0.6]) mb.box(x - 0.02, 0.1, -0.02, x + 0.02, 0.99, 0.02);
   // closed: a folding gate across the top of the stair
   closedGate(mb, L2 - 0.1, -W2 + 0.18, W2 - 0.18, 0, 2.1);
   mb.reset();
@@ -1001,7 +1025,7 @@ function subwayEntrance(ctx, e) {
     sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.8, 0, 0.05).white();
     sb.sign(px + 0.085, 2.66, po, 1.36, 0.5, Math.PI / 2, sgn, false);
     sb.sign(px - 0.085, 2.66, po, 1.36, 0.5, -Math.PI / 2, sgn, false);
-    sb.sign(0, Hc + 0.55, R * (W2 + 0.21), 2.2, 0.82, R > 0 ? 0 : Math.PI, sgn, false);
+    sb.sign(0, Hc + 0.55, R * (W2 + 0.186), 2.2, 0.82, R > 0 ? 0 : Math.PI, sgn, false);
     sb.reset();
     F.use(mb).mat(L.METAL).hex('#5a5e62').box(-1.1, Hc + 0.2, R * (W2 + 0.15) - 0.03, 1.1, Hc + 0.96, R * (W2 + 0.15) + 0.03);
     mb.reset();

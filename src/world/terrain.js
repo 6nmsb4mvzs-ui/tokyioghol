@@ -338,8 +338,37 @@ export function gradeCity(city) {
     }
     links.push({ A: lo, B: hi, maxd: e.maxd });
   }
+  // A street that ends at (or right beside) another one without a junction meets it at its
+  // height: the end of the one is tied to the other's profile there.
+  const ties = [];
+  for (const nd of nodes) {
+    let own = null, n = 0;
+    for (const e of edges) if (e.a === nd || e.b === nd) { own = e; if (++n > 1) break; }
+    if (n !== 1 || !nd.give) continue;
+    const hw = own.road.w / 2, X = own.road.axis === 'x';
+    const x0 = nd.x - (X ? 0.5 : hw), x1 = nd.x + (X ? 0.5 : hw), z0 = nd.z - (X ? hw : 0.5), z1 = nd.z + (X ? hw : 0.5);
+    for (const f of edges) {
+      if (f === own || f.prof || f.a === nd || f.b === nd) continue;
+      const r = f.road, fx = r.axis === 'x', w = r.w / 2;
+      const p0 = fx ? f.lo.x - f.lo.wx / 2 : r.c - w, p1 = fx ? f.hi.x + f.hi.wx / 2 : r.c + w, q0 = fx ? r.c - w : f.lo.z - f.lo.wz / 2, q1 = fx ? r.c + w : f.hi.z + f.hi.wz / 2;
+      const gap = Math.hypot(Math.max(p0 - x1, x0 - p1, 0), Math.max(q0 - z1, z0 - q1, 0));
+      if (gap > 2.5) continue;
+      const t = clamp(((fx ? nd.x : nd.z) - f.s0) / Math.max(0.1, f.s1 - f.s0), 0, 1);
+      ties.push({ nd, A: f.lo, B: f.hi, t, maxd: 0.05 + gap * 0.12 });
+    }
+  }
+  const tie = (q) => {
+    const wa = 1 - q.t, wb = q.t, d = q.nd.h - (q.A.h * wa + q.B.h * wb), ex = Math.abs(d) - q.maxd;
+    if (ex <= 1e-4) return 0;
+    const g0 = q.nd.give, ga = q.A.give * wa, gb = q.B.give * wb, k = g0 + ga * wa + gb * wb;
+    if (k <= 0) return 0;
+    const s = Math.sign(d) * ex / k;
+    q.nd.h -= s * g0; q.A.h += s * ga; q.B.h += s * gb;
+    return ex;
+  };
   for (let it = 0; it < 400; it++) {
     let worst = 0;
+    for (const q of ties) worst = Math.max(worst, tie(q));
     for (const e of links) {
       const A = e.A, B = e.B, d = A.h - B.h, ex = Math.abs(d) - e.maxd;
       if (ex <= 1e-4) continue;
@@ -425,11 +454,27 @@ export function gradeCity(city) {
   // --- blocks: Coons patches over the street heights around them
   // (sides without a street, at a river, the shore or a verge: the heights of the nearest
   // streets carried out and blended into the relief, so neighbouring patches meet)
-  const carry = (heightAt) => {
+  const carry = (heightAt, rim = false) => {
     const g = new Grid(C4), seed = new Uint8Array(g.a.length), val = new Float32Array(g.a.length), carried = new Float32Array(g.a.length);
     for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
       const k = j * g.nx + i, h = heightAt(g.x(i), g.z(j));
       if (!Number.isNaN(h)) { seed[k] = 1; val[k] = h; }
+    }
+    // raster points just off a street take its height, so the ground beside a street (or
+    // past its end) starts level with it
+    if (rim) {
+      const add = [];
+      for (let j = 1; j < g.nz - 1; j++) for (let i = 1; i < g.nx - 1; i++) {
+        const k = j * g.nx + i;
+        if (seed[k]) continue;
+        const near = seed[k - 1] || seed[k + 1] || seed[k - g.nx] || seed[k + g.nx] || seed[k - g.nx - 1] || seed[k - g.nx + 1] || seed[k + g.nx - 1] || seed[k + g.nx + 1] || rimAt(g.x(i), g.z(j));
+        if (!near) continue;
+        for (let r = 0.7; r < 3.6 && !Number.isNaN(r); r += 0.7) for (let q = 0; q < 8; q++) {
+          const h = heightAt(g.x(i) + Math.cos(q * Math.PI / 4) * r, g.z(j) + Math.sin(q * Math.PI / 4) * r);
+          if (!Number.isNaN(h)) { add.push([k, h]); r = NaN; break; }
+        }
+      }
+      for (const [k, h] of add) { seed[k] = 1; val[k] = h; }
     }
     const dd = distanceField(g, seed, val, carried);
     for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
@@ -440,6 +485,10 @@ export function gradeCity(city) {
     }
     return g;
   };
+  // near a dead end narrower than the raster
+  const ends = new Set();
+  for (const e of edges) for (const nd of [e.a, e.b]) if (nd.edges.length === 1) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) ends.add((Math.round(nd.x / 4) + a) * 8192 + Math.round(nd.z / 4) + b);
+  const rimAt = (x, z) => ends.has(Math.round(x / 4) * 8192 + Math.round(z / 4));
   const streets = carry(roadAt);
   const BS = 2;
   for (const blk of [...city.blocks, ...city.verges]) {
@@ -507,7 +556,7 @@ export function gradeCity(city) {
     }
     return NaN;
   };
-  const og = carry(gradedAt);
+  const og = carry(gradedAt, true);
 
   // --- queries
   const lotIn = (blk, x, z, m) => {
@@ -594,6 +643,8 @@ export function gradeCity(city) {
     lotFns.set(lot, f);
     return f;
   };
+  // the surface a plot's own things stand on: its pad, right up to the plot's edge
+  T.walkLot = (lot, walk) => (x, y, z) => (x > lot.x0 - 0.03 && x < lot.x1 + 0.03 && z > lot.z0 - 0.03 && z < lot.z1 + 0.03 && lot.pad !== undefined ? lot.pad + CURB_T : walk(x, y, z));
   T.liftConst = (c) => () => c;
   return T;
 }
