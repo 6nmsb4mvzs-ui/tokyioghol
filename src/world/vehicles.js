@@ -142,6 +142,7 @@ export function randomCarKind(rng, dt) {
 
 // Scooter / small motorbike on its stand
 export function scooter(ctx, x, z, yaw, rng) {
+  if (!ctx.room(x, z, 0.45)) return;
   const mb = ctx.mb;
   const col = rng.pick(['#f2f2f0', '#1a1a1c', '#c83030', '#2a5ab8', '#e8c8a0', '#8ab8c8', '#3a6a3a']);
   mb.at(x, 0, z, yaw);

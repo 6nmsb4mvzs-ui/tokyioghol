@@ -57,7 +57,7 @@ function rectsOverlap(a, b, m = 0) {
   return a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.z0 < b.z1 + m && a.z1 > b.z0 - m;
 }
 
-export function generateLayout(seed = 1337) {
+export function generateLayout(seed = 1337, opt = {}) {
   const rng = new RNG(seed);
   const geo = buildGeo();
   const city = {
@@ -238,7 +238,7 @@ export function generateLayout(seed = 1337) {
   // with every building on its pad: blade signs clear of the buildings next door
   for (const b of city.buildings) settleSigns(b);
   // the buildings one can walk into (their rooms are carved out of the shells' colliders)
-  planVenues(city);
+  planVenues(city, opt);
   const laid = [
     ...city.blocks,
     ...city.verges,

@@ -28,7 +28,7 @@ import { scooter, parking } from './vehicles.js';
 const PARK_KINDS = { taxi: ['taxi', 'taxi', 'tallTaxi'], truck: ['keitruck', 'keitruck', 'utility'], kei: ['kei', 'kei', 'keivan'], van: ['keivan', 'van', 'van'], sedan: ['sedan', 'compact', 'sedan', 'minivan', 'compact'], wagon: ['wagon', 'wagon', 'minivan'] };
 import { pole, span, drop, facadePoint, blockAt, catenary, hung } from './cables.js';
 import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
-import { slopeDetail } from './slopes.js';
+import { slopeDetail, stepsZone } from './slopes.js';
 import { stairStatic, stairNear } from './stairs.js';
 import { skatepark } from './sites.js';
 import { frontClutter } from './clutter.js';
@@ -923,6 +923,15 @@ export class World {
     ctx.setLift(null);
     ctx.stoops = [];
     for (const lot of ch.lots) for (const v of (lot.b && lot.b.venues) || []) if (v.stoop) ctx.stoops.push(v.Fp.wbox(v.stoop.x0, 0, 0, v.stoop.x1, 1, v.stoop.land + (v.stoop.n - 1) * v.stoop.tread));
+    // what must stay free: the way into the ground-floor doors, and (slopes.js) the entrance steps
+    ctx.clear = [];
+    const here = new Set(ch.lots), around = [];
+    for (const nb of city.chunks) if (Math.abs(nb.i - ch.i) <= 1 && Math.abs(nb.j - ch.j) <= 1) for (const l of nb.lots) if (l.x1 > ch.x0 - 14 && l.x0 < ch.x1 + 14 && l.z1 > ch.z0 - 14 && l.z0 < ch.z1 + 14) around.push(l);
+    for (const lot of around) if (!here.has(lot)) { const q = stepsZone(city, lot); if (q) ctx.keepFree(q); }
+    for (const lot of around) for (const v of (lot.b && lot.b.venues) || []) {
+      const d = v.doors[0], q = v.Fp.wbox(d.x0 - 0.1, 0, 0, d.x1 + 0.1, 1, v.stoop ? v.stoop.depth + 0.9 : 1.2);
+      ctx.clear.push([q.x0, q.z0, q.x1, q.z1]);
+    }
     for (const lot of ch.lots) slopeDetail(city, lot, ctx);
     // each building's detail sits on its pad
     // (on its own plot a building's things stand on that plot's pad, up to the very edge, where
@@ -1179,7 +1188,7 @@ export class World {
         }
         if ((sd.k === 'n' || sd.k === 'w') && blk.dtype !== 'towers' && blk.dtype !== 'upscale') this.acrossCables(blk, sd, e, pos, ctx, 1 + Math.floor(len / (DIRTY_DT[blk.dtype] ? 16 : 30)));
         if (blk.dtype === 'oldtown' && lampStyle === 'lantern' && rng.chance(0.6)) {
-          for (let a = sd.a0 + 10; a < sd.a1 - 6; a += 18) { const [x, z] = pos(a, 0.4); if (!city.blockedAt(x, z, 1) && !this.onBridgeXZ(x, z) && this.lampFits(x, z, sd.ax === 'x', 'lantern')) streetLamp(ctx, x, z, yawOut, 'lantern', thr()); }
+          for (let a = sd.a0 + 10; a < sd.a1 - 6; a += 18) { const [x, z] = pos(a, 0.4); if (!city.blockedAt(x, z, 1) && free(x, z, 0.3) && !this.onBridgeXZ(x, z) && this.lampFits(x, z, sd.ax === 'x', 'lantern')) streetLamp(ctx, x, z, yawOut, 'lantern', thr()); }
         }
       } else if (e.kind === 'alley') {
         // lantern strings across alleys in nightlife districts
@@ -1775,7 +1784,7 @@ export class World {
       if (rng.chance(0.55) && n.wx > 0 && n.wz > 0) {
         const sx = rng.sign(), sz = rng.sign();
         const x = n.x + sx * (n.wx / 2 + 0.4), z = n.z + sz * (n.wz / 2 + 0.4);
-        if (!this.city.blockedAt(x, z, 1) && !this.hitsBuilding(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 0, 3)) {
+        if (!this.city.blockedAt(x, z, 1) && ctx.room(x, z, 0.3) && !this.hitsBuilding(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 0, 3)) {
           trafficMirror(ctx, x, z, Math.atan2(-sx, -sz));
         }
       }
@@ -1787,7 +1796,7 @@ export class World {
         const zArm = n.roads.some((r) => r.axis === 'z' && Math.abs(r.c - n.x) < 0.6 && n.z + sz * 6 > r.a0 && n.z + sz * 6 < r.a1);
         for (let k = 0; zArm && k < 3; k++) {
           const x = n.x + sx * (n.wx / 2 - 0.2), z = n.z + sz * (n.wz / 2 + 0.6 + k * 0.8);
-          if (!this.city.blockedAt(x, z, 1)) delineator(ctx.mb, x, z, col);
+          if (!this.city.blockedAt(x, z, 1) && ctx.room(x, z, 0.3)) delineator(ctx.mb, x, z, col);
         }
       }
       if (rng.chance(0.3) && n.wx > 0) {

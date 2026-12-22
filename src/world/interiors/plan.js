@@ -11,6 +11,7 @@
 // by a real one when the venue is active) or a single door (apartment units on the corridor).
 // The static shell geometry of the opening carries F_PLUG and is discarded inside v.plug while
 // the venue is open (see materials.js).
+import { NO_ENTRY } from './noentry.js';
 import { Frame, isClear } from '../kit.js';
 import { L } from '../../gfx/textures.js';
 import { RNG, hashInt } from '../../core/rng.js';
@@ -83,12 +84,17 @@ const NAMES = {
 };
 
 // ------------------------------------------------------------------------------------------
-export function planVenues(city) {
+// (a door's name in noentry.js: its plot's corner, in decimetres, and its number there)
+export const doorKey = (v) => `${Math.round(v.b.lot.sx * 10)},${Math.round(v.b.lot.sz * 10)},${v.nth}`;
+export function planVenues(city, opt = {}) {
   city.venues = [];
   city.buildings.forEach((b, i) => {
     b.idx = i;
     let list = [];
     try { list = planBuilding(b, city); } catch (e) { list = []; }
+    list.forEach((v, k) => (v.nth = k));
+    // no rooms behind doors nobody can get to (tools/doors.mjs)
+    if (!opt.allDoors) list = list.filter((v) => { if (!NO_ENTRY.has(doorKey(v))) return true; if (b.core && b.core.v === v) b.core = null; if (b.house1 === v) b.house1 = null; return false; });
     b.venues = list;
     // (the building's own shop, else its entrance hall)
     b.venue = list.find((v) => v.kind !== 'core') || list[0] || null;
@@ -121,6 +127,7 @@ export function planVenues(city) {
       const r = e.road, al = r.axis === 'x' ? px : pz, ac = r.axis === 'x' ? pz : px;
       if (Math.abs(ac - r.c) > r.w / 2 + 0.2 || al < e.s0 - 0.5 || al > e.s1 + 0.5) continue;
       (e.doorAs || (e.doorAs = [])).push(al);
+      (e.doorSide || (e.doorSide = [])).push(ac > r.c ? 1 : -1);
     }
   }
   return city.venues;
@@ -134,6 +141,7 @@ const SKIP = { garden: 1, parking: 1, field: 1, shrine: 1, site: 1, skatepark: 1
 // there: floors.js).
 function planBuilding(b, city) {
   if (!b.shells.length || !b.lot || b.pad === undefined || SKIP[b.type] || b.towerPark) return [];
+  if (perched(b, city)) return [];
   const rng = new RNG(b.seed ^ 0x1e7e5);
   const one = (v) => (v ? [v] : []);
   if (b.type === 'apartment' || b.type === 'apaato') {
@@ -155,6 +163,13 @@ function planBuilding(b, city) {
     if (r.length) return r;
   }
   return [];
+}
+// a plot on a wall too high for steps up to it (slopes.js): nobody gets to its door
+function perched(b, city) {
+  const lot = b.lot;
+  if (!lot.touch || !lot.touch[lot.front]) return false;
+  const E = Frame.forRect(lot, lot.front);
+  return [0.1, 0.5, 0.9].every((t) => { const x = E.wx(E.W * t, 0.35), z = E.wz(E.W * t, 0.35); return lot.pad + CURB_T - city.terrain.groundY(x, z, city.slabCut(x, z)) > 3.95; });
 }
 // the height of the ground storey (from the street face: the others may not be marked)
 export function groundH(b) {

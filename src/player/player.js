@@ -392,6 +392,9 @@ export class Player {
     if (d < 1e-5 || g <= y + 0.01) return true;
     const col = this.col, b = col.baseHeight(x, z);
     if (b < g - 1e-3) return true; // standing on a collider (stairs, platforms)
+    // (and from the last of some steps onto the ground they lead up to: the slope under them
+    // does not count)
+    if (y > col.baseHeight(ox, oz) + 0.02) return true;
     const back = col.baseHeight(x - (dx / d) * 0.6, z - (dz / d) * 0.6);
     return (b - back) / 0.6 <= 0.9;
   }

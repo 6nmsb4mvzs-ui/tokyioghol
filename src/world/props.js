@@ -138,7 +138,10 @@ export function wire(mb, a, b, sag = 0.5, thick = 0.035) {
 }
 
 export function vending(ctx, x, z, yaw, count = 1) {
-  if (!ctx.room(x - 0.4 * Math.sin(yaw), z - 0.4 * Math.cos(yaw), 0.45)) return;
+  const mx = x - 0.4 * Math.sin(yaw), mz = z - 0.4 * Math.cos(yaw);
+  if (!ctx.room(mx, mz, 0.45)) return;
+  // (all of the row on the same level, not half on a raised plot)
+  { const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)), hw = count * 0.5, rx = hw * c + 0.34 * s, rz = hw * s + 0.34 * c; if (!ctx.level({ x0: mx - rx, z0: mz - rz, x1: mx + rx, z1: mz + rz }, 0.3)) return; }
   const mb = ctx.mb, sb = ctx.sb, rng = ctx.rng;
   for (let k = 0; k < count; k++) {
     const ox = (k - (count - 1) / 2) * 1.05;
@@ -325,6 +328,7 @@ export function nobori(ctx, x, z, yaw) {
 }
 
 export function bench(mb, x, z, yaw) {
+  if (mb.ctx && !mb.ctx.room(x, z, 0.45)) return;
   mb.at(x, 0, z, yaw).mat(L.WOOD).hex('#8a6a4a').box(-0.9, 0.42, -0.22, 0.9, 0.48, 0.22);
   mb.box(-0.9, 0.5, -0.3, 0.9, 0.85, -0.24);
   mb.mat(L.METAL).hex('#3a3c3e').box(-0.8, 0, -0.2, -0.72, 0.42, 0.2).box(0.72, 0, -0.2, 0.8, 0.42, 0.2);
@@ -334,6 +338,7 @@ export function bench(mb, x, z, yaw) {
 }
 
 export function trashBins(mb, x, z, yaw) {
+  if (mb.ctx && !mb.ctx.room(x, z, 0.4)) return;
   mb.at(x, 0, z, yaw).mat(L.PAINT);
   const cols = ['#2a6bd8', '#e0e0e0', '#2aa060'];
   cols.forEach((c, i) => {
@@ -347,6 +352,7 @@ export function trashBins(mb, x, z, yaw) {
 
 export function plantPot(mb, x, z, s = 1, rng, y = 0) {
   const cx = mb.ctx;
+  if (cx && !y && !cx.room(x, z, 0.3)) return;
   if (cx && cx.city) { const b = y + (cx.liftFn ? cx.liftFn(x, y, z) : 0), q = squeeze(cx.city, x, z, 0.38 * s, b + 0.05, b + 0.95 * s, 0.6); if (!q) return; [x, z] = q; }
   mb.at(x, y, z, 0).mat(L.CONCRETE).hex(rng.pick(['#8a5a3a', '#6a6a6a', '#b8b0a0', '#a04a2a'])).cyl(0, 0, 0, 0.2 * s, 0.26 * s, 0.38 * s, 7, 1);
   mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#4a7a34', '#3f6b2e', '#5a8a3a'])).blob(0, 0.6 * s, 0, 0.32 * s, 0.32 * s, 0.32 * s, 6, 4, 0.3, Math.round(x * 10));

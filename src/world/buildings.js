@@ -1484,7 +1484,8 @@ function shopfront(ctx, b, F, rng, gh = 4, stepX1 = Infinity) {
   F.light(ctx, W / 2, 2.4, 0.8, c, 2.2, 8, 0.0, { pool: Math.min(5, W * 0.45), halo: 0, poolI: 0.55, pz: 0, sx: 1.3, sz: 0.8 });
   // floor mat / doorstep
   const x1 = Math.min(W - 0.3, stepX1);
-  if (x1 - 0.3 > 0.8 && isClear(b, F.wbox(0.3, 0, 0.02, x1, 0.12, 0.6))) {
+  // (not where the plot stands above the street: its steps are there)
+  if (x1 - 0.3 > 0.8 && isClear(b, F.wbox(0.3, 0, 0.02, x1, 0.12, 0.6)) && ctx.level(F.wbox(0.3, 0, -0.05, x1, 0.12, 0.62))) {
     F.use(ctx.mb).mat(L.CONCRETE).hex('#9a9890').box(0.3, 0, 0, x1, 0.12, 0.6);
     ctx.mb.reset();
     F.box(ctx, 0.3, 0, 0, x1, 0.12, 0.6);
@@ -1696,8 +1697,7 @@ const DETAIL = {
     const F = Frame.forRect(pod, b.front);
     ctx.stand(() => {
       for (let x = 2; x < F.W - 2; x += rng.range(6, 10)) tree(ctx, F.wx(x, 2), F.wz(x, 2), rng.chance(0.3) ? 'cherry' : 'zelkova', 0.9);
-      bench(mb, F.wx(F.W / 2 - 4, 1.5), F.wz(F.W / 2 - 4, 1.5), F.yaw);
-      bench(mb, F.wx(F.W / 2 + 4, 1.5), F.wz(F.W / 2 + 4, 1.5), F.yaw);
+      ctx.stand(() => { for (const o of [-4, 4]) bench(mb, F.wx(F.W / 2 + o, 1.5), F.wz(F.W / 2 + o, 1.5), F.yaw); });
     });
     nameBoards(ctx, b, rng, { fitSpan, awning });
     const cd = letOut(b) ? 0 : fitDepth(b, F, F.W * 0.4, F.W * 0.6, 5.0, 5.3, 3, 1.2);
@@ -2053,7 +2053,7 @@ function apartmentDetail(b, ctx, rng) {
   // (a bicycle stands across the front: its wheels reach from 0.77 behind to 0.88 ahead of its spot)
   for (let i = 0; i < nb; i++) {
     const x = 1 + i * 0.7, yw = rng.range(-0.1, 0.1), col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']);
-    if (isClear(b, F.wbox(x - 0.3, 0, zBike - 0.8, x + 0.3, 1.1, zBike + 0.9))) bicycle(mb, F.wx(x, zBike), F.wz(x, zBike), F.yaw + PI / 2 + yw, col);
+    if (isClear(b, F.wbox(x - 0.3, 0, zBike - 0.8, x + 0.3, 1.1, zBike + 0.9))) ctx.stand(() => bicycle(mb, F.wx(x, zBike), F.wz(x, zBike), F.yaw + PI / 2 + yw, col));
   }
   { const srng = new RNG(b.seed ^ 0x5c0); const ns = srng.int(0, 2); ctx.stand(() => { for (let i = 0; i < ns; i++) scooter(ctx, F.wx(1.3 + (nb + i) * 0.85, zBike), F.wz(1.3 + (nb + i) * 0.85, zBike), F.yaw + PI / 2 + srng.range(-0.15, 0.15), srng); }); }
   if (rng.chance(0.4) && isClear(b, F.wbox(W - 1.35, 0, 0.03, W - 0.25, 1.95, 0.88))) ctx.stand(() => vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1));
@@ -2219,7 +2219,7 @@ function apaatoDetail(b, ctx, rng) {
   for (let i = 0; i < rng.int(1, 3); i++) {
     const col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#e8e8e0']);
     const x = 2 + i * 0.7;
-    if (x + 0.4 < sx0 && isClear(b, F.wbox(x - 0.3, 0, 0.03, x + 0.3, 1.1, 1.7))) bicycle(mb, F.wx(x, 0.8), F.wz(x, 0.8), F.yaw + PI / 2, col);
+    if (x + 0.4 < sx0 && isClear(b, F.wbox(x - 0.3, 0, 0.03, x + 0.3, 1.1, 1.7))) ctx.stand(() => bicycle(mb, F.wx(x, 0.8), F.wz(x, 0.8), F.yaw + PI / 2, col));
   }
   // AC units on the back wall (the upper ones on a bracket)
   for (let i = 0; i < 3; i++) {
@@ -2246,7 +2246,8 @@ function houseDetail(b, ctx, rng) {
   const [gwL, gwC, gwT] = gw < 0.36 ? [L.BLOCKWALL, '#ffffff', 1.6] : gw < 0.68 ? [L.PAINT, look.trim || '#f4f0e6', 3] : gw < 0.8 ? [L.BRICK, '#ffffff', 2] : gw < 0.9 ? [L.WOOD, '#ffffff', 2] : [L.BLOCKWALL, '#ffe2c0', 1.6];
   const Fw = Frame.forRect(wr, b.front);
   let gx0 = Fw.W * gate.a, gx1 = gx0 + gate.w;
-  const carport = rng.chance(0.4);
+  // (none where the plot stands above the street)
+  const carport = rng.chance(0.4) && !(b.lot.rise > 0.5 && b.lot.front === b.front);
   // car port: a kei car or small sedan nosed in behind an opening in the front wall, in a
   // side yard deep enough for it (clear of the house and its annexes)
   const crng = new RNG(b.seed ^ 0xca7);
@@ -2269,6 +2270,12 @@ function houseDetail(b, ctx, rng) {
   if (b.venue && b.venue.F && b.venue.doors && b.venue.doors[0]) {
     const v = b.venue, d = v.doors[0], dc = (d.x0 + d.x1) / 2;
     const xw = Fw.local(v.F.wx(dc, 0), v.F.wz(dc, 0))[0];
+    gx0 = Math.max(0.4, Math.min(Fw.W - 0.4 - gate.w, xw - gate.w / 2)); gx1 = gx0 + gate.w;
+    if (car && gx1 > car.open[0] - 0.5 && gx0 < car.open[1] + 0.5) car = null;
+  }
+  // and where the plot stands above the street, at the head of its steps (slopes.js)
+  if (b.lot.gateAt && b.lot.front === b.front) {
+    const xw = Fw.local(b.lot.gateAt[0], b.lot.gateAt[1])[0];
     gx0 = Math.max(0.4, Math.min(Fw.W - 0.4 - gate.w, xw - gate.w / 2)); gx1 = gx0 + gate.w;
     if (car && gx1 > car.open[0] - 0.5 && gx0 < car.open[1] + 0.5) car = null;
   }
@@ -2381,7 +2388,7 @@ function konbiniDetail(b, ctx, rng) {
   // (where the street begins right before the shop: a few along the wall, not a row out on the road)
   const out = (z) => { const o = ctx.city.terrain.find(F.wx(2, z), F.wz(2, z)); return !!o && o.kindT !== 2; };
   const flush = out(2.95), nb = rng.int(2, 6);
-  for (let i = 0; i < (flush ? Math.min(nb, 2) : nb); i++) bicycle(mb, flush ? F.wx(1.0 + i * 1.7, 0.42) : F.wx(0.8 + i * 0.7, 2.2), flush ? F.wz(1.0 + i * 1.7, 0.42) : F.wz(0.8 + i * 0.7, 2.2), F.yaw + (flush ? 0 : PI / 2), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
+  for (let i = 0; i < (flush ? Math.min(nb, 2) : nb); i++) ctx.stand(() => bicycle(mb, flush ? F.wx(1.0 + i * 1.7, 0.42) : F.wx(0.8 + i * 0.7, 2.2), flush ? F.wz(1.0 + i * 1.7, 0.42) : F.wz(0.8 + i * 0.7, 2.2), F.yaw + (flush ? 0 : PI / 2), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0'])));
   const Fl = Frame.forRect(b.lot, b.front);
   const free = Fl.D - F.D - 0.3;
   if (free > 5) {

@@ -311,7 +311,13 @@ export class BuildCtx {
   }
   // May a thing of radius r stand at (x, z)? Not on a stair street, and in a narrow alley only
   // where a person still gets past it and whatever else stands there already (0.78 m).
-  room(x, z, r = 0.4) { return this.roomFor(x - r, z - r, x + r, z + r); }
+  room(x, z, r = 0.4) {
+    // (nor in front of a door or on the steps up to one: world.js loadJob)
+    const q = Math.min(r, 0.5);
+    for (const c of this.clear || []) if (x + q > c[0] && x - q < c[2] && z + q > c[1] && z - q < c[3]) return false;
+    return this.roomFor(x - r, z - r, x + r, z + r);
+  }
+  keepFree(q) { if (this.clear) this.clear.push([Math.min(q[0], q[2]), Math.min(q[1], q[3]), Math.max(q[0], q[2]), Math.max(q[1], q[3])]); }
   roomFor(x0, z0, x1, z1) {
     const city = this.city, T = city && city.terrain, x = (x0 + x1) / 2, z = (z0 + z1) / 2, rx = (x1 - x0) / 2, rz = (z1 - z0) / 2;
     if (!T || !T.find) return true;
@@ -352,7 +358,18 @@ export class BuildCtx {
       if (a < lo) lo = a;
       if (b > hi) hi = b;
     }
+    // (a small thing stands as a whole where its middle does, also at the edge of a raised plot:
+    // not stretched into a pillar from the street up to there)
+    if (hi - lo > 0.4 && x1 - x0 < 1.7 && z1 - z0 < 1.7) lo = hi = f((x0 + x1) / 2, y0, (z0 + z1) / 2);
     return [lo, Math.max(lo, hi)];
+  }
+  // is the ground under a rectangle level, to within tol?
+  level(r, tol = 0.25) {
+    const f = this.liftFn;
+    if (!f) return true;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i <= 4; i++) for (const z of [r.z0, (r.z0 + r.z1) / 2, r.z1]) { const y = f(r.x0 + ((r.x1 - r.x0) * i) / 4, 0, z); if (y < lo) lo = y; if (y > hi) hi = y; }
+    return hi - lo <= tol;
   }
   // A surface for stickers / tags / flyers, decorated later by the close-range dressing:
   // centre (x, y, z), outward normal (nx, nz), size w x h. kind: 'box' | 'pole' | 'wall'
@@ -390,7 +407,8 @@ export class BuildCtx {
   seg(ax, az, bx, bz, y0, y1, r = 0.15, mat = 0) {
     if (this.liftFn) {
       const f = this.liftFn, a0 = f(ax, y0, az), b0 = f(bx, y0, bz), a1 = f(ax, y1, az), b1 = f(bx, y1, bz);
-      y0 += Math.min(a0, b0); y1 += Math.max(a1, b1, Math.min(a0, b0));
+      if (Math.abs(a0 - b0) > 0.4 && Math.hypot(bx - ax, bz - az) < 2.4) { const k = f((ax + bx) / 2, y0, (az + bz) / 2); y0 += k; y1 += k; }
+      else { y0 += Math.min(a0, b0); y1 += Math.max(a1, b1, Math.min(a0, b0)); }
     }
     const c = { t: 2, ax, az, bx, bz, x0: Math.min(ax, bx) - r, x1: Math.max(ax, bx) + r, z0: Math.min(az, bz) - r, z1: Math.max(az, bz) + r, y0, y1, r, m: mat };
     this.cols.push(c);

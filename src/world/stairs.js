@@ -79,6 +79,7 @@ export function stairNear(ctx, e) {
   // does the plot beside the stair at (a, side) open onto it?
   const doorAt = (a, sg) => {
     const [x, z] = P(a, sg * (F.hw + 0.3)), l = T.lotAt(x, z);
+    if ((e.doorAs || []).some((d, i) => e.doorSide[i] === sg && Math.abs(d - a) < 0.9)) return true;
     return !!(l && l.b && l.front === (F.ax ? (sg < 0 ? 's' : 'n') : (sg < 0 ? 'e' : 'w')));
   };
   let side = 0, cut = null;
