@@ -358,7 +358,7 @@ function produce(ib, x, z, a, w, d, tiers, C) {
   const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng;
   const V = [['#d8342a', 0.036, 1], ['#f08a1f', 0.038, 1], ['#e8c83a', 0.04, 0.9], ['#5a9a3a', 0.05, 0.85], ['#8ab84a', 0.065, 0.8], ['#5a2a5a', 0.032, 1.5], ['#f0e8d8', 0.045, 0.9], ['#a86a3a', 0.034, 0.9], ['#e8607a', 0.04, 1], ['#3a7a34', 0.03, 2]];
   for (let t = 0; t < tiers; t++) {
-    const y = 0.4 + t * 0.24, z1 = d - 0.02 - t * 0.24, z0 = z1 - 0.34;
+    const y = 0.4 + t * 0.24, z1 = d - 0.02 - t * 0.24, z0 = Math.max(0.03, z1 - 0.34);
     ib.m(L.WOOD).hex('#8a6a48'); mb.softBox(-w / 2, y - 0.05, Math.max(0, z0), w / 2, y, z1, 0.01, 63, 1, 1); if (t === 0) for (const s of [-1, 1]) for (const zz of [0.05, d - 0.06]) mb.rod(s * (w / 2 - 0.05), 0, zz, s * (w / 2 - 0.05), y - 0.03 + (zz < 0.1 ? 0.4 : 0), zz, 0.02, 0.02, 6);
     const n = 3, s = w / n;
     for (let i = 0; i < n; i++) {
@@ -523,15 +523,18 @@ function onTable(ib, C, w, d, h, k) {
 // Each feature: f(ib, C). They run after the till is placed; those with a footprint claim it.
 export const mid = (ib) => { const { r, W: w, D } = geo(ib); return { r, w, D, cx: (r.x0 + r.x1) / 2, cz: (r.z0 + r.z1) / 2 }; };
 // where a wall is still free for a unit of width w (0: nowhere): prefers the walls given
+// (d under 0.25: it hangs, from o.low up, where nothing standing reaches that high; deeper things
+// stand there and keep the floor they take, o.take deep)
 export function onWall(ib, ws, w, d, fn, o = {}) {
-  const r = ib.r;
+  const r = ib.r, hang = d < 0.25, low = o.low ?? 1.55, ok = (q) => !hang || !ib.tallAt(q[0], q[1], q[2], q[3], low, low + 0.6);
   for (const s of ws) {
-    const [t0, t1] = s === 'b' ? [r.x0 + 0.1, r.x1 - 0.1] : [r.z0 + 0.2, r.z1 - (o.front ?? 1.3)];
-    for (let t = t0 + w / 2; t <= t1 - w / 2 + 1e-6; t += 0.25) if (freeR(ib, wallRect(ib, s, t, w, d)) && !overWindow(ib, s, t - w / 2, t + w / 2)) { fn(...wallAt(ib, s, t), s); return true; }
+    const [t0, t1] = s === 'b' ? [r.x0 + 0.1, r.x1 - 0.1] : [r.z0 + (o.back ?? 0.2), r.z1 - (o.front ?? 1.3)];
+    for (let t = t0 + w / 2; t <= t1 - w / 2 + 1e-6; t += 0.25) if (freeR(ib, wallRect(ib, s, t, w, d)) && !overWindow(ib, s, t - w / 2, t + w / 2) && ok(wallRect(ib, s, t, w, 0.22))) { fn(...wallAt(ib, s, t), s); if (!hang) ib.take(...wallRect(ib, s, t, w, o.take ?? d)); return true; }
   }
   return false;
 }
 export function chandelier(ib, x, z, C, s = 1) {
+  (ib.hung || (ib.hung = [])).push([x, z, 0.44 * s]);
   const r = ib.r, H = r.y1 - r.y0, y = Math.max(2.05, H - 0.85 * s), p = ib.at(x, z, 0), mb = ib.mb, iron = C.dark || C.mode === 'goth', fr = iron ? '#26231f' : C.gold, R0 = 0.42 * s;
   ib.m(L.METAL, 0, F_GLASS).hex(fr); mb.lathe(0, H - 0.04, 0, [[0.03, 0], [0.08, 0.02], [0.08, 0.04]], 14, { caps: 0 }); mb.rod(0, y + 0.1, 0, 0, H - 0.03, 0, 0.008, 0.008, 6, false); mb.lathe(0, y, 0, [[0.001, -0.08], [0.03, -0.05], [0.05, 0], [0.025, 0.06], [0.04, 0.14], [0.014, 0.22]], 12, { caps: 0 });
   mb.torus(0, y + 0.02, 0, R0, 0.012, 26, 6); mb.torus(0, y + 0.2, 0, R0 * 0.55, 0.009, 20, 5); const n = 8, t = ib.tb('lamps');

@@ -10,7 +10,7 @@ import * as P from './parts.js';
 import * as Q from './parts2.js';
 import { around, solidPieces, wallOps } from './build.js';
 import { glow, style } from './layouts.js';
-import { planFlat, raiseWalls, spot, middle, lounge, onWall, isFree, isClear, passes } from './flat.js';
+import { planFlat, raiseWalls, spot, middle, lounge, onWall, isFree, isClear, offDoors, tall, rectAt, passes } from './flat.js';
 
 const PI = Math.PI, FAB = L.I_FABRIC;
 
@@ -90,16 +90,18 @@ function picture(ib, R, o = {}) {
   for (const d of R.doors) if (d.w === s.w && s.t + uw / 2 + 0.1 > d.a0 && s.t - uw / 2 - 0.1 < d.a1 + (d.op.leaf ? 0 : 0)) return null;
   for (const d of R.doors) if (d.w === s.w && d.op.leaf && s.t + uw / 2 > d.op.leaf.a0 && s.t - uw / 2 < d.op.leaf.a1) return null;
   if (R.kind !== 'landing') for (const d of ib.v.doors) if (s.w === 'f' && Math.abs(R.z1 - ib.r.z1) < 0.02 && s.t + uw / 2 + 0.1 > d.x0 && s.t - uw / 2 - 0.1 < d.x1) return null;
-  high(ib, R, s, uw);
+  high(ib, R, s, uw, 0.08, 1.05, 2.1);
   const y = o.y ?? 1.52;
   if (o.canvas) canvas(ib, s.x, s.z, s.a, y, uw, o.h ?? uw * ib.rng.range(0.7, 1.25), o);
   else P.wallPoster(ib, s.x, s.z, s.a, y, uw, o.kind || 'poster', { frame: o.frame });
   return s;
 }
-function high(ib, R, s, uw, d = 0.08) { (ib.high || (ib.high = [])).push(s.w === 'b' ? [s.t - uw / 2, R.z0, s.t + uw / 2, R.z0 + d] : s.w === 'f' ? [s.t - uw / 2, R.z1 - d, s.t + uw / 2, R.z1] : s.w === 'l' ? [R.x0, s.t - uw / 2, R.x0 + d, s.t + uw / 2] : [R.x1 - d, s.t - uw / 2, R.x1, s.t + uw / 2]); }
+// something hung on the wall at s, uw wide, from y0 to y1 over the floor
+function high(ib, R, s, uw, d = 0.08, y0 = 0.9, y1 = 9) { tall(ib, rectAt(R, s.w, s.t - uw / 2, s.t + uw / 2, 0, d), y0, y1); }
 const shuffle = (ib, a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = ib.rng.int(0, i); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 // a painting: a stretched canvas in a thin frame, a few soft shapes
 function canvas(ib, x, z, a, y, w, h, o = {}) {
+  y = Math.max(y, 1.12 + h / 2);   // (over the head of a bed)
   const p = ib.at(x, z, a), mb = ib.mb, r = ib.rng, pal = o.pal || [['#e8ddc8', '#c8764a', '#3a4a4a', '#d8b060'], ['#eef0ea', '#7a9a8a', '#c8b48a', '#2f3f3a'], ['#f4eee2', '#1f2a3a', '#c83f2f', '#d8c8a0'], ['#dfe6ea', '#4a6a8a', '#e8b89a', '#8a5a5a']][r.int(0, 3)];
   ib.m(L.WOOD).hex(o.frame || r.pick(['#2a2622', '#b8945f', '#e8e4da'])); mb.softBox(-w / 2 - 0.02, y - h / 2 - 0.02, 0.001, w / 2 + 0.02, y + h / 2 + 0.02, 0.028, 0.004, 63, 1, 1);
   ib.m(L.PAINT).hex(pal[0]); P.faceZ(mb, -w / 2, y - h / 2, w / 2, y + h / 2, 0.03, 0, 0, 1, 1);
@@ -176,7 +178,12 @@ export function* homeFill(ib) {
   }
   ib.home();
   // the light switch by the door
-  if (d) { const lx = d.x1 + 0.22 < r0.x1 - 0.1 ? d.x1 + 0.2 : d.x0 - 0.2; P.lightSwitch(ib, lx, r0.z1, PI, 'main'); }
+  if (d) {
+    const G = gen || r0, rt = G.x1 - d.x1, lt = d.x0 - G.x0;
+    if (rt > 0.3) P.lightSwitch(ib, d.x1 + 0.2, r0.z1, PI, 'main');
+    else if (lt > 0.3) P.lightSwitch(ib, d.x0 - 0.2, r0.z1, PI, 'main');
+    else { const s = gen && gen.wins.r.length && !gen.wins.l.length ? -1 : 1; P.lightSwitch(ib, s > 0 ? G.x1 : G.x0, r0.z1 - 0.24, s > 0 ? -PI / 2 : PI / 2, 'main'); }
+  }
   if (t.say && plan.main && !up) { const R = plan.main, q = middle(ib, R, 0.1, 0.1, { pad: 0.2, wall: 0.3 }) || { x: R.cx, z: R.cz }; ib.item(q.x, fy + 1.2, q.z, { label: 'Look around', text: t.say, r: 1.1 }); }
   ib.r = r0;
 }
@@ -239,9 +246,10 @@ function genkan(ib, R, C, d, r0) {
   const busy = m === 'sharehouse' ? 5 : m === 'family' ? 4 : m === 'rundown' ? 3 : M.hotel ? 0 : m === 'elderly' ? 2 : 1;
   const dc = (d.x0 + d.x1) / 2, sd = R.x1 - dc > dc - R.x0 ? 1 : -1, KIND = ['sneaker', 'leather', 'boot', 'heel', 'sneaker'];
   // shoes along the step, toes to the door
-  for (let k = 0; k < busy; k++) { const x = Math.max(R.x0 + 0.14, Math.min(R.x1 - 0.14, dc + (k - (busy - 1) / 2) * 0.24)); const p = ib.at(x, R.z0 + 0.2, 0, y); P.shoes(ib, 0, 0, rng.range(-0.02, 0.05), KIND[(k + rng.int(0, 2)) % 5], rng.pick(['#2a2a2e', '#e8e4dc', '#6a4a30', '#b83a2a', '#3a4a7a', '#d8c4a0']), { s: m === 'family' && k > 1 ? 0.7 : 1 }); p.end(); }
+  const room = sd > 0 ? R.x1 - d.x1 : d.x0 - R.x0, shoe = room > 0.36 && !M.hotel ? 0.36 : 0;
+  const s0 = R.x0 + 0.14 + (sd < 0 ? shoe : 0), s1 = R.x1 - 0.14 - (sd > 0 ? shoe : 0), ns = Math.min(busy, Math.floor((s1 - s0) / 0.23 + 1e-6) + 1), sm = Math.max(s0 + (ns - 1) * 0.115, Math.min(s1 - (ns - 1) * 0.115, dc));
+  for (let k = 0; k < ns; k++) { const x = sm + (k - (ns - 1) / 2) * 0.23; const p = ib.at(x, R.z0 + 0.2, 0, y); P.shoes(ib, 0, 0, rng.range(-0.02, 0.05), KIND[(k + rng.int(0, 2)) % 5], rng.pick(['#2a2a2e', '#e8e4dc', '#6a4a30', '#b83a2a', '#3a4a7a', '#d8c4a0']), { s: m === 'family' && k > 1 ? 0.7 : 1 }); p.end(); }
   // a shoe cupboard against the side wall when it does not narrow the way in
-  const room = sd > 0 ? R.x1 - d.x1 : d.x0 - R.x0;
   if (room > 0.36 && !M.hotel) {
     const x = sd > 0 ? R.x1 : R.x0, w = Math.min(0.85, R.d - 0.1), h = 0.92;
     P.dresser(ib, x, R.z1 - w / 2 - 0.05, sd > 0 ? -PI / 2 : PI / 2, w, h, 0.32, { doors: true, legs: 0.06, col: M.wood, label: 'Shoe cupboard', text: { family: 'School shoes, sandals, a football, four umbrellas and one lost glove.', sharehouse: 'Eleven pairs of shoes for five people. A note: "Whose are the yellow boots?"', oldhouse: 'Wooden geta, garden clogs and a shoehorn as long as your arm.', gamer: 'One pair of trainers. A stack of delivery boxes.' }[m] || 'Shoes, a shoehorn, a spare key on a hook inside the door.' });
@@ -249,7 +257,7 @@ function genkan(ib, R, C, d, r0) {
     ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(rng.pick(['#5a7a8a', '#e8e0d0', '#8a3a3a'])); ib.mb.lathe(0, 0, -0.18, [[0.04, 0], [0.062, 0.06], [0.05, 0.13], [0.022, 0.17], [0.03, 0.19]], 14, { caps: 0 });
     ib.m(L.FOLIAGE).hex('#5a7a3a'); for (let k = 0; k < 3; k++) ib.mb.rod(0, 0.18, -0.18, (k - 1) * 0.07, 0.42 + k * 0.03, -0.18 + (k % 2) * 0.05, 0.004, 0.002, 5, false);
     ib.m(L.METAL).hex('#c8b080'); ib.mb.lathe(0, 0, 0.16, [[0.07, 0], [0.08, 0.02], [0.07, 0.02]], 14, { caps: 1 }); q.end(); }
-  } else if (room > 0.24) P.umbrellaStand(ib, sd > 0 ? R.x1 - 0.13 : R.x0 + 0.13, R.z1 - 0.2, PI);
+  } else if (room > 0.24) P.umbrellaStand(ib, sd > 0 ? R.x1 - 0.01 : R.x0 + 0.01, R.z1 - 0.26, sd > 0 ? -PI / 2 : PI / 2);
   ib.r = keep;
   const rug = ib.at(dc, R.z1 - 0.32, 0, y); ib.m(L.I_PLUSH).hex(M.hotel ? '#3a3430' : pick(ib, ['#5a5048', '#4a5a5a', '#7a4a3a'])); ib.mb.pad(-0.38, 0.001, -0.22, 0.38, 0.012, 0.22, 0.02, { k: 1 }); rug.end();
 }
@@ -280,7 +288,9 @@ function unitBath(ib, R, C) {
 }
 function shower(ib, R, s) {
   // a mixer, a hose and a head on the wall at one end of the tub
-  const p = ib.at(s.x, s.z, s.a), mb = ib.mb, x = -s.uw / 2 + 0.24; ib.m(L.METAL, 0, F_GLASS).hex('#c8ccd0');
+  const p = ib.at(s.x, s.z, s.a), mb = ib.mb, up = s.w === 'b' || s.w === 'r' ? 1 : -1, glass = (x) => R.wins[s.w].some((q) => s.t + up * x > q.a0 - 0.12 && s.t + up * x < q.a1 + 0.12);
+  let x = -s.uw / 2 + 0.24; if (glass(x) && !glass(-x)) x = -x;
+  ib.m(L.METAL, 0, F_GLASS).hex('#c8ccd0');
   mb.rod(x, 0.95, 0.03, x, 1.85, 0.03, 0.009, 0.009, 8); mb.tube([[x, 0.92, 0.05], [x + 0.13, 0.62, 0.09], [x + 0.08, 1.2, 0.08], [x, 1.76, 0.07]], 0.007, 6); mb.lathe(x, 1.78, 0.11, [[0.012, 0], [0.045, 0.02], [0.05, 0.03], [0.02, 0.06]], 12);
   mb.softBox(x - 0.09, 0.86, 0, x + 0.09, 0.92, 0.06, 0.012, 63, 1, 1); p.end(); void R;
 }
@@ -296,7 +306,7 @@ function bath(ib, R, C) {
   const s = spot(ib, R, tl, 0.78, { h: 0.6, clear: 0.5, ok: far, want: 'corner' }) || spot(ib, R, Math.min(1.2, tl), 0.7, { h: 0.6, clear: 0.3, ok: far });
   if (s) P.bathtub(ib, s.x, s.z, s.a, s.uw, s.dd, { wood: jp, text: { family: 'A bath full of toys, a step stool, four toothbrushes in a cup.', oldhouse: 'A deep wooden tub with a lid, a little stool and a bucket.', elderly: 'A deep tub with a hand rail, a bath chair, a pink towel folded just so.', penthouse: 'A tub with a view of nothing but tiles and very good soap.' }[C.m] });
   // the washing place: shower, stool and bucket
-  const q = spot(ib, R, 0.6, 0.12, { h: 2, clear: 0.55, ok: far }); if (q) { shower(ib, R, { ...q, uw: 0.6 }); const p = ib.at(q.x, q.z, q.a); ib.m(jp ? L.WOOD : L.WHITE_GLOSS).hex(jp ? '#d8b888' : '#c8dce0'); ib.mb.pad(-0.14, 0, 0.42, 0.14, 0.24, 0.62, 0.03, { k: 1 }); ib.mb.lathe(0.25, 0, 0.3, [[0.1, 0], [0.12, 0.13], [0.112, 0.13], [0.095, 0.012]], 14, { caps: 1 }); p.end(); }
+  const q = spot(ib, R, 0.6, 0.12, { h: 2, clear: 0.55, ok: far }); if (q) { shower(ib, R, { ...q, uw: 0.6 }); const p = ib.at(q.x, q.z, q.a); const ok = (e) => isFree(ib, R, e) && offDoors(R, e), k1 = ok(p.rect(0.12, 0.17, 0.38, 0.43)) ? 1 : -1; ib.m(jp ? L.WOOD : L.WHITE_GLOSS).hex(jp ? '#d8b888' : '#c8dce0'); if (ok(p.rect(-0.14, 0.42, 0.14, 0.62))) { ib.mb.pad(-0.14, 0, 0.42, 0.14, 0.24, 0.62, 0.03, { k: 1 }); ib.take(...p.rect(-0.14, 0.42, 0.14, 0.62)); } if (ok(p.rect(k1 * 0.25 - 0.13, 0.17, k1 * 0.25 + 0.13, 0.43))) ib.mb.lathe(k1 * 0.25, 0, 0.3, [[0.1, 0], [0.12, 0.13], [0.112, 0.13], [0.095, 0.012]], 14, { caps: 1 }); p.end(); }
   lamp(ib, R.cx, R.cz, '#fff2de', 0.8, 'disc', { s: 0.6 });
 }
 function wash(ib, R, C) {
@@ -400,7 +410,7 @@ function living(ib, R, C) {
   if (M.living === 'kotatsu') kotatsu(ib, R, C); else sofaGroup(ib, R, C);
   if (M.dine) dining(ib, R, C, k);
   const lz = R.d > R.w ? [R.z0 + R.d * 0.27, R.z0 + R.d * 0.74] : [R.cz], lx = R.d > R.w ? [R.cx] : [R.x0 + R.w * 0.28, R.x0 + R.w * 0.73];
-  if (R.area > 13) { for (const x of lx) for (const z of lz) lamp(ib, x, z, M.light || '#fff2de', 1.05, 'disc'); } else lamp(ib, R.cx, R.cz, M.light || '#fff2de', 1.2, 'disc');
+  if (R.area > 13) { for (const x of lx) for (const z of lz) if (!C.overTable || Math.hypot(x - C.overTable[0], z - C.overTable[1]) > 0.85) lamp(ib, x, z, M.light || '#fff2de', 1.05, 'disc'); } else if (!C.overTable || Math.hypot(R.cx - C.overTable[0], R.cz - C.overTable[1]) > 0.85) lamp(ib, R.cx, R.cz, M.light || '#fff2de', 1.2, 'disc');
   extras(ib, R, C, R.area);
   void m; void rng;
 }
@@ -415,8 +425,9 @@ function sofaGroup(ib, R, C) {
   if (!g) { const s = spot(ib, R, 1.5, 0.84, { h: 0.85, want: 'centre', clear: 0.6 }) || spot(ib, R, 1.15, 0.8, { h: 0.85, clear: 0.5 }); if (s) P.sofa(ib, s.x, s.z, s.a, s.uw, { col: C.cloth, cushions: C.pop, depth: 0.82 }); return null; }
   const { tv, sofa, mid } = g, sideways = g.w === 'l' || g.w === 'r', rw = Math.min(2.2, sofa.w + 0.3), rd = Math.min(1.7, g.gap + 0.35);
   P.rug(ib, mid.x, mid.z, sideways ? rd : rw, sideways ? rw : rd, { col: M.lux ? '#e4dccb' : P.shade(C.cloth, 1.25), edge: P.shade(C.cloth, 0.85), stripe: rng.chance(0.4) ? C.pop : null });
+  high(ib, R, g, M.lux ? 1.45 : 1.3, 0.3, 0.4, 1.55);
   P.dresser(ib, tv.x, tv.z, tv.a, M.lux ? 1.8 : 1.3, 0.44, 0.4, { drawers: 1, cols: 3, legs: 0.12, col: M.wood });
-  { const n = [Math.sin(tv.a), Math.cos(tv.a)]; const w = M.lux ? 1.35 : big ? 1.1 : 0.92; if (M.lux || M.loft) P.tv(ib, tv.x + n[0] * 0.02, tv.z + n[1] * 0.02, tv.a, 0.72, w, 'tv'); else { P.tv(ib, tv.x + n[0] * 0.18, tv.z + n[1] * 0.18, tv.a, 0.5, w, 'tv'); const p = ib.at(tv.x, tv.z, tv.a, ib.r.y0 + 0.44); ib.m(L.METAL).hex('#2a2a2c'); for (const s of [-1, 1]) ib.mb.rod(s * w * 0.32, 0.07, 0.19, s * w * 0.36, 0, 0.27, 0.008, 0.008, 6); p.end(); } }
+  { const n = [Math.sin(tv.a), Math.cos(tv.a)]; const w = M.lux ? 1.35 : big ? 1.1 : 0.92; if (M.lux || M.loft) P.tv(ib, tv.x + n[0] * 0.02, tv.z + n[1] * 0.02, tv.a, 0.72, w, 'tv'); else { P.tv(ib, tv.x + n[0] * 0.18, tv.z + n[1] * 0.18, tv.a, 0.5, w, 'tv', 0.06); } }
   if (M.lux && M.cloth) P.sofa(ib, sofa.x, sofa.z, sofa.a, sofa.w, { col: C.cloth, cushions: C.pop, depth: 0.86, kind: 'low' }); else P.sofa(ib, sofa.x, sofa.z, sofa.a, sofa.w, { col: C.cloth, cushions: C.pop, depth: 0.84, layer: M.loft ? L.I_LEATHER : undefined, kind: M.loft ? 'chester' : 'soft' });
   // (a table only where one can still walk round it)
   const tws = Math.min(1.0, sofa.w * 0.55), rnd = rng.chance(0.4);
@@ -439,31 +450,33 @@ function dining(ib, R, C, k) {
   if (!q) { const e = middle(ib, R, 0.75 + 0.9, 0.75, { pad: 0.1, wall: 0.06, x: at[0], z: at[1] }); if (!e) return; P.table(ib, e.x, e.z, 0.75, 0.75, { round: true, col: M.wood }); P.chair(ib, e.x - 0.56, e.z, PI / 2, 'wood', M.wood); P.chair(ib, e.x + 0.56, e.z, -PI / 2, 'wood', M.wood); lamp(ib, e.x, e.z, '#ffe6c0', 0.8, 'dome', { y: 1.55, col: C.pop }); return; }
   const h = P.table(ib, q.x, q.z, turn ? d : w, turn ? w : d, { col: M.wood, oval: M.lux }), c = n > 4 ? 3 : 2, st = M.loft ? 'metal' : M.lux ? 'upholstered' : 'wood';
   for (let i = 0; i < c; i++) for (const s of [-1, 1]) { const u = -w / 2 + (w * (i + 0.5)) / c, vv = s * (d / 2 + 0.2); if (turn) P.chair(ib, q.x + vv, q.z + u, s > 0 ? -PI / 2 : PI / 2, st, M.lux ? C.cloth : M.wood); else P.chair(ib, q.x + u, q.z + vv, s > 0 ? PI : 0, st, M.lux ? C.cloth : M.wood); }
+  { const e = d / 2 + 0.42, l = w / 2 + 0.02; ib.take(q.x - (turn ? e : l), q.z - (turn ? l : e), q.x + (turn ? e : l), q.z + (turn ? l : e)); }
   P.tableTop(ib, q.x, q.z, h, 'cafe');
+  C.overTable = [q.x, q.z];
   lamp(ib, q.x, q.z, '#ffe6c0', 0.9, M.lamp === 'globe' ? 'globe' : 'dome', { y: 1.5, col: M.lux ? '#fff4e0' : C.pop });
 }
 function kotatsu(ib, R, C) {
-  const { M, m } = C, rng = ib.rng, q = middle(ib, R, 1.35, 1.35, { pad: 0.25, wall: 0.35 }) || middle(ib, R, 1.1, 1.1, { pad: 0.15, wall: 0.25 });
+  const { M, m } = C, rng = ib.rng, big = middle(ib, R, 1.35, 1.35, { pad: 0.25, wall: 0.35 }), q = big || middle(ib, R, 1.1, 1.1, { pad: 0.15, wall: 0.25 });
   if (q) {
     P.rug(ib, q.x, q.z, 1.9, 1.9, { col: '#b8a080', edge: '#7a4a3a' });
-    P.lowTable(ib, q.x, q.z, 0.85, 0.85, { kotatsu: true, quilt: C.cloth });
-    for (const [sx, sz, a] of [[0, 0.72, PI], [0, -0.72, 0], [0.72, 0, -PI / 2], [-0.72, 0, PI / 2]]) { const x = q.x + sx, z = q.z + sz; if (x > R.x0 + 0.25 && x < R.x1 - 0.25 && z > R.z0 + 0.25 && z < R.z1 - 0.25) P.cushion(ib, x, z, a, rng.pick(['#7a2f2c', '#34465e', '#6a5a36'])); }
+    const kt = big ? 0.85 : 0.62, kc = kt / 2 + 0.24 + 0.29; P.lowTable(ib, q.x, q.z, kt, kt, { kotatsu: true, quilt: C.cloth });
+    for (const [sx, sz, a] of [[0, kc, PI], [0, -kc, 0], [kc, 0, -PI / 2], [-kc, 0, PI / 2]]) { const x = q.x + sx, z = q.z + sz, cb = [x - 0.29, z - 0.29, x + 0.29, z + 0.29]; if (isFree(ib, R, cb) && offDoors(R, cb) && R.clears.push(cb)) P.cushion(ib, x, z, a, rng.pick(['#7a2f2c', '#34465e', '#6a5a36'])); }
     const tp = ib.at(q.x, q.z, 0, ib.r.y0 + 0.36); ib.m(L.WOOD).hex('#8a5a34'); ib.mb.lathe(-0.05, 0, 0, [[0.1, 0], [0.15, 0.05], [0.142, 0.05], [0.09, 0.012]], 16, { caps: 1 }); ib.m(L.PAINT).hex('#e88a2a'); for (let k = 0; k < 4; k++) ib.mb.blob(-0.05 + Math.cos(k * 1.7) * 0.06, 0.05, Math.sin(k * 1.7) * 0.06, 0.04, 0.034, 0.04, 9, 6, 0, k); ib.m(L.WHITE_GLOSS).hex('#5a6a4a'); ib.mb.lathe(0.2, 0, 0.12, [[0.025, 0], [0.034, 0.02], [0.034, 0.075], [0.03, 0.075]], 12, { caps: 1 }); tp.end();
     ib.item(q.x, ib.r.y0 + 0.6, q.z + 0.9, { label: 'The kotatsu', text: m === 'elderly' ? 'Warm underneath. A bowl of mikan, a teapot, the TV guide circled in red pen.' : 'You put your legs under the quilt. It is warm. You may never leave.', r: 1.1 });
   }
-  const tv = spot(ib, R, 1.1, 0.42, { h: 1.05, want: 'corner', clear: 0.5, pt: q ? [q.x, q.z] : null, ptw: -0.05 }); if (tv) { P.dresser(ib, tv.x, tv.z, tv.a, 1.05, 0.46, 0.4, { drawers: 2, col: M.wood }); P.tv(ib, tv.x + Math.sin(tv.a) * 0.16, tv.z + Math.cos(tv.a) * 0.16, tv.a, 0.52, 0.86, 'tv'); }
+  const tv = spot(ib, R, 1.1, 0.42, { h: 1.05, want: 'corner', clear: 0.5, pt: q ? [q.x, q.z] : null, ptw: -0.05 }); if (tv) { P.dresser(ib, tv.x, tv.z, tv.a, 1.05, 0.46, 0.4, { drawers: 2, col: M.wood }); P.tv(ib, tv.x + Math.sin(tv.a) * 0.16, tv.z + Math.cos(tv.a) * 0.16, tv.a, 0.52, 0.86, 'tv', 0.06); }
   if (M.altar) altar(ib, R);
   const ts = spot(ib, R, 1.05, 0.46, { h: 1.15, clear: 0.55 }); if (ts) { P.dresser(ib, ts.x, ts.z, ts.a, 1.0, 1.08, 0.44, { drawers: 4, cols: 2, legs: 0.02, col: '#5a3820', knob: '#2a2420', label: 'Tansu', text: 'A tansu chest: iron handles, drawers that stick, sewing things and old letters inside.' }); const p = ib.at(ts.x, ts.z, ts.a, ib.r.y0 + 1.08); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex('#3a5a6a'); ib.mb.lathe(0.26, 0, 0.2, [[0.05, 0], [0.09, 0.08], [0.07, 0.18], [0.03, 0.23], [0.045, 0.26]], 16, { caps: 0 }); ib.m(L.WOOD).hex('#c8a070'); ib.mb.lathe(-0.2, 0, 0.2, [[0.05, 0], [0.055, 0.015], [0.04, 0.05], [0.055, 0.08], [0.035, 0.13], [0.02, 0.16], [0, 0.17]], 14); p.end(); }
   if (rng.chance(0.6)) { const lp = spot(ib, R, 0.4, 0.4, { h: 0.85, clear: 0 }); if (lp) { const p = onWall(R, lp.w, lp.t, 0.22); P.floorLamp(ib, p[0], p[1], 'paper', {}); } }
 }
 function altar(ib, R) {
-  const s = spot(ib, R, 0.66, 0.46, { h: 1.35, clear: 0.6 }); if (!s) return; const p = ib.at(s.x, s.z, s.a), mb = ib.mb;
+  const s = spot(ib, R, 1.24, 0.46, { h: 1.35, clear: 0.6 }); if (!s) return; const p = ib.at(s.x, s.z, s.a), mb = ib.mb;
   ib.m(L.WOOD).hex('#17100d'); mb.softBox(-0.32, 0, 0, 0.32, 0.56, 0.44, 0.006, 63, 1, 1); mb.box(-0.32, 0.56, 0, 0.32, 1.3, 0.12, { sides: 15 }); mb.softBox(-0.32, 0.56, 0, -0.28, 1.3, 0.42, 0.004, 63, 1, 1); mb.softBox(0.28, 0.56, 0, 0.32, 1.3, 0.42, 0.004, 63, 1, 1); mb.softBox(-0.35, 1.3, 0, 0.35, 1.36, 0.45, 0.01, 63, 1, 1);
   for (const q of [-1, 1]) mb.softBox(q > 0 ? 0.32 : -0.6, 0.58, 0.42, q > 0 ? 0.6 : -0.32, 1.28, 0.445, 0.004, 63, 1, 1);
   ib.m(L.METAL, 0.45, F_ALWAYS).hex('#d8b050'); P.faceZ(mb, -0.28, 0.56, 0.28, 1.3, 0.121, 0, 0, 1, 1); ib.m(L.WOOD).hex('#3a2418'); for (const [y, z] of [[0.68, 0.36], [0.8, 0.26]]) mb.softBox(-0.27, y - 0.015, 0.12, 0.27, y, z, 0.003, 63, 1, 1);
   ib.m(L.PAINT).hex('#e8e0d0'); mb.softBox(-0.07, 0.8, 0.18, 0.07, 0.99, 0.195, 0.003, 63, 1, 1); ib.m(L.PAINT).hex('#5a5048'); P.discZ(mb, 0, 0.91, 0.197, 0.035, 14);
   for (const q of [-0.2, 0.2]) { ib.m(L.METAL).hex('#c8a040'); mb.lathe(q, 0.68, 0.28, [[0.03, 0], [0.01, 0.02], [0.012, 0.07], [0.02, 0.08]], 10); ib.m(L.PAINT).hex('#f4f0e8'); mb.rod(q, 0.76, 0.28, q, 0.84, 0.28, 0.006, 0.006, 6); glow(ib, '#ffb060', 2.2, q - 0.004, 0.84, 0.276, q + 0.004, 0.866, 0.284); }
-  p.light(0, 0.9, 0.5, '#ffb060', 0.35, 1.6, { grp: 'deco' }); p.solid(-0.34, 0, 0, 0.34, 1.35, 0.45); p.take(-0.34, 0, 0.34, 0.9);
+  p.light(0, 0.9, 0.5, '#ffb060', 0.35, 1.6, { grp: 'deco' }); p.solid(-0.34, 0, 0, 0.34, 1.35, 0.45); p.take(-0.61, 0, 0.61, 0.46); p.take(-0.34, 0, 0.34, 0.9);
   p.item(0, 0.9, 0.9, { label: 'Family altar', text: 'A photo of a man in a suit, smiling. Rice, a pear, a cup of tea, incense gone to ash.', r: 0.9 }); p.end();
 }
 
@@ -488,7 +501,7 @@ function floorLiving(ib, R, C) {
   const { M } = C, rng = ib.rng, q = middle(ib, R, 1.0, 0.9, { pad: 0.14, wall: 0.3 }); if (!q) return;
   P.rug(ib, q.x, q.z, 1.35, 1.2, { round: rng.chance(0.4), col: P.shade(C.cloth, 1.2), edge: C.cloth }); P.lowTable(ib, q.x, q.z, 0.7, 0.5, { col: M.wood, glass: M.y2k }); P.cushion(ib, q.x, q.z + 0.5, PI, C.pop);
   const p = ib.at(q.x, q.z, 0, ib.r.y0 + 0.35); crock(ib, -0.2, 0, 0.05); if (M.busy) { ib.m(L.PAINT).hex('#e84a3a'); ib.mb.lathe(0.1, 0, 0.02, [[0.04, 0], [0.052, 0.09], [0.048, 0.09]], 14, { caps: 1 }); } else P.laptop(ib, q.x + 0.1, q.z, 0, ib.r.y0 + 0.35); p.end();
-  const tv = spot(ib, R, 0.95, 0.4, { h: 1.0, clear: 0.4, pt: [q.x, q.z], ptw: 0.6 }); if (tv) { P.dresser(ib, tv.x, tv.z, tv.a, 0.9, 0.42, 0.38, { drawers: 1, cols: 2, col: M.wood }); P.tv(ib, tv.x + Math.sin(tv.a) * 0.14, tv.z + Math.cos(tv.a) * 0.14, tv.a, 0.48, 0.74, 'tv'); }
+  const tv = spot(ib, R, 0.95, 0.4, { h: 1.0, clear: 0.4, pt: [q.x, q.z], ptw: 0.6 }); if (tv) { P.dresser(ib, tv.x, tv.z, tv.a, 0.9, 0.42, 0.38, { drawers: 1, cols: 2, col: M.wood }); P.tv(ib, tv.x + Math.sin(tv.a) * 0.14, tv.z + Math.cos(tv.a) * 0.14, tv.a, 0.48, 0.74, 'tv', 0.06); }
 }
 
 // ---------------------------------------------------------------- sleeping
@@ -496,7 +509,7 @@ const BED_W = { double: 1.56, hotel: 1.7, single: 1.08, iron: 1.08, low: 1.3, fu
 function bedCol(ib, M) { return M.bedCol || pick(ib, ['#dcc7ac', '#b9c9d6', '#e3ddcc', '#4a5c78', '#94988e', '#c9a7a2', '#a9b898']); }
 function putBed(ib, s, kind, M, C) {
   const col = bedCol(ib, M);
-  if (kind === 'mattress') { const p = ib.at(s.x, s.z, s.a), mb = ib.mb; ib.m(FAB).hex('#cfc7b4'); mb.pad(-0.5, 0, 0.03, 0.5, 0.17, 1.98, 0.04, { crown: 0.01 }); ib.m(FAB).hex(pick(ib, ['#6a6a5a', '#5a4a3a', '#3f4f5f'])); mb.pad(-0.44, 0.13, 0.7, 0.5, 0.24, 1.9, 0.07, { crown: 0.035, side: 0.03 }); mb.pad(-0.5, 0.16, 1.2, 0.1, 0.32, 1.75, 0.08, { crown: 0.03, side: 0.05 }); ib.m(FAB).hex('#e4dfd2'); mb.pad(-0.29, 0.15, 0.1, 0.29, 0.26, 0.45, 0.05, { crown: 0.02 }); p.take(-0.5, 0, 0.5, 2.0); p.seat(0, 1.1, 0.24, PI / 2, { out: 0.75, label: 'Sit on the mattress' }); p.end(); return; }
+  if (kind === 'mattress') { const p = ib.at(s.x, s.z, s.a), mb = ib.mb; p.solid(-0.5, 0, 0.03, 0.5, 0.17, 1.98); ib.m(FAB).hex('#cfc7b4'); mb.pad(-0.5, 0, 0.03, 0.5, 0.17, 1.98, 0.04, { crown: 0.01 }); ib.m(FAB).hex(pick(ib, ['#6a6a5a', '#5a4a3a', '#3f4f5f'])); mb.pad(-0.44, 0.13, 0.7, 0.5, 0.24, 1.9, 0.07, { crown: 0.035, side: 0.03 }); mb.pad(-0.5, 0.16, 1.2, 0.1, 0.32, 1.75, 0.08, { crown: 0.03, side: 0.05 }); ib.m(FAB).hex('#e4dfd2'); mb.pad(-0.29, 0.15, 0.1, 0.29, 0.26, 0.45, 0.05, { crown: 0.02 }); p.take(-0.5, 0, 0.5, 2.0); p.seat(0, 1.1, 0.24, PI / 2, { out: 0.75, label: 'Sit on the mattress' }); p.end(); return; }
   if (kind === 'bunk') { P.bunk(ib, s.x, s.z, s.a, [pick(ib, ['#8ab0c8', '#d88a6a', '#8aa87a']), pick(ib, ['#e8c070', '#a88ac0', '#c8c4b8'])], s.side || 1); return; }
   const k = kind === 'single' ? 'bed' : kind;
   P.bed(ib, s.x, s.z, s.a, k, col, { w: BED_W[kind] - 0.06, frame: M.wood, throw: kind === 'hotel' || (M.art && ib.rng.chance(0.6)) ? P.shade(C.cloth, 0.95) : undefined, headCol: M.lux ? '#b8a890' : undefined });
@@ -519,13 +532,12 @@ function sleep(ib, R, C, i) {
   // a night table with its lamp
   if (kind !== 'futon' && kind !== 'mattress' && kind !== 'bunk') for (const k of wide ? [1, -1] : [s.side]) {
     const x = s.x + c * k * (W / 2 + 0.24), z = s.z - q * k * (W / 2 + 0.24), b = [Math.min(x - c * 0.2, x + c * 0.2, x, x + q * 0.38) - 0.01, Math.min(z - q * 0.2, z + q * 0.2, z, z + c * 0.38) - 0.01, Math.max(x - c * 0.2, x + c * 0.2, x, x + q * 0.38) + 0.01, Math.max(z - q * 0.2, z + q * 0.2, z, z + c * 0.38) + 0.01];
-    if (!isFree(ib, R, b) || !doorsFree(R, b) || !passes(ib, R, [b])) continue;
+    if (!isFree(ib, R, b) || !offDoors(R, b) || !passes(ib, R, [b])) continue;
     const h = P.dresser(ib, x, z, s.a, 0.4, 0.5, 0.36, { drawers: 2, cols: 1, col: M.wood, legs: 0.14 }); P.tableLamp(ib, x + q * 0.18, z + c * 0.18, ib.r.y0 + h, { i: 0.4, grp: 'lamp' });
   }
-  else if (kind === 'futon') { const x = s.x + c * s.side * (W / 2 + 0.22) + q * 0.25, z = s.z - q * s.side * (W / 2 + 0.22) + c * 0.25, b = [x - 0.16, z - 0.16, x + 0.16, z + 0.16]; if (isFree(ib, R, b) && doorsFree(R, b) && passes(ib, R, [b])) P.floorLamp(ib, x, z, 'paper', { i: 0.5 }); }
+  else if (kind === 'futon') { const x = s.x + c * s.side * (W / 2 + 0.22) + q * 0.25, z = s.z - q * s.side * (W / 2 + 0.22) + c * 0.25, b = [x - 0.16, z - 0.16, x + 0.16, z + 0.16]; if (isFree(ib, R, b) && offDoors(R, b) && passes(ib, R, [b])) P.floorLamp(ib, x, z, 'paper', { i: 0.5 }); }
   return s;
 }
-const doorsFree = (R, b) => { for (const c of R.clears.slice(0, R.doors.length * 2)) if (b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1]) return false; return true; };
 function wardrobeIn(ib, R, C) {
   const { M } = C, col = M.japanese ? '#6a4428' : M.gamer ? '#26262e' : M.lux ? '#e4ddd0' : pick(ib, ['#e4dccb', M.wood, '#f1eee8']);
   for (const w of R.area > 11 ? [1.5, 1.1, 0.9] : [1.0, 0.8]) { const s = spot(ib, R, w, 0.6, { h: 1.95, clear: 0.6 }); if (s) { P.wardrobe(ib, s.x, s.z, s.a, w, M.japanese ? 1.7 : 1.98, 0.56, { col, mirror: ib.rng.chance(0.3), text: { family: 'School uniforms on hangers, a box of baby clothes kept "just in case".', oldhouse: 'A paulownia chest: kimono wrapped in paper, mothballs, a folded flag.', y2k: 'Mini skirts, platform boots, a see-through backpack.', gamer: 'Eight identical black hoodies.' }[C.m] }); return s; } }
@@ -543,7 +555,7 @@ function bedroom(ib, R, C, i) {
   wardrobeIn(ib, R, C);
   if (m === 'sharehouse' && R.area > 9.5) sleep(ib, R, C, i + 1);
   if (R.area > 8.5 && !M.gamer) work(ib, R, C);
-  if (R.area > 14) { const q = spot(ib, R, 0.72, 0.75, { h: 0.85, want: 'window', clear: 0.4 }); if (q) P.armchair(ib, q.x, q.z, q.a, { col: C.pop, kind: rng.pick(['round', 'lounge', 'wing']) }); }
+  if (R.area > 14) { const q = spot(ib, R, 0.84, 0.84, { h: 0.85, want: 'window', clear: 0.4 }); if (q) { const e = onWall(R, q.w, q.t, 0.07); P.armchair(ib, e[0], e[1], q.a, { col: C.pop, kind: rng.pick(['round', 'lounge', 'wing']) }); } }
   lamp(ib, R.cx, R.cz, M.light || '#fff0dc', 1.0, M.lamp === 'globe' ? 'disc' : 'disc');
   extras(ib, R, C, R.area * 0.6);
 }
@@ -551,14 +563,14 @@ function kidRoom(ib, R, C, i) {
   const { M } = C, rng = ib.rng, col = pick(ib, ['#bfdde6', '#f3dcae', '#cfe3c1', '#e9c9d2']);
   for (const w of ['b', 'l', 'r', 'f']) clad(ib, R, w, L.I_PLASTER, col, { y1: C.fy + 1.0, rail: '#f4f0e6' });
   sleep(ib, R, { ...C, M: { ...M, bed: R.area > 9 && rng.chance(0.4) ? 'bunk' : 'single', wood: pick(ib, ['#f0ece2', '#d8b888']), bedCol: pick(ib, ['#f4c84a', '#7ac0e0', '#f09a8a', '#a0cc8a']) } }, 0);
-  const s = spot(ib, R, 1.0, 0.55, { h: 0.75, want: 'window', clear: 0.75 }); if (s) Q.desk(ib, s.x, s.z, s.a, { w: 0.95, d: 0.5, mon: 0, col: '#d8b888', top: L.WOOD, chair: true, chairStyle: 'plastic', chairCol: '#f0c020', lamp: true, text: 'A school desk with a pencil case, a hiragana workbook and a red leather school bag hung on the side.', label: "Child's desk" });
-  const b = spot(ib, R, 0.8, 0.34, { h: 0.95, clear: 0.4 }); if (b) P.openShelf(ib, b.x, b.z, b.a, 0.8, 0.95, 0.32, { n: 3, col: '#f0ece2', text: 'Picture books, a jar of marbles, a dinosaur missing a leg.' });
-  const rg = middle(ib, R, 0.9, 0.9, { pad: 0, wall: 0.3 }); if (rg) { P.rug(ib, rg.x, rg.z, 1.3, 1.3, { round: true, col: pick(ib, ['#8ac8b8', '#f0b8a0', '#f4e0a0']) }); toys(ib, rg.x, rg.z, 9); }
-  wardrobeIn(ib, R, { ...C, M: { ...M, wood: '#e8dcc8' } });
+  const s = spot(ib, R, 1.0, 0.55, { h: 0.75, want: 'window', clear: 0.85, chair: true }); if (s) Q.desk(ib, s.x, s.z, s.a, { w: 0.95, d: 0.5, mon: 0, col: '#d8b888', top: L.WOOD, chair: true, chairStyle: 'plastic', chairCol: '#f0c020', lamp: true, text: 'A school desk with a pencil case, a hiragana workbook and a red leather school bag hung on the side.', label: "Child's desk" });
+  const b = spot(ib, R, 0.88, 0.34, { h: 0.95, clear: 0.4 }); if (b) P.openShelf(ib, b.x, b.z, b.a, 0.8, 0.95, 0.32, { n: 3, col: '#f0ece2', text: 'Picture books, a jar of marbles, a dinosaur missing a leg.' });
+  const rg = middle(ib, R, 0.9, 0.9, { pad: 0, wall: 0.3 }); if (rg) { P.rug(ib, rg.x, rg.z, 1.3, 1.3, { round: true, col: pick(ib, ['#8ac8b8', '#f0b8a0', '#f4e0a0']) }); }
+  wardrobeIn(ib, R, { ...C, M: { ...M, wood: '#e8dcc8' } }); if (rg) toys(ib, R, rg.x, rg.z, 9);
   lamp(ib, R.cx, R.cz, '#fff0dc', 1.0, 'disc'); picture(ib, R, { w: 0.42, kind: 'poster' }); picture(ib, R, { w: 0.36, canvas: true, pal: ['#fff8e8', '#f08a5a', '#5ab0d0', '#f4c84a'] }); void i;
 }
-function toys(ib, x, z, n) {
-  const r = ib.rng; for (let k = 0; k < n; k++) { const p = ib.at(x + r.range(-0.6, 0.6), z + r.range(-0.6, 0.6), r.range(0, 6)), c = r.pick(['#e84a3a', '#3a8ae0', '#f0c030', '#4ab06a', '#f08a3a']); ib.m(L.PAINT).hex(c); const q = k % 4; if (q === 0) ib.mb.softBox(-0.03, 0.012, -0.03, 0.03, 0.072, 0.03, 0.006, 63, 1, 1); else if (q === 1) ib.mb.blob(0, 0.06, 0, 0.048, 0.048, 0.048, 12, 8, 0, 1); else if (q === 2) { ib.mb.pad(-0.06, 0.03, -0.03, 0.06, 0.07, 0.03, 0.015); ib.mb.pad(-0.03, 0.065, -0.026, 0.035, 0.1, 0.026, 0.014); ib.m(L.PAINT).hex('#2a2a2a'); for (const [a, b] of [[-0.036, -0.03], [0.036, -0.03], [-0.036, 0.03], [0.036, 0.03]]) ib.mb.blob(a, 0.028, b, 0.016, 0.016, 0.008, 9, 5, 0, 1); } else ib.mb.lathe(0, 0.012, 0, [[0.045, 0], [0.045, 0.02], [0.012, 0.022], [0.012, 0.06], [0, 0.062]], 12); p.end(); }
+function toys(ib, R, x, z, n) {
+  const r = ib.rng, put = []; for (let k = 0; k < n; k++) { const tx = x + r.range(-0.6, 0.6), tz = z + r.range(-0.6, 0.6), ta = r.range(0, 6); if (put.some((e) => Math.hypot(e[0] - tx, e[1] - tz) < 0.17) || !isFree(ib, R, [tx - 0.07, tz - 0.07, tx + 0.07, tz + 0.07])) continue; put.push([tx, tz]); const p = ib.at(tx, tz, ta), c = r.pick(['#e84a3a', '#3a8ae0', '#f0c030', '#4ab06a', '#f08a3a']); ib.m(L.PAINT).hex(c); const q = k % 4; if (q === 0) ib.mb.softBox(-0.03, 0.012, -0.03, 0.03, 0.072, 0.03, 0.006, 63, 1, 1); else if (q === 1) ib.mb.blob(0, 0.06, 0, 0.048, 0.048, 0.048, 12, 8, 0, 1); else if (q === 2) { ib.mb.pad(-0.06, 0.03, -0.03, 0.06, 0.07, 0.03, 0.015); ib.mb.pad(-0.03, 0.065, -0.026, 0.035, 0.1, 0.026, 0.014); ib.m(L.PAINT).hex('#2a2a2a'); for (const [a, b] of [[-0.036, -0.03], [0.036, -0.03], [-0.036, 0.03], [0.036, 0.03]]) ib.mb.blob(a, 0.028, b, 0.016, 0.016, 0.008, 9, 5, 0, 1); } else ib.mb.lathe(0, 0.012, 0, [[0.045, 0], [0.045, 0.02], [0.012, 0.022], [0.012, 0.06], [0, 0.062]], 12); p.end(); }
 }
 // a built-in closet with paper sliding doors, the bedding behind one that stands ajar
 function oshiire(ib, R, C) {
@@ -578,11 +590,11 @@ function tatamiRoom(ib, R, C, bed = false) {
   for (const w of ['b', 'l', 'r', 'f']) clad(ib, R, w, L.I_PLASTER, pick(ib, ['#d8c8a4', '#cdbf9c', '#dcd2b4']), { tile: 3 });
   // an alcove with a scroll and a vase on a wall without a window
   const s = spot(ib, R, 1.0, 0.42, { h: 2.0, clear: 0.6, want: 'corner' });
-  if (s) { const p = ib.at(s.x, s.z, s.a), mb = ib.mb; ib.m(L.WOOD).hex('#4a2f1c'); mb.softBox(-0.5, 0, 0, 0.5, 0.1, 0.42, 0.008, 63, 1, 1); mb.rod(0.49, 0.1, 0.38, 0.49, ib.r.y1 - ib.r.y0, 0.38, 0.045, 0.04, 9); ib.m(L.PAINT).hex('#f0e8d4'); P.faceZ(mb, -0.3, 0.75, 0.1, 1.78, 0.012, 0, 0, 1, 1); ib.m(L.PAINT).hex('#2a2620'); for (let k = 0; k < 3; k++) mb.pad(-0.14 + (k % 2) * 0.02, 1.5 - k * 0.24, 0.012, -0.05, 1.62 - k * 0.24, 0.015, 0.012, { k: 1 }); ib.m(L.I_WALLPAPER).hex('#7a4a3a'); for (const [a, b] of [[0.69, 0.75], [1.78, 1.86]]) P.faceZ(mb, -0.32, a, 0.12, b, 0.013, 0, 0, 1, 1); ib.m(L.WOOD).hex('#2e2018'); for (const y of [0.68, 1.87]) mb.rod(-0.34, y, 0.016, 0.14, y, 0.016, 0.009, 0.009, 7); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(rng.pick(['#5a7a6a', '#8a4a34', '#d8d0c0'])); mb.lathe(0.28, 0.1, 0.2, [[0.05, 0], [0.08, 0.07], [0.055, 0.17], [0.03, 0.2], [0.04, 0.22]], 16, { caps: 0 }); ib.m(L.FOLIAGE).hex('#6a7a3a'); mb.rod(0.28, 0.3, 0.2, 0.2, 0.62, 0.2, 0.005, 0.002, 5); mb.rod(0.28, 0.3, 0.2, 0.36, 0.5, 0.22, 0.004, 0.002, 5); ib.m(L.PAINT).hex('#e89aa8'); mb.blob(0.2, 0.62, 0.2, 0.03, 0.026, 0.03, 9, 6, 0, 1); p.solid(-0.5, 0, 0, 0.5, 0.1, 0.42); p.take(-0.5, 0, 0.5, 0.42); p.item(-0.1, 1.2, 0.8, { label: 'Hanging scroll', text: 'One line of brush writing: "Drink tea."', r: 1.0 }); p.end(); }
+  if (s) { const p = ib.at(s.x, s.z, s.a), mb = ib.mb; ib.m(L.WOOD).hex('#4a2f1c'); mb.softBox(-0.5, 0, 0, 0.5, 0.1, 0.42, 0.008, 63, 1, 1); mb.rod(0.49, 0.1, 0.38, 0.49, ib.r.y1 - ib.r.y0, 0.38, 0.045, 0.04, 9); ib.m(L.PAINT).hex('#f0e8d4'); P.faceZ(mb, -0.3, 0.75, 0.1, 1.78, 0.012, 0, 0, 1, 1); ib.m(L.PAINT).hex('#2a2620'); for (let k = 0; k < 3; k++) mb.pad(-0.14 + (k % 2) * 0.02, 1.5 - k * 0.24, 0.012, -0.05, 1.62 - k * 0.24, 0.015, 0.012, { k: 1 }); ib.m(L.I_WALLPAPER).hex('#7a4a3a'); for (const [a, b] of [[0.69, 0.75], [1.78, 1.86]]) P.faceZ(mb, -0.32, a, 0.12, b, 0.013, 0, 0, 1, 1); ib.m(L.WOOD).hex('#2e2018'); for (const y of [0.68, 1.87]) mb.rod(-0.34, y, 0.016, 0.14, y, 0.016, 0.009, 0.009, 7); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(rng.pick(['#5a7a6a', '#8a4a34', '#d8d0c0'])); mb.lathe(0.28, 0.1, 0.2, [[0.05, 0], [0.08, 0.07], [0.055, 0.17], [0.03, 0.2], [0.04, 0.22]], 16, { caps: 0 }); ib.m(L.FOLIAGE).hex('#6a7a3a'); mb.rod(0.28, 0.3, 0.2, 0.2, 0.62, 0.2, 0.005, 0.002, 5); mb.rod(0.28, 0.3, 0.2, 0.36, 0.5, 0.22, 0.004, 0.002, 5); ib.m(L.PAINT).hex('#e89aa8'); mb.blob(0.2, 0.62, 0.2, 0.03, 0.026, 0.03, 9, 6, 0, 1); p.solid(-0.5, 0, 0, 0.5, 0.1, 0.42); p.solid(0.44, 0, 0.33, 0.54, 2.2, 0.43); p.take(-0.5, 0, 0.55, 0.44); p.item(-0.1, 1.2, 0.8, { label: 'Hanging scroll', text: 'One line of brush writing: "Drink tea."', r: 1.0 }); p.end(); }
   oshiire(ib, R, C);
   if (bed) sleep(ib, R, C, 0);
   if (bed && R.area > 15) { const k = spot(ib, R, 0.95, 0.55, { h: 0.4, want: 'window', clear: 0.7 }); if (k) { const c = onWall(R, k.w, k.t, 0.32); P.lowTable(ib, c[0], c[1], k.w === 'l' || k.w === 'r' ? 0.5 : 0.9, k.w === 'l' || k.w === 'r' ? 0.9 : 0.5, { col: '#5a3820' }); const u = onWall(R, k.w, k.t, 0.86); P.cushion(ib, u[0], u[1], k.a + PI, C.cloth); P.tableLamp(ib, c[0] + Math.cos(k.a) * 0.28, c[1] - Math.sin(k.a) * 0.28, ib.r.y0 + 0.35, { i: 0.35, grp: 'lamp' }); } }
-  if (!bed) { const q = middle(ib, R, 1.1, 0.8, { pad: 0.3, wall: 0.4 }); if (q) { P.lowTable(ib, q.x, q.z, 1.0, 0.7, { col: '#5a3820' }); for (const k of [-1, 1]) P.cushion(ib, q.x, q.z + k * 0.62, k > 0 ? PI : 0, C.cloth); } }
+  if (!bed) { const q = middle(ib, R, 1.1, 0.8, { pad: 0.3, wall: 0.4 }); if (q) { P.lowTable(ib, q.x, q.z, 1.0, 0.7, { col: '#5a3820' }); for (const k of [-1, 1]) if (isFree(ib, R, [q.x - 0.29, q.z + k * 0.66 - 0.28, q.x + 0.29, q.z + k * 0.66 + 0.28])) P.cushion(ib, q.x, q.z + k * 0.66, k > 0 ? PI : 0, C.cloth); } }
   if (R.area > 13) { const k = spot(ib, R, 1.0, 0.34, { h: 0.9, clear: 0.5 }); if (k) P.openShelf(ib, k.x, k.z, k.a, 0.95, 0.88, 0.3, { kind: 'books', col: '#7a5230' }); }
   const t = spot(ib, R, 1.0, 0.46, { h: 1.2, clear: 0.55 }); if (t) P.dresser(ib, t.x, t.z, t.a, 0.95, 1.15, 0.44, { drawers: 5, cols: 1, legs: 0.02, col: '#7a5230', knob: '#2a2420', label: 'Kimono chest', text: 'Paulownia drawers. Something silk wrapped in paper.' });
   lamp(ib, R.cx, R.cz, '#ffe8c4', 1.0, 'andon', { y: 1.72 });
@@ -590,14 +602,14 @@ function tatamiRoom(ib, R, C, bed = false) {
 
 // ---------------------------------------------------------------- working and playing
 function work(ib, R, C) {
-  const { M, m } = C, s = spot(ib, R, 1.15, 0.58, { h: 0.75, want: 'window', clear: 0.8 }) || spot(ib, R, 0.9, 0.52, { h: 0.75, want: 'window', clear: 0.7 }); if (!s) return null;
+  const { M, m } = C, s = spot(ib, R, 1.15, 0.58, { h: 0.75, want: 'window', clear: 0.82, chair: true }) || spot(ib, R, 0.9, 0.58, { h: 0.75, want: 'window', clear: 0.82, chair: true }); if (!s) return null;
   Q.desk(ib, s.x, s.z, s.a, { w: s.uw - 0.05, d: 0.55, mon: m === 'student' || m === 'condo' ? 1 : 0, lamp: true, chair: true, clutter: true, col: M.wood, top: L.WOOD, chairCol: M.gamer ? '#2a2a2e' : C.cloth, text: m === 'student' ? 'A laptop, a stack of textbooks with sticky tabs, a cup noodle with chopsticks still in it.' : 'A laptop, a mug, a plant that needs water. The to-do list has one thing on it, crossed out.' }); return s;
 }
 function study(ib, R, C) {
   work(ib, R, C); const s = spot(ib, R, 0.95, 0.32, { h: 1.8, clear: 0.5 }); if (s) P.openShelf(ib, s.x, s.z, s.a, 0.9, 1.8, 0.3, { kind: 'books', col: C.M.wood }); const q = spot(ib, R, 0.75, 0.8, { h: 0.85, clear: 0.35 }); if (q) P.armchair(ib, q.x, q.z, q.a, { col: C.pop, kind: 'round' }); picture(ib, R, { w: 0.4, canvas: true });
 }
 function battle(ib, R, C) {
-  if (C.rig) return; C.rig = true; const s = spot(ib, R, 1.65, 0.76, { h: 0.75, want: 'centre', clear: 0.85 }) || spot(ib, R, 1.25, 0.7, { h: 0.75, clear: 0.75 }); if (!s) return;
+  if (C.rig) return; C.rig = true; const s = spot(ib, R, 1.65, 0.76, { h: 0.95, want: 'centre', clear: 0.85, chair: true }) || spot(ib, R, 1.25, 0.7, { h: 0.95, clear: 0.85, chair: true }); if (!s) return;
   Q.desk(ib, s.x, s.z, s.a, { w: s.uw - 0.05, d: 0.7, mon: s.uw > 1.5 ? 3 : 2, col: '#1a1a1e', top: L.PAINT, chair: true, chairStyle: 'office', chairCol: '#c82838', screen: '#4a8aff', glow: '#a04aff', text: 'Three monitors, a mechanical keyboard lit like a rainbow, a headset on a stand, four empty energy-drink cans.', label: 'Gaming desk' });
   const p = ib.at(s.x, s.z, s.a); glow(ib, C.M.glow, 2.0, -s.uw / 2, 0.71, 0.0, s.uw / 2, 0.725, 0.015); p.light(0, 1.0, 0.4, C.M.glow, 0.6, 3, { grp: 'deco' }); p.end();
   const g = spot(ib, R, 0.92, 0.42, { h: 1.75, clear: 0.5 }); if (g) Q.glassCabinet(ib, g.x, g.z, g.a, 0.9, 1.7, 'figures', { col: '#1a1a1e', back: '#e8e0ff' });
@@ -611,10 +623,10 @@ function hotelRoom(ib, R, C) {
   if (s) {
     const bw = twin ? 0.98 : s.uw - 0.08, p = ib.at(s.x, s.z, s.a), hw = s.uw / 2 + 0.3; ib.m(L.WOOD).hex(M.wood); ib.mb.softBox(-Math.min(hw, s.uw / 2 + 0.02), 0.2, 0.0, Math.min(hw, s.uw / 2 + 0.02), 1.15, 0.03, 0.006, 63, 1, 1); p.end();
     const c = Math.cos(s.a), q = Math.sin(s.a); for (const k of twin ? [-1, 1] : [0]) P.bed(ib, s.x + c * k * 0.7 + q * 0.03, s.z - q * k * 0.7 + c * 0.03, s.a, 'hotel', '#f6f4ee', { w: bw, throw: C.cloth, headCol: M.accent });
-    for (const k of twin ? [0] : [1, -1]) { const x = s.x + c * k * (s.uw / 2 + 0.24), z = s.z - q * k * (s.uw / 2 + 0.24), b = [x - 0.2, z - 0.2, x + 0.2, z + 0.2]; if (twin || (isFree(ib, R, [Math.max(R.x0, b[0]), Math.max(R.z0, b[1]), Math.min(R.x1, b[2]), Math.min(R.z1, b[3])]) && doorsFree(R, b) && b[0] > R.x0 - 0.21 && b[2] < R.x1 + 0.21 && b[1] > R.z0 - 0.21 && b[3] < R.z1 + 0.21 && (Math.abs(c) > 0.5 ? b[0] > R.x0 && b[2] < R.x1 : b[1] > R.z0 && b[3] < R.z1))) { const h = P.dresser(ib, x, z, s.a, 0.38, 0.52, 0.34, { drawers: 1, cols: 1, col: M.wood, legs: 0.3 }); P.tableLamp(ib, x + q * 0.17, z + c * 0.17, ib.r.y0 + h, { i: 0.5, grp: 'lamp' }); } }
+    for (const k of twin ? [0] : [1, -1]) { const x = s.x + c * k * (s.uw / 2 + 0.24), z = s.z - q * k * (s.uw / 2 + 0.24), b = [x - 0.2, z - 0.2, x + 0.2, z + 0.2]; if (twin || (isFree(ib, R, [Math.max(R.x0, b[0]), Math.max(R.z0, b[1]), Math.min(R.x1, b[2]), Math.min(R.z1, b[3])]) && offDoors(R, b) && b[0] > R.x0 - 0.21 && b[2] < R.x1 + 0.21 && b[1] > R.z0 - 0.21 && b[3] < R.z1 + 0.21 && (Math.abs(c) > 0.5 ? b[0] > R.x0 && b[2] < R.x1 : b[1] > R.z0 && b[3] < R.z1))) { const h = P.dresser(ib, x, z, s.a, 0.38, 0.52, 0.34, { drawers: 1, cols: 1, col: M.wood, legs: 0.3 }); P.tableLamp(ib, x + q * 0.17, z + c * 0.17, ib.r.y0 + h, { i: 0.5, grp: 'lamp' }); } }
     picture(ib, R, { w: 0.7, h: 0.45, canvas: true, y: 1.6, walls: [s.w] });
   }
-  const d = spot(ib, R, 1.4, 0.48, { h: 1.2, walls: s ? [{ l: 'r', r: 'l', b: 'f', f: 'b' }[s.w], 'l', 'r', 'f', 'b'] : undefined, want: 'centre', clear: 0.6 }) || spot(ib, R, 1.0, 0.45, { h: 1.2, clear: 0.5 });
+  const d = spot(ib, R, 1.4, 0.48, { h: 1.2, walls: s ? [{ l: 'r', r: 'l', b: 'f', f: 'b' }[s.w], 'l', 'r', 'f', 'b'] : undefined, want: 'centre', clear: 0.8, chair: true }) || spot(ib, R, 1.0, 0.48, { h: 1.2, clear: 0.8, chair: true });
   if (d) { Q.desk(ib, d.x, d.z, d.a, { w: d.uw - 0.04, d: 0.46, mon: 0, col: M.wood, top: L.WOOD, chair: true, chairCol: C.cloth, lamp: true, text: 'A leather folder: breakfast 6:30 to 10:00, a city map, a postcard of the hotel at night.', label: 'Writing desk' }); P.tv(ib, d.x + Math.sin(d.a) * 0.02, d.z + Math.cos(d.a) * 0.02, d.a, 1.0, Math.min(1.0, d.uw - 0.2), 'tv'); }
   const a = spot(ib, R, 0.74, 0.8, { h: 0.85, want: 'window', clear: 0.35 }); if (a) P.armchair(ib, a.x, a.z, a.a, { col: C.cloth, kind: 'round' });
   const l = spot(ib, R, 0.8, 0.55, { h: 1.95, clear: 0.45, pt: [C.plan.gen ? C.plan.gen.x0 : R.cx, R.z1] }); if (l) P.wardrobe(ib, l.x, l.z, l.a, 0.75, 1.95, 0.52, { col: M.wood, label: 'Wardrobe', text: 'Two bathrobes, a safe with the door open, an ironing board, a spare blanket.' });
@@ -628,21 +640,21 @@ function extras(ib, R, C, area) {
   const { M, m } = C, rng = ib.rng;
   if (M.artist && !C.easel) { C.easel = true; for (let k = 0; k < 2; k++) { const q = middle(ib, R, 0.75, 0.75, { pad: 0.2, wall: 0.25, x: k ? R.x1 : R.x0, z: R.z0 }); if (q) Q.easel(ib, q.x, q.z, rng.range(-0.5, 0.5), { text: rng.pick(['A half-finished canvas: a woman on a train platform, her face still blank.', 'A big abstract in three blues. The paint is still wet.']) }); } const t = spot(ib, R, 1.1, 0.6, { h: 0.8, clear: 0.55 }); if (t) { const c = onWall(R, t.w, t.t, 0.3), h = P.table(ib, c[0], c[1], t.w === 'l' || t.w === 'r' ? 0.55 : 1.0, t.w === 'l' || t.w === 'r' ? 1.0 : 0.55, { col: '#c8b898' }), p = ib.at(c[0], c[1], t.a, ib.r.y0 + h); for (let k = 0; k < 9; k++) { ib.m(L.PAINT).hex(rng.pick(['#c83828', '#2a5a9a', '#e8c040', '#f4f2ea', '#2a7a4a', '#e87a3a'])); ib.mb.lathe(rng.range(-0.4, 0.4), 0, rng.range(-0.18, 0.18), [[0.026, 0], [0.028, 0.06], [0.02, 0.07]], 10); } p.end(); } }
   if (M.loft && !C.bike && area > 14) { C.bike = true; const s = spot(ib, R, 1.8, 0.4, { h: 1.2, clear: 0.4 }); if (s) P.openShelf(ib, s.x, s.z, s.a, 1.7, 1.15, 0.34, { metal: '#2a2a2c', n: 3, label: 'Records', text: 'Two metres of records, filed by mood.' }); }
-  if (m === 'sharehouse' && !C.rules && R.kind !== 'bed') { C.rules = true; const s = spot(ib, R, 1.3, 0.05, { above: 0.9, want: 'centre' }); if (s) { high(ib, R, s, 1.3); Q.board(ib, s.x, s.z, s.a, 1.2, 0.8, 1.05, 'white'); const p = onWall(R, s.w, s.t, 0.5); ib.item(p[0], C.fy + 1.2, p[1], { label: 'House rules', text: 'A rota for the bins, the bath and the rice cooker. Somebody has drawn a cat on Thursday.', r: 1.0 }); } }
+  if (m === 'sharehouse' && !C.rules && R.kind !== 'bed') { C.rules = true; const s = spot(ib, R, 1.3, 0.05, { above: 1.0, top: 1.95, want: 'centre' }); if (s) { high(ib, R, s, 1.3, 0.08, 1.0, 1.95); Q.board(ib, s.x, s.z, s.a, 1.2, 0.8, 1.05, 'white'); const p = onWall(R, s.w, s.t, 0.5); ib.item(p[0], C.fy + 1.2, p[1], { label: 'House rules', text: 'A rota for the bins, the bath and the rice cooker. Somebody has drawn a cat on Thursday.', r: 1.0 }); } }
   if (M.y2k && !C.puff) { C.puff = true; const q = middle(ib, R, 0.9, 0.9, { pad: 0.1, wall: 0.2 }); if (q) { const p = ib.at(q.x, q.z, rng.range(-0.6, 0.6)); ib.gl.mat(0).hex('#ff8ad8').alpha(0.55); ib.gl.blob(0, 0.22, 0.02, 0.42, 0.22, 0.4, 16, 9, 0, 3); ib.gl.blob(0, 0.52, -0.28, 0.42, 0.28, 0.15, 16, 9, 0, 4); p.seat(0, 0, 0.35, 0, { out: 0.65, label: 'Sink into the inflatable chair' }); p.solid(-0.4, 0, -0.42, 0.4, 0.6, 0.38); p.take(-0.45, -0.45, 0.45, 0.45); p.end(); } const s = spot(ib, R, 0.5, 0.4, { h: 1.1, clear: 0.4 }); if (s) { P.dresser(ib, s.x, s.z, s.a, 0.5, 0.6, 0.38, { col: '#f4f0fa', drawers: 2 }); const p = ib.at(s.x, s.z, s.a, ib.r.y0 + 0.6); ib.m(L.METAL, 0, F_GLASS).hex('#d0d0da'); ib.mb.lathe(0, 0, 0.2, [[0.07, 0], [0.05, 0.06], [0.04, 0.07]], 14); ib.m(L.WHITE, 1.6, F_ALWAYS).hex('#ff5ac8'); ib.mb.lathe(0, 0.07, 0.2, [[0.045, 0], [0.06, 0.1], [0.035, 0.27]], 14); ib.m(L.METAL).hex('#d0d0da'); ib.mb.lathe(0, 0.34, 0.2, [[0.036, 0], [0.02, 0.05]], 12); p.light(0, 0.2, 0.35, '#ff5ac8', 0.45, 2.2, { grp: 'deco' }); p.item(0, 0.3, 0.6, { label: 'Lava lamp', text: 'It goes up. It comes down. It goes up.' }); p.end(); } }
   if (M.mess) mess(ib, R, C);
   if (M.lux && !C.piano && area > 26) { C.piano = true; const q = middle(ib, R, 1.7, 1.9, { pad: 0.3, wall: 0.3 }); if (q) Q.piano(ib, q.x, q.z + 0.3, PI); }
   if (M.string && !C.lights) { C.lights = true; const y = ib.r.y1 - 0.2, p = ib.at(0, 0, 0, y); for (let k = 0; k < 14; k++) { const u = k / 13, x = R.x0 + 0.15 + (R.w - 0.3) * u, z = R.z0 + 0.3 + (R.d - 0.6) * u; ib.tb('lamps').mat(L.WHITE, 2.0, F_ALWAYS, 0).hex('#ffd890').blob(x, -0.16 * Math.sin(PI * u) - 0.03, z, 0.02, 0.028, 0.02, 7, 5, 0, k); } p.end(); ib.light(R.cx, ib.r.y1 - 0.5, R.cz, '#ffd890', 0.4, 3.5, { grp: 'deco' }); }
   if (area > 7 && !M.hotel) { const s = spot(ib, R, 0.9, 0.34, { h: 1.7, clear: 0.5 }); if (s) P.openShelf(ib, s.x, s.z, s.a, 0.85, rng.pick([1.2, 1.7, 1.85]), 0.3, { col: M.wood, metal: M.loft || M.gamer ? '#2a2a2c' : null, kind: m === 'student' ? 'books' : undefined }); }
   const np = M.plants ? Math.min(M.plants, Math.round(area / 3)) : area > 10 && !M.mess && !M.gamer ? 1 : 0;
-  for (let k = 0; k < np; k++) { const s = spot(ib, R, 0.6, 0.56, { h: 0.5, want: rng.chance(0.6) ? 'window' : 'corner', clear: 0, walls: shuffle(ib, ['b', 'l', 'r', 'f']), wp: 0.2 }); if (!s) break; const p = onWall(R, s.w, s.t, 0.28); P.plant(ib, p[0], p[1], rng.range(0.7, 1.25), rng.pick(['leafy', 'tall', 'monstera', 'sansevieria', 'fern'])); const q = [p[0] - 0.2, p[1] - 0.2, p[0] + 0.2, p[1] + 0.2]; ib.take(...q); }
-  const ac = !C.ac && (R.kind === 'one' || R.kind === 'ldk' || R.kind === 'bed') && !M.hotel; if (ac) { const s = spot(ib, R, 0.9, 0.26, { above: ib.r.y1 - ib.r.y0 - 0.46, want: 'corner' }); if (s && !R.doors.some((d) => d.w === s.w && d.a0 < s.t + 0.45 && d.a1 > s.t - 0.45)) { P.airCon(ib, s.x, s.z, s.a); high(ib, R, s, 0.9, 0.3); C.ac = R.kind !== 'bed'; } }
+  for (let k = 0; k < np; k++) { const s = spot(ib, R, 0.64, 0.62, { h: 0.5, want: rng.chance(0.6) ? 'window' : 'corner', clear: 0, walls: shuffle(ib, ['b', 'l', 'r', 'f']), wp: 0.2 }); if (!s) break; const p = onWall(R, s.w, s.t, 0.3), ps = rng.range(0.7, 1.25), q = [p[0] - 0.3, p[1] - 0.3, p[0] + 0.3, p[1] + 0.3]; P.plant(ib, p[0], p[1], ps, rng.pick(['leafy', 'tall', 'monstera', 'sansevieria', 'fern']), 0.32); ib.take(...q); tall(ib, q, 0, 1.8 * ps); }
+  const ac = !C.ac && (R.kind === 'one' || R.kind === 'ldk' || R.kind === 'bed') && !M.hotel; if (ac) { const s = spot(ib, R, 0.9, 0.26, { above: ib.r.y1 - ib.r.y0 - 0.46, want: 'corner' }); if (s) { P.airCon(ib, s.x, s.z, s.a); high(ib, R, s, 0.9, 0.3, ib.r.y1 - ib.r.y0 - 0.46); C.ac = R.kind !== 'bed'; } }
   for (let k = 0; k < (M.posters || 0) && k < area / 3; k++) picture(ib, R, { w: rng.range(0.32, 0.5), kind: rng.pick(['poster', 'poster', 'flyer']), y: rng.range(1.4, 1.65), want: 'corner' });
   for (let k = 0; k < Math.min(M.art || (M.posters ? 0 : 1), Math.ceil(area / 9)); k++) picture(ib, R, { w: rng.range(0.4, M.lux ? 1.0 : 0.65), canvas: true });
 }
 function mess(ib, R, C) {
   const rng = ib.rng; for (let k = 0; k < Math.min(9, R.area * 0.7); k++) {
-    const x = rng.range(R.x0 + 0.3, R.x1 - 0.3), z = rng.range(R.z0 + 0.3, R.z1 - 0.3), b = [x - 0.24, z - 0.24, x + 0.24, z + 0.24]; if (!isFree(ib, R, b) || !isClear(R, b) || !passes(ib, R, [b])) continue; const p = ib.at(x, z, rng.range(0, 6)), q = k % 4;
+    const x = rng.range(R.x0 + 0.3, R.x1 - 0.3), z = rng.range(R.z0 + 0.3, R.z1 - 0.3), b = [x - 0.24, z - 0.24, x + 0.24, z + 0.24]; if (!isFree(ib, R, b) || !isClear(R, b) || !passes(ib, R, [b])) continue; const p = ib.at(x, z, rng.range(0, 6)), q = k % 4; R.clears.push(b);
     if (q === 0) { ib.m(L.I_LEATHER).hex('#1c1c1e'); ib.mb.blob(0, 0.17, 0, 0.21, 0.18, 0.2, 14, 9, 0.12, k); ib.mb.blob(0, 0.37, 0, 0.05, 0.06, 0.05, 8, 5, 0.1, k); p.solid(-0.17, 0, -0.17, 0.17, 0.3, 0.17); p.take(-0.2, -0.2, 0.2, 0.2); }
     else if (q === 1) { ib.m(FAB).hex(rng.pick(['#5a5a4e', '#3f4f5f', '#7a4a3a'])); ib.mb.pad(-0.2, 0.002, -0.15, 0.2, 0.05, 0.15, 0.03, { crown: 0.03, side: 0.02 }); }
     else if (q === 2) for (let j = 0; j < 4; j++) { ib.m(L.METAL, 0, F_GLASS).hex(rng.pick(['#c8ccd0', '#c83a2a', '#2a6a4a', '#e8c040'])); const cx = rng.range(-0.16, 0.16), cz = rng.range(-0.16, 0.16); ib.mb.lathe(cx, 0, cz, [[0.027, 0], [0.032, 0.006], [0.032, 0.112], [0.026, 0.12]], 12); }

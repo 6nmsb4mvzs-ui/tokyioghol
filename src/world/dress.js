@@ -315,13 +315,23 @@ function gutters(ctx, s) {
   const lines = [];
   if (both || alongX) lines.push({ ax: s.x0 - ov, az: s.z0 - ov + 0.05, bx: s.x1 + ov, bz: s.z0 - ov + 0.05, wall: s.z0, k: 'n' }, { ax: s.x0 - ov, az: s.z1 + ov - 0.05, bx: s.x1 + ov, bz: s.z1 + ov - 0.05, wall: s.z1, k: 's' });
   if (both || !alongX) lines.push({ ax: s.x0 - ov + 0.05, az: s.z0 - ov, bx: s.x0 - ov + 0.05, bz: s.z1 + ov, wall: s.x0, k: 'w' }, { ax: s.x1 + ov - 0.05, az: s.z0 - ov, bx: s.x1 + ov - 0.05, bz: s.z1 + ov, wall: s.x1, k: 'e' });
+  // (a gutter ends at the house next door where the two stand wall to wall)
+  const next = shellsAround(b).filter((q) => q.s !== s && q.y0 < y && q.y1 > y);
   for (const L0 of lines) {
+    const X = L0.ax === L0.bx, lo = X ? 'az' : 'ax', hi = X ? 'bz' : 'bx', c = X ? L0.ax : L0.az, u = X ? 'z' : 'x', v = X ? 'x' : 'z', m = (L0[lo] + L0[hi]) / 2;
+    for (const q of next) {
+      if (c < q[v + '0'] - 0.06 || c > q[v + '1'] + 0.06 || q[u + '1'] < L0[lo] || q[u + '0'] > L0[hi]) continue;
+      if (q[u + '0'] > m) L0[hi] = Math.min(L0[hi], q[u + '0'] - 0.01); else if (q[u + '1'] < m) L0[lo] = Math.max(L0[lo], q[u + '1'] + 0.01); else L0[hi] = L0[lo];
+    }
+    if (L0[hi] - L0[lo] < 0.5) continue;
     mb.pipe(L0.ax, y, L0.az, L0.bx, y, L0.bz, 0.055, 5);
     // downpipe near one end, bending back to the wall
     const t = grng.chance(0.5) ? 0.12 : 0.88;
     const gx = L0.ax + (L0.bx - L0.ax) * t, gz = L0.az + (L0.bz - L0.az) * t;
     const nx = L0.k === 'w' ? -1 : L0.k === 'e' ? 1 : 0, nz = L0.k === 'n' ? -1 : L0.k === 's' ? 1 : 0;
     const wx = nx ? L0.wall + nx * 0.09 : clamp(gx, s.x0 + 0.2, s.x1 - 0.2), wz = nz ? L0.wall + nz * 0.09 : clamp(gz, s.z0 + 0.2, s.z1 - 0.2);
+    // (no downpipe inside the house next door, built wall to wall)
+    if (shellsAround(b).some((q) => q.s !== s && q.y0 < 2 && wx > q.x0 - 0.05 && wx < q.x1 + 0.05 && wz > q.z0 - 0.05 && wz < q.z1 + 0.05)) continue;
     mb.pipeLine([[gx, y, gz], [wx, y - 0.45, wz], [wx, CURB + 0.25, wz], [wx + nx * 0.14, CURB + 0.08, wz + nz * 0.14]], 0.04, 5);
   }
   mb.reset();
@@ -529,7 +539,7 @@ function windows(ctx, s, q) {
         const n = Math.min(3, Math.max(1, Math.floor(ww / 0.35)));
         for (let i = 0; i < n; i++) {
           const lx = n === 1 ? (x0 + x1) / 2 : x0 + 0.15 + i * (ww - 0.3) / (n - 1);
-          potPlant(mb, ctx.grng, q.ax + q.dx * lx + q.nx * 0.06, y0 - 0.02, q.az + q.dz * lx + q.nz * 0.06, 0.6);
+          potPlant(mb, ctx.grng, q.ax + q.dx * lx + q.nx * 0.12, y0 - 0.02, q.az + q.dz * lx + q.nz * 0.12, 0.6);
         }
         mb.at(q.ax, 0, q.az, q.yaw);
       }

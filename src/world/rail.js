@@ -7,6 +7,7 @@ import { SEA } from './geo.js';
 import { Frame, lin } from './kit.js';
 import { tree, bench, streetLamp, bollard } from './props.js';
 import { boardKey } from './transit/boards.js';
+import { shellsIn } from './near.js';
 
 export const TRACK_OFF = 2.4;   // track centre offset from the viaduct axis
 export const DECK_Y = RAIL.y;    // top of deck (sleepers)
@@ -345,7 +346,7 @@ function buildStation(city, ctx, st) {
   // plaza: trees, benches, lamps, a bronze dog statue, bollards
   const rng = ctx.rng;
   const place = (x, o) => [F.wx(x, o), F.wz(x, o)];
-  const free = (x, o) => { const [wx, wz] = place(x, o); return !inRoad(city, wx, wz, 2) && !city.blockedAt(wx, wz, 1.2) ? [wx, wz] : null; };
+  const free = (x, o) => { const [wx, wz] = place(x, o); return !inRoad(city, wx, wz, 2) && !city.blockedAt(wx, wz, 1.2) && !shellsIn(city, wx - 1.2, wz - 1.2, wx + 1.2, wz + 1.2).length ? [wx, wz] : null; };
   for (const [x, o] of [[-24, 22], [24, 22], [-24, 40], [24, 40], [-8, 46], [10, 46]]) {
     const p = free(x, o); if (!p) continue;
     mb.reset().mat(L.CONCRETE).hex('#8a8680').box(p[0] - 1, 0.14, p[1] - 1, p[0] + 1, 0.55, p[1] + 1);

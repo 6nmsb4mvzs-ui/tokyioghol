@@ -4,6 +4,7 @@ import { RNG, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
 import { F_ALWAYS, F_GLASS, F_SWAY, rrOutline, rrOffset } from '../gfx/builder.js';
 import { lin } from './kit.js';
+import { openAir } from './near.js';
 
 const PI = Math.PI;
 const NO_KIT = { house: 1, machiya: 1, warehouse: 1, garden: 1, shrine: 1, parking: 1, izakaya: 1, tower: 1 };
@@ -330,8 +331,10 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
   }
   if (y > 20 && rng.chance(0.6)) {
     const x = s.x0 + 1.2 + rng.next() * Math.max(0.1, w - 2.4), z = s.z0 + 1.2 + rng.next() * Math.max(0.1, d - 2.4);
-    mb.reset().mat(L.METAL).hex('#c0c4c8').pipe(x, y, z, x, y + 3.5, z, 0.025, 4);
-    mb.blob(x, y + 3.55, z, 0.06, 0.06, 0.06, 6, 3, 0, 1);
+    if (openAir(ctx, x - 0.1, y + 0.1, z - 0.1, x + 0.1, y + 3.5, z + 0.1)) {
+      mb.reset().mat(L.METAL).hex('#c0c4c8').pipe(x, y, z, x, y + 3.5, z, 0.025, 4);
+      mb.blob(x, y + 3.55, z, 0.06, 0.06, 0.06, 6, 3, 0, 1);
+    }
   }
   // roofs without a parapet get a tubular railing
   if (b && b.shells.includes(s) && !s.hasParapet && s.y1 > 6 && !s.pitched) roofRailing(ctx, s);

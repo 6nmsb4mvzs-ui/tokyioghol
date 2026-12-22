@@ -9,6 +9,16 @@ const CABLE = '#141517';
 const BOLT = { sides: 15 };
 
 // Sagging cable between two world points. sag is the mid-span drop in metres.
+// Wires hang from their two ends, whatever the ground does below them: while cb draws, the terrain
+// lift runs straight from a's to b's (px, pz: the pole an end is fixed to).
+export function hung(mb, a, b, cb) {
+  const f = mb.liftFn;
+  if (!f || mb.anch) return cb();
+  const ax = a.px ?? a.x, az = a.pz ?? a.z, bx = b.px ?? b.x, bz = b.pz ?? b.z, ga = f(ax, a.y || 0, az), gb = f(bx, b.y || 0, bz);
+  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
+  mb.liftFn = (x, y, z) => ga + (gb - ga) * clamp(((x - a.x) * dx + (z - a.z) * dz) / l2, 0, 1);
+  try { return cb(); } finally { mb.liftFn = f; }
+}
 export function catenary(mb, a, b, sag, r = 0.016, sides = 3) {
   const len = Math.hypot(b.x - a.x, b.z - a.z, b.y - a.y);
   const n = clamp(Math.ceil(len / 1.8), 3, 14);
@@ -108,7 +118,7 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
     mb.reset().cable(wp, 0.022, 4);
   }
   mb.reset();
-  const W = (lx, ly) => ({ x: x + lx * Math.cos(yaw), y: ly, z: z - lx * Math.sin(yaw) });
+  const W = (lx, ly) => ({ x: x + lx * Math.cos(yaw), y: ly, z: z - lx * Math.sin(yaw), px: x, pz: z });
   return {
     x, z, H,
     hv: hvX.map((sx) => W(sx, yT + 0.24)),
@@ -118,10 +128,10 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
 }
 
 // All the wires between two neighbouring poles of a line.
-export function span(ctx, A, B, rng) {
-  const mb = ctx.mb.reset();
+export function span(ctx, A, B, rng) { const mb = ctx.mb.reset(); hung(mb, A, B, () => wires(mb, A, B, rng)); mb.reset(); }
+function wires(mb, A, B, rng) {
   const len = Math.hypot(B.x - A.x, B.z - A.z);
-  const k = len / 26;
+  const k = Math.min(1.5, len / 26);
   mb.mat(L.WHITE).hex(CABLE);
   for (let i = 0; i < 4; i++) {
     if (i === 1 && rng.chance(0.5)) continue;
@@ -143,24 +153,24 @@ export function span(ctx, A, B, rng) {
       mb.pipe(p0[0], p0[1] - 0.02, p0[2], p1[0], p1[1] - 0.02, p1[2], 0.07, 6);
     }
   }
-  mb.reset();
 }
 
 // Service drop from a pole anchor to a point on a facade, with a wall hook and a cable
-// running down the wall to a meter.
+// running a little down the wall to a box.
 export function drop(ctx, a, w, rng, down = true) {
   const mb = ctx.mb.reset().mat(L.WHITE).hex(CABLE);
   const len = Math.hypot(w.x - a.x, w.z - a.z);
-  catenary(mb, a, w, clamp(len * 0.035, 0.15, 0.6) + rng.range(0, 0.15), 0.012);
-  if (rng.chance(0.4)) catenary(mb, { x: a.x, y: a.y - 0.05, z: a.z }, { x: w.x + w.tx * 0.12, y: w.y - 0.1, z: w.z + w.tz * 0.12 }, clamp(len * 0.04, 0.2, 0.7), 0.009);
+  hung(mb, a, w, () => catenary(mb, a, w, clamp(len * 0.035, 0.15, 0.6) + rng.range(0, 0.15), 0.012));
+  if (rng.chance(0.4)) hung(mb, a, w, () => catenary(mb, { x: a.x, y: a.y - 0.05, z: a.z }, { x: w.x + w.tx * 0.12, y: w.y - 0.1, z: w.z + w.tz * 0.12 }, clamp(len * 0.04, 0.2, 0.7), 0.009));
   // hook bracket on the wall
-  mb.mat(L.METAL).hex('#4a4c4e').pipe(w.x - w.nx * 0.12, w.y, w.z - w.nz * 0.12, w.x, w.y, w.z, 0.02, 4);
+  mb.mat(L.METAL).hex('#4a4c4e').pipe(w.x - w.nx * 0.045, w.y, w.z - w.nz * 0.045, w.x + w.nx * 0.05, w.y, w.z + w.nz * 0.05, 0.02, 4);
   if (down) {
-    const yb = rng.range(1.7, 2.3);
-    const ox = w.x - w.nx * 0.08, oz = w.z - w.nz * 0.08;
-    mb.mat(L.WHITE).hex(CABLE).cable([[w.x, w.y, w.z], [ox, w.y - 0.25, oz], [ox, yb + 0.3, oz]], 0.013, 3);
+    // (w is 5 cm before the wall; the box hangs high up, clear of shop windows and doors)
+    const yb = w.y - rng.range(0.75, 0.95);
+    const ox = w.x - w.nx * 0.03, oz = w.z - w.nz * 0.03;
+    mb.mat(L.WHITE).hex(CABLE).cable([[w.x, w.y, w.z], [ox, w.y - 0.2, oz], [ox, yb + 0.26, oz]], 0.013, 3);
     // little meter box where it ends
-    const mx = ox - w.nx * 0.02, mz = oz - w.nz * 0.02;
+    const mx = w.x + w.nx * 0.02, mz = w.z + w.nz * 0.02;
     mb.at(mx, yb - 0.1, mz, Math.atan2(w.nx, w.nz)).mat(L.PAINT).hex('#d8d8d0').box(-0.13, 0, -0.06, 0.13, 0.38, 0.06);
     mb.mat(L.GLASS, 0, 0).hex('#7a8a90').box(-0.08, 0.16, 0.06, 0.08, 0.3, 0.07, { sides: 4 });
     mb.reset();

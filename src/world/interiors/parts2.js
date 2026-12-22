@@ -24,7 +24,7 @@ export function desk(ib, x, z, a, o = {}) {
   bx(ib, L.PAINT, o.leg || '#3a3a3c', -hw + 0.04, 0.3, 0.02, hw - 0.04, h - 0.03, 0.04);
   const n = o.mon ?? 1;
   for (let k = 0; k < n; k++) {
-    const mx = n === 1 ? 0 : (k - (n - 1) / 2) * 0.56, mw = 0.52, my = h + 0.12, ang = n === 3 && k !== 1 ? (k === 0 ? 0.35 : -0.35) : 0;
+    const mx = n === 1 ? 0 : (k - (n - 1) / 2) * (n === 3 ? 0.545 : 0.56), mw = 0.52, my = h + 0.12, ang = n === 3 && k !== 1 ? (k === 0 ? 0.35 : -0.35) : 0;
     const q = ib.at(p.lx(mx, 0.18), p.lz(mx, 0.18), a + ang, ib.r.y0 + (p.y - ib.r.y0));
     bx(ib, L.PAINT, '#1a1a1c', -mw / 2, my, -0.02, mw / 2, my + 0.32, 0.02, { sides: 15, bottom: true });
     bx(ib, L.PAINT, '#2a2a2c', -0.03, h, -0.05, 0.03, my, -0.01);
@@ -38,7 +38,7 @@ export function desk(ib, x, z, a, o = {}) {
   if (o.clutter !== false) {
     ib.m(L.WHITE_GLOSS).hex(rng.pick(['#f4f2ee', '#c83028', '#2a4a8a']));
     mb.cyl(-hw + 0.15, h, d * 0.6, 0.04, 0.035, 0.09, 8, 1);
-    if (rng.chance(0.6)) bx(ib, L.PAINT, '#f4f2ec', -hw + 0.2, h, 0.08, -hw + 0.5, h + rng.range(0.03, 0.12), 0.38);
+    if (rng.chance(0.6)) { const e = rng.range(0.03, 0.12), px = -hw + 0.5; if (!n || px < -0.3 - (n - 1) * 0.28) bx(ib, L.PAINT, '#f4f2ec', -hw + 0.2, h, 0.08, px, h + e, 0.38); }
   }
   if (o.glow) glow(ib, o.glow, 2.2, -hw, h - 0.035, d - 0.01, hw, h - 0.02, d);
   if (o.lamp) { bx(ib, L.METAL, '#2a2a2a', hw - 0.15, h, 0.1, hw - 0.09, h + 0.4, 0.16); glow(ib, '#fff0d0', 1.6, hw - 0.22, h + 0.36, 0.08, hw - 0.04, h + 0.42, 0.22); p.light(hw - 0.13, h + 0.3, 0.2, '#ffe8c8', 0.5, 2.5, { grp: 'lamp' }); }

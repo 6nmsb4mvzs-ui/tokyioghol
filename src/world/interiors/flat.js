@@ -318,10 +318,11 @@ export function raiseWalls(ib, plan, r, fy, K) {
       if (!side) continue;
       const [s0, s1] = R.span(side);
       if (o.a1 < s0 + 0.05 || o.a0 > s1 - 0.05) continue;
-      R.doors.push({ w: side, a0: o.a0, a1: o.a1, op: o });
+      const door = { w: side, a0: o.a0, a1: o.a1, op: o, leaf: null };
+      R.doors.push(door);
       { const p = onWall(R, side, (Math.max(o.a0, s0) + Math.min(o.a1, s1)) / 2, 0.28); R.ways.push([p[0], p[1]]); }
       clearAt(R, side, o.a0 - 0.02, o.a1 + 0.02, R.kind === 'ldk' || R.kind === 'one' ? 0.85 : 0.7);
-      if (o.leaf) { const f = o.leaf.f > 0, me = w.ax === 'x' ? (f ? side === 'l' : side === 'r') : f ? side === 'b' : side === 'f'; if (me) clearAt(R, side, o.leaf.a0, o.leaf.a1, 0.05); }
+      if (o.leaf) { const f = o.leaf.f > 0, me = w.ax === 'x' ? (f ? side === 'l' : side === 'r') : f ? side === 'b' : side === 'f'; if (me) { door.leaf = o.leaf; clearAt(R, side, o.leaf.a0, o.leaf.a1, 0.05); } }
     }
     for (const q of ib.v.wins || []) {
       const at = q.w === 'b' ? Math.abs(R.z0 - r.z0) < 0.02 : q.w === 'f' ? Math.abs(R.z1 - r.z1) < 0.02 : q.w === 'l' ? Math.abs(R.x0 - r.x0) < 0.02 : Math.abs(R.x1 - r.x1) < 0.02;
@@ -339,6 +340,8 @@ export function raiseWalls(ib, plan, r, fy, K) {
       R.wins[q.w].push(q);
     }
   }
+  // (what the doorways need: the pieces add theirs behind it)
+  for (const R of plan.rooms) R.nc = R.clears.length;
   if (ib.v.wins) for (const q of ib.v.wins) if (q.cut || !q.owner || q.owner.kind === 'void') q.wall = true;
 }
 export function clearAt(R, w, a0, a1, d) {
@@ -359,11 +362,14 @@ const isFree = (ib, R, q, pad = 0) => {
   for (const b of ib.busy) if (hits(p, b)) return false;
   return true;
 };
+// clear of the doorways and their leaves only
+const offDoors = (R, q) => { for (let i = 0; i < (R.nc ?? R.clears.length); i++) if (hits(q, R.clears[i])) return false; return true; };
 const isClear = (R, q) => { for (const c of R.clears) if (hits(q, c)) return false; return true; };
 
 // The best place along the walls of R for a piece uw wide and dd deep.
 // o: { h (its height: nothing taller than a sill goes before a window), clear (free floor in
-//      front), walls, want: 'corner' | 'centre' | 'window' | 'far' | 'near', pt: [x, z] (near), ok(w, t) }
+//      front), walls, want: 'corner' | 'centre' | 'window' | 'far' | 'near', pt: [x, z] (near), ok(w, t),
+//      above (it hangs: its lower edge), top (its upper edge), chair (a chair stands before it) }
 export function spot(ib, R, uw, dd, o = {}) {
   const h = o.h ?? 0.5, clear = o.clear ?? 0.55, walls = o.walls || ['b', 'l', 'r', 'f'], want = o.want || 'corner', fy = ib.r.y0, C = [];
   walls.forEach((w, wi) => {
@@ -384,8 +390,9 @@ export function spot(ib, R, uw, dd, o = {}) {
       const q = rectAt(R, w, a0, a1, 0, dd);
       // (nor may something tall on the wall beside it stand into a window)
       if (!o.above && h > 0.95 && shades(ib, R, q, w, h)) continue;
-      if (o.above) { if (!isFreeHigh(ib, q)) continue; } else {
-        if (!isFree(ib, R, q) || !isClear(R, q)) continue;
+      if (o.above) { if (!isFreeHigh(ib, q, o.above, o.top ?? o.above + 0.9) || acrossDoor(ib, R, w, a0, a1, o.above) || (o.above < 2.06 && !offDoors(R, q))) continue; } else {
+        if (!isFree(ib, R, q) || !isClear(R, q) || (h > 0.9 && !isFreeHigh(ib, q, 0.9, h))) continue;
+        if (o.chair && !offDoors(R, rectAt(R, w, t - 0.33, t + 0.33, dd, dd + 0.8))) continue;
         const c = rectAt(R, w, a0 + 0.05, a1 - 0.05, dd, Math.min(dd + clear, (w === 'l' || w === 'r' ? R.w : R.d)));
         if (clear && !isFree(ib, R, c)) continue;
       }
@@ -407,13 +414,13 @@ export function spot(ib, R, uw, dd, o = {}) {
     break;
   }
   // (nothing hangs where something tall stands)
-  if (best && h > 1.25 && !o.above) (ib.high || (ib.high = [])).push(best.rect);
+  if (best && h > 0.9 && !o.above) tall(ib, best.rect, 0, h);
   if (best && clear && !o.above && o.keep !== false) R.clears.push(rectAt(R, best.w, best.t - uw / 2 + 0.05, best.t + uw / 2 - 0.05, dd, dd + Math.min(clear, 0.5)));
   return best;
 }
 // Would the room stay in one piece with these pieces in it? All its doorways must still meet, and
 // no corner of floor worth standing in may be cut off.
-const G = 0.15, BODY = 0.29;
+const G = 0.15, BODY = 0.31;
 export function passes(ib, R, rects) {
   let g = R.grid;
   const mark = (occ, q) => {
@@ -431,6 +438,17 @@ export function passes(ib, R, rects) {
   if (fresh || g.cut === 0) g.cut = flood(g, g.occ, R);
   const occ = g.occ.slice();
   for (const q of rects) mark(occ, q);
+  // (one can still walk up to every larger piece, and to this one)
+  const was0 = reach(g, g.occ, R), now0 = reach(g, occ, R);
+  if (was0 && now0) {
+    const by = (seen, q) => {
+      const i0 = Math.max(0, Math.floor((q[0] - 0.5 - R.x0) / G)), i1 = Math.min(g.nx - 1, Math.floor((q[2] + 0.5 - R.x0) / G)), j0 = Math.max(0, Math.floor((q[1] - 0.5 - R.z0) / G)), j1 = Math.min(g.nz - 1, Math.floor((q[3] + 0.5 - R.z0) / G));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (seen[j * g.nx + i]) return true;
+      return false;
+    };
+    for (const q of rects) if (!by(now0, q)) return false;
+    for (const q of ib.busy) if ((q[2] - q[0]) * (q[3] - q[1]) > 0.14 && q[2] > R.x0 && q[0] < R.x1 && q[3] > R.z0 && q[1] < R.z1 && by(was0, q) && !by(now0, q)) return false;
+  }
   // (a room already in two pieces: whatever is still reached must stay so)
   if (g.cut > 0.6) { let was = 0, now = 0, taken = 0; const a = reach(g, g.occ, R), b = reach(g, occ, R); if (!a || !b) return false; for (let k = 0; k < occ.length; k++) { was += a[k]; now += b[k]; if (a[k] && occ[k]) taken++; } return (was - taken - now) * G * G <= 0.4; }
   return flood(g, occ, R) <= Math.max(g.cut, 0) + 0.4;
@@ -467,7 +485,21 @@ function flood(g, occ, R) {
   return n * G * G;
 }
 const shades = (ib, R, q, w0, h) => { for (const w of ['b', 'l', 'r', 'f']) if (w !== w0) for (const n of R.wins[w]) if (h > Math.max(n.y0 - ib.r.y0, 0.95) + 0.02 && hits(q, rectAt(R, w, n.a0, n.a1, 0, 0.36))) return true; return false; };
-const isFreeHigh = (ib, q) => { for (const b of ib.high || []) if (hits(q, b)) return false; return true; };
+// what stands or hangs high along the walls: rects with their lower and upper edge (over the floor)
+export const tall = (ib, q, y0 = 0, y1 = 9) => { (ib.high || (ib.high = [])).push([q[0], q[1], q[2], q[3], y0, y1]); };
+const isFreeHigh = (ib, q, y0 = 0, y1 = 9) => { for (const b of ib.high || []) if (hits(q, b) && y0 < (b[5] ?? 9) - 0.01 && y1 > (b[4] ?? 0) + 0.01) return false; return true; };
+// would something hung from a0 to a1 on wall w, its lower edge at y, hang across a doorway, a
+// sliding door or the way in?
+function acrossDoor(ib, R, w, a0, a1, y) {
+  const r = ib.r, head = Math.min(2.0, r.y1 - (ib.fy ?? r.y0) - 0.12) + 0.06;
+  for (const d of R.doors) {
+    if (d.w !== w) continue;
+    if (a1 > d.a0 - 0.07 && a0 < d.a1 + 0.07 && (d.op.wide || y < head)) return true;
+    if (d.leaf && y < head && a1 > d.leaf.a0 - 0.02 && a0 < d.leaf.a1 + 0.02) return true;
+  }
+  if (w === 'f' && Math.abs(R.z1 - r.z1) < 0.02) for (const d of ib.v.doors) if (a1 > d.x0 - 0.08 && a0 < d.x1 + 0.08) return true;
+  return false;
+}
 // a free place in the open floor for something w x d, pad clear all round
 export function middle(ib, R, w, d, o = {}) {
   const pad = o.pad ?? 0.5, wl = o.wall ?? 0.45, tx = o.x ?? R.cx, tz = o.z ?? R.cz;
@@ -514,4 +546,4 @@ export function lounge(ib, R, o = {}) {
   }
   return best;
 }
-export { isFree, isClear, hits, rectAt };
+export { isFree, isClear, offDoors, hits, rectAt };

@@ -3,7 +3,7 @@
 import { RNG, hashF, valueNoise, clamp } from '../core/rng.js';
 import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
 import { buildNatural, gradeCity } from './terrain.js';
-import { buildGeo, stampCoverage, RIVER_WAY_GAP, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
+import { buildGeo, stampCoverage, stampUnder, RIVER_WAY_GAP, SEA, PARK, LOOP, landSD, coastSD, waterSD, waySD, wayAt, waterAt, shoreAt, wayCorridorSD } from './geo.js';
 import { planBuilding, settleSigns } from './buildings.js';
 import { planVenues } from './interiors/plan.js';
 import { findBridges } from './banks.js';
@@ -222,6 +222,7 @@ export function generateLayout(seed = 1337) {
   for (const lot of city.lots) { lot.sx = lot.x0; lot.sz = lot.z0; }
   carvePassages(city, new RNG(seed ^ 0x9a55));
   openSpaces(city, new RNG(seed ^ 0x0be5));
+  clearRails(city);
 
   // ------------------------------------------------------------ buildings
   for (const lot of city.lots) {
@@ -238,12 +239,14 @@ export function generateLayout(seed = 1337) {
   for (const b of city.buildings) settleSigns(b);
   // the buildings one can walk into (their rooms are carved out of the shells' colliders)
   planVenues(city);
-  stampCoverage(city.geo, [
+  const laid = [
     ...city.blocks,
     ...city.verges,
     ...city.roads,
     ...city.nodes.filter((n) => n.wx > 0 && n.wz > 0).map((n) => ({ x0: n.x - n.wx / 2, z0: n.z - n.wz / 2, x1: n.x + n.wx / 2, z1: n.z + n.wz / 2 })),
-  ]);
+  ];
+  stampCoverage(city.geo, laid);
+  stampUnder(city.geo, laid, city.buildings.flatMap((b) => b.shells || []));
   return city;
 }
 
@@ -691,7 +694,7 @@ function makeLots(city, blk, rng) {
 function carveLots(city) {
   const R = city.rail;
   const keep = [];
-  // elevated lines: corridor test against their polylines
+  // elevated lines: what lies right under the track (clearRails sees to their full width)
   const elev = city.lines.filter((l) => l.kind === 'elevated');
   const elevNear = (x, z, m) => {
     for (const l of elev) {
@@ -742,23 +745,7 @@ function carveLots(city) {
     // --- everything else: shrink the lot away from the obstacle along its depth, else drop it
     if (ok) {
       const test = (r) => samplePts(r).some(([x, z]) => bad(x, z));
-      if (test(lot)) {
-        ok = false;
-        // try trimming from the back (away from the street front), then from the sides
-        const tries = lot.front === 'n' || lot.front === 's' ? ['z', 'x'] : ['x', 'z'];
-        for (const ax of tries) {
-          for (const fromLow of [true, false]) {
-            const r = { x0: lot.x0, x1: lot.x1, z0: lot.z0, z1: lot.z1 };
-            for (let k = 0; k < 12; k++) {
-              if (ax === 'x') { if (fromLow) r.x0 += 1.5; else r.x1 -= 1.5; } else if (fromLow) r.z0 += 1.5; else r.z1 -= 1.5;
-              if (r.x1 - r.x0 < 6 || r.z1 - r.z0 < 6) break;
-              if (!test(r)) { Object.assign(lot, r); ok = true; lot.trimmed = true; break; }
-            }
-            if (ok) break;
-          }
-          if (ok) break;
-        }
-      }
+      if (test(lot)) ok = trimLot(lot, test);
     }
     // --- station plazas & entrance squares
     if (ok) {
@@ -781,6 +768,56 @@ function carveLots(city) {
   }
   city.lots = keep;
   keep.forEach((l, i) => (l.id = i));
+}
+
+// Shorten a lot until the test no longer finds something in it: from the back (away from the
+// street front) first, then from the sides. False when nothing useful is left of it.
+function trimLot(lot, test) {
+  const tries = lot.front === 'n' || lot.front === 's' ? ['z', 'x'] : ['x', 'z'];
+  for (const ax of tries) for (const fromLow of [true, false]) {
+    const r = { x0: lot.x0, x1: lot.x1, z0: lot.z0, z1: lot.z1 };
+    for (let k = 0; k < 12; k++) {
+      if (ax === 'x') { if (fromLow) r.x0 += 1.5; else r.x1 -= 1.5; } else if (fromLow) r.z0 += 1.5; else r.z1 -= 1.5;
+      if (r.x1 - r.x0 < 6 || r.z1 - r.z0 < 6) break;
+      if (!test(r)) { Object.assign(lot, r); lot.trimmed = true; return true; }
+    }
+  }
+  return false;
+}
+
+// What the railways really take up: the whole width of the viaducts, the stations with their
+// stairs, platforms and buildings, and the freight yard with its masts. No house stands in it.
+// (A step of its own after the lots are dealt out, so the rest of the city stays as it is.)
+function clearRails(city) {
+  const lines = [], rects = [];
+  const path = (pts, m) => lines.push({ pts, m, x0: Math.min(...pts.map((p) => p[0])) - m, x1: Math.max(...pts.map((p) => p[0])) + m, z0: Math.min(...pts.map((p) => p[1])) - m, z1: Math.max(...pts.map((p) => p[1])) + m });
+  // a: half length along the track, o: half width across it
+  const rect = (s, a, o) => rects.push({ x: s.x, z: s.z, dx: s.dirx, dz: s.dirz, a, o });
+  for (const l of city.lines) if (l.kind === 'elevated') path(l.pts, l.half + 1.5);
+  for (const w of city.geo.ways) if (w.kind === 'yard') path(w.pts, w.w / 2 + 4.2);
+  for (const s of city.lineStations) {
+    if (s.lineRef.kind === 'elevated') rect(s, 52, s.lineRef.half + 9.8);
+    else { rect(s, 49, 8.6); rect(s, 10, 18.8); }
+  }
+  for (const s of city.stations) rect(s, 41, 13.8);
+  const bad = (x, z) => {
+    for (const q of rects) {
+      const dx = x - q.x, dz = z - q.z;
+      if (Math.abs(dx * q.dx + dz * q.dz) < q.a && Math.abs(dz * q.dx - dx * q.dz) < q.o) return true;
+    }
+    for (const l of lines) {
+      if (x < l.x0 || x > l.x1 || z < l.z0 || z > l.z1) continue;
+      for (let i = 0; i < l.pts.length - 1; i++) { const a = l.pts[i], b = l.pts[i + 1]; if (segDist(x, z, a[0], a[1], b[0], b[1]) < l.m) return true; }
+    }
+    return false;
+  };
+  const test = (r) => samplePts(r).some(([x, z]) => bad(x, z));
+  city.lots = city.lots.filter((lot) => {
+    if (!test(lot) || trimLot(lot, test)) return true;
+    lot.block.lots = lot.block.lots.filter((l) => l !== lot);
+    return false;
+  });
+  city.lots.forEach((l, i) => (l.id = i));
 }
 
 // Pull two neighbouring street-front lots apart to open a 2-3 m pedestrian passage

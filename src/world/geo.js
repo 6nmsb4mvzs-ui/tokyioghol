@@ -564,6 +564,31 @@ export function stampCoverage(geo, rects) {
   }
 }
 
+// A cell shared by a block and the street beside it is covered by neither alone, so the rough
+// ground would show there, inside a house that stands on the cell. Under buildings such cells
+// count as covered too, when the pieces together leave no gap.
+export function stampUnder(geo, rects, shells) {
+  const { x0, z0, cs, nx, nz } = FIELD, tex = geo.tex, M = 8, open = new Map();
+  for (const s of shells) {
+    for (let j = Math.floor((s.z0 - z0) / cs); j <= Math.floor((s.z1 - z0) / cs); j++) for (let i = Math.floor((s.x0 - x0) / cs); i <= Math.floor((s.x1 - x0) / cs); i++) {
+      if (i < 0 || j < 0 || i >= nx || j >= nz || tex[(j * nx + i) * 4 + 3] === 0) continue;
+      open.set(j * nx + i, null);
+    }
+  }
+  for (const r of rects) {
+    for (let j = Math.floor((r.z0 - z0) / cs); j <= Math.floor((r.z1 - z0) / cs); j++) for (let i = Math.floor((r.x0 - x0) / cs); i <= Math.floor((r.x1 - x0) / cs); i++) {
+      const k = j * nx + i;
+      if (!open.has(k)) continue;
+      const a = open.get(k) || new Uint8Array((M + 1) * (M + 1)); open.set(k, a);
+      for (let q = 0; q <= M; q++) for (let p = 0; p <= M; p++) {
+        const x = x0 + (i + p / M) * cs, z = z0 + (j + q / M) * cs;
+        if (x >= r.x0 - 0.02 && x <= r.x1 + 0.02 && z >= r.z0 - 0.02 && z <= r.z1 + 0.02) a[q * (M + 1) + p] = 1;
+      }
+    }
+  }
+  for (const [k, a] of open) if (a && a.every((v) => v)) tex[k * 4 + 3] = 0;
+}
+
 // ------------------------------------------------------------------ queries (bilinear)
 function sample(arr, x, z, scale, outside) {
   const { x0, z0, cs, nx, nz } = FIELD;

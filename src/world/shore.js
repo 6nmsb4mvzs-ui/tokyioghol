@@ -17,6 +17,7 @@ import { buildBanks, bankDetail } from './banks.js';
 import { clipTo, cutAll, clipPoly, cutPolys, polyParts, polyUp, face, segParts, boxOf, meets, mix } from './clip.js';
 import { wayCrossings, crossRoadSD, onCrossing, railLift } from './xings.js';
 import { torii, stoneLantern } from './buildings.js';
+import { shellsIn, squeeze } from './near.js';
 
 const EDGE = 0.6;          // granite edging where shore and banks meet the ground
 const BED = -3.6;          // walls reach down below the water line
@@ -662,6 +663,9 @@ function buildWilds(city, ctx, covered) {
       if (city.viewpoints.some((v) => Math.abs(v.x - x) < 13 && Math.abs(v.z - z) < 13)) continue;
       if (mh < 1.5 || covered(x, z) || city.coastSD(x, z) < 14 || city.waterSD(x, z) < 7 || city.waySD(x, z) < 8) continue;
       const h = T.s(x, z);
+      // houses below the woods: what grows beside them stays out of their rooms
+      const near = shellsIn(city, x - 13, z - 13, x + 13, z + 13).length > 0;
+      const fit = (R, H) => (near ? squeeze(city, x, z, R, h - 1, h + H, 0.35) : [x, z, 1]);
       const [ex, ez] = T.grad(x, z, 1.5), sl = Math.hypot(ex, ez);
       const hs = hashF(Math.round(x * 7), Math.round(z * 7), 9);
       const h2 = hashF(Math.round(x * 5), Math.round(z * 5), 21);
@@ -669,8 +673,9 @@ function buildWilds(city, ctx, covered) {
         // crags: big rough boulders half sunk into the slope, with a little scrub
         if (hs < 0.3) {
           const r = 1.4 + hs * 6;
+          if (near && fit(r * 1.5, r)?.[2] !== 1) continue;
           mb.at(x, h - r * 0.35, z, hs * 20).mat(L.GRAVEL).hex(hs < 0.15 ? '#8a867e' : '#7b776f').blob(0, 0, 0, r * 1.2, r * 0.8, r, 6, 4, 0.35, Math.floor(hs * 1e4));
-        } else if (hs > 0.8) {
+        } else if (hs > 0.8 && fit(2.0, 2)?.[2] === 1) {
           mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#4f6a34').blob(0, 0.6, 0, 1.6, 1.1, 1.6, 5, 3, 0.3, Math.floor(hs * 1e5));
         }
         continue;
@@ -678,6 +683,7 @@ function buildWilds(city, ctx, covered) {
       const fo = forestAt(T, x, z);
       // fewer, smaller trees in the open; nothing on the bare tops
       if (fo.cover < 0.12) {
+        if (near && fit(1.8, 1.5)?.[2] !== 1) continue;
         if (hs < 0.05) mb.at(x, h - 0.4, z, hs * 50).mat(L.GRAVEL).hex('#86827a').blob(0, 0, 0, 1.3, 0.9, 1.1, 6, 3, 0.35, Math.floor(hs * 1e5));
         else if (hs > 0.9) mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#5d7238').blob(0, 0.5, 0, 1.4, 1.0, 1.4, 5, 3, 0.3, Math.floor(hs * 1e5));
         continue;
@@ -691,6 +697,7 @@ function buildWilds(city, ctx, covered) {
           const a = q * 2.1 + hs * 6, r = q ? 2.2 : 0;
           const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, ph = T.s(px, pz);
           const th = (9 + h2 * 4) * s;
+          if (near && shellsIn(city, px - 1.8 * s, pz - 1.8 * s, px + 1.8 * s, pz + 1.8 * s, ph - 1, ph + th).length) continue;
           mb.at(px, ph - 0.3, pz, a).mat(L.BARK).hex('#4b3a2c').cyl(0, 0, 0, 0.2 * s, 0.12 * s, th * 0.4, 4, 0);
           mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[(q + Math.floor(hs * 4)) % 4]);
           mb.cyl(0, th * 0.22, 0, 1.6 * s, 0, th * 0.8, 6, 0);
@@ -698,14 +705,18 @@ function buildWilds(city, ctx, covered) {
       } else if (fo.cover > 0.55 && sl < 0.95) {
         // closed broadleaf woods: one broad lumpy crown on a stub of trunk standing for a
         // clump of trees, a second smaller one beside it now and then
-        const cr = (3.4 + h2 * 2.2) * s, ch = (3.6 + hs * 2.4) * s;
-        mb.at(x, h - 0.3, z, hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.3 * s, 0.2 * s, ch * 0.7, 5, 0);
+        let cr = (3.4 + h2 * 2.2) * s, ch = (3.6 + hs * 2.4) * s;
+        const f = fit(cr * 1.45, ch + cr * 1.5);
+        if (!f) continue;
+        cr *= f[2]; ch *= 0.5 + 0.5 * f[2];
+        mb.at(f[0], T.s(f[0], f[1]) - 0.3, f[1], hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.3 * s, 0.2 * s, ch * 0.7, 5, 0);
         mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
         mb.blob(0, ch + cr * 0.45, 0, cr, cr * 0.72, cr * 0.9, 7, 4, 0.3, Math.floor(hs * 1e5));
-        if (h2 > 0.6) mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(hs * BROAD.length)]).blob(cr * 0.8, ch * 0.8 + cr * 0.3, cr * 0.3, cr * 0.65, cr * 0.5, cr * 0.6, 6, 3, 0.3, Math.floor(h2 * 1e5));
+        if (h2 > 0.6 && f[2] === 1 && (!near || fit(cr * 1.75, ch + cr * 1.5)?.[2] === 1)) mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(hs * BROAD.length)]).blob(cr * 0.8, ch * 0.8 + cr * 0.3, cr * 0.3, cr * 0.65, cr * 0.5, cr * 0.6, 6, 3, 0.3, Math.floor(h2 * 1e5));
       } else if (hashF(Math.round(x), Math.round(z), 13) < 0.2 + alt * 0.8) {
         // a lone conifer
         const th = 6.5 * s;
+        if (near && fit(2.1 * s, th)?.[2] !== 1) continue;
         mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#4e3e30').cyl(0, 0, 0, 0.22 * s, 0.12 * s, th * 0.5, 5, 0);
         mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[Math.floor(h2 * 4)]);
         mb.cyl(0, th * 0.25, 0, 2.0 * s, 0, th * 0.55, 6, 0);
@@ -713,6 +724,7 @@ function buildWilds(city, ctx, covered) {
       } else {
         // a single broadleaf tree
         const th = 3.2 * s;
+        if (near && fit(3.1 * s, th * 2)?.[2] !== 1) continue;
         mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.24 * s, 0.14 * s, th, 5, 0);
         mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
         mb.blob(0, th + 1.2 * s, 0, 2.6 * s, 2.0 * s, 2.6 * s, 6, 4, 0.25, Math.floor(hs * 1e5));

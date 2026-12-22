@@ -102,6 +102,16 @@ export class IB {
     for (const q of this.busy) if (a1 > q[0] + 1e-3 && a0 < q[2] - 1e-3 && b1 > q[1] + 1e-3 && b0 < q[3] - 1e-3) return false;
     return true;
   }
+  // does something solid stand in this rect (room coordinates) that reaches from y0 to y1 over the floor?
+  tallAt(x0, z0, x1, z1, y0, y1 = 9) {
+    const F = this.F, f = F.oy + this.r.y0;
+    for (const c of this.cols) {
+      if (c.t !== 0 || c.y1 <= f + y0 || c.y0 >= f + y1) continue;
+      const a = F.local(c.x0, c.z0), b = F.local(c.x1, c.z1);
+      if (Math.min(a[0], b[0]) < x1 - 0.01 && Math.max(a[0], b[0]) > x0 + 0.01 && Math.min(a[1], b[1]) < z1 - 0.01 && Math.max(a[1], b[1]) > z0 + 0.01) return true;
+    }
+    return false;
+  }
   // Place a part: its own frame at local (x, z) turned by local angle a (its front, +z, then
   // faces (sin a, cos a)), standing at height y (default the floor). Every builder follows it
   // until home().
@@ -134,10 +144,20 @@ export class PF {
   }
   // local (room) rect of a part-local rect
   rect(x0, z0, x1, z1) {
-    const ax = this.lx(x0, z0), az = this.lz(x0, z0), bx = this.lx(x1, z1), bz = this.lz(x1, z1);
-    return [Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)];
+    const px = (x0 + x1) / 2, pz = (z0 + z1) / 2, hw = Math.abs(x1 - x0) / 2, hd = Math.abs(z1 - z0) / 2, c = Math.abs(this.c), s = Math.abs(this.s);
+    const x = this.lx(px, pz), z = this.lz(px, pz), ex = hw * c + hd * s, ez = hw * s + hd * c;
+    return [x - ex, z - ez, x + ex, z + ez];
   }
-  solid(x0, y0, z0, x1, y1, z1) { const q = this.rect(x0, z0, x1, z1); this.ib.solid(q[0], this.y + y0, q[1], q[2], this.y + y1, q[3]); }
+  solid(x0, y0, z0, x1, y1, z1) {
+    if (Math.abs(this.c * this.s) < 0.09) { const q = this.rect(x0, z0, x1, z1); this.ib.solid(q[0], this.y + y0, q[1], q[2], this.y + y1, q[3]); return; }
+    // standing askew: small upright boxes along it, for boxes lie square to the room
+    const n = Math.max(1, Math.min(6, Math.round(Math.abs(x1 - x0) / 0.3))), m = Math.max(1, Math.min(6, Math.round(Math.abs(z1 - z0) / 0.3)));
+    const e = (Math.abs(x1 - x0) / n + Math.abs(z1 - z0) / m) / 4;
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const px = x0 + ((x1 - x0) * (i + 0.5)) / n, pz = z0 + ((z1 - z0) * (j + 0.5)) / m, x = this.lx(px, pz), z = this.lz(px, pz);
+      this.ib.solid(x - e, this.y + y0, z - e, x + e, this.y + y1, z + e);
+    }
+  }
   take(x0, z0, x1, z1) { const q = this.rect(x0, z0, x1, z1); this.ib.take(q[0], q[1], q[2], q[3]); }
   light(px, py, pz, hex, i, range, o) { return this.ib.light(this.lx(px, pz), this.y + py, this.lz(px, pz), hex, i, range, o); }
   seat(px, pz, h, pa = 0, o = {}) { this.ib.seat(this.lx(px, pz), this.lz(px, pz), h, this.a + pa, { ...o, y: this.y }); }
@@ -661,6 +681,42 @@ export function makeMeshes(ib, doors, mats) {
 // stand on is within 2.6 m), and are dropped otherwise; seats out of reach are dropped.
 // Returns the share of the free floor that can be reached from the door.
 const PR_W = 0.255, STEP_W = 0.5, HEAD_W = 1.7;
+// Chairs and stools stop you like any other piece, except where that would close the way to
+// a part of the room or to something to use: those can be brushed past.
+function seatBodies(ib, cells, flood, seen, free, reach, g) {
+  const B = [];
+  for (const st of ib.seats) {
+    if (st.h < 0.34 || st.h > 1) continue;
+    const y0 = st.y, r = st.h > 0.58 ? 0.15 : 0.17, y1 = y0 + Math.max(0.56, st.h + (st.h > 0.58 ? 0.02 : 0.3));
+    if (ib.cols.some((c) => c.t === 0 && c.y1 > y0 + 0.3 && c.y0 < y0 + 0.4 && st.cx > c.x0 - 0.12 && st.cx < c.x1 + 0.12 && st.cz > c.z0 - 0.12 && st.cz < c.z1 + 0.12)) continue;
+    B.push({ t: 0, x0: st.cx - r, y0, z0: st.cz - r, x1: st.cx + r, y1, z1: st.cz + r, m: 0 });
+  }
+  if (!B.length) return seen;
+  const own = B.map((c) => { const l = []; cells(c, PR_W, (k, x, z) => { const cx = Math.max(c.x0, Math.min(x, c.x1)), cz = Math.max(c.z0, Math.min(z, c.z1)); if ((x - cx) ** 2 + (z - cz) ** 2 < PR_W * PR_W) l.push(k); }); return l; });
+  const on = B.map(() => true), n = seen.length;
+  let now = seen;
+  for (let pass = 0; pass < 7; pass++) {
+    const occ = new Uint8Array(n);
+    on.forEach((q, i) => { if (q) for (const k of own[i]) occ[k] = 1; });
+    now = flood(occ);
+    // floor that can no longer be reached, and things to use that have moved out of reach
+    const bad = [], lost = new Uint8Array(n);
+    let area = 0;
+    for (let k = 0; k < n; k++) if (seen[k] && !occ[k] && !now[k]) { lost[k] = 1; area += g * g; }
+    if (area > 0.35) B.forEach((c, i) => { if (!on[i]) return; let near = false; cells(c, PR_W + g * 1.6, (k) => { if (lost[k]) near = true; }); if (near) bad.push(i); });
+    if (pass < 6) for (const it of [...ib.items, ...ib.seats.map((s) => ({ x: s.cx, z: s.cz, r: 1.1 }))]) {
+      const lim = it.r || 1.1;
+      if (reach(it.x, it.z, lim, now) <= lim || reach(it.x, it.z, lim, seen) > lim) continue;
+      B.forEach((c, i) => { if (on[i] && Math.hypot((c.x0 + c.x1) / 2 - it.x, (c.z0 + c.z1) / 2 - it.z) < lim + 0.45 && !bad.includes(i)) bad.push(i); });
+    }
+    if (!bad.length && area <= 0.35) break;
+    if (!bad.length || pass === 5) { on.fill(false); continue; }
+    for (const i of bad) on[i] = false;
+  }
+  B.forEach((c, i) => { if (on[i]) ib.cols.push(c); });
+  ib.bodies = [on.filter(Boolean).length, B.length];
+  return now;
+}
 export function reachPass(ib) {
   const v = ib.v, F = v.F, r = v.room, b = v.box, g = (r.x1 - r.x0) * (r.z1 - r.z0) < 170 ? 0.125 : 0.25;
   const cols = ib.cols.filter((c) => c.t === 0).sort((p, q) => p.y1 - q.y1);
@@ -698,7 +754,8 @@ export function reachPass(ib) {
     if (free[k] && dd < bd) { bd = dd; start = k; }
   }
   let nFree = 0, nSeen = 0;
-  if (start >= 0) {
+  // (occ: cells taken as well)
+  const flood = (seen, start, occ) => {
     const q = [start]; seen[start] = 1;
     while (q.length) {
       const k = q.pop(), i = k % nx, j = (k / nx) | 0;
@@ -706,14 +763,17 @@ export function reachPass(ib) {
         const a = i + (n === 0 ? 1 : n === 1 ? -1 : 0), c = j + (n === 2 ? 1 : n === 3 ? -1 : 0);
         if (a < 0 || c < 0 || a >= nx || c >= nz) continue;
         const kk = c * nx + a;
-        if (seen[kk] || !free[kk] || Math.abs(lvl[kk] - lvl[k]) > STEP_W) continue;
+        if (seen[kk] || !free[kk] || (occ && occ[kk]) || Math.abs(lvl[kk] - lvl[k]) > STEP_W) continue;
         seen[kk] = 1; q.push(kk);
       }
     }
-  }
+    return seen;
+  };
+  if (start >= 0) flood(seen, start);
   for (let k = 0; k < free.length; k++) { nFree += free[k]; nSeen += seen[k]; }
+  let got = seen;
   // distance from a point to the nearest reachable cell (up to lim)
-  const reach = (x, z, lim) => {
+  const reach = (x, z, lim, seen = got) => {
     const i0 = Math.max(0, Math.floor((x - lim - b.x0) / g)), i1 = Math.min(nx - 1, Math.floor((x + lim - b.x0) / g));
     const j0 = Math.max(0, Math.floor((z - lim - b.z0) / g)), j1 = Math.min(nz - 1, Math.floor((z + lim - b.z0) / g));
     let best = Infinity;
@@ -726,6 +786,11 @@ export function reachPass(ib) {
   };
   const dropped = [];
   if (start >= 0) {
+    got = seatBodies(ib, cells, (occ) => {
+      let s = start;
+      if (occ[s]) { s = -1; let bd = Infinity; for (let k = 0; k < occ.length; k++) if (seen[k] && !occ[k]) { const d = ((k % nx) - (start % nx)) ** 2 + (((k / nx) | 0) - ((start / nx) | 0)) ** 2; if (d < bd) { bd = d; s = k; } } }
+      return s < 0 ? new Uint8Array(occ.length) : flood(new Uint8Array(occ.length), s, occ);
+    }, seen, free, reach, g);
     ib.items = ib.items.filter((it) => {
       const dd = reach(it.x, it.z, 2.6);
       if (dd <= (it.r || 1.1)) return true;

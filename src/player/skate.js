@@ -157,7 +157,7 @@ export class Skate {
     const sx = p.x, sz = p.z;
     let hit = 0;
     if (this.mode === 'air') this.gather();
-    col.withBodies = true;
+    col.withBodies = col.banks = true;
     try {
       for (let k = 0; k < n; k++) {
         const ox = p.x, oz = p.z, air = this.mode === 'air';
@@ -199,7 +199,7 @@ export class Skate {
           this.land(g);
         }
       }
-    } finally { col.withBodies = false; }
+    } finally { col.withBodies = col.banks = false; }
     // walls take the speed: the board stops against them (with a knock) or scrapes along
     if (hit && dt > 0) {
       const mx = p.x - sx, mz = p.z - sz, md = Math.hypot(mx, mz);

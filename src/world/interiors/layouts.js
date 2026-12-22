@@ -100,7 +100,15 @@ function services(ib, o = {}) {
   if (D > 7 || W > 8) P.smokeDetector(ib, cx - W * 0.25, r.z0 + D * 0.25);
   if (o.ac !== false && H > 2.6) {
     if (o.cassette) cassette(ib, cx + (left ? 0.8 : -0.8), r.z0 + D * 0.4);
-    else P.airCon(ib, ...(left ? [r.x1, r.z0 + D * 0.55, -PI / 2] : [r.x0, r.z0 + D * 0.55, PI / 2]));
+    else {
+      // (on a stretch of side wall with nothing tall before it; the first choice if all are taken)
+      let at = null; const y = H - 0.4;
+      for (const s of left ? ['r', 'l'] : ['l', 'r']) for (const k of [0.55, 0.42, 0.68, 0.3, 0.8, 0.18]) if (!at) {
+        const z = r.z0 + D * k, x = s === 'r' ? r.x1 : r.x0; if (z - 0.45 < r.z0 || z + 0.45 > r.z1 - 0.4) continue;
+        if (!ib.tallAt(s === 'r' ? x - 0.26 : x, z - 0.45, s === 'r' ? x : x + 0.26, z + 0.45, y)) at = [x, z, s === 'r' ? -PI / 2 : PI / 2];
+      }
+      if (at) P.airCon(ib, ...at);
+    }
   }
   if (o.exit !== false) {
     const y = Math.min(d.y0 - r.y0 + d.h + 0.1, H - 0.2);

@@ -204,7 +204,8 @@ export function doorPlates(ib, K) {
   for (const w of ['l', 'r', 'f']) for (const d of O[w] || []) {
     const u = d.unit;
     // (on the far side of the door from the lift, or over it where two doors stand close)
-    const mid = (r.x0 + r.x1) / 2, zc = w === 'f' && (d.a0 + d.a1) / 2 < mid ? d.a1 + 0.32 : d.a0 - 0.32, home = u.kind === 'apartment' || u.kind === 'hotelroom';
+    const mid = (r.x0 + r.x1) / 2, lo = (w === 'f' ? r.x0 : r.z0) + 0.14, hi = (w === 'f' ? r.x1 : r.z1) - 0.14, side = w === 'f' && (d.a0 + d.a1) / 2 < mid ? [d.a1 + 0.32, d.a0 - 0.32] : [d.a0 - 0.32, d.a1 + 0.32];
+    const zc = side.find((t) => t > lo && t < hi) ?? (d.a0 + d.a1) / 2, home = u.kind === 'apartment' || u.kind === 'hotelroom';
     const at = (t) => ib.at(...wallAt(ib, w, t), d.y0);
     if (home) {
       const p = at(zc);

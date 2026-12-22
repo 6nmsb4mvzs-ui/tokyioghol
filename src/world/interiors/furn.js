@@ -33,6 +33,12 @@ function legs(mb, w, d, h, r, s = 0.03, cz = 0, seg = 7) {
 // Chair at (x, z), its sitter facing local angle a.
 // style: 'wood' (spindle back), 'cafe' (bentwood), 'metal' (tolix), 'plastic' (shell), 'office',
 //        'dining' (upholstered), 'rattan'
+// the room of a flat that (x, z) lies in, or the whole room
+export function roomAt(ib, x, z) {
+  const P = ib.planned;
+  if (P) for (const R of P.rooms) if (x >= R.x0 && x <= R.x1 && z >= R.z0 && z <= R.z1) return R;
+  return ib.r0 && P ? ib.r0 : ib.r;
+}
 export function chair(ib, x, z, a, style = 'wood', col = null, o0 = {}) {
   const p = ib.at(x, z, a), mb = ib.mb, sh = 0.45;
   const c = col || { wood: '#7a5a3a', metal: '#3a3c40', cafe: '#3a2418', plastic: '#d8d4cc', office: '#2a2c34', dining: '#8a7a68', rattan: '#c8a070' }[style] || '#7a5a3a';
@@ -253,6 +259,15 @@ export function lowTable(ib, x, z, w = 0.9, d = 0.7, o = {}) {
 
 // a flat woven rug (no collider): o: { round, col, edge }
 export function rug(ib, x, z, w, d, o = {}) {
+  // (it ends at the walls of its room)
+  if (!o.a) {
+    const R = roomAt(ib, x, z), e = 0.03, k = o.round ? Math.min(w / 2, x - R.x0 - e, R.x1 - e - x, z - R.z0 - e, R.z1 - e - z) * 2 : 0;
+    if (o.round) { if (k < 0.5) return; w = d = k; } else {
+      const x0 = Math.max(x - w / 2, R.x0 + e), x1 = Math.min(x + w / 2, R.x1 - e), z0 = Math.max(z - d / 2, R.z0 + e), z1 = Math.min(z + d / 2, R.z1 - e);
+      if (x1 - x0 < 0.35 || z1 - z0 < 0.35) return;
+      x = (x0 + x1) / 2; z = (z0 + z1) / 2; w = x1 - x0; d = z1 - z0;
+    }
+  }
   const p = ib.at(x, z, o.a ?? 0, o.y ?? ib.r.y0), mb = ib.mb;
   if (o.round) { ib.m(L.I_PLUSH).hex(o.edge || shade(o.col || '#8a7a6a', 0.75)); mb.lathe(0, 0, 0, [[w / 2, 0], [w / 2 - 0.01, 0.009]], 30); ib.m(L.I_PLUSH).hex(o.col || '#8a7a6a'); mb.disc(0, 0.0115, 0, w / 2 - 0.07, 30); }
   else {
@@ -473,8 +488,10 @@ export function pendant(ib, x, z, y, o = {}) {
 
 // ---------------------------------------------------------------- green things
 // kinds: 'leafy' | 'tall' | 'fern' | 'cactus' | 'monstera' | 'bonsai' | 'sansevieria'
-export function plant(ib, x, z, s = 1, kind = 'leafy') {
-  const rng = ib.rng, p = ib.at(x, z, rng.range(0, 6)), mb = ib.mb;
+// (its leaves reach no further than cap from the middle, and turn up before a wall)
+export function plant(ib, x, z, s = 1, kind = 'leafy', cap = 0.36 + 0.06 * s) {
+  const rng = ib.rng, turn = rng.range(0, 6), p = ib.at(x, z, 0), mb = ib.mb, R = roomAt(ib, x, z);
+  const far = (ax, az, t) => { const c = Math.cos(t), q = Math.sin(t), wx = x + ax, wz = z + az; return Math.max(0.03, Math.min(cap - (ax * c + az * q), c > 0.02 ? (R.x1 - 0.025 - wx) / c : c < -0.02 ? (R.x0 + 0.025 - wx) / c : 9, q > 0.02 ? (R.z1 - 0.025 - wz) / q : q < -0.02 ? (R.z0 + 0.025 - wz) / q : 9)); };
   const soft = mb.soft; mb.soft = 0;
   const pot = rng.pick(['#e8e4dc', '#3a3a3e', '#b0603a', '#c8c0b0', '#7a8a86']);
   ib.m(kind === 'bonsai' ? L.WHITE_GLOSS : L.CONCRETE).hex(pot);
@@ -483,7 +500,9 @@ export function plant(ib, x, z, s = 1, kind = 'leafy') {
   ib.m(L.PAINT).hex('#3a2a1c'); mb.disc(0, ph - 0.03, 0, pr * 0.9, 14);
   const green = rng.pick(['#4a7a34', '#3f6b2e', '#5a8a3e', '#2f5a28', '#6a8a4a']);
   // one leaf: a bent, pointed blade from (ax, ay, az) in direction t, len long and wd wide
-  const leaf = (ax, ay, az, t, len, wd, up, droop, c) => {
+  const leaf = (ax, ay, az, t0, len, wd, up, droop, c) => {
+    const t = t0 + turn, lim = far(ax, az, t), go = len * Math.cos(up * 0.7);
+    if (go > lim) { up = Math.min(1.42, up + (1 - lim / go) * 0.9); len = Math.min(len, lim / Math.max(0.12, Math.cos(up * 0.7))); wd = Math.min(wd, lim * 0.5 + 0.015); }
     ib.m(L.FOLIAGE).hex(c); const n = 4, ct = Math.cos(t), st = Math.sin(t);
     mb.grow((n + 1) * 4, n * 12); const b0 = mb.n;
     for (const sd of [1, -1]) for (let i = 0; i <= n; i++) {
@@ -496,7 +515,7 @@ export function plant(ib, x, z, s = 1, kind = 'leafy') {
   if (kind === 'cactus') {
     ib.m(L.FOLIAGE).hex('#4a7a44'); mb.lathe(0, ph - 0.03, 0, [[0.05 * s, 0], [0.075 * s, 0.1 * s], [0.08 * s, 0.4 * s], [0.06 * s, 0.55 * s], [0, 0.6 * s]], 9);
     mb.tube([[0.06 * s, ph + 0.2 * s, 0], [0.16 * s, ph + 0.22 * s, 0], [0.18 * s, ph + 0.32 * s, 0], [0.18 * s, ph + 0.42 * s, 0]], 0.035 * s, 7);
-  } else if (kind === 'sansevieria') { for (let k = 0; k < 11; k++) { const t = rng.range(0, 6.28), q = rng.range(0, pr * 0.5); leaf(Math.cos(t) * q, ph - 0.03, Math.sin(t) * q, t, rng.range(0.45, 0.75) * s, 0.03 * s, 1.42, 0.02, rng.pick(['#5a7a44', '#6a8a4a', '#4a6a3a'])); } }
+  } else if (kind === 'sansevieria') { for (let k = 0; k < 11; k++) { const t = rng.range(0, 6.28), q = rng.range(0, pr * 0.5); leaf(Math.cos(t + turn) * q, ph - 0.03, Math.sin(t + turn) * q, t, rng.range(0.45, 0.75) * s, 0.03 * s, 1.42, 0.02, rng.pick(['#5a7a44', '#6a8a4a', '#4a6a3a'])); } }
   else if (kind === 'bonsai') {
     ib.m(L.BARK).hex('#5a4030'); mb.tube([[0, ph - 0.03, 0], [0.05, ph + 0.08, 0.01], [-0.01, ph + 0.17, 0], [0.05, ph + 0.26, 0.01]], (q) => 0.02 - q * 0.011, 6);
     ib.m(L.FOLIAGE).hex('#3f6b2e'); for (const [bx, by, br] of [[0.11, 0.17, 0.09], [-0.08, 0.22, 0.08], [0.05, 0.31, 0.1]]) mb.blob(bx, ph + by, 0, br, br * 0.5, br * 0.9, 8, 5, 0.12, rng.int(1, 99));
@@ -505,13 +524,13 @@ export function plant(ib, x, z, s = 1, kind = 'leafy') {
     const H = 1.45 * s; ib.m(L.BARK).hex('#5a4634'); mb.tube([[0, ph - 0.03, 0], [0.02 * s, ph + H * 0.3, 0.01], [-0.01, ph + H * 0.65, 0.02], [0.02, ph + H * 0.92, 0]], (q) => 0.02 * s * (1 - q * 0.6), 6);
     for (let k = 0; k < 24; k++) { const q = 0.28 + 0.72 * (k / 24); leaf(0, ph + H * 0.92 * q, 0, k * 2.4 + rng.range(-0.3, 0.3), rng.range(0.24, 0.34) * s * (1.1 - q * 0.35), 0.075 * s, 0.75, 0.55, k % 3 ? green : shade(green, 1.15)); }
   } else if (kind === 'monstera') {
-    for (let k = 0; k < 11; k++) { const t = k * 2.4 + rng.range(-0.2, 0.2), hh = rng.range(0.25, 0.6) * s, q = rng.range(0.1, 0.24) * s; ib.m(L.FOLIAGE).hex('#5a7a4a'); mb.tube([[0, ph - 0.03, 0], [Math.cos(t) * q * 0.5, ph + hh * 0.7, Math.sin(t) * q * 0.5], [Math.cos(t) * q, ph + hh, Math.sin(t) * q]], 0.006 * s, 4); leaf(Math.cos(t) * q, ph + hh, Math.sin(t) * q, t, 0.32 * s, 0.14 * s, 0.35, 0.5, k % 2 ? green : shade(green, 0.86)); }
+    for (let k = 0; k < 11; k++) { const t0 = k * 2.4 + rng.range(-0.2, 0.2), t = t0 + turn, hh = rng.range(0.25, 0.6) * s, q = Math.min(rng.range(0.1, 0.24) * s, far(0, 0, t) * 0.5); ib.m(L.FOLIAGE).hex('#5a7a4a'); mb.tube([[0, ph - 0.03, 0], [Math.cos(t) * q * 0.5, ph + hh * 0.7, Math.sin(t) * q * 0.5], [Math.cos(t) * q, ph + hh, Math.sin(t) * q]], 0.006 * s, 4); leaf(Math.cos(t) * q, ph + hh, Math.sin(t) * q, t0, 0.32 * s, 0.14 * s, 0.35, 0.5, k % 2 ? green : shade(green, 0.86)); }
   } else {
     const n = kind === 'fern' ? 26 : 18; for (let k = 0; k < n; k++) leaf(0, ph - 0.02, 0, k * 2.4, rng.range(0.32, 0.55) * s, (kind === 'fern' ? 0.032 : 0.055) * s, rng.range(0.7, 1.3), rng.range(0.5, 0.95), k % 3 ? green : shade(green, 1.18));
   }
   mb.soft = soft;
   p.solid(-pr, 0, -pr, pr, Math.max(0.4, ph + 0.1), pr);
-  p.take(-0.25 * s, -0.25 * s, 0.25 * s, 0.25 * s);
+  { const e = Math.min(cap, 0.3 * s); p.take(-e, -e, e, e); }
   p.end();
 }
 
@@ -639,8 +658,10 @@ export function handbag(ib, px, py, pz, col, o = {}) {
 
 // ---------------------------------------------------------------- screens and small things
 // A television on a wall or a stand: y is the bottom edge
-export function tv(ib, x, z, a, y, w = 0.9, key = 'tv') {
+// (foot: how far its two feet reach down to what it stands on)
+export function tv(ib, x, z, a, y, w = 0.9, key = 'tv', foot = 0) {
   const p = ib.at(x, z, a), mb = ib.mb, h = w * 0.565;
+  if (foot) { ib.m(L.METAL).hex('#2a2a2c'); for (const s of [-1, 1]) { mb.rod(s * w * 0.3, y + 0.012, 0.012, s * w * 0.34, y - foot + 0.006, 0.09, 0.007, 0.007, 6); mb.rod(s * w * 0.3, y + 0.012, 0.012, s * w * 0.34, y - foot + 0.006, -0.07, 0.007, 0.007, 6); } }
   ib.m(L.PAINT, 0, F_GLASS).hex('#121214');
   mb.pad(-w / 2, y, 0, w / 2, y + h, 0.035, 0.008, { k: 1 });
   ib.m(L.PAINT).hex('#1a1a1c'); mb.pad(-w * 0.3, y + h * 0.15, -0.005, w * 0.3, y + h * 0.7, 0.02, 0.008, { k: 1 });

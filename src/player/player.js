@@ -313,8 +313,9 @@ export class Player {
   step(h) {
     const col = this.col;
     // (people and animals round the player are solid: walked into, not through)
-    col.withBodies = true;
-    try { this.move(h); } finally { col.withBodies = false; }
+    // (so are retaining walls and quays: the body keeps its width from them)
+    col.withBodies = col.banks = true;
+    try { this.move(h); } finally { col.withBodies = col.banks = false; }
   }
   move(h) {
     const col = this.col, p = this.pos;
@@ -354,8 +355,14 @@ export class Player {
       if (g >= p.y - 0.6) {
         // a step up or down must leave room for the body: no climbing a stair edge into the
         // slab above it, no stepping off a ledge into the side of a wall
-        if (g !== p.y && !this.noclip && !this.headroom(p, g, ox, oz)) { p.x = ox; p.z = oz; }
-        else p.y = g;
+        if (g !== p.y && !this.noclip && !this.headroom(p, g, ox, oz)) {
+          // (off a ledge of the ground itself: a little drop, the body clear of it by the time
+          // the feet are down)
+          col.banks = false;
+          const ledge = g < p.y - 0.4 && this.headroom(p, g, ox, oz);
+          col.banks = true;
+          if (ledge) this.grounded = false; else { p.x = ox; p.z = oz; }
+        } else p.y = g;
         this.vy = 0;
       } else this.grounded = false;
     }

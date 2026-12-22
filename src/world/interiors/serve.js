@@ -156,7 +156,20 @@ export function tikiMask(ib, x, y, z, s, col) { const mb = ib.mb; ib.m(L.WOOD).h
 
 // ---------------------------------------------------------------- lamps
 // pendant kinds of furn.js and: tiffany | chochin | disc | cage | rattan | tubes
+// Where something can hang from the ceiling near (x, z), its lower edge at y: clear of partitions
+// and tall pieces, and of what hangs there already. null: nowhere close by.
+export function hangAt(ib, x, z, y, r = 0.2) {
+  const H = ib.hung || (ib.hung = []), R = ib.r;
+  for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4], [0.45, 0.45], [-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) {
+    const u = x + dx, v = z + dz;
+    if ((dx || dz) && (u < R.x0 + r + 0.05 || u > R.x1 - r - 0.05 || v < R.z0 + r + 0.05 || v > R.z1 - r - 0.05)) continue;
+    if (ib.tallAt(u - r, v - r, u + r, v + r, y, y + 0.7) || H.some((h) => Math.hypot(h[0] - u, h[1] - v) < h[2] + r + 0.04)) continue;
+    H.push([u, v, r]); return [u, v];
+  }
+  return null;
+}
 export function lamp(ib, x, z, y, kind, C, lit = true) {
+  { const at = hangAt(ib, x, z, y, kind === 'tiffany' || kind === 'rattan' || kind === 'disc' ? 0.26 : 0.17); if (!at) return; [x, z] = at; }
   const o = { light: lit ? C.light : false, i: C.li ?? 1.1, range: 4.6, glow: C.glowCol || '#fff0d0' };
   if (['tiffany', 'chochin', 'disc', 'cage', 'rattan'].includes(kind)) {
     const p = ib.at(x, z, 0, ib.r.y0), mb = ib.mb, H = C.H, t = ib.tb('lamps'); ib.m(L.METAL).hex('#1c1a1a'); mb.rod(0, y + 0.2, 0, 0, H, 0, 0.004, 0.004, 5, false);

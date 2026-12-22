@@ -527,7 +527,7 @@ export function* diningFill(ib) {
   const feats = (c.feat || '').split(' ').filter(Boolean), fa = w < 4 ? [C.near, 'b'] : [C.near, 'b', C.far]; for (const q of ['neon', 'sunset']) if (feats.includes(q) && GG[q]) { if (q === 'neon') neonOn(ib, C); else GG[q](ib, C); } yield;
   if (C.walk) flat(ib, C, UU, (c.flat || 'frames menub strips2').split(' '), C.walk);
   // a place with a till and room to spare keeps its self-service things near the door
-  const wl = c.walls.split(' ').filter((q) => UU[q]); if (D * w > 34 && wl.length > 3 && !c.bare && !wl.includes('plants')) wl.push('plants'); const hb = wl.indexOf('horns'); if (hb >= 0) { wl.splice(hb, 1); C.once = C.once || {}; onWall(ib, ['b', C.near, C.far], Math.min(2.6, w - 2.4), 1.6, (x, z, a2) => { U.horns.f(ib, x, z, a2, C, Math.min(2.4, w - 2.6)); }); }
+  const wl = c.walls.split(' ').filter((q) => UU[q]); if (D * w > 34 && wl.length > 3 && !c.bare && !wl.includes('plants')) wl.push('plants'); const hb = wl.indexOf('horns'); if (hb >= 0) { wl.splice(hb, 1); C.once = C.once || {}; onWall(ib, ['b', C.near, C.far], Math.min(2.6, w - 2.4), 1.6, (x, z, a2) => { U.horns.f(ib, x, z, a2, C, Math.min(2.4, w - 2.6)); }, { take: 0.8 }); }
   const o = { front: 0.95, first: true, z0: C.wallZ }; yield* S.alongWalls(ib, C, UU, wl, C.wallZ ? [C.near, C.far] : fa, o); yield;
   const ml = c.mids.split(' ').filter((q) => MM[q]), z = C.zone; if (ml.length && !C.full) yield* S.acrossFloor(ib, C, MM, ml, { x0: z[0] + 0.12, x1: z[1] - 0.12, z0: C.z0 + 0.1, z1: r.z1 - 1.2 }, 0.52); yield;
   // the service stops before the room does: seats behind it, across the whole width

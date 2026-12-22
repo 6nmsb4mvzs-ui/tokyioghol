@@ -3,6 +3,7 @@
 import { L } from '../gfx/textures.js';
 import { F_GLASS, F_SWAY, F_ALWAYS, F_CUTOUT } from '../gfx/builder.js';
 import { lin, isClear } from './kit.js';
+import { openAir } from './near.js';
 import { bicycle, trafficCone, chochin } from './props.js';
 import { vehicle } from './vehicles.js';
 
@@ -223,7 +224,7 @@ export function constructionSite(ctx, r, F, rng) {
   }
   mb.reset();
   // cones and a barrier at the gate, sign board
-  for (let i = 0; i < 3; i++) trafficCone(mb, F.wx(gate0 + 0.6 + i * 1.4, 0.6), F.wz(gate0 + 0.6 + i * 1.4, 0.6));
+  for (let i = 0; i < 3; i++) { const x = F.wx(gate0 + 0.6 + i * 1.4, 0.6), z = F.wz(gate0 + 0.6 + i * 1.4, 0.6); if (openAir(ctx, x - 0.2, 0, z - 0.2, x + 0.2, 0.7, z + 0.2)) trafficCone(mb, x, z); }
   // (the barrier stands out on the pavement: not where a neighbour is built further forward)
   if (!ctx.curB || isClear(ctx.curB, F.wbox(gate1 + 0.1, 0, 0.3, gate1 + 1.5, 1.0, 0.7), { own: false })) barrier(ctx, F.wx(gate1 + 0.8, 0.5), F.wz(gate1 + 0.8, 0.5), F.yaw, 0.02);
   F.use(mb).mat(L.WHITE).hex('#f4f4f0').box(1.0, 1.0, -0.04, 2.2, 2.2, 0.0);
@@ -233,6 +234,8 @@ export function constructionSite(ctx, r, F, rng) {
 
 // Traffic signal controller: grey cabinet strapped to a signal pole (local +z = away from the pole)
 export function signalController(ctx, x, z, yaw) {
+  const cx = x + Math.sin(yaw) * 0.3, cz = z + Math.cos(yaw) * 0.3;
+  if (!openAir(ctx, cx - 0.3, 1.6, cz - 0.3, cx + 0.3, 2.5, cz + 0.3)) return;
   const mb = ctx.mb;
   mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#b8bcb8').rbox(-0.28, 1.6, 0.12, 0.28, 2.5, 0.48, 0.03, 1, 0.02);
   mb.mat(L.METAL).hex('#7a7e7a').box(-0.2, 1.75, 0.1, 0.2, 1.8, 0.14).box(-0.2, 2.3, 0.1, 0.2, 2.35, 0.14);

@@ -26,13 +26,14 @@ import { scooter, parking } from './vehicles.js';
 
 // the traffic's car kinds for the kerbside kinds of the street dressing
 const PARK_KINDS = { taxi: ['taxi', 'taxi', 'tallTaxi'], truck: ['keitruck', 'keitruck', 'utility'], kei: ['kei', 'kei', 'keivan'], van: ['keivan', 'van', 'van'], sedan: ['sedan', 'compact', 'sedan', 'minivan', 'compact'], wagon: ['wagon', 'wagon', 'minivan'] };
-import { pole, span, drop, facadePoint, blockAt, catenary } from './cables.js';
+import { pole, span, drop, facadePoint, blockAt, catenary, hung } from './cables.js';
 import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
 import { slopeDetail } from './slopes.js';
 import { stairStatic, stairNear } from './stairs.js';
 import { skatepark } from './sites.js';
 import { frontClutter } from './clutter.js';
 import { WILD, perch, perchWire } from './wildlife/spots.js';
+import { openAir, wireHits } from './near.js';
 
 const CURB = 0.14;
 // street lamps per district: [brightness, colour] (null keeps each lamp's own colour)
@@ -222,6 +223,7 @@ export class World {
     {
       const mb = new MeshBuilder(65536), sb = new MeshBuilder(4096), gb = new GlowBuilder();
       const ctx = new BuildCtx(mb, sb, gb, new RNG(99));
+      ctx.city = city;
       // (the places animals can use in these are noted too, by chunk: the wildlife reads a
       // chunk's notes when it comes near)
       const wild = [];
@@ -810,7 +812,7 @@ export class World {
     const ctx = new BuildCtx(mb, sb, gb, rng);
     ctx.signals = [];
     ctx.chunk = ch;
-    const city = this.city, T = city.terrain;
+    const city = ctx.city = this.city, T = city.terrain;
     // the walkable surface: kerbed blocks and lot pads stand a kerb over the terrain lift
     // (liftG / liftLot give the base under the kerb). Street furniture, and the props a
     // building puts out in front, stand on it (ctx.stand)
@@ -1059,7 +1061,8 @@ export class World {
             ctx.box(x - 0.2, 0, z - 0.2, x + 0.2, 9, z + 0.2);
             if (blk.dtype === 'oldtown' && rng.chance(0.5)) {
               const lo = o < 0.35 ? -0.3 : 0.3; // (on the lane side when the pole stands close to a wall)
-              chochin(ctx, x + (sd.ax === 'z' ? sd.inward * lo : 0), 3.2, z + (sd.ax === 'x' ? sd.inward * lo : 0), thr(), 0.9);
+              const lx = x + (sd.ax === 'z' ? sd.inward * lo : 0), lz = z + (sd.ax === 'x' ? sd.inward * lo : 0);
+              if (openAir(ctx, lx - 0.24, 2.6, lz - 0.24, lx + 0.24, 3.3, lz + 0.24)) chochin(ctx, lx, 3.2, lz, thr(), 0.9);
             } else streetLamp(ctx, x, z, yawOut, 'pole', thr());
           }
           this.poleLine(blk, sd, e, poles, pos, ctx, crng);
@@ -1103,7 +1106,7 @@ export class World {
         if (!city.blockedAt(x, z, 3) && !city.onRiverPath(x, z, nv * 0.55 + 0.3) && !this.blockedByBuilding(x, z, blk) && !this.hitsBuilding(Math.min(vx0, vx1), Math.min(vz0, vz1), Math.max(vx0, vx1), Math.max(vz0, vz1), 0, 2)) {
           vending(ctx, x, z, yawOut, nv);
           take(x, z, 1.6);
-          if (rng.chance(0.6)) { const [tx, tz] = pos(a + (rng.chance(0.5) ? 2 : -2), o - 0.3); trashBins(ctx.mb, tx, tz, yawOut); }
+          if (rng.chance(0.6)) { const [tx, tz] = pos(a + (rng.chance(0.5) ? 2 : -2), o - 0.3); if (openAir(ctx, tx - 0.45, 0, tz - 0.45, tx + 0.45, 0.9, tz + 0.45)) trashBins(ctx.mb, tx, tz, yawOut); }
         }
       }
       this.streetFurniture(blk, sd, e, sw, len, pos, yawOut, ctx, take, free);
@@ -1181,7 +1184,13 @@ export class World {
   // Wires between the poles of one side, plus service drops to the facades on both
   // sides of the street.
   poleLine(blk, sd, e, poles, pos, ctx, crng) {
-    for (let i = 0; i < poles.length - 1; i++) span(ctx, poles[i], poles[i + 1], crng);
+    // (no wires where a house stands out between two poles, or a pole is missing and they are too far apart)
+    const cut = (a, b, sag) => wireHits(ctx, a, b, sag);
+    for (let i = 0; i < poles.length - 1; i++) {
+      const A = poles[i], B = poles[i + 1], len = Math.hypot(B.x - A.x, B.z - A.z), k = Math.min(1.5, len / 26);
+      if (len > 62) continue;
+      if (![0, 1, 2].some((j) => cut(A.tel[j], B.tel[j], 1.05 * k) || cut(A.lv[j], B.lv[j], 0.5 * k)) && ![0, 1, 2, 3].some((j) => cut(A.hv[j], B.hv[j], 0.4 * k))) span(ctx, A, B, crng);
+    }
     const opp = { n: 's', s: 'n', w: 'e', e: 'w' }[sd.k];
     const [ox, oz] = pos((sd.a0 + sd.a1) / 2, -e.w - 2);
     const oblk = blockAt(this.city, ox, oz);
@@ -1193,7 +1202,7 @@ export class World {
         if (!w) continue;
         const a = crng.chance(0.5) ? P.lv[crng.int(0, 2)] : P.tel[crng.int(0, 2)];
         const d = Math.hypot(w.x - a.x, w.z - a.z);
-        if (d < 1.5 || d > 18 || w.y > a.y + 0.5) continue;
+        if (d < 1.5 || d > 18 || w.y > a.y + 0.5 || cut(a, w, 0.5)) continue;
         drop(ctx, a, w, crng, crng.chance(0.6));
       }
     }
@@ -1215,14 +1224,15 @@ export class World {
       if (!p || !q) continue;
       const d = Math.hypot(q.x - p.x, q.z - p.z);
       if (d < 2 || d > 22) continue;
+      if (wireHits(ctx, p, q, 0.4 + d * 0.02)) continue;
       const m = crng.int(1, 3);
       for (let j = 0; j < m; j++) {
         mb.reset().mat(L.WHITE).hex('#141517');
         const sag = crng.range(0.2, 0.55) + d * 0.02;
-        const pts = catenary(mb, { x: p.x + p.tx * j * 0.15, y: p.y - j * 0.12, z: p.z + p.tz * j * 0.15 }, { x: q.x + q.tx * j * 0.15, y: q.y - j * 0.1, z: q.z + q.tz * j * 0.15 }, sag, crng.range(0.01, 0.018));
-        if (j === 0) perchWire(mb, pts, sag);
+        hung(mb, p, q, () => { const pts = catenary(mb, { x: p.x + p.tx * j * 0.15, y: p.y - j * 0.12, z: p.z + p.tz * j * 0.15 }, { x: q.x + q.tx * j * 0.15, y: q.y - j * 0.1, z: q.z + q.tz * j * 0.15 }, sag, crng.range(0.01, 0.018));
+        if (j === 0) perchWire(mb, pts, sag); });
       }
-      mb.mat(L.METAL).hex('#4a4c4e').pipe(p.x - p.nx * 0.1, p.y, p.z - p.nz * 0.1, p.x, p.y, p.z, 0.02, 4).pipe(q.x - q.nx * 0.1, q.y, q.z - q.nz * 0.1, q.x, q.y, q.z, 0.02, 4);
+      mb.mat(L.METAL).hex('#4a4c4e').pipe(p.x - p.nx * 0.045, p.y, p.z - p.nz * 0.045, p.x + p.nx * 0.05, p.y, p.z + p.nz * 0.05, 0.02, 4).pipe(q.x - q.nx * 0.045, q.y, q.z - q.nz * 0.045, q.x + q.nx * 0.05, q.y, q.z + q.nz * 0.05, 0.02, 4);
     }
     mb.reset();
   }
@@ -1312,7 +1322,7 @@ export class World {
       if ((dt === 'neon' || dt === 'entertainment' || dt === 'mixed') && prng.chance(0.35)) {
         const a = sd.a0 + prng.range(4, len - 4);
         for (let k = 0; k < prng.int(1, 4); k++) {
-          const [x, z] = pos(a + k * 0.9, sw - 0.7);
+          const [x, z] = pos(a + k * 0.9, sw - 0.88);
           if (okAt(x, z, 0.5)) { scooter(ctx, x, z, yawOut + Math.PI + prng.range(-0.2, 0.2), prng); take(x, z, 0.5); }
         }
       }
@@ -1630,8 +1640,13 @@ export class World {
         }
       }
       if (rng.chance(0.3) && n.wx > 0) {
-        const x = n.x - n.wx / 2 - 0.5, z = n.z + n.wz / 2 + 0.5;
-        if (!this.city.blockedAt(x, z, 1)) roadSignPole(ctx, x, z, rng.pick([0, Math.PI / 2]), rng.int(0, 5));
+        // (on the first corner that no house stands on)
+        const yaw = rng.pick([0, Math.PI / 2]), idx = rng.int(0, 5), a = yaw ? 0.08 : 0.34, c = yaw ? 0.34 : 0.08;
+        for (const [ox, oz] of [[-1, 1], [1, -1], [1, 1], [-1, -1]]) {
+          const x = n.x + ox * (n.wx / 2 + 0.5), z = n.z + oz * (n.wz / 2 + 0.5);
+          if (this.city.blockedAt(x, z, 1) || this.hitsBuilding(x - a, z - c, x + a, z + c, 0, 2.9)) continue;
+          roadSignPole(ctx, x, z, yaw, idx); break;
+        }
       }
     }
     if (n.scramble) {

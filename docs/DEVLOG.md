@@ -1,5 +1,52 @@
 # Tokyo Nights: development log
 
+## v0.22.1: rooms put in order
+
+A short playtest found a whiteboard hanging across a doorway, a television in front of it, and a
+retaining wall one could look into. The search for more of the same went through a large sample of
+homes and shops, then through everything outdoors that might reach into a room, in all of them.
+
+### What changed
+
+- **Homes (`flat.js`, `homes.js`, `furn.js`, `parts2.js`):** what hangs lower than 2.06 m keeps
+  doorways, sliding doors and windows free. Desks and tables leave room for their chairs, chairs
+  are solid, and turned pieces are measured by their real outline. The altar, plants, rugs, the
+  television and the mattress on the floor were corrected one by one.
+- **Shops, bars and offices (`retail.js`, `nightlife.js`, `dining.js`, `serve.js`, `layouts.js`):**
+  nothing is hung behind a tall piece, lamps no longer hang in partitions or in each other, and
+  the air conditioner looks for a free place.
+- **Retaining walls (`collision.js`, `player.js`, `skate.js`):** steps in the ground are solid from
+  the low side, for the body and for the camera.
+- **Out of the rooms (new: `near.js`):** trees, bushes, pots, wires, poles, signs, flags, cones,
+  gutters and aerials ask where the walls are first. They move aside, get smaller or are left out.
+- **Railways (`layout.js`):** a quick check left out the width of the track, so 30 plots
+  reached under the Chūō Line and its viaduct ran through flats. `clearRails` now keeps the whole
+  width free, with stations, stairs and the freight yard.
+- **Woods (`shore.js`):** the crowns at the foot of the mountains keep clear of houses.
+- **Ground (`geo.js`):** cells shared by a block and its street were covered by neither, so the
+  rough ground came up to 15 cm through the floor at the edge of some houses.
+
+### Checks
+
+| | v0.22.0 | v0.22.1 |
+|---|---|---|
+| Findings in a sample of homes | 1,894 in 416 homes | 699 in 2,156 homes |
+| Street-level rooms with something from outdoors in them | 1,261 | 6 |
+| Upper-floor rooms with something from outdoors in them (without railways and woods) | 110 | 8 |
+| Upper-floor rooms with a railway or a wood in them | 202 | 0 |
+| Walks up to a retaining wall that end with the eye inside it | 691 of 815 | 0 |
+| Houses with ground above their floor | 145 | 0 |
+
+- 1,696 of the 2,156 homes were only looked at after the last correction. What is found is small or
+  meant to be so: an air conditioner over a shut window, a shower at a bathroom window, alcoves,
+  mattresses and heaps of clothes one can step onto. In a doorway: one light switch.
+- What is left outdoors: two flower buckets, two bicycles, a pot and some ivy, a few centimetres each;
+  upstairs, leaves of a shrine tree in two flats and a few wires and signs.
+- All 18,332 street-level rooms build without an error, and so do samples of upper floors, corridors
+  and lifts. 18 of 14,554 buildings had to go for the railway, the others there became shorter.
+- In the game: the shared house from the playtest (sat down on and stood up from all 13 seats), an
+  old house that had a garden tree in its living room, the Chūō Line near Nakano, a retaining wall.
+
 ## v0.22.0: shop fronts
 
 Only 35 of 309 named shops had a street front of their own; the rest took one of five greys.

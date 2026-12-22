@@ -11,6 +11,8 @@ import { bridgeStep } from './banks.js';
 const CELL = 8;
 const GX0 = WORLD.x0 - 40, GZ0 = WORLD.z0 - 40;
 const GNX = Math.ceil((WORLD.x1 - WORLD.x0 + 80) / CELL), GNZ = Math.ceil((WORLD.z1 - WORLD.z0 + 80) / CELL);
+// sixteen ways round, the four along the axes first (most walls stand along them)
+const DIRS = [0, 4, 8, 12, 2, 6, 10, 14, 1, 3, 5, 7, 9, 11, 13, 15].flatMap((k) => { const a = (k * Math.PI) / 8, q = (v) => Math.round(v * 1e6) / 1e6; return [q(Math.sin(a)), q(Math.cos(a))]; });
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export class Collision {
@@ -34,6 +36,24 @@ export class Collision {
     this.bodyLists = [];
     this.withBodies = false;
     this.hitBody = null;      // the last body a pushOut moved something out of
+    // the ground itself as a wall for the body (the player's feet and board opt in): see bank()
+    this.banks = false;
+  }
+  // Where the ground rises by more than a step within r of (x, z), it is a wall: the retaining
+  // wall under a raised lot, a quay, a cutting. Returns how deep a body of that radius is in
+  // it, with the way out in this.bx, this.bz (0: free, or the centre itself is inside).
+  bank(x, z, feet, r, step) {
+    const top = feet + Math.max(step, 0.5) + 0.02;
+    let near = r;
+    for (let k = 0; k < 16; k++) {
+      const dx = DIRS[k * 2], dz = DIRS[k * 2 + 1];
+      if (this.baseHeight(x + dx * near, z + dz * near) <= top) continue;
+      let a = 0, b = near;
+      for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (this.baseHeight(x + dx * m, z + dz * m) > top) b = m; else a = m; }
+      if (b < near - 1e-3) { near = b; this.bx = -dx; this.bz = -dz; }
+    }
+    if (near >= r - 2e-3 || this.baseHeight(x, z) > top) return 0;
+    return r - near;
   }
   addBodyList(list) { if (!this.bodyLists.includes(list)) this.bodyLists.push(list); }
   // the body overlapping a circle at (x, z), between heights y0 and y1 (null if none)
@@ -273,6 +293,10 @@ export class Collision {
         }
         any = true;
       }
+      if (this.banks) {
+        const k = this.bank(p.x, p.z, feet, r, step);
+        if (k > 0) { p.x += this.bx * k; p.z += this.bz * k; any = true; }
+      }
       if (!any) break;
       pushed = true;
     }
@@ -313,6 +337,7 @@ export class Collision {
       const k = r - Math.hypot(p.x - cx, p.z - cz);
       if (k > worst) worst = k;
     }
+    if (this.banks) worst = Math.max(worst, this.bank(p.x, p.z, feet, r, step));
     return worst;
   }
 
@@ -352,6 +377,27 @@ export class Collision {
     // ground under the start (the camera keeps its radius above it)
     const gy = this.baseHeight(ox, oz) + Math.max(r, 0.05);
     if (dy < -1e-4 && oy > gy) { const t = (gy - oy) / dy; if (t < best) best = t; }
+    // rising ground further along: a retaining wall, a bank, the lot above it (looked for a
+    // radius ahead and to both sides, so the sphere stays clear of its face)
+    const h = Math.hypot(dx, dz);
+    if (this.only === null && h > 0.05 && oy > gy - r) {
+      const ux = dx / h, uz = dz / h, q = Math.max(r, 0.05), lift = Math.min(q, 0.12);
+      const hit = (t) => {
+        const x = ox + dx * t, z = oz + dz * t, y = oy + dy * t - lift;
+        return this.baseHeight(x + ux * q, z + uz * q) > y || (r > 0 && (this.baseHeight(x - uz * q, z + ux * q) > y || this.baseHeight(x + uz * q, z - ux * q) > y));
+      };
+      if (!hit(0)) for (let t = 0, u; t < best; t = u) {
+        u = Math.min(best, t + 0.22);
+        if (!hit(u)) continue;
+        let a = t, b = u;
+        for (let i = 0; i < 4; i++) { const m = (a + b) / 2; if (hit(m)) b = m; else a = m; }
+        best = a;
+        break;
+      } else {
+        // (already beside it: only what stands in the way of the centre counts)
+        for (let t = 0; t <= best; t += 0.1) if (this.baseHeight(ox + dx * t, oz + dz * t) > oy + dy * t) { best = Math.max(0, t - 0.1 - q); break; }
+      }
+    }
     return best;
   }
 
@@ -363,6 +409,14 @@ export class Collision {
       if ((cut && c.m === 9) || camSkip(c)) continue;
       const d = shapeDist(c, x, y, z);
       if (d < best) best = Math.max(0, d);
+    }
+    // (and to the ground where it stands higher than the point: a retaining wall)
+    if (this.only === null) for (let k = 0; k < 8; k++) {
+      const ax = DIRS[k * 2], az = DIRS[k * 2 + 1];
+      if (this.baseHeight(x + ax * best, z + az * best) <= y) continue;
+      let a = 0, b = best;
+      for (let i = 0; i < 4; i++) { const m = (a + b) / 2; if (this.baseHeight(x + ax * m, z + az * m) > y) b = m; else a = m; }
+      best = a;
     }
     return best;
   }

@@ -1,6 +1,7 @@
 // The bus stops of the routes, on the pavement beside the kerb the buses pull in to: a glass
 // shelter where the pavement is wide enough, and always the stop pole by the front door of a
 // stopped bus with the stop's name board, the route number plates and a lit timetable.
+import { openAir } from '../near.js';
 import { L } from '../../gfx/textures.js';
 import { F_ALWAYS } from '../../gfx/builder.js';
 import { SIGN_BY_KEY } from '../../gfx/signs.js';
@@ -22,8 +23,10 @@ export function routeStop(ctx, q, sd, sw, pos, yawOut, take) {
     for (const k of [-2, 0, 2]) { const [tx, tz] = pos(q.a - dir * 1.3 + k, sw * 0.55); take(tx, tz, 1.1); }
   }
   // the stop pole just ahead of the front door
-  const pa = q.a + dir * 4.0;
-  const [px, pz] = pos(pa, 0.5);
+  // (a little along where a house stands right at the kerb)
+  let px = 0, pz = 0, free = false;
+  for (const k of [4.0, 4.8, 5.6, 1.6, 6.6, 0.6, -1.4, 8, -3, -5, 10, -7, 12, -9, 14]) { [px, pz] = pos(q.a + dir * k, 0.5); if ((free = openAir(ctx, px - 0.36, 0, pz - 0.36, px + 0.36, 2.6, pz + 0.36))) break; }
+  if (!free) return;
   take(px, pz, 0.5);
   mb.reset().at(px, 0, pz, 0).mat(L.METAL).hex('#c8ccce').cyl(0, 0, 0, 0.045, 0.045, 2.62, 6, 1);
   // round top marker

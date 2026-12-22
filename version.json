@@ -1,13 +1,14 @@
 {
-  "version": "0.22.0",
-  "build": 30,
+  "version": "0.22.1",
+  "build": 31,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-22",
   "notes": [
-    "Shop fronts by trade: about 3,000 shops with their own materials and colours, from polished stone to tiles and timber",
-    "Out on the pavement: lamps, clipped trees, crates, clothes rails, chalk boards, flags, lanterns, door curtains, food cases and tall lit signs",
-    "46 emblems drawn for the game show at a glance what a shop sells",
-    "Your own shop signs: put images into the folder \"Tokyo Nights Signs\" in your home folder"
+    "Homes tidied up: doorways are free, and furniture no longer hangs across windows, floats or overlaps",
+    "Chairs are solid, and you can no longer look into a retaining wall from the street",
+    "Trees, wires, poles, signs and pots no longer reach through walls into rooms",
+    "The Chūō Line no longer runs through houses",
+    "No more grass coming up through the floor along the edge of some houses"
   ]
 }

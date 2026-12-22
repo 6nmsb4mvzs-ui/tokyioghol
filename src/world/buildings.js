@@ -6,6 +6,7 @@ import { carve } from './interiors/plan.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
 import { KONBINI, KONBINI_SHARE } from './data.js';
 import { Frame, lin, isClear, claim } from './kit.js';
+import { openAir } from './near.js';
 import { nameBoards, board, signOf } from './shopsigns.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
@@ -1505,7 +1506,8 @@ const DETAIL = {
     // standing A-frame sign board lit
     if (rng.chance(0.5)) {
       const e = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
-      F.use(ctx.sb).mat(0, 2.2, 0, 0.2).white().sign(F.W * 0.75, 0.1, 1.0, 0.4, 1.3, 0, e, true, false);
+      const q = F.rect(F.W * 0.75 - 0.22, 0.94, F.W * 0.75 + 0.22, 1.06);
+      if (openAir(ctx, q.x0, 0.1, q.z0, q.x1, 2, q.z1)) F.use(ctx.sb).mat(0, 2.2, 0, 0.2).white().sign(F.W * 0.75, 0.1, 1.0, 0.4, 1.3, 0, e, true, false);
       ctx.sb.reset();
     }
     if (b.hotel) {
@@ -1697,9 +1699,12 @@ const DETAIL = {
     if (rng.chance(0.5)) {
       // standing lit sign
       const v = SIGNS.vsign[Math.floor(rng.next() * SIGNS.vsign.length)];
-      F.use(ctx.sb).mat(0, 2.4, 0, 0.1).white().sign(F.W - 0.5, 0.1, 0.9, 0.35, 1.4, 0, v, true, false);
-      ctx.sb.reset();
-      F.box(ctx, F.W - 0.7, 0, 0.84, F.W - 0.3, 1.5, 0.96);
+      const q = F.rect(F.W - 0.7, 0.84, F.W - 0.3, 0.96);
+      if (openAir(ctx, q.x0, 0.1, q.z0, q.x1, 2, q.z1)) {
+        F.use(ctx.sb).mat(0, 2.4, 0, 0.1).white().sign(F.W - 0.5, 0.1, 0.9, 0.35, 1.4, 0, v, true, false);
+        ctx.sb.reset();
+        F.box(ctx, F.W - 0.7, 0, 0.84, F.W - 0.3, 1.5, 0.96);
+      }
     }
     if (rng.chance(0.4)) {
       // beer crates stacked
