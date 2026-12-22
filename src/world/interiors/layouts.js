@@ -297,7 +297,7 @@ function konbiniFill(ib) {
   // behind the till, with the cigarettes: what this kind of shop sells (subs/defs.js SOLD)
   // (subs/defs.js SOLD; the manager hands them over through game.subs.buy)
   ib.item(...cp(0.9, cLen * 0.3), r.y0 + 1.0, { label: 'Ask for something from behind the till', buy: 'sub', shop: 'konbini', r: 0.9 });
-  ib.item(...cp(0.9, 0), r.y0 + 1.0, { label: 'Counter', text: mini ? 'A bell on the counter and a hand-written card: "Ring for service". It is very quiet.' : 'The self-checkout screen loops an advert for seasonal oden. Nobody is behind the counter.', r: 1.2 });
+  ib.item(...cp(0.9, 0), r.y0 + 1.0, { label: 'Counter', text: mini ? 'A bell on the counter and a hand-written card: "Ring for service". The owner looks up from the newspaper.' : 'The self-checkout screen loops an advert for seasonal oden. The clerk asks whether you have a point card.', r: 1.2 });
   // drinks coolers along the back wall (and a door to the stock room)
   const fz = r.z0;
   const sdx = left ? r.x1 - 0.65 : r.x0 + 0.65;
@@ -375,7 +375,7 @@ function clothingFill(ib) {
   const ch = P.counter(ib, tl, r.z0 + 0.9, 0, tw, 0.55, { top: L.WOOD, topCol: vr === 0 ? '#2a2a2a' : '#c8a878', front: vr === 0 ? L.METAL : L.PAINT, frontCol: vr === 0 ? '#5a5a5a' : '#f0ece4' });
   P.register(ib, tl - tw * 0.2, r.z0 + 1.35, PI, ch);
   ib.take(tl - tw / 2, r.z0, tl + tw / 2, r.z0 + 0.9);
-  ib.item(tl, r.y0 + 1.0, r.z0 + 1.8, { label: 'Counter', text: rng.pick(['A bowl of shop cards and a little bell. Paper bags folded under the till.', 'A sign says "Back in 5 minutes". The radio is still on.']), r: 1.1 });
+  ib.item(tl, r.y0 + 1.0, r.z0 + 1.8, { label: 'Counter', text: rng.pick(['A bowl of shop cards and a little bell. Paper bags folded under the till.', 'The radio is on. The clerk folds the same sweater for the third time.']), r: 1.1 });
   const fx = left ? r.x0 + 0.6 : r.x1 - 0.6;
   if (D > 6.2 && ib.free(fx - 0.6, r.z0, fx + 0.6, r.z0 + 1.5)) P.fittingRoom(ib, fx, r.z0, 0, 1.0, 1.1, rng.pick(['#5a4a3a', '#2a2a30', '#8a7a6a', '#3a4a3a']));
   if (W > 6 && ib.free(fx + (left ? 1.1 : -1.1) - 0.55, r.z0, fx + (left ? 1.1 : -1.1) + 0.55, r.z0 + 1.5)) P.fittingRoom(ib, fx + (left ? 1.1 : -1.1), r.z0, 0, 1.0, 1.1, '#5a4a3a');
@@ -470,7 +470,7 @@ function vintageFill(ib) {
   lp.light(0, 0.4, 0.2, '#ffc890', 0.7, 3.5);
   lp.end();
   ib.item(tx + 0.55, r.y0 + 1.0, r.z0 + 1.7, { label: 'Ask about the tin under the counter', buy: 'sub', shop: 'vintage', r: 0.8 });
-  ib.item(tx, r.y0 + 1.0, r.z0 + 1.9, { label: 'Counter', text: rng.pick(['A sign: "Prices are negotiable. The owner is not." The chair behind the counter is still warm.', 'Price tags written on masking tape. A cat figurine sits by the till, waving one paw.']), r: 1.0 });
+  ib.item(tx, r.y0 + 1.0, r.z0 + 1.9, { label: 'Counter', text: rng.pick(['A sign: "Prices are negotiable. The owner is not." The owner nods at you and goes on reading.', 'Price tags written on masking tape. A cat figurine sits by the till, waving one paw.']), r: 1.0 });
   // walls: dense rails (clothes), shelves of things (antiques), records and books
   for (const w of ['l', 'r', 'b']) {
     const [t0, t1] = span(ib, w);

@@ -57,7 +57,7 @@ export class HUD {
     const fps = g.fpsText || '';
     if (fps !== this.fpsTxt) { this.fpsTxt = fps; $('fps').textContent = fps; }
     // what E would do now (doors, seats, counters, machines, cars, trains)
-    const f = !this.open && g.started ? (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) : null;
+    const f = !this.open && g.started && !(g.checkout && g.checkout.active) ? (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) : null;
     const pl = f ? f.label : '';
     if (pl !== this.promptLabel) {
       this.promptLabel = pl;
@@ -76,7 +76,7 @@ export class HUD {
   // the key hint line: what the keys do right now
   drawHints(g) {
     let k = '';
-    if (g.started && !this.open && !this.hintsOff && !(g.wheel && g.wheel.isOpen) && !(g.lift && g.lift.isOpen)) {
+    if (g.started && !this.open && !this.hintsOff && !(g.wheel && g.wheel.isOpen) && !(g.lift && g.lift.isOpen) && !(g.checkout && g.checkout.active)) {
       k = g.traffic && g.traffic.drive ? 'drive' : g.transit && g.transit.ride ? 'ride' : g.player.anim.board.active ? 'board' : 'foot';
     }
     if (k === this.hintKey) return;
@@ -177,7 +177,7 @@ export class HUD {
   // ------------------------------------------------------------------ menus
   show(which) {
     this.open = which;
-    for (const id of ['pause', 'map', 'settings', 'controls']) $(id).classList.toggle('open', id === which);
+    for (const id of ['pause', 'map', 'settings', 'controls', 'shop']) if ($(id)) $(id).classList.toggle('open', id === which);
     const inMenu = !!which;
     this.g.input.enabled = !inMenu;
     if (inMenu) this.g.input.release();
@@ -225,7 +225,7 @@ export class HUD {
         return;
       }
       if (typing) return;
-      if (e.code === 'KeyM') this.show(this.open === 'map' ? null : this.open ? this.open : 'map');
+      if (e.code === 'KeyM') { if (!(g.checkout && g.checkout.active)) this.show(this.open === 'map' ? null : this.open ? this.open : 'map'); }
       else if (e.code === 'KeyH' && !this.open) { this.hintsOff = !this.hintsOff; localStorage.setItem('tn-hints', this.hintsOff ? 'off' : 'on'); }
       else if (e.code === 'KeyT' && document.body.classList.contains('photo')) document.body.classList.remove('photo');
     });
@@ -235,6 +235,7 @@ export class HUD {
     $('btn-controls').onclick = () => this.show('controls');
     $('btn-update').onclick = () => g.updater.check(true);
     for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => this.show('pause');
+    $('s-money').onclick = () => { g.wardrobe.earn(500); $('s-money-v').textContent = g.wardrobe.money.toLocaleString('en-US'); };
     $('map-close').onclick = () => this.show(null);
     // ---- the map: drag to move, scroll to zoom, click picks, double-click travels,
     // right-click sets the waypoint
@@ -343,6 +344,7 @@ export class HUD {
   }
 
   syncSettings() {
+    if (this.g.wardrobe) $('s-money-v').textContent = this.g.wardrobe.money.toLocaleString('en-US');
     const S = this.g.settings;
     const set = (id, v, type = 'range') => {
       const el = $(id); if (!el) return;

@@ -1,0 +1,136 @@
+// The menu of a rail in a shop, and of the wardrobe at home: the clothes on it as cards on a
+// slightly bent row that is dragged, scrolled or stepped along, a bent scrollbar under it, and a
+// few words on the piece in the middle: name, label, price, and what one can do with it.
+// The game goes on behind it; the mouse is free for the cards while it is open.
+import { RAILS } from '../wear/index.js';
+import { RAIL_NAME, assort } from '../shop/stock.js';
+import { BAG_MAX, money, pieceOf, nameOf, typeOf, aboutOf } from '../shop/wardrobe.js';
+import { Thumbs } from './thumbs.js';
+
+const esc = (t) => String(t == null ? '' : t).replace(/[<>&"]/g, '');
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const STEP = 0.158, TW = 560, BEND = 26;           // radians between two cards; the scrollbar's length and bend
+const barAt = (u) => [TW * u, BEND * 4 * u * (1 - u) + 8];
+
+export class RailMenu {
+  constructor(game) {
+    this.g = game; this.mode = null; this.pos = 0; this.to = 0; this.cards = []; this.all = []; this.tab = 'all'; this.drag = null; this.wheel = 0;
+    this.thumbs = new Thumbs(game.rnd.r);
+    const el = this.el = document.createElement('div'); el.id = 'shop';
+    el.innerHTML = `<div class="sh"><div class="st"><b class="nm"></b><span class="sb"></span></div><div class="sr"><span class="bg"></span><span class="mo"></span><button class="x" title="Close">✕</button></div></div>
+      <div class="tabs2"></div><div class="stage"><div class="ring"></div></div>
+      <div class="bar"><svg viewBox="-14 0 ${TW + 28} ${BEND + 24}" width="${TW + 28}" height="${BEND + 24}"><path class="tr"/><path class="on2"/><circle class="th" r="9"/></svg></div>
+      <div class="info"><div class="in"><b></b><span class="lb"></span><span class="ab"></span></div><div class="pr"></div><div class="bt"></div></div>
+      <div class="ky"><kbd>A</kbd><kbd>D</kbd> or scroll <kbd>E</kbd> choose <kbd>Q</kbd> close</div>`;
+    document.body.appendChild(el);
+    const $ = (q) => el.querySelector(q);
+    this.ring = $('.ring'); this.stage = $('.stage'); this.tabs = $('.tabs2'); this.th = $('.th'); this.track = $('.tr'); this.lit = $('.on2');
+    const N = 24, P = Array.from({ length: N + 1 }, (_, i) => barAt(i / N).map((v) => v.toFixed(1)).join(' ')); this.track.setAttribute('d', 'M' + P.join('L')); this.lit.setAttribute('d', 'M' + P.join('L'));
+    this.len = this.track.getTotalLength ? this.track.getTotalLength() : TW;
+    $('.x').onclick = () => this.close();
+    el.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / 90; if (Math.abs(this.wheel) >= 1) { const d = Math.trunc(this.wheel); this.wheel -= d; this.step(d); } }, { passive: false });
+    // drag the row
+    this.stage.addEventListener('pointerdown', (e) => { if (e.button) return; const c = e.target.closest('.card'); this.drag = { x: e.clientX, pos: this.pos, moved: false, card: c }; });
+    addEventListener('pointermove', (e) => {
+      if (!this.isOpen) return;
+      if (this.slide) { this.slideTo(e.clientX); return; }
+      const D = this.drag; if (!D) return; const dx = e.clientX - D.x; if (Math.abs(dx) > 5) D.moved = true; if (D.moved) { this.pos = clamp(D.pos - dx / 165, -0.4, this.cards.length - 0.6); this.to = clamp(Math.round(this.pos), 0, this.cards.length - 1); this.info(); }
+    });
+    addEventListener('pointerup', () => {
+      if (this.slide) { this.slide = false; return; }
+      const D = this.drag; this.drag = null; if (!D || !this.isOpen || D.moved || !D.card) return;
+      const i = +D.card.dataset.i; if (i === this.to) this.act(0); else { this.to = i; this.info(); this.tick(); }
+    });
+    // drag the bent scrollbar
+    $('.bar').addEventListener('pointerdown', (e) => { if (e.button) return; this.slide = true; this.slideTo(e.clientX); });
+    addEventListener('keydown', (e) => {
+      if (!this.isOpen) return; const k = e.code;
+      if (k === 'KeyA' || k === 'ArrowLeft') this.step(-1); else if (k === 'KeyD' || k === 'ArrowRight') this.step(1);
+      else if (k === 'Home') this.step(-999); else if (k === 'End') this.step(999);
+      else if (k === 'KeyQ' && !e.repeat) this.close(); else if ((k === 'KeyE' || k === 'Enter' || k === 'Space') && !e.repeat) this.act(0); else if (k === 'Tab') this.nextTab(e.shiftKey ? -1 : 1); else return;
+      e.preventDefault();
+    });
+  }
+  get isOpen() { return this.g.hud.open === 'shop'; }
+  get W() { return this.g.wardrobe; }
+  tick() { const p = this.g.player.pos; this.g.interiors.sounds.push({ type: 'tick', x: p.x, y: p.y + 1.4, z: p.z }); }
+
+  // ---- opening
+  openRail(v, rail) {
+    const S = assort(v), l = S.items[rail]; if (!l || !l.length) return 'The rail is empty just now.';
+    this.mode = 'shop'; this.v = v; this.el.querySelector('.nm').textContent = RAIL_NAME[rail]; this.el.querySelector('.sb').textContent = v.name || 'Clothes shop'; this.el.className = 'shop';
+    this.all = l.map((it) => ({ it })); this.tab = 'all'; this.tabs.innerHTML = ''; this.fill(0); this.g.hud.show('shop'); return null;
+  }
+  openWardrobe(v) {
+    this.mode = 'home'; this.v = v; this.el.querySelector('.nm').textContent = 'Your wardrobe'; this.el.querySelector('.sb').textContent = 'Everything you own'; this.el.className = 'home';
+    this.tab = 'all'; this.list(); this.fill(0); this.g.hud.show('shop'); return null;
+  }
+  close() { if (this.isOpen) this.g.hud.show(null); }
+  // what is in the wardrobe: new pieces in the backpack first, then what is worn, then the rest
+  list() {
+    const W = this.W, order = RAILS.map((r) => r[0]), by = (a, b) => order.indexOf(a.it.rail) - order.indexOf(b.it.rail), L = [];
+    for (const id of W.bag) L.push({ it: pieceOf(id), where: 'bag' });
+    L.push(...Object.values(W.worn).map((id) => ({ it: pieceOf(id), where: 'on' })).sort(by), ...[...W.owned].reverse().map((id) => ({ it: pieceOf(id), where: 'in' })).sort(by));
+    this.all = L; const have = order.filter((r) => L.some((e) => e.it.rail === r)); if (this.tab !== 'all' && !have.includes(this.tab)) this.tab = 'all';
+    this.kinds = ['all', ...have]; this.tabs.innerHTML = this.kinds.map((k) => `<button class="${k === this.tab ? 'on' : ''}" data-k="${k}">${k === 'all' ? 'All' : esc(RAIL_NAME[k])}</button>`).join('');
+    for (const b of this.tabs.children) b.onclick = () => { this.tab = b.dataset.k; this.list(); this.fill(0); };
+  }
+  nextTab(d) { if (this.mode !== 'home') return; const i = this.kinds.indexOf(this.tab), n = this.kinds.length; this.tab = this.kinds[(i + d + n) % n]; this.list(); this.fill(0); }
+  fill(at) {
+    const L = this.L = this.tab === 'all' ? this.all : this.all.filter((e) => e.it.rail === this.tab), W = this.W;
+    this.ring.innerHTML = ''; this.cards = L.map((e, i) => {
+      const c = document.createElement('div'); c.className = 'card'; c.dataset.i = i; c.appendChild(this.thumbs.get(e.it));
+      const f = document.createElement('div'); f.className = 'cf'; f.innerHTML = this.mode === 'shop' ? `<span>${esc(typeOf(e.it))}</span><b>${e.it.eu.toLocaleString('en-US')}</b>` : `<span>${esc(typeOf(e.it))}</span>`; c.appendChild(f);
+      const t = this.mode === 'shop' ? (W.has(e.it.id) ? 'Yours' : '') : e.where === 'bag' ? 'In your backpack' : e.where === 'on' ? 'Wearing' : ''; if (t) { const q = document.createElement('i'); q.textContent = t; q.className = 'tg ' + (e.where || 'own'); c.appendChild(q); }
+      this.ring.appendChild(c); return c;
+    });
+    this.to = clamp(at, 0, Math.max(0, L.length - 1)); this.pos = this.to; this.info(); this.place();
+  }
+  step(d) { const n = clamp(this.to + d, 0, this.cards.length - 1); if (n === this.to) return; this.to = n; this.info(); this.tick(); }
+  slideTo(cx) { const r = this.track.getBoundingClientRect(), u = clamp((cx - r.left) / r.width, 0, 1); this.pos = u * (this.cards.length - 1); const n = Math.round(this.pos); if (n !== this.to) { this.to = n; this.info(); this.tick(); } }
+
+  // ---- the words under it
+  info() {
+    const e = this.L && this.L[this.to], W = this.W, el = this.el, q = (s) => el.querySelector(s); q('.mo').textContent = money(W.money);
+    q('.bg').innerHTML = `Backpack <em>${Array.from({ length: BAG_MAX }, (_, i) => `<s class="${i < W.bag.length ? 'f' : ''}"></s>`).join('')}</em>`;
+    if (!e) { q('.in b').textContent = 'Nothing here yet'; q('.in .lb').textContent = ''; q('.in .ab').textContent = ''; q('.pr').textContent = ''; q('.bt').innerHTML = ''; this.does = []; return; }
+    const it = e.it; q('.in b').textContent = nameOf(it); q('.in .lb').textContent = it.b || 'Made over by hand'; q('.in .ab').textContent = `${typeOf(it)} · ${aboutOf(it)}`;
+    q('.pr').innerHTML = it.eu ? `<b>${it.eu.toLocaleString('en-US')}</b> Money` : '';
+    this.does = this.mode === 'shop' ? [['Buy', () => this.buy(it), W.refuse(it)]] : e.where === 'bag' ? [['Hang it up', () => this.hang(e)]] : e.where === 'on' ? (W.canDrop(it.id) ? [['Take it off', () => this.dress(() => W.drop(it.id), it)]] : [['Wearing', null, '']]) : [['Equip', () => this.dress(() => W.equip(it.id), it)]];
+    if (this.mode === 'home' && W.bag.length > 1 && e.where === 'bag') this.does.push([`Hang up all ${W.bag.length}`, () => { for (const id of [...W.bag]) W.hang(id); this.after(it.id); }]);
+    const B = q('.bt'); B.innerHTML = this.does.map(([t, f, no], i) => `<button class="${i ? '' : 'pri'}"${f && !no ? '' : ' disabled'}>${esc(t)}</button>`).join('') + (this.does[0][2] ? `<span class="no">${esc(this.does[0][2])}</span>` : '');
+    [...B.querySelectorAll('button')].forEach((b, i) => { b.onclick = () => this.act(i); });
+    this.cards.forEach((c, i) => c.classList.toggle('mid', i === this.to));
+  }
+  act(i) { const d = this.does && this.does[i]; if (!d || !d[1]) return; if (d[2]) { this.el.classList.remove('shake'); void this.el.offsetWidth; this.el.classList.add('shake'); return; } d[1](); }
+  buy(it) { const t = this.g.checkout.start(this.v, it); if (t) { this.g.hud.note(t); return; } this.g.hud.show(null); }
+  hang(e) { this.W.hang(e.it.id); this.g.interiors.sounds.push({ type: 'hanger', ...this.here() }); this.after(e.it.id); }
+  here() { const p = this.g.player.pos; return { x: p.x, y: p.y + 1.2, z: p.z }; }
+  // change: a tug at the clothes, and in the middle of it the piece is on
+  dress(fn, it) {
+    if (this.busy) return; const P = this.g.player; this.busy = 0.42; P.anim.playEmote('dress', true); this.g.interiors.sounds.push({ type: 'cloth', ...this.here() });
+    this.then = () => { fn(); P.wear(this.W.outfit()); this.after(it.id); };
+  }
+  after(id) { this.list(); const L = this.tab === 'all' ? this.all : this.all.filter((e) => e.it.rail === this.tab), i = L.findIndex((e) => e.it.id === id); this.fill(i < 0 ? 0 : i); }
+
+  // ---- drawing
+  place() {
+    const R = 1010; for (let i = 0; i < this.cards.length; i++) {
+      const o = i - this.pos, c = this.cards[i], a = o * STEP; if (Math.abs(o) > 6.4) { if (c.style.display !== 'none') c.style.display = 'none'; continue; }
+      const near = Math.max(0, 1 - Math.abs(o)), k = 0.86 + 0.2 * near, op = Math.abs(o) > 4.6 ? Math.max(0, 1 - (Math.abs(o) - 4.6) / 1.5) : 1;
+      c.style.display = ''; c.style.opacity = op.toFixed(2); c.style.zIndex = String(100 - Math.round(Math.abs(o) * 10));
+      c.style.transform = `translate(-50%, -50%) translate3d(${(Math.sin(a) * R + clamp(o, -1, 1) * 22).toFixed(1)}px, ${((1 - Math.cos(a)) * 330 - near * 10).toFixed(1)}px, ${((Math.cos(a) - 1) * R * 0.9).toFixed(1)}px) rotateY(${(-a * 46).toFixed(2)}deg) rotateZ(${(a * 13).toFixed(2)}deg) scale(${k.toFixed(3)})`;
+    }
+    const n = this.cards.length, u = n > 1 ? clamp(this.pos / (n - 1), 0, 1) : 0.5, [x, y] = barAt(u); this.th.setAttribute('cx', x.toFixed(1)); this.th.setAttribute('cy', y.toFixed(1)); this.lit.style.strokeDasharray = `${(this.len * u).toFixed(1)} 9999`; this.el.querySelector('.bar').style.visibility = n > 1 ? '' : 'hidden';
+  }
+  update(dt) {
+    if (this.busy > 0) { this.busy -= dt; if (this.busy <= 0) { this.busy = 0; const f = this.then; this.then = null; if (f) f(); } }
+    const on = this.isOpen, P = this.g.player; if (on !== this._on) { this._on = on; document.body.classList.toggle('shopping', on); if (on) this.enter(P); else this.leave(P); }
+    if (!on) return;
+    this.thumbs.update();
+    if (!this.drag || !this.drag.moved) if (!this.slide) { const d = this.to - this.pos; this.pos += d * (1 - Math.exp(-dt * 11)); if (Math.abs(d) < 0.001) this.pos = this.to; }
+    this.place();
+  }
+  enter(P) { if (this.mode === 'home') P.view = this.vw = { yaw: P.facing + 0.28, pitch: -0.04, dist: 2.5, up: 0.2 }; }
+  leave(P) { if (P.view && P.view === this.vw) P.view = null; this.drag = null; this.slide = false; }
+}

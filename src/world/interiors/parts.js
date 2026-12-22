@@ -156,7 +156,7 @@ export function freezerChest(ib, x, z, a, w = 1.5, d = 0.75) {
 
 // A counter, back at z = 0, the customer side at z = d. o: { top, topCol, front, frontCol, h, kick }
 export function counter(ib, x, z, a, w, d = 0.6, o = {}) {
-  const p = ib.at(x, z, a), mb = ib.mb, hw = w / 2, h = o.h ?? 0.95;
+  const p = ib.at(x, z, a), mb = ib.mb, hw = w / 2, h = o.h ?? 0.95; p.counter(w, d);
   ib.m(o.front ?? L.PAINT).hex(o.frontCol || '#e8e4dc');
   mb.box(-hw, 0.08, 0.02, hw, h - 0.04, d - 0.04, { sides: 15, top: false });
   ib.m(L.PAINT).hex(o.kick || '#3a3a3a');

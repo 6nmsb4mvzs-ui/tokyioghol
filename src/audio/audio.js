@@ -358,6 +358,11 @@ export class Audio {
         T(3200, 3150, 0.12, 0.02, 'triangle'); T(3300, 3250, 0.12, 0.02, 'triangle', 0.16); B(200, 0.8, 1.2, 0.12, 'lowpass', 0.5); life = 3;
         break;
       case 'arcade': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => T(f, f, 0.1, 0.03, 'square', i * 0.08)); break;
+      case 'tick': B(3600, 4, 0.014, 0.025); break;
+      case 'till': T(1760, 1760, 0.5, 0.05, 'sine'); T(2637, 2637, 0.9, 0.045, 'sine', 0.09); B(2400, 2, 0.05, 0.08, 'bandpass', 0.02); B(500, 0.8, 0.2, 0.12, 'lowpass', 0.24); break;
+      case 'cloth': B(1900, 0.5, 0.3, 0.07); B(900, 0.6, 0.35, 0.06, 'bandpass', 0.12); break;
+      case 'zip': for (let i = 0; i < 9; i++) B(2300 + i * 190, 5, 0.035, 0.07, 'bandpass', i * 0.028); break;
+      case 'hanger': T(2300, 2250, 0.12, 0.03, 'triangle'); T(3100, 3050, 0.1, 0.02, 'triangle', 0.09); B(1500, 0.6, 0.25, 0.05, 'bandpass', 0.08); break;
       case 'crane': T(300, 430, 1.3, 0.025, 'sawtooth'); B(250, 1, 0.12, 0.1, 'lowpass', 1.35); life = 3; break;
       case 'sit': B(1500, 0.6, 0.25, 0.05); T(220, 200, 0.2, 0.006, 'sawtooth', 0.05); break;
       default: B(1000, 1, 0.05, 0.05);

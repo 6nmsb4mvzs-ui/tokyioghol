@@ -21,8 +21,9 @@ const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const SEATED = new Set(['chair', 'sit', 'drive', 'lean', 'rail', 'squat']);
 const _sh = new THREE.Vector2();
 
+const NOMOVE = { x: 0, y: 0, len: 0 };
 export class Player {
-  constructor(scene, collision, input) {
+  constructor(scene, collision, input, outfit = null) {
     this.col = collision;
     this.rad = R; this.indoors = false;   // (set by the interiors)
     this.input = input;
@@ -41,7 +42,7 @@ export class Player {
     scene.add(this.char.root);
     scene.add(this.char.world);
     this.anim = new Animator(this.char);
-    this.wear(Object.fromEntries(Object.entries(OUTFIT0).map(([k, id]) => [k, OWN.find((o) => o.id === id)])));
+    this.wear(outfit || Object.fromEntries(Object.entries(OUTFIT0).map(([k, id]) => [k, OWN.find((o) => o.id === id)])));
     this.boardSpeed = 0;
     this.req = { board: false, phone: false, smoke: false };
     this.fx = null;                       // the substances' blended effect parameters (subs/system.js)
@@ -70,6 +71,8 @@ export class Player {
     this.yawOff = 0;           // the body turned off the heading (boardslides, powerslides)
     this.where = 'out';        // 'out' | 'indoor' | 'transit' (set by the game)
     this.people = null;        // the pedestrian system (benches to grind)
+    this.script = null;        // walked by the game, not by the keys: { dx, dz, len } (shop/checkout.js)
+    this.view = null;          // the camera held by a menu or a scene: { yaw, pitch, dist, up }
   }
 
   // put clothes on: { slot: item } (wear/index.js)
@@ -167,8 +170,9 @@ export class Player {
       if (this.lookIdle === 0 || this.fp || !this.seat) this.camSwing = undefined;
       else { const d = wrapA(this.camSwing - this.yaw); this.yaw += d * (1 - Math.exp(-3.5 * dt)); if (Math.abs(d) < 0.02) this.camSwing = undefined; }
     }
+    this.holdView(dt, camera);
     // --- move
-    let mv = inp.moveVec();
+    let mv = this.script ? NOMOVE : inp.moveVec();
     // walking up to something (a bench, a wall, the board): any input takes over again
     if (this.auto && (mv.len > 0.3 || inp.pressed('Space') || Bd.riding)) this.auto = null;
     if (this.seat && this.seat.lean && (mv.len > 0.3 || inp.pressed('Space'))) this.leaveLean();
@@ -196,7 +200,8 @@ export class Player {
       if (mlen > 0.01) { dx = this.mvLag.x / Math.max(1e-6, this.mvLag.length()); dz = this.mvLag.y / Math.max(1e-6, this.mvLag.length()); } else { dx = dz = 0; mlen = 0; }
     } else this.mvLag.set(dx * mlen, dz * mlen);
     let auto = null;
-    if (this.auto && !Bd.active) { auto = this.autoStep(dt); if (auto) { dx = auto.dx; dz = auto.dz; mlen = auto.len; } }
+    if (this.script) { auto = this.script; dx = auto.dx; dz = auto.dz; mlen = auto.len; }
+    else if (this.auto && !Bd.active) { auto = this.autoStep(dt); if (auto) { dx = auto.dx; dz = auto.dz; mlen = auto.len; } }
     this.ride = { throttle: false, brake: false, pushTarget: run ? BOMB : CRUISE };
     // rolled in through a door: step off the board
     if (Bd.riding && this.where !== 'out' && SK.mode === 'roll' && Bd.want) { Bd.want = false; this.msgs.push('You step off the board.'); }
@@ -277,6 +282,19 @@ export class Player {
     this.req.board = true;
   }
   // a step of walking up to a spot and turning to face the way given
+  // a menu or a scene has the camera: third person, turned smoothly to where it wants it; given
+  // back as it was
+  holdView(dt, camera) {
+    const V = this.view;
+    if (V && !this._held) { this._held = { fp: this.fp, dist: this.dist, pitch: this.pitch }; if (this.fp) { this.fp = false; this.dist = V.dist; } }
+    if (!V && this._held) { const H = this._held; this._held = null; this.fp = H.fp; this.back = { t: 0.8, dist: H.dist, pitch: H.pitch }; if (H.fp) { this.yaw = this.facing + Math.PI; this.pitch = H.pitch; this.dist = H.dist; this.back = null; } }
+    if (V) { const k = 1 - Math.exp(-dt * 4.5); this.yaw += wrapA(V.yaw - this.yaw) * k; this.pitch += (V.pitch - this.pitch) * k; this.dist += (V.dist - this.dist) * k; this.camSwing = undefined; }
+    else if (this.back) { const B = this.back, k = 1 - Math.exp(-dt * 6); this.dist += (B.dist - this.dist) * k; B.t -= dt; if (B.t <= 0) this.back = null; }
+    // the picture pushed up, over a menu in the lower half of the window
+    const up = V && V.up ? V.up : 0, was = this.viewUp || 0, u = Math.abs(up - was) < 0.002 ? up : was + (up - was) * (1 - Math.exp(-dt * 6));
+    if (u > 0) { const w = innerWidth, h = innerHeight; if (Math.abs(u - was) > 1e-5 || !camera.view || camera.view.fullWidth !== w || camera.view.fullHeight !== h) camera.setViewOffset(w, h, 0, Math.round(u * h), w, h); } else if (was > 0) camera.clearViewOffset();
+    this.viewUp = u;
+  }
   autoStep(dt) {
     const A = this.auto, p = this.pos;
     A.t += dt;

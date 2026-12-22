@@ -1,0 +1,92 @@
+// What the player owns: money, the clothes in the wardrobe at home, up to three new ones in the
+// backpack, and what is worn. Kept between sessions under its own key ('tokyo.wear').
+//
+// The currency is called Money; one Money is worth one euro, and the prices are those of the
+// real pieces (wear/catalog.js, docs/CLOTHES.md).
+import { BYID, OWN, OUTFIT0, CUTS } from '../wear/index.js';
+
+export const BAG_MAX = 3, START_MONEY = 1500;
+const KEY = 'tokyo.wear', MINE = new Map(OWN.map((o) => [o.id, { ...o, slot: CUTS[o.sh].slot, rail: CUTS[o.sh].rail }]));
+export const pieceOf = (id) => BYID.get(id) || MINE.get(id) || null;
+export const money = (n) => Math.round(n).toLocaleString('en-US') + ' Money';
+const isDress = (it) => !!it && it.rail === 'dress', NEED = new Set(['top', 'bottom', 'shoes']);
+
+export class Wardrobe {
+  constructor() {
+    this.money = START_MONEY; this.owned = ['own-band', 'own-cords']; this.bag = []; this.worn = { ...OUTFIT0 };
+    this.onChange = null;
+    this.load();
+  }
+  load() {
+    let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
+    if (!s || typeof s !== 'object') return;
+    const ok = (l) => (Array.isArray(l) ? l.filter((id) => pieceOf(id)) : []);
+    if (isFinite(s.money)) this.money = Math.max(0, Math.round(+s.money));
+    const w = {}; for (const k in s.worn || {}) { const it = pieceOf(s.worn[k]); if (it && it.slot === k) w[k] = it.id; }
+    this.worn = w; this.bag = ok(s.bag).slice(0, BAG_MAX); this.owned = ok(s.owned);
+    // the pieces of the start are never lost, and nothing is there twice
+    const have = new Set([...Object.values(w), ...this.bag]);
+    this.owned = this.owned.filter((id) => !have.has(id) && have.add(id));
+    for (const id of MINE.keys()) if (!have.has(id)) this.owned.push(id);
+    this.complete();
+  }
+  save() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, money: this.money, owned: this.owned, bag: this.bag, worn: this.worn })); } catch (e) { /* ignore */ } if (this.onChange) this.onChange(); }
+  // { slot: piece } for player.wear()
+  outfit() { const o = {}; for (const k in this.worn) o[k] = pieceOf(this.worn[k]); return o; }
+  // something to wear below and above, and on the feet
+  complete() {
+    const W = this.worn, take = (slot) => { const i = this.owned.findIndex((id) => { const it = pieceOf(id); return it.slot === slot && !isDress(it); }); if (i >= 0) W[slot] = this.owned.splice(i, 1)[0]; };
+    if (!W.top) take('top'); if (!W.bottom && !isDress(pieceOf(W.top))) take('bottom'); if (!W.shoes) take('shoes');
+    if (isDress(pieceOf(W.top)) && W.bottom) { this.owned.push(W.bottom); delete W.bottom; }
+  }
+  has(id) { return this.owned.includes(id) || this.bag.includes(id) || Object.values(this.worn).includes(id); }
+  earn(n) { this.money += Math.round(n); this.save(); }
+  // why a piece cannot be bought now, or null
+  refuse(it) {
+    if (this.has(it.id)) return 'You already own this one.';
+    if (this.bag.length >= BAG_MAX) return `Your backpack is full (${BAG_MAX} of ${BAG_MAX}). Hang something up at home first.`;
+    if (this.money < it.eu) return `Not enough Money: ${money(it.eu - this.money)} short.`;
+    return null;
+  }
+  buy(it) { if (this.refuse(it)) return false; this.money -= it.eu; this.bag.push(it.id); this.save(); return true; }
+  // from the backpack into the wardrobe
+  hang(id) { const i = this.bag.indexOf(id); if (i < 0) return false; this.owned.push(this.bag.splice(i, 1)[0]); this.save(); return true; }
+  // put a piece from the wardrobe on: it changes places with what is worn there
+  equip(id) {
+    const i = this.owned.indexOf(id), it = pieceOf(id); if (i < 0 || !it) return false;
+    this.owned.splice(i, 1);
+    const W = this.worn, off = (slot) => { if (W[slot]) { this.owned.push(W[slot]); delete W[slot]; } };
+    off(it.slot); if (isDress(it)) off('bottom');
+    if (it.slot === 'bottom' && isDress(pieceOf(W.top))) off('top');
+    W[it.slot] = id; this.complete(); this.save(); return true;
+  }
+  // take something off (not what one cannot go out without)
+  canDrop(id) { const it = pieceOf(id); return !!it && this.worn[it.slot] === id && !NEED.has(it.slot); }
+  drop(id) { if (!this.canDrop(id)) return false; const it = pieceOf(id); this.owned.push(id); delete this.worn[it.slot]; this.save(); return true; }
+}
+
+// ---------------------------------------------------------------- words for the menu
+const TYPE = {
+  baby: 'Baby tee', boxy: 'Boxy tee', corset: 'Corset top', tank: 'Tank top', tee: 'T-shirt', cardi: 'Cardigan', cardic: 'Cropped cardigan', knit: 'Sweater', knitc: 'Cropped sweater', ls: 'Long-sleeve top', lsfit: 'Fitted long-sleeve', shirt: 'Shirt', shirtc: 'Cropped shirt', shirtss: 'Short-sleeve shirt', vestk: 'Knit vest',
+  crew: 'Sweatshirt', hoodc: 'Cropped hoodie', hoodie: 'Hoodie', track: 'Track jacket', vesthood: 'Hooded vest', zip: 'Zip hoodie', zipc: 'Cropped zip hoodie', blazer: 'Tailored jacket', bomber: 'Bomber jacket', coat: 'Coat', jacket: 'Jacket', leather: 'Leather jacket', parka: 'Parka', puffer: 'Puffer', pvest: 'Puffer vest', varsity: 'Varsity jacket', vest: 'Vest',
+  baggy: 'Baggy trousers', capri: 'Capri trousers', cargo: 'Cargo trousers', flare: 'Flares', huge: 'Extra-wide jeans', jeans: 'Straight jeans', slacks: 'Slacks', slim: 'Slim jeans', sweat: 'Sweatpants', wsweat: 'Wide sweatpants', hot: 'Hot pants', jorts: 'Jorts', maxi: 'Maxi skirt', midi: 'Midi skirt', mini: 'Mini skirt', pleat: 'Pleated skirt', shorts: 'Shorts', maxid: 'Long dress', mdress: 'Short dress', slip: 'Slip dress',
+  boot: 'Boots', boots: 'Low boots', clog: 'Clogs', flat: 'Flats', furb: 'Fluffy boots', high: 'High-tops', knee: 'Knee-high boots', loafer: 'Loafers', low: 'Sneakers', mary: 'Mary Janes', plat: 'Platform boots', plats: 'Platform shoes', skate: 'Skate shoes', sock: 'Sock boots',
+  armw: 'Arm warmers', bag: 'Bag', beanie: 'Beanie', belt: 'Belt', beret: 'Beret', bucket: 'Bucket hat', cap: 'Cap', chain: 'Chain', choker: 'Choker', glasses: 'Glasses', gloves: 'Gloves', legw: 'Leg warmers', scarf: 'Scarf', skull: 'Skull cap', sling: 'Sling bag', sockk: 'Over-knee socks', socks: 'Socks', tote: 'Tote bag',
+};
+const PAT = { stripe: 'striped', mesh: 'mesh', floral: 'floral', dots: 'dotted', photo: 'photo print', paisley: 'paisley', plaid: 'plaid', camo: 'camo', patch: 'patchwork', zebra: 'zebra', leo: 'leopard', hound: 'houndstooth', ombre: 'ombré', argyle: 'argyle', tiedye: 'tie-dye', feather: 'feathers', lace: 'lace', snake: 'snake', block: 'colour block', crochet: 'crochet', acid: 'acid wash', fair: 'Fair Isle', gingham: 'gingham', baroque: 'baroque print', sequin: 'sequins', allover: 'allover print', shapes: 'printed' };
+const MAT = { denim: 'denim', leather: 'leather', velour: 'velour', satin: 'satin', nylon: 'nylon', mohair: 'mohair', fur: 'fur trim', stud: 'studs', stud2: 'studs', straps: 'straps', strap: 'straps', rip: 'distressed', wash: 'washed', lace: 'lace', mesh: 'mesh', fleece: 'fleece', canvas: 'canvas', wool: 'wool', linen: 'linen', cord: 'corduroy', paint: 'painted', plat: 'platform sole', quilt: 'quilted' };
+const COL = [['black', 24, 24, 26], ['charcoal', 62, 62, 66], ['grey', 140, 140, 144], ['white', 244, 244, 242], ['cream', 232, 220, 194], ['beige', 200, 178, 146], ['brown', 98, 66, 44], ['red', 190, 32, 40], ['burgundy', 104, 26, 40], ['pink', 240, 160, 190], ['hot pink', 232, 60, 140], ['orange', 230, 120, 40], ['yellow', 242, 208, 60], ['olive', 100, 100, 62], ['green', 48, 122, 66], ['mint', 170, 222, 200], ['teal', 36, 120, 124], ['light blue', 160, 196, 228], ['blue', 52, 92, 168], ['denim blue', 84, 110, 144], ['navy', 28, 36, 72], ['purple', 112, 62, 152], ['lilac', 196, 172, 222]];
+export function colourOf(hex) { const h = String(hex).replace('#', ''), r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16); let n = '', bd = 1e9; for (const [k, R, G, B] of COL) { const d = (r - R) ** 2 * 0.9 + (g - G) ** 2 * 1.3 + (b - B) ** 2; if (d < bd) { bd = d; n = k; } } return n; }
+export const typeOf = (it) => TYPE[it.sh] || '';
+// the product's name without doubled words, a trailing code or the label in front
+export function nameOf(it) {
+  let n = it.n.replace(/\s*#\S+$/, '').replace(/\b(\S+(?: \S+){0,2}) \1$/i, '$1'); const b = it.b + ' ';
+  if (it.b && n.toLowerCase().startsWith(b.toLowerCase()) && !/^x /i.test(n.slice(b.length))) n = n.slice(b.length);
+  return n.trim();
+}
+// a short line on it: colour, pattern, what it is made with
+export function aboutOf(it) {
+  const p = Array.isArray(it.p) ? it.p[0] : it.p, l = [colourOf(it.c[0])]; if (p && PAT[p]) l.push(PAT[p]); else if (it.g && it.g.length) l.push('printed');
+  for (const w of (it.f || '').split(' ')) if (MAT[w] && !l.includes(MAT[w]) && l.length < 4) l.push(MAT[w]);
+  return l.join(' · ');
+}

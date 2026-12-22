@@ -44,7 +44,8 @@ export class IB {
     this.togs = {};
     // inner doors (elevators): like v.doors, drawn and run by the manager
     this.inner = [];
-    this.cols = []; this.lights = []; this.seats = []; this.items = []; this.emit = [];
+    this.cols = []; this.lights = []; this.folk = []; this.counters = []; this.till = null;
+    this.seats = []; this.items = []; this.emit = [];
     this.busy = [];
     this.amb = 1;
     this.floor = 'wood';
@@ -92,6 +93,9 @@ export class IB {
     this.items.push(it);
     return it;
   }
+  // somebody who works or looks round here: role 'clerk' (behind a counter) or 'browse' (at a
+  // rail or a shelf), standing at (x, z) facing local angle a (npc/system.js brings them to life)
+  person(x, z, a, role, o = {}) { const F = this.F; this.folk.push({ x: F.wx(x, z), z: F.wz(x, z), y: F.oy + this.r.y0, yaw: F.yaw + a, role, ...o }); }
   emitter(type, x, y, z) { const F = this.F; this.emit.push({ type, x: F.wx(x, z), y: F.oy + y, z: F.wz(x, z) }); }
   // floor space (local x/z rects) taken by furniture and walkways
   take(x0, z0, x1, z1) { this.busy.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]); }
@@ -162,6 +166,9 @@ export class PF {
   light(px, py, pz, hex, i, range, o) { return this.ib.light(this.lx(px, pz), this.y + py, this.lz(px, pz), hex, i, range, o); }
   seat(px, pz, h, pa = 0, o = {}) { this.ib.seat(this.lx(px, pz), this.lz(px, pz), h, this.a + pa, { ...o, y: this.y }); }
   item(px, py, pz, o) { return this.ib.item(this.lx(px, pz), this.y + py, this.lz(px, pz), o); }
+  person(px, pz, pa, role, o) { this.ib.person(this.lx(px, pz), this.lz(px, pz), this.a + pa, role, o); }
+  // a counter w wide and d deep (its front at +z): somebody can stand behind it
+  counter(w, d) { this.ib.counters.push({ x: this.x, z: this.z, a: this.a, w, d }); }
   emitter(type, px, py, pz) { this.ib.emitter(type, this.lx(px, pz), this.y + py, this.lz(px, pz)); }
   end() { this.ib.home(); }
 }
@@ -717,6 +724,49 @@ function seatBodies(ib, cells, flood, seen, free, reach, g) {
   ib.bodies = [on.filter(Boolean).length, B.length];
   return now;
 }
+// The people of a room: a clerk behind the counter one orders or pays at, guests only where one
+// can walk to. (Places are looked up on the grid of reachPass.)
+const DESK_ITEM = /^(Counter|Order|Take a tray|Reception|Front desk|Ticket|Till|Ask the bartender|Tickets)/, NO_STAFF = { home: 1, apartment: 1, hotelroom: 1, hall: 1, core: 1, vending: 1, laundry: 1, walkup: 1 };
+function folkPass(ib, { free, got, reach, nx, nz, g, b }) {
+  const F = ib.v.F, cell = (x, z) => { const i = Math.floor((x - b.x0) / g), j = Math.floor((z - b.z0) / g); return i < 0 || j < 0 || i >= nx || j >= nz ? -1 : j * nx + i; };
+  const ok = (x, z, set) => { const k = cell(x, z); return k >= 0 && !!set[k]; };
+  const folk = [], clerks = [];
+  const clear = (x, z) => clerks.every((c) => Math.hypot(c.x - x, c.z - z) > 1.1);
+  // behind the counter c (room coordinates), as near to q along it as there is room
+  const behind = (c, q0, o) => {
+    const p = new PF(ib, c.x, c.z, c.a, ib.r.y0), lim = Math.max(0, c.w / 2 - 0.25);
+    for (const z of [-0.32, -0.27, -0.4]) for (const dq of [0, 0.2, -0.2, 0.4, -0.4, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) {
+      const q = Math.max(-lim, Math.min(lim, q0 + dq)), x = F.wx(p.lx(q, z), p.lz(q, z)), w = F.wz(p.lx(q, z), p.lz(q, z));
+      if (!ok(x, w, free) || !clear(x, w)) continue;
+      const e = { x, z: w, y: F.oy + ib.r.y0, yaw: F.yaw + c.a, role: 'clerk', ...o };
+      clerks.push(e); return e;
+    }
+    return null;
+  };
+  if (!NO_STAFF[ib.v.kind]) {
+    for (const f of ib.folk) if (f.role === 'clerk') { const [lx, lz] = F.local(f.x, f.z); let c = null, bd = 1; for (const q of ib.counters) { const d = Math.hypot(q.x - lx, q.z - lz); if (d < bd) { bd = d; c = q; } } if (c) behind(c, 0, { pay: true }); }
+    // everywhere else: the counter in front of which one orders
+    for (const it of ib.items) {
+      if (clerks.length >= 2 || !DESK_ITEM.test(it.label || '')) continue;
+      const [lx, lz] = F.local(it.x, it.z); let best = null, bd = 1.6;
+      for (const c of ib.counters) {
+        const cs = Math.cos(c.a), sn = Math.sin(c.a), dx = lx - c.x, dz = lz - c.z, px = dx * cs - dz * sn, pz = dx * sn + dz * cs;
+        if (pz < c.d - 0.1 || pz > c.d + 1.4 || Math.abs(px) > c.w / 2 + 0.3) continue;
+        const d = pz - c.d + Math.max(0, Math.abs(px) - c.w / 2); if (d < bd) { bd = d; best = [c, px]; }
+      }
+      if (best && !clerks.some((k) => k.desk === best[0])) { const e = behind(best[0], best[1], { desk: best[0] }); if (e) delete e.desk; }
+    }
+  }
+  folk.push(...clerks);
+  for (const f of ib.folk) if (f.role !== 'clerk' && ok(f.x, f.z, got) && reach(f.x, f.z, 0.3, got) <= 0.2) folk.push(f);
+  ib.folk = folk;
+  // where one stands to pay: the nearest floor one can walk to
+  if (ib.till) {
+    const T = ib.till, x = F.wx(T.x, T.z), z = F.wz(T.x, T.z); let bd = 0.8, at = null;
+    for (let k = 0; k < got.length; k++) if (got[k]) { const px = b.x0 + ((k % nx) + 0.5) * g, pz = b.z0 + (((k / nx) | 0) + 0.5) * g, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; at = [px, pz]; } }
+    ib.till = at ? { x: at[0], z: at[1], y: F.oy + ib.r.y0, yaw: F.yaw + T.a, h: T.h || 0.98, clerk: clerks.length ? clerks[0] : null } : null;
+  }
+}
 export function reachPass(ib) {
   const v = ib.v, F = v.F, r = v.room, b = v.box, g = (r.x1 - r.x0) * (r.z1 - r.z0) < 170 ? 0.125 : 0.25;
   const cols = ib.cols.filter((c) => c.t === 0).sort((p, q) => p.y1 - q.y1);
@@ -800,6 +850,9 @@ export function reachPass(ib) {
     });
     ib.seats = ib.seats.filter((st) => { const ok = reach(st.cx, st.cz, 1.2) <= 1.1; if (!ok) dropped.push(st.label); return ok; });
   }
+  if (start >= 0) folkPass(ib, { free, got, reach, nx, nz, g, b });
+  // (the floor one can walk on, for the ways people take through the room: shop/path.js)
+  ib.nav = start >= 0 ? { seen: got, nx, nz, g, x0: b.x0, z0: b.z0, y: y0 } : null;
   ib.reach = { share: nSeen / Math.max(1, nFree), free: nFree, dropped, blocked: start < 0 };
   if (ib.debugReach || v.debugReach) ib.reach.grid = { seen, free, nx, nz, b, g };
   return ib.reach;

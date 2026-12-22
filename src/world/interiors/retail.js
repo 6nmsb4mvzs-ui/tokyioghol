@@ -15,6 +15,7 @@ import * as FN from './furn.js';
 import * as Q from './parts2.js';
 import * as W from './wares.js';
 import { text } from './cores.js';
+import { assort, shapeOf, hexOf, RAIL_NAME, RAIL_SIGN } from '../../shop/stock.js';
 import { geo, entry, wallRect, wallAt, freeR, pt, bx, glow, services, style, frontCols, track, shopLights, overWindow, wallDoor } from './layouts.js';
 
 const PI = Math.PI, FAB = L.I_FABRIC, { shade } = FN, { plate, rr, archShape, disc2, glowQ } = W;
@@ -76,6 +77,16 @@ const hw2 = (w) => w / 2;
 function hang(ib, x0, x1, h, cz, C, o = {}) {
   const rng = ib.rng, mb = ib.mb, kinds = o.kinds || C.kinds, step = o.step ?? 0.07, max = o.max ?? h - 0.15;
   ib.m(L.METAL, 0, F_GLASS).hex(C.metal); mb.rod(x0, h, cz, x1, h, cz, 0.012, 0.012, 8);
+  if (o.of) {
+    // what this rail has: each piece two or three times, in its own shape and colour
+    const l = o.of; let q = rng.int(0, l.length - 1), left = 0, kind = 'tee', c = '#888888', gap = 0;
+    for (let x = x0 + 0.06; x < x1 - 0.05; x += Math.max(0.055, step) * rng.range(0.9, 1.12)) {
+      if (left-- <= 0) { const it = l[q++ % l.length]; kind = shapeOf(it); c = hexOf(it.c[0]); left = rng.int(1, 3); x += gap; gap = 0.014; if (x > x1 - 0.05) break; }
+      const len = { coat: 1.05, dress: 0.98, trousers: 0.98 }[kind];
+      FN.garment(ib, x, h - 0.045, cz, kind, c, { layer: C.camo && rng.chance(0.4) ? L.I_CAMO : undefined, len: len ? Math.min(max, len) : undefined });
+    }
+    return;
+  }
   let kind = rng.pick(kinds), c = rng.pick(C.pal), left = rng.int(3, 7);
   for (let x = x0 + 0.06; x < x1 - 0.05; x += step * rng.range(0.9, 1.15)) {
     if (left-- <= 0) { kind = rng.pick(kinds); c = rng.pick(C.pal); left = rng.int(3, 7); x += 0.03; if (x > x1 - 0.05) break; }
@@ -83,6 +94,25 @@ function hang(ib, x0, x1, h, cz, C, o = {}) {
     FN.garment(ib, x, h - 0.045, cz, kind, rng.chance(0.88) ? c : rng.pick(C.pal), { layer: C.camo && rng.chance(0.4) ? L.I_CAMO : undefined, len: len ? Math.min(max, len) : undefined });
   }
 }
+// Clothes shops keep one kind of thing to a rail: the kind this rail gets (among `of`), the
+// kinds not hung yet first, then again from the fullest
+const HANGS = ['tee', 'long', 'hoodie', 'jacket', 'jeans', 'skirt', 'dress'], SHORT = ['tee', 'long', 'hoodie', 'jacket', 'skirt'];
+function railFor(C, of = HANGS) {
+  const S = C.stk; let best = null; if (!S) return null;
+  for (const q of S.rails) if (of.includes(q) && (best === null || (C.got[q] || 0) < (C.got[best] || 0))) best = q;
+  if (best) C.got[best] = (C.got[best] || 0) + 1;
+  return best;
+}
+// the plate over it, facing +z (and the back, too: two), its lettering in the shop's colours
+function railSign(ib, C, cat, x, y, z, two = false) {
+  const mb = ib.mb, t = RAIL_SIGN[cat], w = 0.1 + t.length * 0.036, dk = C.dark; if (y + 0.1 > C.H - 0.04) return;
+  ib.m(L.PAINT).hex(dk ? '#17161a' : '#fbfaf6'); mb.softBox(x - w / 2, y, z - 0.006, x + w / 2, y + 0.092, z + 0.006, 0.003, 63, 1, 1);
+  const o = { size: 0.052, col: dk ? '#f2ead8' : '#1a1a1c', maxW: w - 0.04 };
+  text(ib, t, x, y + 0.046, z + 0.0075, o);
+  if (two) { const q = ib.cur, p = ib.at(q.lx(x, z), q.lz(x, z), q.a + PI, q.y); text(ib, t, 0, y + 0.046, 0.0075, o); p.end(); ib.at(q.x, q.z, q.a, q.y); }
+}
+// something to press E at: opens the rail's pieces (ui/rail.js)
+const railItem = (p, cat, z, y = 1.15, r = 1.15) => p.item(0, y, z, { label: 'Browse ' + RAIL_NAME[cat].toLowerCase(), act: 'rail', rail: cat, r });
 const arm = (ib, C, x, y, z) => { ib.m(L.METAL, 0, F_GLASS).hex(C.metal); ib.mb.rod(x, y, 0, x, y, z, 0.01, 0.01, 6); ib.mb.lathe(x, y - 0.022, 0.006, [[0.024, 0], [0.026, 0.022], [0.024, 0.044]], 8); };
 // a garment seen from the front, hung on the wall plane of a part at (x, z, a)
 function faceOut(ib, x, z, a, px, y, kind, col, layer) { const [qx, qz] = pt(x, z, a, px, 0.09); const p = ib.at(qx, qz, a + PI / 2); FN.garment(ib, 0, y, 0, kind, col, { layer }); p.end(); }
@@ -130,27 +160,30 @@ const hh = (C, m = 2.1) => Math.min(m, C.H - 0.35);
 const wallCase = (goods, o) => (ib, x, z, a, C, w) => W.showcase(ib, x, z, a, w, hh(C, 2.05), { col: C.case, layer: C.caseL, frame: C.metal, lightCol: C.light, ...o(C, ib), goods: goods(ib, C) });
 const WALL = {
   rail: { w: 1.5, d: 0.62, f(ib, x, z, a, C, w, k) {
-    const p = ib.at(x, z, a), h = 1.62, e = w / 2 - 0.03;
+    const p = ib.at(x, z, a), h = 1.62, e = w / 2 - 0.03, cat = railFor(C);
     for (const s of [-1, 1]) arm(ib, C, s * (e - 0.04), h, 0.32);
-    hang(ib, -e, e, h, 0.32, C);
+    hang(ib, -e, e, h, 0.32, C, { of: cat && C.stk.items[cat] });
+    if (cat) { railSign(ib, C, cat, 0, 1.755, 0.5); ib.m(L.METAL, 0, F_GLASS).hex(C.metal); for (const s of [-0.1, 0.1]) ib.mb.rod(s, 1.8, 0.32, s, 1.8, 0.494, 0.004, 0.004, 5); ib.mb.rod(0, h, 0.32, 0, 1.8, 0.32, 0.006, 0.006, 6); ib.mb.rod(-0.1, 1.8, 0.32, 0.1, 1.8, 0.32, 0.004, 0.004, 5); railItem(p, cat, 0.95); p.person(k % 4 < 2 ? 0.46 : -0.46, 0.98, PI, 'browse', { rail: cat }); }
     if (C.H > 2.45) { shelfBoard(ib, C, -e, e, 1.9, 0.34, C.lit); W.stock(ib, k % 3 === 1 ? 'fold' : C.wear, -e + 0.04, e - 0.04, 1.928, 0.32, Math.min(0.42, C.H - 2.0), { pal: k % 3 === 1 ? C.pal : undefined, sparse: C.sparse }); }
     p.solid(-w / 2, 0.2, 0.05, w / 2, h, 0.56); p.take(-w / 2, 0, w / 2, 0.62);
-    if (k % 2 === 0) p.item(0, 1.15, 0.95, { label: 'Browse the rail', text: say(C, pick(ib, ['You slide the hangers along one by one. Your size is the last one, as always.', 'Good cloth, straight seams. You look at the price and hang it back carefully.', 'You hold a jacket up against yourself in the light.'])), r: 1.1 });
+    if (!cat && k % 2 === 0) p.item(0, 1.15, 0.95, { label: 'Browse the rail', text: say(C, pick(ib, ['You slide the hangers along one by one. Your size is the last one, as always.', 'Good cloth, straight seams. You look at the price and hang it back carefully.', 'You hold a jacket up against yourself in the light.'])), r: 1.1 });
     p.end();
   } },
   rail2: { w: 1.5, d: 0.62, f(ib, x, z, a, C, w, k) {
-    const p = ib.at(x, z, a), e = w / 2 - 0.03, short = C.kinds.filter((q) => q !== 'coat' && q !== 'dress' && q !== 'trousers'), S = short.length ? short : ['shirt', 'jacket'], hi = Math.min(2.02, C.H - 0.3);
-    for (const h of [0.98, hi]) { for (const s of [-1, 1]) arm(ib, C, s * (e - 0.04), h, 0.32); hang(ib, -e, e, h, 0.32, C, { kinds: S, step: 0.062 }); }
+    const p = ib.at(x, z, a), e = w / 2 - 0.03, short = C.kinds.filter((q) => q !== 'coat' && q !== 'dress' && q !== 'trousers'), S = short.length ? short : ['shirt', 'jacket'], hi = Math.min(2.02, C.H - 0.3), up = railFor(C, SHORT);
+    for (const h of [0.98, hi]) { for (const s of [-1, 1]) arm(ib, C, s * (e - 0.04), h, 0.32); hang(ib, -e, e, h, 0.32, C, { kinds: S, step: 0.062, of: up && C.stk.items[up] }); }
+    if (up) { railSign(ib, C, up, 0, hi + 0.09, 0.34); ib.m(L.METAL, 0, F_GLASS).hex(C.metal); for (const s of [-0.12, 0.12]) ib.mb.rod(s, hi, 0.33, s, hi + 0.1, 0.33, 0.005, 0.005, 5); railItem(p, up, 0.95); p.person(k % 4 < 2 ? 0.46 : -0.46, 0.98, PI, 'browse', { rail: up }); }
     p.solid(-w / 2, 0.15, 0.05, w / 2, hi, 0.56); p.take(-w / 2, 0, w / 2, 0.62);
-    if (k % 2 === 0) p.item(0, 1.15, 0.95, { label: 'Dig through the rail', text: say(C, pick(ib, ['Two rows, packed tight. Somewhere in here is the best jacket in Tokyo.', 'You push the hangers apart with both hands. They close up again behind you.'])), r: 1.1 });
+    if (!up && k % 2 === 0) p.item(0, 1.15, 0.95, { label: 'Dig through the rail', text: say(C, pick(ib, ['Two rows, packed tight. Somewhere in here is the best jacket in Tokyo.', 'You push the hangers apart with both hands. They close up again behind you.'])), r: 1.1 });
     p.end();
   } },
   railwide: { w: 2.2, min: 1.5, d: 0.62, f(ib, x, z, a, C, w, k) {
     const p = ib.at(x, z, a), h = 1.66, e = w / 2 - 0.05, top = C.H;
     ib.m(L.METAL, 0, F_GLASS).hex(C.metal); for (const s of [-1, 1]) ib.mb.rod(s * e, h, 0.33, s * e, Math.min(top, h + 2.6), 0.33, 0.006, 0.006, 5, false);
-    hang(ib, -e, e, h, 0.33, C, { step: 0.15 });
+    const cat = railFor(C); hang(ib, -e, e, h, 0.33, C, { step: 0.12, of: cat && C.stk.items[cat] });
+    if (cat) { railSign(ib, C, cat, 0, h + 0.07, 0.36); ib.m(L.METAL, 0, F_GLASS).hex(C.metal); for (const s of [-0.12, 0.12]) ib.mb.rod(s, h, 0.33, s, h + 0.08, 0.35, 0.005, 0.005, 5); railItem(p, cat, 0.95, 1.15, 1.25); p.person(k % 4 < 2 ? 0.6 : -0.6, 0.98, PI, 'browse', { rail: cat }); }
     p.solid(-w / 2, 0.2, 0.08, w / 2, h, 0.56); p.take(-w / 2, 0, w / 2, 0.6);
-    if (k % 2 === 0) p.item(0, 1.15, 0.95, { label: 'Look at the pieces', text: say(C, pick(ib, ['Ten pieces on two metres of rail, a hand\'s width between each.', 'No price tags in sight. The hangers alone weigh more than your jacket.'])), r: 1.2 });
+    if (!cat && k % 2 === 0) p.item(0, 1.15, 0.95, { label: 'Look at the pieces', text: say(C, pick(ib, ['Ten pieces on two metres of rail, a hand\'s width between each.', 'No price tags in sight. The hangers alone weigh more than your jacket.'])), r: 1.2 });
     p.end();
   } },
   mirror: { w: 0.95, d: 0.12, once: 2, f(ib, x, z, a, C) {
@@ -168,9 +201,10 @@ const WALL = {
     if (C.wear2) faceOut(ib, x, z, a, 0, 1.75, pick(ib, C.kinds.filter((q) => q !== 'trousers' && q !== 'skirt')) || 'tee', pick(ib, C.pal), C.camo ? L.I_CAMO : undefined);
   } },
   cubby: { w: 1.5, d: 0.42, f(ib, x, z, a, C, w, k) {
-    let i = 0; const run = C.grad ? C.pal : null;
-    W.shelves(ib, x, z, a, w, hh(C, C.H > 2.8 ? 2.4 : 2.1), 0.42, { col: C.shelf, layer: C.woodL, rows: C.H > 2.8 ? 6 : 5, label: 'Look at the folded stacks', text: k % 2 ? 'Every size of the same thing, folded over a board so the edges line up.' : say(C, 'Folded basics by colour, a size strip on each one. You leave the stack a little worse than you found it.'),
+    const cat = railFor(C, ['jeans', 'tee', 'hoodie', 'long']); let i = 0; const run = cat ? C.stk.items[cat].map((q) => hexOf(q.c[0])) : C.grad ? C.pal : null;
+    W.shelves(ib, x, z, a, w, hh(C, C.H > 2.8 ? 2.4 : 2.1), 0.42, { col: C.shelf, layer: C.woodL, rows: C.H > 2.8 ? 6 : 5, item: cat ? { label: 'Browse ' + RAIL_NAME[cat].toLowerCase(), act: 'rail', rail: cat } : null, label: 'Look at the folded stacks', text: k % 2 ? 'Every size of the same thing, folded over a board so the edges line up.' : say(C, 'Folded basics by colour, a size strip on each one. You leave the stack a little worse than you found it.'),
       fill: (y, gap, row, x0, x1, d) => { const n = 4, s = (x1 - x0) / n; for (let j = 0; j < n; j++) { const c = run ? run[(k * n + j) % run.length] : pick(ib, C.pal), m = 3 + ((i++ * 7 + row) % 2), t = Math.min(0.055, (gap - 0.09) / m); for (let q = 0; q < m; q++) { ib.m(FAB).hex(shade(c, 1 + ((q * 5 + j) % 3) * 0.05 - 0.04)); ib.mb.pad(x0 + j * s + 0.022, y + q * t, 0.06, x0 + (j + 1) * s - 0.022, y + (q + 1) * t, d - 0.03, t * 0.48, { k: 1 }); } } } }).end();
+    if (cat) { const p = ib.at(x, z, a), t = hh(C, C.H > 2.8 ? 2.4 : 2.1); railSign(ib, C, cat, 0, t + 0.02, 0.4); p.person(k % 4 < 2 ? 0.45 : -0.45, 0.86, PI, 'browse', { rail: cat }); p.end(); }
   } },
   oakshelf: { w: 1.3, d: 0.36, f(ib, x, z, a, C, w, k) {
     W.shelves(ib, x, z, a, w, hh(C, 1.95), 0.36, { col: C.oak, layer: L.WOOD, rows: 4, base: 0.12, kind: C.wearShop ? 'wear' : C.stock, pal: undefined, sparse: C.wearShop || C.sparse, back: shade(C.oak, 0.92), label: 'Look at the shelves', text: k % 2 ? pick(ib, ['Small things you did not know you needed, spaced so each one looks important.', 'Oak shelves, everything lined up with the front edge.']) : say(C, 'You pick something up, turn it over, read the little card and put it back.') }).end();
@@ -211,8 +245,8 @@ const WALL = {
   } },
   tees: { w: 1.6, d: 0.24, f(ib, x, z, a, C, w) {
     const p = ib.at(x, z, a), y1 = Math.min(C.H - 0.35, 2.35); ib.m(L.PAINT).hex('#26262a'); ib.mb.softBox(-w / 2 + 0.02, 0.55, 0, w / 2 - 0.02, y1, 0.025, 0.01, 31, 1, 1); ib.m(C.woodL).hex(C.shelf); ib.mb.softBox(-w / 2 + 0.02, 0.02, 0, w / 2 - 0.02, 0.5, 0.34, 0.012, 63, 1, 1);
-    p.solid(-w / 2, 0, 0, w / 2, 0.52, 0.34); p.take(-w / 2, 0, w / 2, 0.34); p.item(0, 1.3, 0.7, { label: 'Look at the shirts', text: say(C, 'This season\'s shirts, pinned flat like butterflies. The drawers underneath hold them by size.'), r: 1.1 }); p.end();
-    for (let i = 0; i < 3; i++) for (let j = 0; j < (y1 > 2.1 ? 2 : 1); j++) { const px = -w / 2 + (i + 0.5) * w / 3, y = y1 - 0.1 - j * 0.8; faceOut(ib, x, z, a, px, y, 'tee', pick(ib, C.pal), C.camo && (i + j) % 2 === 0 ? L.I_CAMO : undefined); const q = ib.at(x, z, a); ib.m(L.PAINT).hex(pick(ib, W.BRIGHT)); plate(ib.mb, disc2(px, y - 0.26, 0.075, 12), 0, 0.165); ib.m(L.PAINT).hex('#f4f2ea'); plate(ib.mb, disc2(px, y - 0.26, 0.04, 10), 0, 0.167); q.end(); }
+    const cat = railFor(C, ['tee', 'long', 'hoodie']); p.solid(-w / 2, 0, 0, w / 2, 0.52, 0.34); p.take(-w / 2, 0, w / 2, 0.34); if (cat) railItem(p, cat, 0.7, 1.3); else p.item(0, 1.3, 0.7, { label: 'Look at the shirts', text: say(C, 'This season\'s shirts, pinned flat like butterflies. The drawers underneath hold them by size.'), r: 1.1 }); p.end();
+    for (let i = 0; i < 3; i++) for (let j = 0; j < (y1 > 2.1 ? 2 : 1); j++) { const px = -w / 2 + (i + 0.5) * w / 3, y = y1 - 0.1 - j * 0.8; faceOut(ib, x, z, a, px, y, 'tee', cat ? hexOf(pick(ib, C.stk.items[cat]).c[0]) : pick(ib, C.pal), C.camo && (i + j) % 2 === 0 ? L.I_CAMO : undefined); const q = ib.at(x, z, a); ib.m(L.PAINT).hex(pick(ib, W.BRIGHT)); plate(ib.mb, disc2(px, y - 0.26, 0.075, 12), 0, 0.165); ib.m(L.PAINT).hex('#f4f2ea'); plate(ib.mb, disc2(px, y - 0.26, 0.04, 10), 0, 0.167); q.end(); }
   } },
   niche: { w: 1.4, d: 0.34, f(ib, x, z, a, C, w) {
     const p = ib.at(x, z, a), top = hh(C, 2.25), t = 0.08, cols = 2, rows = C.hero === 'jewel' || C.hero === 'watch' ? 3 : 2, y0 = 0.62, s = (w - t) / cols, v = (top - y0 - t) / rows, col = C.panel, ly = C.panelL;
@@ -235,7 +269,7 @@ const WALL = {
       const y = 0.42 + j * 0.45; if (j) { ib.gl.mat(0); ib.m(L.METAL, 0, F_GLASS).hex(C.metal); ib.mb.softBox(-w / 2 + 0.04, y - 0.018, 0.03, w / 2 - 0.04, y, 0.3, 0.006, 63, 1, 1); ib.m(L.WHITE, 1.4, F_ALWAYS).hex(C.light); ib.mb.box(-w / 2 + 0.06, y - 0.024, 0.05, w / 2 - 0.06, y - 0.018, 0.07, { sides: 0, top: false, bottom: true }); }
       const m = big && j === 0 ? 2 : 3; for (let i = 0; i < m; i++) { const xx = -w / 2 + (i + 0.5) * w / m; W.bag(ib, xx, y, 0.17, pick(ib, C.leather), big && j === 0 ? 'duffel' : W.bagKind(ib.rng), { s: big && j === 0 ? 1 : 1.05, metal: C.gold }); }
     }
-    p.solid(-w / 2, 0, 0, w / 2, top, 0.32); p.take(-w / 2, 0, w / 2, 0.34); p.item(0, 1.25, 0.7, { label: 'Look at the bags', text: say(C, pick(ib, ['You may touch, the smile says, but only with the gloves on.', 'Each bag stands a hand apart from the next. The leather smells like a new car, only better.'])), r: 1.1 }); p.end();
+    p.solid(-w / 2, 0, 0, w / 2, top, 0.32); p.take(-w / 2, 0, w / 2, 0.34); const acc = railFor(C, ['acc']); if (acc) { railItem(p, acc, 0.7, 1.25); p.person(k % 4 < 2 ? 0.4 : -0.4, 0.78, PI, 'browse', { rail: acc }); } else p.item(0, 1.25, 0.7, { label: 'Look at the bags', text: say(C, pick(ib, ['You may touch, the smile says, but only with the gloves on.', 'Each bag stands a hand apart from the next. The leather smells like a new car, only better.'])), r: 1.1 }); p.end();
   } },
   trunks: { w: 1.4, d: 0.56, once: 2, f(ib, x, z, a, C, w) {
     const p = ib.at(x, z, a), mb = ib.mb; let y = 0.03, k = 0;
@@ -336,7 +370,8 @@ function shoeWall(ib, x, z, a, C, w, k, boot) {
   W.stock(ib, 'shoebox', -w / 2 + 0.03, w / 2 - 0.03, 0.02, 0.29, 0.3);
   for (let j = 0; j < n; j++) { const y = y0 + j * st; shelfBoard(ib, C, -w / 2 + 0.02, w / 2 - 0.02, y - 0.028, 0.24, true); const c = shoeCol(ib, C); for (let i = 0; i < m; i++) { if (C.sparse && (i + j) % 3 === 2) continue; W.shoe(ib, -w / 2 + (i + 0.5) * w / m, y, 0.13, ib.rng.chance(0.4) ? c : shoeCol(ib, C), { side: true, boot, col2: ib.rng.chance(0.55) ? shoeCol(ib, C) : null, sole: boot ? pick(ib, ['#2a1e16', '#c8a050', '#1c1a1a']) : pick(ib, ['#f4f4f0', '#f4f4f0', '#e8dcc0', '#26262a']), layer: boot ? L.I_LEATHER : undefined }); } }
   p.solid(-w / 2, 0, 0, w / 2, y0 + n * st, 0.26); p.take(-w / 2, 0, w / 2, 0.32);
-  if (k % 2 === 0) p.item(0, 1.25, 0.7, { label: boot ? 'Look at the boots' : 'Look at the shoes', text: say(C, pick(ib, boot ? ['Stiff as boards for a month, then yours for ten years.'] : ['Singles on the wall, the other foot is in the back. You ask for a 27.', 'You press the toe of one with your thumb like you know what that tells you.'])), r: 1.1 });
+  const cat = railFor(C, ['shoes']); if (cat) { railItem(p, cat, 0.7, 1.25); railSign(ib, C, cat, 0, Math.min(C.H - 0.16, 2.32), 0.02); p.person(k % 4 < 2 ? 0.45 : -0.45, 0.75, PI, 'browse', { rail: cat }); }
+  else if (k % 2 === 0) p.item(0, 1.25, 0.7, { label: boot ? 'Look at the boots' : 'Look at the shoes', text: say(C, pick(ib, boot ? ['Stiff as boards for a month, then yours for ten years.'] : ['Singles on the wall, the other foot is in the back. You ask for a 27.', 'You press the toe of one with your thumb like you know what that tells you.'])), r: 1.1 });
   p.end();
 }
 // a screen with a slow picture on it, in a slim frame
@@ -380,7 +415,9 @@ const MID = {
     const p = ib.at(x, z, a), mb = ib.mb, h = 1.42; ib.m(L.METAL, 0, F_GLASS).hex(C.metal);
     if (k % 2) for (const s of [-1, 1]) { mb.torus(s * 0.7, 0.012, 0, 0.18, 0.011, 16, 5); mb.rod(s * 0.7, h, 0, s * 0.7, 0.01, 0, 0.012, 0.012, 7, false); }
     else for (const s of [-1, 1]) { mb.tube([[s * 0.74, 0.04, -0.27], [s * 0.72, 0.06, -0.24], [s * 0.7, h - 0.05, -0.02], [s * 0.7, h, 0], [s * 0.7, h - 0.05, 0.02], [s * 0.72, 0.06, 0.24], [s * 0.74, 0.04, 0.27]], 0.012, 6); ib.m(L.PAINT).hex('#26262a'); for (const e of [-0.27, 0.27]) mb.blob(s * 0.74, 0.03, e, 0.022, 0.03, 0.03, 6, 4, 0, 1); ib.m(L.METAL, 0, F_GLASS).hex(C.metal); }
-    hang(ib, -0.7, 0.7, h, 0, C, { step: C.sparse ? 0.12 : 0.07 }); p.solid(-0.76, 0.1, -0.24, 0.76, h, 0.24); p.take(-0.78, -0.31, 0.78, 0.31); if (k % 2 === 0) p.item(0, 1.1, 0.7, { label: 'Browse the rail', text: say(C, 'You start at one end and come out at the other holding something you did not mean to like.'), r: 1.1 }); p.end();
+    const cat = railFor(C); hang(ib, -0.7, 0.7, h, 0, C, { step: C.sparse ? 0.12 : 0.07, of: cat && C.stk.items[cat] }); p.solid(-0.76, 0.1, -0.24, 0.76, h, 0.24); p.take(-0.78, -0.31, 0.78, 0.31);
+    if (cat) { railSign(ib, C, cat, 0, h + 0.09, 0, true); ib.m(L.METAL, 0, F_GLASS).hex(C.metal); for (const s of [-0.12, 0.12]) ib.mb.rod(s, h, 0, s, h + 0.1, 0, 0.005, 0.005, 5); railItem(p, cat, 0.55, 1.1); p.item(0, 1.1, -0.55, { label: 'Browse ' + RAIL_NAME[cat].toLowerCase(), act: 'rail', rail: cat, r: 1.0 }); p.person(k % 4 < 2 ? 0.45 : -0.45, 0.62, PI, 'browse', { rail: cat }); }
+    else if (k % 2 === 0) p.item(0, 1.1, 0.7, { label: 'Browse the rail', text: say(C, 'You start at one end and come out at the other holding something you did not mean to like.'), r: 1.1 }); p.end();
   } },
   table: { w: 1.5, d: 0.86, f(ib, x, z, a, C, k) {
     const p = ib.at(x, z, a), h = 0.82; top4(ib, 1.5, 0.86, h, C.tableCol, C.tableL); if (C.wearShop || C.mode === 'stack' || C.shoeShop) { const m = k % 3; FN.foldStacks(ib, m === 1 ? 0.95 : 1.4, 0.76, h, C.pal, { min: 2, max: 4, sw: 0.31 }); void m; } else W.stock(ib, C.stock, -0.7, 0.7, h, 0.32, 0.4);
@@ -607,9 +644,10 @@ function deskAt(ib, x, z, a, w, C, kind) {
   // the screen of the till, a card reader, a tray for the change, bags
   const s = C.said % 2 ? 1 : -1; ib.m(L.PAINT).hex('#26262a'); mb.lathe(s * w * 0.22, h, -0.05, [[0.075, 0], [0.075, 0.012], [0.016, 0.02], [0.014, 0.12]], 14); ib.m(L.PAINT).hex('#1c1c20'); mb.softBox(s * w * 0.22 - 0.14, h + 0.1, -0.06, s * w * 0.22 + 0.14, h + 0.3, -0.04, 0.008, 63, 1, 1); ib.m(L.WHITE, 0.9, F_ALWAYS).hex('#c8dcf0'); mb.quad(s * w * 0.22 + 0.13, h + 0.11, -0.061, s * w * 0.22 - 0.13, h + 0.11, -0.061, s * w * 0.22 - 0.13, h + 0.29, -0.061, s * w * 0.22 + 0.13, h + 0.29, -0.061);
   ib.m(L.PAINT).hex('#3a3a3e'); mb.pad(s * w * 0.22 + 0.2, h, 0.06, s * w * 0.22 + 0.28, h + 0.035, 0.2, 0.012, { k: 1 }); ib.m(L.I_LEATHER).hex(shade(C.look.accent || '#6a4a3a', 0.7)); mb.pad(-s * w * 0.06 - 0.11, h, 0.04, -s * w * 0.06 + 0.11, h + 0.016, 0.2, 0.007, { k: 1 });
-  const bg = C.sign.bg || C.look.accent || '#f4f2ec'; for (const e of [0, 0.13]) { ib.m(L.PAINT).hex(e ? shade(bg, 0.92) : bg); mb.softBox(-s * w * 0.34 - 0.1 + e * 0.4, h, -0.06 + e, -s * w * 0.34 + 0.1 + e * 0.4, h + 0.26, 0.02 + e, 0.004, 31, 1, 1); ib.m(FAB).hex(C.sign.ink); mb.torus(-s * w * 0.34 + e * 0.4, h + 0.255, 0.02 + e, 0.045, 0.0035, 9, 4, { up: true, a0: 0, a1: PI, k: 1.4 }); if (e) text(ib, C.name, -s * w * 0.34 + e * 0.4, h + 0.11, 0.0215 + e, { col: C.sign.ink, face: C.sign.face, size: 0.05, maxW: 0.17 }); }
+  const bg = C.sign.bg || C.look.accent || '#f4f2ec', bx = -s * (w / 2 - 0.17); for (const e of [0, 0.13]) { ib.m(L.PAINT).hex(e ? shade(bg, 0.92) : bg); mb.softBox(bx - 0.1 + e * s * -0.1, h, -0.06 + e, bx + 0.1 + e * s * -0.1, h + 0.26, 0.02 + e, 0.004, 31, 1, 1); ib.m(FAB).hex(C.sign.ink); mb.torus(bx + e * s * -0.1, h + 0.255, 0.02 + e, 0.045, 0.0035, 9, 4, { up: true, a0: 0, a1: PI, k: 1.4 }); if (e) text(ib, C.name, bx + e * s * -0.1, h + 0.11, 0.0215 + e, { col: C.sign.ink, face: C.sign.face, size: 0.05, maxW: 0.17 }); }
   if (C.lux || C.soft) { W.vase(ib, 0, h, -0.12, 0.2, '#f4f2ec', 3); ib.m(L.FOLIAGE).hex('#5a7a4a'); for (let i = 0; i < 5; i++) { const t = i * 1.25; mb.rod(0, h + 0.18, -0.12, Math.cos(t) * 0.07, h + 0.36, -0.12 + Math.sin(t) * 0.07, 0.003, 0.003, 4, false); } ib.m(L.I_PLUSH).hex(pick(ib, ['#f8f4f0', '#e8b0b8', '#f4e0c0'])); for (let i = 0; i < 5; i++) { const t = i * 1.25; mb.blob(Math.cos(t) * 0.075, h + 0.38 + (i % 2) * 0.03, -0.12 + Math.sin(t) * 0.075, 0.036, 0.03, 0.036, 7, 5, 0.15, i); } }
   p.solid(-w / 2, 0, -d / 2, w / 2, h, d / 2); p.take(-w / 2, -d / 2, w / 2, d / 2 + 0.05);
+  ib.counters.push({ x: p.lx(0, -d / 2), z: p.lz(0, -d / 2), a, w, d }); p.person(0, -d / 2 - 0.34, 0, 'clerk', { h }); ib.till = { x: p.lx(0, d / 2 + 0.36), z: p.lz(0, d / 2 + 0.36), a: a + PI, h };
   p.item(0, 1.05, d / 2 + 0.42, { label: 'Counter', text: C.t.say || pick(ib, ['A bowl of shop cards and a little bell. Paper bags folded under the till.', 'The clerk looks up and says irasshaimase without stopping what they are doing.']), r: 1.1 });
   p.end(); return h;
 }
@@ -634,7 +672,10 @@ function lookOf(ib) {
   const pal = lk.pal || (mode === 'camo' ? PALS.camo : mode === 'goth' || mode === 'silver' || mode === 'brutal' || mode === 'avant' ? PALS.black : t.id === 'denim' ? PALS.indigo : t.k === 'vintage' ? (mode === 'y2k' ? PALS.candy : PALS.vint) : lux ? PALS.lux : ['boxlogo', 'skatewear', 'surf', ''].includes(mode) && wearShop ? PALS.street : PALS.neutral);
   const woody = (fx && (fx.desk === 'wood' || fx.desk === 'ebony')), oak = lk.oak || (dark ? '#5a3c28' : woody && lum(lk.floorCol || '#ffffff') < 110 ? '#8a6240' : '#c89c68');
   const hero = { silver: 'cross', bags: 'bag', cases: 'jewel', watches: 'watch', sneaker: 'shoe', resale: 'shoe', deck: 'deck', skatewear: 'deck', cameras: 'camera', figures: 'fig', games: 'fig', toys: 'plush', cosm: 'bottle', books: 'book', zines: 'book', manga: 'book', stationery: 'stock', pottery: 'pot', tea: 'stock', sake: 'sake', computers: 'device', electronics: 'device', boxlogo: 'cap', camo: 'shoe', surf: 'cap', stack: 'folded', kimono: 'pot', knives: 'pot', furniture: 'pot', incense: 'pot' }[mode] || (t.k === 'boutique' ? 'bag' : wearShop ? rng.pick(['cap', 'shoe', 'bag', 'folded']) : 'stock');
+  // (every shop with something to wear on its rails or shelves)
+  const wears = wearShop || ['stack', 'sneaker', 'resale', 'deck'].includes(mode) || (fx && /\brail|cubby|tees/.test(fx.wall + ' ' + fx.mid)), stk = wears ? assort(ib.v) : null;
   return {
+    stk: stk && stk.rails.length ? stk : null, got: {},
     t, fx, look: lk, mode, q, name: ib.v.name || t.label, sign: signOf(ib.v), H: ib.r.y1 - ib.r.y0, said: 0, dark, lux, wearShop, wear2: wearShop || mode === 'stack', shoeShop: mode === 'sneaker' || mode === 'resale' || mode === 'deck', soft: mode === 'cosm' || mode === 'cases' || (lux && mode !== 'brutal' && mode !== 'silver'), home: mode === 'furniture', camo: mode === 'camo',
     pal, kinds, mann, headless: lux || rng.chance(0.4), hero, stock: STOCK[mode] || (wearShop ? 'wear' : 'home'), wear: lux ? 'bagshoe' : 'wear', sparse: lux || mode === 'brutal', lit: lux || mode === 'fast', duffel: true, pale: lum(wall) > 200, grad: mode === 'stack',
     light: lk.light || (dark ? '#ffdcae' : '#fff6ea'), metal: lk.metal || (dark ? '#2a2826' : lux ? '#c8b88a' : woody ? '#2a2a2c' : '#c8c8c4'), gold: mode === 'silver' || mode === 'brutal' || mode === 'goth' ? '#c0c0c4' : '#c8a050', oak, frame: dark ? '#1c1410' : lux ? '#b8945a' : woody ? oak : '#26262a',
@@ -654,7 +695,7 @@ export function retailStyle(ib) {
   };
   if ((C.fx.feat || '').includes('tiles')) S.wain = { layer: L.I_TILE_WHITE, col: '#dcebee', h: 1.35, rail: '#5a8a94' };
   const out = style(ib, S, { ext: fc.ext, extLayer: L.PAINT, frame: fc.frame, glassA: 0.08 }, { frame: lk.frame || fc.frame, wood: '#5a4030', swing: C.lux || C.q || rng.chance(0.5) ? 'glass' : 'wood' }, C.dark ? 0.85 : 1.08, woody ? 'wood' : 'stone');
-  ib.amb = Math.max(C.dark ? 0.9 : 0.66, ib.amb); // the darkest shops are still lit well enough to buy something in
+  ib.amb = Math.max(C.dark ? 1.25 : 0.8, ib.amb); // the darkest shops are still lit well enough to buy something in
   if (S.floor === L.I_WOODFLOOR) S.floorCol = mixHex(S.floorCol, '#f0e8dc', 0.45); // (the boards bring their own colour)
   return out;
 }

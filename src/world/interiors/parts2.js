@@ -842,13 +842,23 @@ export function bikeRow(ib, x, z, a, w) {
   const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, n = Math.max(1, Math.floor(w / 0.45));
   for (let k = 0; k < n; k++) {
     const xx = -w / 2 + 0.225 + k * 0.45, col = rng.pick(['#e8e4dc', '#c82820', '#2a4a8a', '#1a1a1a', '#e8c020', '#5a8a5a', '#d8a0b8']);
-    ib.m(L.PAINT).hex('#1a1a1a');
-    for (const wz of [0.25, 1.3]) { const q = ib.at(p.lx(xx, wz), p.lz(xx, wz), a + PI / 2, ib.r.y0); ringZ(mb, 0, 0.33, -0.015, 0.29, 0.33, 16); ringZ(mb, 0, 0.33, 0.015, 0.29, 0.33, 16); q.end(); ib.at(x, z, a); }
-    ib.m(L.PAINT).hex(col);
-    mb.beam(xx, 0.33, 0.25, xx, 0.55, 0.85, 0.035, 0.035); mb.beam(xx, 0.33, 0.25, xx, 0.85, 0.7, 0.035, 0.035); mb.beam(xx, 0.55, 0.85, xx, 0.33, 1.3, 0.035, 0.035); mb.beam(xx, 0.85, 0.7, xx, 0.9, 1.2, 0.035, 0.035);
-    bx(ib, L.PAINT, '#2a2a2a', xx - 0.06, 0.88, 0.62, xx + 0.06, 0.92, 0.82);
-    bx(ib, L.METAL, '#c8c8c8', xx - 0.25, 1.02, 1.18, xx + 0.25, 1.04, 1.22);
-    if (rng.chance(0.6)) { ib.m(L.METAL).hex('#b8b8b8'); mb.box(xx - 0.15, 0.85, 1.3, xx + 0.15, 1.05, 1.55); }
+    // (round tubes, tyres with a rim and spokes, a crank with pedals; the frame leans on nothing: a rack holds it)
+    const R = 0.33, zb = 0.3, zf = 1.32, zc = 0.74, yb = 0.29, zs = 0.6, zh = 1.13;
+    for (const wz of [zb, zf]) {
+      const q = ib.at(p.lx(xx, wz), p.lz(xx, wz), a + PI / 2);
+      ib.m(L.PAINT).hex('#1a1a1a'); mb.torus(0, R, 0, R - 0.018, 0.018, 22, 6, { up: true }); ib.m(L.METAL).hex('#c4c4c8'); mb.torus(0, R, 0, R - 0.042, 0.009, 22, 4, { up: true }); mb.rod(0, R, -0.045, 0, R, 0.045, 0.02, 0.02, 7);
+      for (let t = 0; t < 10; t++) { const g = t / 10 * PI * 2; mb.rod(0, R, t % 2 ? 0.02 : -0.02, Math.cos(g) * (R - 0.045), R + Math.sin(g) * (R - 0.045), 0, 0.0018, 0.0018, 3, false); }
+      q.end();
+    }
+    ib.at(x, z, a); ib.m(L.PAINT).hex(col);
+    const tube = (y0, z0, y1, z1, r = 0.015) => mb.rod(xx, y0, z0, xx, y1, z1, r, r, 7);
+    tube(yb, zc, 0.8, zs); tube(yb, zc, 0.72, zh, 0.018); tube(0.76, zs + 0.012, 0.8, zh - 0.02); tube(0.66, zh + 0.015, 0.92, zh - 0.05, 0.02);
+    for (const e of [-0.05, 0.05]) { mb.rod(xx + e, R, zb, xx + e * 0.4, yb, zc, 0.008, 0.008, 5); mb.rod(xx + e, R, zb, xx + e * 0.3, 0.76, zs + 0.01, 0.007, 0.007, 5); mb.rod(xx + e, R, zf, xx + e * 0.8, 0.67, zh + 0.05, 0.011, 0.011, 6); } mb.rod(xx - 0.045, 0.67, zh + 0.05, xx + 0.045, 0.67, zh + 0.05, 0.014, 0.014, 6);
+    ib.m(L.METAL).hex('#c8c8c8'); mb.rod(xx, 0.78, zs, xx, 0.9, zs - 0.03, 0.012, 0.012, 6); mb.rod(xx, 0.9, zh - 0.045, xx, 0.99, zh - 0.02, 0.012, 0.012, 6); mb.rod(xx - 0.24, 0.99, zh - 0.02, xx + 0.24, 0.99, zh - 0.02, 0.011, 0.011, 7); mb.rod(xx - 0.075, yb, zc, xx + 0.075, yb, zc, 0.012, 0.012, 6);
+    for (const e of [-1, 1]) { mb.rod(xx + e * 0.07, yb, zc, xx + e * 0.075, yb - 0.11 * e, zc + 0.12 * e, 0.008, 0.008, 5); }
+    ib.m(L.PAINT).hex('#1c1c1e'); mb.pad(xx - 0.055, 0.9, zs - 0.15, xx + 0.055, 0.945, zs + 0.11, 0.05, { k: 1 }); for (const e of [-1, 1]) { mb.rod(xx + e * 0.14, 0.99, zh - 0.02, xx + e * 0.25, 0.99, zh - 0.02, 0.016, 0.016, 7); mb.softBox(xx + e * 0.115 - 0.04, yb - 0.11 * e - 0.01, zc + 0.12 * e - 0.035, xx + e * 0.115 + 0.04, yb - 0.11 * e + 0.01, zc + 0.12 * e + 0.035, 0.004, 63, 1, 1); }
+    ib.m(L.METAL).hex('#8a8a90'); for (const e of [-0.04, 0.04]) mb.rod(xx + e, 0, 0.08, xx + e, 0.36, 0.08, 0.009, 0.009, 5); mb.rod(xx - 0.05, 0.012, 0.08, xx - 0.05, 0.012, 0.6, 0.01, 0.01, 5); mb.rod(xx + 0.05, 0.012, 0.08, xx + 0.05, 0.012, 0.6, 0.01, 0.01, 5);
+    if (rng.chance(0.6)) { ib.m(L.METAL).hex('#b8b8b8'); mb.softBox(xx - 0.15, 0.7, 1.27, xx + 0.15, 0.93, 1.52, 0.02, 31, 1, 1); }
   }
   p.solid(-w / 2, 0, 0, w / 2, 1.05, 1.6); p.take(-w / 2, 0, w / 2, 1.6);
   p.item(0, 0.9, 1.9, { label: 'Bicycles', text: rng.pick(['Mamachari with baskets and child seats, 19,800 yen and up. A used one has a hand-written tag: "brakes new".', 'Fixed-gear bikes in bright colours, a road bike hanging from the ceiling.']), r: Math.max(1.2, w / 2) });

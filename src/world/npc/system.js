@@ -27,6 +27,7 @@ import { Closet } from './closet.js';
 import { makeLook, styleWeights, alike } from './look.js';
 import { blockAt } from '../cables.js';
 import { bodyList, pushBody } from '../collision.js';
+import { Rooms } from './indoors.js';
 
 const TAU = Math.PI * 2;
 const SIM_R = 74;            // people are kept within this of the camera
@@ -117,6 +118,7 @@ export class People {
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._sph = new THREE.Sphere();
     this.stats = { people: 0, target: 0, drawn: 0, groups: 0, sides: 0, ms: 0, navMs: 0, posed: 0 };
     this.enabled = true;
+    this.rooms = new Rooms(this, rnd, isOpenAt);     // the people inside
     // chunks coming and going: the benches, and the network on them
     const W = game.world;
     if (W) {
@@ -244,6 +246,7 @@ export class People {
       this.styles = styleWeights(sd ? (this.profileOf(sd) === 'park' ? 'park' : sd.dt) : 'mixed', E.hour);
     }
     this.closet.tick(dt, this.people, this.styles);
+    this.rooms.sync(dt);
     this.populate(P);
     // the people grid (for looking ahead)
     this.buildGrid();
@@ -255,7 +258,7 @@ export class People {
     for (let i = this.people.length - 1; i >= 0; i--) {
       const p = this.people[i];
       p.dist = Math.hypot(p.x - P.x, p.z - P.z);
-      if (p.dist > KEEP_R || p.gone) { this.remove(p); continue; }
+      if ((p.dist > KEEP_R && !p.room) || p.gone) { this.remove(p); continue; }
       p.acc += dt;
       const every = p.dist > 60 ? 3 : p.dist > 40 ? 2 : 1;
       if ((this.frame + p.id) % every) continue;
@@ -279,6 +282,7 @@ export class People {
     this.stats.ms = this.stats.ms * 0.95 + (performance.now() - t0) * 0.05;
   }
   clearAll() {
+    this.rooms.clear();
     for (let i = this.people.length - 1; i >= 0; i--) this.remove(this.people[i]);
     this.groups.length = 0;
     this.bodies.n = 0;
@@ -317,16 +321,16 @@ export class People {
 
   // ------------------------------------------------------------------ population
   populate(P) {
-    const n = this.people.length, T = this.target;
+    const n = this.people.length - this.rooms.n, T = this.target, all = T + this.rooms.n;
     if (!this.near.length) return;
     if (n < T) {
       const fill = this.fill || n < T * 0.5;
       const tries = fill ? 8 : 2, end = performance.now() + (fill ? 2 : 0.8);
-      for (let k = 0; k < tries && this.people.length < T && performance.now() < end; k++) this.spawnSomewhere(P, fill);
-      if (this.people.length >= T * 0.9) this.fill = false;
+      for (let k = 0; k < tries && this.people.length < all && performance.now() < end; k++) this.spawnSomewhere(P, fill);
+      if (this.people.length - this.rooms.n >= T * 0.9) this.fill = false;
     } else if (n > T * 1.15 + 3 && this.frame % 20 === 0) {
       // too many (the hour moved on): put back one nobody is looking at
-      for (const p of this.people) if (!p.grp && p.dist > 30 && !this.inView(p.x, p.y + 1, p.z, 2)) { this.remove(p); break; }
+      for (const p of this.people) if (!p.grp && !p.room && p.dist > 30 && !this.inView(p.x, p.y + 1, p.z, 2)) { this.remove(p); break; }
     }
   }
   inView(x, y, z, r) {
@@ -420,7 +424,7 @@ export class People {
     const p = this.pool.pop() || { local: new Float32Array(NB * 12), k: {}, kt: {}, look: [0, 0], posed: false };
     for (const key in p.k) p.k[key] = 0;
     for (const key in p.kt) p.kt[key] = 0;
-    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.idleK = -1; p.back = false;
+    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false;
     this.wear(p, best);
     p.seed2 = rnd() * 10; p.ph = rnd(); p.v = 0; p.vx = 0; p.vz = 0;
     p.vp = 1.28 * best.pace * (0.92 + rnd() * 0.16) * (E.rain > 0.3 ? 1.08 : 1);
@@ -449,6 +453,7 @@ export class People {
   wear(p, L) { p.L = L; p.G = L.G; p.sc = L.sc; p.S = L.S; p.legK = L.legK; p.longHair = L.longHair; p.bagR = L.bagR; p.strideM = 1.36; }
   remove(p) {
     this.leave(p);
+    if (p.room) this.rooms.out(p);
     if (p.grp) this.ungroup(p);
     if (p.sd) p.sd.use = Math.max(0, p.sd.use - 1);
     if (p.park) { p.park.npcUse = Math.max(0, (p.park.npcUse || 0) - 1); p.park = null; }
@@ -971,7 +976,7 @@ export class People {
     p.t -= dt;
     p.onRoad = false;
     // a car coming at them: out of the way
-    if (this.car && p.st !== 'sit' && p.st !== 'gsit' && p.st !== 'enter' && this.danger(p)) this.dodge(p);
+    if (this.car && !p.room && p.st !== 'sit' && p.st !== 'gsit' && p.st !== 'enter' && this.danger(p)) this.dodge(p);
     switch (p.st) {
       case 'walk': this.walk(p, dt); break;
       case 'goto': this.gotoStop(p, dt); break;
@@ -985,18 +990,19 @@ export class People {
       case 'roam': case 'tobench': case 'enter': case 'join': this.follow(p, dt); break;
       case 'dodge': this.dodgeStep(p, dt); break;
       case 'shift': this.shift(p, dt); break;
+      case 'work': case 'shop': case 'aisle': this.rooms.step(p, dt); break;
     }
     if (p.gone) return;
     // weights for the pose
     const K = p.kt;
-    const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge';
+    const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge' || p.st === 'aisle';
     K.walk = moving && p.v > 0.08 ? 1 : 0;
     p.laughT = Math.max(0, p.laughT - dt);
     K.laugh = p.laughT > 0 ? 1 : 0;
     if (p.grp && (p.grp.kind !== 'walk' || p.dist < 25)) {
       const G = p.grp;
       K.talk = G.members[G.speaker] === p ? 1 : 0.15;
-    } else K.talk = 0;
+    } else K.talk = p.chat ? (Math.sin(this.time * 0.31 * p.chat + p.seed2 * 3) > 0.25 ? 1 : 0.1) : 0;
     // the gait: the phase follows the distance walked
     p.strideM = 1.38 * p.G.stride * p.legK * (0.62 + 0.38 * Math.min(p.v, 1.5) / 1.3 + 0.16 * Math.max(0, Math.min(p.v, 4) - 1.5));
     const stride = p.strideM * p.sc;
@@ -1616,7 +1622,7 @@ export class People {
         p.yawT = p.bench.yaw; p.kt.sit = 1; p.v = 0;
         return;
       }
-      if (p.st === 'enter') { p.gone = true; return; }
+      if (p.st === 'enter') { if (!this.rooms.admit(p)) p.gone = true; return; }
       p.st = 'walk'; return;
     }
     const q = path[p.pi];

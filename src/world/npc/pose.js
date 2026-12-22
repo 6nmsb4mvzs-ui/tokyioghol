@@ -223,7 +223,7 @@ export function posePerson(n, t, dt) {
   }
 
   // ---- what the upper body does besides
-  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.talk || 0) * 0.7, 0, 1);
+  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.talk || 0) * 0.7, 0, 1);
   // the ways to stand, each eased in and out
   for (let i = 1; i < IDLES.length; i++) { const k = IDLES[i], key = 'i_' + k, on = (idle === k && w0 > 0.5) || (k === 'pockets' && T.pockets > 0.5 && wS < 0.5 && wG < 0.5); K[key] = (K[key] || 0) + ((on ? 1 : 0) - (K[key] || 0)) * (1 - exp(-dt * 3.2)); }
   let w = smoothW(K.i_pockets) * (1 - busy);
@@ -268,6 +268,15 @@ export function posePerson(n, t, dt) {
     const b = sstep(0.2, 0.6, wob(t * 0.55, s0)), tap = b * 0.02 * max(0, sin(t * 7));
     ARM[1].mix(armTo(TMP, 1, 0.16 - 0.05 * b, -0.19 + 0.05 * b - tap, 0.29 + 0.05 * b, 1, -0.5, -0.6, -0.55, -0.55 + 0.2 * b, 0, 0.15), w);
     ARM[0].mix(armTo(TMP, -1, 0.17, -0.2, 0.28, 1, -0.5, -0.6, -0.55, -0.6, 0, 0.12), w); addV(1, 0.06, 0, 0, w); addV(4, 0.12 * b, 0, 0, w);
+  }
+  w = smoothW(K.rail);
+  if (w > 0.002) {
+    // at a rail: one hand holds on, the other slides the hangers along; now and then a piece is
+    // held out and looked at
+    const c = (t * 0.23 + s0 * 1.7) % 1, sl = c < 0.7 ? (c / 0.7 * 5) % 1 : 0, look = sstep(0.7, 0.78, c) * (1 - sstep(0.93, 1, c)), go = c < 0.7 ? sstep(0, 0.55, sl) - sstep(0.7, 1, sl) : 0;
+    ARM[1].mix(armTo(TMP, 1, 0.03 + 0.17 * go + 0.03 * look, 0.12 - 0.05 * look, 0.33 + 0.02 * look, 1, -0.7, -0.35, -0.15, 0.7 - 0.4 * look, 0.05, 0.4), w);
+    ARM[0].mix(armTo(TMP, -1, 0.13 - 0.05 * look, 0.12 - 0.27 * look, 0.31 - 0.03 * look, 1, -0.65, -0.4, 0.05, 0.6 - 0.3 * look, 0.05, 0.42), w);
+    addV(4, 0.12 + 0.12 * look, -0.08 + 0.16 * go * (1 - look), 0.05 * look, w); addV(1, 0.05, 0.05 * (go - 0.5), 0, w);
   }
   w = clamp(K.carry || 0, 0, 1);
   if (w > 0.002) ARM[1].mix(armFK(TMP, 1, ARM[1].q[0] * 0.6 + 0.02, 0.13, 0.08, 0, 0, -ARM[1].q[0] * 0.9 + 0.05, -0.13, 0.9), w * (1 - clamp(K.umb || 0, 0, 1)));

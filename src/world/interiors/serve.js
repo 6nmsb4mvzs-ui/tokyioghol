@@ -44,7 +44,7 @@ export function beerCrate(ib, x, y, z, w, h, d, col) { const mb = ib.mb; ib.m(L.
 // A counter w long: the staff at z = 0, the guests at z = d, facing +z.
 // o: { h, d, r, top: [colour, layer], body, bodyL, front: [kind, colour, layer], rail, glow, crates }
 export function counterBar(ib, x, z, a, w, o = {}) {
-  const p = ib.at(x, z, a), mb = ib.mb, d = o.d ?? 0.56, h = o.h ?? 1.06, hw = w / 2, t = o.thick ?? 0.05, R = Math.min(o.r ?? 0.17, d * 0.46), fz = d - 0.17, [tc, tl = L.WOOD] = o.top || ['#6a4228'], [fk, fc, fl] = o.front || ['panel', '#4a2e1c'];
+  const p = ib.at(x, z, a), mb = ib.mb, d = o.d ?? 0.56, h = o.h ?? 1.06, hw = w / 2, t = o.thick ?? 0.05, _c = p.counter(w, d), R = Math.min(o.r ?? 0.17, d * 0.46), fz = d - 0.17, [tc, tl = L.WOOD] = o.top || ['#6a4228'], [fk, fc, fl] = o.front || ['panel', '#4a2e1c'];
   ib.m(L.PAINT).hex('#161416'); mb.rbox(-hw + 0.11, 0, 0.1, hw - 0.11, 0.09, fz - 0.05, R * 0.6, 3, 0.002);
   ib.m(o.bodyL ?? (['slat', 'panel', 'plank', 'bamboo', 'barrel'].includes(fk) ? L.WOOD : L.PAINT)).hex(o.body || shade(fc, 0.72)); mb.rbox(-hw + 0.05, 0.085, 0.05, hw - 0.05, h - t, fz, R * 0.75, 3, 0.002);
   front(ib, fk, fc, -hw + 0.05 + R * 0.75, hw - 0.05 - R * 0.75, 0.1, h - t - 0.012, fz, { ...o, frontL: fl });

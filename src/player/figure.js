@@ -20,7 +20,7 @@ export function makeBones() {
   }
   return { bones, list };
 }
-function geometry(m, mask = 0, only = -1, tuck = false) {
+export function geometry(m, mask = 0, only = -1, tuck = false) {
   const g = new THREE.BufferGeometry(), P = tuck ? Float32Array.from(m.pos) : m.pos, C = new Float32Array(m.n * 3), I = [];
   if (tuck) for (let k = 0; k < m.n; k++) if (m.lo[k]) for (let x = 0; x < 3; x++) P[k * 3 + x] -= m.nor[k * 3 + x] * m.lo[k];
   for (let k = 0; k < m.n; k++) C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = m.ao[k];
@@ -41,7 +41,7 @@ function underHood(m) {
   }
   return { ...m, idx: I };
 }
-function tex(data, S, srgb) {
+export function tex(data, S, srgb) {
   const t = new THREE.DataTexture(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), S, S);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;

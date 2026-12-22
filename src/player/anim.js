@@ -584,6 +584,20 @@ export class Animator {
       armIK(P.arm[0], -1, 0.36 + w * 0.06, 0.31 - Math.abs(w) * 0.015, 0.14, 1, -1.5, 0, 0, 0.0, 0.3 * w, [0, 0.1, 1]);
       P.arm[0].g = -0.25;   // an open hand
       P.ez -= 0.1; P.ny -= 0.05; P.cz -= 0.04; P.hx -= 0.01;
+    } else if (name === 'pay') {
+      // at a till: the card held to the reader, then the paper bag taken with both hands and
+      // put away over the shoulder
+      const a = sstep(0.15, 0.7, t) * (1 - sstep(1.35, 1.8, t)), b = sstep(2.2, 2.75, t) * (1 - sstep(3.0, 3.5, t)), d = sstep(3.1, 3.75, t) * (1 - sstep(4.0, 4.4, t));
+      const Q = this._pq || (this._pq = new Pose());
+      if (a > 0.001) { Q.copy(P); armIKRoot(Q, Q.arm[1], 1, 0.13, 1.17 - 0.03 * sstep(0.75, 0.95, t) * (1 - sstep(1.15, 1.3, t)), 0.4, 0.9, -1, -0.4, 0, 0.15, 0, [0, -1, 0.1]); P.arm[1].blend(Q.arm[1], a); P.arm[1].g = lerp(P.arm[1].g, 0.6, a); }
+      if (b > 0.001) { Q.copy(P); for (const i of [0, 1]) { const sd = i ? 1 : -1; armIKRoot(Q, Q.arm[i], sd, 0.07, 1.3, 0.38, 1, -0.8, -0.2, 0, 0, 0, [-0.7, 0.2, 0.3]); P.arm[i].blend(Q.arm[i], b); P.arm[i].g = lerp(P.arm[i].g, 0.7, b); } }
+      if (d > 0.001) { Q.copy(P); armIK(Q.arm[1], 1, 0.2, 0.12, -0.12, 1, 0.1, -0.6, 0, 0, 0, [-1, 0, 0]); P.arm[1].blend(Q.arm[1], d); P.arm[1].g = lerp(P.arm[1].g, 0.7, d); }
+      P.sx += 0.05 * a + 0.06 * b; P.cx += 0.03 * a + 0.03 * b; P.cy += 0.1 * a - 0.16 * d; P.nx += 0.1 * (a + b); P.ex += 0.12 * a + 0.1 * b; P.ey += -0.1 * a - 0.35 * d;
+    } else if (name === 'dress') {
+      // a piece just put on: both hands tug it straight, a look down at it, a small turn
+      const a = sstep(0, 0.35, t), u = 0.5 + 0.5 * Math.sin(t * 7.5), k = 1 - sstep(1.0, 1.5, t);
+      for (const i of [0, 1]) { const sd = i ? 1 : -1; armIKRoot(P, P.arm[i], sd, 0.13 + 0.02 * u, 1.08 + 0.1 * (1 - a) + 0.05 * u * k, 0.15, 1, -0.2, -0.7, 0, 0.1, 0, [-0.7, 0, -0.7]); P.arm[i].g = 0.75; }
+      P.sx += 0.05 * a; P.cx += 0.05 * a; P.nx += 0.2 * a * k; P.ex += 0.28 * a * k; P.cy += 0.1 * Math.sin(t * 3.4) * a; P.hry += 0.06 * Math.sin(t * 3.4) * a;
     } else if (name === 'dance') {
       const b = t * 2.1 * TAU * 0.5, beat = Math.abs(Math.sin(b)), sideT = Math.sin(b * 0.5);
       const move = Math.floor(t * 2.1 / 8) % 3;
@@ -855,6 +869,8 @@ export class Animator {
 
 export const EMOTES = {
   wave: { loop: false, dur: 3.2 },
+  pay: { loop: false, dur: 4.2, fadeIn: 0.2, fadeOut: 0.4 },
+  dress: { loop: false, dur: 1.5, fadeIn: 0.25, fadeOut: 0.45 },
   dance: { loop: true },
   sit: { loop: true, fadeIn: 0.9, fadeOut: 0.8 },
   lean: { loop: true, fadeIn: 0.55, fadeOut: 0.4 },

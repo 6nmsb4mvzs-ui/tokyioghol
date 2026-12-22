@@ -20,6 +20,9 @@ import { SignalLamps } from './world/signals.js';
 import { HUD } from './ui/hud.js';
 import { Wheels } from './ui/wheel.js';
 import { LiftPanel } from './ui/lift.js';
+import { RailMenu } from './ui/rail.js';
+import { Wardrobe } from './shop/wardrobe.js';
+import { Checkout } from './shop/checkout.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
@@ -110,7 +113,9 @@ class Game {
     this.lighting.sun.shadow.camera.layers.enable(LAYER_SHADOW);
     this.weather = new Weather(this.scene);
     this.input = new Input(canvas);
-    this.player = new Player(this.scene, this.collision, this.input);
+    // what the player owns and wears (its own save)
+    this.wardrobe = new Wardrobe();
+    this.player = new Player(this.scene, this.collision, this.input, this.wardrobe.outfit());
     this.signals = new SignalLamps(this.scene);
     await this.progress(0.9, 'Switching on the signals…');
     this.signalTime = 0;
@@ -121,6 +126,9 @@ class Game {
     this.hud = new HUD(this);
     this.wheel = new Wheels(this);
     this.lift = new LiftPanel(this);
+    // the clothes shops: the menu of a rail (and of the wardrobe), and paying at the till
+    this.rail = new RailMenu(this);
+    this.checkout = new Checkout(this);
     this.hud.renderMap(this.city);
     this.updater = new Updater(this.hud);
     this.audio = new Audio();
@@ -213,6 +221,7 @@ class Game {
   warmShaders() {
     const r = this.rnd.r, hidden = [];
     if (this.people) this.people.warm();
+    if (this.rail) this.rail.thumbs.warm();
     this.scene.traverse((o) => { if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; } });
     const rt = r.getRenderTarget();
     try {
@@ -352,7 +361,7 @@ class Game {
       TR.update(dt);
       TF.update(dt);
       // the selection wheels take their keys (and the mouse, while one is open) first
-      if (!warm) { if (!this.lift.isOpen) this.wheel.update(dt); this.lift.update(dt); }
+      if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); }
       // no rain on the player indoors (a venue, a train, a bus, a car)
       this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK)));
       TR.after(dt);

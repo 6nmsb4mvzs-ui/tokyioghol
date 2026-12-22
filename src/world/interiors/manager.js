@@ -504,7 +504,7 @@ export class Interiors {
     if (!B) {
       console.warn('interior build failed', v.kind, v.id, err);
       // a venue that cannot be built stays a closed building
-      B = { v, failed: true, group: new THREE.Group(), meshes: [], togs: {}, cols: [], lights: [], seats: [], items: [], emit: [], inner: [], slot: -1 };
+      B = { v, failed: true, group: new THREE.Group(), meshes: [], togs: {}, cols: [], lights: [], seats: [], items: [], emit: [], folk: [], nav: null, till: null, inner: [], slot: -1 };
       v.broken = true;
     }
     B.group.visible = false;
@@ -541,7 +541,7 @@ export class Interiors {
     for (const st of ib.seats) st.v = v;
     return {
       v, group: mm.group, meshes: mm.meshes, togs: mm.togs, stand: mm.stand, cabs: ib.cabs || null, cols: ib.cols, lights: ib.lights, seats: ib.seats, items: ib.items, emit: ib.emit,
-      inner, slot: -1, floor: ib.floor || KINDS[v.kind].floor,
+      folk: ib.folk, nav: ib.nav, till: ib.till, inner, slot: -1, floor: ib.floor || KINDS[v.kind].floor,
     };
   }
   // drop builds beyond the cache size, farthest first (never an open one, nor one of the
@@ -749,7 +749,7 @@ export class Interiors {
         for (const it of B.items) if (it.act === 'lift') { const d = Math.hypot(it.x - p.x, it.z - p.z); if (d < nd) { nd = d; near = it; } }
         if (near) { this.focus = { act: 'lift', it: near, label: near.label }; return; }
       }
-      for (const st of B.seats) offer({ act: 'sit', st, label: st.label }, st.cx, st.y + 0.5, st.cz, 1.1);
+      for (const st of B.seats) if (!st.npc) offer({ act: 'sit', st, label: st.label }, st.cx, st.y + 0.5, st.cz, 1.1);
     }
     this.focus = best;
   }
@@ -812,6 +812,9 @@ export class Interiors {
         best.callT = 1.6 + rng() * 2;
         return 'You press the call button. The light comes on.';
       }
+      // the clothes on a rail, and the wardrobe at home (ui/rail.js)
+      case 'rail': return this.g.rail ? this.g.rail.openRail(f.it.v, f.it.rail) : null;
+      case 'wardrobe': return this.g.rail ? this.g.rail.openWardrobe(f.it.v) : null;
       case 'lift':
         if (this.ride) return null;
         if (this.g.lift) this.g.lift.show(this.liftMenu(f.it.v));

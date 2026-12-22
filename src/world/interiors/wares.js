@@ -290,7 +290,7 @@ export function shelves(ib, x, z, a, w, h, d, o = {}) {
     mb.half = o.back !== false; if (o.fill) o.fill(y + t, gap - t, k, -hw + t, hw - t, d); else stock(ib, o.kind || 'food', -hw + t + 0.01, hw - t - 0.01, y + t, d - 0.03, gap - t, { pal: o.pal, sparse: o.sparse }); mb.half = false;
   }
   p.solid(-hw, 0, 0, hw, h, d); p.take(-hw, 0, hw, d);
-  if (o.text !== false) p.item(0, Math.min(1.25, h * 0.8), d + 0.35, { label: o.label || 'Look at the shelf', text: o.text || 'Rows of the same thing in slightly different colours, all facing the front.', r: Math.max(1, hw) });
+  if (o.text !== false) p.item(0, Math.min(1.25, h * 0.8), d + 0.35, { label: o.label || 'Look at the shelf', text: o.text || 'Rows of the same thing in slightly different colours, all facing the front.', r: Math.max(1, hw), ...o.item });
   return p;
 }
 // A lit glass case with goods on glass shelves. o: { base (height of the cupboard under it), col,
