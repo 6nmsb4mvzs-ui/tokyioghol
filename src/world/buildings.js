@@ -1046,7 +1046,7 @@ export function buildFarSigns(b, sb, mb) {
       const w = Math.min(s.w, hgt / 4.2);
       F.use(sb).mat(0, 3.0, 0, thr).white();
       // blade perpendicular to the facade, double sided (LED blades are drawn by the screens)
-      if (!s.led) sb.sign(s.x, s.y0, s.out / 2 + 0.15, s.out, hgt, PI / 2, e, true, false);
+      if (!s.led) sb.sign(s.x, s.y0, s.out / 2 + 0.15, s.out, hgt, PI / 2, e, true);
       else { F.use(mb).mat(L.METAL).hex('#151518'); mb.box(s.x - 0.025, s.y0, 0.15, s.x + 0.025, s.y1, 0.15 + s.out); }
       F.use(mb).mat(L.METAL).hex('#2a2a2e');
       mb.box(s.x - 0.08, s.y0 - 0.1, 0, s.x + 0.08, s.y1 + 0.1, 0.2);
@@ -2499,7 +2499,7 @@ function parkingDetail(b, ctx, rng) {
   F.use(mb).mat(L.METAL).hex('#cfd2d4').cyl(0.4, 0, -0.3, 0.06, 0.06, 3.2, 6, 1);
   mb.reset();
   F.box(ctx, 0.33, 0, -0.37, 0.47, 3.2, -0.23);
-  F.use(ctx.sb).mat(0, 2.2, F_ALWAYS, 0).white().sign(0.4, 2.6, -0.24, 1.6, 0.8, 0, e, true, false);
+  F.use(ctx.sb).mat(0, 2.2, F_ALWAYS, 0).white().sign(0.4, 2.6, -0.24, 1.6, 0.8, 0, e, true);
   ctx.sb.reset();
   F.use(mb).mat(L.PAINT).hex('#e8c020').box(F.W - 1.2, 0, -0.6, F.W - 0.6, 1.5, -0.2);
   F.box(ctx, F.W - 1.2, 0, -0.6, F.W - 0.6, 1.5, -0.2);

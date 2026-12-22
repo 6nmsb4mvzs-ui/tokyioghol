@@ -1768,7 +1768,7 @@ export class World {
         // street name plate
         if (rng.chance(0.5)) {
           const pl = SIGN_BY_KEY['plaque_' + (this.city.districtAt(n.x, n.z).id)];
-          if (pl) { ctx.sb.at(x, 0, z, yaw + Math.PI).mat(0, 0.3, 0, 1).white().sign(0, 4.2, 0.105, 1.1, 0.42, 0, pl, true, false); ctx.sb.reset(); mb.at(x, 0, z, yaw + Math.PI).mat(L.METAL).hex('#6a6e72').box(-0.12, 4.38, -0.11, 0.12, 4.44, 0.1, { bottom: true }).reset(); }
+          if (pl) { ctx.sb.at(x, 0, z, yaw + Math.PI).mat(0, 0.3, 0, 1).white().sign(0, 4.2, 0.105, 1.1, 0.42, 0, pl, true); ctx.sb.reset(); mb.at(x, 0, z, yaw + Math.PI).mat(L.METAL).hex('#6a6e72').box(-0.12, 4.38, -0.11, 0.12, 4.44, 0.1, { bottom: true }).reset(); }
         }
       });
       // tactile paving + extra lamps at big crossings

@@ -1,5 +1,38 @@
 # Tokyo Nights: development log
 
+## v0.24.0: look in, walk through
+
+Shop fronts were flat pictures, some lifts ignored whoever stood in them, and a walk through the city
+met flickering surfaces, floating things, props without a body and places where one stuck on level ground.
+
+### What changed
+
+- **Shop windows (new: `shopglass.js`):** every painted shop front, restaurant, konbini, lobby and entrance hall is
+  a pane with a room behind it, worked out per pixel: shelves, tables, a counter, clothes rails, lamps. It costs no
+  geometry. Konbini, lobbies and entrance halls are lit all night, other places close. Rooms that are furnished for real
+  still take over close up.
+- **Lifts (`manager.js`):** the cabin tests its whole floor area, and a little beyond, for the player.
+- **Getting stuck (`player.js`, `slopes.js`, `kit.js`, `world.js`):** the slope test used to see the ground under a
+  flight of steps instead of the step one stands on, which barred the way up to raised plots. Entrance steps get
+  steeper or turn out toward the street where the pavement drops away. Gates sit at the head of the steps,
+  nothing is put in front of doors, and alleys stay passable.
+- **Doors nobody could reach (new: `tools/doors.mjs`, `noentry.js`):** a search with the player's own body walks from
+  every door to the street. 742 of 18,259 have no way out, nearly all in the middle of a block, and
+  have no room behind them any more.
+- **Flicker (z-fighting):** surfaces lying in one another were moved apart or left out.
+- **See-through, floating, no body:** street skirts, roofs and ground were closed, loose parts got a mount, and
+  props got colliders.
+- **Signs:** hanging signs, foot signs and place-name boards were mirrored on their back.
+
+### Checks
+
+- All 17,512 street-level rooms build without an error, and so do samples of upper floors, corridors and houses.
+- Lifts: more than 1,000 rides, each one noticed. Footbridges: 216 of 216 can be climbed. Stair streets: 49 of 50.
+  Alleys: all but one of about 2,000.
+- Overlapping surfaces in the same sample: 14,931 m² before, 162 m² after. Openings one can see through: 1,767 rays before, 143 after.
+- One view at dusk: 320 draw calls (322 before), 3.64 M triangles (3.56 M before).
+- Loading in the software renderer: 48 to 53 s, before 41 to 46 s. Not measured on a real graphics card.
+
 ## v0.23.0: colour on the walls
 
 Houses shared a handful of grey and beige walls, all stained to the same degree.

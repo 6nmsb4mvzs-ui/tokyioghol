@@ -467,9 +467,10 @@ function cityCompile(shader, material) {
           vec3 room = vec3(0.46, 0.43, 0.38);
           if (px < 0.1) room = mix(shopView(kind, vec3(clamp((su - lo) * bw, 0.01, W - 0.01), sv * gh, 0.0), rd, W, gh * 0.95, sd, px, sl), room, smoothstep(0.06, 0.1, px));
           // the lights are on while the place is open; after hours one is left on at the back
-          float open = step(h12(vec2(sd, 77.0)), uOcc * 1.35);
+          // (konbini never close, and lobbies and entrance halls are lit all night)
+          float open = kind == 4.0 || kind == 5.0 || kind == 7.0 ? 1.0 : step(h12(vec2(sd, 77.0)), uOcc * 1.35);
           float on = mix(1.0, mix(0.09, 1.0, open), uNight);
-          shopE = (room * mix(0.4, 0.42, uNight) + room * sl * 0.9) * on;
+          shopE = (room * mix(0.4, kind == 4.0 ? 0.72 : 0.5, uNight) + room * sl * 0.9) * on;
         }
         diffuseColor.rgb *= 1.0 - 0.97 * shopM;
       }

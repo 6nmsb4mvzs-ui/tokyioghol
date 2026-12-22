@@ -1,14 +1,14 @@
 {
-  "version": "0.23.0",
-  "build": 32,
+  "version": "0.24.0",
+  "build": 33,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-22",
   "notes": [
-    "New walls for houses: painted boards, render, ribbed metal, cedar, brick, shutters, timber frames, lattices, copper and glazed tiles",
-    "More colour: walls, roofs, front doors, window frames, garden walls and roller shutters follow a palette for each part of town",
-    "Every building has its own state of repair: many are clean now, some stay old and stained",
-    "Apartment doors along open corridors are coloured",
-    "The N on the small map points north, and light switches no longer sit on windows"
+    "Shop windows are real rooms now: shelves, tables, counters and lamps behind the glass, with depth when you walk past",
+    "Lifts notice you inside every time",
+    "No more getting stuck on flat ground: steps, gates, alleys, footbridges and stair streets were walked through one by one",
+    "Overlapping, flickering surfaces, see-through parts and floating things removed across the whole city",
+    "Props that you could walk through are solid, and hanging signs no longer read backwards from one side"
   ]
 }

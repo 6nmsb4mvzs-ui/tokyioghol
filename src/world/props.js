@@ -142,6 +142,11 @@ export function vending(ctx, x, z, yaw, count = 1) {
   if (!ctx.room(mx, mz, 0.45)) return;
   // (all of the row on the same level, not half on a raised plot)
   { const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)), hw = count * 0.5, rx = hw * c + 0.34 * s, rz = hw * s + 0.34 * c; if (!ctx.level({ x0: mx - rx, z0: mz - rz, x1: mx + rx, z1: mz + rz }, 0.3)) return; }
+  // (one machine to a place: a wall and the pavement in front of it may both have asked for one)
+  const spots = [], had = ctx.vends || (ctx.vends = []);
+  for (let k = 0; k < count; k++) { const o = (k - (count - 1) / 2) * 1.05; spots.push([mx + o * Math.cos(yaw), mz - o * Math.sin(yaw)]); }
+  if (spots.some((p) => had.some((q) => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < 0.81))) return;
+  had.push(...spots);
   const mb = ctx.mb, sb = ctx.sb, rng = ctx.rng;
   for (let k = 0; k < count; k++) {
     const ox = (k - (count - 1) / 2) * 1.05;
@@ -321,7 +326,7 @@ export function nobori(ctx, x, z, yaw) {
   ctx.mb.beam(0, 2.55, 0, 0.5, 2.55, 0, 0.02, 0.02);
   // the banner's free edge and foot flutter, its pole side stays on the pole
   ctx.sb.flexFn = (lx, ly) => Math.max(0, Math.min(1, lx / 0.5)) * 0.45 + Math.max(0, Math.min(1, (2.5 - ly) / 1.9)) * 0.2;
-  ctx.sb.at(x, 0, z, yaw).mat(0, 0.25, 0, 0.5).white().sign(0.26, 0.6, 0, 0.5, 1.9, 0, e, true, false);
+  ctx.sb.at(x, 0, z, yaw).mat(0, 0.25, 0, 0.5).white().sign(0.26, 0.6, 0, 0.5, 1.9, 0, e, true);
   ctx.sb.flexFn = null;
   ctx.mb.reset();
   post(ctx.mb, x, z, 0.05, 2.6);
@@ -363,7 +368,7 @@ export function plantPot(mb, x, z, s = 1, rng, y = 0) {
 export function roadSignPole(ctx, x, z, yaw, idx) {
   const e = SIGNS.roadsign[idx % SIGNS.roadsign.length];
   ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#c8cccf').cyl(0, 0, 0, 0.04, 0.04, 2.9, 5, 1);
-  ctx.sb.at(x, 0, z, yaw).mat(0, 0.15, 0, 1).white().sign(0, 2.25, 0.05, 0.62, 0.62, 0, e, true, false);
+  ctx.sb.at(x, 0, z, yaw).mat(0, 0.15, 0, 1).white().sign(0, 2.25, 0.05, 0.62, 0.62, 0, e, true);
   ctx.mb.reset();
   post(ctx.mb, x, z, 0.06, 2.9);
 }
