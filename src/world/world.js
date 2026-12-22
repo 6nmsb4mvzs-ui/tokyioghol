@@ -918,6 +918,12 @@ export class World {
     ctx.walkLift = liftW;
     ctx.walkY = (x, z) => liftW(x, 0, z);
     this.poolGround(gb);
+    // steps, railings and weep holes where the pads stand above the street (first, so that what
+    // is put out in an alley leaves a way past them)
+    ctx.setLift(null);
+    ctx.stoops = [];
+    for (const lot of ch.lots) for (const v of (lot.b && lot.b.venues) || []) if (v.stoop) ctx.stoops.push(v.Fp.wbox(v.stoop.x0, 0, 0, v.stoop.x1, 1, v.stoop.land + (v.stoop.n - 1) * v.stoop.tread));
+    for (const lot of ch.lots) slopeDetail(city, lot, ctx);
     // each building's detail sits on its pad
     // (on its own plot a building's things stand on that plot's pad, up to the very edge, where
     // a higher neighbour begins)
@@ -928,9 +934,7 @@ export class World {
       yield;
     }
     ctx.walkLift = liftW;
-    // steps, railings and weep holes where the pads stand above the street
     ctx.setLift(null);
-    for (const lot of ch.lots) slopeDetail(city, lot, ctx);
     ctx.rng = rng;
     // street furniture stands on the ground (pavements, yards, pads)
     ctx.setLift(liftW);
@@ -1032,7 +1036,7 @@ export class World {
     // occupied spots on the pavement so new props don't land on lamps, trees or each other
     const occ = [];
     const take = (x, z, r = 0.6) => occ.push(x, z, r);
-    const free = (x, z, r = 0.6) => { for (let i = 0; i < occ.length; i += 3) if (Math.hypot(occ[i] - x, occ[i + 1] - z) < r + occ[i + 2]) return false; return true; };
+    const free = (x, z, r = 0.6) => { for (let i = 0; i < occ.length; i += 3) if (Math.hypot(occ[i] - x, occ[i + 1] - z) < r + occ[i + 2]) return false; return ctx.room(x, z, Math.min(r, 0.85)); };
     // footbridge stairs claim their strip of pavement first
     for (const fb of city.footbridges) {
       if (fb.x < blk.x0 - 25 || fb.x > blk.x1 + 25 || fb.z < blk.z0 - 25 || fb.z > blk.z1 + 25) continue;
@@ -1192,7 +1196,8 @@ export class World {
         }
         if (sd.k === 'n' || sd.k === 'w') this.acrossCables(blk, sd, e, pos, ctx, blk.dtype === 'towers' || blk.dtype === 'upscale' ? 0 : 2 + Math.floor(len / (DIRTY_DT[blk.dtype] ? 9 : 14)));
         // lit standing signs outside the bars and snacks along nightlife alleys
-        if (blk.dtype === 'entertainment' || blk.dtype === 'neon' || blk.dtype === 'oldtown') {
+        // (in a narrow alley along one side only, the side the other clutter keeps to)
+        if ((blk.dtype === 'entertainment' || blk.dtype === 'neon' || blk.dtype === 'oldtown') && (e.w > 2.6 || sd.k === 'n' || sd.k === 'w')) {
           const srng = new RNG(blk.seed ^ 0x57a9 ^ sd.k.charCodeAt(0));
           const yawAlong = sd.ax === 'x' ? Math.PI / 2 : 0;
           for (let a = sd.a0 + srng.range(3, 7); a < sd.a1 - 3; a += srng.range(6, 12)) {
@@ -1212,7 +1217,8 @@ export class World {
         const nv = rng.int(1, 3);
         // (the row's front is at o, its backs 0.8 further in)
         const [vx0, vz0] = pos(a - nv * 0.525 - 0.05, o - 0.05), [vx1, vz1] = pos(a + nv * 0.525 + 0.05, o + 0.85);
-        if (!city.blockedAt(x, z, 3) && !city.onRiverPath(x, z, nv * 0.55 + 0.3) && !this.blockedByBuilding(x, z, blk) && !this.hitsBuilding(Math.min(vx0, vx1), Math.min(vz0, vz1), Math.max(vx0, vx1), Math.max(vz0, vz1), 0, 2)) {
+        const at = city.terrain.find(x, z);
+        if (at && at.kindT === 2 && !city.blockedAt(x, z, 3) && !city.onRiverPath(x, z, nv * 0.55 + 0.3) && !this.blockedByBuilding(x, z, blk) && !this.hitsBuilding(Math.min(vx0, vx1), Math.min(vz0, vz1), Math.max(vx0, vx1), Math.max(vz0, vz1), 0, 2)) {
           vending(ctx, x, z, yawOut, nv);
           take(x, z, 1.6);
           if (rng.chance(0.6)) { const [tx, tz] = pos(a + (rng.chance(0.5) ? 2 : -2), o - 0.3); if (openAir(ctx, tx - 0.45, 0, tz - 0.45, tx + 0.45, 0.9, tz + 0.45)) trashBins(ctx.mb, tx, tz, yawOut); }

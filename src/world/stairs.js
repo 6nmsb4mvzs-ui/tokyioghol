@@ -66,22 +66,41 @@ export function stairStatic(mb, e, fl) {
   mb.setLift(lf, lo);
 }
 
-// Near: the handrail down the middle (with breaks to cross over), its posts and colliders,
+// Near: the handrail (with breaks to cross over), its posts and colliders,
 // and a lamp at the top. ctx without lift.
 export function stairNear(ctx, e) {
   const F = frame(e), { P, n, tl, H } = F;
   const mb = ctx.mb;
   const L0 = e.s1 - e.s0;
   mb.reset().mat(L.METAL).hex('#8c949a');
+  // A wide flight has it down the middle, a narrow one along the side with fewer house doors,
+  // on the cheek wall: two people can still pass.
+  const mid = F.hw >= 1.65, T = ctx.city.terrain;
+  // does the plot beside the stair at (a, side) open onto it?
+  const doorAt = (a, sg) => {
+    const [x, z] = P(a, sg * (F.hw + 0.3)), l = T.lotAt(x, z);
+    return !!(l && l.b && l.front === (F.ax ? (sg < 0 ? 's' : 'n') : (sg < 0 ? 'e' : 'w')));
+  };
+  let side = 0, cut = null;
+  if (!mid) {
+    const N = Math.ceil(L0 / 0.5), count = [-1, 1].map((sg) => { let k = 0; for (let q = 0; q <= N; q++) if (doorAt(e.s0 + (L0 * q) / N, sg)) k++; return k; });
+    side = count[0] < count[1] ? -1 : count[1] < count[0] ? 1 : hashF(e.id, 9) < 0.5 ? -1 : 1;
+    cut = (a) => doorAt(a, side);
+  }
+  const off = side * (F.hw - 0.1), up = mid ? 0 : 0.2;      // (on top of the cheek wall)
   // runs of at most 9 m, 1.4 m gaps (and none in the first and last metre)
   const runs = [];
-  for (let a = e.s0 + 1.0; a < e.s1 - 1.6;) {
+  if (mid) for (let a = e.s0 + 1.0; a < e.s1 - 1.6;) {
     const b = Math.min(e.s1 - 1.0, a + 9);
     if (b - a > 1.5) runs.push([a, b]);
     a = b + 1.4;
+  } else {
+    let a0 = null;
+    for (let a = e.s0 + 0.9; a < e.s1 - 0.8; a += 0.3) { if (cut(a)) { if (a0 !== null && a - 0.4 - a0 > 1.5) runs.push([a0, a - 0.4]); a0 = null; } else if (a0 === null) a0 = a + (runs.length ? 0.2 : 0); }
+    if (a0 !== null && e.s1 - 0.9 - a0 > 1.5) runs.push([a0, e.s1 - 0.9]);
   }
   // and a gap in front of each door that opens onto the stair (plan.js)
-  for (const ad of e.doorAs || []) {
+  if (mid) for (const ad of e.doorAs || []) {
     for (let i = runs.length - 1; i >= 0; i--) {
       const [a, b] = runs[i];
       if (b <= ad - 1.1 || a >= ad + 1.1) continue;
@@ -92,13 +111,13 @@ export function stairNear(ctx, e) {
   const tread = (a) => H(Math.min(n, Math.max(1, Math.floor((a - e.s0) / tl) + 1)));
   for (const [a, b] of runs) {
     const ya = F.ramp(a) + 0.86, yb = F.ramp(b) + 0.86;
-    const [xa, za] = P(a, 0), [xb, zb] = P(b, 0);
+    const [xa, za] = P(a, off), [xb, zb] = P(b, off);
     mb.pipe(xa, ya, za, xb, yb, zb, 0.024, 6);
     // posts every ~2.4 m, standing on their treads
     const np = Math.max(1, Math.round((b - a) / 2.4));
     for (let q = 0; q <= np; q++) {
-      const t = a + ((b - a) * q) / np, [x, z] = P(t, 0);
-      const y0 = tread(t), y1 = F.ramp(t) + 0.86;
+      const t = a + ((b - a) * q) / np, [x, z] = P(t, off);
+      const y0 = tread(t) + up, y1 = F.ramp(t) + 0.86;
       mb.pipe(x, y0, z, x, y1, z, 0.022, 6);
     }
     // a lower rail for children
@@ -109,7 +128,7 @@ export function stairNear(ctx, e) {
   // a lamp on a short post at each end (on the left side looking up)
   if (L0 > 14) {
     for (const end of [0, 1]) {
-      const a = end ? e.s1 - 0.6 : e.s0 + 0.6, o = (F.hw - 0.1) * (hashF(e.id, 5) < 0.5 ? 1 : -1);
+      const a = end ? e.s1 - 0.6 : e.s0 + 0.6, o = (F.hw - 0.1) * (side ? -side : hashF(e.id, 5) < 0.5 ? 1 : -1);
       const [x, z] = P(a, o);
       const y = tread(a) + 0.22;
       mb.mat(L.METAL).hex('#4a4e52').cyl(x, y, z, 0.05, 0.05, 2.9, 6, 0);

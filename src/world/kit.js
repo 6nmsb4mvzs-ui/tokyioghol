@@ -309,6 +309,38 @@ export class BuildCtx {
     const k = Math.min(this.walkY(x, z), this.walkY(x - r, z - r), this.walkY(x + r, z - r), this.walkY(x + r, z + r), this.walkY(x - r, z + r));
     return this.withLift(() => k, cb);
   }
+  // May a thing of radius r stand at (x, z)? Not on a stair street, and in a narrow alley only
+  // where a person still gets past it and whatever else stands there already (0.78 m).
+  room(x, z, r = 0.4) { return this.roomFor(x - r, z - r, x + r, z + r); }
+  roomFor(x0, z0, x1, z1) {
+    const city = this.city, T = city && city.terrain, x = (x0 + x1) / 2, z = (z0 + z1) / 2, rx = (x1 - x0) / 2, rz = (z1 - z0) / 2;
+    if (!T || !T.find) return true;
+    if (rx < 1 && rz < 1 && city.onStair(x, z, Math.min(rx, rz, 0.5))) return false;
+    let o = T.find(x, z);
+    if (!o || o.kindT !== 1) for (const [dx, dz] of [[rx, 0], [-rx, 0], [0, rz], [0, -rz]]) { const q = T.find(x + dx, z + dz); if (q && q.kindT === 1) { o = q; break; } }
+    if (!o || o.kindT !== 1 || !o.road || o.road.w > 3.4) return true;
+    const X = o.road.axis === 'x', c = o.road.c, hw = o.road.w / 2, a0 = (X ? x0 : z0) - 0.45, a1 = (X ? x1 : z1) + 0.45;
+    const g0 = T.groundY(X ? a0 : c, X ? c : a0), g1 = T.groundY(X ? a1 : c, X ? c : a1), glo = Math.min(g0, g1), ghi = Math.max(g0, g1);
+    const iv = [[(X ? z0 : x0) - c, (X ? z1 : x1) - c]];
+    // (the stoops up to doors along the alley, built or not yet: world.js loadJob)
+    for (const q of this.stoops || []) {
+      if (X ? q.x1 < a0 || q.x0 > a1 : q.z1 < a0 || q.z0 > a1) continue;
+      const o0 = (X ? q.z0 : q.x0) - c, o1 = (X ? q.z1 : q.x1) - c;
+      if (o1 > -hw && o0 < hw) iv.push([o0, o1]);
+    }
+    for (const q of this.cols) {
+      if (q.t === 1 || q.y1 <= glo + 0.5 || q.y0 >= ghi + 1.6) continue;
+      const l0 = X ? q.x0 : q.z0, l1 = X ? q.x1 : q.z1;
+      if (l1 < a0 || l0 > a1) continue;
+      const o0 = (X ? q.z0 : q.x0) - c, o1 = (X ? q.z1 : q.x1) - c;
+      if (o1 < -hw || o0 > hw) continue;
+      iv.push([o0, o1]);
+    }
+    iv.sort((p, q) => p[0] - q[0]);
+    let at = -hw, gap = 0;
+    for (const [p, q] of iv) { gap = Math.max(gap, Math.min(p, hw) - at); at = Math.max(at, q); }
+    return Math.max(gap, hw - at) >= 0.78;
+  }
   // props that stand on the walkable surface (a kerb over a block's or a pad's lift base)
   stand(cb) { return this.walkLift ? this.withLift(this.walkLift, cb) : cb(); }
   // lift range of a footprint: [min at y0, max at y1] over its corners and centre

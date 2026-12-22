@@ -1515,6 +1515,7 @@ function lanternRow(ctx, F, x0, x1, y, rng, thr) {
 
 // a lit sign on a foot before a door: a thin box, lettered on both sides
 export function footSign(ctx, F, x, z, w, h, e, em, thr) {
+  if (!ctx.room(F.wx(x, z), F.wz(x, z), 0.35)) return;
   ctx.standAt(F.wx(x, z), F.wz(x, z), 0.15, () => {
     F.use(ctx.mb).mat(L.METAL).hex('#2a2a2c').box(x - w / 2 - 0.05, 0, z - 0.14, x + w / 2 + 0.05, 0.07, z + 0.14).box(x - w / 2 - 0.025, 0.07, z - 0.05, x + w / 2 + 0.025, 0.13 + h, z + 0.05);
     F.use(ctx.sb).mat(0, em, 0, thr).white().sign(x, 0.1, z + 0.054, w, h, 0, e, false).sign(x, 0.1, z - 0.054, w, h, PI, e, false);
@@ -2377,7 +2378,10 @@ function konbiniDetail(b, ctx, rng) {
   F.light(ctx, F.W / 2, 3.0, 1.0, lin('#f4f8ff'), 4, 14, 0, { always: true, pool: Math.min(9, F.W * 0.6), halo: 0, poolI: 0.9, sx: 1.4, sz: 0.9, pz: 0 });
   // trash bins, bike rack, standing pole sign
   ctx.stand(() => trashBins(mb, F.wx(F.W - 1.6, 0.6), F.wz(F.W - 1.6, 0.6), F.yaw));
-  for (let i = 0; i < rng.int(2, 6); i++) bicycle(mb, F.wx(0.8 + i * 0.7, 2.2), F.wz(0.8 + i * 0.7, 2.2), F.yaw + PI / 2, rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
+  // (where the street begins right before the shop: a few along the wall, not a row out on the road)
+  const out = (z) => { const o = ctx.city.terrain.find(F.wx(2, z), F.wz(2, z)); return !!o && o.kindT !== 2; };
+  const flush = out(2.95), nb = rng.int(2, 6);
+  for (let i = 0; i < (flush ? Math.min(nb, 2) : nb); i++) bicycle(mb, flush ? F.wx(1.0 + i * 1.7, 0.42) : F.wx(0.8 + i * 0.7, 2.2), flush ? F.wz(1.0 + i * 1.7, 0.42) : F.wz(0.8 + i * 0.7, 2.2), F.yaw + (flush ? 0 : PI / 2), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']));
   const Fl = Frame.forRect(b.lot, b.front);
   const free = Fl.D - F.D - 0.3;
   if (free > 5) {

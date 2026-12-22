@@ -646,5 +646,9 @@ export function gradeCity(city) {
   // the surface a plot's own things stand on: its pad, right up to the plot's edge
   T.walkLot = (lot, walk) => (x, y, z) => (x > lot.x0 - 0.03 && x < lot.x1 + 0.03 && z > lot.z0 - 0.03 && z < lot.z1 + 0.03 && lot.pad !== undefined ? lot.pad + CURB_T : walk(x, y, z));
   T.liftConst = (c) => () => c;
+  // on a stair street (within r of one): nothing is put down there, the steps stay clear
+  const anyStair = edges.some((e) => e.stair);
+  const stairAt = (x, z) => { const o = find(x, z); return !!(o && o.kindT === 1 && o.stair); };
+  city.onStair = (x, z, r = 0.3) => anyStair && (stairAt(x, z) || stairAt(x - r, z) || stairAt(x + r, z) || stairAt(x, z - r) || stairAt(x, z + r));
   return T;
 }

@@ -456,27 +456,57 @@ function groundStation(city, ctx, l, st) {
   const F = new LF(st.x, st.z, st.dirx, st.dirz);
   const PH = 0.95, A = 42;
   const p0 = 3.75, p1 = 7.6;
-  const box = (a0, y0, o0, a1, y1, o1, col = true) => { F.use(mb).box(a0, y0, o0, a1, y1, o1); mb.reset(); if (col) F.col(ctx, a0, y0, o0, a1, y1, o1); };
-  // which side has room for the station building
-  const free = (sg) => {
-    let bad = 0;
-    for (let a = -10; a <= 10; a += 4) for (const o of [9, 12.5, 16]) { const [x, z] = F.p(a, sg * o); if (groundKind(city, x, z) !== 'land') bad++; }
-    return bad;
+  // The streets that cross the line within the length of a station keep their way: the platform
+  // is in pieces between them, each with a ramp down at both ends (and room for the crossing's
+  // signals beside the road).
+  const pieces = (sg) => {
+    const E = A + 6.5, out = [];
+    const road = (a) => { for (const o of [p0, 5, 6.3, p1]) { const [x, z] = F.p(a, sg * o); if (inGrid(city, x, z, 0.3) || crossRoadSD(city, x, z) < 0.3) return true; } return false; };
+    let u = null;
+    const add = (a, b) => {
+      if (a > -E) a += 2.2;
+      if (b < E) b -= 2.2;
+      if (b - a < 15) return;
+      const r0 = a > -E ? 4.2 : 6.5, r1 = b < E ? 4.2 : 6.5;
+      out.push({ a0: a + r0, a1: b - r1, r0, r1 });
+    };
+    for (let a = -E; a <= E + 1e-6; a += 0.25) { const f = !road(a); if (f && u === null) u = a; if (!f && u !== null) { add(u, a - 0.25); u = null; } }
+    if (u !== null) add(u, E);
+    return out;
   };
-  const bs = free(1) <= free(-1) ? 1 : -1;
+  const box = (a0, y0, o0, a1, y1, o1, col = true) => { F.use(mb).box(a0, y0, o0, a1, y1, o1); mb.reset(); if (col) F.col(ctx, a0, y0, o0, a1, y1, o1); };
+  // which side has room for the station building, and how wide it can be there (no house stands
+  // within 10 m of the middle: layout.js clearRails)
+  const front = (sg) => {
+    let best = [0, 0], u = null;
+    for (let a = -10; a <= 10.01; a += 0.5) {
+      let ok = a < 10;
+      for (let o = p1; ok && o <= p1 + 11; o += 1.7) { const [x, z] = F.p(a, sg * o); if (groundKind(city, x, z) === 'road' || groundKind(city, x, z) === 'water' || groundKind(city, x, z) === 'sea') ok = false; }
+      if (ok && u === null) u = a;
+      if (!ok && u !== null) { if (a - 0.5 - u > best[1] - best[0]) best = [u, a - 0.5]; u = null; }
+    }
+    return best;
+  };
+  const fr = { 1: front(1), '-1': front(-1) }, bs = fr[1][1] - fr[1][0] >= fr[-1][1] - fr[-1][0] ? 1 : -1;
   for (const sg of [-1, 1]) {
     const o0 = sg > 0 ? p0 : -p1, o1 = sg > 0 ? p1 : -p0;
+    const runs = pieces(sg), on = (a, m = 1) => runs.some((q) => a > q.a0 + m && a < q.a1 - m);
+    // positions along the platform: those that lie on a piece of it, else its middle
+    const spots = (list, m) => { const k = list.filter((a) => on(a, m)); if (k.length || !runs.length) return k; const q = runs.reduce((p, n) => (n.a1 - n.a0 > p.a1 - p.a0 ? n : p)); return [(q.a0 + q.a1) / 2]; };
+    for (const { a0, a1, r0, r1 } of runs) {
     // platform body (with a coping edge) and its colliders
     mb.reset().mat(L.CONCRETE).hex('#bcb8b0');
-    box(-A, 0, o0, A, PH, o1, false);
-    F.col(ctx, -A, 0, o0, A, PH, o1);
-    F.use(mb).mat(L.PLAZA, 0, F_GROUND).hex('#cfccc4').box(-A, PH, o0, A, PH + 0.02, o1, { sides: 0 });
-    mb.mat(L.TACTILE).hex('#f0c419').box(-A, PH + 0.02, sg > 0 ? p0 + 0.5 : -p0 - 0.8, A, PH + 0.03, sg > 0 ? p0 + 0.8 : -p0 - 0.5, { sides: 0 });
-    mb.mat(L.WHITE).hex('#f0f0ee').box(-A, PH + 0.02, sg > 0 ? p0 : -p0 - 0.15, A, PH + 0.03, sg > 0 ? p0 + 0.15 : -p0, { sides: 0 });
+    box(a0, 0, o0, a1, PH, o1, false);
+    F.col(ctx, a0, 0, o0, a1, PH, o1);
+    // (square at the ends too)
+    for (const [e, d] of [[a0, 1], [a1, -1]]) for (let k = 0; k < 4; k++) { const q0 = F.p(e + d * (0.3 + k * 0.55), o0 + 0.3), q1 = F.p(e + d * (0.3 + k * 0.55), o1 - 0.3); ctx.seg(q0[0], q0[1], q1[0], q1[1], 0, PH, 0.3); }
+    F.use(mb).mat(L.PLAZA, 0, F_GROUND).hex('#cfccc4').box(a0, PH, o0, a1, PH + 0.02, o1, { sides: 0 });
+    mb.mat(L.TACTILE).hex('#f0c419').box(a0, PH + 0.02, sg > 0 ? p0 + 0.5 : -p0 - 0.8, a1, PH + 0.03, sg > 0 ? p0 + 0.8 : -p0 - 0.5, { sides: 0 });
+    mb.mat(L.WHITE).hex('#f0f0ee').box(a0, PH + 0.02, sg > 0 ? p0 : -p0 - 0.15, a1, PH + 0.03, sg > 0 ? p0 + 0.15 : -p0, { sides: 0 });
     mb.reset();
     // ramps at both ends down to the track crossing / the street
     for (const end of [-1, 1]) {
-      const aE = end * A, aR = end * (A + 6.5);
+      const aE = end > 0 ? a1 : a0, aR = end > 0 ? a1 + r1 : a0 - r0, RL = end > 0 ? r1 : r0;
       F.use(mb).mat(L.CONCRETE).hex('#c4c0b8');
       const [ia, ib] = end > 0 ? [aE, aR] : [aR, aE];
       const ya = end > 0 ? PH : CURB, yb = end > 0 ? CURB : PH;
@@ -489,32 +519,39 @@ function groundStation(city, ctx, l, st) {
         const t = (k + 0.5) / steps;
         const a = aE + (aR - aE) * t, y = PH + (CURB - PH) * t;
         const e0 = F.p(a, o0 + 0.2), e1 = F.p(a, o1 - 0.2);
-        ctx.seg(e0[0], e0[1], e1[0], e1[1], 0, y, 6.5 / steps / 2 + 0.05);
+        ctx.seg(e0[0], e0[1], e1[0], e1[1], 0, y, RL / steps / 2 + 0.05);
       }
     }
     // fence along the back of the platform
     mb.reset().mat(L.METAL).hex('#8a9096');
     const fo = sg > 0 ? p1 - 0.06 : -p1 + 0.06;
     F.use(mb);
-    mb.box(-A, PH + 1.05, fo - 0.04, A, PH + 1.12, fo + 0.04);
-    for (let a = -A; a <= A; a += 2.5) mb.box(a - 0.04, PH, fo - 0.04, a + 0.04, PH + 1.12, fo + 0.04);
+    mb.box(a0, PH + 1.05, fo - 0.04, a1, PH + 1.12, fo + 0.04, { bottom: true });
+    for (let k = 0, n = Math.max(1, Math.round((a1 - a0) / 2.5)); k <= n; k++) { const a = a0 + 0.04 + ((a1 - a0 - 0.08) * k) / n; mb.box(a - 0.04, PH, fo - 0.04, a + 0.04, PH + 1.12, fo + 0.04); }
     mb.reset();
-    const f0 = F.p(-A, fo), f1 = F.p(A, fo);
+    const f0 = F.p(a0, fo), f1 = F.p(a1, fo);
     ctx.seg(f0[0], f0[1], f1[0], f1[1], PH, PH + 1.12, 0.08);
     // canopy over the middle of the platform
     mb.mat(L.METAL).hex('#7a8288');
-    for (let a = -18; a <= 18; a += 9) box(a - 0.12, PH, sg * (p1 - 0.8) - 0.12, a + 0.12, PH + 3.1, sg * (p1 - 0.8) + 0.12);
-    F.use(mb).mat(L.ROOF_METAL).hex('#8e969c').box(-20, PH + 3.1, sg > 0 ? p0 + 0.2 : -p1 - 0.3, 20, PH + 3.3, sg > 0 ? p1 + 0.3 : -p0 - 0.2, { bottom: true });
-    mb.mat(L.PAINT, 0.32, F_ALWAYS).hex('#dfe3e6').box(-20, PH + 3.07, sg > 0 ? p0 + 0.3 : -p1 - 0.2, 20, PH + 3.09, sg > 0 ? p1 + 0.2 : -p0 - 0.3, { sides: 0, top: false, bottom: true });
-    mb.mat(L.PAINT).hex(l.color).box(-20, PH + 2.95, sg > 0 ? p0 + 0.2 : -p0 - 0.28, 20, PH + 3.1, sg > 0 ? p0 + 0.28 : -p0 - 0.2, { bottom: true });
+    const c0 = Math.max(-20, a0 + 0.5), c1 = Math.min(20, a1 - 0.5);
+    if (c1 - c0 < 6) continue;
+    for (let k = 0, n = Math.max(1, Math.round((c1 - c0 - 4) / 9)); k <= n; k++) { const a = c0 + 2 + ((c1 - c0 - 4) * k) / n; box(a - 0.12, PH, sg * (p1 - 0.8) - 0.12, a + 0.12, PH + 3.1, sg * (p1 - 0.8) + 0.12); }
+    F.use(mb).mat(L.ROOF_METAL).hex('#8e969c').box(c0, PH + 3.1, sg > 0 ? p0 + 0.2 : -p1 - 0.3, c1, PH + 3.3, sg > 0 ? p1 + 0.3 : -p0 - 0.2, { bottom: true });
+    mb.mat(L.PAINT, 0.32, F_ALWAYS).hex('#dfe3e6').box(c0 + 0.1, PH + 3.07, sg > 0 ? p0 + 0.3 : -p1 - 0.2, c1 - 0.1, PH + 3.09, sg > 0 ? p1 + 0.2 : -p0 - 0.3, { sides: 0, top: false, bottom: true });
+    mb.mat(L.PAINT).hex(l.color).box(c0, PH + 2.95, sg > 0 ? p0 + 0.2 : -p0 - 0.28, c1, PH + 3.1, sg > 0 ? p0 + 0.28 : -p0 - 0.2, { bottom: true });
     mb.reset();
-    for (const a of [-12, 0, 12]) {
+    }
+    const roofed = runs.map((q) => ({ a0: Math.max(-20, q.a0 + 0.5), a1: Math.min(20, q.a1 - 0.5) })).filter((q) => q.a1 - q.a0 >= 6);
+    const under = (a, m) => roofed.some((q) => a > q.a0 + m && a < q.a1 - m);
+    // (a lamp, a board under each piece of roof at least)
+    const hung = (list, m) => { const k = list.filter((a) => under(a, m)); for (const q of roofed) if (!k.some((a) => a > q.a0 && a < q.a1)) k.push((q.a0 + q.a1) / 2); return k; };
+    for (const a of hung([-12, 0, 12], 1.4)) {
       F.use(mb).mat(L.WHITE, 1.5, 0, 0.05).hex('#f4f8ff').box(a - 1.2, PH + 3.02, sg * (p0 + 1.6) - 0.08, a + 1.2, PH + 3.08, sg * (p0 + 1.6) + 0.08, { bottom: true });
       mb.reset();
       F.light(ctx, a, PH + 2.9, sg * (p0 + 1.6), lin('#eef4ff'), 1.6, 9, 0.05, { pool: 3.5, groundY: PH + 0.02, halo: 0.35, haloI: 0.4 });
     }
     const e = SIGN_BY_KEY['station_' + st.id];
-    if (e) for (const a of [-10, 10]) {
+    if (e) for (const a of hung([-10, 10], 1.6)) {
       sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.6, 0, 0.05).white();
       boardFaces(sb, city, st, F, a, PH + 2.05, sg * (p0 + 0.9), sg, e, mb, PH + 3.1);
       sb.reset();
@@ -522,46 +559,52 @@ function groundStation(city, ctx, l, st) {
     // exit signs over both ends of the platform, toward the ramps
     const ex = SIGN_BY_KEY.exitsign;
     if (ex) for (const end of [-1, 1]) {
-      const a = end * (A - 5), o = sg * (p0 + 1.9);
+      const q = runs[end > 0 ? runs.length - 1 : 0];
+      if (!q) continue;
+      const a = end > 0 ? q.a1 - 5 : q.a0 + 5, o = sg * (p0 + 1.9);
       sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.4, 0, 0.05).white();
       sb.sign(a, PH + 2.35, o, 1.1, 1.1 / ex.aspect, end > 0 ? -Math.PI / 2 : Math.PI / 2, ex, true);
       sb.reset();
       F.use(mb).mat(L.METAL).hex('#555');
       const y1 = PH + 2.35 + 1.1 / ex.aspect;
-      if (Math.abs(a) < 19.5) for (const d of [-0.45, 0.45]) mb.box(a - 0.015, y1, o + d - 0.015, a + 0.015, PH + 3.1, o + d + 0.015);
+      if (under(a, 0.3)) for (const d of [-0.45, 0.45]) mb.box(a - 0.015, y1, o + d - 0.015, a + 0.015, PH + 3.1, o + d + 0.015);
       // (past the end of the roof: on a frame of its own)
       else { for (const d of [-0.62, 0.62]) mb.box(a - 0.04, PH, o + d - 0.04, a + 0.04, y1 + 0.12, o + d + 0.04); mb.box(a - 0.035, y1 + 0.02, o - 0.6, a + 0.035, y1 + 0.1, o + 0.6, { bottom: true }); for (const d of [-0.45, 0.45]) mb.box(a - 0.015, y1 - 0.02, o + d - 0.015, a + 0.015, y1 + 0.03, o + d + 0.015); const q = [F.p(a, o - 0.62), F.p(a, o + 0.62)]; for (const p of q) ctx.seg(p[0], p[1], p[0], p[1], PH, y1, 0.05); }
       mb.reset();
     }
     mb.mat(L.WOOD).hex('#8a6a4a');
-    for (const a of [-8, 8]) box(a - 1.1, PH, sg * (p1 - 0.9) - 0.22, a + 1.1, PH + 0.45, sg * (p1 - 0.9) + 0.22);
+    for (const a of spots([-8, 8], 1.6)) box(a - 1.1, PH, sg * (p1 - 0.9) - 0.22, a + 1.1, PH + 0.45, sg * (p1 - 0.9) + 0.22);
   }
   // walkway across the tracks at one end (station crossing)
   {
     const aW = -A - 3.2;
-    F.use(mb).mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#6a6a68').box(aW - 1.5, 0.3, -p0, aW + 1.5, 0.4, p0, { sides: 0 });
+    if (![-p0, 0, p0].some((o) => { const [x, z] = F.p(aW, o); return inGrid(city, x, z, 1.8) || crossRoadSD(city, x, z) < 1.8; })) F.use(mb).mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#6a6a68').box(aW - 1.5, 0.3, -p0, aW + 1.5, 0.4, p0, { sides: 0 });
     mb.reset();
   }
   // station building on the freer side
   {
     const o0 = bs * (p1 + 0.6), o1 = bs * (p1 + 8.2);
     const lo = Math.min(o0, o1), hi = Math.max(o0, o1);
+    const bm = (fr[bs][0] + fr[bs][1]) / 2, bw = Math.min(9, (fr[bs][1] - fr[bs][0]) / 2 - 0.4);
+    if (bw < 3.5) return;
     mb.reset().mat(L.F_TILE_BEIGE).hex('#ffffff');
-    F.use(mb).box(-9, 0, lo, 9, 7.2, hi, { tile: 3.4, top: false });
-    mb.mat(L.ROOF_CONCRETE).hex('#c8c4bc').box(-9.3, 7.2, lo - 0.3, 9.3, 7.5, hi + 0.3);
+    F.use(mb).box(bm - bw, 0, lo, bm + bw, 7.2, hi, { tile: 3.4, top: false });
+    mb.mat(L.ROOF_CONCRETE).hex('#c8c4bc').box(bm - bw - 0.3, 7.2, lo - 0.3, bm + bw + 0.3, 7.5, hi + 0.3, { bottom: true });
+    const gw = Math.min(5, bw - 1.2);
     // glazed entrance and a canopy towards the street
     const of = bs > 0 ? hi + 0.02 : lo - 0.02;
-    mb.mat(L.G_LOBBY, 1.2, 0, 0.6).hex('#ffffff').box(-5, 0.14, Math.min(of, of + bs * 0.04), 5, 3.2, Math.max(of, of + bs * 0.04));
-    mb.mat(L.PAINT).hex(l.color).box(-6, 3.4, Math.min(of, of + bs * 2.4), 6, 3.7, Math.max(of, of + bs * 2.4), { bottom: true });
+    mb.mat(L.G_LOBBY, 1.2, 0, 0.6).hex('#ffffff').box(bm - gw, 0.14, Math.min(of, of + bs * 0.04), bm + gw, 3.2, Math.max(of, of + bs * 0.04));
+    mb.mat(L.PAINT).hex(l.color).box(bm - gw - 1, 3.4, Math.min(of, of + bs * 2.4), bm + gw + 1, 3.7, Math.max(of, of + bs * 2.4), { bottom: true });
     mb.reset();
-    F.col(ctx, -9, 0, lo, 9, 7.5, hi);
+    F.col(ctx, bm - bw, 0, lo, bm + bw, 7.5, hi);
     const big = SIGN_BY_KEY['stationbig_' + st.id];
     if (big) {
       sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 2.0, F_ALWAYS, 0).white();
-      sb.sign(0, 4.4, bs > 0 ? hi + 0.05 : lo - 0.05, 9, 9 / big.aspect, bs > 0 ? 0 : Math.PI, big, false);
+      const w = Math.min(9, bw * 2 - 0.8);
+      sb.sign(bm, 4.4, bs > 0 ? hi + 0.05 : lo - 0.05, w, w / big.aspect, bs > 0 ? 0 : Math.PI, big, false);
       sb.reset();
     }
-    F.light(ctx, 0, 3.2, bs * (p1 + 10.4), lin('#fff0d8'), 1.6, 9, 0.05, { pool: 4, halo: 0.3, haloI: 0.3 });
+    F.light(ctx, bm, 3.2, bs * (p1 + 10.4), lin('#fff0d8'), 1.6, 9, 0.05, { pool: 4, halo: 0.3, haloI: 0.3 });
   }
 }
 

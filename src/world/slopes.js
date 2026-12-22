@@ -54,13 +54,28 @@ export function slopeDetail(city, lot, ctx) {
     // --- entrance steps at the middle of the front, if the pad stands above the pavement
     const F = E[lot.front], [ax, az, bx, bz, nx, nz] = F;
     const len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
-    const mid = len / 2, mx = ax + tx * mid + nx * 0.35, mz = az + tz * mid + nz * 0.35;
+    let mid = len / 2;
+    const mx = ax + tx * mid + nx * 0.35, mz = az + tz * mid + nz * 0.35;
     const g = outside(mx, mz), h = top - g;
     if (h > 0.22 && h < 4 && len > 4) {
       mb.setLift(null).reset();
       const n = Math.max(2, Math.round(h / RISE)), r = h / n;
       const sh = hashF(lot.id, 7, 3);
       const stone = homely ? (sh < 0.5 ? '#a9a59c' : '#b5aea0') : '#a4a29c';
+      const gA = outside(ax + nx * 0.6, az + nz * 0.6), gB = outside(bx + nx * 0.6, bz + nz * 0.6);
+      let dir = gB > gA ? 1 : -1;
+      const rd = T.find(ax + tx * mid + nx * 0.4, az + tz * mid + nz * 0.4), W = rd && rd.road && rd.road.w < 3 ? 0.8 : 1.05;   // (a narrow alley keeps room to pass)
+      // in an alley: not right across from other steps, where nobody would get through
+      if (rd && rd.road && rd.road.w <= 3.4) {
+        const w = Math.min(1.1, len * 0.15);
+        const fits = (m, d) => {
+          const a = h <= 0.8 ? m - w : d > 0 ? m - 0.6 : m - 0.6 - (n - 1) * TREAD, b = h <= 0.8 ? m + w : d > 0 ? m + 0.6 + (n - 1) * TREAD : m + 0.6;
+          if (a < 0.25 || b > len - 0.25) return false;
+          const q = edgeBox(F, a, b, 0.06, h <= 0.8 ? 0.06 + (n - 1) * TREAD : 0.06 + W);
+          return ctx.roomFor(q[0], q[1], q[2], q[3]);
+        };
+        find: for (let k = 0; k < len / 2; k += 0.6) for (const s of k ? [1, -1] : [1]) for (const d of [dir, -dir]) if (fits(mid + s * k, d)) { mid += s * k; dir = d; break find; }
+      }
       if (h <= 0.8) {
         // a short flight straight out onto the pavement
         const w = Math.min(2.2, len * 0.3), a = mid - w / 2, b = mid + w / 2;
@@ -74,8 +89,6 @@ export function slopeDetail(city, lot, ctx) {
       } else {
         // taller pads: a flight along the wall, down from a landing at the door toward the
         // higher end of the pavement, with a handrail on the open side
-        const gA = outside(ax + nx * 0.6, az + nz * 0.6), gB = outside(bx + nx * 0.6, bz + nz * 0.6);
-        const dir = gB > gA ? 1 : -1, W = 1.05;
         const land0 = mid - 0.6, land1 = mid + 0.6;
         const [lx0, lz0, lx1, lz1] = edgeBox(F, land0, land1, 0.06, 0.06 + W);
         const lyb = Math.min(outside(lx0, lz0), outside(lx1, lz1)) - 0.12;

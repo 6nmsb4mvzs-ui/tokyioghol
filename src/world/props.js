@@ -138,6 +138,7 @@ export function wire(mb, a, b, sag = 0.5, thick = 0.035) {
 }
 
 export function vending(ctx, x, z, yaw, count = 1) {
+  if (!ctx.room(x - 0.4 * Math.sin(yaw), z - 0.4 * Math.cos(yaw), 0.45)) return;
   const mb = ctx.mb, sb = ctx.sb, rng = ctx.rng;
   for (let k = 0; k < count; k++) {
     const ox = (k - (count - 1) / 2) * 1.05;
@@ -282,6 +283,7 @@ export function chochin(ctx, x, y, z, thr, big = 1, kind = 'lantern', to = 0, ar
 
 // parked bicycles (bike.js); a parked bicycle is in the way along its whole length
 export function bicycle(mb, x, z, yaw, color) {
+  if (mb.ctx && !mb.ctx.room(x, z, 0.4)) return false;
   if (!drawBicycle(mb, x, z, yaw, color)) return false;
   segL(mb, x, z, yaw, -0.72, 0, 0.72, 0, 0.21, 1.2);
   return true;
@@ -309,6 +311,7 @@ export function trafficMirror(ctx, x, z, yaw) {
 
 // (a flag on a pole; none where its cloth would hang in the house next door)
 export function nobori(ctx, x, z, yaw) {
+  if (!ctx.room(x, z, 0.2)) return;
   const e = SIGNS.nobori[Math.floor(ctx.rng.next() * SIGNS.nobori.length)], tx = x + 0.58 * Math.cos(yaw), tz = z - 0.58 * Math.sin(yaw);
   if (!openAir(ctx, Math.min(x, tx) - 0.06, 0.3, Math.min(z, tz) - 0.06, Math.max(x, tx) + 0.06, 2.6, Math.max(z, tz) + 0.06)) return;
   ctx.mb.at(x, 0, z, yaw).mat(L.METAL).hex('#cfd2d4').cyl(0, 0, 0, 0.025, 0.025, 2.6, 4, 1);

@@ -304,8 +304,8 @@ function buildStation(city, ctx, st) {
     }
   }
   use().mat(L.F_BLANK).hex('#e4e0d8');
-  // (the back wall stops short of a river running under the station)
-  const wetAt = (x, o, m) => { const wx = F.wx(x, o), wz = F.wz(x, o), w = city.waterAt(wx, wz); return city.waterSD(wx, wz) < ((w && w.walk) || 0) + m || city.wayCorridorSD(wx, wz) < m; };
+  // (the back wall stops short of a river running under the station, and is open where a street does)
+  const wetAt = (x, o, m) => { const wx = F.wx(x, o), wz = F.wz(x, o), w = city.waterAt(wx, wz); return inRoad(city, wx, wz, m + 0.3) || city.waterSD(wx, wz) < ((w && w.walk) || 0) + m || city.wayCorridorSD(wx, wz) < m; };
   const dry = (x0, x1, o, m = 0.4) => { for (let x = x0; x <= x1 + 1e-6; x += 0.5) if (wetAt(x, o, m)) return false; return true; };
   for (let x = -40, x0 = null; x <= 40.01; x += 0.5) {
     const ok = x < 40 && !wetAt(x, -13.2, 0.4) && !wetAt(x + 0.5, -13.2, 0.4);
