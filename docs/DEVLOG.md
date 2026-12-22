@@ -1,5 +1,9 @@
 # Tokyo Nights: development log
 
+## v0.25.1
+
+- The rail menu and the wardrobe no longer have a scrollbar under the cards. The wheel, dragging and A / D move the row.
+
 ## v0.25.0: new people, real clothes, a home
 
 The player and everybody in the city were remade, dressed from a pool of real clothes, and those clothes can now be

@@ -1,5 +1,5 @@
 // The menu of a rail in a shop, and of the wardrobe at home: the clothes on it as cards on a
-// slightly bent row that is dragged, scrolled or stepped along, a bent scrollbar under it, and a
+// slightly bent row that is dragged, scrolled or stepped along, and a
 // few words on the piece in the middle: name, label, price, and what one can do with it.
 // The game goes on behind it; the mouse is free for the cards while it is open.
 import { RAILS } from '../wear/index.js';
@@ -9,8 +9,7 @@ import { Thumbs } from './thumbs.js';
 
 const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const STEP = 0.158, TW = 560, BEND = 26;           // radians between two cards; the scrollbar's length and bend
-const barAt = (u) => [TW * u, BEND * 4 * u * (1 - u) + 8];
+const STEP = 0.158;                                // radians between two cards
 
 export class RailMenu {
   constructor(game) {
@@ -19,30 +18,23 @@ export class RailMenu {
     const el = this.el = document.createElement('div'); el.id = 'shop';
     el.innerHTML = `<div class="sh"><div class="st"><b class="nm"></b><span class="sb"></span></div><div class="sr"><span class="bg"></span><span class="mo"></span><button class="x" title="Close">✕</button></div></div>
       <div class="tabs2"></div><div class="stage"><div class="ring"></div></div>
-      <div class="bar"><svg viewBox="-14 0 ${TW + 28} ${BEND + 24}" width="${TW + 28}" height="${BEND + 24}"><path class="tr"/><path class="on2"/><circle class="th" r="9"/></svg></div>
       <div class="info"><div class="in"><b></b><span class="lb"></span><span class="ab"></span></div><div class="pr"></div><div class="bt"></div></div>
       <div class="ky"><kbd>A</kbd><kbd>D</kbd> or scroll <kbd>E</kbd> choose <kbd>Q</kbd> close</div>`;
     document.body.appendChild(el);
     const $ = (q) => el.querySelector(q);
-    this.ring = $('.ring'); this.stage = $('.stage'); this.tabs = $('.tabs2'); this.th = $('.th'); this.track = $('.tr'); this.lit = $('.on2');
-    const N = 24, P = Array.from({ length: N + 1 }, (_, i) => barAt(i / N).map((v) => v.toFixed(1)).join(' ')); this.track.setAttribute('d', 'M' + P.join('L')); this.lit.setAttribute('d', 'M' + P.join('L'));
-    this.len = this.track.getTotalLength ? this.track.getTotalLength() : TW;
+    this.ring = $('.ring'); this.stage = $('.stage'); this.tabs = $('.tabs2');
     $('.x').onclick = () => this.close();
     el.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / 90; if (Math.abs(this.wheel) >= 1) { const d = Math.trunc(this.wheel); this.wheel -= d; this.step(d); } }, { passive: false });
     // drag the row
     this.stage.addEventListener('pointerdown', (e) => { if (e.button) return; const c = e.target.closest('.card'); this.drag = { x: e.clientX, pos: this.pos, moved: false, card: c }; });
     addEventListener('pointermove', (e) => {
       if (!this.isOpen) return;
-      if (this.slide) { this.slideTo(e.clientX); return; }
       const D = this.drag; if (!D) return; const dx = e.clientX - D.x; if (Math.abs(dx) > 5) D.moved = true; if (D.moved) { this.pos = clamp(D.pos - dx / 165, -0.4, this.cards.length - 0.6); this.to = clamp(Math.round(this.pos), 0, this.cards.length - 1); this.info(); }
     });
     addEventListener('pointerup', () => {
-      if (this.slide) { this.slide = false; return; }
       const D = this.drag; this.drag = null; if (!D || !this.isOpen || D.moved || !D.card) return;
       const i = +D.card.dataset.i; if (i === this.to) this.act(0); else { this.to = i; this.info(); this.tick(); }
     });
-    // drag the bent scrollbar
-    $('.bar').addEventListener('pointerdown', (e) => { if (e.button) return; this.slide = true; this.slideTo(e.clientX); });
     addEventListener('keydown', (e) => {
       if (!this.isOpen) return; const k = e.code;
       if (k === 'KeyA' || k === 'ArrowLeft') this.step(-1); else if (k === 'KeyD' || k === 'ArrowRight') this.step(1);
@@ -88,7 +80,6 @@ export class RailMenu {
     this.to = clamp(at, 0, Math.max(0, L.length - 1)); this.pos = this.to; this.info(); this.place();
   }
   step(d) { const n = clamp(this.to + d, 0, this.cards.length - 1); if (n === this.to) return; this.to = n; this.info(); this.tick(); }
-  slideTo(cx) { const r = this.track.getBoundingClientRect(), u = clamp((cx - r.left) / r.width, 0, 1); this.pos = u * (this.cards.length - 1); const n = Math.round(this.pos); if (n !== this.to) { this.to = n; this.info(); this.tick(); } }
 
   // ---- the words under it
   info() {
@@ -122,7 +113,6 @@ export class RailMenu {
       c.style.display = ''; c.style.opacity = op.toFixed(2); c.style.zIndex = String(100 - Math.round(Math.abs(o) * 10));
       c.style.transform = `translate(-50%, -50%) translate3d(${(Math.sin(a) * R + clamp(o, -1, 1) * 22).toFixed(1)}px, ${((1 - Math.cos(a)) * 330 - near * 10).toFixed(1)}px, ${((Math.cos(a) - 1) * R * 0.9).toFixed(1)}px) rotateY(${(-a * 46).toFixed(2)}deg) rotateZ(${(a * 13).toFixed(2)}deg) scale(${k.toFixed(3)})`;
     }
-    const n = this.cards.length, u = n > 1 ? clamp(this.pos / (n - 1), 0, 1) : 0.5, [x, y] = barAt(u); this.th.setAttribute('cx', x.toFixed(1)); this.th.setAttribute('cy', y.toFixed(1)); this.lit.style.strokeDasharray = `${(this.len * u).toFixed(1)} 9999`; this.el.querySelector('.bar').style.visibility = n > 1 ? '' : 'hidden';
   }
   update(dt) {
     if (this.busy > 0) { this.busy -= dt; if (this.busy <= 0) { this.busy = 0; const f = this.then; this.then = null; if (f) f(); } }
@@ -131,9 +121,9 @@ export class RailMenu {
     this.thumbs.update();
     // before the wardrobe the player turns round and steps clear of it, so that one sees what is on
     if (this.mode === 'home') { const d = Math.atan2(Math.sin(this.away - P.facing), Math.cos(this.away - P.facing)); P.facing += Math.max(-4 * dt, Math.min(4 * dt, d)); }
-    if (!this.drag || !this.drag.moved) if (!this.slide) { const d = this.to - this.pos; this.pos += d * (1 - Math.exp(-dt * 11)); if (Math.abs(d) < 0.001) this.pos = this.to; }
+    if (!this.drag || !this.drag.moved) { const d = this.to - this.pos; this.pos += d * (1 - Math.exp(-dt * 11)); if (Math.abs(d) < 0.001) this.pos = this.to; }
     this.place();
   }
   enter(P) { if (this.mode === 'home') { P.view = this.vw = { yaw: this.away + 0.3, pitch: -0.06, dist: 2.7, up: 0.225, low: 0.3, fov: 70 }; P.script = this.hold = { dx: 0, dz: 0, len: 0 }; } }
-  leave(P) { if (P.view && P.view === this.vw) P.view = null; if (P.script && P.script === this.hold) P.script = null; this.drag = null; this.slide = false; }
+  leave(P) { if (P.view && P.view === this.vw) P.view = null; if (P.script && P.script === this.hold) P.script = null; this.drag = null; }
 }
