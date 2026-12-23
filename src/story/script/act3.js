@@ -44,7 +44,7 @@ kai: Soup. Would you like it? I've got to stay here until you've had the first s
 @end
 @go deliv1 | Bring soup to the second door in Ebisu
 @use deliv1 | Ring the bell
-@cut deliv1 salary form=face
+@cut deliv1b salary form=face
 !salary pose=slump2
 %over kai salary
 salary: [flat, unshaven] I haven't ordered anything. Tell them that I've stopped.

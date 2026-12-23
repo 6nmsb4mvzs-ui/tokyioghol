@@ -467,6 +467,9 @@ class Game {
     // out in a park no shop window or sign lights the ground: what the city throws up into the sky does
     const inPark = this.city.parkAt && this.city.parkAt(this.camera.position.x, this.camera.position.z) ? 1 : 0; this.parkK = warm || this.parkK === undefined ? inPark : this.parkK + (inPark - this.parkK) * Math.min(1, dt * 0.8);
     if (this.parkK > 0.01 && this.tod.night > 0) { const k = this.parkK * this.tod.night, h = this.lighting.hemi; h.intensity *= 1 + 2.6 * k; h.color.lerp(this._glowSky || (this._glowSky = new THREE.Color(0.25, 0.265, 0.33)), 0.6 * k); h.groundColor.lerp(this._glowSky, 0.35 * k); }
+    // in a room the lamps light people, not the blue of the evening outside: same brightness, another colour
+    const Q = this.story && this.story.D, ik = Math.max(this.interiors ? this.interiors.indoorK : 0, Q && Q.on && Q.stage && Q.stage.W.studio ? 1 : 0);
+    if (ik > 0.01) { const h = this.lighting.hemi, W = this._lampHue || (this._lampHue = new THREE.Color()); for (const c of [h.color, h.groundColor]) { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.lerp(W.setRGB(1.13 * l, 0.98 * l, 0.83 * l), 0.85 * ik); } }
     // lightning flash
     if (this.weather.flash > 0) { this.lighting.hemi.intensity += this.weather.flash * 3; U.uNight.value *= 1 - this.weather.flash * 0.5; }
     const wm = this.water.mat.uniforms;

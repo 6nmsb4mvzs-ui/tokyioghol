@@ -201,8 +201,8 @@ export class Director {
     const e = this.items.get(a); if (e) { if (e.kind === kind) return e; e.k.g.removeFromParent(); this.items.delete(a); } if (!kind) return null; let k; try { k = makeHeld(kind); } catch (er) { console.warn('nothing to hold called', kind); return null; }
     a.byName[hand ? 'handR' : 'handL'].add(k.g); const r = { kind, k }; this.items.set(a, r); return r;
   }
-  // the number on the back of the left hand: it reads from the finger tips to the wrist
-  ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.handL; m.matrix.makeBasis(_a.set(0, 1, 0), _b.set(1, 0, 0), _c.set(0, 0, -1)).setPosition(...INK); m.matrix.decompose(m.position, m.quaternion, m.scale); b.add(m); }
+  // the number on the back of the left hand: it reads from the wrist to the fingers, thumb up
+  ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.handL; m.matrix.makeBasis(_a.set(0, -1, 0), _b.set(0, 0, 1), _c.set(-1, 0, 0)).setPosition(...INK); m.matrix.decompose(m.position, m.quaternion, m.scale); b.add(m); }
   // people who only pass
   walker(o = {}) {
     const T = this.stage; if (!T) return; const id = o.who || 'salary', a = this.get(id); if (!a) return; const L = o.L || 4.5, z = o.z ?? 0.35; const p = this.w(T.W, -L, z, 0, _a); a.place(p.x, T.W.y, p.z, T.W.yaw + H); a.baseY = T.W.y; a.T = null; a.clear(); a.take('stand', { snap: true }); a.show(true); a.lookAt = null; const q = this.w(T.W, L, z, 0, _b); a.go([[q.x, q.z]], o.v || 1.4, undefined, () => { a.show(false); this.walkers = this.walkers.filter((w) => w !== a); }); a.wShot = this.nShot; this.walkers.push(a);
@@ -242,9 +242,11 @@ export class Director {
   inside(c, T) { if (!T.meshes.length) return false; for (const y of [0, 1.57, 3.14, 4.71]) { _r.set(c, _a.set(sin(y + 0.1), 0.02, cos(y + 0.1))); _r.near = 0; _r.far = 0.13; if (_r.intersectObjects(T.meshes, false).length) return true; } return false; }
   // the best of many: C = [{ c: camera, s: how much it is wanted }], P: [[point, skip actors]] to be seen
   best(T, C, P, o = {}) {
-    const col = this.g.collision, need = o.r || 0.2, L = [];
+    const col = this.g.collision, need = o.r || 0.2, L = [], tod = this.g.tod, sun = tod.sunDir, glare = !T.W.studio && !T.W.v && tod.elev > -1 && tod.elev < 26;
     for (const e of C) {
-      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; for (const [p, skip] of P) s -= this.sees(e.c, p, skip || [], T); if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0)); e.S = s; L.push(e);
+      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; for (const [p, skip] of P) s -= this.sees(e.c, p, skip || [], T); if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
+      // not straight into a low sun
+      if (glare && P.length) { _a.subVectors(P[0][0], e.c).normalize(); const k = _a.dot(sun); if (k > 0.8) s -= 7 * (k - 0.8); } e.S = s; L.push(e);
     }
     L.sort((a, b) => b.S - a.S); for (const e of L.slice(0, 14)) { if (e.S < (o.min ?? -2)) break; let ok = true; for (const [p] of P) if (this.props(e.c, p, T)) { ok = false; break; } if (ok && !this.inside(e.c, T)) return e; } return null;
   }
@@ -277,7 +279,7 @@ export class Director {
     const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (room ? (W.p && W.p.fill) || 0.8 : 1.6 + 0.7 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
   }
 }
-const INK = [0, -0.05, -0.021];
+const INK = [-0.0158, -0.045, -0.002];
 const light = (x, y, z, c, i, range) => { _col.set(c); return { x, y, z, r: _col.r, g: _col.g, b: _col.b, i, range, pri: 0.02 }; };
 
 // ---------------------------------------------------------------- the kinds of pictures
@@ -298,7 +300,7 @@ const SHOTS = {
   two(D, T, s, n, L) {
     let W = s.who.length > 1 ? s.who.map((i) => D.A(i)) : L.slice(0, 2); if (W.length < 2) return SHOTS.wide(D, T, s, n, L); const [a, b] = W, p = a.head(v3(0, 0, 0)), q = b.head(v3(0, 0, 0)), m = p.clone().add(q).multiplyScalar(0.5), sep = hypot(p.x - q.x, p.z - q.z), y = atan2(q.x - p.x, q.z - p.z), dy = abs(p.y - q.y), C = [], fr = max(1.15, (sep + 0.75) * 0.95, dy + 0.75);
     for (const sd of [1, -1]) for (const th of [90, 72, 108, 55, 125, 40, 140]) for (const k of [1, 0.85, 1.18, 0.72, 0.6]) for (const el of [0.02, 0.22, -0.18, 0.5]) { const Y = y + sd * th * RAD, r = fr / (2 * Math.tan(17 * RAD)) * 0.78 * k; C.push({ c: v3(m.x + sin(Y) * r, m.y + el, m.z + cos(Y) * r), k, s: -abs(th - 82) * 0.012 - abs(k - 1) * 1.1 - abs(el) * 0.7 + 0.35 * (cos(Y - a.yaw) + cos(Y - b.yaw)) }); }
-    const l = D.loc(T.W, m), e = D.best(T, C, [[p, [a]], [q, [b]]], { z0: l[1], x0: l[0], keep: false }); if (!e) return null; const c = e.c, aim = v3(0, 0, 0), g = v3(0, 0, 0), tan = v3(c.z - m.z, 0, m.x - c.x).normalize().multiplyScalar(0.12), o = v3(0, 0, 0), fov = clamp(34 / Math.sqrt(e.k), 32, 48);
+    const l = D.loc(T.W, m), e = D.best(T, C, [[p, [a]], [q, [b]]], { z0: l[1], x0: l[0], keep: false }); if (!e) return null; const c = e.c, aim = v3(0, 0, 0), g = v3(0, 0, 0), tan = v3(c.z - m.z, 0, m.x - c.x).normalize().multiplyScalar(0.12), o = v3(0, 0, 0), fov = max(clamp(34 / Math.sqrt(e.k), 32, 48), min(56, 2 * Math.atan((dy * 0.6 + 0.34) / max(0.5, c.distanceTo(m) - 0.12)) / RAD));
     return { pos: (t) => o.copy(c).addScaledVector(tan, smooth(min(1, t / 9)) - 0.5), aim: () => { a.head(aim); b.head(g); aim.add(g).multiplyScalar(0.5); aim.y -= 0.16 + dy * 0.1; return aim; }, fov };
   },
   // over one's shoulder at the other

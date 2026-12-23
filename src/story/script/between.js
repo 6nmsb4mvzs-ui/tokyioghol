@@ -214,8 +214,9 @@ moth: [soft gasp] There.
 %two
 kai: At the first try!
 moth: It's my first try. But I've been watching for four months. I didn't want to waste the coin.
-!moth pose=give item=seal
-%over kai moth
+!moth pose=give item=seal at=0.2,-0.02,-1.45
+!kai at=-0.5,-0.02,1.45
+%two
 moth: It's a seal, I think. Here. It's for you.
 %close kai
 kai: You won it.

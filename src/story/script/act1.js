@@ -412,6 +412,7 @@ kai: I don't know. I only bring it.
 salary: [exhausted, polite] Of course. Excuse me. [pause] You know, I only wanted to sleep through one night. That was all. One single night. And now I need the other ones so that I can wake up.
 !salary exit
 %wide d=2
+%shoes d=5
 kai~: Behind him there were four pairs of shoes in the hall, side by side, with the toes towards the door. The smallest ones had rabbits on them.
 @end
 alex>: ok good. next one is naka-meguro {loc deliv2}

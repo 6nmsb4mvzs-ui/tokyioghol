@@ -238,7 +238,7 @@ export class TrailPass extends Pass {
     if (!this.target) return;
     this.quad.material.uniforms.tDiffuse.value = readBuffer.texture;
     renderer.setRenderTarget(this.target);
-    this.quad.render(renderer);
+    this.quad.render(renderer); this.ran = true;
   }
   dispose() { this.quad.dispose(); this.quad.material.dispose(); }
 }
@@ -305,9 +305,10 @@ export class Perception {
       // how much of the last frame survives this one (frame-rate independent)
       const tau = o.trailTime * (0.5 + o.trails);
       G.uTrails.value = Math.exp(-dt / Math.max(0.02, tau));
+      // (fresh until a frame has really been drawn into it)
+      if (this.histFresh === true) { this.histFresh = 1; rnd.trail.ran = false; } else if (rnd.trail.ran) this.histFresh = false;
       G.uTrailAmt.value = this.histFresh ? 0 : o.trails;
       G.tHist.value = this.hist.texture;
-      this.histFresh = false;
     } else {
       G.uTrailAmt.value = 0; G.uTrails.value = 0; G.tHist.value = this.blackTex;
       if (this.hist && (this.histIdle += dt) > 3) { this.hist.dispose(); this.hist = null; }
