@@ -180,7 +180,8 @@ export class Story {
   *do_music(s) { this.snd.music(s.a[0]); }
   *do_fx(s) { this.fx(s.a[0], +(s.a[1] || 0)); }
   fx(k, v) { this.fxK = { k: k === 'off' ? this.fxK.k : k, v }; }
-  *do_wear() { /* the clothes are the player's own */ }
+  // something somebody has given one, put on
+  *do_wear(s) { const W = this.g.wardrobe, id = 'gift-' + s.a[0]; if (Object.values(W.worn).includes(id)) return; if (!W.has(id)) W.owned.push(id); else W.hang(id); if (W.equip(id)) this.g.player.wear(W.outfit()); }
   *do_money(s) { const n = +s.a[0]; this.g.wardrobe.earn(n); this.g.hud.toast('+ ' + n + ' Money'); }
   *do_give(s) { this.carry(s.a[0], true); }
   *do_take(s) { this.carry(s.a[0], false); }
@@ -216,7 +217,7 @@ export class Story {
   *way(s, L, i, o = {}) {
     yield* this.light(); const D = this.D, g = this.g, next = o.next || this.stageAhead(s.place, L, i);
     // the car still stands where the last way ended
-    if ((s.t === 'race' || s.t === 'drive') && !g.traffic.drive) { const M = g.traffic.mine, c = M && hypot(M.x - g.player.pos.x, M.z - g.player.pos.z) < 160 ? M : this.carAt && this.cars.get(this.carAt); if (c) yield* this.getIn(c); }
+    if ((s.t === 'race' || s.t === 'drive') && !g.traffic.drive) { const M = g.traffic.mine, P = g.player.pos, wet = M && M.y < P.y - 1.2 && g.city.waterAt(M.x, M.z); let c = M && !wet && hypot(M.x - P.x, M.z - P.z) < 160 ? M : this.carAt && this.cars.get(this.carAt); if (!c && this.lastCar) { if (M && M.spotKey) M.spotKey = 'lost'; const id = this.lastCar; this.cars.delete(id); c = this.putCar(id, [P.x, P.z]); } if (c) yield* this.getIn(c); }
     this.setGoal(s.place, { r: o.r, any: o.any }); this.ui.objective(s.text); this.driving = s.t === 'race' || s.t === 'drive'; let T = null, talk = s.steps && s.steps.length ? new Co(this.steps(s.steps)) : null, t = 0, slow = 0; const race = s.t === 'race' ? s.n || 300 : 0;
     for (;;) {
       this.moveGoal(); const P = g.player.pos, G = this.goal, d = hypot(P.x - G.x, P.z - G.z); t += this.dt;
@@ -241,7 +242,7 @@ export class Story {
   *failed(text, s, L, i) { this.driving = false; this.ui.sub(); this.ui.black(true, 0.6); yield 0.7; this.ui.card(text, 'Once more'); yield 2.6; this.ui.card(); if (this.g.traffic.drive) this.g.traffic.leave(); let j = i; while (j > 0 && L[j].t !== 'car') j--; this.jump = j - i - 1; const c = L[j].t === 'car' ? this.D.at(L[j].a[0]) : null; const sp = this.cars.get(L[j].a && L[j].a[0]); if (sp && !sp.gone) this.dropCar(sp); if (c || PLACES[L[j].a[0]]) { const q = PLACES[L[j].a[0]].near; this.g.travel(q[0], q[1]); } yield 0.4; this.ui.black(false, 0.8); }
   // ---- a car that waits for one
   *do_car(s) {
-    const id = s.a[0]; this.carAt = id; const sp = this.putCar(id); yield* this.light(); if (sp) yield* this.getIn(sp, PLACES[id].name);
+    const id = s.a[0]; this.carAt = this.lastCar = id; const sp = this.putCar(id); yield* this.light(); if (sp) yield* this.getIn(sp, PLACES[id].name);
   }
   // the way to the car one is meant to take, until one sits in it
   *getIn(sp, name) {

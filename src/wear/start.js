@@ -13,4 +13,6 @@ export const OWN = [
   own('neck', 'Two chains with a cross', 'neck', ['c6c8ce'], { g: [['cross', 'c6c8ce']], f: 'cable l2' }),
   own('cuff', 'Studded leather cuff', 'cuff', ['1a1a1c'], { f: 'pyr2 leather' }),
 ];
+// what people in the story give away
+export const GIFTS = [{ ...own('scarf', 'Akari’s scarf', 'scarf', ['8a2f3a', '5a1c24'], { f: 'wool' }), id: 'gift-scarf' }];
 export const OUTFIT0 = { outer: 'own-camo', top: 'own-tank', bottom: 'own-jeans', belt: 'own-belt', shoes: 'own-tops', pend: 'own-neck', hip: 'own-chain', wrist: 'own-cuff' };

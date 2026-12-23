@@ -59,6 +59,12 @@ export const CAST = {
   hina: { name: 'Hina', col: '#9ad4e0', sex: 1, h: 0.84, hair: ['pony', '#5c2f20'], gait: [0.6, 0.4, 0.8, 0.2, 0.4, 0.5, 0.2],
     face: { sex: 1, seed: 149, eye: 1, size: 1.08, iris: [76, 92, 96], brow: [1.8, 0.4], browCol: '4a2a20', freckles: 0.5, blush: 0.35, tint: 'ecccb8' },
     outfit: wear('hina', { outer: ['coat', ['37476a'], { f: 'wool' }], top: ['knit', ['d8d8dc'], { f: 'wool rib' }], bottom: ['slacks', ['3a3f4a']], shoes: ['low', ['e8e6e0', '37476a']], neck: ['scarf', ['b8443c'], { f: 'wool' }] }) },
+  // the family at dinner, seen through a window
+  hinahome: { like: 'hina', name: 'Hina', col: '#9ad4e0', sex: 1, h: 0.84, outfit: wear('hinahome', { top: ['knit', ['d8b8a0'], { f: 'wool rib' }], bottom: ['slacks', ['3a3f4a']], shoes: ['low', ['e8e6e0', '37476a']] }) },
+  mother: { name: 'Mother', col: '#d8c0b0', sex: 1, h: 0.88, hair: ['bob', '#4a3630'], gait: [0.4, 0.3, 0.4, 0.4, 0.5, 0.3, 0.3], face: { sex: 1, seed: 261, eye: 1, age: 0.6, tired: 0.8, tint: 'e8c4b0' },
+    outfit: wear('mother', { outer: ['cardi', ['6d7f8c'], { f: 'wool' }], top: ['ls', ['ece4d6']], bottom: ['slacks', ['5a4a42']], shoes: ['flat', ['c8b8a4']] }) },
+  father: { name: 'Father', col: '#b8b8c0', sex: 0, h: 0.95, hair: ['sidepart', '#55504c'], gait: [0.3, 0.4, 0.2, 0.6, 0.1, 0.3, 0.4], face: { sex: 0, seed: 272, eye: 0, age: 0.8, brow: [2.6, -0.6], tired: 0.7, tint: 'dcb79c' },
+    outfit: wear('father', { top: ['shirt', ['b8c8d8']], bottom: ['slacks', ['3a3e4a']], shoes: ['loafer', ['3a2c22'], { f: 'leather' }] }) },
   // Moth's father
   endo: { name: 'Mr. Endo', col: '#b0b0b0', sex: 0, h: 0.92, hair: ['sidepart', '#6a6866'], gait: [0.2, 0.3, 0.1, 0.8, 0.1, 0.3, 0.4],
     face: { sex: 0, seed: 150, eye: 3, age: 1, brow: [2.4, -1], tired: 1, tint: 'd8b096' },
@@ -86,6 +92,7 @@ export const CAST = {
   disp: { name: 'Emergency line', col: '#c0c8d0' }, station: { name: 'Announcement', col: '#c0c8d0' },
 };
 // who has a number in the phone
+for (const k in CAST) if (CAST[k].like) CAST[k] = { ...CAST[CAST[k].like], ...CAST[k] };
 export const CONTACTS = { alex: { name: 'Alex', col: '#4f8f67' }, mio: { name: 'Mio', col: '#c08a2c' }, yuna: { name: 'Yuna ♡', col: '#c74f8b' }, moth: { name: 'Moth', col: '#6d7fa8' }, tomoe: { name: 'Tomoe', col: '#b2613a' }, nene: { name: 'Nene', col: '#8c68b4' }, kurose: { name: 'Unknown number', col: '#4a5058' }, ara: { name: 'Arakawa', col: '#7a735e' }, mom: { name: 'Mum', col: '#8a6a74' }, hina: { name: 'Hina', col: '#3f8c9c' }, rei: { name: 'Rei', col: '#9a8648' }, unknown: { name: 'Unknown number', col: '#5a5a60' } };
 // what somebody has on for certain missions instead (the funeral; Mio at the end of winter)
 export const DRESS = {

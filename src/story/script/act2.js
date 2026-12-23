@@ -901,6 +901,7 @@ kai: Mio.
 mio: It was true, what you said. That's why I'm not angry. [pause] I went downstairs, you know. When you'd fallen asleep. I stood in front of that cupboard, and Tomoe was sitting there on a stool, knitting. She didn't say anything. She just moved over a little. So I sat down next to her.
 %two
 !mio pose=give item=pen
+!kai pose=give wrap=2
 %hands kai mio d=3
 mio: Give me your hand. Hold still.
 @beat 2

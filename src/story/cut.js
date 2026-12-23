@@ -178,7 +178,7 @@ export class Director {
     const O = (k) => (typeof s[k] === 'string' ? this.get(s[k]) : null);
     for (const k of ['hug', 'lean', 'hands', 'kiss', 'touch']) if (s[k]) this.together(k, a, O(k) || this.cast().find((b) => b !== a));
     for (const k of ['read', 'eat', 'shake', 'hurt', 'wrap']) if (s[k] !== undefined) a.also(k, s[k] ? true : null);
-    if (s.wrap !== undefined) a.cover(s.wrap ? makeBlanket() : null);
+    if (s.wrap !== undefined) { if (!s.wrap || !a.blanket) a.cover(s.wrap ? makeBlanket() : null); if (+s.wrap === 2) a.also('wrap', null); }
     if (s.cry !== undefined) { a.mood = s.cry ? 'cry' : ''; a.also('cry', s.cry ? true : null); a.crying = !!s.cry; }
     if (s.laugh) { a.n.kt.laugh = 1; a.mood = 'smile'; a.laughT = 2.6; }
     if (s.look) a.keepLook = this.target(s.look); if (s.item) this.hold2(a, s.item); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
@@ -360,6 +360,9 @@ const SHOTS = {
   // along the faces of a row
   row(D, T, s, n, L) { const R = [...L].sort((a, b) => D.loc(T.W, a)[0] - D.loc(T.W, b)[0]).filter((a) => cos(a.yaw - T.W.yaw) < -0.2); if (R.length < 2) return SHOTS.wide(D, T, s, n, L); const P = R.map((a) => a.head(v3(0, 0, 0))), p = v3(0, 0, 0), a = v3(0, 0, 0), y = T.W.yaw + PI, d = max(5, (s.d || 5) * 1.3), A = P[0], B = P[P.length - 1]; return { pos: (t) => { const k = smooth(min(1, t / d)); return p.lerpVectors(A, B, k).add(_a.set(sin(y) * 0.95, 0.02, cos(y) * 0.95)); }, aim: (t) => { const k = smooth(min(1, t / d)); return a.lerpVectors(A, B, k).setY(A.y + (B.y - A.y) * k - 0.06); }, fov: 36, follow: 12 }; },
   // down the corridor, after them
+  // through the window of the house, from the garden
+  window(D, T) { const F = T.foc.window; if (!F) return null; const o = v3(0, 0, 0), a = D.w(T.W, 0.62, 4.3, 1.42), b = D.w(T.W, 0.3, 3.35, 1.4); return { pos: (t) => o.lerpVectors(a, b, smooth(min(1, t / 9))), aim: () => F, fov: 35, hand: 1.4 }; },
+  jacket(D, T) { const F = T.foc.jacket; if (!F) return null; const o = v3(0, 0, 0), a = D.w(T.W, 0.5, 2.75, 1.22), b = D.w(T.W, 0.42, 2.5, 1.18); return { pos: (t) => o.lerpVectors(a, b, smooth(min(1, t / 8))), aim: () => F, fov: 27, hand: 1.2 }; },
   corridor(D, T, s, n, L) { const K = L[0], h = K.head(v3(0, 0, 0)), y = K.yaw, o = v3(0, 0, 0), a = v3(h.x + sin(y) * 6, h.y - 0.1, h.z + cos(y) * 6); return { pos: (t) => o.set(h.x - sin(y) * (1.35 - 0.1 * t), h.y + 0.05, h.z - cos(y) * (1.35 - 0.1 * t)), aim: () => a, fovAt: (t) => 46 + 3.2 * t, fov: 46, hand: 2 }; },
   crowd(D, T, s, n, L) { return group(D, T, L, [4.6, 3.8, 3, 2.3], [1.9, 2.3, 1.5], 50, 0, s); },
 };

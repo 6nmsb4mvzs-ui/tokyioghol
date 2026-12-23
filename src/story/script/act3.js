@@ -3,6 +3,7 @@ export default String.raw`
 == m15 | The First Spoon
 @card Day nine
 @time 16.5 winter clear
+@wear scarf
 kai~: Nobody tells you how long an afternoon is. I used to lose whole weeks and not miss them. Now I lay on the floor of that room and watched the light move across the wall, and when I looked at the clock it had been eleven minutes.
 tomoe>: If you are lying on the floor and looking at the ceiling, get up and come here. I need somebody with legs.
 tomoe>: {loc van}
@@ -231,8 +232,18 @@ kai~: I knew that if I stopped to think, I'd still be standing there in April.
 !kai pose=stand
 %behind d=6
 kai~: It was so small. In my head it had got bigger every month, and now it was simply a house with a light on in the kitchen.
-%pov kai look=house d=5
-kai~: They were having dinner. There were three of them, and there were four chairs. My blue jacket was hanging over the back of mine, as if I'd only gone to wash my hands.
+@end
+@cut seijowin hinahome,mother,father form=dinner
+!hinahome pose=sit eat=1
+!mother pose=sit
+!father pose=sit eat=1
+%window d=7
+kai~: They were having dinner. There were three of them, and there were four chairs.
+%jacket d=5
+kai~: My blue jacket was hanging over the back of mine, as if I'd only gone to wash my hands.
+@end
+@cut seijo form=solo
+!kai pose=stand
 %close kai d=3
 ? Go to the gate
 !kai pose=reach
@@ -315,8 +326,8 @@ mom>: If you should see him, tell him that the gate is never locked.
 
 == m18 | Batch Forty
 @time 20 spring rain
-@cut arcade ara form=side
-!ara pose=lean
+@cut arcade ara form=face
+!ara pose=pockets
 !kai pose=stand
 %wide d=3
 ara: You're not easy to find. I've been to nine laundrettes.
@@ -434,7 +445,7 @@ kai: Get away from him.
 %close jun
 jun: [voice cracks] He told a joke. He was lying there, and he told me a joke, so that I wouldn't feel so bad. [pause] I used to cook for people. Take him with you. Go!
 !jun exit
-!kai pose=kneel
+!kai pose=kneel at=0.5,-0.52,0.15
 %two kai alex
 kai: Alex. Alex, look at me. It's me.
 %close alex
@@ -446,6 +457,11 @@ alex: [weak laugh, then a sob] They say that you have to do that.
 %hands kai alex
 kai: Yeah. That's what they say.
 @beat 2.5
+@end
+@cut canal alex form=hold
+!kai pose=hold
+!alex pose=held hurt=1
+%two kai alex
 alex: [very small] Are you going to stay?
 %push kai
 @beat 2
