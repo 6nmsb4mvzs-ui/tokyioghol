@@ -219,15 +219,9 @@ export function litter(mb, x, z, r, n, R = 1.6) {
   }
   mb.reset();
 }
-// a branch that came down, bark still on it; roots of a big tree over the ground
+// a branch that came down, bark still on it
 export function branch(ctx, x, z, yaw, s, seed) {
   const mb = ctx.mb, r = new RNG(seed + 11), q = 0.05 + 0.035 * s; mb.at(x, 0, z, yaw).mat(L.BARK).hex('#8a7760'); const P = []; for (let k = 0; k <= 6; k++) P.push([(k / 6 - 0.4) * 2.1 * s, q * (0.75 - k * 0.05) + (k > 3 ? r.range(0, 0.1) : 0), Math.sin(k * 0.9 + seed) * 0.12 * s]); mb.tube(P, (t) => q * (1 - t * 0.72), 6); mb.disc(P[0][0], P[0][1], P[0][2], 0.001, 3);
   for (let k = 0; k < 3; k++) { const p = P[2 + k], a = (k % 2 ? 1 : -1) * r.range(0.5, 1.0), l = r.range(0.35, 0.75) * s; mb.tube([p, [p[0] + Math.cos(a) * l * 0.5, p[1] + r.range(0.02, 0.14), p[2] + Math.sin(a) * l * 0.5], [p[0] + Math.cos(a) * l, p[1] + r.range(-0.03, 0.22), p[2] + Math.sin(a) * l]], (t) => q * 0.42 * (1 - t * 0.7), 4); } mb.reset();
-}
-export function roots(ctx, x, z, r0, seed) {
-  const mb = ctx.mb, r = new RNG(seed + 3), n = r.int(4, 7), f = ctx.liftFn, a0 = r.next() * TAU; mb.reset().mat(L.BARK).hex('#8f7c66');
-  const lf = f; if (lf) mb.setLift(null); const g = (X, Z) => (lf ? lf(X, 0, Z) : 0);
-  for (let k = 0; k < n; k++) { let a = a0 + k / n * TAU + r.range(-0.3, 0.3), X = x + Math.cos(a) * r0 * 0.75, Z = z + Math.sin(a) * r0 * 0.75; const P = [[X, g(X, Z) + r0 * 0.5, Z]], l = r0 * r.range(3.2, 6.5), m = 5; for (let i = 1; i <= m; i++) { a += r.range(-0.35, 0.35); X += Math.cos(a) * l / m; Z += Math.sin(a) * l / m; P.push([X, g(X, Z) + r0 * (i === m ? -0.16 : 0.07 * (m - i) - 0.03 + (i === 3 ? 0.06 : 0)), Z]); } mb.tube(P, (t) => r0 * 0.3 * (1 - t * 0.78), 6); }
-  if (lf) mb.setLift(lf); mb.reset();
 }
 export { F_GLASS, F_GROUND, F_CUTOUT, L, rngOf };

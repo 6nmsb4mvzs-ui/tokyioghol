@@ -123,7 +123,10 @@ function patch(shader, depth) {
       // leaves let the light through: they are lit a little even from behind
       if (vLK.x > 0.5) normal = normalize(normal + directionalLights[0].direction * 0.42);
       #endif`)
-    .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); if ( pointLight.decay > 2.001 ) directLight.color = vec3( 0.0 );'));
+    .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); if ( pointLight.decay > 2.001 ) directLight.color = vec3( 0.0 );')
+      // where one spray of leaves passes through another its shadow would end in a ruled line:
+      // every painted leaf stands a little nearer to the sun or further off, so it ends leaf by leaf
+      .replace('vDirectionalShadowCoord[ i ] )', 'vDirectionalShadowCoord[ i ] + vec4( 0.0, 0.0, ( lt4.g - 0.5 ) * 0.0016, 0.0 ) )'));
 }
 void INDOOR_DECAY;
 

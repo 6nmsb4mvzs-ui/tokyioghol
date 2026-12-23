@@ -8,7 +8,7 @@ import { RNG } from '../../core/rng.js';
 export const GRID = 6, CELL = 340;                  // cells across, pixels of a cell
 export const SHEET = GRID * CELL;
 const NAMES = ['broad', 'fine', 'maple', 'ginkgo', 'blossom', 'needle', 'frond', 'willow', 'bush', 'azalea', 'hydrangea', 'fern',
-  'grass', 'lawn', 'plume', 'reed', 'cattail', 'ivy', 'wisteria', 'twig', 'daisy', 'tulip', 'lavender', 'cosmos',
+  'grass', 'sasa', 'plume', 'reed', 'cattail', 'ivy', 'wisteria', 'twig', 'daisy', 'tulip', 'lavender', 'cosmos',
   'rose', 'canna', 'pad', 'lotus', 'litter', 'clover', 'hedge', 'iris', 'moss', 'sprig', 'bamboo', 'weed'];
 export const C = {};
 NAMES.forEach((n, i) => { C[n] = i; });
@@ -118,14 +118,27 @@ const PAINT = {
   azalea(c, r, S) { cluster(c, r, S, { n: 300, len: S * 0.08, shape: 'oval', spread: 0.44, up: 0.35 }); for (let k = 0; k < 74; k++) { const a = r.next() * T, d = Math.pow(r.next(), 0.55) * S * 0.41, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d; flower(c, x, y, S * r.range(0.036, 0.05), 5, 0.72 + 0.26 * (k / 74), r.next() * 0.6, { a: r.next() * T, w: 0.4, eye: 0.62, eyeB: 1, er: 0.18 }); } },
   hydrangea(c, r, S) { cluster(c, r, S, { n: 150, len: S * 0.15, shape: 'oval', w: 1.15, spread: 0.42, up: 0.3 }); for (let k = 0; k < 9; k++) { const a = r.next() * T, d = Math.sqrt(r.next()) * S * 0.33, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d - S * 0.03, R = S * r.range(0.075, 0.1); for (let i = 0; i < 40; i++) { const b = r.next() * T, e = Math.sqrt(r.next()) * R; flower(c, x + Math.cos(b) * e, y + Math.sin(b) * e, S * 0.018, 4, 0.55 + 0.4 * (i / 40) + (-Math.sin(b) * e / R) * 0.12, r.next(), { a: r.next(), w: 0.5, er: 0.12, eyeB: 1 }); } } },
   fern(c, r, S) {
-    for (let k = 0; k < 11; k++) {
-      const q = k / 11, u = (k * 0.618 % 1) * 2 - 1, l = S * r.range(0.7, 0.92), x0 = S / 2, y0 = S * 0.98;
-      const P = (t) => [x0 + u * S * 0.46 * t, y0 - l * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.5) * (1 - Math.abs(u) * 0.35) + t * t * t * S * 0.16];
-      for (let i = 2; i < 26; i++) { const t = i / 26, p = P(t), n = P(t + 0.02), a = Math.atan2(n[1] - p[1], n[0] - p[0]), w = S * 0.12 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.12)); for (const s of [-1, 1]) leaf(c, p[0], p[1], w, a + s * 1.15, 0.36 + 0.5 * q + r.range(-0.05, 0.05), r.next(), 'slim', { w: 1.3, plain: true }); }
+    // one frond, its stalk at the foot: feathers on both sides, each a feather again
+    const n = 17, x0 = S / 2, X = (t) => x0 + Math.sin(t * 3) * S * 0.018, Y = (t) => S * (0.99 - 0.95 * t);
+    for (let i = 0; i < n; i++) {
+      const t = 0.09 + 0.89 * (i / (n - 1)), l = S * 0.45 * Math.min(1, 0.4 + t * 2.6) * Math.pow(1 - t, 0.72) + S * 0.03;
+      for (const s of [-1, 1]) {
+        const a = -Math.PI / 2 + s * (1.25 - t * 0.35 + r.range(-0.05, 0.05)), q = 0.5 + 0.32 * t + r.range(-0.08, 0.08) + (s > 0 ? 0.05 : -0.04), hue = r.range(0.1, 0.9), m = Math.max(3, Math.round(l / (S * 0.034))), at = (u) => [X(t) + Math.cos(a) * l * u, Y(t) + Math.sin(a) * l * u + u * u * S * 0.02];
+        for (let k = 0; k < m; k++) { const u = (k + 0.3) / m, [x, y] = at(u), w = S * 0.046 * (1 - u * 0.55) * (0.62 + 0.38 * (1 - t)); for (const e of [-1, 1]) leaf(c, x, y, w, a + e * 0.95, q + r.range(-0.05, 0.07) - (e * s > 0 ? 0.07 : 0), hue, 'oval', { w: 1.35, plain: true }); }
+        for (let k = 0; k < 6; k++) { const p = at(k / 6), e = at((k + 1) / 6); c.strokeStyle = c3(q + 0.05, hue); c.lineCap = 'round'; c.lineWidth = S * 0.015 * (1 - k / 8); c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(e[0], e[1]); c.stroke(); }
+      }
     }
+    c.strokeStyle = c3(0.5, 0.9); c.lineCap = 'round'; for (let i = 0; i < 20; i++) { const t = i / 20, u = (i + 1) / 20; c.lineWidth = S * 0.013 * (1 - t * 0.75); c.beginPath(); c.moveTo(X(t), Y(t)); c.lineTo(X(u), Y(u)); c.stroke(); }
   },
   grass(c, r, S) { tuft(c, r, S, 62, 0.45, 0.97, 0.3, 0.3, 0.022); },
-  lawn(c, r, S) { tuft(c, r, S, 70, 0.25, 0.8, 0.46, 0.12, 0.026); },
+  sasa(c, r, S) {
+    // bamboo grass: thin canes, each with a fan of long leaves at its top and one or two below
+    for (let k = 0; k < 12; k++) {
+      const q = k / 12, u = ((k * 0.618) % 1) * 2 - 1, x0 = S / 2 + u * S * 0.16, x1 = S / 2 + u * S * 0.33, y1 = S * (0.24 + 0.36 * ((k * 0.382) % 1)), n = 5 + (r.next() * 3 | 0), v = 0.3 + 0.52 * q;
+      twig(c, x0, S * 0.995, x1, y1, S * 0.012, S * 0.006, u * 0.08, 0.5);
+      for (const [t, m] of [[0.62, 2], [1, n]]) for (let i = 0; i < m; i++) { const f = m > 1 ? i / (m - 1) - 0.5 : 0, a = -Math.PI / 2 + u * 0.45 + f * 2.8 + r.range(-0.16, 0.16), l = S * r.range(0.2, 0.29) * (1 - Math.abs(f) * 0.25); leaf(c, x0 + (x1 - x0) * t, S * 0.995 + (y1 - S * 0.995) * t, l, a, v + r.range(-0.08, 0.1) + (t < 1 ? -0.14 : 0), r.range(0.05, 0.95), 'slim', { w: 1.05 }); }
+    }
+  },
   weed(c, r, S) { tuft(c, r, S, 30, 0.3, 0.7, 0.3, 0.3, 0.03); for (let k = 0; k < 26; k++) { const a = -Math.PI / 2 + r.range(-1.5, 1.5); leaf(c, S * r.range(0.35, 0.65), S * r.range(0.72, 0.97), S * r.range(0.14, 0.26), a, r.range(0.45, 0.85), r.next(), 'oval', { w: 0.8 }); } },
   plume(c, r, S) { tuft(c, r, S, 56, 0.35, 0.72, 0.22, 0.42, 0.016); for (let k = 0; k < 9; k++) { const u = r.range(-1, 1), x0 = S / 2 + u * S * 0.08, x1 = S / 2 + u * S * 0.34, y1 = S * r.range(0.05, 0.2); c.strokeStyle = c3(0.62, 0.9, 0.5); c.lineWidth = 2; c.beginPath(); c.moveTo(x0, S * 0.98); c.quadraticCurveTo(x0 + u * S * 0.08, S * 0.5, x1, y1); c.stroke(); for (let i = 0; i < 60; i++) { const t = i / 60, y = y1 + t * S * 0.2, x = x1 - u * S * 0.05 * t; c.strokeStyle = c3(0.72 + r.next() * 0.28, r.next(), 1); c.lineWidth = 1.4; c.beginPath(); c.moveTo(x, y); c.lineTo(x + r.range(-1, 1) * S * 0.035 * (0.3 + t), y + S * 0.03); c.stroke(); } } },
   reed(c, r, S) { tuft(c, r, S, 40, 0.6, 0.99, 0.34, 0.12, 0.022); },
@@ -154,7 +167,7 @@ const PAINT = {
   clover(c, r, S) { for (let k = 0; k < 150; k++) { const x = S * r.range(0.06, 0.94), y = S * r.range(0.06, 0.94), a = r.next() * T, l = r.range(0.5, 0.95), h = r.next(); for (let i = 0; i < 3; i++) leaf(c, x, y, S * 0.036, a + (i / 3) * T, l, h, 'round', { plain: true }); } for (let k = 0; k < 26; k++) { c.fillStyle = c3(1, 0, 1); c.beginPath(); c.arc(S * r.range(0.1, 0.9), S * r.range(0.1, 0.9), S * 0.013, 0, T); c.fill(); } },
   moss(c, r, S) { for (let k = 0; k < 2400; k++) { const a = r.next() * T, d = Math.pow(r.next(), 0.5) * S * 0.47 * (0.8 + 0.2 * Math.sin(a * 4 + 2) * Math.sin(a * 7)); c.fillStyle = c3(r.range(0.35, 0.95), r.next()); c.beginPath(); c.arc(S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d, S * r.range(0.004, 0.011), 0, T); c.fill(); } },
   sprig(c, r, S) { for (let k = 0; k < 13; k++) { const u = r.range(-1, 1), x1 = S / 2 + u * S * 0.42, y1 = S * r.range(0.06, 0.4); twig(c, S / 2 + u * S * 0.06, S * 0.98, x1, y1, 3, 1.2, u * 0.12, 0.35); for (let i = 1; i < 11; i++) { const t = i / 11, x = S / 2 + u * S * 0.06 + (x1 - S / 2 - u * S * 0.06) * t, y = S * 0.98 + (y1 - S * 0.98) * t; for (const s of [-1, 1]) leaf(c, x, y, S * r.range(0.07, 0.11), -Math.PI / 2 + u * 0.5 + s * r.range(0.5, 1.1), 0.4 + 0.045 * k + r.range(-0.06, 0.08), r.next(), 'oval'); } } },
-  bamboo(c, r, S) { for (let k = 0; k < 24; k++) { const x = S * r.range(0.2, 0.8), y = S * r.range(0.15, 0.75), a = r.range(0.2, 2.9), q = k / 24; for (let i = 0; i < 6; i++) leaf(c, x, y, S * r.range(0.16, 0.24), a + r.range(-0.6, 0.6), 0.36 + 0.5 * q + r.range(-0.05, 0.08), r.next(), 'slim', { w: 0.95 }); } },
+  bamboo(c, r, S) { for (let k = 0; k < 21; k++) { const b = r.next() * T, d = Math.sqrt(r.next()) * S * 0.3, x = S / 2 + Math.cos(b) * d, y = S / 2 + Math.sin(b) * d * 0.9, a = r.range(0.3, 2.8), q = k / 21; for (let i = 0; i < 5; i++) leaf(c, x, y, S * r.range(0.14, 0.2), a + (i / 4 - 0.5) * 1.5 + r.range(-0.15, 0.15), 0.24 + 0.6 * q + r.range(-0.07, 0.1), r.next(), 'slim', { w: 0.85 }); } },
 };
 
 const mk = (s, h = s) => { const c = document.createElement('canvas'); c.width = s; c.height = h; return c; };

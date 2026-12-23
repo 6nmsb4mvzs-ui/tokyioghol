@@ -1,5 +1,51 @@
 # Tokyo Nights: development log
 
+## v0.30.0: parks
+
+### What changed
+
+- **Three parks planned anew (`world/park/plan.js`, `map.js`):** Central Park, Yoyogi Park and the garden below the tower. Each has a height
+  field with soft hills and natural shores, paths that wind through it, ponds, streams with small falls, and a place for everything.
+  The ground is one surface with its own shader (`gfx/parkground.js`): lawn, meadow, forest floor, gravel, beaten earth and paving run
+  into each other without a seam, with worn edges, moss, puddles in rain, leaves in autumn and snow.
+- **Trees and plants (`world/flora`):** grown by rules, not stacked from boxes: trunks with roots, boughs and twigs, and leaves as clusters
+  painted leaf by leaf. A dozen kinds of tree in several shapes each, bushes, hedges, ferns, grasses, reeds, water lilies, wisteria,
+  ivy and flower beds. They move in the wind. All trees of the city use them. Drawn in batches with three levels of detail.
+- **What stands there (`park/kit.js`, `build.js`, `courts.js`):** benches, lamps, bins, fountains, gazebos, pergolas, bridges in wood and stone, viewing
+  decks, cafés, food carts, toilets, map boards, signposts, statues, an amphitheatre, gates, playgrounds, courts for soccer, basketball,
+  tennis and volleyball, a skate plaza, bars to train on, a dogs' meadow, chess tables, a maintenance yard and some litter.
+- **48 small parks (`park/pocket.js`):** the boxy playgrounds between the houses are gone. Each has one theme: playground, square, picnic
+  tables, Japanese garden, pergola, pavilion or training bars, with hedges or rails, trees that go together and flowers.
+- **People (`park/events.js`):** barbecues, picnics, ball games, frisbee, skaters, music and dance with listeners, yoga, photo groups, dog owners
+  and friends on the grass. They begin out of sight, stay while the player is near and are different every time: place, size of the group,
+  people, what they do. What happens depends on the hour and the weather.
+- **Chess (`chess/`, `ui/chess.js`):** press E at a table with one free seat. The board opens, seen from above; pieces are clicked or dragged.
+  All rules are in. The opponents differ in strength and think for a while. The board can be closed and opened again while sitting there.
+- **Animals (`park/animals.js`, `fauna.js`):** squirrels that climb, ducks and geese that swim, graze and rest, turtles on logs, butterflies.
+- **Seasons (`flora/season.js`):** every plant follows the date: blossom, fresh green, autumn colours, bare boughs. Leaves fall in autumn, petals
+  while the cherries bloom. In winter it snows on some days and the snow stays for a while on the ground, roofs and trees. People dress for the month.
+  The settings can jump to a season.
+- **Night:** lamps along the paths, lit fountains, stone lanterns and low garden lights.
+- **Sound (`audio/park.js`):** fountains, falls and streams, ducks and geese, a guitar or a speaker on the grass, clapping, balls on the courts, chess
+  pieces set down.
+- The map shows the paths, ponds and trees of the parks.
+- Sitting down on a seat reached by walking could leave the player standing on top of it. Fixed.
+
+### Checks
+
+- All three big parks and all 48 small ones built without a picture and searched: no errors, no tree on a path or in the water, nothing standing on a
+  path except the benches on the squares, bridges and decks at the height of their paths.
+- Looked at in the running game: every activity, the animals, all four seasons, snow, rain and night, small parks of each kind, the map.
+- Found and fixed while looking: shadows between two sprays of leaves ended in a ruled line (each painted leaf now has its own depth for the
+  shadow), ferns and bamboo grass looked like crumpled paper (new shapes and paintings), loose black roots beside some trunks (removed, the
+  trees have their own).
+- Chess played with the mouse in the game: sit down, drag pieces, answers of the opponent, resign, new game with the other colour, leave.
+- The 26 older test suites run through, among them all 17,512 street-level shops and venues without a fault.
+- Speed: a pond's mirror picture was drawn even with the water behind the viewer. Now only when it is in view; it then costs about
+  120 draw calls. Against 0.29.0 at the same spots: busy junction 754 draw calls (716), Central Park 926 to 1027 (732 to 813), Yoyogi Park
+  780 (532). Triangles about the same. Memory in use 5 to 6 % higher.
+- Measured on a machine without a graphics card, so the frame rate on a real one is not known. The sounds could not be listened to.
+
 ## v0.29.0: car meets, police, floor lighting, clock and weather
 
 ### What changed

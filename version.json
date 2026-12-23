@@ -1,13 +1,15 @@
 {
-  "version": "0.29.0",
-  "build": 39,
+  "version": "0.30.0",
+  "build": 40,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-23",
   "notes": [
-    "More life on the streets, above all at night",
-    "Tyres of every car leave marks and smoke",
-    "New engine and tyre sounds, and a new piece of music",
-    "Fixed: tyre marks that were brighter than the road"
+    "The parks are new: lawns, woods, gardens, lakes, streams, bridges and cafés",
+    "People picnic, barbecue, play ball, do yoga and make music there",
+    "Chess at the park tables against whoever sits alone",
+    "Squirrels, geese, turtles and butterflies",
+    "Seasons: blossom, autumn leaves and snow",
+    "48 small neighbourhood parks rebuilt"
   ]
 }

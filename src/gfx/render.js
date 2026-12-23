@@ -156,8 +156,11 @@ export class Renderer {
   // the park lake the camera stands by: its height and how much of the mirror to show
   lakeNear(world, cam) {
     const Ps = world && world.city && world.city.parks; if (!Ps) return null;
-    const x = cam.position.x, z = cam.position.z, o = this._lake || (this._lake = { y: 0, f: 0 }); let best = 70;
-    for (const P of Ps) { const r = P.r; if (x < r.x0 - 70 || x > r.x1 + 70 || z < r.z0 - 70 || z > r.z1 + 70) continue; for (const p of P.map.ponds) { if (p.walled) continue; const b = p.box; if (x < b[0] - 70 || x > b[2] + 70 || z < b[1] - 70 || z > b[3] + 70) continue; const d = p.sd(x, z); if (d < best && cam.position.y < p.water + 40) { best = d; o.y = p.water; } } }
+    const x = cam.position.x, z = cam.position.z, o = this._lake || (this._lake = { y: 0, f: 0, fr: new THREE.Frustum(), m: new THREE.Matrix4(), b: new THREE.Box3() }); let best = 70, seen = false;
+    for (const P of Ps) { const r = P.r; if (x < r.x0 - 70 || x > r.x1 + 70 || z < r.z0 - 70 || z > r.z1 + 70) continue; for (const p of P.map.ponds) { if (p.walled) continue; const b = p.box; if (x < b[0] - 70 || x > b[2] + 70 || z < b[1] - 70 || z > b[3] + 70) continue; const d = p.sd(x, z); if (d >= best || cam.position.y >= p.water + 40) continue;
+      // water behind the viewer needs no mirror
+      if (!seen) { seen = true; cam.updateMatrixWorld(); o.fr.setFromProjectionMatrix(o.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
+      o.b.min.set(b[0], p.water - 1, b[1]); o.b.max.set(b[2], p.water + 1, b[3]); if (!o.fr.intersectsBox(o.b)) continue; best = d; o.y = p.water; } }
     if (best >= 70) return null; o.f = Math.min(1, (70 - best) / 25); return o;
   }
 

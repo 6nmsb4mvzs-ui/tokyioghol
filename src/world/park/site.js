@@ -125,9 +125,9 @@ export function* parkDetail(P, ctx, ch, city) {
   }
   for (const g of P.gates) if (g.x >= x0 - 1 && g.x < x1 + 1 && g.z >= z0 - 1 && g.z < z1 + 1) { const [X, Z] = K.at2(g, 0, -5); if (M.has(X, Z)) K.litter(mb, X, Z, R, 5, g.hw); }
   yield;
-  // under the trees: roots over the ground, leaves and petals on it, now and then a fallen branch
+  // under the trees: leaves and petals on the ground, now and then a fallen branch
   for (const t of near(I.trees)) {
-    const [x, z, kind, s] = t, q = hashF(Math.round(x * 7), Math.round(z * 7), 3), big = s > 0.95 && kind !== 'birch' && kind !== 'niwaki' && kind !== 'pine'; if (big && q < 0.42) K.roots(ctx, x, z, 0.3 * s, Math.floor(q * 9999));
+    const [x, z, kind, s] = t;
     const L = LITTER[kind]; if (L) for (let k = 0; k < 10; k++) { const a = R.next() * TAU, d = Math.sqrt(R.next()) * 5.2 * s + 0.4, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (M.has(X, Z, 1) && M.water(X, Z) === null && !P.over(X, Z)) { put(ctx, L[0] === 'petals' ? 'fallen' : 'leaves', X, 0.004 + k * 0.002, Z, R.range(0.85, 1.3), 1, L[0], R); if (L[0] === 'petals' && k < 6) put(ctx, 'leaves', X + 0.4, 0.026 + k * 0.002, Z, R.range(0.85, 1.2), 1, L[1], R); } }
     if (++n % 30 === 0) yield;
   }

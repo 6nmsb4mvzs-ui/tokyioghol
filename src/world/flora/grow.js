@@ -97,9 +97,9 @@ export function growTree(name, k) {
   // roots that show above the ground
   if (S.r0 > 0.22) for (let i = 0; i < S.roots; i++) {
     // (each runs out of a fold of the foot, bends, dips and goes under)
-    const a = (i * T - ph0) / S.roots - Math.PI / 2 + r.range(-0.15, 0.15), l = S.r0 * r.range(2.5, 4.8), w = r.range(-0.55, 0.55), q = S.r0 * r.range(0.3, 0.42), P = [], n = 5;
+    const a = (i * T - ph0) / S.roots - Math.PI / 2 + r.range(-0.15, 0.15), l = S.r0 * r.range(2.8, 5.6), w = r.range(-0.55, 0.55), q = S.r0 * r.range(0.3, 0.42), P = [], n = 5;
     for (let k = 0; k <= n; k++) { const t = k / n, d = S.r0 * 0.75 + (l - S.r0 * 0.75) * t, b = a + w * t * t + Math.sin(t * 5 + i * 2.1) * 0.09 * t; P.push([Math.cos(b) * d, 0.3 * S.r0 * (1 - t) ** 2 + 0.035 * Math.sin(t * 7 + i) * (1 - t) - 0.075 * t - q * 0.25 * t, Math.sin(b) * d, q * (1 - 0.72 * t)]); }
-    g0.tube(P, 5, { ao: 1.35 });
+    g0.tube(P, 5, { ao: 1.2 });
   }
 
   // the tufts: where the crown's lobes sit
@@ -190,6 +190,24 @@ function stand(g, cell, w, h, n, o = {}) {
   for (let i = 0; i < n; i++) { const a = off + (i / n) * Math.PI + (o.jit ? r.range(-o.jit, o.jit) : 0), x = o.sp ? r.range(-o.sp, o.sp) : 0, z = o.sp ? r.range(-o.sp, o.sp) : 0, l = (o.lean || 0) * (i % 2 ? 1 : -1), hh = h * r.range(0.85, 1.1); g.card([x + -Math.sin(a) * l * 0.5, hh / 2 - 0.02, z + Math.cos(a) * l * 0.5], [Math.cos(a) * w / 2, 0, Math.sin(a) * w / 2], [-Math.sin(a) * l * 0.5, hh / 2, Math.cos(a) * l * 0.5], [0, 1, 0], cell, { k: K.ever, r: r.next(), ao: 1, aoB: o.dark || 0.55, sw: o.sw === undefined ? 0.4 : o.sw, root: true, round: 0.3 }); }
   return g;
 }
+// fronds that rise from one foot and arch outwards: l long, w wide, each of m pieces
+function rosette(g, cell, n, l, w, m, seed) {
+  const r = new RNG(seed), off = r.next() * T;
+  for (let i = 0; i < n; i++) {
+    const a = off + i * (T / n) + r.range(-0.22, 0.22), q = l * r.range(0.78, 1.08), up = r.range(0.62, 1.15), ca = Math.cos(a), sa = Math.sin(a), tw = r.range(-0.35, 0.35), rnd = r.next(), ao = r.range(0.86, 1.06);
+    // the line of its rib: steep at first, then over and a little down
+    const P = (t) => [ca * q * (0.04 + 0.86 * t * (0.55 + 0.45 * t) * (1.18 - up * 0.3)), q * (up * t - 0.62 * up * t * t * t) - 0.02, sa * q * (0.04 + 0.86 * t * (0.55 + 0.45 * t) * (1.18 - up * 0.3))];
+    const c = P(0.5); let prev = null;
+    for (let j = 0; j <= m; j++) {
+      const t = j / m, p = P(t), e = P(Math.min(1, t + 0.05)), b = P(Math.max(0, t - 0.05)), d = nrm([e[0] - b[0], e[1] - b[1], e[2] - b[2]]), h = w * q / l / 2;
+      const s = nrm([-sa, tw * (0.4 + t), ca]), nn = nrm([-ca * d[1] * 0.4, 0.9, -sa * d[1] * 0.4]), row = [];
+      for (const u of [-1, 1]) row.push(g.v([p[0] + s[0] * h * u, p[1] + s[1] * h * u, p[2] + s[2] * h * u], nrm([nn[0] + s[0] * u * 0.3, nn[1], nn[2] + s[2] * u * 0.3]), (u + 1) / 2, 1 - t, c, rnd, K.ever, cell, ao * (0.5 + 0.5 * Math.min(1, t * 1.7)), 0.45 * t));
+      if (prev) g.i.push(prev[0], prev[1], row[1], prev[0], row[1], row[0]);
+      prev = row;
+    }
+  }
+  return g;
+}
 // a mound of leaf clusters: R radius, h height
 function mound(g, cell, R, h, m, size, seed, kind = K.ever, o = {}) {
   const r = new RNG(seed), b = [r.range(0.86, 1.1), r.range(0.86, 1.1)], off = r.next() * T;
@@ -221,8 +239,8 @@ export const PLANTS = {
   // a yew cut to a cone
   cone: { n: 1, d: 210, R: 0.42, h: 1.5, f: () => { const mk = (rows, m, size) => { const g = G(), r = new RNG(261); for (let j = 0; j < rows; j++) { const t = (j + 0.5) / rows, y = 0.12 + t * 1.32, R = 0.4 * (1 - t) + 0.05, n = Math.max(3, Math.round(m * (1 - t * 0.7))); for (let i = 0; i < n; i++) { const a = (i / n + j * 0.37) * T, N = nrm([Math.cos(a), 0.42, Math.sin(a)]), ax = [-Math.sin(a), 0, Math.cos(a)], ay = cross(N, ax), z = size * (1.05 - t * 0.5), b = r.range(-0.5, 0.5), co = Math.cos(b) * z, si = Math.sin(b) * z; g.card([Math.cos(a) * (R - 0.02), Math.max(y, z * 0.8), Math.sin(a) * (R - 0.02)], [ax[0] * co + ay[0] * si, ay[1] * si, ax[2] * co + ay[2] * si], [ay[0] * co - ax[0] * si, ay[1] * co, ay[2] * co - ax[2] * si], N, C.hedge, { k: K.ever, r: r.next(), ao: clamp(0.55 + t * 0.6, 0.5, 1.05), sw: 0.03, round: 0.2 }); } } return g; }; return [mk(7, 8, 0.2), mk(4, 5, 0.32)]; } },
   shoots: { n: 2, d: 90, R: 0.8, h: 1.2, f: (k) => { const r = new RNG(81 + k); return [stand(G(), C.sprig, 1.5, 1.2, 5, { r, jit: 0.25, lean: 0.35, sp: 0.18 }), stand(G(), C.sprig, 1.6, 1.2, 2, { r, lean: 0.1 })]; } },
-  fern: { n: 2, d: 70, R: 0.7, h: 0.6, f: (k) => { const r = new RNG(91 + k); return [stand(G(), C.fern, 1.35, 0.68, 5, { r, jit: 0.2, lean: 0.5, sp: 0.06 }), stand(G(), C.fern, 1.4, 0.66, 2, { r, lean: 0.3 })]; } },
-  sasa: { n: 2, d: 90, R: 0.8, h: 0.9, f: (k) => { const r = new RNG(101 + k); return [stand(G(), C.bamboo, 1.4, 1.0, 5, { r, jit: 0.3, lean: 0.25, sp: 0.22 }), stand(G(), C.bamboo, 1.5, 1.0, 2, { r })]; } },
+  fern: { n: 3, d: 70, R: 0.7, h: 0.6, f: (k) => [rosette(G(), C.fern, 9 + k, 0.86, 0.42, 2, 91 + k), rosette(G(), C.fern, 6, 0.84, 0.54, 1, 91 + k)] },
+  sasa: { n: 2, d: 90, R: 0.8, h: 0.9, f: (k) => { const r = new RNG(101 + k); return [stand(G(), C.sasa, 1.25, 1.0, 6, { r, jit: 0.3, lean: 0.3, sp: 0.24 }), stand(G(), C.sasa, 1.5, 1.0, 2, { r })]; } },
   grass: { n: 2, d: 60, R: 0.4, h: 0.55, f: (k) => { const r = new RNG(111 + k); return [stand(G(), C.grass, 0.8, 0.55, 3, { r, jit: 0.2, lean: 0.1, sp: 0.05 }), stand(G(), C.grass, 0.85, 0.52, 1, { r })]; } },
   weed: { n: 1, d: 45, R: 0.3, h: 0.35, f: (k) => { const r = new RNG(121 + k); return [stand(G(), C.weed, 0.6, 0.38, 3, { r, jit: 0.2, lean: 0.1 }), stand(G(), C.weed, 0.6, 0.35, 1, { r })]; } },
   plume: { n: 2, d: 120, R: 0.7, h: 1.9, f: (k) => { const r = new RNG(131 + k); return [stand(G(), C.plume, 1.9, 1.95, 4, { r, jit: 0.2, lean: 0.35, sp: 0.1, sw: 0.8 }), stand(G(), C.plume, 1.9, 1.9, 2, { r, sw: 0.8 })]; } },

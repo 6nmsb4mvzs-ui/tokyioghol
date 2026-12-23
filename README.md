@@ -4,7 +4,7 @@ An open-world, low-poly Tokyo to wander through, in the spirit of the PS2-era
 open-world games. You explore on foot through a city on an island: cramped neon
 alleys under sign-covered towers, cluttered back lanes, wet scramble crossings,
 apartment corridors and stairwells, elevated and ground-level stations, a river
-and canals lined with cherry trees, a big central park, shrines, beaches,
+and canals lined with cherry trees, big parks, shrines, beaches,
 promenades, quays and a container port. An hour takes ten minutes, the sun follows
 the date, and the weather is as sunny and as wet as in the real Tokyo, month by month (after the
 figures of the Japan Meteorological Agency); it can stay the same for days.
@@ -37,6 +37,12 @@ or in a circle, with coloured light under the sills, drifting, doing burnouts, s
 block, with music and people watching. Sooner or later the police turn up, everybody makes off and the patrol cars go
 after them. There is no mark for a meet on the map: listen for the tyres and the music.
 Your own tuned car has its floor lighting on with the headlights (**L**).
+
+**Parks.** Central Park, Yoyogi Park, the garden at the foot of the tower and 48 small neighbourhood parks: lawns,
+woods, avenues, a Japanese garden, ponds, streams, waterfalls, bridges, flower beds, cafés, playgrounds, courts and a skate plaza.
+Ducks, geese, squirrels, turtles and butterflies live there. People picnic, barbecue, play ball, do yoga, walk their dogs and make music; what goes on where
+is different every time. Sit down opposite somebody who is alone at a chess table and play them (**E**). Trees blossom, turn
+and drop their leaves with the date, and in winter it can snow. The settings let you jump to a season.
 
 **Food and drinks.** Walk up to the counter of a restaurant, café, konbini or bar, press **E** and pick from
 what the place serves: ramen, sushi, curry, tacos, pho, kebab and some 360 more. Eat in and a waiter

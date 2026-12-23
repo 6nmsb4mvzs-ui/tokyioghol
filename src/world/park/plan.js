@@ -201,7 +201,7 @@ function centralParkPlan(blk, city) {
   P.path([[-264, -561], [-254, -552], [-243, -548], [-225, -543], [-208, -534], [-193, -522], [-184, -510], [-178, -492], [-170, -472]], 2, 'trail', { gravel: 0.1 }); P.path([[-207, -371], [-190, -390], [-177, -400], [-160, -404], [-140, -398], [-120, -402], [-98, -392]], 2.2, 'trail', { gravel: 0.5 });
   P.finish();
   for (const f of P.later) f();
-  for (const [x, z] of [[-263, -462], [-155, -452], [-120, -500], [-70, -410], [240, -372], [320, -372], [-300, -510]]) P.put('rocks', x, z, 0, { r: 3, s: 3.4, big: true });
+  for (const [x, z] of [[-263, -462], [-155, -452], [-120, -500], [-70, -410], [240, -372], [320, -372], [-300, -510]]) { let X = x, Z = z; for (let k = 0; k < 60 && !P.free(X, Z, 3.6); k++) { const a = k * 2.4, d = 1 + k * 0.28; X = x + Math.cos(a) * d; Z = z + Math.sin(a) * d; } P.put('rocks', X, Z, 0, { r: 3, s: 3.4, big: true }); }
   bridges(P); dressFalls(P); P.span(C.bridge.x, (C.bridge.z0 + C.bridge.z1) / 2, 2.3, (C.bridge.z1 - C.bridge.z0) / 2 + 2); if (C.gazebo) P.span(C.gazebo.x, C.gazebo.z, C.gazebo.r, C.gazebo.r).span(C.gazebo.x, (C.gazebo.walk[0] + C.gazebo.walk[1]) / 2, 1.4, Math.abs(C.gazebo.walk[0] - C.gazebo.walk[1]) / 2 + 0.6);
   P.put('fountain', C.terrace.x + 2, C.terrace.z, 0, { r: 7, R: 4.6, big: true, figure: true });
   { const L = foot.find((p) => p.loop === 'lake'), Q = foot.find((p) => p.loop === 'pond'); if (L) shoreWalk(P, L, M.ponds[0], { x: -140, z: -300 }); if (Q) shoreWalk(P, Q, M.ponds[1], { x: 330, z: -300, off: 30 }); }
