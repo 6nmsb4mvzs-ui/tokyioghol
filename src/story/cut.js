@@ -162,6 +162,7 @@ export class Director {
     const T = this.stage; if (!T) return; const id = s.who; let a = this.actors.get(id); const fresh = !a || (id !== 'kai' && (a.gone || a.T !== T)); a = this.get(id); if (!a) return;
     if (!T.who.includes(id) && id !== 'kai') { T.who.push(id); T.marks[id] = this.mark(T, T.form, T.who, T.who.length - 1, id); } const m = T.marks[id];
     if (fresh && !s.exit) { this.put(a, T, m); a.show(true); a.clear(); a.take('stand', { snap: true }); }
+    if (s.at) { const [x, z, y] = String(s.at).split(',').map(Number), M = T.marks[id] = [x, z, isFinite(y) ? y : m[2]], q = this.w(T.W, x, z, 0, _a); this.slide(a, q.x, q.z, T.W.yaw + M[2], 0.8); }
     if (s.enter) { const from = this.way(a, 4.2); this.put(a, T, m); const y = a.yaw; a.x += sin(from.yaw) * from.d; a.z += cos(from.yaw) * from.d; const q = this.w(T.W, m[0], m[1], 0, _a); a.yaw = a.yawT = from.yaw + PI; a.go([[q.x, q.z]], 1.35, y); }
     if (s.exit) { const to = this.way(a, 8); a.clear(); a.take('stand'); this.hold2(a, null); a.lookAt = null; a.leaving = true; a.go([[a.x + sin(to.yaw) * to.d, a.z + cos(to.yaw) * to.d]], 1.35, undefined, () => { a.show(false); a.leaving = false; }); return; }
     if (s.pose) {
@@ -273,14 +274,13 @@ export class Director {
     const h = S.still ? 0 : (S.hand || 1), T = this.t; this.pos.x += 0.0035 * h * sin(T * 0.83 + 1); this.pos.y += 0.004 * h * sin(T * 0.61); this.pos.z += 0.0035 * h * sin(T * 0.72 + 2);
     _b.copy(this.aim); _b.x += 0.004 * h * sin(T * 0.47); _b.y += 0.005 * h * sin(T * 0.93 + 0.7); _m.lookAt(this.pos, _b, S.up || UP); this.q.setFromRotationMatrix(_m); this.fov = S.fovAt ? S.fovAt(t) : S.fov;
     // a little light from where the camera is, so that a face at night can be read
-    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (room ? (W.p && W.p.fill) || 0.8 : 2.3 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
+    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (room ? (W.p && W.p.fill) || 0.8 : 1.6 + 0.7 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
   }
 }
 const INK = [0, -0.05, -0.021];
 const light = (x, y, z, c, i, range) => { _col.set(c); return { x, y, z, r: _col.r, g: _col.g, b: _col.b, i, range, pri: 0.02 }; };
 
 // ---------------------------------------------------------------- the kinds of pictures
-const fix = (p, a, fov, o = {}) => ({ pos: () => p, aim: () => a, fov, ...o });
 // from p towards the subject by k over about s seconds
 const creep = (p, to, k, s) => { const o = v3(0, 0, 0); return (t) => o.lerpVectors(p, to, k * (1 - exp(-t / s))); };
 const SHOTS = {
@@ -347,7 +347,7 @@ const SHOTS = {
   crane(D, T, s, n, L) { const W = SHOTS.wide(D, T, s, n, L); if (!W) return null; const p = W.pos(0).clone(), m = D.mid(L); let up = 4.2; const d = D.g.collision.cast(p.x, p.y, p.z, 0, 1, 0, 4.6, 0.2); if (isFinite(d)) up = min(up, max(0, d - 0.3)); const o = v3(0, 0, 0), a = v3(0, 0, 0), dur = (s.d || 5) + 1.5; return { pos: (t) => { const k = smooth(min(1, t / dur)); return o.set(p.x + (p.x - m.x) * 0.35 * (1 - k), p.y + up * (1 - k), p.z + (p.z - m.z) * 0.35 * (1 - k)); }, aim: () => a.copy(m).setY(m.y - 0.35), fov: 44, follow: 9 }; },
   // both squeezed into one picture, at arm's length
   selfie(D, T, s, n, L) { const W = L.slice(0, 2), m = D.mid(W), y = T.W.yaw, C = []; for (const r of [0.85, 0.7, 1.0, 1.15]) for (const az of [0, 14, -14, 28, -28]) C.push({ c: v3(m.x + sin(y + az * RAD) * r, m.y + 0.14, m.z + cos(y + az * RAD) * r), s: -abs(r - 0.85) - abs(az) * 0.01 }); const e = D.best(T, C, W.map((a) => [a.head(v3(0, 0, 0)), [a]]), { r: 0.12, min: -6 }); if (!e) return null; m.y -= 0.05; for (const a of W) a.keepLook = null; const c = e.c; return { pos: () => { for (const a of W) a.lookAt = c; return c; }, aim: () => m, fov: 52, hand: 2.5 }; },
-  screen: (D, T, s, n, L) => foc(D, T, T.foc.screen, 0.75, 34, L), machine: (D, T, s, n, L) => foc(D, T, T.foc.machine, 0.95, 38, L), clock: (D, T, s, n, L) => foc(D, T, T.foc.clock, 0.62, 32, L),
+  screen: (D, T, s, n, L) => (T.foc.from ? { pos: creep(T.foc.from, T.foc.screen, 0.12, 6), aim: () => T.foc.screen, fov: 34, still: 1 } : foc(D, T, T.foc.screen, 0.75, 34, L)), machine: (D, T, s, n, L) => foc(D, T, T.foc.machine, 0.95, 38, L), clock: (D, T, s, n, L) => foc(D, T, T.foc.clock, 0.62, 32, L),
   shoes(D, T, s, n, L) { if (T.foc.shoes) return foc(D, T, T.foc.shoes, 0.9, 36, L); const a = L[1] || L[0], p = v3(a.x, a.baseY + 0.1, a.z); return near(D, T, p, 1.0, [a], 36, () => p); },
   // the harbour lamps, far out
   lamps(D, T, s, n, L) { const m = D.mid(L), y = T.W.yaw, p = v3(m.x + sin(y) * 0.5 - cos(y) * 0.7 * (n - 2), m.y + 0.25, m.z + cos(y) * 0.5 + sin(y) * 0.7 * (n - 2)), a = v3(m.x + sin(y) * 40, T.W.y - 5 + 1.5 * n, m.z + cos(y) * 40); if (n > 1) { const b = SHOTS.behind(D, T, { who: [], d: s.d }, 1, L); if (b) return { ...b, fov: n === 3 ? 34 : 40 }; } const o = v3(0, 0, 0); return { pos: (t) => o.copy(p).addScaledVector(_a.set(sin(y), 0, cos(y)), 0.1 * t), aim: () => a, fov: 30, still: 1 }; },

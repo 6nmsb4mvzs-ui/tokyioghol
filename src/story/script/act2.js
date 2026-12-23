@@ -654,6 +654,7 @@ kai: [very soft] Hey. Moth.
 %close kai d=4
 kai: [softer] Takumi. It's me, it's Kai. You've got to get up.
 @beat 3
+!kai pose=kneelover at=-0.12,0.66,3.0
 %hands kai moth d=4
 kai~: He was cold. And I thought, he's always cold. I want you to know that I really thought that. For one second it was a perfectly normal thing, that he was cold, and I looked round for a blanket.
 %screen d=5
@@ -688,7 +689,7 @@ kai: [ashamed] I don't know.
 %close ara
 @beat 1.5
 ara: [quietly, writing] No. [pause] I ask that every time, you know. I never get an answer. Go home, son. All of you. It's snowing.
-%top d=6
+%behind kai d=6
 kai~: He'd kept my place warm. He'd given me his name, on a kerb in Shibuya, because he wanted somebody to have it. And there was one line on that form, and I couldn't fill it in.
 @end
 @done

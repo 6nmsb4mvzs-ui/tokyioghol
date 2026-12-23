@@ -44,8 +44,8 @@ export const PLACES = {
   roadside: S(-240.9, 1.74, 601.9, 2.36, { name: 'The crossing, Ebisu', r: 16, set: [['roadside', {}, 0, -0.35]] }),
   hospital: { door: [180.7, -701.4], name: 'Night ward, Hongō', r: 16, marks: { three: { 0: [0.4, 0.75, -2.7], 1: [0, -0.3, 0.1], kai: [-0.65, 0.85, 2.6] } } },
   mothmeet: S(427, 2.09, -729, 0, { name: 'Akihabara' }),
-  arcadef: S(468, 2.4, -794, 0, { name: 'Two old machines, Akihabara', r: 7, wall: [464.8, -788.9], set: [['cabinets', {}, 0, 0]], marks: { side: { 0: [-0.05, -0.42, -1.57], kai: [-0.05, 0.42, -1.57] } } }),
-  licence: S(432.5, 3.48, -780.4, 0, { name: 'The licence office', r: 7 }),
+  arcadef: { room: [464.8, -788.9], x: 469.15, z: -790.2, yaw: 3.1416, name: 'The arcade, Akihabara', r: 5, fill: 0.5, marks: { side: { 0: [0.27, 0.12, 0.1], kai: [-0.55, 0.02, -0.25] } } },
+  licence: S(432.5, 3.48, -780.4, 0, { name: 'The licence office', r: 7, set: [['office', { w: 3.32 }, 0.73, -1.12]] }),
   shrine: S(693, 0.14, -1048, 0, { name: 'The temple, Asakusa', r: 9, set: [['slab', {}, -1.1, -0.1]], marks: { ring: { 0: [0.85, -0.05, -0.9], 1: [0.25, -0.5, -0.2], 2: [-1.1, 0.1, 0.7], 3: [1.25, 0.75, -1.7], kai: [-0.15, 1.05, 2.9] } } }),
   // ---- act 2
   fumi: { room: [-972.2, 236.2], x: -972.4, z: 242.65, yaw: 0, name: "Fumi's house, Shimokitazawa", r: 5, set: [['bowls', {}, 0, 0.25]], marks: { table: { 1: [0, -0.62, 0], 0: [-0.92, 0.25, 1.5], kai: [0.88, 0.25, -1.5] }, face: { 0: [0.45, -0.1, -1.2], kai: [-0.5, 0, 1.25] } } },

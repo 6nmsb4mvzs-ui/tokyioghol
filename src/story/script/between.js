@@ -204,7 +204,6 @@ moth: I always have to think about it. I come in, and I look for the place where
 @there
 @cut arcadef moth form=side
 !moth pose=arcade
-!kai pose=arcade
 %two d=2
 moth: [concentrating] Everybody aims at the animal. But it's too heavy. You've got to aim at the loop on the label.
 @sfx arcade
@@ -215,7 +214,8 @@ moth: [soft gasp] There.
 %two
 kai: At the first try!
 moth: It's my first try. But I've been watching for four months. I didn't want to waste the coin.
-%close moth
+!moth pose=give item=seal
+%over kai moth
 moth: It's a seal, I think. Here. It's for you.
 %close kai
 kai: You won it.
@@ -235,6 +235,8 @@ moth: [very quietly] That's nice of you.
 @cut licence moth form=side
 !moth pose=stand
 %wide d=3
+@beat 1
+%detail d=5
 kai~: It was closed. There was a sheet of paper on the door. Because of the New Year holidays the office would open again on the seventh of January.
 %close moth
 moth: [reading it carefully] Oh.
