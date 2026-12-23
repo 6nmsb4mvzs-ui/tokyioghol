@@ -65,7 +65,7 @@ export const PLACES = {
   booth: { room: [-449.3, -164.6], x: -437, z: -167.1, yaw: 4.71, name: 'Booth 40', r: 3.2, set: [['booth', {}]], marks: { booth: { 0: [0.15, -0.15, 1.57, 0.09], kai: [0.75, 1.15, 2.9] } } },
   netfront: S(-469.7, 10.01, -174, 1.57, { name: 'Outside the net room' }),
   temple: S(335, 0.14, 663.4, 0, { name: 'The temple, Shiba Park', r: 7, set: [['altar', {}, 0, -1.95], ['chairs', { snow: 1 }, 0, 1.75]], marks: { row: { kai: [-0.1, 0.55, 3.14], 0: [0.65, 0.6, 3.14], 1: [1.4, 0.65, -3.0], 2: [-0.95, 0.65, 3.0], 3: [0.05, -0.75, 0] } } }),
-  templegate: S(339.6, 0.14, 761.93, Math.PI, { name: 'The gate', r: 6, marks: { face: { 0: [0, 0, 0.1, 0.4], kai: [-0.5, 1.15, 2.72] } } }),
+  templegate: S(339.6, 0.14, 761.8, Math.PI, { name: 'The gate', r: 6, marks: { face: { 0: [0, -0.18, 0.1, 0.27, 0], kai: [-0.5, 1.1, 2.72] } } }),
   alley: S(-410.3, 4.78, -719.5, 1.57, { name: 'Kabukichō', lamp: ['#ff7ab0', 1.6] }),
   tomoeroom: { studio: 'room', by: [-275.3, 1262.2], name: "Tomoe's flat, Togoshi", set: [['bed', { two: 1 }, -0.95, -0.55]], marks: { bed: { kai: [-1.15, -0.55, 1.57, 0.4], 0: [-1.3, 0.27, 3.14, 0.46], 1: [-0.45, 0.31, 3.14, 0.46] }, window: { kai: [0.95, -1.15, 3.14], 0: [1.45, -1.1, 3.1] } } },
   corridor: { studio: 'corridor', deep: 12, by: [-275.3, 1262.2], name: '', marks: { solo: { kai: [0, 2.2, 3.14], moth: [0, -4.4, 0] } } },

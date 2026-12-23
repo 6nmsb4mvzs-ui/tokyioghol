@@ -711,6 +711,7 @@ mio>: i'll be at the gate. i'm not going in without you
 kai~: They'd put out nine chairs. There were five of us. His mother was sitting in the car outside the gate, because she couldn't get out of it. Yuna was wearing the black dress. Alex hadn't come.
 %close endo
 endo: [dignified, broken, father] Thank you for coming here in this weather. You were... you were friends of my son's?
+!endo pose=stand
 %over endo kai
 kai: Yes, sir.
 %close endo

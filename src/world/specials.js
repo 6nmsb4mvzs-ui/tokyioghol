@@ -157,7 +157,7 @@ function gate(ctx, x, z, yaw, w, d, h, o = {}) {
     F.box(ctx, cx - 0.4, 0, cz - 0.4, cx + 0.4, h * 0.48, cz + 0.4);
   }
   // side bays closed (guardian statue niches)
-  mb.mat(L.F_BLANK).hex('#3a2a22');
+  mb.mat(L.F_BLANK).hex('#7d5642');
   for (const sx of [-1, 1]) {
     mb.box(sx > 0 ? w / 6 + 0.4 : -w / 2 + 0.5, 0.4, -d / 2 + 0.6, sx > 0 ? w / 2 - 0.5 : -w / 6 - 0.4, h * 0.45, -d / 2 + 1.2);
     F.box(ctx, sx > 0 ? w / 6 + 0.4 : -w / 2 + 0.5, 0.4, -d / 2 + 0.6, sx > 0 ? w / 2 - 0.5 : -w / 6 - 0.4, h * 0.45, d / 2 - 0.6);

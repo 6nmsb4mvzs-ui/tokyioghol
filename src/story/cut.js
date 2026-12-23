@@ -122,7 +122,7 @@ export class Director {
     T.marks.kai = this.mark(T, form, who, -1, 'kai');
   }
   put(a, T, m) {
-    const W = T.W, p = this.w(W, m[0], m[1], 0, _a); let y = W.y; if (!W.studio) { const gy = this.g.collision.groundAt(p.x, p.z, W.y + 0.5); if (isFinite(gy) && abs(gy - W.y) < 0.42) y = gy; }
+    const W = T.W, p = this.w(W, m[0], m[1], 0, _a); let y = W.y; if (!W.studio) { const gy = this.g.collision.groundAt(p.x, p.z, W.y + 0.5); if (isFinite(gy) && abs(gy - W.y) < 0.42) y = gy; } if (m[4] !== undefined) y = W.y + m[4];
     a.place(p.x, y, p.z, W.yaw + m[2]); a.baseY = y; a.seatH = m[3]; a.T = T; a.v = 0; a.path = null;
   }
   close(key) {
