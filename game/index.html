@@ -152,6 +152,21 @@
   #shop .no { flex-basis: 100%; text-align: right; font-size: 11.5px; color: #ffb38a; }
   #shop.shake .no { animation: shk 0.3s; } @keyframes shk { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
   #shop .ky { text-align: center; padding: 6px 0 14px; font-size: 11.5px; color: var(--faint); }
+  #shop.food .in b i { font-style: normal; font-weight: 500; font-size: 13.5px; color: var(--dim); margin-left: 8px; }
+  #shop.food .card { background: radial-gradient(circle at 50% 36%, #fbf7ef 0%, #eee4d3 58%, #d3c3aa 100%); }
+  #shop.food .cf { align-items: flex-start; } #shop.food .cf span { white-space: normal; line-height: 1.2; font-weight: 600; max-height: 2.4em; }
+
+  /* a question in a scene: eat here or take away (ui/choice.js) */
+  #ask { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; justify-content: flex-end; align-items: center; gap: 14px; padding-bottom: clamp(26px, 7vh, 74px); color: var(--txt); user-select: none; -webkit-user-select: none; background: linear-gradient(to top, rgba(7, 6, 12, 0.86) 0%, rgba(8, 7, 14, 0.5) 30%, rgba(8, 7, 14, 0) 55%); }
+  #ask.open { display: flex; animation: shopin 0.22s ease-out; }
+  #ask .q { text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); } #ask .q b { display: block; font-size: 23px; color: #fff; } #ask .q span { font-size: 13px; color: var(--dim); }
+  #ask .os { display: flex; gap: 14px; }
+  #ask .os button { width: 190px; padding: 16px 14px 14px; border-radius: 16px; border: 1px solid var(--line2); background: rgba(18, 17, 26, 0.86); color: #fff; cursor: pointer; transition: transform 0.12s, background 0.12s; }
+  #ask .os button i { display: block; height: 32px; color: #ffd98a; } #ask .os button b { display: block; margin-top: 8px; font-size: 16px; } #ask .os button span { font-size: 12px; color: var(--dim); }
+  #ask .os button.on { background: var(--acc); border-color: #fff; transform: translateY(-3px); } #ask .os button.on span, #ask .os button.on i { color: #fff; }
+  #ask .os button:disabled { opacity: 0.45; cursor: default; }
+  #ask .ky { font-size: 11.5px; color: var(--faint); }
+  body.scene #minimap, body.scene #hints, body.scene #district, body.scene #clock, body.scene #prompt { opacity: 0 !important; }
   @media (max-height: 640px) { #shop .ky { display: none; } #shop .info { margin-bottom: 8px; } #shop .st b { font-size: 19px; } }
 
   /* the buttons in a lift, and the floor display of a ride */

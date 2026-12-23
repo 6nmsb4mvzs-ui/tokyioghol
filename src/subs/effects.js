@@ -38,7 +38,7 @@ export const PARAMS = {
   distance: ['add', 0, 0, 1], amb: ['add', 0, -0.7, 1], ambSwell: ['add', 0, 0, 1], heart: ['add', 0, 0, 1], heartRate: ['avg', 1.2, 0.8, 2.6],
   // ---- movement and the interface (kept in narrow ranges: the controls must stay usable)
   speed: ['add', 0, -0.25, 0.22], accel: ['add', 0, -0.45, 0.4], turn: ['add', 0, -0.45, 0.35], stamina: ['add', 0, -1, 2],
-  inLag: ['add', 0, 0, 0.12], jaw: ['max', 0, 0, 1], hud: ['add', 0, 0, 1],
+  inLag: ['add', 0, 0, 0.12], stagger: ['add', 0, 0, 1], jaw: ['max', 0, 0, 1], hud: ['add', 0, 0, 1],
 };
 const KEYS = Object.keys(PARAMS);
 // which profile section a parameter lives in (for the synergy: it lifts perception, not control)
@@ -47,7 +47,7 @@ for (const k of KEYS) SECTION[k] = 'visual';
 for (const k of ['wHue', 'wHueRate', 'wNeon', 'wHalo', 'wBuild', 'wBreath', 'wPulse', 'wRefl', 'fogMul', 'fogTint']) SECTION[k] = 'world';
 for (const k of ['fov', 'fovBreath', 'sway', 'roll', 'camLag', 'shake']) SECTION[k] = 'camera';
 for (const k of ['muffle', 'thin', 'reverb', 'delay', 'delayTime', 'delayFb', 'pitch', 'vibrato', 'vibRate', 'tremolo', 'tremRate', 'drive', 'width', 'pan', 'panRate', 'distance', 'amb', 'ambSwell', 'heart', 'heartRate']) SECTION[k] = 'audio';
-for (const k of ['speed', 'accel', 'turn', 'stamina', 'inLag', 'jaw', 'hud']) SECTION[k] = 'play';
+for (const k of ['speed', 'accel', 'turn', 'stamina', 'inLag', 'stagger', 'jaw', 'hud']) SECTION[k] = 'play';
 // groups whose combined amount is limited: distortions, things that hide the view, camera motion
 const GROUPS = [
   { keys: ['warp', 'drip', 'swirl', 'breathe', 'kaleido', 'ripple'], cap: 2.0 },

@@ -1,10 +1,12 @@
-// The menu of a rail in a shop, and of the wardrobe at home: the clothes on it as cards on a
+// The menu of a rail in a shop, of the wardrobe at home and of a counter where one orders (what a
+// café, a restaurant or a bar has on its card): the clothes or dishes on it as cards on a
 // slightly bent row that is dragged, scrolled or stepped along, and a
 // few words on the piece in the middle: name, label, price, and what one can do with it.
 // The game goes on behind it; the mouse is free for the cards while it is open.
 import { RAILS } from '../wear/index.js';
 import { RAIL_NAME, assort } from '../shop/stock.js';
-import { BAG_MAX, money, pieceOf, nameOf, typeOf, aboutOf } from '../shop/wardrobe.js';
+import { BAG_MAX, money, price, pieceOf, nameOf, typeOf, aboutOf } from '../shop/wardrobe.js';
+import { menuOf, isBar } from '../shop/menu.js';
 import { Thumbs } from './thumbs.js';
 
 const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
@@ -58,23 +60,32 @@ export class RailMenu {
     this.mode = 'home'; this.v = v; this.el.querySelector('.nm').textContent = 'Your wardrobe'; this.el.querySelector('.sb').textContent = 'Everything you own'; this.el.className = 'home';
     this.tab = 'all'; this.list(); this.fill(0); this.g.hud.show('shop'); return null;
   }
+  // the card of a place to eat or drink; tab: only the food, only the drinks
+  openMenu(v, tab) {
+    const B = this.g.interiors.built.get(v.id), e = (B && B.card) || {}, M = menuOf(v, e); if (!M.list.length) return 'The kitchen is closed just now.'; const el = this.el;
+    this.mode = 'food'; this.v = v; el.querySelector('.nm').textContent = v.name || (isBar(v) ? 'The bar' : 'The menu'); el.querySelector('.sb').textContent = e.say || (isBar(v) ? 'What will it be?' : 'What would you like?'); el.className = 'food';
+    this.all = M.list.map((it) => ({ it })); this.kinds = M.tabs.map((t) => t[0]); this.words = Object.fromEntries(M.tabs); this.tab = tab && this.kinds.includes(tab) ? tab : 'all'; this.foodTabs(); this.fill(0); this.g.hud.show('shop'); return null;
+  }
+  foodTabs() { this.tabs.innerHTML = this.kinds.length < 2 ? '' : this.kinds.map((k) => `<button class="${k === this.tab ? 'on' : ''}" data-k="${k}">${esc(this.words[k])}</button>`).join(''); for (const b of this.tabs.children) b.onclick = () => { this.tab = b.dataset.k; this.foodTabs(); this.fill(0); }; }
+  // the tab a card belongs to
+  of(e) { return this.mode === 'food' ? (e.it.drink ? 'drink' : 'food') : e.it.rail; }
   close() { if (this.isOpen) this.g.hud.show(null); }
   // what is in the wardrobe: new pieces in the backpack first, then what is worn, then the rest
   list() {
     const W = this.W, order = RAILS.map((r) => r[0]), by = (a, b) => order.indexOf(a.it.rail) - order.indexOf(b.it.rail), L = [];
-    for (const id of W.bag) L.push({ it: pieceOf(id), where: 'bag' });
+    for (const id of W.bag) if (pieceOf(id)) L.push({ it: pieceOf(id), where: 'bag' });
     L.push(...Object.values(W.worn).map((id) => ({ it: pieceOf(id), where: 'on' })).sort(by), ...[...W.owned].reverse().map((id) => ({ it: pieceOf(id), where: 'in' })).sort(by));
     this.all = L; const have = order.filter((r) => L.some((e) => e.it.rail === r)); if (this.tab !== 'all' && !have.includes(this.tab)) this.tab = 'all';
     this.kinds = ['all', ...have]; this.tabs.innerHTML = this.kinds.map((k) => `<button class="${k === this.tab ? 'on' : ''}" data-k="${k}">${k === 'all' ? 'All' : esc(RAIL_NAME[k])}</button>`).join('');
     for (const b of this.tabs.children) b.onclick = () => { this.tab = b.dataset.k; this.list(); this.fill(0); };
   }
-  nextTab(d) { if (this.mode !== 'home') return; const i = this.kinds.indexOf(this.tab), n = this.kinds.length; this.tab = this.kinds[(i + d + n) % n]; this.list(); this.fill(0); }
+  nextTab(d) { if (this.mode === 'shop') return; const i = this.kinds.indexOf(this.tab), n = this.kinds.length; this.tab = this.kinds[(i + d + n) % n]; if (this.mode === 'food') this.foodTabs(); else this.list(); this.fill(0); }
   fill(at) {
-    const L = this.L = this.tab === 'all' ? this.all : this.all.filter((e) => e.it.rail === this.tab), W = this.W;
+    const L = this.L = this.tab === 'all' ? this.all : this.all.filter((e) => this.of(e) === this.tab), W = this.W, sells = this.mode !== 'home', food = this.mode === 'food';
     this.ring.innerHTML = ''; this.cards = L.map((e, i) => {
       const c = document.createElement('div'); c.className = 'card'; c.dataset.i = i; c.appendChild(this.thumbs.get(e.it));
-      const f = document.createElement('div'); f.className = 'cf'; f.innerHTML = this.mode === 'shop' ? `<span>${esc(typeOf(e.it))}</span><b>${e.it.eu.toLocaleString('en-US')}</b>` : `<span>${esc(typeOf(e.it))}</span>`; c.appendChild(f);
-      const t = this.mode === 'shop' ? (W.has(e.it.id) ? 'Yours' : '') : e.where === 'bag' ? 'In your backpack' : e.where === 'on' ? 'Wearing' : ''; if (t) { const q = document.createElement('i'); q.textContent = t; q.className = 'tg ' + (e.where || 'own'); c.appendChild(q); }
+      const f = document.createElement('div'); f.className = 'cf'; f.innerHTML = sells ? `<span>${esc(food ? e.it.n : typeOf(e.it))}</span><b>${price(e.it.eu)}</b>` : `<span>${esc(typeOf(e.it))}</span>`; c.appendChild(f);
+      const t = food ? '' : this.mode === 'shop' ? (W.has(e.it.id) ? 'Yours' : '') : e.where === 'bag' ? 'In your backpack' : e.where === 'on' ? 'Wearing' : ''; if (t) { const q = document.createElement('i'); q.textContent = t; q.className = 'tg ' + (e.where || 'own'); c.appendChild(q); }
       this.ring.appendChild(c); return c;
     });
     this.to = clamp(at, 0, Math.max(0, L.length - 1)); this.pos = this.to; this.info(); this.place();
@@ -86,16 +97,23 @@ export class RailMenu {
     const e = this.L && this.L[this.to], W = this.W, el = this.el, q = (s) => el.querySelector(s); q('.mo').textContent = money(W.money);
     q('.bg').innerHTML = `Backpack <em>${Array.from({ length: BAG_MAX }, (_, i) => `<s class="${i < W.bag.length ? 'f' : ''}"></s>`).join('')}</em>`;
     if (!e) { q('.in b').textContent = 'Nothing here yet'; q('.in .lb').textContent = ''; q('.in .ab').textContent = ''; q('.pr').textContent = ''; q('.bt').innerHTML = ''; this.does = []; return; }
+    if (this.mode === 'food') {
+      const it = e.it, W2 = this.g.checkout.order.refuse(this.v, it); q('.in b').innerHTML = `${esc(it.n)} <i lang="ja">${esc(it.jp)}</i>`; q('.in .lb').textContent = it.from; q('.in .ab').textContent = it.txt; q('.pr').innerHTML = `<b>${price(it.eu)}</b> Money`; this.does = [['Order', () => this.order(it), W2]]; this.buttons(q('.bt')); return;
+    }
     const it = e.it; q('.in b').textContent = nameOf(it); q('.in .lb').textContent = it.b || 'Made over by hand'; q('.in .ab').textContent = `${typeOf(it)} · ${aboutOf(it)}`;
-    q('.pr').innerHTML = it.eu && this.mode === 'shop' ? `<b>${it.eu.toLocaleString('en-US')}</b> Money` : '';
+    q('.pr').innerHTML = it.eu && this.mode === 'shop' ? `<b>${price(it.eu)}</b> Money` : '';
     this.does = this.mode === 'shop' ? [['Buy', () => this.buy(it), W.refuse(it)]] : e.where === 'bag' ? [['Hang it up', () => this.hang(e)]] : e.where === 'on' ? (W.canDrop(it.id) ? [['Take it off', () => this.dress(() => W.drop(it.id), it)]] : [['Wearing', null, '']]) : [['Equip', () => this.dress(() => W.equip(it.id), it)]];
-    if (this.mode === 'home' && W.bag.length > 1 && e.where === 'bag') this.does.push([`Hang up all ${W.bag.length}`, () => { for (const id of [...W.bag]) W.hang(id); this.after(it.id); }]);
-    const B = q('.bt'); B.innerHTML = this.does.map(([t, f, no], i) => `<button class="${i ? '' : 'pri'}"${f && !no ? '' : ' disabled'}>${esc(t)}</button>`).join('') + (this.does[0][2] ? `<span class="no">${esc(this.does[0][2])}</span>` : '');
+    const mine = W.bag.filter((id) => pieceOf(id)); if (this.mode === 'home' && mine.length > 1 && e.where === 'bag') this.does.push([`Hang up all ${mine.length}`, () => { for (const id of mine) W.hang(id); this.after(it.id); }]);
+    this.buttons(q('.bt'));
+  }
+  buttons(B) {
+    B.innerHTML = this.does.map(([t, f, no], i) => `<button class="${i ? '' : 'pri'}"${f && !no ? '' : ' disabled'}>${esc(t)}</button>`).join('') + (this.does[0][2] ? `<span class="no">${esc(this.does[0][2])}</span>` : '');
     [...B.querySelectorAll('button')].forEach((b, i) => { b.onclick = () => this.act(i); });
     this.cards.forEach((c, i) => c.classList.toggle('mid', i === this.to));
   }
   act(i) { const d = this.does && this.does[i]; if (!d || !d[1]) return; if (d[2]) { this.el.classList.remove('shake'); void this.el.offsetWidth; this.el.classList.add('shake'); return; } d[1](); }
   buy(it) { const t = this.g.checkout.start(this.v, it); if (t) { this.g.hud.note(t); return; } this.g.hud.show(null); }
+  order(it) { const v = this.v; this.g.hud.show(null); const t = this.g.checkout.order.start(v, it); if (t) this.g.hud.note(t); }
   hang(e) { this.W.hang(e.it.id); this.g.interiors.sounds.push({ type: 'hanger', ...this.here() }); this.after(e.it.id); }
   here() { const p = this.g.player.pos; return { x: p.x, y: p.y + 1.2, z: p.z }; }
   // change: a tug at the clothes, and in the middle of it the piece is on

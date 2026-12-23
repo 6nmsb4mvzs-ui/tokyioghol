@@ -11,7 +11,7 @@ const HOME = { home: 1, apartment: 1, hotelroom: 1 };
 export function* composeSteps(v) {
   // (homes at street level look out of the windows of their house)
   if (!v.wins && !v.front && HOME[v.kind] && v.theme) v.wins = facadeWindows(v, v.s, 0.32);
-  const ib = new IB(v);
+  const ib = new IB(v); ib.debugOrder = v.debugOrder;
   const { Lk, S, Fs, look } = layout(ib);
   // (the furniture first: a window behind a cupboard is walled up, all the others stay)
   { const g = Lk.fill(ib); if (g && g.next) yield* g; }

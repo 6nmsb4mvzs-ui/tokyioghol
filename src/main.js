@@ -23,6 +23,7 @@ import { LiftPanel } from './ui/lift.js';
 import { RailMenu } from './ui/rail.js';
 import { Wardrobe } from './shop/wardrobe.js';
 import { Checkout } from './shop/checkout.js';
+import { Choice } from './ui/choice.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
@@ -129,6 +130,7 @@ class Game {
     // the clothes shops: the menu of a rail (and of the wardrobe), and paying at the till
     this.rail = new RailMenu(this);
     this.checkout = new Checkout(this);
+    this.choice = new Choice(this);
     this.hud.renderMap(this.city);
     this.updater = new Updater(this.hud);
     this.audio = new Audio();
@@ -455,6 +457,7 @@ class Game {
     this.traffic.present(this.camera);
     this.wildlife.present(this.camera);
     this.people.present(this.camera);
+    this.checkout.present();
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
     // the drugs change how this frame is seen (camera, fog, bloom, world and grade

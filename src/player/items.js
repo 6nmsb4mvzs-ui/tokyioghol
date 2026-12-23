@@ -12,6 +12,7 @@ import { clamp, lerp, sstep, armIK, armFK, armIKRoot, placeHand, chestPoint, hea
 import { LIPS } from './gear.js';
 import { buildItemProps, DRINKS, FOODS, drinkNamed, foodNamed } from './itemprops.js';
 import { SubUse } from './subuse.js';
+import { Meal } from './meal.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
 // durations of the actions (seconds)
@@ -47,7 +48,7 @@ export class Items {
     this.c.neck.add(p.phones);
     p.phones.matrixAutoUpdate = true;
     // the bag: what is in it (an opened drink keeps what is left in it)
-    this.bag = { drinks: [{ name: 'water', left: 7, open: false }], food: [{ name: 'salmon rice ball' }, { name: 'melon bread' }] };
+    this.bag = { drinks: [{ name: 'water', left: 7, open: false }], food: [] };
     this.held = null;         // { kind, def, h, mesh, left, open, empty, vis }
     this.seq = null;          // the action under way: { name, t, dur, h, oh, two }
     this.queue = null;        // a request waiting for the mouth to be free
@@ -58,12 +59,15 @@ export class Items {
     this.arm0 = new Arm(); this.arm1 = new Arm(); this.armB = new Arm(); this.armO = new Arm();
     // the substances in the bag, and the motions for taking them
     this.sub = new SubUse(this);
+    // what was bought to eat and drink (meal.js): at a table or out of the bag
+    this.meal = new Meal(this);
   }
 
-  get busy() { return !!this.seq || !!this.fly; }
-  get mouthBusy() { const q = this.seq; return !!q && ((q.name === 'sip' && q.t > 0.3 && q.t < q.dur - 0.3) || (q.name === 'bite' && q.t > 0.25 && q.t < 0.7) || (q.name === 'sub' && q.t > q.mouth[0] && q.t < q.mouth[1])); }
+  get busy() { return !!this.seq || !!this.fly || !!(this.meal.on && this.meal.on.act); }
+  get mouthBusy() { const q = this.seq; if (this.meal.mouthBusy) return true; return !!q && ((q.name === 'sip' && q.t > 0.3 && q.t < q.dur - 0.3) || (q.name === 'bite' && q.t > 0.25 && q.t < 0.7) || (q.name === 'sub' && q.t > q.mouth[0] && q.t < q.mouth[1])); }
   // arm i holds something, or the action under way needs it
   usesArm(i) {
+    if (this.meal.uses(i)) return true;
     if (this.held && this.held.h === i) return true;
     const q = this.seq;
     return !!q && (q.h === i || (q.two && q.oh === i));
@@ -90,6 +94,11 @@ export class Items {
     const run = s.speed > 3.2, still = s.speed < 0.35 || !!s.posed;
     if (A.board.active) return kind === 'phones' ? 'Not while skating.' : 'Not while skating.';
     if (s.inWater > 0 || !s.grounded) return null;
+    // (something to eat in the hands already)
+    if (this.meal.on && kind !== 'phones') {
+      if (kind === 'bag') { if (this.meal.stow()) return null; return 'Stand up first.'; }
+      return 'Your hands are full.';
+    }
     if (this.seq || this.fly) { if (kind === 'drink' || kind === 'food') this.queue = kind; return null; }
     if (A.emote && !s.posed) { A.stopEmote(); return null; }
     switch (kind) {
@@ -190,6 +199,7 @@ export class Items {
   }
   // everything back in the bag at once (getting into a car, falling in the water)
   stowNow() {
+    this.meal.stop();
     const H = this.held;
     if (H && !H.empty && H.left > 0) this.toBag(H);
     if (H) H.mesh.visible = false;
@@ -204,6 +214,7 @@ export class Items {
 
   // ------------------------------------------------------------ state
   update(s, dt) {
+    this.meal.update(s, dt);
     const q = this.seq, H = this.held;
     // headphones: weight between neck (0) and ears (1)
     if (q && (q.name === 'hpOn' || q.name === 'hpOff')) {
@@ -321,6 +332,13 @@ export class Items {
     fa(P); this.arm0.copy(P.arm[i]); fb(P); this.arm1.copy(P.arm[i]);
     P.arm[i].copy(this.arm0).blend(this.arm1, ease(clamp(k, 0, 1)));
   }
+  // a hand into the bag's side pocket and round to the front (t 0..1.2), as it is taken out
+  pocketPose(P, h, t, carry) {
+    const sd = h ? 1 : -1; chestPoint(P, IDENT, pocket(sd, _a), _b); const x = _b.x, y = _b.y, z = _b.z;
+    const pk = (Q) => placeHand(Q, h, palmPt(sd, _o), x, y, z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0);
+    if (t < 0.45) this.blendTo(P, h, pk, t / 0.45); else if (t < 0.62) pk(P); else this.between(P, h, pk, carry, (t - 0.62) / 0.6);
+    const look = Math.sin(Math.PI * sstep(0, 0.85, t)); P.ny += sd * 0.32 * look; P.ey += sd * 0.22 * look; P.cy += sd * 0.08 * look;
+  }
   // the item's grip point on hand h after posing (root space)
   itemPt(P, h, local, out) { handFrame(P, h, _p, _q); return out.copy(local).applyQuaternion(_q).add(_p); }
 
@@ -328,6 +346,7 @@ export class Items {
     const q = this.seq, H = this.held;
     this.poseHeadphones(P, s);
     this.sub.poseIdle(P);
+    if (this.meal.on) this.meal.pose(P, s);
     if (q && q.name === 'sub') { this.sub.pose(P, s, q); return; }
     if (!q && !H) return;
     if (q && (q.name === 'hpOn' || q.name === 'hpOff') && !H) return;
@@ -517,6 +536,7 @@ export class Items {
     const c = this.c, H = this.held, p = this.p;
     for (const m of [p.can, p.bottle, p.onigiri, p.bun]) if (!H || H.mesh !== m) { if (!this.fly || this.fly.mesh !== m) m.visible = false; }
     this.sub.place();
+    this.meal.place(s);
     if (H) {
       const hand = H.h ? c.armR.hand : c.armL.hand, sd = H.h ? 1 : -1, m = H.mesh;
       if (m.parent !== hand) hand.add(m);

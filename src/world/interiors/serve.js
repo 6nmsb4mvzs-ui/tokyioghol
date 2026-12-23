@@ -44,7 +44,7 @@ export function beerCrate(ib, x, y, z, w, h, d, col) { const mb = ib.mb; ib.m(L.
 // A counter w long: the staff at z = 0, the guests at z = d, facing +z.
 // o: { h, d, r, top: [colour, layer], body, bodyL, front: [kind, colour, layer], rail, glow, crates }
 export function counterBar(ib, x, z, a, w, o = {}) {
-  const p = ib.at(x, z, a), mb = ib.mb, d = o.d ?? 0.56, h = o.h ?? 1.06, hw = w / 2, t = o.thick ?? 0.05, _c = p.counter(w, d), R = Math.min(o.r ?? 0.17, d * 0.46), fz = d - 0.17, [tc, tl = L.WOOD] = o.top || ['#6a4228'], [fk, fc, fl] = o.front || ['panel', '#4a2e1c'];
+  const p = ib.at(x, z, a), mb = ib.mb, d = o.d ?? 0.56, h = o.h ?? 1.06, hw = w / 2, t = o.thick ?? 0.05, _c = p.counter(w, d, h), R = Math.min(o.r ?? 0.17, d * 0.46), fz = d - 0.17, [tc, tl = L.WOOD] = o.top || ['#6a4228'], [fk, fc, fl] = o.front || ['panel', '#4a2e1c'];
   ib.m(L.PAINT).hex('#161416'); mb.rbox(-hw + 0.11, 0, 0.1, hw - 0.11, 0.09, fz - 0.05, R * 0.6, 3, 0.002);
   ib.m(o.bodyL ?? (['slat', 'panel', 'plank', 'bamboo', 'barrel'].includes(fk) ? L.WOOD : L.PAINT)).hex(o.body || shade(fc, 0.72)); mb.rbox(-hw + 0.05, 0.085, 0.05, hw - 0.05, h - t, fz, R * 0.75, 3, 0.002);
   front(ib, fk, fc, -hw + 0.05 + R * 0.75, hw - 0.05 - R * 0.75, 0.1, h - t - 0.012, fz, { ...o, frontL: fl });
@@ -78,8 +78,16 @@ export function bottles(ib, x0, x1, y, z, hm, pal = 'mix', gap = 0.02) {
   for (let x = x0 + 0.02; x < x1 - 0.075;) { const r = rng.range(0.029, 0.044), h = hm * rng.range(0.74, 1), k = rng.next(); W.bottle(ib, x + r, y, z, r, h, rng.pick(cs), { sh: k < 0.3 ? 0.46 : k < 0.6 ? 0.6 : 0.54, neck: k < 0.3 ? 0.3 : 0.38, seg: 8, label: rng.chance(0.62) ? rng.pick(['#f0e8d4', '#1c1c1e', '#e8dcc0', '#8a1c22', '#f4f4f0', '#c8a050']) : null, cap: rng.pick(['#26262a', '#c8a050', '#8a1c22', '#e8e4dc']) }); x += r * 2 + rng.range(0.006, gap); }
   ib.mb.half = was;
 }
+// something standing on a table, noted down with its triangles (ib.plates), so that it can be
+// cleared away later
+export function plateAt(ib, x, y, z, f) {
+  if (!ib.plates || ib.inPlate) { f(); return; }
+  const mb = ib.mb, gl = ib.gl, a = mb.ni, b = gl.ni; ib.inPlate = true; f(); ib.inPlate = false;
+  ib.plates.push({ x: mb.ox + x * mb.c + z * mb.s, y: mb.oy + y, z: mb.oz - x * mb.s + z * mb.c, i0: a, i1: mb.ni, g0: b, g1: gl.ni });
+}
 // a drink standing at (x, y, z) of the current frame
-export function drink(ib, x, y, z, k = 'highball') {
+export function drink(ib, x, y, z, k = 'highball') { plateAt(ib, x, y, z, () => drink1(ib, x, y, z, k)); }
+function drink1(ib, x, y, z, k) {
   const mb = ib.mb, gl = ib.gl;
   if (k === 'beer') { ib.m(L.WHITE_GLOSS, 0.12, F_GLASS).hex('#e8a024'); mb.lathe(x, y, z, [[0.034, 0], [0.036, 0.01], [0.04, 0.115]], 10, { caps: 0 }); ib.m(L.PAINT).hex('#fbf5e6'); mb.lathe(x, y + 0.112, z, [[0.041, 0], [0.043, 0.016], [0.034, 0.03], [0.001, 0.033]], 10, { caps: 0 }); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex('#dfe8ea'); mb.torus(x + 0.052, y + 0.066, z, 0.026, 0.006, 10, 5, { up: true }); }
   else if (k === 'martini') { gl.mat(0).hex('#e8f2f4').alpha(0.34); gl.lathe(x, y, z, [[0.034, 0], [0.033, 0.003], [0.004, 0.008], [0.004, 0.09], [0.052, 0.152]], 14, { caps: 0 }); ib.m(L.WHITE_GLOSS, 0.2, F_GLASS).hex(pick(ib, ['#e86a7a', '#d8e8b0', '#e8a83a', '#8ad0d8', '#f0d8e0', '#c83a4a'])); mb.lathe(x, y, z, [[0.004, 0.094], [0.042, 0.142], [0.001, 0.1425]], 14, { caps: 0 }); }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildCut, geoFlags, CUTS } from '../wear/index.js';
 import { geometry, clothMaterial, tex } from '../player/figure.js';
 import { paint } from '../wear/painter.js';
+import { poseForPicture } from '../shop/serving.js';
 
 const W = 220, H = 264, YAW = { shoes: 0.95, bag: 0.5, hat: 0.55, glasses: 0.45, belt: 0.35, neck: 0.2, pend: 0.08, hip: -1.45, wrist: -0.95, ring: -0.8, ear: -1.15, face: 0.25, arms: -0.6 };
 // worn on both sides: one of the two is enough to see what it is
@@ -30,13 +31,14 @@ export class Thumbs {
     let e = this.pics.get(it.id); if (e) return e.cv;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; e = { it, cv }; this.pics.set(it.id, e);
     if (this.pics.size > 260) for (const [id, q] of this.pics) { if (q.cv.isConnected || q === e) continue; this.pics.delete(id); if (this.pics.size <= 220) break; }
+    if (it.food) { this.queue.push(e); return cv; }
     e.wait = paint({ t: 'item', it, S: 256, normal: false }, 2).then((r) => { e.r = r; this.queue.push(e); });
     return cv;
   }
   get busy() { for (const e of this.pics.values()) if (!e.done && e.cv.isConnected) return true; return false; }
   // one picture per call
   update() {
-    const e = this.queue.shift(); if (!e) return;
+    const e = this.queue.shift(); if (!e) return; if (e.it.food) { this.dish(e); return; }
     const { it, cv, r } = e, m = buildCut(it.sh, CUTS[it.sh].sex === 1 ? 1 : 0, 1, geoFlags(it.sh, it.f || '', it.g)), g = geometry(oneOf(m, it)), mat = clothMaterial(), t = tex(r.data, r.S, true);
     e.r = null; mat.map = t; mat.emissiveMap = t; mat.roughness = 0.95 - 0.6 * r.gloss; mat.metalness = r.metal ? 0.35 : 0; mat.envMapIntensity = 0;
     const mesh = new THREE.Mesh(g, mat); g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new THREE.Vector3()), yaw = YAW[it.slot] ?? 0.28;
@@ -46,6 +48,19 @@ export class Thumbs {
     mesh.position.set(-c.x, -c.y, -c.z); const G = new THREE.Group(); G.add(mesh); G.rotation.y = yaw; this.scene.add(G);
     const C = this.cam, tn = Math.tan(C.fov * Math.PI / 360), hh = (y1 - y0) / 2 * 1.1, hw = (x1 - x0) / 2 * 1.12, D = Math.max(hh / tn, hw / (tn * C.aspect)) + d1, pt = it.slot === 'shoes' ? 0.32 : 0.06, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     C.position.set(mx, my + Math.sin(pt) * D, Math.cos(pt) * D); C.lookAt(mx, my, 0);
+    this.shoot(cv); this.scene.remove(G); g.dispose(); t.dispose(); mat.dispose(); e.done = true;
+  }
+  // something to eat or drink, from the side and a little above
+  dish(e) {
+    const { it, cv } = e, D = poseForPicture(it), C = this.cam; this.scene.add(D.G); D.G.updateMatrixWorld(true);
+    const pt = D.tall > 0.9 ? 0.3 : D.tall > 0.45 ? 0.52 : 0.72, cp = Math.cos(pt), sp = Math.sin(pt), v = new THREE.Vector3(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9, near = 0;
+    D.G.traverse((o) => { if (!o.isMesh) return; const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); const u = v.x, w = v.y * cp - v.z * sp, d = v.y * sp + v.z * cp; if (u < x0) x0 = u; if (u > x1) x1 = u; if (w < y0) y0 = w; if (w > y1) y1 = w; if (d > near) near = d; } });
+    const tn = Math.tan(C.fov * Math.PI / 360), Q = Math.max((y1 - y0) / 2 * 1.12 / tn, (x1 - x0) / 2 * 1.12 / (tn * C.aspect)) + near * 0.8, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, ox = mx, oy = my * cp, oz = -my * sp;
+    C.position.set(ox, oy + sp * Q, oz + cp * Q); C.lookAt(ox, oy, oz); this.shoot(cv); this.scene.remove(D.G); D.done(); e.done = true;
+  }
+  // the scene into the canvas
+  shoot(cv) {
+    const C = this.cam;
     const R = this.r, old = R.getRenderTarget(), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), sh = R.shadowMap.enabled, tm = R.toneMapping, ac = R.autoClear;
     R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(this.rt); R.setClearColor(0x000000, 0); R.autoClear = true; R.render(this.scene, C);
     R.readRenderTargetPixels(this.rt, 0, 0, W * 2, H * 2, this.buf);
@@ -56,7 +71,7 @@ export class Thumbs {
       let a = 0, q = [0, 0, 0]; for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) { const k = ((H * 2 - 1 - (j * 2 + v)) * S + i * 2 + u) * 4, al = half(B[k + 3]); if (al > 0.01) { a += al; for (let n = 0; n < 3; n++) q[n] += half(B[k + n]); } }
       const o = (j * W + i) * 4; if (a > 0) { for (let n = 0; n < 3; n++) D8[o + n] = GAMMA[Math.max(0, Math.min(4095, Math.round(q[n] / a * 4095)))]; D8[o + 3] = Math.min(255, Math.round(a / 4 * 255)); }
     }
-    x.putImageData(I, 0, 0); this.scene.remove(G); g.dispose(); t.dispose(); mat.dispose(); e.done = true;
+    x.putImageData(I, 0, 0);
   }
   // compile its program with everything else at the start
   warm() { try { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), clothMaterial()); m.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3)); this.scene.add(m); const o = this.r.getRenderTarget(); this.r.setRenderTarget(this.rt); this.r.compile(this.scene, this.cam); this.r.setRenderTarget(o); this.scene.remove(m); } catch (e) { /* later, then */ } }

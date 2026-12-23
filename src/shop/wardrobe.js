@@ -4,11 +4,16 @@
 // The currency is called Money; one Money is worth one euro, and the prices are those of the
 // real pieces (wear/catalog.js, docs/CLOTHES.md).
 import { BYID, OWN, OUTFIT0, CUTS } from '../wear/index.js';
+import { BYFOOD } from './menu.js';
 
 export const BAG_MAX = 3, START_MONEY = 1500;
 const KEY = 'tokyo.wear', MINE = new Map(OWN.map((o) => [o.id, { ...o, slot: CUTS[o.sh].slot, rail: CUTS[o.sh].rail }]));
 export const pieceOf = (id) => BYID.get(id) || MINE.get(id) || null;
-export const money = (n) => Math.round(n).toLocaleString('en-US') + ' Money';
+// something to eat or drink in the backpack: 'f:ramen', begun 'f:ramen@0.4' → { it, left }
+export function foodOf(id) { if (typeof id !== 'string' || !id.startsWith('f:')) return null; const [k, l] = id.slice(2).split('@'), it = BYFOOD.get(k); return it ? { it, left: l ? Math.max(0.05, Math.min(1, +l || 1)) : 1 } : null; }
+const cents = (n) => Math.round(n * 100) / 100;
+export const price = (n) => cents(n).toLocaleString('en-US', cents(n) % 1 ? { minimumFractionDigits: 2 } : {});
+export const money = (n) => price(n) + ' Money';
 const isDress = (it) => !!it && it.rail === 'dress', NEED = new Set(['top', 'bottom', 'shoes']);
 
 export class Wardrobe {
@@ -21,11 +26,11 @@ export class Wardrobe {
     let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
     if (!s || typeof s !== 'object') return;
     const ok = (l) => (Array.isArray(l) ? l.filter((id) => pieceOf(id)) : []);
-    if (isFinite(s.money)) this.money = Math.max(0, Math.round(+s.money));
+    if (isFinite(s.money)) this.money = Math.max(0, cents(+s.money));
     const w = {}; for (const k in s.worn || {}) { const it = pieceOf(s.worn[k]); if (it && (it.slot === k || !(it.slot in s.worn))) w[it.slot] = it.id; }  // (chains and necklaces once sat at the belt and the collar)
-    this.worn = w; this.bag = ok(s.bag).slice(0, BAG_MAX); this.owned = ok(s.owned);
+    this.worn = w; this.bag = (Array.isArray(s.bag) ? s.bag : []).filter((id) => pieceOf(id) || foodOf(id)).slice(0, BAG_MAX); this.owned = ok(s.owned);
     // the pieces of the start are never lost, and nothing is there twice
-    const have = new Set([...Object.values(w), ...this.bag]);
+    const have = new Set([...Object.values(w), ...this.bag.filter((id) => !foodOf(id))]);
     this.owned = this.owned.filter((id) => !have.has(id) && have.add(id));
     for (const id of MINE.keys()) if (!have.has(id)) this.owned.push(id);
     this.complete();
@@ -40,15 +45,16 @@ export class Wardrobe {
     if (isDress(pieceOf(W.top)) && W.bottom) { this.owned.push(W.bottom); delete W.bottom; }
   }
   has(id) { return this.owned.includes(id) || this.bag.includes(id) || Object.values(this.worn).includes(id); }
-  earn(n) { this.money += Math.round(n); this.save(); }
+  spend(n) { this.money = Math.max(0, cents(this.money - n)); this.save(); }
+  earn(n) { this.money = cents(this.money + n); this.save(); }
   // why a piece cannot be bought now, or null
   refuse(it) {
     if (this.has(it.id)) return 'You already own this one.';
-    if (this.bag.length >= BAG_MAX) return `Your backpack is full (${BAG_MAX} of ${BAG_MAX}). Hang something up at home first.`;
+    if (this.bag.length >= BAG_MAX) return `Your backpack is full (${BAG_MAX} of ${BAG_MAX}). Hang something up at home or eat something first.`;
     if (this.money < it.eu) return `Not enough Money: ${money(it.eu - this.money)} short.`;
     return null;
   }
-  buy(it) { if (this.refuse(it)) return false; this.money -= it.eu; this.bag.push(it.id); this.save(); return true; }
+  buy(it) { if (this.refuse(it)) return false; this.money = cents(this.money - it.eu); this.bag.push(it.id); this.save(); return true; }
   // from the backpack into the wardrobe
   hang(id) { const i = this.bag.indexOf(id); if (i < 0) return false; this.owned.push(this.bag.splice(i, 1)[0]); this.save(); return true; }
   // put a piece from the wardrobe on: it changes places with what is worn there

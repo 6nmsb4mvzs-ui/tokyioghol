@@ -180,6 +180,9 @@ export class PlayerSound {
       case 'wrapper': for (let i = 0; i < 6; i++) a.burst(4500 + r() * 4000, 2, 0.02 + r() * 0.02, 0.025, 'bandpass', i * 0.035 + r() * 0.02, d); break;
       case 'bite': a.burst(2400, 1.2, 0.05, 0.07, 'bandpass', 0, d); a.burst(700, 1, 0.05, 0.04, 'bandpass', 0.02, d); break;
       case 'chew': a.burst(500 + r() * 200, 1, 0.06, 0.018, 'lowpass', 0, d); break;
+      case 'slurp': for (let i = 0; i < 5; i++) a.burst(900 + i * 260 + r() * 200, 2.2, 0.06, 0.03, 'bandpass', i * 0.055, d); break;
+      case 'glass': a.tone(2350 + r() * 300, 2300, 0.16, 0.012, 'sine', 0, d); a.burst(1500, 2, 0.03, 0.05, 'bandpass', 0, d); break;
+      case 'dish': a.tone(3100 + r() * 500, 3050, 0.09, 0.008, 'triangle', 0, d); a.burst(3800, 4, 0.015, 0.02, 'bandpass', 0, d); break;
       case 'crush': a.burst(1600, 1, 0.16, 0.12, 'bandpass', 0, d); for (let i = 0; i < 4; i++) a.burst(3500 + r() * 2000, 3, 0.02, 0.05, 'bandpass', 0.03 + i * 0.03, d); break;
       case 'toss': a.burst(800, 0.8, 0.2, 0.03, 'bandpass', 0, d); break;
       case 'bin': a.burst(500, 1.5, 0.1, 0.12, 'bandpass', 0, d); a.tone(320, 300, 0.25, 0.02, 'triangle', 0, d); break;

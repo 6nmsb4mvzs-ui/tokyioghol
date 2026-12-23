@@ -32,6 +32,7 @@ export const CATS = {
   empathogen: { name: 'Empathogen', col: '#ff8ad0' },
   psychedelic: { name: 'Psychedelic', col: '#c88aff' },
   dissociative: { name: 'Dissociative', col: '#8ac8ff' },
+  alcohol: { name: 'Alcohol', col: '#ffcf6a' },
   after: { name: 'Aftereffect', col: '#8a8a96' },
 };
 
@@ -205,6 +206,21 @@ export const SUBS = [
     layers: ['hollow'],
     stack: { priority: 2.2, max: 1.6, tol: 0.4, syn: { mdma: 0.2, joint: 0.2 } },
     msgs: { onset: 'Your feet feel a long way away. Everything has gone numb and floaty.', peak: 'You are watching yourself walk from somewhere behind your head.', fade: 'You are slowly coming back into your body.', end: 'You are all here again.' },
+  },
+  // ---- drinks (bought at a bar or a table, shop/order.js): a dose with every sip, as strong as the
+  // glass is; one warms, a few of them sway the street
+  {
+    id: 'alcohol', name: 'Alcohol', jp: 'アルコール', cat: 'alcohol', unit: 'drink', hidden: true,
+    desc: 'whatever was in the glass',
+    use: { mode: 'drink', dose: 1 },
+    time: { delay: 2, rise: 16, sustain: 95, fade: 150, waves: [0.12, 22] }, fade: 'tail',
+    visual: { warm: 0.16, sat: 0.1, bright: 0.015, blur: 0.07, ghost: 0.13, ghostOff: 0.009, trails: 0.2, trailTime: 0.18, bloom: 0.16, lightResp: 0.12, vignette: 0.09, breathe: 0.05 },
+    world: { wNeon: 0.12, wHalo: 0.22 },
+    camera: { sway: 0.26, roll: 0.2, camLag: 0.16, fovBreath: 0.8 },
+    audio: { muffle: 0.12, reverb: 0.09, amb: 0.1, width: 0.12, pitch: -0.008 },
+    play: { speed: -0.035, accel: -0.13, turn: -0.12, inLag: 0.018, stamina: -0.08, stagger: 0.3, hud: 0.12 },
+    stack: { priority: 1, max: 3.2, tol: 0.03, syn: { joint: 0.3, ketamine: 0.3 } },
+    msgs: { onset: 'It is warm in your chest and everybody here is lovely.', peak: 'The room has a slight lean to it. You are the one standing straight, of course.', fade: 'The edges of things are coming back.', end: 'Sober again, and a little thirsty.' },
   },
 ];
 

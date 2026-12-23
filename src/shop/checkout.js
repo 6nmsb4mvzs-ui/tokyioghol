@@ -1,7 +1,10 @@
-// Paying: the player walks to the till by themselves (no keys, no mouse look meanwhile), the clerk
-// slides a paper bag over, the money changes hands and the piece goes into the backpack.
+// Paying: the player walks to the till by themselves (no keys, no mouse look meanwhile) while the
+// camera flies round them and the clerk (camera.js); the money changes hands, the clerk slides a
+// paper bag over and the piece goes into the backpack. Food and drink: order.js.
 import * as THREE from 'three';
-import { findPath } from './path.js';
+import { Walk } from './walk.js';
+import { SceneCam } from './camera.js';
+import { Order } from './order.js';
 import { money, nameOf, BAG_MAX } from './wardrobe.js';
 import { clothMaterial } from '../player/figure.js';
 
@@ -10,7 +13,7 @@ const T_PAY = 1.15, T_SLIDE = 1.75, T_TAKE = 2.75, T_BAG = 3.75, T_END = 4.4;
 
 export class Checkout {
   constructor(game) {
-    this.g = game; this.on = null;
+    this.g = game; this.on = null; this.cam = new SceneCam(game); this.order = new Order(this);
     // the paper bag, and the card held to the reader
     const box = (w, h, d, c) => { const g = new THREE.BoxGeometry(w, h, d); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); const m = clothMaterial({ map: null, normalMap: null, emissiveMap: null }); m.color.set(c); const o = new THREE.Mesh(g, m); o.castShadow = true; return o; };
     const bag = this.bag = new THREE.Group(), body = box(0.24, 0.28, 0.1, '#efe6d6'); body.position.y = 0.14; bag.add(body); this.body = body;
@@ -18,68 +21,76 @@ export class Checkout {
     bag.visible = false; game.scene.add(bag);
     this.card = box(0.054, 0.0015, 0.085, '#26324a'); this.card.visible = false; game.scene.add(this.card);
   }
-  get active() { return !!this.on; }
+  // the clothes' till, or a counter where one orders
+  get active() { return !!this.on || !!this.order.on; }
+  // the materials of the rooms (for what stands on their tables)
+  get mats() { const M = this.g.interiors.mats; return this._m || (this._m = { int: M.int, glass: M.glass }); }
+  // hands free, off the seat; why not, or null
+  ready() {
+    const g = this.g, P = g.player; if (P.anim.board.active) return 'Get off the board first.'; if (P.seat) g.interiors.standUp(P); const I = P.anim.items; if (I.held || I.meal.on) I.stowNow(); if (P.anim.gear.smoking) P.anim.gear.stopSmoke(P.anim.lastS || {}, 'instant'); P.anim.gear.stopPhone(true); if (P.anim.emoting) P.anim.stopEmote(); if (P.auto) P.auto = null; return null;
+  }
+  begin() { const P = this.g.player; this.shown = false; P.script = { dx: 0, dz: 0, len: 0 }; this.v0 = P.view = { yaw: P.yaw, pitch: P.pitch, dist: P.dist }; document.body.classList.add('scene'); }
+  over() { const P = this.g.player; P.script = null; this.cam.end(); if (P.view === this.v0) P.view = null; this.v0 = null; this.bag.visible = this.card.visible = false; this.g.input.frozen = false; document.body.classList.remove('scene'); }
+  // the camera on whoever is behind the counter and the player in front of it (walk: still on the way there)
+  watch(B, walk = null) {
+    const g = this.g, T = B.till, P = g.player, c = g.people.rooms.clerk(B.v); if (walk && walk.rest > 3.2) return false; if (this.shown) return true; this.shown = true;
+    const a = c ? { x: c.x, y: c.y + 1.46 * c.sc, z: c.z } : { x: T.x + Math.sin(T.yaw) * 1.1, y: T.y + 1.4, z: T.z + Math.cos(T.yaw) * 1.1 }, b = { x: T.x, y: T.y + 1.4, z: T.z }, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    return this.cam.frame([a, b], { skip: [c], y: T.y, look: () => { const p = P.pos, d = Math.min(1, Math.hypot(p.x - T.x, p.z - T.z) / 1.5) * 0.5; return _a.set(mx + (p.x - mx) * d, T.y + 1.17, mz + (p.z - mz) * d); } });
+  }
+  face(dt, yaw) { const P = this.g.player; P.facing += wrapA(yaw - P.facing) * Math.min(1, dt * 8); }
+  // at the counter: turn to it; true when done
+  turn(dt, T, t) {
+    const P = this.g.player, p = P.pos, dy = wrapA(T.yaw - P.facing); P.facing += clamp(dy, -4.5 * dt, 4.5 * dt); p.x += (T.x - p.x) * Math.min(1, dt * 5); p.z += (T.z - p.z) * Math.min(1, dt * 5); return (Math.abs(dy) < 0.06 && t > 0.25) || t > 1.6;
+  }
+  // the card in the hand while it is held to the reader
+  cardAt(t) { const hand = this.g.player.char.armR.hand, c = this.card; c.visible = t > 0.4 && t < 1.65; if (c.visible) { hand.getWorldPosition(c.position); hand.getWorldQuaternion(c.quaternion); _v.set(0, -0.12, 0.03).applyQuaternion(c.quaternion); c.position.add(_v); } }
+  // the paper bag: from the clerk's side to the player's (t0 to t1), in the hand (t2), into the backpack (t3)
+  bagAt(T, t, t0, t1, t2, t3, B) {
+    const b = this.bag, H = T.h || 0.98, fx = Math.sin(T.yaw), fz = Math.cos(T.yaw); if (t < t0 || t > t3 + 0.4) { b.visible = false; return; }
+    if (!b.visible) { b.visible = true; b.scale.setScalar(1); const s = B.v.br && B.v.br.sign; this.body.material.color.set(s ? tint(s[0]) : '#efe6d6'); }
+    if (t < t2) { const k = ss(t0, t1, t), g = T.gap || 0.92, r = Math.max(0.42, g - 0.16) - Math.max(0, g - 0.16 - 0.5) * k; b.position.set(T.x + fx * r, T.y + H + 0.003, T.z + fz * r); b.rotation.set(0, T.yaw + 0.25 * (1 - k), 0); return; }
+    this.g.player.char.armR.hand.getWorldPosition(_v); const k = ss(t2, t2 + 0.22, t); _w.set(_v.x, _v.y - 0.4, _v.z); b.position.lerp(_w, Math.max(k, 0.25)); if (t > t3) b.scale.setScalar(Math.max(0.01, 1 - ss(t3, t3 + 0.35, t)));
+  }
+
+  // ------------------------------------------------------------ clothes
   start(v, it) {
-    const g = this.g, W = g.wardrobe, P = g.player, B = g.interiors.built.get(v.id), no = W.refuse(it); if (no) return no;
-    if (this.on) return null; if (!B || !B.till || !B.nav) return 'There is nobody at the till.';
-    if (P.anim.board.active) return 'Get off the board first.';
-    const path = findPath(B.nav, P.pos.x, P.pos.z, B.till.x, B.till.z, (x, z) => g.people.rooms.stood(x, z, 0.42) && Math.hypot(x - P.pos.x, z - P.pos.z) > 0.6); if (!path) return 'You cannot get to the till from here.';
-    if (P.seat) g.interiors.standUp(P);
-    if (P.anim.items.held) P.anim.items.stowNow();
-    if (P.anim.emoting) P.anim.stopEmote();
-    if (P.auto) P.auto = null;
-    this.on = { v, it, T: B.till, path, i: 0, t: 0, ph: 'walk', stuck: 0, last: [P.pos.x, P.pos.z], tries: 0, B };
-    P.view = { yaw: P.yaw, pitch: -0.16, dist: 2.5, };
-    P.script = { dx: 0, dz: 0, len: 0 };
-    return null;
+    const g = this.g, B = g.interiors.built.get(v.id), no = g.wardrobe.refuse(it); if (no) return no;
+    if (this.active) return null; if (!B || !B.till || !B.nav) return 'There is nobody at the till.'; const why = this.ready(); if (why) return why;
+    const walk = new Walk(g, B, B.till); if (!walk.path) return 'You cannot get to the till from here.';
+    this.begin(); this.on = { v, it, T: B.till, walk, t: 0, ph: 'walk', B }; return null;
   }
   // called before the player moves
   update(dt) {
-    const S = this.on; if (!S) return; const g = this.g, P = g.player, T = S.T, p = P.pos, inp = g.input;
-    inp.keys.clear(); inp.justPressed.clear(); inp.takeLook(0); inp.zoom = 0; inp.frozen = true; S.t += dt;
-    if (g.interiors.inside !== S.v && S.ph === 'walk' && S.t > 1) { this.end(); return; }
-    const C = P.script;
-    if (S.ph === 'walk') {
-      const q = S.path[S.i], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), last = S.i === S.path.length - 1;
-      if (d < (last ? 0.07 : 0.16)) { if (last) { S.ph = 'turn'; S.t = 0; C.len = 0; return; } S.i++; return; }
-      C.dx = dx / d; C.dz = dz / d; C.len = last ? clamp(d / 0.5, 0.28, 1) : 1;
-      // somebody or something in the way: another way round, in the end straight there
-      S.stuck += dt; if (S.stuck > 0.7) {
-        if (Math.hypot(p.x - S.last[0], p.z - S.last[1]) < 0.12) { S.tries++; const w = S.tries < 5 ? findPath(S.B.nav, p.x, p.z, T.x, T.z, (x, z) => g.people.rooms.stood(x, z, 0.5) && Math.hypot(x - p.x, z - p.z) > 0.45) : null; if (w) { S.path = w; S.i = 0; } else if (d < 0.5 && last) { S.ph = 'turn'; S.t = 0; C.len = 0; } else if (S.tries > 7) { p.x = T.x; p.z = T.z; S.ph = 'turn'; S.t = 0; C.len = 0; } }
-        S.stuck = 0; S.last = [p.x, p.z];
-      }
-      this.look(S, Math.atan2(C.dx, C.dz) + Math.PI, [0.35, -0.35, 0.8, -0.8, 1.35, -1.35, 2.2, -2.2], 0.3, dt); return;
+    const g = this.g, P = g.player, inp = g.input, S = this.on;
+    if (this.active) {
+      // (one may skip a scene, once it is paid for)
+      const skip = g.hud.open === null && (inp.justPressed.has('KeyE') || inp.justPressed.has('Space') || inp.justPressed.has('Enter')); inp.keys.clear(); inp.justPressed.clear(); inp.takeLook(0); inp.zoom = 0; inp.frozen = true;
+      if (S) this.clothes(S, dt); else { const O = this.order.on; if (O.ph === 'walk') this.follow(O, dt); this.order.update(dt, skip); return; }
     }
-    if (S.ph === 'turn') {
-      const dy = wrapA(T.yaw - P.facing); P.facing += clamp(dy, -4.5 * dt, 4.5 * dt); this.look(S, T.yaw + Math.PI, [1.15, -1.3, 0.8, -0.95, 0.4, -0.4], 1.2, dt); P.view.dist = 2.1; P.view.pitch = -0.17;
-      p.x += (T.x - p.x) * Math.min(1, dt * 5); p.z += (T.z - p.z) * Math.min(1, dt * 5);
-      if ((Math.abs(dy) < 0.06 && S.t > 0.25) || S.t > 1.6) { S.ph = 'pay'; S.t = 0; P.anim.playEmote('pay', true); this.body.material.color.set(S.B.v.br && S.B.v.br.sign ? tint(S.B.v.br.sign[0]) : '#efe6d6'); }
-      return;
-    }
+    this.order.update(dt, false);
+  }
+  // on the way to the till: from behind until it is near, then on the two of them
+  follow(S, dt) { if (this.watch(S.B, S.walk)) return; const C = this.g.player.script; this.look(S, Math.atan2(C.dx, C.dz) + Math.PI, [0.35, -0.35, 0.8, -0.8, 1.35, -1.35, 2.2, -2.2], 0.3, dt); }
+  clothes(S, dt) {
+    const g = this.g, P = g.player, T = S.T; S.t += dt; if (g.interiors.inside !== S.v && S.ph === 'walk' && S.t > 1) { this.end(); return; }
+    if (S.ph === 'walk') { if (S.walk.step(dt, P.script)) { S.ph = 'turn'; S.t = 0; this.watch(S.B); return; } this.follow(S, dt); return; }
+    if (S.ph === 'turn') { if (this.turn(dt, T, S.t)) { S.ph = 'pay'; S.t = 0; P.anim.playEmote('pay', true); } return; }
     // at the till
-    const t = S.t, t0 = t - dt, at = (x) => t0 < x && t >= x, clerk = g.people.rooms.clerk(S.v), snd = (type) => g.interiors.sounds.push({ type, x: T.x + Math.sin(T.yaw) * 0.6, y: T.y + 1.1, z: T.z + Math.cos(T.yaw) * 0.6 }), fx = Math.sin(T.yaw), fz = Math.cos(T.yaw), hand = P.char.armR.hand;
-    P.facing += wrapA(T.yaw - P.facing) * Math.min(1, dt * 8);
-    if (at(0.5)) this.card.visible = true;
-    if (this.card.visible) { hand.getWorldPosition(this.card.position); hand.getWorldQuaternion(this.card.quaternion); _v.set(0, -0.12, 0.03).applyQuaternion(this.card.quaternion); this.card.position.add(_v); if (t > 1.7) this.card.visible = false; }
-    if (at(T_PAY)) { g.wardrobe.buy(S.it); snd('till'); }
-    if (clerk && at(T_PAY + 0.1)) clerk.giveT = 1.5;
-    // the bag: from the clerk's side to the player's, then in the hand, then into the backpack
-    const b = this.bag, H = T.h || 0.98;
-    if (at(T_PAY + 0.2)) { b.visible = true; b.scale.setScalar(1); snd('cloth'); }
-    if (b.visible && t < T_TAKE) { const k = ss(T_PAY + 0.2, T_SLIDE + 0.5, t), r = 0.92 - 0.42 * k; b.position.set(T.x + fx * r, T.y + H + 0.003, T.z + fz * r); b.rotation.set(0, T.yaw + 0.25 * (1 - k), 0); }
-    else if (b.visible) { hand.getWorldPosition(_v); const k = ss(T_TAKE, T_TAKE + 0.22, t); _w.set(_v.x, _v.y - 0.4, _v.z); b.position.lerp(_w, Math.max(k, 0.25)); if (t > T_BAG) { b.scale.setScalar(Math.max(0.01, 1 - ss(T_BAG, T_BAG + 0.35, t))); } }
-    if (at(T_BAG)) snd('zip');
-    if (at(T_BAG + 0.4)) b.visible = false;
+    const t = S.t, t0 = t - dt, at = (x) => t0 < x && t >= x, clerk = g.people.rooms.clerk(S.v), snd = (type) => g.interiors.sounds.push({ type, x: T.x + Math.sin(T.yaw) * 0.6, y: T.y + 1.1, z: T.z + Math.cos(T.yaw) * 0.6 });
+    this.face(dt, T.yaw); this.cardAt(t); if (at(T_PAY)) { g.wardrobe.buy(S.it); snd('till'); } if (clerk && at(T_PAY + 0.1)) clerk.giveT = 1.5; if (at(T_PAY + 0.2)) snd('cloth');
+    this.bagAt(T, t, T_PAY + 0.2, T_SLIDE + 0.5, T_TAKE, T_BAG, S.B); if (at(T_BAG)) snd('zip');
     if (t >= T_END) { const W = g.wardrobe; g.hud.note(`You bought ${nameOf(S.it)} for ${money(S.it.eu)}. It is in your backpack (${W.bag.length} of ${BAG_MAX}).`); this.end(); }
   }
   // the camera: behind, turned to the side where it has the most room
   look(S, base, turns, want, dt) {
-    S.lk = (S.lk || 0) - dt; if (S.lk > 0 && S.lph === S.ph) { this.g.player.view.yaw = base + S.turn; return; }
-    const P = this.g.player, p = P.pos, D = P.view.dist, up = Math.sin(-P.view.pitch), fl = Math.cos(P.view.pitch); let best = -1, bt = S.turn;
-    for (const a of turns) { const y = base + a; let c = P.col.cast(p.x, p.y + 1.4, p.z, Math.sin(y) * fl, up, Math.cos(y) * fl, D, 0.16); if (a === S.turn && S.lph === S.ph) c += 0.35; c -= Math.abs(Math.abs(a) - want) * (want > 1 ? 0.7 : 0.12); if (c > best) { best = c; bt = a; } }
-    S.turn = bt; S.lph = S.ph; S.lk = 0.45; P.view.yaw = base + bt;
+    const P = this.g.player, V = P.view; V.dist = 2.5; V.pitch = -0.16; S.lk = (S.lk || 0) - dt; if (S.lk > 0) { V.yaw = base + S.turn; return; }
+    const p = P.pos, up = Math.sin(-V.pitch), fl = Math.cos(V.pitch); let best = -1, bt = S.turn;
+    for (const a of turns) { const y = base + a; let c = P.col.cast(p.x, p.y + 1.4, p.z, Math.sin(y) * fl, up, Math.cos(y) * fl, V.dist, 0.16); if (a === S.turn) c += 0.35; c -= Math.abs(Math.abs(a) - want) * 0.12; if (c > best) { best = c; bt = a; } }
+    S.turn = bt; S.lk = 0.45; V.yaw = base + bt;
   }
-  end() { const P = this.g.player; this.on = null; P.script = null; P.view = null; this.bag.visible = this.card.visible = false; this.g.input.frozen = false; }
+  end() { this.on = null; this.over(); }
+  // after everybody's pose is set
+  present() { this.order.present(); }
 }
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3();
 const tint = (h) => { const c = new THREE.Color(h); return c.r + c.g + c.b < 0.04 ? '#26252a' : h; };

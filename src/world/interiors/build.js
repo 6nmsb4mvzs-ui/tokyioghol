@@ -45,7 +45,7 @@ export class IB {
     // inner doors (elevators): like v.doors, drawn and run by the manager
     this.inner = [];
     this.cols = []; this.lights = []; this.folk = []; this.counters = []; this.till = null;
-    this.seats = []; this.items = []; this.emit = [];
+    this.seats = []; this.items = []; this.emit = []; this.plates = [];
     this.busy = [];
     this.amb = 1;
     this.floor = 'wood';
@@ -168,7 +168,7 @@ export class PF {
   item(px, py, pz, o) { return this.ib.item(this.lx(px, pz), this.y + py, this.lz(px, pz), o); }
   person(px, pz, pa, role, o) { this.ib.person(this.lx(px, pz), this.lz(px, pz), this.a + pa, role, o); }
   // a counter w wide and d deep (its front at +z): somebody can stand behind it
-  counter(w, d) { this.ib.counters.push({ x: this.x, z: this.z, a: this.a, w, d }); }
+  counter(w, d, h) { this.ib.counters.push({ x: this.x, z: this.z, a: this.a, w, d, h }); }
   emitter(type, px, py, pz) { this.ib.emitter(type, this.lx(px, pz), this.y + py, this.lz(px, pz)); }
   end() { this.ib.home(); }
 }
@@ -634,7 +634,7 @@ export function makeMeshes(ib, doors, mats) {
     meshes.push(m);
     return m;
   };
-  add(ib.mb, mats.int);
+  const int = add(ib.mb, mats.int);
   // (the doors and frames of a room off an indoor hall have no sky over them)
   const indoor = !!ib.v.indoor, ext = indoor ? mats.int : mats.ext;
   const amb = (b) => { for (let k = 0; k < b.n; k++) { b.dat[k * 4 + 3] = ib.amb; if (b.dat[k * 4 + 1] < 0) b.dat[k * 4 + 1] = 0; } return b; };
@@ -642,7 +642,7 @@ export function makeMeshes(ib, doors, mats) {
   add(lit(ib.xb), ext, group, { recv: !indoor });
   add(ib.sb, mats.sign);
   add(ib.dm, mats.decal);
-  add(ib.gl, mats.glass, group, { order: 3 });
+  const glass = add(ib.gl, mats.glass, group, { order: 3 });
   add(ib.wb, mats.win);
   const togs = {};
   for (const k in ib.togs) togs[k] = add(ib.togs[k], mats.int);
@@ -678,10 +678,49 @@ export function makeMeshes(ib, doors, mats) {
     stand.set(q.u.id, G);
   }
   recycle(ib);
-  return { group, meshes, togs, stand };
+  return { group, meshes, togs, stand, int, glass };
 }
 
 // ---------------------------------------------------------------- reach
+// Where one orders in a place that serves food or drink: a stretch of counter with floor behind it
+// for whoever works there and floor before it one can walk to. The desk with the till wins, then
+// whatever is nearest to where the layout says one orders. Fills ib.till (as a shop's), and puts
+// one thing to use there: the menu (act 'menu').
+const EATS = { cafe: 1, restaurant: 1, food: 1, bar: 1, club: 1, lounge: 1 };
+function orderPoint(ib, { free, got, reach, clerks, behind, ok }) {
+  const F = ib.v.F, y = F.oy + ib.r.y0, says = ib.items.filter((it) => /^(Order|Counter|Bar|Take a|Ask the bartender|Reception)/.test(it.label || ''));
+  let best = null, bs = Infinity;
+  const near = (x, z) => { let b = 9; for (const it of says) b = Math.min(b, Math.hypot(it.x - x, it.z - z) + (/^Order|^Bar/.test(it.label) ? 0 : 0.6)); return b; };
+  // (the grid is coarse for a narrow gap: somebody slim fits where nothing solid is within 0.22)
+  const r = ib.r, cols = ib.cols.filter((c) => c.t === 0 && c.y1 > y + 0.5 && c.y0 < y + 1.6), stands = (x, z) => {
+    const [lx, lz] = F.local(x, z); if (lx < r.x0 + 0.2 || lx > r.x1 - 0.2 || lz < r.z0 + 0.2 || lz > r.z1 - 0.2) return false;
+    for (const c of cols) { const dx = x - Math.max(c.x0, Math.min(x, c.x1)), dz = z - Math.max(c.z0, Math.min(z, c.z1)); if (dx * dx + dz * dz < 0.048) return false; } return true;
+  };
+  for (const c of ib.counters) {
+    const p = new PF(ib, c.x, c.z, c.a, ib.r.y0), lim = Math.max(0, c.w / 2 - 0.28), n = Math.max(1, Math.round(lim / 0.15));
+    for (let i = -n; i <= n; i++) {
+      const q = lim * i / n, at = (z) => [F.wx(p.lx(q, z), p.lz(q, z)), F.wz(p.lx(q, z), p.lz(q, z))];
+      let bk = null, fr = null;
+      for (const z of [-0.32, -0.27, -0.4, -0.5]) { const w = at(z); if (ok(w[0], w[1], free) || stands(w[0], w[1])) { bk = w; break; } }
+      // (between the stools, or past them)
+      for (const z of [0.32, 0.4, 0.5, 0.62, 0.75, 0.9]) { const w = at(c.d + z); if (ok(w[0], w[1], got) && reach(w[0], w[1], 0.2, got) <= 0.13) { fr = [w, z]; break; } }
+      if (!bk || !fr) continue;
+      const sc = near(fr[0][0], fr[0][1]) + (fr[1] - 0.32) * 2.2 + Math.abs(q) * 0.05; if (sc < bs) { bs = sc; best = { c, q, bk, fr: fr[0], z: fr[1] }; }
+    }
+  }
+  if (!best) { ib.till = null; if (ib.debugOrder) for (const c of ib.counters) { const p = new PF(ib, c.x, c.z, c.a, ib.r.y0), w = [F.wx(p.lx(0, -0.3), p.lz(0, -0.3)), F.wz(p.lx(0, -0.3), p.lz(0, -0.3))], f = [F.wx(p.lx(0, c.d + 0.4), p.lz(0, c.d + 0.4)), F.wz(p.lx(0, c.d + 0.4), p.lz(0, c.d + 0.4))]; console.log('  counter', c.w.toFixed(2), c.d, 'back', ok(w[0], w[1], free), stands(w[0], w[1]), 'front', ok(f[0], f[1], free), ok(f[0], f[1], got)); } return; }
+  const { c, bk, fr } = best, yaw = F.yaw + c.a;
+  // whoever stands there already takes the orders, else somebody new
+  let e = clerks.find((k) => Math.hypot(k.x - bk[0], k.z - bk[1]) < 1.15);
+  if (e) { e.x = bk[0]; e.z = bk[1]; e.yaw = yaw; } else { e = { x: bk[0], z: bk[1], y, yaw, role: 'clerk', pay: true }; if (clerks.length > 1) { const k = clerks.pop(); ib.folk = ib.folk.filter((f) => f !== k); } clerks.push(e); ib.folk.push(e); }
+  ib.till = { x: fr[0], z: fr[1], y, yaw: yaw + Math.PI, h: c.h || 1.0, clerk: e, gap: best.z + c.d };
+  // what stood here to be read stays as the words under the menu
+  const say = says.find((it) => it.text); ib.menuSay = say ? say.text : '';
+  ib.items = ib.items.filter((it) => !(says.includes(it) && it.text && Math.hypot(it.x - fr[0], it.z - fr[1]) < 2.4 && it.act === 'look'));
+  for (const it of ib.items) if (it.buy === 'food') delete it.buy;
+  const mx = fr[0] + (bk[0] - fr[0]) * 0.4, mz = fr[1] + (bk[1] - fr[1]) * 0.4;
+  ib.items.unshift({ x: mx, y: y + 1.05, z: mz, r: Math.hypot(mx - fr[0], mz - fr[1]) + 0.75, act: 'menu', label: ib.v.kind === 'bar' || ib.v.kind === 'club' || ib.v.kind === 'lounge' ? 'Order a drink' : 'Order' });
+}
 // Walkability of a finished room: a grid flood fill from the main door against the furniture
 // colliders (low boxes such as a raised floor are stepped onto). Things to use that are out of
 // reach get a longer reach when they are seen across a counter (the floor the player can
@@ -760,11 +799,14 @@ function folkPass(ib, { free, got, reach, nx, nz, g, b }) {
   folk.push(...clerks);
   for (const f of ib.folk) if (f.role !== 'clerk' && ok(f.x, f.z, got) && reach(f.x, f.z, 0.3, got) <= 0.2) folk.push(f);
   ib.folk = folk;
+  if (EATS[ib.v.kind]) { orderPoint(ib, { free, got, reach, clerks, behind, ok }); return; }
   // where one stands to pay: the nearest floor one can walk to
   if (ib.till) {
     const T = ib.till, x = F.wx(T.x, T.z), z = F.wz(T.x, T.z); let bd = 0.8, at = null;
     for (let k = 0; k < got.length; k++) if (got[k]) { const px = b.x0 + ((k % nx) + 0.5) * g, pz = b.z0 + (((k / nx) | 0) + 0.5) * g, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; at = [px, pz]; } }
     ib.till = at ? { x: at[0], z: at[1], y: F.oy + ib.r.y0, yaw: F.yaw + T.a, h: T.h || 0.98, clerk: clerks.length ? clerks[0] : null } : null;
+    // (a konbini has something to eat at the till as well)
+    if (ib.till && (ib.v.kind === 'konbini' || ib.v.kind === 'minimart')) { const t = ib.till; ib.items.unshift({ x: t.x + Math.sin(t.yaw) * 0.45, y: t.y + 1.05, z: t.z + Math.cos(t.yaw) * 0.45, r: 1.25, act: 'menu', label: 'Order' }); }
   }
 }
 export function reachPass(ib) {

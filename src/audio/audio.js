@@ -364,6 +364,9 @@ export class Audio {
       case 'zip': for (let i = 0; i < 9; i++) B(2300 + i * 190, 5, 0.035, 0.07, 'bandpass', i * 0.028); break;
       case 'hanger': T(2300, 2250, 0.12, 0.03, 'triangle'); T(3100, 3050, 0.1, 0.02, 'triangle', 0.09); B(1500, 0.6, 0.25, 0.05, 'bandpass', 0.08); break;
       case 'crane': T(300, 430, 1.3, 0.025, 'sawtooth'); B(250, 1, 0.12, 0.1, 'lowpass', 1.35); life = 3; break;
+      case 'plate': T(1650, 1620, 0.22, 0.02, 'triangle'); B(1900, 2, 0.05, 0.1); B(420, 1, 0.08, 0.08, 'lowpass', 0.01); break;
+      case 'pour': for (let i = 0; i < 12; i++) B(700 + i * 70, 3, 0.09, 0.03, 'bandpass', i * 0.085); T(2100, 2050, 0.12, 0.012, 'sine', 1.0); life = 2; break;
+      case 'shake': for (let i = 0; i < 8; i++) B(3000 + (i % 2) * 900, 1.6, 0.06, 0.07, 'bandpass', i * 0.13); life = 2; break;
       case 'sit': B(1500, 0.6, 0.25, 0.05); T(220, 200, 0.2, 0.006, 'sawtooth', 0.05); break;
       default: B(1000, 1, 0.05, 0.05);
     }

@@ -19,7 +19,6 @@ import { composeSteps } from './compose.js';
 import { VARIANT_LABELS } from './layouts.js';
 import { KINDS, carve } from './plan.js';
 import { storey, corridorUnit, liftStop, liftStops, liftBay, useOf } from './floors.js';
-import { DRINKS, FOODS } from '../../player/itemprops.js';
 import { U, HOLES, makeInteriorMaterial, makeSignMaterial, makeDecalMaterial } from '../../gfx/materials.js';
 import { MeshBuilder } from '../../gfx/builder.js';
 
@@ -506,7 +505,7 @@ export class Interiors {
     if (!B) {
       console.warn('interior build failed', v.kind, v.id, err);
       // a venue that cannot be built stays a closed building
-      B = { v, failed: true, group: new THREE.Group(), meshes: [], togs: {}, cols: [], lights: [], seats: [], items: [], emit: [], folk: [], nav: null, till: null, inner: [], slot: -1 };
+      B = { v, failed: true, group: new THREE.Group(), meshes: [], int: null, glass: null, plates: [], card: {}, togs: {}, cols: [], lights: [], seats: [], items: [], emit: [], folk: [], nav: null, till: null, inner: [], slot: -1 };
       v.broken = true;
     }
     B.group.visible = false;
@@ -544,6 +543,8 @@ export class Interiors {
     return {
       v, group: mm.group, meshes: mm.meshes, togs: mm.togs, stand: mm.stand, cabs: ib.cabs || null, cols: ib.cols, lights: ib.lights, seats: ib.seats, items: ib.items, emit: ib.emit,
       folk: ib.folk, nav: ib.nav, till: ib.till, inner, slot: -1, floor: ib.floor || KINDS[v.kind].floor,
+      // what is served here, and the dishes standing about (shop/order.js, shop/table.js)
+      int: mm.int, glass: mm.glass, plates: ib.plates, card: { fare: (ib.C && ib.C.c && ib.C.c.fare) || (ib.T && ib.T.fare) || null, key: (ib.C && ib.C.key) || (ib.T && ib.T.id) || null, say: ib.menuSay || '' },
     };
   }
   // drop builds beyond the cache size, farthest first (never an open one, nor one of the
@@ -816,6 +817,8 @@ export class Interiors {
       }
       // the clothes on a rail, and the wardrobe at home (ui/rail.js)
       case 'rail': return this.g.rail ? this.g.rail.openRail(f.it.v, f.it.rail) : null;
+      // the card of a café, a restaurant, a bar
+      case 'menu': return this.g.rail ? this.g.rail.openMenu(f.it.v, null) : null;
       case 'wardrobe': return this.g.rail ? this.g.rail.openWardrobe(f.it.v, f.it) : null;
       case 'lift':
         if (this.ride) return null;
@@ -829,14 +832,8 @@ export class Interiors {
           return t;
         }
         if (f.it && f.it.buy) {
-          // into the bag: a rice ball or a bun from the warmer, a drink from the fridge
-          const its = player.anim.items, n = its.bag.food.length + its.bag.drinks.length;
-          if (n >= 6) return 'Your bag is full.';
-          const pick = (a) => a[Math.floor(rng() * a.length)];
-          const name = f.it.buy === 'food' ? pick(FOODS).name : pick(DRINKS).name;
-          its.give(f.it.buy, name);
-          this.sounds.push({ type: 'button', x: f.it.x, y: f.it.y, z: f.it.z });
-          return 'You buy a ' + name + ' (¥' + (f.it.buy === 'food' ? 160 : 140) + '). It goes in your bag (' + (f.it.buy === 'food' ? '0' : '9') + ' to have it).';
+          // (what lies on a konbini's shelves is on its card too: ui/rail.js)
+          return this.g.rail ? this.g.rail.openMenu(f.it.v, f.it.buy) : null;
         }
         return f.it && f.it.text ? f.it.text : null;
     }

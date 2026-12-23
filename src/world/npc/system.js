@@ -424,7 +424,7 @@ export class People {
     const p = this.pool.pop() || { local: new Float32Array(NB * 12), k: {}, kt: {}, look: [0, 0], posed: false };
     for (const key in p.k) p.k[key] = 0;
     for (const key in p.kt) p.kt[key] = 0;
-    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false;
+    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false; p.hold = null; p.duty = false; p.pushT = 0;
     this.wear(p, best);
     p.seed2 = rnd() * 10; p.ph = rnd(); p.v = 0; p.vx = 0; p.vz = 0;
     p.vp = 1.28 * best.pace * (0.92 + rnd() * 0.16) * (E.rain > 0.3 ? 1.08 : 1);
@@ -990,7 +990,7 @@ export class People {
       case 'roam': case 'tobench': case 'enter': case 'join': this.follow(p, dt); break;
       case 'dodge': this.dodgeStep(p, dt); break;
       case 'shift': this.shift(p, dt); break;
-      case 'work': case 'shop': case 'aisle': this.rooms.step(p, dt); break;
+      case 'work': case 'shop': case 'aisle': case 'wait': case 'duty': this.rooms.step(p, dt); break;
     }
     if (p.gone) return;
     // weights for the pose

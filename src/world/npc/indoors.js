@@ -10,6 +10,7 @@ const NEAR = 24, MOST = 6;                  // rooms are peopled this close to t
 const BUSY = { restaurant: 0.4, ramen: 0.5, teishoku: 0.4, cafe: 0.45, izakaya: 0.5, bar: 0.4, club: 0.25, food: 0.45, lounge: 0.35, clothing: 0.4, vintage: 0.45, boutique: 0.25, store: 0.35, konbini: 0.5, minimart: 0.4, salon: 0.3, clinic: 0.3, office: 0.25, classroom: 0.4, parlor: 0.35 };
 const SEATED = { restaurant: 1, ramen: 1, teishoku: 1, cafe: 1, izakaya: 1, bar: 1, club: 1, food: 1, lounge: 1, clinic: 1, salon: 1, parlor: 1, classroom: 1 };
 const DARK = /^(goth|gothsilver|avantgarde|brutalist)$/, FUN = /^(y2kthrift|fastfashion)$/, OLD = /^(vintagecl|vintage3|denim)$/, ROAD = /^(boxlogo|apecamo|surfscript|triskate|skateshop|jpstreet|resale)$/;
+const SERVED = { restaurant: 1, ramen: 1, teishoku: 1, cafe: 1, izakaya: 1, food: 1 };      // where somebody brings the food
 const TEND = { clothing: 1, vintage: 1, boutique: 1, store: 1, konbini: 1, minimart: 1 };
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -57,6 +58,7 @@ export class Rooms {
       if (f.role === 'clerk') { const p = this.add(R, f.x, f.y, f.z, f.yaw, this.style(v)); p.st = 'work'; p.spot = f; p.noIdle = true; p.kt.till = p.k.till = 1; p.t = 5; R.staff.push(p); }
       else R.spots.push({ ...f, by: null });
     }
+    if (SERVED[v.kind] && B.till && B.seats.length) { const w = this.waitSpot(B); if (w) { const p = this.add(R, w.x, w.y, w.z, w.yaw, this.style(v)); p.st = 'wait'; p.spot = w; p.t = 5; R.staff.push(p); R.waiter = p; } }
     const busy = (BUSY[v.kind] ?? 0.3) * (on ? 1 : 0.35), n = R.spots.length;
     R.most = n ? Math.max(1, Math.min(6, Math.round(n * busy * 0.8))) : 0;
     for (let i = 0; i < R.most; i++) { const s = this.freeSpot(R); if (!s || (i && this.rnd() < 0.25)) continue; const p = this.add(R, s.x, s.y, s.z, s.yaw); R.guests.push(p); this.browse(p, s); p.t *= this.rnd(); }
@@ -68,6 +70,19 @@ export class Rooms {
       }
     }
   }
+  // where a waiter stands: near the counter with their back to something, off the way in
+  waitSpot(B) {
+    if (B.wait !== undefined) return B.wait; B.wait = null; const N = B.nav, T = B.till, F = B.v.F, D = B.v.inside || B.v.approach; let bs = 9, best = null, mx = 0, mz = 0; for (const s of B.seats) { mx += s.cx; mz += s.cz; } mx /= B.seats.length; mz /= B.seats.length;
+    const dx = T.x - D.x, dz = T.z - D.z, L = dx * dx + dz * dz || 1; for (let j = 0; j < N.nz; j++) for (let i = 0; i < N.nx; i++) {
+      if (!N.seen[j * N.nx + i]) continue; const x = N.x0 + (i + 0.5) * N.g, z = N.z0 + (j + 0.5) * N.g, d = Math.hypot(x - T.x, z - T.z); if (d < 0.9 || d > 3.4) continue;
+      let free = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < N.nx && q < N.nz && N.seen[q * N.nx + p]) free++; }
+      const t = clamp(((x - D.x) * dx + (z - D.z) * dz) / L, 0, 1), w = Math.hypot(D.x + dx * t - x, D.z + dz * t - z); let c = Math.abs(d - 1.4) * 0.8 + free * 0.05 + (w < 0.7 ? (0.7 - w) * 3 : 0); if (Math.hypot(x - D.x, z - D.z) < 1.2) c += 2; if (c >= bs) continue;
+      if (B.seats.some((s) => Math.hypot(s.cx - x, s.cz - z) < 0.6 || Math.hypot(s.sx - x, s.sz - z) < 0.4) || B.folk.some((f) => Math.hypot(f.x - x, f.z - z) < 0.65)) continue; bs = c; best = { x, z, y: T.y, yaw: Math.atan2(mx - x, mz - z) };
+    } void F; return (B.wait = best);
+  }
+  waiter(v) { const R = this.map.get(v), w = R && R.waiter; return w && !w.gone ? w : null; }
+  // back to where they wait
+  back(p) { p.hold = null; p.kt.hold = 0; if (!this.go(p, p.spot.x, p.spot.z, (q) => { q.st = 'wait'; })) p.st = 'wait'; }
   freeSpot(R, not = null) { const L = R.spots.filter((s) => !s.by && s !== not && !this.stood(s.x, s.z, 0.5)); return L.length ? L[Math.floor(this.rnd() * L.length)] : null; }
   // somebody (or the player) standing at (x, z)
   stood(x, z, r, but = null) {
@@ -76,7 +91,7 @@ export class Rooms {
     return false;
   }
   browse(p, s) { if (p.spot && p.spot !== s) p.spot.by = null; s.by = p; p.spot = s; p.st = 'shop'; p.v = 0; p.path = null; p.t = 14 + this.rnd() * 30; p.yawT = s.yaw; p.kt.rail = s.rail && s.rail !== 'shoes' && s.rail !== 'acc' ? 1 : 0; p.noIdle = !!p.kt.rail; }
-  go(p, x, z, next) { const R = p.room, path = findPath(R.B.nav, p.x, p.z, x, z, p.tries ? (a, b) => this.stood(a, b, 0.45, p) : null); if (!path) return false; p.st = 'aisle'; p.path = path; p.pi = 0; p.next = next; p.kt.rail = 0; p.kt.phone = 0; p.noIdle = true; p.stuck = 0; return true; }
+  go(p, x, z, next) { const R = p.room, path = findPath(R.B.nav, p.x, p.z, x, z, p.tries ? (a, b) => this.stood(a, b, 0.45, p) : null); if (!path) return false; p.st = 'aisle'; p.path = path; p.pi = 0; p.next = next; p.kt.rail = 0; p.kt.phone = 0; p.kt.till = 0; p.noIdle = true; p.stuck = 0; p.duty = typeof next === 'function'; return true; }
   // somebody from the pavement has come in through the door
   admit(p) {
     const R = this.map.get(p.door); if (!R || !R.spots.length || p.grp || p.L.umbrella || R.guests.length >= R.most + 1) return false;
@@ -118,6 +133,12 @@ export class Rooms {
       if (p.x !== f.x || p.z !== f.z) { p.x += (f.x - p.x) * Math.min(1, dt * 3); p.z += (f.z - p.z) * Math.min(1, dt * 3); }
       return;
     }
+    // a waiter, waiting; or in the middle of something (shop/order.js moves them)
+    if (p.st === 'wait') {
+      p.v = 0; p.noIdle = false; const f = p.spot, dx = pl ? pl.pos.x - p.x : 9, dz = pl ? pl.pos.z - p.z : 9, near = Math.hypot(dx, dz) < 2.6 && P.g.interiors.inside === R.v; p.yawT = f.yaw + (near ? clamp(wrapA(Math.atan2(dx, dz) - f.yaw), -0.9, 0.9) : 0); if (near) p.lookTo[0] = clamp(wrapA(Math.atan2(dx, dz) - p.yaw), -0.8, 0.8);
+      p.x += (f.x - p.x) * Math.min(1, dt * 3); p.z += (f.z - p.z) * Math.min(1, dt * 3); return;
+    }
+    if (p.st === 'duty') { p.v = 0; return; }
     if (p.st === 'shop') {
       p.v = 0; p.yawT = p.spot.yaw; if (p.t > 0) return;
       p.tries = 0; if (this.rnd() < 0.28 && R.guests.length > 1 && this.leaveBy(p)) return;
@@ -125,10 +146,11 @@ export class Rooms {
       p.spot.by = null; s.by = p; p.spot = s; return;
     }
     // walking between the rails
-    const q = p.path && p.path[p.pi]; if (!q) { if (p.next === 'door') this.through(p); else if (p.spot) this.browse(p, p.spot); else p.gone = true; return; }
+    const q = p.path && p.path[p.pi]; if (!q) { if (typeof p.next === 'function') { const f = p.next; p.next = null; p.duty = false; p.v = 0; p.st = 'duty'; f(p); return; } if (p.next === 'door') this.through(p); else if (p.spot) this.browse(p, p.spot); else p.gone = true; return; }
     const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), last = p.pi === p.path.length - 1;
-    const free = d < 0.05 ? 9 : P.ahead(p, dx / d, dz / d, 0.8, 0.3), v = free < 0.62 ? 0 : Math.min(p.vp, last ? d * 2.2 + 0.18 : p.vp);
+    const push = p.pushT > 0; if (push) p.pushT -= dt; const free = d < 0.05 || push ? 9 : P.ahead(p, dx / d, dz / d, 0.8, 0.3), vp = p.duty ? 1.2 : p.vp, v = free < 0.62 ? 0 : Math.min(vp, last ? d * 2.2 + 0.18 : vp);
     p.stuck = v === 0 ? p.stuck + dt : 0;
+    if (p.duty && p.stuck > 0.9) { p.stuck = 0; p.pushT = 1.2; return; }
     if (p.stuck > 1.6) {
       // round them, or somewhere else
       p.stuck = 0; p.tries = (p.tries || 0) + 1; if (p.tries > 3) { if (p.next === 'door') p.next = null; const s = this.freeSpot(R); if (p.spot) p.spot.by = null; p.spot = s; if (s) s.by = p; else { this.out(p); p.gone = true; return; } p.tries = 1; }
@@ -143,5 +165,5 @@ export class Rooms {
     void walkable;
   }
   // the clerk who takes the money in v
-  clerk(v) { const R = this.map.get(v); return R && R.staff.length ? R.staff[0] : null; }
+  clerk(v) { const R = this.map.get(v); if (!R || !R.staff.length) return null; const c = R.B.till && R.B.till.clerk; return R.staff.find((p) => c && Math.hypot(p.spot.x - c.x, p.spot.z - c.z) < 0.3) || R.staff.find((p) => p !== R.waiter) || null; }
 }

@@ -72,6 +72,7 @@ export class Player {
     this.where = 'out';        // 'out' | 'indoor' | 'transit' (set by the game)
     this.people = null;        // the pedestrian system (benches to grind)
     this.script = null;        // walked by the game, not by the keys: { dx, dz, len } (shop/checkout.js)
+    this.shot = null;          // the camera of a scene (shop/camera.js), while it lasts
     this.view = null;          // the camera held by a menu or a scene: { yaw, pitch, dist, up }
   }
 
@@ -143,7 +144,11 @@ export class Player {
     this.yaw -= look.x * inp.sens;
     this.pitch = clamp(this.pitch - look.y * inp.sens * (inp.invertY ? -1 : 1), -1.35, 1.2);
     this.dist = clamp(this.dist + inp.consumeZoom() * 0.004, 1.6, 14);
-    if (inp.pressed('KeyV')) this.fp = !this.fp;
+    if (inp.pressed('KeyV')) {
+      this.fp = !this.fp;
+      // on a seat the eyes look where the body faces: over the table
+      if (this.fp && this.anim.emote === 'chair') { this.yaw = this.facing + Math.PI; this.pitch = this.anim.items.meal.on ? -0.5 : -0.12; }
+    }
     // through her own eyes while seated, at the wheel or leaning: the head and shoulders turn
     // only so far, never round to her own back
     if (this.fp && (this.seat || this.car || SEATED.has(this.anim.emote))) {
@@ -199,6 +204,9 @@ export class Player {
       mlen = Math.min(1, this.mvLag.length());
       if (mlen > 0.01) { dx = this.mvLag.x / Math.max(1e-6, this.mvLag.length()); dz = this.mvLag.y / Math.max(1e-6, this.mvLag.length()); } else { dx = dz = 0; mlen = 0; }
     } else this.mvLag.set(dx * mlen, dz * mlen);
+    // drunk: the way wanders from side to side
+    const stg = this.stagger = SFX && !Bd.riding ? SFX.stagger : 0;
+    if (stg > 0.02 && mlen > 0.05) { const t = this.anim.t, a = stg * (0.5 * Math.sin(t * 1.9) + 0.32 * Math.sin(t * 0.83 + 1.3)), c = Math.cos(a), q = Math.sin(a), x = dx * c + dz * q; dz = dz * c - dx * q; dx = x; }
     let auto = null;
     if (this.script) { auto = this.script; dx = auto.dx; dz = auto.dz; mlen = auto.len; }
     else if (this.auto && !Bd.active) { auto = this.autoStep(dt); if (auto) { dx = auto.dx; dz = auto.dz; mlen = auto.len; } }
@@ -468,7 +476,7 @@ export class Player {
       facing: this.facing + this.yawOff, heading: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
       boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke, itemReq: this.req.item,
       throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,
-      posed: !!this.seat, seat: this.seat, where: this.where, car: !!this.car,
+      posed: !!this.seat, scene: !!this.script || !!this.shot, seat: this.seat, where: this.where, car: !!this.car,
       jumpPrep: this.jumpT >= 0 ? Math.min(1, this.jumpT / 0.07) : 0,
     });
     this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;
@@ -548,7 +556,14 @@ export class Player {
     if (Math.abs(camera.near - n) > 1e-4) { camera.near = n; camera.updateProjectionMatrix(); }
   }
 
+  // (a scene may have the camera: shop/camera.js)
   updateCamera(dt, camera) {
+    const S = this.shot;
+    if (S && S.hold(dt, camera)) { const n = 0.1; if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } this.char.root.visible = true; return; }
+    this.followCamera(dt, camera);
+    if (S) S.back(dt, camera);
+  }
+  followCamera(dt, camera) {
     const p = this.pos, col = this.col;
     const near = this.fp ? 0.1 : 0.3;
     // radius of a sphere around the camera that holds its near plane: keeping that sphere out

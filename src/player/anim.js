@@ -270,6 +270,7 @@ export class Animator {
     to(1, 0.95, U.anchorW);                                             // the umbrella's handle
     to(0, 0.5, G.phoneVis);                                             // the phone, thumb free
     if (S.state !== 'off' && S.anchor === 'hand') to(0, 0.35, 1);      // a cigarette between two fingers
+    const M = I.meal.on; if (M) { if (M.way === 'dine') { to(0, 0.45, M.done || M.first === undefined ? 0 : 1); to(1, M.place === 'hand' ? 0.25 : 0.12, M.done || M.first === undefined ? 0 : 1); } else if (M.held) to(M.h, M.way === 'cup' ? 0.62 : 0.5, 1); }
     if (H && H.vis) to(H.h, H.kind === 'drink' ? 0.72 : 0.5, 1);
     const bw = B.anchorA === 'hand' ? 1 - B.anchorW : B.anchorB === 'hand' ? B.anchorW : 0;
     to(1, 0.9, bw);                                                     // the board by its truck
@@ -319,9 +320,9 @@ export class Animator {
     if ((G.smoking || G.phoneOn) && this.action) this.action = null;
     const I = this.items;
     // the board needs both hands: whatever is held goes in the bag first
-    if (B.want && B.state === 'off' && I.held && !I.busy) I.tryStart('bag', s);
-    if (I.held || I.busy) this.action = null;
-    const canStart = !G.umbBusy && !G.smoking && !G.phoneOn && s.grounded && s.inWater <= 0 && !this.emote && !I.held && !I.busy;
+    if (B.want && B.state === 'off' && (I.held || (I.meal.on && I.meal.on.place === 'hand')) && !I.busy) I.tryStart('bag', s);
+    if (I.held || I.busy || I.meal.on) this.action = null;
+    const canStart = !G.umbBusy && !G.smoking && !G.phoneOn && s.grounded && s.inWater <= 0 && !this.emote && !I.held && !I.busy && !(I.meal.on && I.meal.on.place === 'hand');
     B.update(s, dt, canStart);
     G.umb.want = !!s.umbrella && !B.want && !B.active && !I.usesArm(1);
     G.update(s, dt);
@@ -508,16 +509,16 @@ export class Animator {
   // ---------------------------------------------------------------- idle actions
   updateAction(dt, still, s) {
     // first person: an idle fidget (looking at her nails...) would put a hand in the view
-    if (this.action && s.fp) this.action.dur = Math.min(this.action.dur, this.actionT + 0.45);
+    if (this.action && (s.fp || s.scene)) this.action.dur = Math.min(this.action.dur, this.actionT + 0.45);
     if (this.action) {
       this.actionT += dt;
       if (this.actionT > this.action.dur) { this.action = null; this.nextAction = 4 + Math.random() * 7; }
       return;
     }
-    if (!still || this.emote || s.fp) return;
+    if (!still || this.emote || s.fp || s.scene) return;
     this.nextAction -= dt;
     if (this.nextAction > 0 || this.idleT < 2.5) return;
-    if (this.items.held || this.items.busy) return;
+    if (this.items.held || this.items.busy || this.items.meal.on) return;
     const busy = s.umbrella || this.gear.smoking || this.gear.phoneOn || this.gear.umbBusy;
     const pool = busy ? ['look', 'tap', 'neck', 'kick', 'look2'] : ['phone', 'hair', 'straps', 'stretch', 'tap', 'look', 'neck', 'nails', 'kick', 'phone', 'look2'];
     let name = pool[Math.floor(Math.random() * pool.length)];
@@ -585,10 +586,11 @@ export class Animator {
       armIK(P.arm[0], -1, 0.36 + w * 0.06, 0.31 - Math.abs(w) * 0.015, 0.14, 1, -1.5, 0, 0, 0.0, 0.3 * w, [0, 0.1, 1]);
       P.arm[0].g = -0.25;   // an open hand
       P.ez -= 0.1; P.ny -= 0.05; P.cz -= 0.04; P.hx -= 0.01;
-    } else if (name === 'pay') {
+    } else if (name === 'pay' || name === 'card' || name === 'take') {
       // at a till: the card held to the reader, then the paper bag taken with both hands and
       // put away over the shoulder
-      const a = sstep(0.15, 0.7, t) * (1 - sstep(1.35, 1.8, t)), b = sstep(2.2, 2.75, t) * (1 - sstep(3.0, 3.5, t)), d = sstep(3.1, 3.75, t) * (1 - sstep(4.0, 4.4, t));
+      // ('card' is the first half of it, 'take' the second)
+      if (name === 'take') t += 2.15; const a = name === 'take' ? 0 : sstep(0.15, 0.7, t) * (1 - sstep(1.35, 1.8, t)), b = name === 'card' ? 0 : sstep(2.2, 2.75, t) * (1 - sstep(3.0, 3.5, t)), d = name === 'card' ? 0 : sstep(3.1, 3.75, t) * (1 - sstep(4.0, 4.4, t));
       const Q = this._pq || (this._pq = new Pose());
       if (a > 0.001) { Q.copy(P); armIKRoot(Q, Q.arm[1], 1, 0.13, 1.17 - 0.03 * sstep(0.75, 0.95, t) * (1 - sstep(1.15, 1.3, t)), 0.4, 0.9, -1, -0.4, 0, 0.15, 0, [0, -1, 0.1]); P.arm[1].blend(Q.arm[1], a); P.arm[1].g = lerp(P.arm[1].g, 0.6, a); }
       if (b > 0.001) { Q.copy(P); for (const i of [0, 1]) { const sd = i ? 1 : -1; armIKRoot(Q, Q.arm[i], sd, 0.07, 1.3, 0.38, 1, -0.8, -0.2, 0, 0, 0, [-0.7, 0.2, 0.3]); P.arm[i].blend(Q.arm[i], b); P.arm[i].g = lerp(P.arm[i].g, 0.7, b); } }
@@ -884,6 +886,8 @@ export class Animator {
 export const EMOTES = {
   wave: { loop: false, dur: 3.2 },
   pay: { loop: false, dur: 4.2, fadeIn: 0.2, fadeOut: 0.4 },
+  card: { loop: false, dur: 1.75, fadeIn: 0.2, fadeOut: 0.3 },
+  take: { loop: false, dur: 2.2, fadeIn: 0.15, fadeOut: 0.35 },
   dress: { loop: false, dur: 1.5, fadeIn: 0.25, fadeOut: 0.45 },
   dance: { loop: true },
   sit: { loop: true, fadeIn: 0.9, fadeOut: 0.8 },

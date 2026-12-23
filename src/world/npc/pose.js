@@ -223,7 +223,7 @@ export function posePerson(n, t, dt) {
   }
 
   // ---- what the upper body does besides
-  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.talk || 0) * 0.7, 0, 1);
+  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.talk || 0) * 0.7, 0, 1);
   // the ways to stand, each eased in and out
   for (let i = 1; i < IDLES.length; i++) { const k = IDLES[i], key = 'i_' + k, on = (idle === k && w0 > 0.5) || (k === 'pockets' && T.pockets > 0.5 && wS < 0.5 && wG < 0.5); K[key] = (K[key] || 0) + ((on ? 1 : 0) - (K[key] || 0)) * (1 - exp(-dt * 3.2)); }
   let w = smoothW(K.i_pockets) * (1 - busy);
@@ -282,6 +282,29 @@ export function posePerson(n, t, dt) {
   if (w > 0.002) ARM[1].mix(armFK(TMP, 1, ARM[1].q[0] * 0.6 + 0.02, 0.13, 0.08, 0, 0, -ARM[1].q[0] * 0.9 + 0.05, -0.13, 0.9), w * (1 - clamp(K.umb || 0, 0, 1)));
   w = smoothW(K.give);
   if (w > 0.002) { ARM[1].mix(armTo(TMP, 1, 0.1, 0.0, 0.42, 0.8, -1, -0.2, 0.9, 0, 0, 0.3), w); addV(1, 0.1, 0, 0, w); }
+  // the hands at a place in the person's own frame: carrying a dish, setting it down (n.hold: { x, y, z,
+  // r: half its width, down: the back bends as far as the arms need, one: the right hand alone })
+  w = smoothW(K.hold);
+  if (w > 0.002 && n.hold) {
+    const h = n.hold; bend(h, V, w * (h.down || 0), legK); if (h.down) oy -= 0.05 * w * h.down * sstep(1.0, 0.75, h.y); trunk(oy, oz, legK);
+    for (let i = 0; i < 2; i++) { if (h.one && !i) continue; const sd = i ? 1 : -1; inChest(h.x, h.y, h.z); ARM[i].mix(armTo(TMP, sd, sd * h.x + h.r + 0.012, tc[0] - 0.012, tc[1] - 0.055, 1, -0.95, -0.35, h.one ? -0.1 : 0.75, 0.1, 0, h.one ? 0.4 : 0.16), w); }
+    addV(4, 0.1 + 0.2 * (h.down || 0), 0, 0, w);
+  }
+  // shaking a drink beside the shoulder; pouring one
+  w = smoothW(K.mix);
+  if (w > 0.002) {
+    const q = sin(t * 23), q2 = sin(t * 23 + 1.2); ARM[1].mix(armTo(TMP, 1, 0.05 + 0.012 * q2, 0.205 + 0.05 * q, 0.235 + 0.035 * q2, 1, -0.55, -0.2, 0.1, -0.25 + 0.2 * q, -0.1, 0.5), w); ARM[0].mix(armTo(TMP, -1, 0.045 - 0.012 * q2, 0.075 + 0.05 * q, 0.265 + 0.035 * q2, 1, -0.8, 0.0, 0.5, 0.15 + 0.2 * q, 0.1, 0.5), w);
+    addV(2, 0.01 * q, -0.1, 0.02 * q2, w); addV(4, -0.03 + 0.012 * q, 0.1, 0.05, w);
+  }
+  w = smoothW(K.pour);
+  if (w > 0.002 && n.pourAt) { const h = n.pourAt; bend(h, V, w * 0.7, legK); trunk(oy, oz, legK); inChest(h.x, h.y, h.z); ARM[1].mix(armTo(TMP, 1, h.x + 0.13, tc[0] + 0.1, tc[1] - 0.08, 1, -0.25, -0.5, -0.5, 0.2, 0.1, 0.62), w); addV(4, 0.2, 0, 0, w); }
+  // at a table with something on it: the hand goes down to it and up to the mouth, the other lies beside it
+  w = smoothW(K.eat);
+  if (w > 0.002) {
+    const per = 3.4 + rnd01(s0, 41) * 2.2, q = t / per + s0 * 1.3, c = q - Math.floor(q), n0 = Math.floor(q), rest = rnd01(n0, s0 + 42) < 0.34, u = rest ? 0 : sstep(0.3, 0.46, c) * (1 - sstep(0.56, 0.74, c)), dn = rest ? 0 : sstep(0.04, 0.16, c) * (1 - sstep(0.24, 0.36, c)), hi = rnd01(s0, 43) * 0.03;
+    addV(1, 0.08 + 0.09 * dn + 0.04 * u, 0, 0, w); addV(4, 0.16 + 0.12 * dn - 0.06 * u, 0, 0, w); addV(3, 0.05 + 0.06 * u, 0, 0, w); if (c > 0.7 && !rest) addV(4, 0.014 * sin(t * 11), 0, 0, w);
+    ARM[1].mix(armTo(TMP, 1, 0.1 - 0.075 * u, -0.17 - 0.05 * dn + (0.395 + hi) * u, 0.33 + 0.02 * dn - 0.125 * u, 1, -0.65, -0.2 + 0.3 * u, 0.0 + 0.55 * u, 0.1 - 0.35 * u, 0.05, 0.5), w); ARM[0].mix(armTo(TMP, -1, 0.15, -0.2, 0.31, 1, -0.5, -0.55, -0.45, -0.35, 0, 0.15), w * 0.9);
+  }
   if (K.bow > 0.002) { w = K.bow; addV(1, 0.28, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.15, 0, 0, w); }
   if (n.extra) for (const [b, x, y, z] of n.extra) { const k = [B.hips, B.spine, B.chest, B.neck, B.head].indexOf(b); if (k >= 0) addV(k, x, y, z, 1); }
   // the head looks about, the shoulders a little with it
@@ -322,6 +345,13 @@ export function posePerson(n, t, dt) {
   }
   return n;
 }
+// how far the back bends so that the arms reach h; where the chest is then; a point as the chest sees it
+const tr = [0, 0, 0], tc = [0, 0];
+function bend(h, V, w, legK) {
+  if (w < 0.01) return; let a = 0; for (; a < 1.05; a += 0.07) { const y = HIP_Y * legK + 0.08 + 0.345 * cos(a) - h.y, z = h.z - 0.055 - 0.345 * sin(a); if (y * y + z * z + 0.012 < 0.235) break; } a = max(0, a - V[0] - V[3] - V[6]); addV(1, a * 0.62, 0, 0, w); addV(2, a * 0.38, 0, 0, w); addV(4, -a * 0.35, 0, 0, w);
+}
+function trunk(oy, oz, legK) { const a = V[0], b = a + V[3]; tr[0] = HIP_Y * legK + oy + 0.08 * cos(a) + 0.19 * cos(b); tr[1] = oz + 0.08 * sin(a) + 0.19 * sin(b); tr[2] = b + V[6]; }
+function inChest(x, y, z) { const dy = y - tr[0], dz = z - tr[1], c = cos(tr[2]), s = sin(tr[2]); tc[0] = dy * c + dz * s; tc[1] = -dy * s + dz * c; }
 const smoothW = (x) => (x > 0 ? (x < 1 ? x * x * (3 - 2 * x) : 1) : 0);
 
 // Forward kinematics: the pose and the person's bone scales S (NB * 3) to skin matrices in the
@@ -358,6 +388,12 @@ export function fk(S, out) {
 }
 // the position of bone b after the last fk (in the person's frame)
 export function boneAt(b) { return [PW[b * 3], PW[b * 3 + 1], PW[b * 3 + 2]]; }
+
+// the palm of a hand of person p in the world (after their pose has been set): i 0 = -X, 1 = +X
+export function handPoint(p, i, o) {
+  const b = SIDE[i].hand, m = p.local, k = b * 12, R = REST[b], x = R[0], y = R[1] - 0.072, z = R[2] + 0.02, a = m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3], h = m[k + 4] * x + m[k + 5] * y + m[k + 6] * z + m[k + 7], d = m[k + 8] * x + m[k + 9] * y + m[k + 10] * z + m[k + 11], c = cos(p.yaw) * p.sc, s = sin(p.yaw) * p.sc;
+  o.x = p.x + c * a + s * d; o.y = p.y + p.L.lift * p.sc + h * p.sc; o.z = p.z - s * a + c * d; return o;
+}
 
 // Place the person's frame in the world: out = T(x, y, z) * Ry(yaw) * scale(sc) * local
 export function compose(local, x, y, z, yaw, sc, out) {

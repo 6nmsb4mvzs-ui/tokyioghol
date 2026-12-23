@@ -177,7 +177,7 @@ export class HUD {
   // ------------------------------------------------------------------ menus
   show(which) {
     this.open = which;
-    for (const id of ['pause', 'map', 'settings', 'controls', 'shop']) if ($(id)) $(id).classList.toggle('open', id === which);
+    for (const id of ['pause', 'map', 'settings', 'controls', 'shop', 'ask']) if ($(id)) $(id).classList.toggle('open', id === which);
     const inMenu = !!which;
     this.g.input.enabled = !inMenu;
     if (inMenu) this.g.input.release();
@@ -220,6 +220,7 @@ export class HUD {
       if (e.code === 'Escape') {
         e.preventDefault();
         if (typing) e.target.blur();
+        if (this.open === 'ask') return;
         if (g.lift && g.lift.cancel()) return;
         if (g.wheel && g.wheel.cancel()) return;
         if (document.body.classList.contains('photo')) { document.body.classList.remove('photo'); return; }
