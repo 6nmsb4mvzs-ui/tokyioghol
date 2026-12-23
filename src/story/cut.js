@@ -288,7 +288,7 @@ export class Director {
     const h = S.still ? 0 : (S.hand || 1), T = this.t; this.pos.x += 0.0035 * h * sin(T * 0.83 + 1); this.pos.y += 0.004 * h * sin(T * 0.61); this.pos.z += 0.0035 * h * sin(T * 0.72 + 2);
     _b.copy(this.aim); _b.x += 0.004 * h * sin(T * 0.47); _b.y += 0.005 * h * sin(T * 0.93 + 0.7); _m.lookAt(this.pos, _b, S.up || UP); this.q.setFromRotationMatrix(_m); this.fov = S.fovAt ? S.fovAt(t) : S.fov;
     // a little light from where the camera is, so that a face at night can be read
-    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (room ? (W.p && W.p.fill) || 0.8 : 1.6 + 0.7 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
+    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (W && W.p && W.p.fill) || (room ? 0.8 : 1.6 + 0.7 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
   }
 }
 const INK = [-0.0158, -0.045, -0.002];
@@ -343,7 +343,7 @@ const SHOTS = {
   hands(D, T, s, n, L) {
     const a = D.A(s.who[0] || (n === 4 || n === 6 ? 'mio' : 'kai')), b = s.who[1] ? D.A(s.who[1]) : null, p = a.hand(1, v3(0, 0, 0)), q = v3(0, 0, 0); if (n === 6 || n === 4) a.hand(0, p); if (b) { let bd = 9; for (const i of [0, 1]) for (const j of [0, 1]) { a.hand(i, _c); b.hand(j, _d); const d = _c.distanceTo(_d); if (d < bd) { bd = d; p.copy(_c).add(_d).multiplyScalar(0.5); } }
       // the arm is still on its way out when something is being handed over
-      if (D.items.get(a) && D.items.get(a).give) { a.head(p); p.y -= 0.56; p.x += sin(a.yaw) * 0.36; p.z += cos(a.yaw) * 0.36; } }
+      if (D.items.get(a) && D.items.get(a).give) { a.head(p); p.y -= 0.42; p.x += sin(a.yaw) * 0.38 + cos(a.yaw) * 0.14; p.z += cos(a.yaw) * 0.38 - sin(a.yaw) * 0.14; } }
     return near(D, T, p, b ? 0.72 : 0.5, b ? [a, b] : [a], b ? 30 : 34, () => { if (b) return p; return a.hand(n === 6 || n === 4 ? 0 : 1, q); });
   },
   // the thing it is about

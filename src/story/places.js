@@ -72,7 +72,7 @@ export const PLACES = {
   // ---- act 3
   warm1: S(913, 1.41, -965.1, 3.14, { name: 'Behind the bread factory, Kiba', set: [['grille', {}, 0, -0.6]] }),
   warm2: S(872, 0.91, 38.5, 1.57, { name: 'The drinks machine, fish market', set: [['vending', {}, 0, -0.35]], marks: { side: { 0: [-0.55, 0.35, 2.4], kai: [0.6, 0.4, -2.4] } } }),
-  warm3: S(96.5, 7.69, -1048.5, 1.57, { name: 'The long wall, Yanaka', marks: { side: { kai: [-0.36, 0, 0.12], 0: [0.36, 0, -0.1] } } }),
+  warm3: S(96.1, 7.69, -1048.5, 1.57, { name: 'The long wall, Yanaka', marks: { side: { kai: [-0.36, 0, 0.12], 0: [0.36, 0, -0.1] } } }),
   warm4: S(719.8, 0.14, -1000.5, 1.57, { name: 'Behind the bath house, Asakusa', set: [['slab', {}, 0, -0.1], ['bathdoor', {}, 1.35, -0.62]], marks: { three: { 0: [1.35, 0.1, -0.7], 1: [-0.36, 0, 0.3], kai: [0.32, 0, 0.35] } } }),
   seijo: { door: [-1300.5, 966.5], out: 5.2, name: 'Your parents’ house, Seijō', r: 9, set: [['house', {}, 0, -5.1], ['gate', {}, 0, -1.0]], marks: { solo: { kai: [0, 0, 3.14] } } },
   seijowin: { studio: 'dining', by: [-1300.5, 966.5], name: 'Seijō', marks: { dinner: { 0: [0, -0.9, 0, 0.45], 1: [1.0, -0.15, -1.57, 0.45], 2: [-1.0, -0.15, 1.57, 0.45], kai: [0.4, 5.2, 3.14] } } },
@@ -86,7 +86,7 @@ export const PLACES = {
   yunaflat: S(-980, 6.67, -555.6, 3.14, { name: "Yuna's flat, Nakano", r: 16, set: [['suitcase', {}, -0.95, 0.35]] }),
   shelter: S(-1390, 1.61, -262.6, 3.14, { name: "The women's house, Mitaka", r: 16, set: [['porch', {}, 0, -0.35]] }),
   beach: S(-1488.2, 1.27, 540, 4.71, { name: 'The sea, Nishi-Kaigan', r: 11 }),
-  beach2: S(-1489.4, 2.35, 600, 4.71, { name: 'The end of the wall', r: 9 }),
+  beach2: S(-1489.4, 2.35, 600, 4.71, { name: 'The end of the wall', r: 9, fill: 3.4, lamp: ['#ffb48c', 2.6] }),
   // ---- act 4
   graves: S(132.1, 1.02, -985.1, 4.71, { name: 'The cemetery, Yanaka', r: 7, set: [['graves', { few: 1 }, 0, -0.75]], marks: { side: { 0: [-0.35, 0.3, 2.9], kai: [0.5, 0.75, 2.9] } } }),
   pier: S(1304, 0.15, 484, 1.76, { name: 'The harbour wall', r: 18 }),
