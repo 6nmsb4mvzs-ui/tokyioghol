@@ -7,7 +7,7 @@ import { PLACES, STAGE_OF } from './places.js';
 import { CAST, DRESS } from './cast.js';
 import { Actor } from './actor.js';
 import { POSES } from './poses.js';
-import { makeSet, makeHeld, inkMesh } from './props.js';
+import { makeSet, makeHeld, makeBlanket, inkMesh } from './props.js';
 import { U } from '../gfx/materials.js';
 
 const { sin, cos, PI, max, min, abs, hypot, atan2, exp } = Math, RAD = PI / 180;
@@ -178,6 +178,7 @@ export class Director {
     const O = (k) => (typeof s[k] === 'string' ? this.get(s[k]) : null);
     for (const k of ['hug', 'lean', 'hands', 'kiss', 'touch']) if (s[k]) this.together(k, a, O(k) || this.cast().find((b) => b !== a));
     for (const k of ['read', 'eat', 'shake', 'hurt', 'wrap']) if (s[k] !== undefined) a.also(k, s[k] ? true : null);
+    if (s.wrap !== undefined) a.cover(s.wrap ? makeBlanket() : null);
     if (s.cry !== undefined) { a.mood = s.cry ? 'cry' : ''; a.also('cry', s.cry ? true : null); a.crying = !!s.cry; }
     if (s.laugh) { a.n.kt.laugh = 1; a.mood = 'smile'; a.laughT = 2.6; }
     if (s.look) a.keepLook = this.target(s.look); if (s.item) this.hold2(a, s.item); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
@@ -231,7 +232,7 @@ export class Director {
     S.t = 0; S.k = s.k; S.d = s.d || 4; if (this.S && this.S.hide) this.S.hide.root.visible = true; if (S.hide) S.hide.root.visible = false; this.S = S; this.aim = null; this.film(0.0001);
   }
   // when nothing is free: from the front, wherever that is
-  last(T, L) { const c = this.mid(L); const a = this.w(T.W, 1.2, 2.4, 0, v3(0, 0, 0)); a.y = c.y + 0.1; return { pos: () => a, aim: () => c, fov: 48 }; }
+  last(T, L) { const c = this.mid(L); const a = this.w(T.W, 1.2, T.W.studio ? 1.6 : 2.4, 0, v3(0, 0, 0)); a.y = c.y + 0.1; return { pos: () => a, aim: () => c, fov: 48 }; }
   mid(L) { const o = v3(0, 0, 0); for (const a of L) o.add(a.head(_c)); return o.multiplyScalar(1 / max(1, L.length)); }
   // is the way from a face to the camera free
   sees(c, p, skip, T) {
@@ -318,7 +319,7 @@ const SHOTS = {
   far(D, T, s, n, L) { return group(D, T, L, [8.2, 7, 9.5, 5.8, 4.6, 3.6, 2.8], [1.5, 2.2, 3.2, 1.0], 38, 1, s) || SHOTS.wide(D, T, s, n, L); },
   // from behind them, looking where they look
   behind(D, T, s, n, L) {
-    const form = T.form, W = T.W, K = L[0], y = ['face', 'solo', 'counter', 'ring', 'van', 'booth', 'row'].includes(form) || s.who.length === 1 ? D.A(s.who[0] || 'kai').yaw : W.yaw, G = ['face', 'counter', 'booth'].includes(form) ? [K] : L.filter((a) => cos(a.yaw - y) > 0.2), m = D.mid(G.length ? G : L), C = [];
+    const form = T.form, W = T.W, K = L[0], y = ['face', 'solo', 'counter', 'ring', 'van', 'booth', 'row'].includes(form) || s.who.length === 1 || !L.some((a) => cos(a.yaw - W.yaw) > 0.2) ? D.A(s.who[0] || 'kai').yaw : W.yaw, G = ['face', 'counter', 'booth'].includes(form) ? [K] : L.filter((a) => cos(a.yaw - y) > 0.2), m = D.mid(G.length ? G : L), C = [];
     for (const r of [2.5, 2.1, 1.7, 3.0, 1.3, 1.0]) for (const az of [0, 12, -12, 25, -25, 38, -38]) for (const h of [0.12, 0.35, -0.12, 0.6, -0.4]) { const Y = y + PI + az * RAD; C.push({ c: v3(m.x + sin(Y) * r, m.y + h, m.z + cos(Y) * r), s: -abs(r - 2.4) * 0.45 - abs(az) * 0.012 - abs(h - 0.12) * 0.9, h, r }); }
     const e = D.best(T, C, G.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false }) || D.best(T, C, [[m, L]], { axis: false, keep: false, min: -3 }); if (!e) return null; if (!T.W.studio && form !== 'window') { const w = D.g.collision.cast(m.x, m.y - 0.1, m.z, sin(y), 0, cos(y), 2, 0.05); if (isFinite(w) && w < 1.8) return SHOTS.wide(D, T, s, n, L); } const a = v3(m.x + sin(y) * 5, m.y - 0.1 - e.h * 1.4, m.z + cos(y) * 5), to = v3(m.x, e.c.y, m.z);
     return { pos: creep(e.c, to, 0.14, 7), aim: () => a, fov: e.r < 1.5 ? 50 : 40, still: 0 };
@@ -366,6 +367,8 @@ const SHOTS = {
 function group(D, T, L, R, Hs, fov, far, s) {
   if (s.who && s.who.length) L = s.who.map((i) => D.A(i)); const m = D.mid(L), W = T.W, C = [], solo = L.length < 2, y0 = solo && !far ? L[0].yaw : W.yaw, sp = max(...L.map((a) => hypot(a.x - m.x, a.z - m.z)));
   for (const r of R) for (const az of [18, -18, 35, -35, 0, 55, -55, 78, -78, 105, -105, 135, -135, 180]) for (const h of Hs) { const Y = y0 + az * RAD, q = r + sp * 0.6; C.push({ c: v3(m.x + sin(Y) * q, W.y + h, m.z + cos(Y) * q), r: q, s: -abs(r - R[0]) * (far ? 0.3 : 0.5) - abs(abs(az) - 24) * (far ? 0.006 : 0.011) - abs(h - Hs[0]) * 0.35 }); }
+  // a small room: from its corners and from the middle of its walls
+  if (W.studio === 'room') { C.length = 0; for (const h of [1.5, 1.1, 1.9]) for (const [x, z] of [[1.85, 1.55], [-1.85, 1.55], [1.85, -1.45], [-1.85, -0.6], [0, 1.6], [1.9, 0], [-1.9, 0.4], [0.9, 1.6], [-0.9, 1.6]]) { const c = D.w(W, x, z, h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 1.1 ? -3 : -abs(q - (far ? 3.2 : 2.6)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } }
   const e = D.best(T, C, L.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false, min: far ? -3 : -3.5 }); if (!e) return null;
   const lo = m.y - W.y < 1, a = v3(m.x, m.y - (far ? 0.25 : lo ? 0.12 : 0.36), m.z), f = clamp(2 * atan2((sp + (far ? 2.0 : 1.0)) * 0.72, e.r) / RAD, far ? 28 : 34, 58); return { pos: creep(e.c, m, 0.07, 8), aim: () => a, fov: far ? f : max(f, fov * 0.85) };
 }

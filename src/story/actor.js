@@ -48,7 +48,9 @@ export class Actor {
   snap() { const n = this.n; for (const k in n.lay) if (k !== this.pose) delete n.lay[k]; if (POSES[this.pose].f) n.lay[this.pose] = 1; for (const k in n.kt) n.k[k] = n.kt[k]; for (const k in this.ext) n.ext[k] = 1; for (const k in n.ext) if (!this.ext[k]) delete n.ext[k]; }
   // what they do besides (hug, lean ..): name -> the other one, or true
   also(name, who) { if (who) { this.ext[name] = who; if (this.n.ext[name] === undefined) this.n.ext[name] = 0; } else delete this.ext[name]; return this; }
-  clear() { this.ext = {}; this.n.kt.laugh = 0; this.n.kt.phone = 0; this.n.kt.call = 0; }
+  // the blanket round the shoulders
+  cover(m) { if (this.blanket) { this.blanket.removeFromParent(); this.blanket.geometry.dispose(); } this.blanket = m || null; if (m) this.byName.chest.add(m); }
+  clear() { this.cover(null); this.ext = {}; this.n.kt.laugh = 0; this.n.kt.phone = 0; this.n.kt.call = 0; }
   get seated() { const P = POSES[this.pose]; return !!(P.kt && (P.kt.sit || P.kt.gnd)) || !!P.flat || this.pose === 'ledge' || this.pose === 'held' || this.pose === 'heldgone' || this.pose === 'kneel' || this.pose === 'kneelover'; }
   // the head, the chest: places the camera and the others look at
   head(o = _v) { const b = this.byName.head; b.updateWorldMatrix(true, false); return o.set(0, 0.09, 0.02).applyMatrix4(b.matrixWorld); }
