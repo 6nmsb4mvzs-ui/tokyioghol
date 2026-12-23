@@ -701,14 +701,14 @@ tomoe>: They have found his parents. It is today at eleven.
 tomoe>: {loc temple}
 tomoe>: Wear something dark if you have it. If you do not, come anyway.
 mio>: i'll be at the gate. i'm not going in without you
-@go temple | Go to Moth's funeral in Yanaka
+@go temple | Go to Moth's funeral in Shiba Park
 @cut temple mio,yuna,tomoe,endo form=row
 !endo pose=bow
 !mio pose=stand
 !yuna pose=stand cry=1
 !tomoe pose=stand
 %wide d=5
-kai~: They'd put out nine chairs. There were six of us. Yuna was wearing the black dress. Alex hadn't come.
+kai~: They'd put out nine chairs. There were five of us. His mother was sitting in the car outside the gate, because she couldn't get out of it. Yuna was wearing the black dress. Alex hadn't come.
 %close endo
 endo: [dignified, broken, father] Thank you for coming here in this weather. You were... you were friends of my son's?
 %over endo kai
@@ -736,13 +736,13 @@ endo: [a sound between laugh and sob] He danced?
 @beat 2
 endo: I was strict about his marks. I was strict about his hair. [pause] I never asked him if he was lonely. I thought that he'd have told me.
 %row d=5
-kai~: His name was Takumi Endo. He was nineteen, and he was born in March. I read it off the stone like a stranger.
+kai~: His name was Takumi Endo. He was nineteen, and he was born in March. I read it off a wooden board, like a stranger.
 %close mio
 kai~: The newspaper gave him four lines. A man of no fixed address, it said. But he'd had an address. I could have told them exactly where it was, and at what minute.
 @end
 @go templegate | Leave the temple
 @cut templegate alex form=face
-!alex pose=lean
+!alex pose=sit
 %far d=3
 alex: [hoarse] Is it over?
 %over alex kai
@@ -755,6 +755,7 @@ kai: His father asked me what he was like.
 alex: Don't, Kai.
 %close kai
 kai: He didn't know that he had friends. They've printed out the pictures of Nagoya, Alex. They've stuck them in an album.
+!alex pose=stand at=0.05,0.42,-0.3
 %close alex
 alex: [flaring] And what am I supposed to do? What do you want me to say? That wasn't from me! He bought that himself, in a chemist's, off the shelf, anybody can buy that!
 %two

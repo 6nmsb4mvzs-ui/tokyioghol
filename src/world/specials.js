@@ -149,6 +149,7 @@ function gate(ctx, x, z, yaw, w, d, h, o = {}) {
   const mb = ctx.mb;
   const F = new Frame(x, z, yaw);
   mb.at(x, 0, z, yaw).mat(L.STONE_PATH).hex('#a8a296').box(-w / 2, 0, -d / 2, w / 2, 0.4, d / 2, { tile: 2 });
+  F.box(ctx, -w / 2, 0, -d / 2, w / 2, 0.4, d / 2);
   mb.mat(L.PAINT).hex(o.col || VERM);
   const cols = [-w / 2 + 0.5, -w / 6, w / 6, w / 2 - 0.5];
   for (const cx of cols) for (const cz of [-d / 2 + 0.5, 0, d / 2 - 0.5]) {

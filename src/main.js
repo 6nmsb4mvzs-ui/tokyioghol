@@ -455,6 +455,8 @@ class Game {
       // no rain inside the car either
       TR.dryBox(this.weather);
       TF.dryBox(this.weather);
+      // nor in the rooms of the story that lie under the ground
+      const sd = this.story.D; if (sd.on && sd.stage && sd.stage.W.studio && this.weather.rainMat) { const u = this.weather.rainMat.uniforms; u.uDryMin.value.setScalar(-1e9); u.uDryMax.value.setScalar(1e9); }
       this.signalTime += dt;
     }
     // free camera for screenshots / debugging: game.debugCam = { x, y, z, yaw, pitch }

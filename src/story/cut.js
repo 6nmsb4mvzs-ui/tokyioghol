@@ -34,7 +34,7 @@ const FORMS = {
   table: { 0: [-0.85, 0, H], 1: [0, -0.7, 0], kai: [0.85, 0.1, -H] },
   counter: { 0: [0, -0.62, 0], kai: [0.1, 0.62, PI] },
   booth: { 0: [0, 0, 0], kai: [0.6, 1.1, 2.9] }, dance: { kai: [0, 0.6, 2.9], 0: [-1.15, -0.2, 0.7], 1: [1.2, -0.25, -0.65], 2: [0.05, -1.35, 0.05] },
-  hold: { kai: [0, 0, 0], 0: [0.18, 0.3, H] }, bed: { kai: [-0.6, 0, H, 0.4], 0: [-0.3, 0.8, PI, 0.46], 1: [0.5, 0.85, PI, 0.46] }, bedward: { 0: [-0.6, 0, H, 0.4], 1: [0.6, 0.8, 3.5], kai: [-0.35, 0.82, PI, 0.46] },
+  hold: { kai: [0, 0, 0], 0: [0.18, 0.3, H] }, bed: { kai: [-0.2, 0, H, 0.4], 0: [-0.3, 0.8, PI, 0.46], 1: [0.5, 0.85, PI, 0.46] }, bedward: { 0: [-0.2, 0, H, 0.4], 1: [0.6, 0.8, 3.5], kai: [-0.35, 0.82, PI, 0.46] },
   van: { 0: [0, -0.7, 0], kai: [0.1, 0.8, PI], 1: [1.35, 0.7, -2], 2: [-1.2, 0.8, 2] }, row: { kai: [0, 0.5, PI], 0: [0.7, 0.55, PI], 1: [1.4, 0.6, PI], 2: [-0.8, 0.6, PI], 3: [0, -0.8, 0] },
   window: { kai: [-0.25, 0, PI], 0: [0.3, 0, PI] }, fall: { kai: [0, 0, H], 0: [0.45, -0.35, 0.2], 1: [-0.3, 0.6, 2.7] }, standsit: { 0: [0, 0, 0], 1: [0.35, 0.8, 3], kai: [-1, 0.7, 2.3], mio: [1.2, 1, -2.3] },
 };
@@ -71,7 +71,7 @@ export class Director {
   at(id) {
     const p = STAGE_OF(id); if (!p) throw new Error('no place ' + id); if (p.W) return p.W; const I = this.g.interiors, col = this.g.collision; let W;
     if (p.home) { const h = this.g.city.home, v = I.resolve(h.v.id), e = h.entrance.approach; W = { v, x: (v.box.x0 + v.box.x1) / 2, y: v.box.y0, z: (v.box.z0 + v.box.z1) / 2, yaw: 0, gx: e.x, gz: e.z, gy: e.y, auto: 1 }; }
-    else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: e.y - 14, z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y }; }
+    else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: e.y - 14 - (p.deep || 0), z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.room) { const v = this.venue(p.room), e = v.approach; W = { v, x: p.x, y: v.box.y0, z: p.z, yaw: p.yaw, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.door) { const v = this.venue(p.door), e = v.approach, o = p.out || 0.15, y = e.yaw + PI, sd = p.side || 0; W = { x: e.x + sin(y) * o + cos(y) * sd, z: e.z + cos(y) * o - sin(y) * sd, y: e.y || 0, yaw: y, dv: v, door: 1 }; const gy = col.groundAt(W.x, W.z, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) W.y = gy; }
     else { W = { x: p.x, y: p.y, z: p.z, yaw: p.yaw }; if (p.ground) W.y = col.groundAt(p.x, p.z, 200); }
@@ -115,6 +115,8 @@ export class Director {
     return pm[id] || pm[i] || F[id] || F[i] || [1.1 + 0.6 * i, 0.4, -1.4];
   }
   people(T, form, who) {
+    // whoever was here in the scene before and is not in this one has gone
+    for (const id of T.who) { const a = this.actors.get(id); if (a && a.T === T && !who.includes(id)) this.off(a); }
     T.form = form; T.who = who.slice(); T.marks = {};
     who.forEach((id, i) => { const m = T.marks[id] = this.mark(T, form, who, i, id), a = this.get(id); if (!a) return; this.put(a, T, m); a.clear(); a.path = null; a.take('stand', { snap: true }); a.show(true); a.lookAt = null; });
     T.marks.kai = this.mark(T, form, who, -1, 'kai');
@@ -125,8 +127,9 @@ export class Director {
   }
   close(key) {
     const T = this.stages.get(key); if (!T) return; this.stages.delete(key); for (const k of T.kits) { k.g.removeFromParent(); k.g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
-    for (const id of T.who) { const a = this.actors.get(id); if (a && a.T === T) { a.show(false); a.clear(); this.hold2(a, null); } } for (const s of T.spots) this.g.traffic.removeSpot(s); if (this.stage === T) this.stage = null;
+    for (const id of T.who) { const a = this.actors.get(id); if (a && a.T === T) this.off(a); } for (const s of T.spots) this.g.traffic.removeSpot(s); if (this.stage === T) this.stage = null;
   }
+  off(a) { a.show(false); a.clear(); this.hold2(a, null); }
   closeAll() { for (const k of [...this.stages.keys()]) this.close(k); }
 
   // ---------------------------------------------------------------- a scene begins and ends
