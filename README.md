@@ -23,10 +23,15 @@ or get a can from a vending machine with **E**. Nothing is required: there are n
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
 customers, and there are guests in bars and restaurants.
 
+**Food and drinks.** Walk up to the counter of a restaurant, café, konbini or bar, press **E** and pick from
+what the place serves: ramen, sushi, curry, tacos, pho, kebab and some 360 more. Eat in and a waiter
+brings it to a free table, or take it away and have it later from your bag. Bars and clubs mix drinks,
+and those go to your head. Places fill up and empty with the hour of the day.
+
 **Clothes.** The people wear, and the shops sell, about 950 pieces of Y2K, archive, vintage and
 alternative clothing, chains and jewellery that really were on sale, at their real price (1 Money = 1 €; sources in
 [docs/CLOTHES.md](docs/CLOTHES.md)). Go to a rail in a clothes shop, press **E**, pick something and
-buy it. The backpack holds three pieces. Your own flat is the pink pin on the map: its
+buy it. The backpack holds three things, clothes or food. Your own flat is the pink pin on the map: its
 wardrobe is where you hang things up and change. You start with 1,500 Money; the settings
 have a button for more, for testing.
 The advertising on billboards, screens and posters is made up: invented brands and
@@ -81,26 +86,26 @@ the game window uses its own separate profile.
 | Run / sprint | Shift / Shift + Ctrl |
 | Jump, climb out of the river | Space |
 | Use: doors, seats, machines, cars, trains (a prompt shows what) | E |
-| In a clothes rail or the wardrobe: move along / choose / close | A D or the scroll wheel / E / Q |
+| At a counter, a clothes rail or the wardrobe: move along / choose / close | A D or the scroll wheel / E / Q |
 | Look around (no button needed; the game keeps the mouse) | Mouse |
 | Zoom the camera | Mouse wheel |
 | First or third person | V |
-| **Items wheel**: phone, cigarette, drink, food, headphones, put away | hold Tab |
-| **Drugs wheel**: what is in your bag, with what each does and how long it lasts | hold G |
-| **Misc wheel**: skateboard, umbrella (auto / open / shut), camera | hold B |
-| **Emotes wheel**: wave, dance, sit, selfie, stretch, squat | hold Z |
-| **World wheel**: skip an hour, weather, photo mode, map | hold T |
-| On the board: push and steer / brake / ollie / flips / manual | W A S D / S / Space / Q X F / C |
+| **Bag**: phone, cigarette, drink, headphones; drugs; skateboard, umbrella, what you bought; hour, weather, photo mode | Tab |
+| On the board: push and steer / brake / trick | W, A D / S / Space |
+| Skip a scene (ordering, paying) | E |
 | Drive: accelerate / brake, then reverse; steer | W / S, A / D (or RT / LT and the left stick) |
 | Handbrake / horn / headlights / cruise control | Space / Q / L / C |
 | Map: search, layers, place details, travel, waypoint | M |
 | Show / hide the key hints | H |
 | Pause and settings | Esc |
 
-**The wheels.** Hold the key, point with the mouse and let go to choose. A quick tap
-repeats your last choice (B pulls the board out, Tab the phone); the drugs and world
-wheels stay open after a tap so you can click. While a wheel is open, Q / E or the
-scroll wheel switch to the next one, 1 – 9 pick directly and Esc closes it.
+**The bag.** Tab opens a wheel with four pages: Items, Drugs, Misc and World. Click what you want. The
+buttons beside the wheel, Q / E or the scroll wheel turn the page, 1 – 9 pick directly, Tab or
+Esc closes it. *Misc* holds the skateboard and the three places of your backpack: food is eaten on
+the spot, clothes are taken out and looked at.
+
+**The board.** Space does a trick that suits the spot: a slide or grind along a kerb, ledge, rail or
+bench within reach, a flip on open ground.
 
 **The map.** Stations (one marker per interchange, ringed in its lines' colours),
 bars, clubs, convenience stores, game centres and landmarks are shown by default;

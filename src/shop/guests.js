@@ -22,7 +22,7 @@ function weld(D, mat) {
 }
 
 export class GuestTables {
-  constructor(order) { this.o = order; this.g = order.g; this.list = []; this.geo = new Map(); this.job = null; }
+  constructor(order) { this.o = order; this.g = order.g; this.list = []; this.geo = new Map(); this.job = null; this.due = []; this.rest = 0; }
   get rooms() { return this.g.people.rooms; }
   shape(it, k) {
     const id = it.id + k; let e = this.geo.get(id); if (e) return e; const M = this.o.co.mats, D = new Dish(it, M); if (k) D.setLeft(LEVELS[k]); const b = D.bounds;
@@ -31,6 +31,11 @@ export class GuestTables {
   model(it) { const root = new THREE.Group(), M = this.o.co.mats, S = this.shape(it, 0); for (const [g, m] of [[S.int, M.int], [S.glass, M.glass]]) if (g) { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = false; if (m === M.glass) q.renderOrder = 3; root.add(q); } this.g.scene.add(root); return root; }
   // what somebody in v orders
   choose(v, B, r) { const L = menuOf(v, B.card || {}).list, F = L.filter((q) => !q.drink), D = L.filter((q) => q.drink), l = isBar(v) || !F.length ? D : D.length && r() < (v.kind === 'cafe' ? 0.6 : 0.12) ? D : F; return l.length ? l[Math.floor(r() * l.length)] : null; }
+  // dishes to be put down: one after the other, not a whole room of them within one frame
+  lay() {
+    if (this.rest > 0) { this.rest--; return; } const d = this.due.shift(); if (!d) return; const [p, it] = d; if (p.gone || !p.room || p.st !== 'sit' || p.dish) return;
+    this.rest = this.geo.has(it.id + 0) ? 0 : 4; this.put(p, it);
+  }
   has(p) { return this.list.some((e) => e.p === p); }
   // it stands before p
   put(p, it, root = null) {
@@ -42,7 +47,7 @@ export class GuestTables {
   }
   drop(e) { const i = this.list.indexOf(e); if (i >= 0) this.list.splice(i, 1); e.root.removeFromParent(); if (e.p && e.p.dish === e) { e.p.dish = null; e.p.kt.eat = e.p.kt.sip = 0; } }
   // a room is left behind
-  clear(R) { for (const e of [...this.list]) if (e.R === R) this.drop(e); if (this.job && this.job.R === R) this.end(true); }
+  clear(R) { this.due = this.due.filter(([p]) => p.room !== R); for (const e of [...this.list]) if (e.R === R) this.drop(e); if (this.job && this.job.R === R) this.end(true); }
 
   // ------------------------------------------------------------ the waiter's rounds
   serve(R, p) {
@@ -65,7 +70,7 @@ export class GuestTables {
     }
   }
   update(dt) {
-    this.round(dt); const P = this.g.people, pl = this.g.player.pos; for (let i = this.list.length - 1; i >= 0; i--) {
+    this.round(dt); if (this.due.length) this.lay(); const P = this.g.people, pl = this.g.player.pos; for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i], p = e.p; e.t += dt;
       if (p.gone || p.seatOf !== e.s) { // they have left: cleared away once nobody looks
         if (e.p.dish === e) { e.p.dish = null; } e.off += dt; if (e.off > 40 || !P.inView(e.at.x, e.at.y, e.at.z, 0.2) || Math.hypot(pl.x - e.at.x, pl.z - e.at.z) > 14 || (e.s.npc && e.s.npc !== p && e.s.npc.st === 'sit')) this.drop(e); continue;

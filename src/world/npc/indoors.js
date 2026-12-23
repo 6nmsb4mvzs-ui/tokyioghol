@@ -183,7 +183,7 @@ export class Rooms {
       // hungry: the waiter's turn (at a bar, or with nobody to bring it, it is there when one looks again)
       if (p.wants > 0 && !p.dish && T && R.d < 14 && (p.wants -= 0.5) <= 0) {
         p.wants = 0.3; const free = p.there || !P.inView(p.sitX, p.y + 0.9, p.sitZ, 0.6);
-        if (free || (!R.waiter && (p.late += 0.5) > 6)) { const it = T.choose(v, R.B, this.rnd); p.wants = 0; if (it) T.put(p, it); } else if (R.waiter && T.serve(R, p)) p.wants = 0;
+        if (free || (!R.waiter && (p.late += 0.5) > 6)) { const it = T.choose(v, R.B, this.rnd); p.wants = 0; if (it) T.due.push([p, it]); } else if (R.waiter && T.serve(R, p)) p.wants = 0;
       }
       p.stay -= 0.5; if (p.stay > 0) continue; if (R.upT > 0) continue;
       if (N[0] <= W[0] && this.rnd() < 0.55) { p.stay = 25 + this.rnd() * 50; continue; }

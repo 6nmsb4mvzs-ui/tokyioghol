@@ -1,5 +1,40 @@
 # Tokyo Nights: development log
 
+## v0.27.0: food, bars, guests and one bag key
+
+### What changed
+
+- **Food at the counter (new: `shop/fare.js`, `menu.js`, `order.js`, `serving.js`):** 367 dishes and drinks, mainly what Tokyo eats,
+  with dishes from all over the world beside it. What a place offers follows from what it is. **E** at the counter opens the
+  same row of cards as in the clothes shops; after paying one chooses between eating here and taking it away.
+- **Eating in (`shop/table.js`, `player/meal.js`):** the player walks to a table where nobody sits, and a waiter fetches the dish and
+  brings it. After that one eats until one stands up. The dishes are cleared once the player is 9 m away or out of the place.
+- **Taking away (`shop/bag.js`):** food takes one of the three places in the backpack and is eaten from the bag menu, wherever one
+  is. What is left over goes back into the bag.
+- **Bars and clubs:** at the bar the bartender mixes, pours or taps the drink and pushes it over, and the player drinks it.
+  Every alcoholic drink adds to the alcohol effect.
+- **The camera of a scene (`shop/camera.js`):** it flies from behind the player to a place from which both faces can be seen, clear of
+  walls, lamps and other guests, and flies back afterwards. Also when paying for clothes. **E** skips the scene.
+- **Guests (`npc/indoors.js`, `shop/guests.js`):** shops, restaurants, bars and clubs fill and empty by the hour: cafés in the morning,
+  restaurants at noon and in the evening, bars and clubs at night. People come in, sit down, are served, eat, browse, dance and leave.
+  At most 14 are in a room, 20 in a club.
+- **Bumping into people (`npc/falls.js`):** a nudge, a step aside, a turn, a stumble or a fall and getting up, depending on speed and
+  direction. It goes for the player and for two pedestrians who did not see each other. There are no voices.
+- **One bag key (`ui/wheel.js`):** Tab opens the bag with the pages Items, Drugs, Misc and World and a button to each side to turn them.
+  The emotes are gone. A garment from the bag is held up and looked at (`player/inspect.js`).
+- **Skateboard with two keys (`player/skate.js`):** W pushes, Space does a trick chosen at random among those that suit the spot: a slide
+  or grind where a kerb, ledge, rail or bench is in reach, a bigger flip over a drop, an ollie up a step, a flip or a manual on
+  open ground. The push is smoother, in first person above all. The board is taken out and put away in the bag menu.
+
+### Checks
+
+- Every konbini and clothes shop has a till that can be reached. In restaurants, cafés and bars the way to the counter and to the
+  tables was tested in samples of all kinds.
+- 17,512 street-level rooms build without an error, and so do samples of upper floors, corridors, houses and stairwells.
+- Played through in the running game with real keys: ordering, eating in, taking away and eating it from the bag, two drinks in
+  a row, clubs, taking the board out and away.
+- Laying the tables of a full restaurant took 94 ms in one frame at first; the dishes are now put down one after the other.
+
 ## v0.26.0: chains and jewellery
 
 Accessories in the alternative style, through the whole clothing system: pool, shops, menu, backpack, wardrobe, player and people.
