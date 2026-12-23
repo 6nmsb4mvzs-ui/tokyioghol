@@ -1,5 +1,6 @@
 // More street furniture: hydrants, utility cabinets, garbage points, jizo shrines,
 // planters, notice boards, bike racks, roadworks and construction sites.
+import { put } from './flora/plant.js';
 import { L } from '../gfx/textures.js';
 import { F_GLASS, F_SWAY, F_ALWAYS, F_CUTOUT } from '../gfx/builder.js';
 import { lin, isClear } from './kit.js';
@@ -102,10 +103,9 @@ export function planter(ctx, x, z, yaw, len, rng) {
   mb.at(x, 0, z, yaw).mat(L.CONCRETE).hex(rng.pick(['#b8b4ac', '#a09c94', '#c8c0b0']));
   mb.rbox(-len / 2, 0, -0.45, len / 2, 0.55, 0.45, 0.18, 3, 0.05);
   mb.mat(L.DIRT).hex('#5a4a3a').box(-len / 2 + 0.1, 0.5, -0.35, len / 2 - 0.1, 0.53, 0.35, { sides: 0 });
-  mb.mat(L.FOLIAGE, 0, F_SWAY);
+  const sp = rng.pick([['bush', 'box'], ['azalea', 'azPink'], ['holly', 'laurel'], ['azalea', 'azWhite'], ['lavender', 'lavender'], ['bush', 'laurel']]);
   for (let a = -len / 2 + 0.4; a < len / 2 - 0.3; a += 0.55) {
-    mb.hex(rng.pick(['#3f6b2e', '#4a7a34', '#5a8a3a', '#355a28'])).blob(a, 0.75, 0, 0.36, 0.3, 0.34, 6, 4, 0.3, Math.round(a * 13 + x));
-    if (rng.chance(0.2)) mb.hex(rng.pick(['#e85a8a', '#f4e04a', '#f0f0f0'])).blob(a + 0.1, 0.95, 0.1, 0.1, 0.1, 0.1, 4, 2, 0.2, 2);
+    put(ctx, sp[0], x + a * Math.cos(yaw), 0.46, z - a * Math.sin(yaw), rng.range(0.4, 0.5), rng.range(0.45, 0.65), sp[1], rng);
   }
   mb.reset();
   const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));

@@ -4,6 +4,7 @@
 // cover, and the waterfront structures (piers, the marina, container cranes and a ship,
 // the bay bridge, the shrine islet, the lighthouse). Static far geometry with colliders,
 // plus a near-detail pass for railings, bollards, lamps and trees.
+import { put, growAt } from './flora/plant.js';
 import { L } from '../gfx/textures.js';
 import { F_GROUND, F_RIVERCUT, F_WALKCUT, F_BASECUT, F_GLASS, F_ALWAYS, F_SWAY } from '../gfx/builder.js';
 import { RNG, hashF, valueNoise } from '../core/rng.js';
@@ -651,10 +652,11 @@ function heightCell(mb, T, x0, z0, C) {
 // triangles), with single trees along the edges, cedar plantations as dark spires in even
 // stands, bare crags on the steep faces, and the woods thinning toward the summits, the
 // cliffs and the roads.
-const BROAD = ['#466f30', '#4f7a36', '#3e6329', '#5a8040', '#6a7d36', '#43682e', '#557532'];
-const CEDAR = ['#2c4428', '#32492b', '#284026', '#2f4a2c'];
+const HILL = [['oak', 'oak', 5.1], ['oak', 'oak', 5.1], ['camphor', 'camphor', 7.3], ['zelkova', 'zelkova2', 5.8], ['zelkova', 'zelkova', 5.8], ['maple', 'maple', 3.6], ['cherry', 'cherry', 5.1]];
 function buildWilds(city, ctx, covered) {
   const mb = ctx.mb, T = city.terrain;
+  // (the plants bring their own trunks to stop a walker: heights here are the terrain's own)
+  const wild = { flora: ctx.flora, mb, liftFn: null, box: (x0, y0, z0, x1, y1, z1) => solid((x0 + x1) / 2, (z0 + z1) / 2, y0 - 0.4, y1, (x1 - x0) / 2) };
   mb.setLift(null);
   // what stops a walker: the trunk, or the heart of a boulder (nothing to stand on)
   const solid = (x, z, y0, y1, r) => { ctx.cols.push({ t: 2, ax: x, az: z, bx: x, bz: z, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0, y1, r, m: 0 }); };
@@ -683,7 +685,7 @@ function buildWilds(city, ctx, covered) {
           mb.at(x, h - r * 0.35, z, hs * 20).mat(L.GRAVEL).hex(hs < 0.15 ? '#8a867e' : '#7b776f').blob(0, 0, 0, r * 1.2, r * 0.8, r, 6, 4, 0.35, Math.floor(hs * 1e4));
           solid(x, z, h - 1, h + r * 0.42, r * 0.8);
         } else if (hs > 0.8 && fit(2.0, 2)?.[2] === 1) {
-          mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#4f6a34').blob(0, 0.6, 0, 1.6, 1.1, 1.6, 5, 3, 0.3, Math.floor(hs * 1e5));
+          put(wild, 'holly', x, h - 0.2, z, 1.5, 1.1, 'laurel', new RNG((hs * 1e6 | 0) + 1));
         }
         continue;
       }
@@ -692,7 +694,7 @@ function buildWilds(city, ctx, covered) {
       if (fo.cover < 0.12) {
         if (near && fit(1.8, 1.5)?.[2] !== 1) continue;
         if (hs < 0.05) mb.at(x, h - 0.4, z, hs * 50).mat(L.GRAVEL).hex('#86827a').blob(0, 0, 0, 1.3, 0.9, 1.1, 6, 3, 0.35, Math.floor(hs * 1e5)), solid(x, z, h - 1, h + 0.42, 0.85);
-        else if (hs > 0.9) mb.at(x, h - 0.3, z, 0).mat(L.FOLIAGE, 0, F_SWAY).hex('#5d7238').blob(0, 0.5, 0, 1.4, 1.0, 1.4, 5, 3, 0.3, Math.floor(hs * 1e5));
+        else if (hs > 0.9) put(wild, 'bush', x, h - 0.2, z, 1.35, 1.0, 'box', new RNG((hs * 1e6 | 0) + 1));
         continue;
       }
       if (fo.cover < 0.35 && hs > fo.cover * 2.2) continue;
@@ -705,10 +707,7 @@ function buildWilds(city, ctx, covered) {
           const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, ph = T.s(px, pz);
           const th = (9 + h2 * 4) * s;
           if (near && shellsIn(city, px - 1.8 * s, pz - 1.8 * s, px + 1.8 * s, pz + 1.8 * s, ph - 1, ph + th).length) continue;
-          mb.at(px, ph - 0.3, pz, a).mat(L.BARK).hex('#4b3a2c').cyl(0, 0, 0, 0.2 * s, 0.12 * s, th * 0.4, 4, 0);
-          solid(px, pz, ph - 0.5, ph + th * 0.4, 0.17 * s);
-          mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[(q + Math.floor(hs * 4)) % 4]);
-          mb.cyl(0, th * 0.22, 0, 1.6 * s, 0, th * 0.8, 6, 2);
+          { const r2 = new RNG((Math.abs(px * 91 + pz * 57) | 0) + 1), g = growAt(wild, 'cedar', px, ph - 0.25, pz, th / 15, th / 14, 'cedar', r2); void g; }
         }
       } else if (fo.cover > 0.55 && sl < 0.95) {
         // closed broadleaf woods: one broad lumpy crown on a stub of trunk standing for a
@@ -717,28 +716,18 @@ function buildWilds(city, ctx, covered) {
         const f = fit(cr * 1.45, ch + cr * 1.5);
         if (!f) continue;
         cr *= f[2]; ch *= 0.5 + 0.5 * f[2];
-        mb.at(f[0], T.s(f[0], f[1]) - 0.3, f[1], hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.3 * s, 0.2 * s, ch + cr * 0.2, 5, 0);   // (up into the crown)
-        solid(f[0], f[1], T.s(f[0], f[1]) - 0.5, T.s(f[0], f[1]) + ch, 0.26 * s);
-        mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
-        mb.blob(0, ch + cr * 0.45, 0, cr, cr * 0.72, cr * 0.9, 7, 4, 0.3, Math.floor(hs * 1e5));
-        if (h2 > 0.6 && f[2] === 1 && (!near || fit(cr * 1.75, ch + cr * 1.5)?.[2] === 1)) mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(hs * BROAD.length)]).blob(cr * 0.8, ch * 0.8 + cr * 0.3, cr * 0.3, cr * 0.65, cr * 0.5, cr * 0.6, 6, 3, 0.3, Math.floor(h2 * 1e5));
+        const r2 = new RNG((hs * 1e6 | 0) + 1), [nm, pal, R0] = r2.pick(HILL), k = cr * 1.22 / R0;
+        growAt(wild, nm, f[0], T.s(f[0], f[1]) - 0.2, f[1], k, k * r2.range(0.85, 1.05), pal, r2);
       } else if (hashF(Math.round(x), Math.round(z), 13) < 0.2 + alt * 0.8) {
         // a lone conifer
         const th = 6.5 * s;
         if (near && fit(2.1 * s, th)?.[2] !== 1) continue;
-        mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#4e3e30').cyl(0, 0, 0, 0.22 * s, 0.12 * s, th * 0.5, 5, 0);
-        solid(x, z, h - 0.5, h + th * 0.5, 0.19 * s);
-        mb.mat(L.FOLIAGE, 0, F_SWAY).hex(CEDAR[Math.floor(h2 * 4)]);
-        mb.cyl(0, th * 0.25, 0, 2.0 * s, 0, th * 0.55, 6, 2);
-        mb.cyl(0, th * 0.55, 0, 1.4 * s, 0, th * 0.5, 6, 2);
+        growAt(wild, h2 < 0.5 ? 'cedar' : 'pine', x, h - 0.15, z, (h2 < 0.5 ? 0.55 : 0.72) * s, (h2 < 0.5 ? 0.5 : 0.74) * s, h2 < 0.5 ? 'cedar' : 'pine', new RNG((hs * 1e6 | 0) + 1));
       } else {
         // a single broadleaf tree
         const th = 3.2 * s;
         if (near && fit(3.1 * s, th * 2)?.[2] !== 1) continue;
-        mb.at(x, h - 0.2, z, hs * 40).mat(L.BARK).hex('#56443a').cyl(0, 0, 0, 0.24 * s, 0.14 * s, th, 5, 0);
-        solid(x, z, h - 0.5, h + th, 0.2 * s);
-        mb.mat(L.FOLIAGE, 0, F_SWAY).hex(BROAD[Math.floor(h2 * BROAD.length)]);
-        mb.blob(0, th + 1.2 * s, 0, 2.6 * s, 2.0 * s, 2.6 * s, 6, 4, 0.25, Math.floor(hs * 1e5));
+        { const r2 = new RNG((hs * 1e6 | 0) + 1), [nm, pal, R0] = r2.pick(HILL), k = 3.0 * s / R0; growAt(wild, nm, x, h - 0.15, z, k, k * r2.range(0.9, 1.1), pal, r2); }
       }
     }
   }

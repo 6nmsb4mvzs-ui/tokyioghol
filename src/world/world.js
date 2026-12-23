@@ -33,6 +33,7 @@ import { skatepark } from './sites.js';
 import { frontClutter } from './clutter.js';
 import { WILD, perch, perchWire } from './wildlife/spots.js';
 import { openAir, wireHits } from './near.js';
+import { Batch, Field } from './flora/flora.js';
 
 const MEET = new Set(['port', 'harbor', 'industrial', 'seaside', 'suburb']);
 
@@ -251,6 +252,7 @@ export class World {
       const mb = new MeshBuilder(65536), sb = new MeshBuilder(4096), gb = new GlowBuilder();
       const ctx = new BuildCtx(mb, sb, gb, new RNG(99));
       ctx.city = city;
+      ctx.flora = this.flora ? new Field() : null;
       // (the places animals can use in these are noted too, by chunk: the wildlife reads a
       // chunk's notes when it comes near)
       const wild = [];
@@ -282,6 +284,7 @@ export class World {
         P.add(m);
         vis.add('s' + p.key, m, { pad: 3 });
       });
+      if (ctx.flora) this.flora.mount(ctx.flora);
       for (const c of ctx.cols) this.collision.addStatic(c);
       this.staticLights = ctx.lights;
     }
@@ -911,6 +914,7 @@ export class World {
     const ctx = new BuildCtx(mb, sb, gb, rng);
     ctx.signals = [];
     ctx.chunk = ch;
+    ctx.flora = this.flora ? new Batch() : null;
     const city = ctx.city = this.city, T = city.terrain;
     // the walkable surface: kerbed blocks and lot pads stand a kerb over the terrain lift
     // (liftG / liftLot give the base under the kerb). Street furniture, and the props a
@@ -991,7 +995,8 @@ export class World {
     }
     this.group.add(group);
     const handle = this.collision.addChunk(ch.id, ctx.cols);
-    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, emitters: ctx.emitters, handle, wild };
+    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, emitters: ctx.emitters, handle, wild, flora: ctx.flora };
+    if (ctx.flora) this.flora.mount(ctx.flora);
     this.near.set(ch.id, nc);
     if (this.onLoad) this.onLoad(ch, nc);
     this.dirtyLights = true;
@@ -1001,6 +1006,7 @@ export class World {
     for (const e of nc.entries) this.vis.remove(e);
     this.group.remove(nc.group);
     for (const m of nc.meshes) this.trash.push(m.geometry);
+    if (nc.flora) this.flora.drop(nc.flora);
     this.collision.removeChunk(id);
     this.near.delete(id);
     if (this.onUnload) this.onUnload(id);
@@ -1099,8 +1105,8 @@ export class World {
             if (!rng.chance(P.trees)) continue;
             const [x, z] = pos(a, Math.min(1.4, sw * 0.35));
             if (city.blockedAt(x, z, 2) || !free(x, z, 0.8)) continue;
-            ctx.mb.reset().mat(L.CONCRETE).hex('#8a8680').box(x - 0.7, 0, z - 0.7, x + 0.7, 0.12, z + 0.7);
-            tree(ctx, x, z, kind, rng.range(0.85, 1.1), 0);
+            ctx.mb.reset().mat(L.CONCRETE).hex('#8a8680').box(x - 0.7, 0, z - 0.7, x + 0.7, 0.12, z + 0.7).mat(L.DIRT).hex('#6a543c').flat(x - 0.58, z - 0.58, x + 0.58, z + 0.58, 0.126, 2);
+            tree(ctx, x, z, kind, rng.range(0.85, 1.1), 0.08, { slim: true });
             take(x, z, 0.9);
           }
         }

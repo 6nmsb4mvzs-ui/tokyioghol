@@ -5,7 +5,8 @@ import { SIGNS } from '../gfx/signs.js';
 import { lin } from './kit.js';
 import { perch, perchAt } from './wildlife/spots.js';
 import { bicycle as drawBicycle } from './bike.js';
-import { openAir, shellsIn, squeeze } from './near.js';
+import { openAir, squeeze } from './near.js';
+import { put } from './flora/plant.js';
 
 const WARM = lin('#ffcf8f');
 const WARM2 = lin('#ffb870');
@@ -187,82 +188,7 @@ export function acUnit(mb, x, y, z, yaw) {
   if (y < 1.2) segL(mb, x, z, yaw, -0.26, -0.14, 0.26, -0.14, 0.15, y + 0.6, y);
 }
 
-// Trees. kind: cherry | zelkova | ginkgo | pine | bush | maple
-// A crown keeps out of the houses around it: its clouds of leaves move aside or stay smaller, and a
-// tree whose trunk would stand in a wall is left out.
-export function tree(ctx, x, z, kind, s = 1, y = 0) {
-  const mb = ctx.mb, rng = ctx.rng;
-  const seed = Math.abs(Math.round(x * 13 + z * 7)) + 1;
-  const yaw = rng.next() * 6.28, C = Math.cos(yaw), S = Math.sin(yaw), base = y + (ctx.liftFn ? ctx.liftFn(x, y, z) : 0);
-  if (ctx.city && shellsIn(ctx.city, x - 0.24 * s, z - 0.24 * s, x + 0.24 * s, z + 0.24 * s, base, base + 3).length) return;
-  // where a cloud at local (cx, cy, cz) fits: [cx, cz, share of its size], or null
-  const fit = (cx, cy, cz, R, ry, least) => {
-    if (!ctx.city) return [cx, cz, 1];
-    const q = squeeze(ctx.city, x + cx * C + cz * S, z - cx * S + cz * C, R, base + cy - ry, base + cy + ry, least);
-    if (!q) return null;
-    const dx = q[0] - x, dz = q[1] - z;
-    return q[2] === 1 && Math.abs(dx - cx * C - cz * S) + Math.abs(dz + cx * S - cz * C) < 1e-6 ? [cx, cz, 1] : [dx * C - dz * S, dx * S + dz * C, q[2]];
-  };
-  const cloud = (cx, cy, cz, rx, ry, rz, seg, rings, jit, sd) => {
-    const q = fit(cx, cy, cz, Math.max(rx, rz) * (1 + jit) * (1 + jit / 2), ry * (1 + jit)); if (!q) return;
-    const k = q[2], ky = Math.max(k, 0.7);
-    mb.blob(q[0], cy, q[1], rx * k, ry * ky, rz * k, seg, rings, jit, sd);
-    if (kind !== 'bush') crown(q[0], cy, q[1], Math.min(rx, rz) * k, ry * ky);
-    return q;
-  };
-  mb.at(x, y, z, yaw);
-  if (kind === 'bush') {
-    mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#3f6b2e', '#4a7a34', '#365f28']));
-    const q = cloud(0, 0.45 * s, 0, 0.8 * s, 0.55 * s, 0.8 * s, 6, 4, 0.2, seed);
-    mb.reset();
-    if (!q) return;
-    // (a little inside the leaves: one brushes into a bush before stopping)
-    const X = x + q[0] * C + q[1] * S, Z = z - q[0] * S + q[1] * C;
-    ctx.seg(X, Z, X, Z, y, y + 0.9 * s, 0.6 * s * q[2]).soft = true;
-    return;
-  }
-  const h = (kind === 'pine' ? 5 : kind === 'cherry' ? 3.2 : 5.5) * s;
-  mb.mat(L.BARK).hex(kind === 'cherry' ? '#4a3430' : '#5a4636').cyl(0, 0, 0, 0.22 * s, 0.13 * s, h, 6, 0);
-  // (the highest top of the crown's blobs: where a bird can sit on the tree)
-  let top = null;
-  const crown = (cx, cy, cz, rx, ry) => { if (!top || cy + ry > top[1]) top = [cx, cy + ry, cz, rx, ry]; };
-  if (kind === 'cherry') {
-    // spreading branches with clouds of blossom
-    const n = 5;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + rng.next();
-      const bx = Math.cos(a) * 1.8 * s, bz = Math.sin(a) * 1.8 * s;
-      const q = fit(bx, h + 0.4 * s, bz, 0.2 * s, 0.6 * s, 0.6); if (q) mb.mat(L.BARK).hex('#4a3430').beam(0, h - 0.4, 0, q[0], h + 0.9 * s, q[1], 0.12 * s, 0.12 * s);
-    }
-    const pinks = ['#f6c6d3', '#f2b6c8', '#f9d6e0', '#eeaabf'];
-    mb.mat(L.BLOSSOM, 0, F_SWAY);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + rng.next() * 0.5;
-      const r = (i === 0 ? 0 : rng.range(1.3, 2.4)) * s;
-      const col = rng.pick(pinks), cy = h + rng.range(0.6, 1.6) * s, rx = rng.range(1.3, 1.9) * s, ry = rng.range(0.9, 1.3) * s, rz = rng.range(1.3, 1.9) * s;
-      mb.hex(col); cloud(Math.cos(a) * r, cy, Math.sin(a) * r, rx, ry, rz, 7, 5, 0.25, seed + i);
-    }
-  } else if (kind === 'pine') {
-    mb.mat(L.FOLIAGE, 0, F_SWAY);
-    for (let i = 0; i < 4; i++) {
-      const a = rng.next() * 6.28, r = rng.range(0.5, 1.6) * s;
-      mb.hex(rng.pick(['#2f4a2a', '#3a5530', '#29402a'])); const q = cloud(Math.cos(a) * r, h - 0.5 + i * 0.7 * s, Math.sin(a) * r, 1.4 * s, 0.45 * s, 1.2 * s, 7, 3, 0.2, seed + i);
-      if (q) { mb.mat(L.BARK).hex('#5a4636').beam(0, Math.min(h - 0.05, h - 1.2 + i * 0.5 * s), 0, q[0] * 0.8, h - 0.5 + i * 0.7 * s, q[1] * 0.8, 0.09 * s, 0.09 * s).mat(L.FOLIAGE, 0, F_SWAY); }
-    }
-  } else {
-    const cols = kind === 'ginkgo' ? ['#9cb43c', '#a9be48', '#8aa634'] : kind === 'maple' ? ['#b8462a', '#c85a2a', '#a33a22'] : ['#4c7a34', '#58873c', '#41692c', '#5f8f42'];
-    mb.mat(L.FOLIAGE, 0, F_SWAY);
-    const tall = kind === 'ginkgo';
-    for (let i = 0; i < 4; i++) {
-      const a = rng.next() * 6.28, r = (i === 0 ? 0 : rng.range(0.7, 1.3)) * s;
-      const col = rng.pick(cols), cy = h + (tall ? i * 0.9 : rng.range(-0.3, 0.8)) * s;
-      mb.hex(col); cloud(Math.cos(a) * r, cy, Math.sin(a) * r, (tall ? 1.3 : 1.9) * s, (tall ? 1.6 : 1.5) * s, (tall ? 1.3 : 1.9) * s, 7, 5, 0.22, seed + i);
-    }
-  }
-  if (top) perchAt(mb, 'tree', top[0], top[1], top[2], top[3], top[4]);
-  mb.reset();
-  ctx.box(x - 0.25 * s, y, z - 0.25 * s, x + 0.25 * s, y + h, z + 0.25 * s);
-}
+export { tree } from './flora/plant.js';
 
 // Paper lantern (chochin) hanging at x,y,z
 // to: the height its string is tied to; arm: [dx, dz] to the wall or post that holds it there
@@ -360,7 +286,8 @@ export function plantPot(mb, x, z, s = 1, rng, y = 0) {
   if (cx && !y && !cx.room(x, z, 0.3)) return;
   if (cx && cx.city) { const b = y + (cx.liftFn ? cx.liftFn(x, y, z) : 0), q = squeeze(cx.city, x, z, 0.38 * s, b + 0.05, b + 0.95 * s, 0.6); if (!q) return; [x, z] = q; }
   mb.at(x, y, z, 0).mat(L.CONCRETE).hex(rng.pick(['#8a5a3a', '#6a6a6a', '#b8b0a0', '#a04a2a'])).cyl(0, 0, 0, 0.2 * s, 0.26 * s, 0.38 * s, 7, 1);
-  mb.mat(L.FOLIAGE, 0, F_SWAY).hex(rng.pick(['#4a7a34', '#3f6b2e', '#5a8a3a'])).blob(0, 0.6 * s, 0, 0.32 * s, 0.32 * s, 0.32 * s, 6, 4, 0.3, Math.round(x * 10));
+  const [pn, pp] = rng.pick([['bush', 'box'], ['holly', 'laurel'], ['azalea', 'azPink'], ['hydrangea', 'hyBlue'], ['fern', 'fern'], ['rose', 'rosePink']]);
+  if (cx) put(cx, pn, x, y + 0.33 * s, z, 0.4 * s, 0.52 * s, pp, rng);
   mb.reset();
   post(mb, x, z, 0.26 * s, y + Math.max(0.6, 0.9 * s), y);
 }

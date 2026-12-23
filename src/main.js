@@ -8,6 +8,7 @@ import { U, updateWindowKinds } from './gfx/materials.js';
 import { generateLayout } from './world/layout.js';
 import { FIELD } from './world/geo.js';
 import { Collision } from './world/collision.js';
+import { Flora } from './world/flora/flora.js';
 import { World } from './world/world.js';
 import { LAYER_VIEW, LAYER_SHADOW } from './world/visibility.js';
 import { buildWater } from './gfx/water.js';
@@ -104,6 +105,7 @@ class Game {
     await this.progress(0.36, 'Raising buildings…');
     this.collision = new Collision(this.city);
     this.world = new World(this.city, this.scene, this.collision, this.atlas, this.decals);
+    this.flora = this.world.flora = new Flora(this.scene);
     await this.world.buildStatic(P(0.36, 0.86, 'Raising buildings…'));
     await this.progress(0.87, 'Filling the river…');
     this.water = buildWater(this.city, this.scene);
@@ -307,6 +309,7 @@ class Game {
     this.input.invertY = S.invertY;
     this.world.nearRadius = S.draw;
     this.world.vis.setQuality(S.preset, S.draw);
+    this.flora.setQuality(S.preset);
     U.uFadeFar.value = S.draw;
     this.world.closeRadius = Math.round(clampN(S.draw * 0.46, 80, 135));
     U.uFadeClose.value = this.world.closeRadius;
@@ -478,6 +481,8 @@ class Game {
     this.perc.level = fxa ? fxa.level : 0;
     this.perc.begin(dt, this.subs.stack.out, this.subs.stack.visual, fxa ? fxa.react : false);
     this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
+    this.flora.season(this.tod);
+    this.flora.update(this.camera, this.player.pos, this.world.vis.fogCut);
     this.rnd.renderReflection(this.world);
     this.rnd.render(dt);
     this.perc.end();

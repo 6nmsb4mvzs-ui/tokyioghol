@@ -1,5 +1,6 @@
 // Rooftops: a planned kit of large items visible from afar (stair huts, water tanks),
 // rounded parapets, and the near-detail clutter of a Tokyo roof.
+import { put } from './flora/plant.js';
 import { RNG, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
 import { F_ALWAYS, F_GLASS, F_SWAY, rrOutline, rrOffset } from '../gfx/builder.js';
@@ -305,8 +306,8 @@ export function rooftopNear(ctx, b, s, rng, dense = 1) {
       if (!r) continue;
       mb.reset().mat(L.WOOD).hex('#8a6a48').rbox(r.x0, y, r.z0, r.x1, y + 0.5, r.z1, 0.06, 2, 0.04, false);
       mb.mat(L.DIRT).hex('#5a4a38').flat(r.x0 + 0.08, r.z0 + 0.08, r.x1 - 0.08, r.z1 - 0.08, y + 0.45, 2);
-      mb.mat(L.FOLIAGE, 0, F_SWAY);
-      for (let x = r.x0 + 0.4; x < r.x1 - 0.2; x += rng.range(0.5, 0.8)) mb.hex(rng.pick(['#4a7a3a', '#5a8a42', '#3a6a32'])).blob(x, y + 0.75, (r.z0 + r.z1) / 2, 0.4, 0.35, 0.35, 6, 4, 0.25, (x * 31) | 0);
+      const sp = rng.pick([['bush', 'box'], ['azalea', 'azPink'], ['holly', 'laurel'], ['azalea', 'azWhite'], ['grass', 'grass']]);
+      for (let x = r.x0 + 0.45; x < r.x1 - 0.3; x += rng.range(0.5, 0.8)) put(ctx, sp[0], x, y + 0.42, (r.z0 + r.z1) / 2, 0.46, rng.range(0.5, 0.8), sp[1], rng);
       ctx.box(r.x0, y, r.z0, r.x1, y + 0.5, r.z1);
     } else {
       // roof drain + small vent pipes
