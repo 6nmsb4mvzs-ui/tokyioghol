@@ -15,7 +15,8 @@ import { Visibility, LAYER_REFLECT } from './visibility.js';
 import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
 import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
 import { onCrossing } from './xings.js';
-import { buildSpecialStatic, buildSpecialDetail, shrub, flowerBed } from './specials.js';
+import { buildSpecialStatic, shrub, flowerBed } from './specials.js';
+import { parkDetail } from './park/site.js';
 import { buildLinesStatic, placeSubwayEntrances } from './lines.js';
 import { buildTransit } from './transit/network.js';
 import { routeStop } from './transit/stops.js';
@@ -34,6 +35,7 @@ import { frontClutter } from './clutter.js';
 import { WILD, perch, perchWire } from './wildlife/spots.js';
 import { openAir, wireHits } from './near.js';
 import { Batch, Field } from './flora/flora.js';
+import { groundMeshes } from './park/ground.js';
 
 const MEET = new Set(['port', 'harbor', 'industrial', 'seaside', 'suburb']);
 
@@ -272,6 +274,7 @@ export class World {
       this.staticWild = binWild(wild, city);
       const CS = 160;
       const cells = (b, fn, cs = CS) => { if (b.empty) return; const geo = b.toGeometry(); for (const p of splitGeometry(geo, cs)) fn(p); geo.dispose(); };
+      for (const K of city.parks || []) { const G = groundMeshes(K); for (const [k, geo] of G.tiles) vis.add('pk' + K.kind + k, this.addMesh(geo, G.mat, false, true, P), {}); }
       cells(mb, (p) => vis.add('s' + p.key, this.addMesh(p.geometry, this.mat, true, true, P), { shadowD: 'shadow' }));
       // the mainland across the water: big, simple and far away, in coarse cells
       const land = new MeshBuilder(65536);
@@ -664,6 +667,7 @@ export class World {
 
   // Ground of the block's inner rect not covered by a lot, as merged rectangles
   openGround(mb, blk, ix0, iz0, ix1, iz1) {
+    if (blk.park) return;       // (its ground is modelled: park/ground.js)
     if (ix1 - ix0 < 0.05 || iz1 - iz0 < 0.05) return;
     const lots = blk.lots;
     if (!lots.length) { mb.flat(ix0, iz0, ix1, iz1, CURB, 4); return; }
@@ -966,7 +970,7 @@ export class World {
     buildGeoDetail(city, ctx, ch);
     yield;
     ctx.setLift(null);
-    for (const sp of city.specials) buildSpecialDetail(sp, ctx, ch, city);
+    for (const sp of city.specials) if (sp.park) yield* parkDetail(sp.park, ctx, ch, city);
     yield;
     ctx.setLift(T.liftG, { top: 8.5 });
     buildRailDetail(city, ctx, ch);

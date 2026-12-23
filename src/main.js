@@ -92,7 +92,7 @@ class Game {
     // footbridges, subway entrances, train services and bus routes (the stops have name boards)
     World.plan(this.city);
     await this.progress(0.2, 'Writing signs…');
-    const atlas = await buildSignAtlas(r, P(0.2, 0.3, 'Writing signs…'), this.city.transit);
+    const atlas = await buildSignAtlas(r, P(0.2, 0.3, 'Writing signs…'), this.city.transit, this.city.parks);
     this.atlas = atlas.texture;
     this.signs = SIGNS;
     this.decals = buildDecalAtlas(r);

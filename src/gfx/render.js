@@ -153,6 +153,14 @@ export class Renderer {
     }
   }
 
+  // the park lake the camera stands by: its height and how much of the mirror to show
+  lakeNear(world, cam) {
+    const Ps = world && world.city && world.city.parks; if (!Ps) return null;
+    const x = cam.position.x, z = cam.position.z, o = this._lake || (this._lake = { y: 0, f: 0 }); let best = 70;
+    for (const P of Ps) { const r = P.r; if (x < r.x0 - 70 || x > r.x1 + 70 || z < r.z0 - 70 || z > r.z1 + 70) continue; for (const p of P.map.ponds) { if (p.walled) continue; const b = p.box; if (x < b[0] - 70 || x > b[2] + 70 || z < b[1] - 70 || z > b[3] + 70) continue; const d = p.sd(x, z); if (d < best && cam.position.y < p.water + 40) { best = d; o.y = p.water; } } }
+    if (best >= 70) return null; o.f = Math.min(1, (70 - best) / 25); return o;
+  }
+
   renderReflection(world) {
     // dry streets reflect nothing: skip the whole pass
     // (also off below street level: the oblique clip needs the camera above the plane)
@@ -160,8 +168,10 @@ export class Renderer {
     // the mirror plane is the street surface under the camera (the city is not flat: on a
     // slope the reflections are approximate, which wet asphalt hides well)
     const T = world && world.city && world.city.terrain;
-    const y0 = T ? Math.round(T.s(cam.position.x, cam.position.z) * 4) / 4 : 0;
-    if (!this.quality.reflections || U.uWet.value < 0.03 || cam.position.y < y0 + 0.4) { U.uReflOn.value = 0; return; }
+    let y0 = T ? Math.round(T.s(cam.position.x, cam.position.z) * 4) / 4 : 0;
+    // by a park's lake the mirror lies on the water, in any weather
+    const lake = this.quality.reflections ? this.lakeNear(world, cam) : null, wet = U.uWet.value >= 0.03; if (lake) y0 = lake.y - 0.18;
+    if (!this.quality.reflections || (!wet && !lake) || cam.position.y < y0 + 0.4) { U.uReflOn.value = 0; U.uReflP.value = 0; return; }
     rc.copy(cam, false);
     rc.layers.set(LAYER_REFLECT);
     this.reflPlane.constant = -(y0 + 0.18);
@@ -174,7 +184,7 @@ export class Renderer {
     t.up.y = -t.up.y;
     rc.up.copy(t.up);
     rc.lookAt(t.target);
-    rc.far = 900;
+    rc.far = wet ? 900 : 420;
     rc.updateProjectionMatrix();
     rc.updateMatrixWorld();
     // Oblique near plane at the street surface (Lengyel): everything below the reflection
@@ -192,7 +202,7 @@ export class Renderer {
     m.multiply(rc.projectionMatrix).multiply(rc.matrixWorldInverse);
     const r = this.r;
     U.uRefl.value = this.dummyRefl;
-    U.uReflOn.value = 0;
+    U.uReflOn.value = 0; U.uReflP.value = 0;
     const sm = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     r.setRenderTarget(this.reflRT);
@@ -201,7 +211,7 @@ export class Renderer {
     r.setRenderTarget(null);
     r.shadowMap.autoUpdate = sm;
     U.uRefl.value = this.reflRT.texture;
-    U.uReflOn.value = 1;
+    U.uReflOn.value = wet ? 1 : 0; U.uReflP.value = lake ? lake.f : 0;
     void world;
   }
 

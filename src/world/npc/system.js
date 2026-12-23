@@ -139,13 +139,13 @@ export class People {
     const W = this.g.world, list = [];
     const notes = W && W.staticWild && W.staticWild.get(id) ? ((nc && nc.wild) || []).concat(W.staticWild.get(id)) : (nc && nc.wild) || [];
     for (const r of notes) {
-      if (r.k !== 'bench') continue;
+      if (r.k !== 'bench' && r.k !== 'seat') continue;
       const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw);
       // somewhere to stand in front of it
       const gy = this.nav.stand(r.x + fx * 0.62, r.z + fz * 0.62, r.y - 0.48, 0.3, 0.4, 0.2);
       if (gy === null) continue;
       if (this.col.ceilingAt(r.x, r.z, r.y + 0.05, 0.2) < r.y + 1.0) continue;
-      list.push({ x: r.x, y: r.y, z: r.z, yaw: r.yaw, gy, seats: [null, null], chunk: id });
+      list.push({ x: r.x, y: r.y, z: r.z, yaw: r.yaw, gy, seats: [null, null], chunk: id, quiet: r.k === 'seat' });
     }
     this.benches.set(id, list);
   }

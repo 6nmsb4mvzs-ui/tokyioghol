@@ -232,6 +232,7 @@ function buildPonds(city, ctx) {
   mb.reset().white();
   // ponds: stone edge
   for (const p of geo.ponds) {
+    if (p.natural) continue;
     const Q = p.poly, n = Q.length;
     let cx = 0, cz = 0;
     for (const q of Q) { cx += q[0] / n; cz += q[1] / n; }

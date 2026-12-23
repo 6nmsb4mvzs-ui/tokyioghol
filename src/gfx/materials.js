@@ -2,6 +2,7 @@
 // read the same global uniforms (time of day, wetness, reflections ...).
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
+import { GLSL_PARK, GLSL_PARK_HEAD } from './parkground.js';
 import { GLSL_SHOP, SHOP_KIND } from './shopglass.js';
 
 // Window grid of every facade layer (cells per texture repeat) so that each window can
@@ -39,12 +40,15 @@ export const U = {
   uWind: { value: 0.4 },
   uRefl: { value: null },
   uReflOn: { value: 0 },
+  uReflP: { value: 0 },      // the picture mirrored in a park's lake (0 none … 1)
   uReflMat: { value: new THREE.Matrix4() },
   uCutTex: { value: null },    // geography cut: R inland water, G shore, B curved roads, A street-grid coverage
   uCutRect: { value: new THREE.Vector4(-1200, -1200, 2400, 2400) },
   uFadeFar: { value: 260 },
   uFadeClose: { value: 120 },   // fine dressing (window frames, pipes, decals) fades out here
   uGlowBoost: { value: 1 },
+  uSnow: { value: 0 },          // how much of the ground lies under snow
+  uEarth: { value: new THREE.Vector4(0, 0, 0, 0) },   // the ground by season: dry grass, fallen leaves, fresh green, leaf litter
   uFogDensity: { value: 0.0012 },
   uFogColor: { value: new THREE.Color() },
   uSignBoost: { value: 1 },
@@ -161,7 +165,8 @@ const PLUG_GLSL = /* glsl */`
 
 function cityCompile(shader, material) {
   for (const k in U) shader.uniforms[k] = U[k];
-  const detail = material.defines && material.defines.DETAIL;
+  const detail = material.defines && material.defines.DETAIL, park = material.userData.park;
+  if (park) { shader.uniforms.uPkA = { value: park.a }; shader.uniforms.uPkB = { value: park.b }; shader.uniforms.uPkRect = { value: park.rect }; }
   const fadeU = material.defines && material.defines.CLOSE ? 'uFadeClose' : 'uFadeFar';
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
@@ -191,7 +196,8 @@ function cityCompile(shader, material) {
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
       uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uCutTex; uniform vec4 uCutRect; uniform float uFadeFar; uniform float uFadeClose;
       uniform vec3 uGrid[${NL}]; uniform float uOffice; uniform sampler2D uDetail; uniform float uWeathering;
-      uniform vec3 uHoleMin[${HOLES}]; uniform vec3 uHoleMax[${HOLES}]; uniform vec3 uInAmb;
+      uniform vec3 uHoleMin[${HOLES}]; uniform vec3 uHoleMax[${HOLES}]; uniform vec3 uInAmb; uniform float uSnow;
+      ${park ? GLSL_PARK_HEAD : ''}
       #ifdef INTERIOR
         const bool INSIDE = true;
       #else
@@ -199,6 +205,7 @@ function cityCompile(shader, material) {
       #endif
       varying vec4 vData; varying vec2 vTUv; varying vec3 vWPos; varying vec4 vReflCoord; varying vec3 vWNrm;
       ${GLSL_UTIL}
+      ${park ? GLSL_PARK : ''}
       ${GLSL_PERC_F}
       // Curtains and blinds of a window cell: how much of the pane they cover at this point.
       float drapeCover(vec2 cell, vec2 loc) {
@@ -372,7 +379,8 @@ function cityCompile(shader, material) {
           if ((fl & 256) != 0 && cut.a < 0.5) discard;
         }
       }
-      vec4 tA = texture(uAlbedoArr, vec3(vTUv, vData.x));
+      float hard = 1.0;
+      ${park ? 'vec4 tA = parkGround(vWPos, distance(vWPos, cameraPosition), hard);' : 'vec4 tA = texture(uAlbedoArr, vec3(vTUv, vData.x));'}
       if ((fl & 512) != 0 && dot(tA.rgb, vec3(0.333)) < 0.14) discard;
       diffuseColor.rgb *= tA.rgb;
       float gloss = tA.a;
@@ -520,7 +528,8 @@ function cityCompile(shader, material) {
         damp = smoothstep(0.0, 0.55, uWet);
         float n1 = vnoise(vWPos.xz * 0.19) * 0.55 + vnoise(vWPos.xz * 0.61) * 0.3 + vnoise(vWPos.xz * 2.3) * 0.15;
         // small patches in the low spots, only while it rains and for a while after
-        puddle = smoothstep(0.75, 0.785, n1 + 0.06 * uWet) * smoothstep(0.35, 0.85, uWet);
+        puddle = smoothstep(0.75, 0.785, n1 + 0.06 * uWet) * smoothstep(0.35, 0.85, uWet)${park ? ' * hard' : ''};
+        ${park ? 'damp *= 0.35 + 0.65 * hard;' : ''}
         diffuseColor.rgb *= mix(1.0, 0.8, damp) * mix(1.0, 0.82, puddle);
       } else if (uWet > 0.0 && !INSIDE) {
         // rain darkens leaves and gives them a sheen; walls and roofs darken a little,
@@ -532,7 +541,18 @@ function cityCompile(shader, material) {
           diffuseColor.rgb *= mix(1.0, 0.9 - 0.1 * foot, wv);
         }
       }
-      if ((fl & 8) != 0) gloss = max(gloss, 0.85);`)
+      if ((fl & 8) != 0) gloss = max(gloss, 0.85);
+      // snow lies on what faces up; on the ways it is trodden and driven thin
+      if (uSnow > 0.002 && !INSIDE && vData.y <= 0.0 && glassM < 0.5 && shopM < 0.5) {
+        float up = smoothstep(0.45, 0.8, normalize(vWNrm).y);
+        if (up > 0.0) {
+          vec4 s1 = texture2D(uDetail, vWPos.xz * 0.13 + 0.2), s2 = texture2D(uDetail, vWPos.xz * 0.031 + 0.6);
+          float way = (fl & 1) != 0 ? hard : 0.0, amt = uSnow * (1.0 - 0.42 * way);
+          float sn = up * smoothstep(1.0 - amt * 1.25, 1.18 - amt * 1.05, s1.g * 0.45 + s2.g * 0.35 + 0.22);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.76, 0.79, 0.84), vec3(0.5, 0.52, 0.55), way * 0.7) * (0.94 + 0.1 * s1.r), sn);
+          gloss *= 1.0 - sn * 0.7; puddle *= 1.0 - sn;
+        }
+      }`)
     .replace('#include <roughnessmap_fragment>', `
       float roughnessFactor = mix(roughness, 0.08, gloss);
       if ((fl & 1) != 0) roughnessFactor = max(roughnessFactor, 0.72);   // dry streets are matte
@@ -601,8 +621,9 @@ export function makeCityMaterial(detail = false, opts = {}) {
   });
   m.defines = detail ? { DETAIL: 1 } : {};
   if (opts.close) m.defines.CLOSE = 1;
+  if (opts.park) m.userData.park = opts.park;
   m.onBeforeCompile = (s) => { cityCompile(s, m); outdoorLighting(s); };
-  m.customProgramCacheKey = () => 'city' + (detail ? 'D' : 'S') + (opts.doubleSide ? '2' : '1') + (opts.close ? 'C' : '');
+  m.customProgramCacheKey = () => 'city' + (detail ? 'D' : 'S') + (opts.doubleSide ? '2' : '1') + (opts.close ? 'C' : '') + (opts.park ? 'P' : '');
   return m;
 }
 

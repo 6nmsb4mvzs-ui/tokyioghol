@@ -1,16 +1,13 @@
 // Central Park: the large rectangular park in the middle of the loop line, north of the
-// river. A low stone wall with gates, a loop drive, footpaths, the Mall with its double
-// tree rows, a terrace and fountain on the lake, an arched footbridge, the reservoir with a
-// running track, a bandshell with seating, the Great Lawn and the North Meadow with
-// ballfields, a gazebo on the east pond, the Ramble woods with rock outcrops, lamps and
-// benches. The lake, reservoir and pond themselves come from the geography (geo.js) and
-// their stone edges from shore.js; this only lays out what is around them.
+// river. Here is its plan (the lake, the reservoir, the pond, the drive, the paths, the Mall)
+// and what no other park has: the low stone wall, the terrace on the lake, the arched
+// footbridge, the bandshell with its seats, the fence of the Great Lawn, the gazebo on the
+// pond, the rowing boats. The ground, the plants and everything else: park/plan.js, site.js.
 import { RNG } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
-import { F_GROUND, F_GLASS, F_CUTOUT } from '../gfx/builder.js';
+import { F_GROUND } from '../gfx/builder.js';
 import { segDist } from './layout.js';
 import { tree, streetLamp, bench } from './props.js';
-import { forestTree, shrub, flowerBed } from './specials.js';
 
 const CURB = 0.14;
 
@@ -104,42 +101,7 @@ function fillPoly(mb, poly, y, tile = 4) {
     upQuad(mb, c, a, b, b, y, [c[0] / tile, c[1] / tile, b[0] / tile, b[1] / tile]);
   }
 }
-// strip along a polyline (paths, the drive, the track); closed loops wrap around
-function strip(mb, pts, w, y, closed = false, tile = 4) {
-  const n = pts.length, hw = w / 2;
-  const N = pts.map((p, i) => {
-    const a = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
-    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-    return [-dz / l, dx / l];
-  });
-  let s = 0;
-  for (let i = 0; i < (closed ? n : n - 1); i++) {
-    const j = (i + 1) % n, a = pts[i], b = pts[j];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const L0 = [a[0] + N[i][0] * hw, a[1] + N[i][1] * hw], R0 = [a[0] - N[i][0] * hw, a[1] - N[i][1] * hw];
-    const L1 = [b[0] + N[j][0] * hw, b[1] + N[j][1] * hw], R1 = [b[0] - N[j][0] * hw, b[1] - N[j][1] * hw];
-    upQuad(mb, R0, L0, L1, R1, y, [0, s / tile, w / tile, (s + l) / tile]);
-    s += l;
-  }
-}
-// points every `step` metres along a polyline, with the left normal
-function along(pts, step, closed = false, start = step / 2) {
-  const out = [];
-  const n = pts.length;
-  let carry = start;
-  for (let i = 0; i < (closed ? n : n - 1); i++) {
-    const a = pts[i], b = pts[(i + 1) % n];
-    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
-    if (l < 1e-6) continue;
-    let t = carry;
-    while (t <= l) {
-      out.push({ x: a[0] + (dx * t) / l, z: a[1] + (dz * t) / l, nx: -dz / l, nz: dx / l, tx: dx / l, tz: dz / l });
-      t += step;
-    }
-    carry = t - l;
-  }
-  return out;
-}
+
 
 // ------------------------------------------------------------------ the plan (pure data)
 export function planCentralPark(blk, city) {
@@ -317,193 +279,15 @@ export function planCentralPark(blk, city) {
 
 // ------------------------------------------------------------------ build
 export function centralPark(blk, ctx, city) {
-  const P = planCentralPark(blk, city);
-  const mb = ctx.mb, rng = new RNG(blk.seed || 4242);
-  const r = P.r;
-  const yP = CURB + 0.02;
-
-  // lawns: lighter mown grass
-  mb.reset().mat(L.GRASS, 0, F_GROUND).hex('#cfe6b0');
-  for (const l of P.lawns) {
-    if (l.k === 'ell') fillPoly(mb, ellipse(l.x, l.z, l.rx, l.rz, 40), CURB + 0.008, 5);
-    else mb.flat(l.x0, l.z0, l.x1, l.z1, CURB + 0.008, 5);
-  }
-  for (const f of P.fields) ballfield(ctx, f, rng);
-
-  // the drive, paths, the Mall, the track
-  mb.reset().mat(L.ASPHALT, 0, F_GROUND).hex('#c4c2be');
-  strip(mb, P.drive.pts, P.drive.w, CURB + 0.012, true, 5);
-  // drive edge lines
-  mb.mat(L.PAINT, 0, F_GROUND).hex('#e8e4d8');
-  {
-    const pts = P.drive.pts, n = pts.length;
-    for (const side of [-1, 1]) {
-      const off = pts.map((p, i) => {
-        const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-        return [p[0] - (dz / l) * side * 3.1, p[1] + (dx / l) * side * 3.1];
-      });
-      strip(mb, off, 0.14, CURB + 0.016, true, 1);
-    }
-  }
-  for (const p of P.paths) {
-    if (p.kind === 'mall') mb.reset().mat(L.PLAZA, 0, F_GROUND).hex('#e6e0d4');
-    else if (p.kind === 'track') mb.reset().mat(L.DIRT, 0, F_GROUND).hex('#e8c8a8');
-    else if (p.kind === 'trail') mb.reset().mat(L.DIRT, 0, F_GROUND).hex('#d8ccb8');
-    else mb.reset().mat(L.ASPHALT_LIGHT, 0, F_GROUND).hex('#d4d0c8');
-    const y = p.kind === 'mall' ? yP + 0.006 : p.kind === 'trail' ? yP - 0.002 : yP;
-    strip(mb, p.pts, p.w, y, !!p.closed, p.kind === 'mall' ? 4 : 3);
-  }
-
-  wall(ctx, P);
-  if (P.terrace) terrace(ctx, P, rng);
+  // (the ground, the paths, everything planted and the furniture: park/site.js; here only what
+  // makes this park this one)
+  const P = planCentralPark(blk, city), mb = ctx.mb, rng = new RNG(blk.seed || 4242), map = blk.park.map;
+  ctx.setLift((x, y, z) => map.y(x, z) - CURB); wall(ctx, P); bandshell(ctx, P.band.x, P.band.z, P.seats); if (P.lawns[0] && P.lawns[0].fence) lawnFence(ctx, P.lawns[0], P); ctx.setLift(null);
+  if (P.terrace) terrace(ctx, P);
   if (P.bridge) archBridge(ctx, P.bridge.x, P.bridge.z0, P.bridge.z1, 3.6, 1.9, P.lake.water);
   if (P.fence) ironFence(ctx, P.fence);
-  bandshell(ctx, P.band.x, P.band.z, P.seats);
-  if (P.lawns[0] && P.lawns[0].fence) lawnFence(ctx, P.lawns[0], P);
   if (P.gazebo) gazebo(ctx, P.gazebo, P.pond.water);
   rowboats(ctx, P, rng);
-
-  // trees: the Mall rows, the perimeter row, cherries by the water, woods and scattered
-  const treeAt = [];
-  const plant = (x, z, kind, s, fancy) => {
-    if (fancy) tree(ctx, x, z, kind, s, CURB); else forestTree(ctx, x, z, rng, kind);
-    treeAt.push([x, z]);
-  };
-  {
-    const [ax, az] = P.mall.a, [bx, bz] = P.mall.b;
-    const l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, nx = -tz, nz = tx;
-    for (let t = 10; t < l - 4; t += 9) {
-      for (const side of [-1, 1]) for (const o of [7.2, 12.5]) {
-        const x = ax + tx * t + nx * side * o, z = az + tz * t + nz * side * o;
-        if (city.waterSD(x, z) < 5) continue;
-        plant(x, z, 'zelkova', o < 10 ? 1.45 : 1.25, true);
-      }
-      // benches between the inner rows facing the promenade
-      if (((t - 10) / 9) % 2 === 1) for (const side of [-1, 1]) {
-        const x = ax + tx * t + nx * side * 5.6, z = az + tz * t + nz * side * 5.6;
-        bench(mb, x, z, Math.atan2(-nx * side, -nz * side));
-      }
-    }
-  }
-  // perimeter row inside the wall
-  for (const side of ['n', 's', 'w', 'e']) {
-    const horiz = side === 'n' || side === 's';
-    const c = side === 'n' ? r.z0 + 6 : side === 's' ? r.z1 - 6 : side === 'w' ? r.x0 + 6 : r.x1 - 6;
-    const a0 = horiz ? r.x0 + 8 : r.z0 + 8, a1 = horiz ? r.x1 - 8 : r.z1 - 8;
-    for (let a = a0; a < a1; a += 11) {
-      const x = horiz ? a : c, z = horiz ? c : a;
-      if (P.gates.some((g) => Math.hypot(g.x - x, g.z - z) < g.hw + 6)) continue;
-      if (P.allPaths.some((p) => nearPts(p, x, z, p.w / 2 + 2))) continue;
-      plant(x, z, rng.chance(0.2) ? 'pine' : 'broad', 1, false);
-    }
-  }
-  // cherries around the pond and along the south side of the lake
-  if (P.pondLoop) for (const q of along(P.pondLoop, 9, true)) {
-    const x = q.x - q.nx * 3.6, z = q.z - q.nz * 3.6;
-    const o = city.waterSD(x, z) < 6 ? [q.x + q.nx * 3.6, q.z + q.nz * 3.6] : [x, z];
-    if (city.waterSD(o[0], o[1]) < 4 || P.allPaths.some((p) => p !== P.paths.find((pp) => pp.pts === P.pondLoop) && nearPts(p, o[0], o[1], p.w / 2 + 1.5))) continue;
-    plant(o[0], o[1], 'cherry', rng.range(1.1, 1.4), true);
-  }
-  if (P.lakeLoop) {
-    const [, lcz] = centroid(P.lake.poly);
-    for (const q of along(P.lakeLoop, 13, true)) {
-      if (q.z < lcz + 10) continue;
-      for (const o of [3.8, -3.8]) {
-        const x = q.x + q.nx * o, z = q.z + q.nz * o;
-        if (city.waterSD(x, z) < 6 || P.busy(x, z, -1.2)) continue;
-        plant(x, z, 'cherry', rng.range(1.0, 1.3), true);
-        break;
-      }
-    }
-  }
-  // woods with an understory of shrubs
-  for (const w of P.woods) {
-    const step = 6;
-    for (let x = w.x0; x < w.x1; x += step) for (let z = w.z0; z < w.z1; z += step) {
-      const px = x + rng.range(-2.4, 2.4), pz = z + rng.range(-2.4, 2.4);
-      if (rng.chance(0.06) || P.busy(px, pz, 1)) continue;
-      plant(px, pz, rng.chance(0.3) ? 'pine' : 'broad', 1, false);
-      if (rng.chance(0.55)) {
-        const sx = px + rng.range(-2.8, 2.8), sz = pz + rng.range(-2.8, 2.8);
-        if (!P.busy(sx, sz, -0.6)) shrub(ctx, sx, sz, rng, rng.range(0.8, 1.4));
-      }
-    }
-  }
-  // the rest of the park: groves between the lawns rather than open grass
-  const inWoods = (x, z) => P.woods.some((w) => x > w.x0 - 4 && x < w.x1 + 4 && z > w.z0 - 4 && z < w.z1 + 4);
-  for (let x = r.x0 + 12; x < r.x1 - 10; x += 7) for (let z = r.z0 + 12; z < r.z1 - 10; z += 7) {
-    const px = x + rng.range(-2.8, 2.8), pz = z + rng.range(-2.8, 2.8);
-    if (inWoods(px, pz) || !rng.chance(0.82) || P.busy(px, pz, 1.5)) continue;
-    if (treeAt.some((t) => Math.abs(t[0] - px) < 4 && Math.abs(t[1] - pz) < 4)) continue;
-    const k = rng.next();
-    plant(px, pz, k < 0.14 ? 'cherry' : k < 0.3 ? 'pine' : 'broad', 1, false);
-    if (rng.chance(0.4)) {
-      const sx = px + rng.range(-3, 3), sz = pz + rng.range(-3, 3);
-      if (!P.busy(sx, sz, -0.6)) shrub(ctx, sx, sz, rng, rng.range(0.8, 1.3), CURB, 0.2);
-    }
-  }
-  // shrub borders along the paths and the drive, flowering azaleas here and there
-  const inShape = (x, z, m) => P.shapes.some((s) => (s.k === 'rect' && x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m) || (s.k === 'ell' && ((x - s.x) / (s.rx + m)) ** 2 + ((z - s.z) / (s.rz + m)) ** 2 < 1));
-  for (const p of P.allPaths) {
-    if (p.kind === 'track') continue;
-    for (const q of along(p.pts, 3.4, !!p.closed)) {
-      for (const side of [-1, 1]) {
-        if (!rng.chance(p.kind === 'trail' ? 0.6 : 0.5)) continue;
-        const o = p.w / 2 + rng.range(1.5, 2.6);
-        const x = q.x + q.nx * side * o, z = q.z + q.nz * side * o;
-        if (inShape(x, z, 1) || P.busy(x, z, -1.4) || city.waterSD(x, z) < 3) continue;
-        if (treeAt.some((t) => Math.abs(t[0] - x) < 1.2 && Math.abs(t[1] - z) < 1.2)) continue;
-        shrub(ctx, x, z, rng, rng.range(0.7, 1.15), CURB, 0.3);
-      }
-    }
-  }
-  // flower beds inside the gates
-  for (const g of P.gates) {
-    const horiz = g.side === 'n' || g.side === 's';
-    const inw = g.side === 'n' ? 1 : g.side === 's' ? -1 : g.side === 'w' ? 1 : -1;
-    for (const sx of [-1, 1]) {
-      const a = sx * (g.hw + 3.2), d0 = 3, d1 = 9;
-      const bx0 = horiz ? g.x + a - 1.4 : g.x + inw * d0, bx1 = horiz ? g.x + a + 1.4 : g.x + inw * d1;
-      const bz0 = horiz ? g.z + inw * d0 : g.z + a - 1.4, bz1 = horiz ? g.z + inw * d1 : g.z + a + 1.4;
-      const x0 = Math.min(bx0, bx1), x1 = Math.max(bx0, bx1), z0 = Math.min(bz0, bz1), z1 = Math.max(bz0, bz1);
-      if (P.allPaths.some((p) => nearPts(p, (x0 + x1) / 2, (z0 + z1) / 2, p.w / 2 + 2))) continue;
-      flowerBed(ctx, x0, z0, x1, z1, rng);
-    }
-  }
-  // rock outcrops in the Ramble and at the meadow edges
-  let rocks = 0;
-  for (let k = 0; k < 160 && rocks < 26; k++) {
-    const w = rng.chance(0.75) && P.woods[0] ? P.woods[0] : null;
-    const x = w ? rng.range(w.x0, w.x1) : rng.range(r.x0 + 20, r.x1 - 20), z = w ? rng.range(w.z0, w.z1) : rng.range(r.z0 + 20, r.z1 - 20);
-    if (P.busy(x, z, 3) || treeAt.some((t) => Math.hypot(t[0] - x, t[1] - z) < 3.5)) continue;
-    outcrop(ctx, x, z, rng.range(2.2, 5.5), rng);
-    rocks++;
-  }
-
-  // lamps: along the drive, the Mall and the footpaths
-  const lampsAlong = (pts, closed, step, off, both) => {
-    for (const q of along(pts, step, closed)) {
-      for (const side of both ? [1, -1] : [((Math.round(q.x * 0.1 + q.z * 0.1)) & 1) ? 1 : -1]) {
-        const x = q.x + q.nx * side * off, z = q.z + q.nz * side * off;
-        if (city.waterSD(x, z) < 2.5 || treeAt.some((t) => Math.abs(t[0] - x) < 1.2 && Math.abs(t[1] - z) < 1.2)) continue;
-        streetLamp(ctx, x, z, Math.atan2(-q.nx * side, -q.nz * side), 'classic', 0.05 + rng.next() * 0.15);
-      }
-    }
-  };
-  lampsAlong(P.drive.pts, true, 34, 4.3, false);
-  lampsAlong([P.mall.a, P.mall.b], false, 18, 5.4, true);
-  for (const p of P.paths) {
-    if (p.kind === 'mall') continue;
-    lampsAlong(p.pts, !!p.closed, p.kind === 'trail' ? 40 : 30, p.w / 2 + 0.7, false);
-  }
-  // benches facing the lake and the Great Lawn
-  if (P.lakeLoop) for (const q of along(P.lakeLoop, 22, true, 6)) {
-    const [cx, cz] = centroid(P.lake.poly);
-    const s = (q.x - cx) * q.nx + (q.z - cz) * q.nz > 0 ? -1 : 1; // side facing the water
-    const x = q.x + q.nx * s * 2.8, z = q.z + q.nz * s * 2.8;
-    if (city.waterSD(x, z) < 1.5) continue;
-    bench(mb, x, z, Math.atan2(q.nx * s, q.nz * s));
-  }
   mb.reset().white();
 }
 
@@ -528,7 +312,7 @@ function wall(ctx, P) {
   ];
   for (const e of edges) {
     const horiz = e.side === 'n' || e.side === 's';
-    const gaps = P.gates.filter((g) => g.side === e.side).map((g) => [(horiz ? g.x : g.z) - g.hw, (horiz ? g.x : g.z) + g.hw]).sort((a, b) => a[0] - b[0]);
+    const gaps = P.gates.filter((g) => g.side === e.side).map((g) => [(horiz ? g.x : g.z) - g.hw - 0.86, (horiz ? g.x : g.z) + g.hw + 0.86]).sort((a, b) => a[0] - b[0]);
     const runs = [];
     let a = e.a0 + o;
     for (const [g0, g1] of gaps) { if (g0 > a) runs.push([a, g0]); a = Math.max(a, g1); }
@@ -541,55 +325,21 @@ function wall(ctx, P) {
       const c = bx(a0, a1, 0, CURB + H, T / 2);
       ctx.box(c[0], c[1], c[2], c[3], c[4], c[5]);
     }
-    // gate pillars
-    for (const [g0, g1] of gaps) for (const a of [g0, g1]) {
-      const x = horiz ? a : e.c, z = horiz ? e.c : a;
-      mb.reset().mat(L.CONCRETE).hex('#c2baa8').box(x - 0.45, 0, z - 0.45, x + 0.45, CURB + 1.5, z + 0.45);
-      mb.hex('#d6d0c0').box(x - 0.55, CURB + 1.5, z - 0.55, x + 0.55, CURB + 1.66, z + 0.55);
-      ctx.box(x - 0.45, 0, z - 0.45, x + 0.45, CURB + 1.66, z + 0.45);
-    }
   }
 }
 
 // paved terrace on the lake with a two-tier fountain and a balustrade on the water side
-function terrace(ctx, P, rng) {
+function terrace(ctx, P) {
   const mb = ctx.mb, t = P.terrace;
   const x0 = t.x - t.hx, x1 = t.x + t.hx, z0 = t.z - t.hz, z1 = t.z + t.hz;
-  mb.reset().mat(L.PLAZA, 0, F_GROUND).hex('#ece4d4').flat(x0, z0, x1, z1, CURB + 0.03, 3);
   // balustrade along the west (water) edge with a gap in the middle for the lake path
-  mb.mat(L.CONCRETE).hex('#ddd6c6');
+  mb.reset().mat(L.CONCRETE).hex('#ddd6c6');
   for (const [za, zb] of [[z0, t.z - 3], [t.z + 3, z1]]) {
     mb.box(x0 - 0.3, CURB, za, x0 + 0.3, CURB + 0.95, zb, { tile: 2 });
     mb.hex('#ebe5d8').box(x0 - 0.38, CURB + 0.95, za, x0 + 0.38, CURB + 1.05, zb);
     mb.hex('#ddd6c6');
     ctx.box(x0 - 0.3, 0, za, x0 + 0.3, CURB + 1.05, zb);
   }
-  // fountain
-  const fx = t.x + 2, fz = t.z, R = 5.2, n = 24;
-  mb.reset().mat(L.CONCRETE).hex('#d4ccbc');
-  for (let i = 0; i < n; i++) {
-    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-    const p = (a, rr) => [fx + Math.cos(a) * rr, fz + Math.sin(a) * rr];
-    const o0 = p(a0, R + 0.5), o1 = p(a1, R + 0.5), i0 = p(a0, R), i1 = p(a1, R);
-    mb.wall(o1[0], o1[1], o0[0], o0[1], CURB, CURB + 0.55, 0, 0, 1, 0.2);
-    mb.wall(i0[0], i0[1], i1[0], i1[1], CURB, CURB + 0.55, 0, 0, 1, 0.2);
-    upQuad(mb, i0, o0, o1, i1, CURB + 0.55);
-    ctx.seg(o0[0], o0[1], o1[0], o1[1], 0, CURB + 0.55, 0.3);
-  }
-  mb.reset().mat(L.WATER_DARK, 0, F_GROUND | F_GLASS).hex('#5a7a88');
-  fillPoly(mb, ellipse(fx, fz, R, R, n), CURB + 0.4, 4);
-  mb.reset().mat(L.CONCRETE).hex('#cfc7b6');
-  mb.cyl(fx, CURB, fz, 1.1, 0.8, 1.4, 10, 1);
-  mb.cyl(fx, CURB + 1.4, fz, 2.4, 2.6, 0.35, 12, 3);
-  mb.cyl(fx, CURB + 1.75, fz, 0.45, 0.35, 1.1, 8, 1);
-  mb.cyl(fx, CURB + 2.85, fz, 1.2, 1.3, 0.25, 10, 3);
-  // a bronze figure with spread wings on top (abstract)
-  mb.mat(L.METAL).hex('#5c6e5a');
-  mb.cyl(fx, CURB + 3.1, fz, 0.28, 0.2, 1.3, 7, 1);
-  mb.blob(fx, CURB + 4.55, fz, 0.2, 0.24, 0.2, 6, 4, 0, 3);
-  mb.beam(fx - 0.15, CURB + 4.1, fz, fx - 1.1, CURB + 4.9, fz - 0.2, 0.5, 0.06);
-  mb.beam(fx + 0.15, CURB + 4.1, fz, fx + 1.1, CURB + 4.9, fz - 0.2, 0.5, 0.06);
-  ctx.box(fx - 1.1, 0, fz - 1.1, fx + 1.1, CURB + 3, fz + 1.1);
   // planters at the corners
   mb.reset();
   for (const [x, z] of [[x0 + 2, z0 + 2], [x1 - 2, z0 + 2], [x0 + 2, z1 - 2], [x1 - 2, z1 - 2]]) {
@@ -597,7 +347,6 @@ function terrace(ctx, P, rng) {
     tree(ctx, x, z, 'bush', 1.3, CURB + 0.6);
     ctx.box(x - 0.9, 0, z - 0.9, x + 0.9, CURB + 0.7, z + 0.9);
   }
-  void rng;
 }
 
 // arched footbridge along z at x (cream cast-iron balustrade, stone abutments)
@@ -677,59 +426,6 @@ function lawnFence(ctx, l, P) {
   mb.reset();
 }
 
-// a ballfield: home plate at (x, z), facing (dx, dz)
-function ballfield(ctx, f, rng) {
-  const mb = ctx.mb;
-  const { x, z, dx, dz } = f;
-  const nx = -dz, nz = dx;
-  const P = (fwd, side) => [x + dx * fwd + nx * side, z + dz * fwd + nz * side];
-  const base = 19;
-  const d = base * Math.SQRT1_2;
-  // dirt infield: a fan from behind home plate out to the arc beyond the bases
-  mb.reset().mat(L.DIRT, 0, F_GROUND).hex('#e2b890');
-  const arc = [];
-  for (let i = 0; i <= 12; i++) {
-    const a = -Math.PI / 4 + (i / 12) * (Math.PI / 2);
-    const rr = base * 1.45;
-    arc.push(P(Math.cos(a) * rr, Math.sin(a) * rr));
-  }
-  const h0 = P(-3, 0);
-  for (let i = 0; i < arc.length - 1; i++) upQuad(mb, h0, arc[i], arc[i + 1], arc[i + 1], CURB + 0.014, [0, 0, 1, 1]);
-  // grass diamond inside the base paths
-  mb.mat(L.GRASS, 0, F_GROUND).hex('#c4e0a0');
-  const k = 2.6;
-  upQuad(mb, P(k * 1.41, 0), P(d, -d + k), P(2 * d - k * 1.41, 0), P(d, d - k), CURB + 0.02);
-  // pitcher's mound
-  mb.mat(L.DIRT, 0, F_GROUND).hex('#dcae84');
-  fillPoly(mb, ellipse(...P(d, 0), 2.6, 2.6, 12), CURB + 0.03, 2);
-  // bases, home plate and foul lines
-  mb.reset().mat(L.PAINT).hex('#f4f2ec');
-  for (const b of [P(d, -d), P(2 * d, 0), P(d, d), P(0, 0)]) mb.box(b[0] - 0.22, CURB, b[1] - 0.22, b[0] + 0.22, CURB + 0.07, b[1] + 0.22);
-  mb.mat(L.PAINT, 0, F_GROUND).hex('#f4f2ec');
-  for (const s of [-1, 1]) strip(mb, [P(0, 0), P(52 * Math.SQRT1_2, s * 52 * Math.SQRT1_2)], 0.12, CURB + 0.025, false, 1);
-  // backstop: chain-link on posts in an arc behind home plate, team benches
-  mb.reset();
-  const R = 7, H = 4.2;
-  const pts = [];
-  for (let i = 0; i <= 6; i++) { const a = Math.PI - Math.PI / 3 + (i / 6) * (Math.PI * 2 / 3); pts.push(P(Math.cos(a) * R, Math.sin(a) * R)); }
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    mb.mat(L.CHAINLINK, 0, F_CUTOUT).hex('#c8ccd0');
-    mb.quad(a[0], CURB, a[1], b[0], CURB, b[1], b[0], CURB + H, b[1], a[0], CURB + H, a[1], 0, 0, 2, H / 2);
-    mb.quad(b[0], CURB, b[1], a[0], CURB, a[1], a[0], CURB + H, a[1], b[0], CURB + H, b[1], 0, 0, 2, H / 2);
-    mb.mat(L.METAL).hex('#5a5e60').cyl(a[0], 0, a[1], 0.06, 0.06, CURB + H, 5, 1);
-    ctx.seg(a[0], a[1], b[0], b[1], 0, CURB + H, 0.1);
-  }
-  const e = pts[pts.length - 1];
-  mb.mat(L.METAL).hex('#5a5e60').cyl(e[0], 0, e[1], 0.06, 0.06, CURB + H, 5, 1);
-  for (const s of [-1, 1]) {
-    const b = P(9, s * 15), yaw = Math.atan2(-nx * s, -nz * s);
-    bench(mb, b[0], b[1], yaw);
-    bench(mb, b[0] + dx * 2, b[1] + dz * 2, yaw);
-  }
-  mb.reset();
-  void rng;
-}
 
 // bandshell: stage with steps and a striped quarter-dome shell, rows of seats in front
 function bandshell(ctx, bx, bz, seats) {
@@ -785,8 +481,6 @@ function bandshell(ctx, bx, bz, seats) {
     ctx.seg(seats.x0 + 0.2, z, bx - 1.6, z, 0, 0.85, 0.3);
     ctx.seg(bx + 1.6, z, seats.x1 - 0.2, z, 0, 0.85, 0.3);
   }
-  // paved apron under the seats
-  mb.reset().mat(L.PLAZA, 0, F_GROUND).hex('#e0dace').flat(seats.x0 - 1, bz + 6, seats.x1 + 1, seats.z1 + 1, CURB + 0.022, 3);
   streetLamp(ctx, bx - 12.5, bz + 7.5, Math.PI / 4, 'classic', 0.08);
   streetLamp(ctx, bx + 12.5, bz + 7.5, -Math.PI / 4, 'classic', 0.12);
   mb.reset();
@@ -876,22 +570,4 @@ function rowboats(ctx, P, rng) {
   mb.reset();
 }
 
-// granite outcrop: a few weathered boulders
-function outcrop(ctx, x, z, s, rng) {
-  const mb = ctx.mb;
-  mb.reset().mat(L.CONCRETE, 0, 0, 0.5);
-  const n = rng.int(2, 4);
-  let hMax = 0;
-  for (let i = 0; i < n; i++) {
-    const a = rng.next() * Math.PI * 2, d = i === 0 ? 0 : rng.range(0.4, 0.9) * s;
-    const bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d;
-    const rx = s * rng.range(0.45, 0.8), ry = s * rng.range(0.22, 0.42), rz = s * rng.range(0.4, 0.75);
-    mb.hex(rng.pick(['#8c8a84', '#96928a', '#7e7c78', '#a29e96'])).blob(bx, CURB + ry * 0.35, bz, rx, ry, rz, 7, 4, 0.3, (bx * 13 + bz * 7) | 0);
-    const top = CURB + ry * 1.25;
-    hMax = Math.max(hMax, top);
-    // (round, and low enough that one stands on the rock and not over it)
-    ctx.turned(bx, bz, 0.8, rx * 0.8, rz * 0.8, 0, top - 0.05);
-  }
-  mb.reset();
-  return hMax;
-}
+

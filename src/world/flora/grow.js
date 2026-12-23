@@ -193,6 +193,14 @@ function mound(g, cell, R, h, m, size, seed, kind = K.ever, o = {}) {
   }
   return g;
 }
+// a clipped hedge: leaf clusters laid flat on its faces, a metre of it at a time (along x)
+function clipped(g, W, D, H, nx, ny, size, seed) {
+  const r = new RNG(seed), leaf = (x, y, z, N, s) => { const ax = nrm(cross(Math.abs(N[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], N)), ay = cross(N, ax), a = r.next() * T, q = s * r.range(0.86, 1.14), co = Math.cos(a) * q, si = Math.sin(a) * q, t = [r.range(-0.16, 0.16), r.range(-0.12, 0.16), r.range(-0.16, 0.16)]; g.card([x, y, z], [ax[0] * co + ay[0] * si + t[0] * q, ax[1] * co + ay[1] * si, ax[2] * co + ay[2] * si + t[2] * q], [ay[0] * co - ax[0] * si, ay[1] * co - ax[1] * si + t[1] * q, ay[2] * co - ax[2] * si], N, C.hedge, { k: K.ever, r: r.next(), ao: clamp(0.5 + 0.55 * y / H, 0.45, 1.05), sw: 0.03, round: 0.25 }); };
+  for (const s of [-1, 1]) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) leaf(((i + 0.5) / nx - 0.5) * W + r.range(-0.03, 0.03), Math.max(size * 0.72, (j + 0.5) / ny * (H - size * 0.35)), s * (D / 2 - 0.03 + r.range(-0.02, 0.02)), nrm([0, 0.25, s]), size);
+  const nz = Math.max(1, Math.round(nx * D / W)); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) leaf(((i + 0.5) / nx - 0.5) * W + r.range(-0.03, 0.03), H - 0.045 + r.range(-0.015, 0.02), ((j + 0.5) / nz - 0.5) * (D - 0.16), nrm([0, 1, 0.05]), size);
+  for (const s of [-1, 1]) for (let j = 0; j < Math.min(2, ny); j++) leaf(s * (W / 2 - 0.06), (j + 0.5) / Math.min(2, ny) * H * 0.9, 0, nrm([s, 0.25, 0]), size * 1.05);
+  return g;
+}
 const G = () => new Geo();
 // name: [variants (seed) -> [near, mid] shapes, how far it is drawn, radius, height]
 export const PLANTS = {
@@ -201,6 +209,9 @@ export const PLANTS = {
   azalea: { n: 2, d: 190, R: 1.0, h: 0.95, f: (k) => [mound(G(), C.azalea, 1.0, 0.95, 26, 0.48, 41 + k), mound(G(), C.azalea, 1.0, 0.95, 9, 0.8, 41 + k)] },
   hydrangea: { n: 2, d: 150, R: 0.85, h: 1.1, f: (k) => [mound(G(), C.hydrangea, 0.85, 1.1, 22, 0.55, 51 + k), mound(G(), C.hydrangea, 0.85, 1.1, 8, 0.9, 51 + k)] },
   rose: { n: 2, d: 130, R: 0.6, h: 1.0, f: (k) => [mound(G(), C.rose, 0.6, 1.0, 17, 0.6, 71 + k), mound(G(), C.rose, 0.6, 1.0, 7, 0.95, 71 + k)] },
+  hedge: { n: 2, d: 210, R: 0.62, h: 1.0, f: (k) => [clipped(G(), 0.95, 0.6, 1.0, 4, 4, 0.2, 251 + k), clipped(G(), 0.95, 0.6, 1.0, 2, 2, 0.36, 251 + k)] },
+  // a yew cut to a cone
+  cone: { n: 1, d: 210, R: 0.42, h: 1.5, f: () => { const mk = (rows, m, size) => { const g = G(), r = new RNG(261); for (let j = 0; j < rows; j++) { const t = (j + 0.5) / rows, y = 0.12 + t * 1.32, R = 0.4 * (1 - t) + 0.05, n = Math.max(3, Math.round(m * (1 - t * 0.7))); for (let i = 0; i < n; i++) { const a = (i / n + j * 0.37) * T, N = nrm([Math.cos(a), 0.42, Math.sin(a)]), ax = [-Math.sin(a), 0, Math.cos(a)], ay = cross(N, ax), z = size * (1.05 - t * 0.5), b = r.range(-0.5, 0.5), co = Math.cos(b) * z, si = Math.sin(b) * z; g.card([Math.cos(a) * (R - 0.02), Math.max(y, z * 0.8), Math.sin(a) * (R - 0.02)], [ax[0] * co + ay[0] * si, ay[1] * si, ax[2] * co + ay[2] * si], [ay[0] * co - ax[0] * si, ay[1] * co, ay[2] * co - ax[2] * si], N, C.hedge, { k: K.ever, r: r.next(), ao: clamp(0.55 + t * 0.6, 0.5, 1.05), sw: 0.03, round: 0.2 }); } } return g; }; return [mk(7, 8, 0.2), mk(4, 5, 0.32)]; } },
   shoots: { n: 2, d: 90, R: 0.8, h: 1.2, f: (k) => { const r = new RNG(81 + k); return [stand(G(), C.sprig, 1.5, 1.2, 5, { r, jit: 0.25, lean: 0.35, sp: 0.18 }), stand(G(), C.sprig, 1.6, 1.2, 2, { r, lean: 0.1 })]; } },
   fern: { n: 2, d: 70, R: 0.7, h: 0.6, f: (k) => { const r = new RNG(91 + k); return [stand(G(), C.fern, 1.35, 0.68, 5, { r, jit: 0.2, lean: 0.5, sp: 0.06 }), stand(G(), C.fern, 1.4, 0.66, 2, { r, lean: 0.3 })]; } },
   sasa: { n: 2, d: 90, R: 0.8, h: 0.9, f: (k) => { const r = new RNG(101 + k); return [stand(G(), C.bamboo, 1.4, 1.0, 5, { r, jit: 0.3, lean: 0.25, sp: 0.22 }), stand(G(), C.bamboo, 1.5, 1.0, 2, { r })]; } },

@@ -99,7 +99,7 @@ export class Street {
     // benches (shared with the people, who sit on them too)
     const ppl = g.people;
     if (ppl && ppl.benchesNear) for (const b of ppl.benchesNear(p.x, p.z, 3, this._bn)) {
-      if (Math.abs(b.gy - p.y) > 0.6) continue;
+      if (b.quiet || Math.abs(b.gy - p.y) > 0.6) continue;
       const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
       for (const i of [0, 1]) {
         if (b.seats[i]) continue;

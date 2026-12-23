@@ -17,7 +17,7 @@ import { yearDay } from '../climate.js';
 
 export const FU = {
   uLeaf: { value: null }, uFar: { value: null }, uPal: { value: null }, uFarN: { value: new THREE.Vector2(FAR.cols, 4) },
-  uSnow: { value: 0 }, uFloraMax: { value: 300 },
+  uSnow: U.uSnow, uFloraMax: { value: 300 },
 };
 
 const VERT_HEAD = /* glsl */`
@@ -200,6 +200,7 @@ export class Flora {
     const y = (yearDay(tod.day) + tod.hours / 24) % 365, k = Math.round(y * 4) / 4;
     if (k === this.day) return;
     this.day = k; paletteData(k, this.pal); FU.uPal.value.needsUpdate = true; this.ground = groundOf(k); this.dirty = true;
+    U.uEarth.value.set(this.ground.dry, this.ground.fall, this.ground.fresh, this.ground.litter);
   }
   push(e, p, i) {
     if (e.n >= e.cap) {

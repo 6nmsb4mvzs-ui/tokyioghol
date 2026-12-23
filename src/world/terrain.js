@@ -511,6 +511,8 @@ export function gradeCity(city) {
   }
   const arr = (a, n, t) => { const f = t * n, q = Math.min(n - 1, f | 0), r = f - q; return a[q] + (a[q + 1] - a[q]) * r; };
   const blockS = (blk, x, z) => {
+    // the big parks have a ground of their own: hills, stream beds, shores
+    if (blk.park) return blk.park.map.has(x, z) ? blk.park.map.y(x, z) - CURB_T : 0;
     const p = blk.cp;
     const u = clamp((x - blk.x0) / (blk.x1 - blk.x0), 0, 1), v = clamp((z - blk.z0) / (blk.z1 - blk.z0), 0, 1);
     return (1 - v) * arr(p.bN, p.nu, u) + v * arr(p.bS, p.nu, u) + (1 - u) * arr(p.bW, p.nv, v) + u * arr(p.bE, p.nv, v)

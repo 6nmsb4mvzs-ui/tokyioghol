@@ -12,6 +12,7 @@ import { drawGlyphs, GLYPH_ROWS } from './glyphs.js';
 import { drawEmblems, EMBLEM_ROWS } from './emblems.js';
 import { loadOwnSigns } from './ownsigns.js';
 import { THEMES } from '../world/interiors/themes.js';
+import { drawParkSigns } from './parksigns.js';
 import { stationNeighbours } from '../world/transit/boards.js';
 
 const PACK_H = 6272;                   // transit boards pack into the last rows
@@ -97,7 +98,7 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export async function buildSignAtlas(renderer, onProgress, transit = null) {
+export async function buildSignAtlas(renderer, onProgress, transit = null, parks = null) {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -669,6 +670,8 @@ export async function buildSignAtlas(renderer, onProgress, transit = null) {
       });
     }
   }
+
+  if (parks) { const rc = pk.alloc(W - 2, 178); if (!rc) throw new Error('sign atlas full'); pk.used = rc.y + rc.h; drawParkSigns(ctx, parks, rc, add); }
 
   await tick(0.9);
 

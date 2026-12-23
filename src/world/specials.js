@@ -2,13 +2,14 @@
 // red lattice tower and a temple district with a five-storey pagoda.
 import { RNG, hashF } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
-import { F_ALWAYS, F_SWAY, F_GROUND, F_GLASS } from '../gfx/builder.js';
+import { F_ALWAYS, F_GROUND, F_GLASS } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
-import { railDist, segDist } from './layout.js';
+import { railDist } from './layout.js';
 import { Frame, lin } from './kit.js';
-import { tree, streetLamp, chochin, bench, vending, wire } from './props.js';
+import { tree, streetLamp, chochin, vending, wire } from './props.js';
 import { torii, stoneLantern } from './buildings.js';
 import { centralPark } from './centralpark.js';
+import { parkStatic } from './park/site.js';
 import { forestTree, shrub, sowRows, BEDS } from './flora/plant.js';
 
 export { forestTree, shrub };
@@ -17,11 +18,11 @@ const CURB = 0.14;
 const VERM = '#c8402a';
 
 export function buildSpecialStatic(sp, ctx, city) {
+  if (sp.park) parkStatic(sp.park, ctx, city);
   if (sp.kind === 'centralpark') { centralPark(sp.block, ctx, city); return; }
   const fn = { yoyogi, shiba, asakusa }[sp.kind];
   if (fn) fn(sp.block, ctx, city, new RNG(sp.block.seed));
 }
-export function buildSpecialDetail() { /* landmarks are fully static */ }
 
 // ------------------------------------------------------------------ helpers
 function inner(b) { return { x0: b.x0 + b.sw.w, z0: b.z0 + b.sw.n, x1: b.x1 - b.sw.e, z1: b.z1 - b.sw.s }; }
@@ -35,12 +36,6 @@ function pathStrip(mb, pts, w, layer, y = CURB + 0.02, color = '#ffffff') {
     const ex = (dx / l) * w / 2, ez = (dz / l) * w / 2; // extend to cover joints
     mb.quad(ax - px - ex, y, az - pz - ez, ax + px - ex, y, az + pz - ez, bx + px + ex, y, bz + pz + ez, bx - px + ex, y, bz - pz + ez, ax / 3, az / 3, bx / 3, bz / 3);
   }
-}
-function nearPath(paths, x, z, m) {
-  for (const p of paths) for (let i = 0; i < p.pts.length - 1; i++) {
-    if (segDist(x, z, p.pts[i][0], p.pts[i][1], p.pts[i + 1][0], p.pts[i + 1][1]) < p.w / 2 + m) return true;
-  }
-  return false;
 }
 // flower bed with a stone kerb: rows of low colourful blooms
 export function flowerBed(ctx, x0, z0, x1, z1, rng, y = CURB) {
@@ -183,65 +178,10 @@ function gate(ctx, x, z, yaw, w, d, h, o = {}) {
 
 // ------------------------------------------------------------------ Yoyogi: forest + grand shrine
 function yoyogi(blk, ctx, city, rng) {
-  const mb = ctx.mb;
-  const r = inner(blk);
-  const cx = (r.x0 + r.x1) / 2;
-  const P = {
-    precinct: { x0: cx - 48, x1: cx + 48, z0: r.z0 + 22, z1: r.z0 + 118 },
-    pond: { x: r.x0 + 70, z: r.z1 - 110, rx: 28, rz: 18 },
-    lawn: { x0: cx + 30, x1: r.x1 - 10, z0: r.z1 - 170, z1: r.z1 - 20 },
-  };
-  const paths = [
-    { pts: [[cx, r.z1 + 4], [cx, P.precinct.z1]], w: 11, layer: L.GRAVEL },
-    { pts: [[r.x1 + 4, (r.z0 + r.z1) / 2 - 40], [cx + 30, (r.z0 + r.z1) / 2 - 40], [cx, (r.z0 + r.z1) / 2 - 20]], w: 7, layer: L.GRAVEL },
-    { pts: [[cx, r.z1 - 70], [P.pond.x + 30, P.pond.z + 4], [P.pond.x - 32, P.pond.z + 26], [r.x0 - 4, P.pond.z + 40]], w: 5, layer: L.STONE_PATH },
-    { pts: [[cx, r.z1 - 60], [cx + 50, r.z1 - 100], [cx + 60, r.z1 - 150], [cx + 30, r.z1 - 190], [cx, r.z1 - 200]], w: 4.5, layer: L.STONE_PATH },
-    { pts: [[r.x0 - 4, (r.z0 + r.z1) / 2 - 60], [cx - 50, (r.z0 + r.z1) / 2 - 50], [cx, (r.z0 + r.z1) / 2 - 30]], w: 5, layer: L.GRAVEL },
-  ];
-  for (const p of paths) pathStrip(mb, p.pts, p.w, p.layer, CURB + 0.02 + (p.layer === L.STONE_PATH ? 0.01 : 0), p.layer === L.GRAVEL ? '#f0ece4' : '#ffffff');
-  // open lawn (lighter grass) and the pond
-  mb.reset().mat(L.GRASS, 0, F_GROUND).hex('#c8e0a8').flat(P.lawn.x0, P.lawn.z0, P.lawn.x1, P.lawn.z1, CURB + 0.01, 4);
-  {
-    const { x, z, rx, rz } = P.pond;
-    const n = 20;
-    mb.reset().mat(L.WATER_DARK, 0, F_GROUND | F_GLASS).hex('#40525c');
-    for (let i = 0; i < n; i++) {
-      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-      mb.quad(x, CURB + 0.03, z, x + Math.cos(a1) * rx, CURB + 0.03, z + Math.sin(a1) * rz, x + Math.cos(a1) * rx, CURB + 0.03, z + Math.sin(a1) * rz, x + Math.cos(a0) * rx, CURB + 0.03, z + Math.sin(a0) * rz);
-    }
-    mb.mat(L.STONE_PATH).hex('#8a867c');
-    for (let i = 0; i < n; i++) {
-      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-      const o0 = [x + Math.cos(a0) * (rx + 1.2), z + Math.sin(a0) * (rz + 1.2)], o1 = [x + Math.cos(a1) * (rx + 1.2), z + Math.sin(a1) * (rz + 1.2)];
-      const i0 = [x + Math.cos(a0) * rx, z + Math.sin(a0) * rz], i1 = [x + Math.cos(a1) * rx, z + Math.sin(a1) * rz];
-      mb.quad(i0[0], CURB + 0.25, i0[1], i1[0], CURB + 0.25, i1[1], o1[0], CURB + 0.25, o1[1], o0[0], CURB + 0.25, o0[1]);
-      mb.wall(i1[0], i1[1], i0[0], i0[1], CURB, CURB + 0.25, 0, 0, 1, 0.1);
-    }
-    // little arched bridge over the pond
-    mb.mat(L.PAINT).hex(VERM);
-    const bx = x - 4, bz0 = z - rz - 2, bz1 = z + rz + 2;
-    for (let k = 0; k < 10; k++) {
-      const t0 = k / 10, t1 = (k + 1) / 10;
-      const y0 = CURB + 0.3 + Math.sin(t0 * Math.PI) * 1.4, y1 = CURB + 0.3 + Math.sin(t1 * Math.PI) * 1.4;
-      const za = bz0 + (bz1 - bz0) * t0, zb = bz0 + (bz1 - bz0) * t1;
-      mb.mat(L.WOOD).hex('#8a6440').quad(bx - 1.2, y0, za, bx - 1.2, y1, zb, bx + 1.2, y1, zb, bx + 1.2, y0, za);
-      mb.mat(L.PAINT).hex(VERM).beam(bx - 1.2, y0 + 0.9, za, bx - 1.2, y1 + 0.9, zb, 0.1, 0.1).beam(bx + 1.2, y0 + 0.9, za, bx + 1.2, y1 + 0.9, zb, 0.1, 0.1);
-      for (const sx of [-1.2, 1.2]) mb.box(bx + sx - 0.05, y0 - 0.1, za - 0.05, bx + sx + 0.05, y0 + 1.0, za + 0.05);
-      ctx.ramp(bx - 1.2, CURB, Math.min(za, zb), bx + 1.2, Math.max(y0, y1), Math.max(za, zb), y1 > y0 ? 2 : 3);
-      for (const sx of [-1.2, 1.2]) ctx.seg(bx + sx, za, bx + sx, zb, CURB, Math.max(y0, y1) + 0.95, 0.06);
-    }
-    // pond edge stops walking in
-    for (let i = 0; i < n; i++) {
-      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-      const ax = x + Math.cos(a0) * (rx + 0.3), az = z + Math.sin(a0) * (rz + 0.3), bx2 = x + Math.cos(a1) * (rx + 0.3), bz2 = z + Math.sin(a1) * (rz + 0.3);
-      if (Math.abs(((ax + bx2) / 2) - bx) < 2) continue;
-      ctx.seg(ax, az, bx2, bz2, 0, 1.0, 0.3);
-    }
-    paths.push({ pts: [[x - rx - 4, z], [x + rx + 4, z]], w: rz * 2 + 6 });
-  }
+  const mb = ctx.mb, map = blk.park.map, r = inner(blk), cx = (r.x0 + r.x1) / 2, P = { precinct: blk.park.S.pr };
+  ctx.setLift((x, y, z) => map.y(x, z) - CURB);
   // shrine precinct: stone courtyard, roofed corridor walls, gate, halls
   const pr = P.precinct;
-  mb.reset().mat(L.GRAVEL, 0, F_GROUND).hex('#f4f0e8').flat(pr.x0, pr.z0, pr.x1, pr.z1, CURB + 0.02, 3);
   const wallSeg = (x0, z0, x1, z1) => {
     mb.reset().mat(L.F_BLANK).hex('#7a5a3e').box(x0, CURB, z0, x1, CURB + 3.6, z1);
     mb.mat(L.ROOF_TILE_GREEN).hex('#ffffff').gableRoof(x0, z0, x1, z1, CURB + 3.6, 1.2, x1 - x0 > z1 - z0, 0.9, 3);
@@ -297,65 +237,19 @@ function yoyogi(blk, ctx, city, rng) {
       stoneLantern(ctx, cx + sx * 7.2, z, 1.2, 0.05 + rng.next() * 0.1);
     }
   }
-  // lamps along the other paths
-  for (const p of paths.slice(1, 5)) {
-    for (let i = 0; i < p.pts.length - 1; i++) {
-      const [ax, az] = p.pts[i], [bx, bz] = p.pts[i + 1];
-      const l = Math.hypot(bx - ax, bz - az);
-      for (let t = 8; t < l - 4; t += 26) {
-        const x = ax + ((bx - ax) * t) / l, z = az + ((bz - az) * t) / l;
-        const nx = -(bz - az) / l, nz = (bx - ax) / l;
-        const side = ((t / 26) | 0) % 2 ? 1 : -1;
-        streetLamp(ctx, x + nx * side * (p.w / 2 + 0.6), z + nz * side * (p.w / 2 + 0.6), Math.atan2(-nx * side, -nz * side), 'classic', 0.05 + rng.next() * 0.15);
-      }
-    }
-  }
-  // benches around the lawn
-  for (let k = 0; k < 8; k++) bench(mb, P.lawn.x0 + 8 + k * 9, P.lawn.z1 + 2, Math.PI);
-  vending(ctx, r.x1 - 2, (r.z0 + r.z1) / 2 - 46, -Math.PI / 2, 2);
-  // the forest
-  const ex = (x, z) => {
-    if (x > pr.x0 - 6 && x < pr.x1 + 6 && z > pr.z0 - 6 && z < pr.z1 + 6) return true;
-    if (x > P.lawn.x0 && x < P.lawn.x1 && z > P.lawn.z0 && z < P.lawn.z1) return true;
-    if (((x - P.pond.x) / (P.pond.rx + 6)) ** 2 + ((z - P.pond.z) / (P.pond.rz + 6)) ** 2 < 1) return true;
-    return nearPath(paths, x, z, 3.5);
-  };
-  const step = 8.5;
-  for (let x = r.x0 + 4; x < r.x1 - 3; x += step) {
-    for (let z = r.z0 + 4; z < r.z1 - 3; z += step) {
-      const px = x + rng.range(-3, 3), pz = z + rng.range(-3, 3);
-      if (ex(px, pz)) continue;
-      if (rng.chance(0.12)) continue;
-      if (rng.chance(0.45)) shrub(ctx, px + rng.range(-3, 3), pz + rng.range(-3, 3), rng, rng.range(0.8, 1.4));
-      const k = rng.next();
-      forestTree(ctx, px, pz, rng, k < 0.25 ? 'pine' : 'broad');
-    }
-  }
-  // cherry trees around the lawn
-  for (let x = P.lawn.x0 + 6; x < P.lawn.x1; x += 14) {
-    for (const z of [P.lawn.z0 + 4, P.lawn.z1 - 4]) tree(ctx, x + rng.range(-2, 2), z, 'cherry', rng.range(1.1, 1.4), CURB);
-  }
+  vending(ctx, r.x1 - 2, (r.z0 + r.z1) / 2 - 52.5, -Math.PI / 2, 2);
+  ctx.setLift(null);
 }
 
 // ------------------------------------------------------------------ Shiba: red lattice tower + temple
 function shiba(blk, ctx, city, rng) {
-  const mb = ctx.mb;
-  const r = inner(blk);
-  const tx = r.x1 - 120, tz = r.z0 + 140;
+  const mb = ctx.mb, map = blk.park.map, r = inner(blk), { tx, tz } = blk.park.S;
   latticeTower(ctx, tx, tz, 200);
-  // plaza around the tower
-  mb.reset().mat(L.PLAZA, 0, F_GROUND).hex('#ffffff').flat(tx - 34, tz - 30, tx + 34, tz + 42, CURB + 0.02, 4);
+  ctx.setLift((x, y, z) => map.y(x, z) - CURB);
   // temple west
   const hx = r.x0 + 70, hz = r.z0 + 130;
   hall(ctx, hx, hz, 0, 30, 24, 8, { roof: L.ROOF_TILE_GREY, roofH: 9, over: 3.6, lit: true, base: 2 });
   gate(ctx, hx, r.z1 - 8, 0, 20, 10, 18);
-  const paths = [
-    { pts: [[hx, r.z1 + 4], [hx, hz + 16]], w: 9, layer: L.STONE_PATH },
-    { pts: [[tx, r.z1 + 4], [tx, tz + 42]], w: 9, layer: L.PLAZA },
-    { pts: [[hx, (hz + r.z1) / 2 + 20], [tx - 34, tz + 20]], w: 6, layer: L.STONE_PATH },
-    { pts: [[r.x1 + 4, tz], [tx + 34, tz]], w: 7, layer: L.PLAZA },
-  ];
-  for (const p of paths) pathStrip(mb, p.pts, p.w, p.layer, CURB + 0.025);
   for (let z = hz + 20; z < r.z1 - 14; z += 12) for (const sx of [-1, 1]) stoneLantern(ctx, hx + sx * 6, z, 1.0, 0.05 + rng.next() * 0.1);
   // small Jizo statues with red bibs in a garden row
   for (let k = 0; k < 24; k++) {
@@ -367,34 +261,7 @@ function shiba(blk, ctx, city, rng) {
     mb.beam(x + 0.27, CURB, z + 0.1, x + 0.28, CURB + 1.5, z + 0.1, 0.02, 0.02);
     ctx.seg(x, z, x, z, 0, CURB + 1.05, 0.2);
   }
-  for (const p of paths) {
-    for (let i = 0; i < p.pts.length - 1; i++) {
-      const [ax, az] = p.pts[i], [bx, bz] = p.pts[i + 1];
-      const l = Math.hypot(bx - ax, bz - az);
-      for (let t = 6; t < l - 3; t += 22) {
-        const x = ax + ((bx - ax) * t) / l, z = az + ((bz - az) * t) / l;
-        const nx = -(bz - az) / l, nz = (bx - ax) / l;
-        for (const side of [-1, 1]) streetLamp(ctx, x + nx * side * (p.w / 2 + 0.6), z + nz * side * (p.w / 2 + 0.6), Math.atan2(-nx * side, -nz * side), 'classic', 0.05 + rng.next() * 0.15);
-      }
-    }
-  }
-  const ex = (x, z) => {
-    if (Math.abs(x - tx) < 38 && z > tz - 34 && z < tz + 46) return true;
-    if (Math.abs(x - hx) < 26 && Math.abs(z - hz) < 22) return true;
-    if (Math.abs(x - hx) < 18 && z > r.z1 - 18) return true;
-    if (x > hx - 32 && x < hx - 12 && z > hz + 28 && z < hz + 34) return true;
-    if (railDist(city.rail, x, z) < 12) return true;
-    return nearPath(paths, x, z, 3);
-  };
-  for (let x = r.x0 + 4; x < r.x1 - 3; x += 9) {
-    for (let z = r.z0 + 4; z < r.z1 - 3; z += 9) {
-      const px = x + rng.range(-3, 3), pz = z + rng.range(-3, 3);
-      if (ex(px, pz) || rng.chance(0.18)) continue;
-      if (rng.chance(0.4)) shrub(ctx, px + rng.range(-3, 3), pz + rng.range(-3, 3), rng, rng.range(0.8, 1.3), CURB, 0.25);
-      const k = rng.next();
-      forestTree(ctx, px, pz, rng, k < 0.25 ? 'cherry' : k < 0.4 ? 'pine' : 'broad');
-    }
-  }
+  ctx.setLift(null);
 }
 
 function latticeTower(ctx, x, z, H) {

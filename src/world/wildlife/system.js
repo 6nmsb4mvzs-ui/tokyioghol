@@ -324,7 +324,7 @@ export class Wildlife {
           if (yaw === null) { if (r.k === 'bins') mk(r.k, x, g, z, 0, C_GROUND); continue; }
           mk(r.k, x, g, z, yaw, r.k === 'bins' ? C_CAT | C_GROUND : C_CAT);
         }
-      } else if (r.k === 'bench') {
+      } else if (r.k === 'bench' || r.k === 'seat') {
         const s = Math.sin(r.yaw), c = Math.cos(r.yaw);
         if (col.ceilingAt(r.x, r.z, r.y + 0.05, 0.2) < r.y + 0.5) continue;
         const ax = r.x + s * 0.6, az = r.z + c * 0.6;

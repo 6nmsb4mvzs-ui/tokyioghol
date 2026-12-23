@@ -139,6 +139,7 @@ export class Collision {
   baseHeight(x, z) {
     if (this.only !== null) return -1e3;
     const city = this.city;
+    const pk = city.parks && city.parkAt(x, z); if (pk) return pk.map.y(x, z);
     const ws = city.waterSD(x, z);
     const cs = city.coastSD(x, z);
     if (ws < 0 || cs < 0) {
@@ -193,6 +194,7 @@ export class Collision {
   waterLevel(x, z) {
     if (this.only !== null) return null;
     const city = this.city;
+    const pk = city.parks && city.parkAt(x, z); if (pk) return pk.over(x, z) ? null : pk.map.water(x, z);
     const ws = city.waterSD(x, z);
     if (ws < 0) {
       if (this.onBridge(x, z)) return null;

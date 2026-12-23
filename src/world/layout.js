@@ -1,5 +1,6 @@
 // City plan: roads, blocks, lots, river, railway, special sites, road graph.
 // Everything is deterministic from the seed so the city is the same each launch.
+import { planParks } from './park/plan.js';
 import { pickHome } from './home.js';
 import { RNG, hashF, valueNoise, clamp } from '../core/rng.js';
 import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
@@ -236,6 +237,7 @@ export function generateLayout(seed = 1337, opt = {}) {
   buildGraph(city);
   indexChunks(city);
   gradeCity(city);
+  planParks(city);
   // with every building on its pad: blade signs clear of the buildings next door
   for (const b of city.buildings) settleSigns(b);
   // the buildings one can walk into (their rooms are carved out of the shells' colliders)

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { U } from './materials.js';
 import { WORLD } from '../world/data.js';
 import { SEA } from '../world/geo.js';
+import { buildParkWater } from '../world/park/ground.js';
 
 export function makeWaterMaterial(deep = '#0c1a20') {
   const uniforms = {
@@ -90,6 +91,7 @@ export function buildWater(city, scene) {
   // ponds have their own level
   const pos = [], idx = [];
   for (const p of city.geo.ponds) {
+    if (p.natural) continue;      // (the parks' lakes have shores: world/park/ground.js)
     const P = p.poly, c = pos.length / 3;
     pos.push(p.x, p.water, p.z);
     for (const q of P) pos.push(q[0], p.water, q[1]);
@@ -104,5 +106,5 @@ export function buildWater(city, scene) {
     ponds = new THREE.Mesh(g, mat);
     scene.add(ponds);
   }
-  return { mat, sea, ponds };
+  return { mat, sea, ponds, parks: buildParkWater(city, scene, mat) };
 }

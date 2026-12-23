@@ -6,9 +6,12 @@ import * as THREE from 'three';
 
 const hex = (h) => { const c = new THREE.Color(h).convertSRGBToLinear ? new THREE.Color(h) : new THREE.Color(h); return [c.r, c.g, c.b]; };
 // [day, leaf colour a, leaf colour b, fullness, flowers 0..1]
-const LEAFY = (spring, summer, late, gold, rust, bare = 350, turn = 300) => [
+const mixHex = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+// (fresh spring green, held back a little: beside the lawns it would shine)
+const calm = (spring, summer) => [mixHex(spring[0], summer[0], 0.45), mixHex(mixHex(spring[1], summer[1], 0.4), '#7f9a5a', 0.2)];
+const LEAFY = (fresh, summer, late, gold, rust, bare = 350, turn = 300, spring = calm(fresh, summer)) => [
   [0, ...rust, 0, 0], [72, ...spring, 0, 0], [88, ...spring, 0.86, 0], [112, ...spring, 1, 0], [165, ...summer, 1, 0], [262, ...late, 1, 0], [turn, ...late, 1, 0], [turn + 20, ...gold, 1, 0], [turn + 34, ...rust, 0.86, 0], [bare, ...rust, 0, 0]];
-const EVER = (spring, summer, winter) => [[0, ...winter, 1, 0], [80, ...winter, 1, 0], [108, ...spring, 1, 0], [170, ...summer, 1, 0], [300, ...summer, 1, 0], [345, ...winter, 1, 0]];
+const EVER = (fresh, summer, winter, spring = calm(fresh, summer)) => [[0, ...winter, 1, 0], [80, ...winter, 1, 0], [108, ...spring, 1, 0], [170, ...summer, 1, 0], [300, ...summer, 1, 0], [345, ...winter, 1, 0]];
 const BLOOM = (a, b, from, to, winter = ['#4a6a34', '#6f8c48']) => [[0, ...winter, 1, 0], [from - 6, a, b, 1, 0], [from + 3, a, b, 1, 1], [to - 6, a, b, 1, 1], [to + 4, a, b, 1, 0], [320, a, b, 1, 0]];
 // flowers that are only there for a while: they come up, bloom and go
 const SHOW = (a, b, from, to) => [[0, a, b, 0, 0], [from - 8, a, b, 0, 0], [from, a, b, 1, 1], [to, a, b, 1, 1], [to + 8, a, b, 0, 0]];
@@ -32,6 +35,7 @@ export const PALETTES = {
   bamboo: { days: EVER(['#8cac44', '#b8cc64'], ['#5c8c38', '#94b850'], ['#6c8c3c', '#a0b058']), bark: '#7f9a4c' },
   box: { days: EVER(['#7a9f3e', '#a8c258'], ['#42702e', '#76a044'], ['#4a6c32', '#729046']), bark: '#5a4e40' },
   laurel: { days: EVER(['#6c9638', '#98b84e'], ['#33622a', '#62903e'], ['#3a602e', '#628640']), bark: '#5a4e40' },
+  yew: { days: EVER(['#5c8636', '#8aa84a'], ['#2f5a2b', '#58803a'], ['#34562f', '#587a3c']), bark: '#5a4e40' },
   azPink: { days: BLOOM('#447030', '#76a044', 86, 146), c: ['#d8447e', '#f69ac0'], bark: '#5a4e40' },
   azWhite: { days: BLOOM('#487432', '#7ca448', 90, 150), c: ['#e4dcd8', '#ffffff'], bark: '#5a4e40' },
   azRed: { days: BLOOM('#406c2e', '#709a42', 88, 148), c: ['#c02a3a', '#f0606c'], bark: '#5a4e40' },
