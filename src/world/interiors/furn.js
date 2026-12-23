@@ -465,7 +465,10 @@ export function tableLamp(ib, x, z, y, o = {}) {
 }
 // Pendant hanging at height y (bottom of the shade). o: { shade, col, light, i, range, grp, glow }
 // shade: 'cone' | 'globe' | 'drum' | 'paper' | 'dome' | 'bulb' | 'andon'
+// (where lamps hang low: the camera of a scene keeps clear of them, shop/camera.js)
+export function lampAt(ib, x, z, y) { const F = ib.v && ib.v.F; if (F && y < 2.4) (ib.lamps || (ib.lamps = [])).push([F.wx(x, z), F.oy + ib.r.y0 + y + 0.14, F.wz(x, z)]); }
 export function pendant(ib, x, z, y, o = {}) {
+  lampAt(ib, x, z, y);
   const r = ib.r, p = ib.at(x, z, 0, r.y0), mb = ib.mb, top = r.y1 - r.y0, s = o.shade || 'cone', col = o.col || '#2a2a2a';
   ib.m(L.METAL).hex('#202020');
   mb.rod(0, y + 0.16, 0, 0, top, 0, 0.004, 0.004, 5, false);

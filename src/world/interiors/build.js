@@ -686,7 +686,7 @@ export function makeMeshes(ib, doors, mats) {
 // for whoever works there and floor before it one can walk to. The desk with the till wins, then
 // whatever is nearest to where the layout says one orders. Fills ib.till (as a shop's), and puts
 // one thing to use there: the menu (act 'menu').
-const EATS = { cafe: 1, restaurant: 1, food: 1, bar: 1, club: 1, lounge: 1 };
+const EATS = { cafe: 1, restaurant: 1, food: 1, bar: 1, club: 1, lounge: 1, konbini: 1 };
 function orderPoint(ib, { free, got, reach, clerks, behind, ok }) {
   const F = ib.v.F, y = F.oy + ib.r.y0, says = ib.items.filter((it) => /^(Order|Counter|Bar|Take a|Ask the bartender|Reception)/.test(it.label || ''));
   let best = null, bs = Infinity;
@@ -799,19 +799,17 @@ function folkPass(ib, { free, got, reach, nx, nz, g, b }) {
   folk.push(...clerks);
   for (const f of ib.folk) if (f.role !== 'clerk' && ok(f.x, f.z, got) && reach(f.x, f.z, 0.3, got) <= 0.2) folk.push(f);
   ib.folk = folk;
-  if (EATS[ib.v.kind]) { orderPoint(ib, { free, got, reach, clerks, behind, ok }); return; }
+  if (EATS[ib.v.kind]) { orderPoint(ib, { free, got, reach, clerks, behind, ok }); browsePass(ib, { got, ok, reach }); return; }
   // where one stands to pay: the nearest floor one can walk to
   if (ib.till) {
     const T = ib.till, x = F.wx(T.x, T.z), z = F.wz(T.x, T.z); let bd = 0.8, at = null;
     for (let k = 0; k < got.length; k++) if (got[k]) { const px = b.x0 + ((k % nx) + 0.5) * g, pz = b.z0 + (((k / nx) | 0) + 0.5) * g, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; at = [px, pz]; } }
     ib.till = at ? { x: at[0], z: at[1], y: F.oy + ib.r.y0, yaw: F.yaw + T.a, h: T.h || 0.98, clerk: clerks.length ? clerks[0] : null } : null;
-    // (a konbini has something to eat at the till as well)
-    if (ib.till && (ib.v.kind === 'konbini' || ib.v.kind === 'minimart')) { const t = ib.till; ib.items.unshift({ x: t.x + Math.sin(t.yaw) * 0.45, y: t.y + 1.05, z: t.z + Math.cos(t.yaw) * 0.45, r: 1.25, act: 'menu', label: 'Order' }); }
   }
   browsePass(ib, { got, ok, reach });
 }
 // before the shelves and racks of a shop: where customers stand who look at what is there
-const WARES = { konbini: 1, minimart: 1, store: 1, boutique: 1, vintage: 1, clothing: 1, gallery: 1, atrium: 1 };
+const WARES = { konbini: 1, store: 1, boutique: 1, vintage: 1, clothing: 1, gallery: 1, atrium: 1 };
 function browsePass(ib, { got, ok, reach }) {
   if (!WARES[ib.v.kind]) return; const F = ib.v.F, y0 = F.oy + ib.r.y0, L = ib.folk.filter((f) => f.role !== 'clerk'), T = ib.till, d = ib.v.doors[0], dx = d ? F.wx((d.x0 + d.x1) / 2, d.z) : 1e9, dz = d ? F.wz((d.x0 + d.x1) / 2, d.z) : 1e9; if (L.length >= 10) return;
   const S = [...ib.cols].filter((c) => c.t === 0 && c.y0 < y0 + 0.5 && c.y1 > y0 + 0.7 && c.y1 < y0 + 2.7 && Math.max(c.x1 - c.x0, c.z1 - c.z0) < 9), off = PR_W + 0.13; const at = [];

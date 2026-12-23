@@ -12,9 +12,9 @@ export class Choice {
   // opts: [{ label, sub, icon, no: why not }]
   ask(title, sub, opts, fn) {
     this.opts = opts; this.fn = fn; this.at = Math.max(0, opts.findIndex((o) => !o.no)); const q = (s) => this.el.querySelector(s); q('.q b').textContent = title; q('.q span').textContent = sub || '';
-    q('.os').innerHTML = opts.map((o) => `<button${o.no ? ' disabled' : ''}><i>${svgIcon(o.icon, 30)}</i><b>${esc(o.label)}</b><span>${esc(o.no || o.sub || '')}</span></button>`).join(''); [...q('.os').children].forEach((b, i) => { b.onclick = () => this.pick(i); b.onmouseenter = () => { if (!opts[i].no) { this.at = i; this.mark(); } }; }); this.mark(); this.g.hud.show('ask');
+    q('.os').innerHTML = opts.map((o) => `<button${o.no ? ' disabled' : ''}><i>${svgIcon(o.icon, 30)}</i><b>${esc(o.label)}</b><span>${esc(o.no || o.sub || '')}</span></button>`).join(''); [...q('.os').children].forEach((b, i) => { b.onclick = () => this.pick(i); b.onmouseenter = () => { if (!opts[i].no) { this.at = i; this.mark(); } }; }); this.mark(); this.g.hud.show('ask'); document.body.classList.add('asking');
   }
   mark() { [...this.el.querySelectorAll('.os button')].forEach((b, i) => b.classList.toggle('on', i === this.at)); }
   move(d) { const n = this.opts.length; for (let k = 1; k <= n; k++) { const i = (this.at + d * k + n * k) % n; if (!this.opts[i].no) { this.at = i; break; } } this.mark(); }
-  pick(i) { const o = this.opts[i]; if (!o || o.no || !this.isOpen) return; const f = this.fn; this.fn = null; this.g.hud.show(null); if (f) f(i); }
+  pick(i) { const o = this.opts[i]; if (!o || o.no || !this.isOpen) return; const f = this.fn; this.fn = null; this.g.hud.show(null); document.body.classList.remove('asking'); if (f) f(i); }
 }

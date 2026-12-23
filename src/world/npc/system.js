@@ -428,7 +428,7 @@ export class People {
     const p = this.pool.pop() || { local: new Float32Array(NB * 12), k: {}, kt: {}, look: [0, 0], posed: false };
     for (const key in p.k) p.k[key] = 0;
     for (const key in p.kt) p.kt[key] = 0;
-    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false; p.hold = null; p.duty = false; p.pushT = 0; p.hit = null; p.knockAt = -99; p.sh = null; p.mate = null; p.dish = null; p.glass = null; p.held = 0; p.wants = 0; p.late = 0; p.toStop = null;
+    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.met = p.blind = null; p.blindT = 0; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false; p.hold = null; p.duty = false; p.pushT = 0; p.hit = null; p.knockAt = -99; p.sh = null; p.mate = null; p.dish = null; p.glass = null; p.held = 0; p.wants = 0; p.late = 0; p.toStop = null;
     this.wear(p, best);
     p.seed2 = rnd() * 10; p.ph = rnd(); p.v = 0; p.vx = 0; p.vz = 0;
     p.vp = 1.28 * best.pace * (0.92 + rnd() * 0.16) * (E.rain > 0.3 ? 1.08 : 1);
@@ -1023,7 +1023,7 @@ export class People {
     if (p.v < 0.6 || p.hit || this.time - (p.knockAt || -99) < 8) return; const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     for (const q of this.close(p.x, p.z)) {
       if (q === p || q.gone || q.hit || (p.grp && p.grp === q.grp) || Math.abs(q.y - p.y) > 0.8 || this.time - (q.knockAt || -99) < 8) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 2 * BODY.r + 0.02 || d < 1e-3 || dx * fx + dz * fz < 0.2 * d) continue;
-      const v = (fx * p.v - (q.vx || 0)) * dx / d + (fz * p.v - (q.vz || 0)) * dz / d; if (v < 1.05) continue; if (this.knock(q, dx / d, dz / d, Math.max(1.3, v), p)) this.knock(p, -dx / d, -dz / d, 1.2, q); return;
+      let v = (fx * p.v - (q.vx || 0)) * dx / d + (fz * p.v - (q.vz || 0)) * dz / d; if (v < 1.05) continue; if (rnd() < 0.25) v *= 1.7; if (this.knock(q, dx / d, dz / d, Math.max(1.3, v), p)) this.knock(p, -dx / d, -dz / d, 1.2, q); return;
     }
   }
 
@@ -1050,7 +1050,7 @@ export class People {
       case 'work': case 'shop': case 'aisle': case 'wait': case 'duty': case 'dance': this.rooms.step(p, dt); break;
     }
     if (p.gone) return;
-    if (p.dist < 26 && !p.duty) this.brush(p);
+    if (p.dist < 46 && !p.duty) this.brush(p);
     // weights for the pose
     const K = p.kt;
     const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge' || p.st === 'aisle';
@@ -1133,8 +1133,10 @@ export class People {
       for (const q of G.members) if (q !== p && q.sd === sd && (p.s - q.s) * p.dir > 4) vT = Math.min(vT, 0.5);
     }
     let da = this.ahead(p, fx, fz, 2.2, 0.42);
-    // (some have only eyes for their phone)
-    if (da < 1.2 && p.id % 5 === 0 && p.kt.phone > 0.5 && this._who && this._who.st && this.time - (p.knockAt || -99) > 20) da = 9;
+    // (now and then two who come towards each other don't see it in time; those with their phone more often)
+    const w = this._who;
+    if (da < 2.2 && w && w.st && w !== p.met && p.dist < 45) { p.met = w; if (!w.hit && w.st === 'walk' && w.v > 0.6 && Math.cos(w.yaw - p.yaw) < 0.3 && (!G || G !== w.grp) && this.time - (p.knockAt || -99) > 20 && this.time - (w.knockAt || -99) > 20 && rnd() < (p.kt.phone > 0.5 || w.kt.phone > 0.5 ? 0.4 : 0.13)) { p.blind = w; w.blind = p; w.met = p; p.blindT = w.blindT = this.time + 2.2; } }
+    const blind = p.blind && this.time < p.blindT && !p.blind.hit; if (blind) { p.lt = p.l; p.think = Math.max(p.think, 0.2); if (w === p.blind) da = 9; }
     if (da < 2.2) {
       const q = this._who;
       const qv = q && q !== 'player' && q.st === 'walk' && q.dir === p.dir ? q.v : 0;

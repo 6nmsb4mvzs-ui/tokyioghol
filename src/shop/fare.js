@@ -346,7 +346,7 @@ export const FOOD = {
   bostoncream: ['Custard doughnut', 'カスタードドーナツ', 'Boston', 2.2, 'donut', { k: 'filled', c: '#4a2212' }, 'Chocolate lid, custard heart'],
   malasada: ['Malasada', 'マラサダ', 'Honolulu', 2.2, 'donut', { k: 'filled', c: '#e8b868' }, 'Rolled in sugar'],
   // ---------------------------------------------------------------- konbini and boxes
-  hotcase: ['Fried chicken fillet', 'フライドチキン', 'Tokyo', 1.8, P, { r: 0.08, top: [['schnitzel', 0, 0]] }, 'From the hot case by the till'],
+  hotcase: ['Fried chicken fillet', 'フライドチキン', 'Tokyo', 1.8, P, { r: 0.115, top: [['schnitzel', 0, 0]] }, 'From the hot case by the till'],
   makunouchi: ['Makunouchi bento', '幕の内弁当', 'Tokyo', 4.5, 'box', { top: [['fillet', 0.045, -0.035], ['omelet', 0.035, 0.03], ['spinach', 0.08, 0.03]] }, 'Salmon, egg, a bit of everything'],
   karaagebento: ['Karaage bento', '唐揚げ弁当', 'Tokyo', 4, 'box', { top: [['fry', 0.04, -0.025], ['fry', 0.06, 0.02], ['pickle', 0.085, -0.045]] }, 'Fried chicken on rice'],
   noribento: ['Nori bento', 'のり弁', 'Tokyo', 3.5, 'box', { col: '#2a2a2a', top: [['cod', 0.045, -0.02], ['pickle', 0.05, 0.035]] }, 'White fish, nori, soy'],

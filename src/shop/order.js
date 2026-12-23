@@ -53,7 +53,7 @@ export class Order {
   update(dt, skip) {
     this.clean(dt); const S = this.on; if (!S) return; const g = this.g, P = g.player, T = S.T, C = P.script; S.t += dt; S.all += dt; const t = S.t, t0 = t - dt, hit = (x) => t0 < x && t >= x;
     if (g.interiors.inside !== S.v && S.all > 1 && S.ph !== 'end') { this.stop(); return; }
-    if (S.ph !== 'ask' && t > 28) { this.jump(S); return; } if (skip && S.all > 0.5 && !/^(walk|turn|pay|ask)$/.test(S.ph)) { this.jump(S); return; }
+    if (S.ph !== 'ask' && t > 28) { this.jump(S); return; } const may = S.all > 0.5 && !/^(walk|turn|pay|ask)$/.test(S.ph); this.co.hint(may); if (skip && may) { this.jump(S); return; }
     switch (S.ph) {
       case 'walk': if (S.walk.step(dt, C)) this.to(S, 'turn'); break;
       case 'turn': if (this.co.turn(dt, T, t)) { this.to(S, 'pay'); P.anim.playEmote('card', true); this.co.watch(S.B); } break;

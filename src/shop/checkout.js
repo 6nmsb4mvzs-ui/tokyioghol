@@ -31,7 +31,9 @@ export class Checkout {
     const g = this.g, P = g.player; if (P.anim.board.active) return 'Get off the board first.'; if (P.seat) g.interiors.standUp(P); const I = P.anim.items; if (I.held || I.meal.on) I.stowNow(); if (P.anim.gear.smoking) P.anim.gear.stopSmoke(P.anim.lastS || {}, 'instant'); P.anim.gear.stopPhone(true); if (P.anim.emoting) P.anim.stopEmote(); if (P.auto) P.auto = null; return null;
   }
   begin() { const P = this.g.player; this.shown = false; P.script = { dx: 0, dz: 0, len: 0 }; this.v0 = P.view = { yaw: P.yaw, pitch: P.pitch, dist: P.dist }; document.body.classList.add('scene'); }
-  over() { const P = this.g.player; P.script = null; this.cam.end(); if (P.view === this.v0) P.view = null; this.v0 = null; this.bag.visible = this.card.visible = false; this.g.input.frozen = false; document.body.classList.remove('scene'); }
+  over() { const P = this.g.player; P.script = null; this.cam.end(); if (P.view === this.v0) P.view = null; this.v0 = null; this.bag.visible = this.card.visible = false; this.g.input.frozen = false; document.body.classList.remove('scene'); this.hint(false); }
+  // the small line that says that E skips the rest
+  hint(on) { if (on === this.hinted) return; this.hinted = on; const e = document.getElementById('skip'); if (e) e.classList.toggle('on', on); }
   // the camera on whoever is behind the counter and the player in front of it (walk: still on the way there)
   watch(B, walk = null) {
     const g = this.g, T = B.till, P = g.player, c = g.people.rooms.clerk(B.v); if (walk && walk.rest > 3.2) return false; if (this.shown) return true; this.shown = true;

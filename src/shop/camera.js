@@ -18,20 +18,25 @@ export class SceneCam {
     for (const p of P.people) {
       if (p.gone || skip.includes(p) || Math.abs(p.x - c.x) > 5 || Math.abs(p.z - c.z) > 5 || Math.abs(p.y - c.y + 1.4) > 2.2) continue;
       const near = Math.hypot(p.x - c.x, p.z - c.z); if (near < 0.75) w += 3; const t = clamp(((p.x - c.x) * dx + (p.z - c.z) * dz) / L, 0, 1); if (t > 0.94) continue;
-      const d = Math.hypot(c.x + dx * t - p.x, c.z + dz * t - p.z), top = p.y + (p.st === 'sit' ? (p.seat || 0.45) + 0.84 : 1.66), y = c.y + (b.y - c.y) * t; if (d < 0.38 && y < top) w += d < 0.28 ? 1.25 : 0.9; else if (d < 0.38 && c.y + (b.y - 0.45 - c.y) * t < top) w += 0.45;
+      const d = Math.hypot(c.x + dx * t - p.x, c.z + dz * t - p.z), top = p.y + (p.st === 'sit' ? (p.seat || 0.45) + 0.98 : 1.76), y = c.y + (b.y - c.y) * t; if (d < 0.42 && y < top) w += d < 0.3 ? 1.9 : 1.3; else if (d < 0.38 && c.y + (b.y - 0.45 - c.y) * t < top) w += 0.45;
     } return w;
+  }
+  // a lamp hanging before the lens or in the way
+  hung(c, b) {
+    const I = this.g.interiors, B = I && I.inside && I.built.get(I.inside.id), Q = B && B.lamps; if (!Q) return 0; let w = 0; const dx = b.x - c.x, dy = b.y - c.y, dz = b.z - c.z, L = dx * dx + dy * dy + dz * dz || 1;
+    for (const [x, y, z] of Q) { const t = clamp(((x - c.x) * dx + (y - c.y) * dy + (z - c.z) * dz) / L, 0, 1), d = Math.hypot(c.x + dx * t - x, (c.y + dy * t - y) * 0.9, c.z + dz * t - z); if (d < 0.36) w += t < 0.45 ? 2 : 1.2; } return w;
   }
   // two: [{ x, y, z, yaw }, { x, y, z, yaw }] the faces (yaw: where they look); o: { skip: [people], also: [points], look: () => point, cut, near }
   frame(two, o = {}) {
     const g = this.g, P = g.player, cam = g.camera, [a, b] = two, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, my = (a.y + b.y) / 2, floor = o.y ?? P.pos.y, ax = Math.atan2(b.x - a.x, b.z - a.z), sep = Math.hypot(b.x - a.x, b.z - a.z), skip = o.skip || [];
     let best = null, bs = -1e9; const here = cam.position;
-    for (const side of [1, -1]) for (const th of [80, 60, 100, 40, 120, 25, 145]) for (const D of [2.5, 2.1, 3, 1.7, 1.35]) for (const h of [1.5, 1.8, 2.1]) {
+    for (const side of [1, -1]) for (const th of [80, 60, 100, 40, 120, 25, 132, 145]) for (const D of [2.5, 2.1, 3, 1.7, 1.35]) for (const h of [1.5, 1.8, 2.1]) {
       const y = ax + side * th * Math.PI / 180, c = { x: mx + Math.sin(y) * D, y: floor + h, z: mz + Math.cos(y) * D };
       const cl = this.col.clearance(c.x, c.y, c.z, 0.34); if (cl < 0.2) continue;
       let s = (cl - 0.2) * 2 - Math.abs(th - 75) * 0.009 - Math.abs(D - 2.4) * 0.35 - Math.abs(h - 1.62) * 0.35;
       // both within the picture
       const u = Math.atan2(a.x - c.x, a.z - c.z), v = Math.atan2(b.x - c.x, b.z - c.z), w = Math.abs(wrapA(u - v)); if (w > 1.02) s -= (w - 1.02) * 4;
-      for (const q of two) { if (!this.clear(c, q, 0.04, 0.2)) s -= 3; if (!this.clear(c, { x: q.x, y: q.y - 0.42, z: q.z }, 0.03, 0.24)) s -= 0.8; s -= this.crowd(c, q, skip) * 1.1; }
+      for (const q of two) { if (!this.clear(c, q, 0.04, 0.2)) s -= 3; if (!this.clear(c, { x: q.x, y: q.y - 0.42, z: q.z }, 0.03, 0.24)) s -= 0.8; s -= this.crowd(c, q, skip) * 1.1 + this.hung(c, q); }
       for (const q of two) if (q.yaw !== undefined) s += 0.62 * Math.cos(Math.atan2(c.x - q.x, c.z - q.z) - q.yaw);
       if (o.also) for (const q of o.also) if (!this.clear(c, q, 0.03, 0.15)) s -= 0.7;
       // rather on the side one is already on

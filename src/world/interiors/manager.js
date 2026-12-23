@@ -541,7 +541,7 @@ export class Interiors {
     for (const it of ib.items) it.v = v;
     for (const st of ib.seats) st.v = v;
     return {
-      v, group: mm.group, meshes: mm.meshes, togs: mm.togs, stand: mm.stand, cabs: ib.cabs || null, cols: ib.cols, lights: ib.lights, seats: ib.seats, items: ib.items, emit: ib.emit,
+      v, group: mm.group, meshes: mm.meshes, togs: mm.togs, stand: mm.stand, cabs: ib.cabs || null, cols: ib.cols, lights: ib.lights, lamps: ib.lamps || null, seats: ib.seats, items: ib.items, emit: ib.emit,
       folk: ib.folk, nav: ib.nav, till: ib.till, inner, slot: -1, floor: ib.floor || KINDS[v.kind].floor,
       // what is served here, and the dishes standing about (shop/order.js, shop/table.js)
       int: mm.int, glass: mm.glass, plates: ib.plates, card: { fare: (ib.C && ib.C.c && ib.C.c.fare) || (ib.T && ib.T.fare) || null, key: (ib.C && ib.C.key) || (ib.T && ib.T.id) || null, say: ib.menuSay || '' },

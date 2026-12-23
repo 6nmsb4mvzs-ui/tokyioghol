@@ -167,8 +167,8 @@ export class Player {
       return;
     }
     this.hardT = Math.max(0, this.hardT - dt);
-    // the umbrella, the board, the emotes, the items in the bag and the drugs are picked on the
-    // selection wheels (ui/wheel.js), which set the requests below or call boardKey / emote
+    // the umbrella, the board, the things in the bag and the drugs are picked in the bag menu
+    // (ui/wheel.js), which sets the requests below or calls boardKey
     // the camera comes round to show her face when she sits down or leans on a wall (until the
     // mouse moves it)
     if (this.camSwing !== undefined) {
@@ -728,12 +728,14 @@ export class Input {
       if (document.pointerLockElement) document.exitPointerLock();
     };
     document.addEventListener('pointerlockerror', () => {});
-    document.addEventListener('pointerlockchange', () => { this.captured = document.pointerLockElement === el; if (this.captured) clearTimeout(this.lockT); });
+    document.addEventListener('pointerlockchange', () => { this.captured = document.pointerLockElement === el; this.lockAt = performance.now(); if (this.captured) clearTimeout(this.lockT); });
     el.addEventListener('mousedown', () => { if (this.enabled && !this.captured) this.requestLock(true); });
     // a key press counts as a gesture too (not Escape, which opens the menu)
     addEventListener('keydown', (e) => { if (this.enabled && !this.captured && !this.free && e.code !== 'Escape' && this.wantLock && this.wantLock()) this.requestLock(true); });
     addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
+      // (just after the mouse was taken some browsers report the way to the middle of the window as a movement)
+      if (this.captured && !NB && performance.now() - (this.lockAt || 0) < 120 && Math.abs(e.movementX) + Math.abs(e.movementY) > 120) return;
       if (this.captured && !NB) { this.lookX += e.movementX; this.lookY += e.movementY; }
       else if (this.free) {
         this.lookX += e.movementX || 0; this.lookY += e.movementY || 0;

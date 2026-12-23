@@ -108,7 +108,7 @@
 
   /* the clothes on a rail, and the wardrobe at home (ui/rail.js) */
   #shop { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; justify-content: flex-end; user-select: none; -webkit-user-select: none; color: var(--txt);
-    background: linear-gradient(to top, rgba(7, 6, 12, 0.94) 0%, rgba(8, 7, 14, 0.86) 34%, rgba(8, 7, 14, 0.4) 56%, rgba(8, 7, 14, 0) 72%); }
+    background: linear-gradient(to top, rgba(7, 6, 12, 0.94) 0%, rgba(8, 7, 14, 0.86) 34%, rgba(8, 7, 14, 0.62) 58%, rgba(8, 7, 14, 0.42) 72%, rgba(8, 7, 14, 0) 90%); }
   #shop.home { background: linear-gradient(to top, rgba(7, 6, 12, 0.95) 0%, rgba(8, 7, 14, 0.88) 38%, rgba(8, 7, 14, 0.25) 56%, rgba(8, 7, 14, 0) 64%); }
   #shop.home .st span, #shop.home .sr { color: #e6e2ee; }
   #shop.home .sh > * { padding: 7px 12px; border-radius: 12px; background: rgba(10, 9, 16, 0.55); }
@@ -116,9 +116,10 @@
   body.shopping #minimap, body.shopping #hints, body.shopping #district, body.shopping #clock, body.shopping #prompt { opacity: 0 !important; }
   @keyframes shopin { from { opacity: 0; transform: translateY(18px); } }
   #shop .sh { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 clamp(18px, 5vw, 72px); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+  #shop .st { min-width: 0; max-width: 640px; }
   #shop .st b { display: block; font-size: 24px; font-weight: 750; color: #fff; }
   #shop .st span { font-size: 12.5px; color: var(--dim); }
-  #shop .sr { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--dim); }
+  #shop .sr { display: flex; flex: none; margin-left: 28px; white-space: nowrap; align-items: center; gap: 18px; font-size: 13px; color: var(--dim); }
   #shop .mo { font-size: 15px; font-weight: 700; color: #ffd98a; font-variant-numeric: tabular-nums; }
   #shop .bg em { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: -1px; }
   #shop .bg s { width: 10px; height: 13px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.35); }
@@ -166,7 +167,9 @@
   #ask .os button.on { background: var(--acc); border-color: #fff; transform: translateY(-3px); } #ask .os button.on span, #ask .os button.on i { color: #fff; }
   #ask .os button:disabled { opacity: 0.45; cursor: default; }
   #ask .ky { font-size: 11.5px; color: var(--faint); }
-  body.scene #minimap, body.scene #hints, body.scene #district, body.scene #clock, body.scene #prompt { opacity: 0 !important; }
+  body.scene #minimap, body.scene #hints, body.scene #district, body.scene #clock, body.scene #prompt, body.scene #weather, body.bag #note, body.asking #note, body.asking #skip { opacity: 0 !important; }
+  #skip { position: absolute; right: 26px; bottom: 24px; font-size: 12px; color: var(--dim); opacity: 0; transition: opacity 0.35s; }
+  #skip.on { opacity: 0.85; }
   @media (max-height: 640px) { #shop .ky { display: none; } #shop .info { margin-bottom: 8px; } #shop .st b { font-size: 19px; } }
 
   /* the buttons in a lift, and the floor display of a ride */
@@ -362,6 +365,7 @@
   <div id="wp"></div>
   <canvas id="minimap" width="360" height="360"></canvas>
   <div id="hints"></div>
+  <div id="skip"><kbd>E</kbd> skip</div>
   <div id="toast"></div>
   <div id="note"></div>
   <div id="prompt"></div>

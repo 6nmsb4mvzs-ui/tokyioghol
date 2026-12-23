@@ -111,8 +111,8 @@ export function menuOf(v, e = {}) {
     // a guest from another bar
     const other = Object.keys(B).filter((q) => q !== k && q !== 'club'); add(some(r, words(B[other[Math.floor(r() * other.length)]][0]), 1 + Math.floor(r() * 2)));
   } else {
-    let k = K[e.fare] || (v.kind === 'konbini' ? K.konbini : v.kind === 'cafe' ? K.coffee : K.set), must = '', n = null; const L = BY_LOOK[e.key]; if (L) { must = L[0]; k = L[1]; n = L[2]; }
-    for (const [re, q, m] of BY_NAME) if (re.test(name)) { if (q) { k = K[q]; must = ''; n = null; } if (m) must = m + ' ' + must; break; }
+    const mart = v.kind === 'konbini'; let k = mart ? K.konbini : K[e.fare] || (v.kind === 'cafe' ? K.coffee : K.set), must = '', n = null; const L = !mart && BY_LOOK[e.key]; if (L) { must = L[0]; k = L[1]; n = L[2]; }
+    for (const [re, q, m] of BY_NAME) if (!mart && re.test(name)) { if (q) { k = K[q]; must = ''; n = null; } if (m) must = m + ' ' + must; break; }
     add(words(must)); add(some(r, words(k[0]), must ? 3 : 9)); add(some(r, words(k[1]), (n ?? k[2]) + Math.floor(r() * 2))); if (k[4]) add(some(r, words(k[3]), k[4] - (r() < 0.35 && k[4] > 1 ? 1 : 0))); add(some(r, words(k[5]), k[6]));
   }
   const all = ids.map((id) => BYFOOD.get(id)), f = all.filter((it) => !it.drink), dr = all.filter((it) => it.drink), list = [...f, ...dr], tabs = f.length && dr.length ? [['all', 'All'], ['food', 'Food'], ['drink', 'Drinks']] : [['all', 'All']];
