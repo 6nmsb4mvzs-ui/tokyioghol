@@ -15,21 +15,44 @@ const HEAR = 140;          // how far a car is heard (m)
 // a muffled source: lowpass cutoff for a muffling amount 0..1
 const mufF = (m) => 18000 * Math.pow(420 / 18000, m);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-// engine note per kind (small engines buzz higher, the box truck's diesel lower)
-const PITCH = { kei: 1.25, keivan: 1.2, keitruck: 1.2, compact: 1.08, sedan: 0.95, wagon: 0.98, minivan: 0.92, taxi: 0.9, tallTaxi: 0.95, van: 0.8, utility: 0.82, boxtruck: 0.66 };
+// What an engine sounds like: a waveform one working cycle (two turns of the crank) long. Its
+// cylinders firing one after the other give the main tone and its overtones; what lies between
+// is the layout's own beat: the burble of a V8, the off-beat boxer, the smooth straight six,
+// the hard rasp of a rotary. [cylinders, how fast the overtones fall off, { extra order: level }]
+const LAYOUT = {
+  i2: [2, 0.8, { 1: 0.7, 3: 0.4 }],
+  i3: [3, 0.95, { 1: 0.14, 2: 0.2, 4: 0.16 }],
+  i4: [4, 0.95, { 2: 0.36, 6: 0.3, 10: 0.2 }],
+  i6: [6, 0.8, { 3: 0.34, 9: 0.34, 15: 0.2 }],
+  v6: [6, 0.95, { 2: 0.14, 3: 0.5, 4: 0.24, 9: 0.3 }],
+  b4: [4, 0.95, { 1: 0.3, 2: 0.75, 3: 0.4, 5: 0.32, 6: 0.42, 7: 0.2 }],
+  b6: [6, 0.72, { 3: 0.6, 9: 0.5, 15: 0.3 }],
+  v8: [8, 0.95, { 1: 0.16, 2: 0.4, 3: 0.24, 4: 0.85, 5: 0.28, 6: 0.36, 10: 0.3, 12: 0.42 }],
+  v10: [10, 0.75, { 5: 0.7, 15: 0.5, 2: 0.1 }],
+  v12: [12, 0.75, { 6: 0.5, 3: 0.12, 18: 0.4 }],
+  r2: [4, 0.42, { 2: 0.24, 1: 0.1, 6: 0.22 }],
+  ev: [1, 2.4, {}],
+};
+const layoutOf = (S) => { const m = /^([a-z]+)(\d*)/.exec(S.eng), k = S.ev ? 'ev' : (m[1][0] === 'w' ? 'v' : m[1][0]) + m[2]; return LAYOUT[k] ? k : 'i4'; };
+// how loud its exhaust is: an everyday car purrs, a tuned one does not
+const loudOf = (S) => (S.ev ? 0.12 : 1) * (0.62 + Math.min(0.5, S.ps / 900) + (S.kit.tuned ? 0.55 : 0) + (S.rotary ? 0.15 : 0) + (S.diesel ? 0.2 : 0)) * (S.D.lux ? 0.62 : 1);
+const sharpOf = (S) => (S.D.lux ? 0.6 : S.kit.tuned ? 1.5 : S.pw > 150 ? 1.25 : 1) * (S.rotary ? 1.25 : 1);
+// the tone (cycles a second of that waveform) at these revs
+const cycle = (S, rpm) => (S.ev ? 60 + rpm * 0.075 : rpm / 120);
 
 export class CarSound {
   constructor(A) {
     this.A = A;
     const c = A.ctx;
     this.voices = [];
+    this.waves = new Map();
     for (let i = 0; i < VOICES; i++) this.voices.push(this.voice(false));
     this.own = this.voice(true);
     this.scanT = 0;
     // the horn: two square tones a third apart through the trumpet's band
     const hb = A.bp(900, 0.9);
     this.hornG = c.createGain(); this.hornG.gain.value = 0;
-    for (const f of [415, 520]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(hb); o.start(); }
+    this.hornO = [415, 520].map((f) => { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(hb); o.start(); return o; });
     hb.connect(this.hornG); this.hornG.connect(this.own.pan);
     // rain on the roof, heard from inside
     const rs = c.createBufferSource(); rs.buffer = A.noise; rs.loop = true;
@@ -55,12 +78,12 @@ export class CarSound {
       s.start(0, Math.random() * 1.5);
       return g;
     };
-    // the engine: the firing note and its half (the uneven beat of a few cylinders)
-    const o1 = c.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 30;
-    const o2 = c.createOscillator(); o2.type = 'square'; o2.frequency.value = 15;
-    const ef = c.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 400; ef.Q.value = 1.6;
+    // the engine: its waveform twice, a hair apart (no two cycles are quite alike)
+    const o1 = c.createOscillator(), o2 = c.createOscillator();
+    o1.frequency.value = 8; o2.frequency.value = 8.05;
+    const ef = c.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 400; ef.Q.value = 1.1;
     const eng = c.createGain(); eng.gain.value = 0;
-    const o2g = c.createGain(); o2g.gain.value = 0.45;
+    const o2g = c.createGain(); o2g.gain.value = 0.5;
     o1.connect(ef); o2.connect(o2g); o2g.connect(ef); ef.connect(eng); eng.connect(out);
     o1.start(); o2.start();
     const road = src(A.brown, [A.lp(380)]);
@@ -72,8 +95,28 @@ export class CarSound {
       v.sqF = A.bp(1500, 14);
       v.squeal = src(A.noise, [v.sqF]);
       v.wind = src(A.noise, [A.bp(520, 0.5)]);
+      // the turbo's whistle
+      v.tuO = c.createOscillator(); v.tuO.type = 'sine'; v.tuO.frequency.value = 3000; v.tuG = c.createGain(); v.tuG.gain.value = 0;
+      v.tuO.connect(v.tuG); v.tuG.connect(out); v.tuO.start();
     }
     return v;
+  }
+
+  // the waveform of this engine, set on a voice
+  setEngine(vo, S) {
+    const k = layoutOf(S);
+    if (vo.lay === k) return;
+    vo.lay = k;
+    let w = this.waves.get(k);
+    if (!w) {
+      const [n, fall, extra] = LAYOUT[k], N = 97, re = new Float32Array(N), im = new Float32Array(N);
+      for (let h = 1; h < N; h++) {
+        const a = (h % n === 0 ? Math.pow(h / n, -fall) : 0) + (extra[h] || 0) + (k === 'ev' ? 0 : 0.03 / Math.sqrt(h)), ph = h * h * 0.37;
+        re[h] = a * Math.cos(ph); im[h] = a * Math.sin(ph);
+      }
+      this.waves.set(k, w = this.A.ctx.createPeriodicWave(re, im));
+    }
+    vo.o1.setPeriodicWave(w); vo.o2.setPeriodicWave(w);
   }
 
   update(dt, g) {
@@ -123,39 +166,58 @@ export class CarSound {
       const car = vo.car;
       if (!car || !T.cars.includes(car)) { vo.car = null; vo.out.gain.setTargetAtTime(0, now, 0.3); continue; }
       A.place(vo.pan, car.x, car.y + 0.6, car.z);
-      const v = car.v, pk = PITCH[car.kind] || 1;
-      const pull = car.accNow > 0.25 ? 1 : 0;
-      // a gear's worth of revs: up through first and second, then settling
-      const gk = v < 4 ? v / 4 : v < 8.5 ? (v - 4) / 4.5 : v < 13 ? (v - 8.5) / 4.5 : 1;
-      const f = (26 + (pull ? 46 : 26) * gk + v * 2.2) * pk;
-      vo.o1.frequency.setTargetAtTime(f, now, 0.2); vo.o2.frequency.setTargetAtTime(f * 0.5, now, 0.2);
-      vo.ef.frequency.setTargetAtTime(240 + f * (pull ? 4 : 2.4), now, 0.25);
-      vo.eng.gain.setTargetAtTime((0.05 + pull * 0.07 + gk * 0.02) * (car.kind === 'boxtruck' ? 1.4 : 1), now, 0.25);
+      const S = car.S, v = car.v;
+      this.setEngine(vo, S);
+      const pull = car.accNow > 0.25 ? 1 : 0, hot = S.kit.tuned || S.pw > 150 ? 1 : 0;
+      // the gears: up where a driver like this one shifts, down when the revs fall away
+      const at = (q) => v / S.wheel.r * S.gears[q] * 9.549, up = S.rpmMax * (0.36 + pull * 0.16 + hot * 0.14);
+      if (vo.gear === undefined || vo.gear >= S.gears.length || vo.gCar !== car) { vo.gCar = car; vo.gear = 0; while (vo.gear < S.gears.length - 1 && at(vo.gear) > up) vo.gear++; }
+      else if (vo.gear < S.gears.length - 1 && at(vo.gear) > up) vo.gear++;
+      else if (vo.gear > 0 && at(vo.gear) < S.rpmMax * 0.2) vo.gear--;
+      const rpm = Math.max(S.idle, at(vo.gear)), k = rpm / S.rpmMax, ld = loudOf(S);
+      // (a tuned engine does not sit still at idle)
+      const f = cycle(S, rpm) * (hot && v < 0.5 ? 1 + 0.05 * Math.sin(now * 9 + car.seed) * Math.sin(now * 3.7) : 1);
+      vo.o1.frequency.setTargetAtTime(f, now, 0.12); vo.o2.frequency.setTargetAtTime(f * 1.006, now, 0.12);
+      vo.ef.frequency.setTargetAtTime((260 + k * 1500 * (0.4 + pull * 0.8)) * sharpOf(S), now, 0.2);
+      vo.eng.gain.setTargetAtTime((0.1 + pull * 0.12 + k * 0.08) * ld, now, 0.2);
       vo.road.gain.setTargetAtTime(Math.min(0.28, v * 0.022), now, 0.3);
       vo.hiss.gain.setTargetAtTime(wet * Math.min(0.32, v * 0.03), now, 0.3);
       vo.muf.frequency.setTargetAtTime(mufF(shut), now, 0.15);
       vo.out.gain.setTargetAtTime(0.9 * (1 - 0.45 * shut), now, 0.3);
     }
-    this.ownCar(V, T, g, now, cab, wet);
+    this.ownCar(V, T, g, now, cab, wet, dt);
     // rain drumming on the roof, inside
     this.roofG.gain.setTargetAtTime(V ? (g.weather ? g.weather.rain : 0) * 0.09 * T.indoorK * (g.player.fp ? 1 : 0.4) : 0, now, 0.4);
     for (const e of ev) this.event(e, g, L, V, shut);
   }
 
   // the player's car: engine on its revs and throttle, intake, squeal, wind, horn
-  ownCar(V, T, g, now, cab, wet) {
+  ownCar(V, T, g, now, cab, wet, dt) {
     const vo = this.own;
     if (!V) { vo.out.gain.setTargetAtTime(0, now, 0.25); this.hornG.gain.setTargetAtTime(0, now, 0.03); return; }
     const S = V.S, au = Math.abs(V.u);
     A_place(this.A, vo.pan, V, g, cab);
-    const k = V.rpm / S.rpmMax, th = V.engine ? V.throttle : 0;
-    const f = (V.rpm / 60) * 2 * (PITCH[V.kind] || 1) * 0.9;
-    vo.o1.frequency.setTargetAtTime(f, now, 0.04); vo.o2.frequency.setTargetAtTime(f * 0.5, now, 0.04);
-    vo.ef.frequency.setTargetAtTime(220 + f * (1.8 + th * 3.5) + k * 500, now, 0.06);
-    const shifting = V.shiftT > 0 ? 0.55 : 1;
-    vo.eng.gain.setTargetAtTime(V.engine ? (0.1 + th * 0.2 + k * 0.08) * shifting : 0, now, 0.05);
-    vo.intakeF.frequency.setTargetAtTime(300 + f * 3, now, 0.08);
-    vo.intake.gain.setTargetAtTime(V.engine ? th * (0.05 + k * 0.08) : 0, now, 0.06);
+    this.setEngine(vo, S);
+    const k = V.rpm / S.rpmMax, th = V.engine ? V.throttle : 0, ld = loudOf(S), sh = sharpOf(S);
+    const f = cycle(S, V.rpm) * (S.kit.tuned && th < 0.05 && au < 0.6 ? 1 + 0.045 * Math.sin(now * 9) * Math.sin(now * 3.7) : 1);
+    vo.o1.frequency.setTargetAtTime(f, now, 0.03); vo.o2.frequency.setTargetAtTime(f * 1.005, now, 0.03);
+    vo.ef.frequency.setTargetAtTime((240 + k * 1300 + th * (700 + k * 2600)) * sh, now, 0.05);
+    const shifting = V.shiftT > 0 ? 0.45 : 1;
+    vo.eng.gain.setTargetAtTime(V.engine ? (0.15 + th * 0.24 + k * 0.12) * shifting * ld : 0, now, 0.04);
+    vo.intakeF.frequency.setTargetAtTime(S.diesel ? 1700 : 320 + V.rpm * 0.11, now, 0.08);
+    vo.intake.gain.setTargetAtTime(V.engine && !S.ev ? (S.diesel ? 0.05 + th * 0.05 : th * (0.03 + k * 0.09) * sh) : 0, now, 0.06);
+    const bo = S.turbo && V.engine ? V.boost : 0;
+    vo.tuO.frequency.setTargetAtTime(2600 + bo * 3800 + k * 1800, now, 0.12);
+    vo.tuG.gain.setTargetAtTime(bo * bo * (S.kit.tuned ? 0.012 : 0.005), now, 0.1);
+    // off the throttle at high revs: a loud exhaust crackles
+    if (this.wasTh > 0.6 && th < 0.15 && k > 0.55 && (S.kit.tuned || S.rotary || S.ps > 400) && !S.ev) this.pops = 2 + (Math.random() * 4 | 0);
+    this.wasTh = th > 0.6 ? th : th < 0.15 ? 0 : this.wasTh || 0;
+    if (this.pops > 0 && Math.random() < dt * 14) {
+      this.pops--;
+      const q = V.fwd(), z = S.zMin, pan = this.A.at(V.x + q[0] * z, V.y + 0.35, V.z + q[1] * z, 3, this.A.master), a = (0.1 + Math.random() * 0.16) * ld * (1 - cab * 0.6);
+      this.A.burst(240 + Math.random() * 200, 0.8, 0.07, a, 'lowpass', 0, pan); this.A.burst(1500 + Math.random() * 900, 1, 0.03, a * 0.4, 'bandpass', 0, pan);
+      setTimeout(() => pan.disconnect(), 400);
+    }
     vo.road.gain.setTargetAtTime(Math.min(0.32, au * 0.02), now, 0.2);
     vo.hiss.gain.setTargetAtTime(wet * Math.min(0.35, au * 0.028), now, 0.2);
     // tyres: sliding, or the brakes biting at a crawl
@@ -168,6 +230,7 @@ export class CarSound {
     vo.muf.frequency.setTargetAtTime(mufF(cab * 0.32), now, 0.1);
     vo.out.gain.setTargetAtTime(0.75, now, 0.2);
     this.hornG.gain.setTargetAtTime(T.hornOn ? 0.09 : 0, now, 0.015);
+    if (T.hornOn) { const h = hornOf(S); this.hornO[0].frequency.value = 415 * h; this.hornO[1].frequency.value = 520 * h; }
   }
 
   // a one-shot in the world (at the own car: direct; elsewhere: through the street)
@@ -184,9 +247,9 @@ export class CarSound {
     switch (e.type) {
       case 'horn': {
         // a short double toot, or one long blast after a knock
-        const v = 0.07;
-        if (e.long) { Tn(415, 412, 1.1, v, 'square'); Tn(520, 516, 1.1, v, 'square'); }
-        else for (const t of [0, 0.32]) { Tn(415, 414, 0.22, v, 'square', t); Tn(520, 518, 0.22, v, 'square', t); }
+        const v = 0.07, h = e.S ? hornOf(e.S) : 1, a = 415 * h, b = 520 * h;
+        if (e.long) { Tn(a, a * 0.993, 1.1, v, 'square'); Tn(b, b * 0.993, 1.1, v, 'square'); }
+        else for (const t of [0, 0.32]) { Tn(a, a * 0.997, 0.22, v, 'square', t); Tn(b, b * 0.997, 0.22, v, 'square', t); }
         break;
       }
       case 'crash': {
@@ -210,11 +273,21 @@ export class CarSound {
         B(140, 0.9, 0.22, 0.45, 'lowpass'); B(1600, 2.5, 0.04, 0.12, 'bandpass', 0.005); B(320, 1, 0.12, 0.15, 'lowpass', 0.02);
         break;
       case 'engineStart':
+        // an electric car only says that it is ready
+        if (e.S && e.S.ev) { Tn(784, 784, 0.16, 0.05); Tn(1175, 1175, 0.4, 0.05, 'sine', 0.13); break; }
         // the starter turning it over, then the engine catching and settling to idle
         for (let i = 0; i < 6; i++) Tn(150 + i * 6, 160 + i * 6, 0.1, 0.06, 'sawtooth', i * 0.1);
         B(90, 0.8, 0.5, 0.35, 'lowpass', 0.62); Tn(60, 34, 0.7, 0.12, 'sawtooth', 0.62);
         break;
+      case 'blow': {
+        // the turbo's pressure let off: a sneeze, on a tuned car a flutter with it
+        const v = clamp(e.v || 0.6, 0.2, 1) * (e.loud ? 1 : 0.35);
+        B(3400, 0.8, 0.28, 0.11 * v); B(6200, 0.7, 0.2, 0.06 * v, 'highpass');
+        if (e.loud) for (let i = 0; i < 6; i++) B(1500 - i * 90, 2.5, 0.035, 0.09 * v * (1 - i * 0.12), 'bandpass', 0.05 + i * 0.045);
+        break;
+      }
       case 'engineOff':
+        if (e.S && e.S.ev) break;
         Tn(36, 22, 0.45, 0.1, 'sawtooth'); B(80, 0.8, 0.3, 0.12, 'lowpass', 0.05);
         break;
       case 'shift':
@@ -226,6 +299,8 @@ export class CarSound {
   }
 }
 
+// small cars toot, big ones honk
+function hornOf(S) { return clamp(1.32 - S.mass / 4600, 0.72, 1.18); }
 // the own car's voice: at the engine bay from outside, in the cabin from inside
 function A_place(A, pan, V, g, cab) {
   if (cab > 0.5 && g.player.fp) { const L = g.camera.position; A.place(pan, L.x + 0.1, L.y - 0.6, L.z + 0.1); return; }

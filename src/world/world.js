@@ -23,9 +23,8 @@ import { buildRailStatic, buildRailDetail } from './rail.js';
 import { dressChunkJob } from './dress.js';
 import { hydrant, utilityCabinet, garbagePoint, jizo, planter, noticeBoard, bikeRack, roadworks, signalController, delineator, parkingMeter } from './props2.js';
 import { scooter, parking } from './vehicles.js';
+import { parkedCar, meetCar } from './traffic/mix.js';
 
-// the traffic's car kinds for the kerbside kinds of the street dressing
-const PARK_KINDS = { taxi: ['taxi', 'taxi', 'tallTaxi'], truck: ['keitruck', 'keitruck', 'utility'], kei: ['kei', 'kei', 'keivan'], van: ['keivan', 'van', 'van'], sedan: ['sedan', 'compact', 'sedan', 'minivan', 'compact'], wagon: ['wagon', 'wagon', 'minivan'] };
 import { pole, span, drop, facadePoint, blockAt, catenary, hung } from './cables.js';
 import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
 import { slopeDetail, stepsZone } from './slopes.js';
@@ -34,6 +33,8 @@ import { skatepark } from './sites.js';
 import { frontClutter } from './clutter.js';
 import { WILD, perch, perchWire } from './wildlife/spots.js';
 import { openAir, wireHits } from './near.js';
+
+const MEET = new Set(['port', 'harbor', 'industrial', 'seaside', 'suburb']);
 
 const CURB = 0.14;
 // street lamps per district: [brightness, colour] (null keeps each lamp's own colour)
@@ -1501,14 +1502,17 @@ export class World {
     }
   }
 
-  // a car parked at (x, z) facing yaw: one of the traffic's kinds for the old kerbside kind,
-  // a paint variant (the random stream is used as the old static cars used it)
+  // a car parked at (x, z) facing yaw: which one, by the kind of space and the district
+  // (traffic/mix.js; the random stream is used as the old static cars used it)
   parkCar(x, z, yaw, kind, prng) {
-    const kinds = PARK_KINDS[kind] || PARK_KINDS.sedan;
     const a = prng.int(0, 1000), b = prng.int(0, 1000);
     const key = Math.round(x * 2) + ',' + Math.round(z * 2);
     if (this.parked.has(key)) return;
-    const sp = { key, x, z, yaw, kind: kinds[a % kinds.length], seed: b % 8, gone: false };
+    const d = this.city.districtAt(x, z);
+    // here and there by the water and among the works the tuned cars gather
+    const h = Math.sin(Math.floor(x / 130) * 12.9898 + Math.floor(z / 130) * 78.233) * 43758.5453, meet = d && MEET.has(d.type) && kind !== 'taxi' && h - Math.floor(h) < 0.32 && a % 10 < 8;
+    const P = meet ? meetCar(a / 1001, b / 1001) : parkedCar(kind, d && d.type, a / 1001, b / 1001);
+    const sp = { key, x, z, yaw, kind: P.kind, seed: P.seed, gone: false };
     this.parked.set(key, sp);
     this.parkedNew.push(sp);
   }

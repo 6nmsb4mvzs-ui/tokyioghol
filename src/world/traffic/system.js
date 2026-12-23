@@ -26,15 +26,19 @@
 //
 // Performance: cars live only within SIM_R of the player (pooled, spawned out of sight, taken
 // away beyond DESPAWN_R), the far ones think every third frame, each lane piece knows the cars
-// on it (finding the car ahead is a short list), bodies switch to a low-detail mesh in the
-// distance and cast shadows only close up, wheels and lamps are instanced, all headlight glow
-// is one dynamic buffer, and models are built a few milliseconds a frame as they are needed.
+// on it (finding the car ahead is a short list), bodies come in three levels of detail and
+// cast shadows only close up, wheels and lamps are instanced, all headlight glow is one
+// dynamic buffer, and models are built a few milliseconds a frame as they are needed (and
+// given up again when they have not been seen for a while).
 import * as THREE from 'three';
-import { makeCityMaterial, makeInteriorMaterial, makeGlowMaterial, U } from '../../gfx/materials.js';
+import { makeCityMaterial, makeInteriorMaterial, makeSignMaterial, makeGlowMaterial, U } from '../../gfx/materials.js';
 import { vehicleMat } from '../transit/system.js';
+import { carPaint, carCabin, cabinLight } from './paint.js';
+import { Tyres } from './tyres.js';
 import { signalState } from '../signals.js';
 import { LaneNet, laneOffsets, drivable, other, turnOf, RANK } from './lanes.js';
-import { buildCar, KINDS, MIX, wheelGeometry } from './models.js';
+import { carPick, buildCar, buildLevel, buildStep, dropLevel, wheelGeo, wheelFar, caliperGeo, wheelMatrix, linear, RIM_NAMES } from './models.js';
+import { roadCar, parkedCar, known } from './mix.js';
 import { Vehicle } from './drive.js';
 import { RNG } from '../../core/rng.js';
 import { LAYER_REFLECT } from '../visibility.js';
@@ -44,18 +48,18 @@ const DESPAWN_R = 245;
 const SPAWN_MIN = 75;       // new cars appear no closer than this...
 const VIEW_SAFE = 165;      // ...and out of view when closer than this
 const FAR_R = 140;          // beyond this a car thinks every third frame
-const FULL_R = 95;          // full body (wheels, lamps) within this of the camera
-const LOD_R = 300;          // a low-detail body out to here
+const NEAR_R = 34;          // every detail (lettering, rims) within this of the camera
+const FULL_R = 95;          // wheels, lamps and the main shapes out to here
+const LOD_R = 300;          // a simple body out to here
 const SHADOW_R = 48;
 const COL_R = 40;           // colliders for cars this close to the player
 const PARK_R = 240;         // parked cars shown within this of the camera
-const RIG_R = 24;           // parked cars this close to the player get their cabin
+const RIG_R = 14;           // parked cars this close to the player get their cabin
 const GLOW_R = 230;
 const STEER_RATIO = 2.4;    // steering wheel turns per road wheel turn (visually)
-const SEEDS = 8;
 const MAXN = { low: 22, medium: 36, high: 50, ultra: 64 };
 const DCLASS = {
-  office: 'business', towers: 'business', upscale: 'business',
+  office: 'business', towers: 'upscale', upscale: 'upscale',
   neon: 'nightlife', entertainment: 'nightlife',
   residential: 'homes', suburb: 'homes', oldtown: 'homes', seaside: 'homes',
   industrial: 'works', harbor: 'works', port: 'works',
@@ -63,7 +67,10 @@ const DCLASS = {
 };
 // cars per metre of lane (at the busiest hour)
 const KDENS = { arterial: 0.016, street: 0.0065, lane: 0.0025 };
-const ACC = { kei: 1.7, compact: 2.1, sedan: 2.4, wagon: 2.2, minivan: 1.9, taxi: 2.1, tallTaxi: 1.9, van: 1.6, keivan: 1.5, keitruck: 1.4, utility: 1.4, boxtruck: 1.1 };
+// how hard a driver pulls away and how fast they like to go, by what is under the bonnet
+// (kilowatts per tonne: a small van 40, a taxi 60, a Silvia 115, a supercar 330)
+const accOf = (S) => Math.min(4.2, (S.D.box || S.D.bed ? 0.7 : 1.05) + S.pw / 72) * (S.taxi ? 0.95 : 1);
+const hasteOf = (S) => (S.D.box ? 0.86 : S.D.bed || S.kei ? 0.92 : 0.95) + clamp((S.pw - 80) / 420, 0, 0.42);
 
 const _v = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
 const _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
@@ -79,7 +86,7 @@ export function busy(cls, h) {
   const base = h < 5 ? 0.22 : h < 7 ? 0.22 + (h - 5) * 0.39 : h < 9.5 ? 1.0 : h < 16.5 ? 0.8 : h < 19.5 ? 1.0 : h < 23 ? 0.75 - (h - 19.5) * 0.12 : 0.33 - (h - 23) * 0.11;
   const night = h >= 20 || h < 4;
   switch (cls) {
-    case 'business': return base * (night ? 0.75 : 1.15);
+    case 'business': case 'upscale': return base * (night ? 0.75 : 1.15);
     case 'nightlife': return night ? Math.max(base, 0.55) * 1.45 : base * 0.85;
     case 'homes': return base * 0.4;
     case 'works': return h >= 6 && h < 19 ? base * 0.85 : base * 0.3;
@@ -90,11 +97,12 @@ export function busy(cls, h) {
 // the city material on instanced meshes (the wheels): world position and normal through the
 // instance's matrix too
 function instancedMat() {
-  const m = vehicleMat(makeCityMaterial(false));
+  const m = carPaint(vehicleMat(makeCityMaterial(false)));
   const ob = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     ob(s, r);
     s.vertexShader = '#ifdef USE_INSTANCING\n#define INSTM instanceMatrix\n#else\n#define INSTM mat4(1.0)\n#endif\n' + s.vertexShader
+      .replace('#include <color_vertex>', 'vColor = color; if (color.a < 0.995) vColor.rgb *= instanceColor.rgb; vColor.a = 1.0;')
       .replace(/modelMatrix \* vec4\(transformed, 1\.0\)/g, 'modelMatrix * INSTM * vec4(transformed, 1.0)')
       .replace(/mat3\(modelMatrix\) \* objectNormal/g, 'mat3(modelMatrix) * mat3(INSTM) * objectNormal');
   };
@@ -110,10 +118,11 @@ export class Traffic {
     this.T = this.city.terrain;
     this.net = new LaneNet(this.city, game.transit ? game.transit.xings : []);
     this.mats = {
-      ext: vehicleMat(makeCityMaterial(false)),
-      int: vehicleMat(makeInteriorMaterial()),
+      ext: carPaint(vehicleMat(makeCityMaterial(false))),
+      int: carCabin(vehicleMat(makeInteriorMaterial())),
       glass: new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide }),
       wheel: instancedMat(),
+      tx: makeSignMaterial(game.atlas),
       lamp: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide }),
       glow: makeGlowMaterial(false),
     };
@@ -121,10 +130,9 @@ export class Traffic {
     this.group = new THREE.Group();
     this.group.name = 'traffic';
     game.scene.add(this.group);
-    this.models = new Map();      // 't:kind:seed' traffic, 'p:' parked, 'd:' drivable builds
-    this.buildQ = []; this.queued = new Set();
-    this.pools = new Map();       // model key -> { full: [], lod: [] }
-    this.rigs = new Map();        // drivable key -> [rig]
+    this.models = new Map();      // 'mode:kind:seed' -> model (its levels made as needed)
+    this.want = []; this.keepT = 5;
+    this.pool = []; this.txPool = []; this.rigPool = [];
     this.cars = []; this.spare = []; this.nextId = 1;
     this.spotGrid = new Map(); this.spotGen = 1; this.nearSpots = []; this.nearT = 0; this.shownSpots = new Set();
     this.spotCols = new Set();
@@ -149,56 +157,66 @@ export class Traffic {
     this.prepEdges();
     this.setupInstances();
     this.setupGlow();
-    // one variant of every kind ready before play (the rest are built as they are needed)
-    for (const k of Object.keys(KINDS)) this.model(k, 0, true, true);
+    this.tyres = new Tyres(this.group);
     this.setupWarm();
   }
 
   // ---------------------------------------------------------------- models
-  model(kind, seed, lit = true, now = false) {
-    const key = (lit ? 't:' : 'p:') + kind + ':' + seed;
-    const M = this.models.get(key);
-    if (M) return M;
-    if (now) return this.build(key, kind, seed, false, lit);
-    this.queue(key, kind, seed, false, lit);
-    return null;
+  // mode: 'lit' (traffic: the lamps come on at dusk), 'up' (the same with its pop-up lamps
+  // raised), 'park' (dark), 'open' (see-through, with a cabin and a door that opens)
+  model(kind, seed, mode = 'lit') {
+    const key = mode + ':' + kind + ':' + seed;
+    let M = this.models.get(key);
+    if (!M) this.models.set(key, (M = buildCar(kind, seed, mode)));
+    return M;
   }
-  // a drivable build (made at once: the player is getting in)
-  drivableModel(kind, seed) {
-    const key = 'd:' + kind + ':' + seed;
-    return this.models.get(key) || this.build(key, kind, seed, true, false);
+  // the car's body at level q (0 near, 1, 2 far), or the nearest there is while that is made
+  level(M, q, d) {
+    M.used[q] = this.clock;
+    if (M.lv[q]) return M.lv[q];
+    const w = this.want;
+    if (!M.asked) { M.asked = true; M.askQ = q; M.askD = d; w.push(M); }
+    else if (q < M.askQ || d < M.askD) { M.askQ = Math.min(q, M.askQ); M.askD = d; }
+    return M.lv[1] && q !== 1 ? M.lv[1] : M.lv[2] || M.lv[0];
   }
-  wantDrivable(kind, seed) {
-    const key = 'd:' + kind + ':' + seed, M = this.models.get(key);
-    if (!M) this.queue(key, kind, seed, true, false);
-    return M || null;
-  }
-  queue(key, kind, seed, drv, lit) {
-    if (this.queued.has(key)) return;
-    this.queued.add(key);
-    this.buildQ.push({ key, kind, seed, drv, lit });
-  }
-  build(key, kind, seed, drv, lit) {
-    const M = buildCar(kind, seed, drv, lit);
-    M.key = key;
-    this.models.set(key, M);
-    this.queued.delete(key);
-    this.stats.builds++;
+  // the drivable build, when it is ready (made in small steps); now: made at once
+  openModel(kind, seed, now = false) {
+    const M = this.model(kind, seed, 'open');
+    M.used[0] = this.clock;
+    if (now) while (!buildStep(M));
+    else if (!M.lv[0]) { if (!M.asked) { M.asked = true; M.askQ = 0; M.askD = 5; this.want.push(M); } return null; }
     return M;
   }
   runBuilds(ms) {
-    const t0 = performance.now();
-    while (this.buildQ.length && performance.now() - t0 < ms) {
-      const q = this.buildQ.shift();
-      if (!this.models.has(q.key)) this.build(q.key, q.kind, q.seed, q.drv, q.lit);
+    const t0 = performance.now(), w = this.want;
+    while (w.length && performance.now() - t0 < ms) {
+      // the simple bodies first (something to see), then the nearest
+      let bi = 0, bs = Infinity;
+      for (let i = 0; i < w.length; i++) { const M = w[i], s = M.askD + (M.lv[2] || M.mode === 'open' ? 1000 : 0); if (s < bs) { bs = s; bi = i; } }
+      const M = w[bi];
+      let done = true;
+      if (M.mode === 'open') done = buildStep(M);
+      else if (!M.lv[2] && M.askQ) { buildLevel(M, 2); M.used[2] = this.clock; done = M.askQ === 2; }
+      else buildLevel(M, M.askQ);
+      this.stats.builds++;
+      if (done) { M.asked = false; w[bi] = w[w.length - 1]; w.pop(); }
     }
   }
-  // a traffic build of this kind: the variant asked for when it is ready, else any that is
-  anyModel(kind) {
-    const seed = Math.floor(this.rng.next() * SEEDS);
-    let M = this.model(kind, seed);
-    for (let s = 0; !M && s < SEEDS; s++) M = this.models.get('t:' + kind + ':' + s);
-    return M || this.model(kind, 0, true, true);
+  // what has not been seen for a while is given up (the oldest first, beyond a fair stock)
+  tidy() {
+    const T = this.clock, KEEP = [26, 44, 90, 7], N = [0, 0, 0, 0], L = [[], [], [], []];
+    for (const [key, M] of this.models) {
+      if (M.pin || M.asked || M.gen) continue;
+      let any = false;
+      for (let q = 0; q < 3; q++) if (M.lv[q]) { any = true; const c = M.mode === 'open' ? 3 : q; N[c]++; if (T - M.used[q] > 12 && !M.rigs) L[c].push([M.used[q], M, q]); }
+      if (!any && T - Math.max(...M.used) > 30 && !M.rigs) this.models.delete(key);
+    }
+    for (let c = 0; c < 4; c++) {
+      let over = N[c] - KEEP[c];
+      if (over <= 0) continue;
+      L[c].sort((a, b) => a[0] - b[0]);
+      for (const [, M, q] of L[c]) { if (over-- <= 0) break; dropLevel(M, q); this.stats.dropped = (this.stats.dropped || 0) + 1; }
+    }
   }
 
   // ---------------------------------------------------------------- set-up
@@ -210,7 +228,7 @@ export class Traffic {
       if (!RANK[r.kind]) continue;
       const x = (e.a.x + e.b.x) / 2, z = (e.a.z + e.b.z) / 2;
       const d = this.city.districtAt(x, z);
-      const E = { e, x, z, cls: DCLASS[d && d.type] || 'mixed', nl: laneOffsets(r).length, dirs: r.kind === 'lane' ? 1 : 2, kd: KDENS[r.kind], narrow: r.kind === 'lane', art: r.kind === 'arterial', w: 0 };
+      const E = { e, x, z, cls: DCLASS[d && d.type] || 'mixed', dt: d && d.type, nl: laneOffsets(r).length, dirs: r.kind === 'lane' ? 1 : 2, kd: KDENS[r.kind], narrow: r.kind === 'lane', art: r.kind === 'arterial', w: 0 };
       this.edgeInfo.push(E);
       const k = gkey(x, z, 64);
       let a = this.edgeGrid.get(k);
@@ -219,20 +237,26 @@ export class Traffic {
     }
   }
   setupInstances() {
-    this.NW = 760; this.NL = 520;
-    this.wheels = new THREE.InstancedMesh(wheelGeometry(), this.mats.wheel, this.NW);
-    this.wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.wheels.frustumCulled = false; this.wheels.count = 0;
-    this.wheels.castShadow = true; this.wheels.receiveShadow = true;
-    this.wheels.layers.enable(LAYER_REFLECT);
-    this.group.add(this.wheels);
-    this.lampsI = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.mats.lamp, this.NL);
-    this.lampsI.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.lampsI.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.NL * 3), 3);
-    this.lampsI.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    this.lampsI.frustumCulled = false; this.lampsI.count = 0;
-    this.lampsI.layers.enable(LAYER_REFLECT);
-    this.group.add(this.lampsI);
+    // one instanced mesh per rim design (near), one of simple wheels (further off), one of
+    // brake calipers, and the lamps that go on and off (square and round)
+    const inst = (geo, mat, n, shadow) => {
+      const I = new THREE.InstancedMesh(geo, mat, n);
+      I.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      I.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      I.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      I.frustumCulled = false; I.count = 0; I.max = n; I.visible = false;
+      I.castShadow = !!shadow; I.receiveShadow = !!shadow;
+      I.layers.enable(LAYER_REFLECT);
+      this.group.add(I);
+      return I;
+    };
+    this.rims = new Map();
+    for (const r of RIM_NAMES) this.rims.set(r, inst(wheelGeo(r), this.mats.wheel, 160, true));
+    this.farWheels = inst(wheelFar(), this.mats.wheel, 700, false);
+    this.calipers = inst(caliperGeo(), this.mats.wheel, 160, false);
+    this.lampsI = inst(new THREE.PlaneGeometry(1, 1), this.mats.lamp, 420, false);
+    this.lampsC = inst(new THREE.CircleGeometry(0.5, 14), this.mats.lamp, 260, false);
+    this.insts = [...this.rims.values(), this.farWheels, this.calipers, this.lampsI, this.lampsC];
   }
   setupGlow() {
     const N = this.GN = 1600;
@@ -257,12 +281,13 @@ export class Traffic {
     this.group.add(this.glow);
     this.gn = 0;
   }
-  // a hidden mesh of every material and kind, for the shader warm-up
+  // a hidden mesh of every material, for the shader warm-up
   setupWarm() {
-    const M = this.drivableModel('compact', 0);
+    const M = this.openModel('ae86', 1, true); M.pin = true;
     this.warm = new THREE.Group(); this.warm.visible = false;
     const add = (geo, mat, cast) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.position.y = -900; m.castShadow = !!cast; this.warm.add(m); };
-    add(M.ext, this.mats.ext, true); add(M.int, this.mats.int); add(M.glass, this.mats.glass);
+    add(M.lv[0], this.mats.ext, true); add(M.int, this.mats.int); add(M.glass, this.mats.glass);
+    if (M.tx) add(M.tx, this.mats.tx);
     this.group.add(this.warm);
   }
 
@@ -278,8 +303,8 @@ export class Traffic {
     let a = this.spotGrid.get(sp.cell);
     if (!a) this.spotGrid.set(sp.cell, (a = []));
     a.push(sp);
-    sp.S = KINDS[sp.kind];
-    sp.m = null; sp.full = null; sp.lodM = null; sp.rig = null; sp.colsIn = false;
+    sp.pick = carPick(sp.kind, sp.seed); sp.S = sp.pick.S;
+    sp.m = null; sp.body = null; sp.tx = null; sp.q = 2; sp.rig = null; sp.colsIn = false;
     this.spotGen++;
     this.nearT = 0;
   }
@@ -332,74 +357,79 @@ export class Traffic {
   }
 
   // ---------------------------------------------------------------- bodies
-  pool(key) { let p = this.pools.get(key); if (!p) this.pools.set(key, (p = { full: [], lod: [] })); return p; }
-  newMesh(geo, key) {
-    const m = new THREE.Mesh(geo, this.mats.ext);
-    m.matrixAutoUpdate = false;
-    m.castShadow = false; m.receiveShadow = true;
-    m.layers.enable(LAYER_REFLECT);
-    m.userData.key = key;
-    this.group.add(m);
+  mesh(geo, mat, parent, o = {}) {
+    const m = new THREE.Mesh(geo, mat);
+    m.matrixAutoUpdate = !!o.auto;
+    m.castShadow = !!o.cast; m.receiveShadow = !!o.recv;
+    if (o.order) m.renderOrder = o.order;
+    if (o.reflect) m.layers.enable(LAYER_REFLECT);
+    parent.add(m);
     return m;
   }
-  // show a body (an AI car or a parked one: b.m its matrix) at distance d with model M
+  // show a body (an AI car or a parked one: b.m its matrix) at distance d with model M; the
+  // level it is seen at (with a little slack, so it does not flicker between two)
   showBody(b, d, M) {
-    const wantFull = d < FULL_R, wantLod = !wantFull && d < LOD_R;
-    if (b.full && b.full.userData.key !== M.key) this.dropBody(b);
-    if (b.lodM && b.lodM.userData.key !== M.key) this.dropBody(b);
-    if (wantFull && !b.full) { b.full = this.pool(M.key).full.pop() || this.newMesh(M.ext, M.key); b.full.visible = true; }
-    else if (!wantFull && b.full) { b.full.visible = false; this.pool(b.full.userData.key).full.push(b.full); b.full = null; }
-    if (wantLod && !b.lodM) { b.lodM = this.pool(M.key).lod.pop() || this.newMesh(M.lod, M.key); b.lodM.visible = true; b.lodM.receiveShadow = false; }
-    else if (!wantLod && b.lodM) { b.lodM.visible = false; this.pool(b.lodM.userData.key).lod.push(b.lodM); b.lodM = null; }
-    if (b.full) { b.full.matrix.copy(b.m); b.full.matrixWorldNeedsUpdate = true; b.full.castShadow = d < SHADOW_R; }
-    if (b.lodM) { b.lodM.matrix.copy(b.m); b.lodM.matrixWorldNeedsUpdate = true; }
+    if (d > LOD_R) { this.dropBody(b); return; }
+    const s = b.body ? 1.08 : 1;
+    b.q = d < NEAR_R * (b.q === 0 ? s : 1) ? 0 : d < FULL_R * (b.q === 1 ? s : 1) ? 1 : 2;
+    const geo = this.level(M, b.q, d);
+    if (!geo) { this.dropBody(b); return; }
+    let m = b.body;
+    if (!m) { m = b.body = this.pool.pop() || this.mesh(geo, this.mats.ext, this.group, { recv: true, reflect: true }); m.visible = true; }
+    if (m.geometry !== geo) m.geometry = geo;
+    m.matrix.copy(b.m); m.matrixWorldNeedsUpdate = true;
+    m.castShadow = d < SHADOW_R; m.receiveShadow = b.q < 2;
+    const tx = b.q === 0 && geo === M.lv[0] ? M.tx : null;
+    if (tx) {
+      let w = b.tx;
+      if (!w) { w = b.tx = this.txPool.pop() || this.mesh(tx, this.mats.tx, this.group, { recv: true }); w.visible = true; }
+      if (w.geometry !== tx) w.geometry = tx;
+      w.matrix.copy(b.m); w.matrixWorldNeedsUpdate = true;
+    } else if (b.tx) { b.tx.visible = false; this.txPool.push(b.tx); b.tx = null; }
   }
   dropBody(b) {
-    if (b.full) { b.full.visible = false; this.pool(b.full.userData.key).full.push(b.full); b.full = null; }
-    if (b.lodM) { b.lodM.visible = false; this.pool(b.lodM.userData.key).lod.push(b.lodM); b.lodM = null; }
+    if (b.body) { b.body.visible = false; this.pool.push(b.body); b.body = null; }
+    if (b.tx) { b.tx.visible = false; this.txPool.push(b.tx); b.tx = null; }
   }
-  // a drivable car's rig: body, cabin, glass, the driver's door on its hinge, the steering
-  // wheel, the switched lamps and the instruments
+  // a drivable car's rig: body, cabin, glass, lettering, the driver's door on its hinge, the
+  // steering wheel, the switched lamps and the instruments (the meshes are used over again)
   takeRig(M) {
-    const list = this.rigs.get(M.key);
-    let R = list && list.pop();
+    let R = this.rigPool.pop();
     if (!R) {
-      const S = M.S, g = new THREE.Group();
+      const g = new THREE.Group(), E = this.mats.ext;
       g.matrixAutoUpdate = false;
-      const add = (geo, mat, parent, o = {}) => {
-        const m = new THREE.Mesh(geo, mat);
-        m.castShadow = !!o.cast; m.receiveShadow = !!o.recv;
-        if (o.order) m.renderOrder = o.order;
-        if (o.reflect) m.layers.enable(LAYER_REFLECT);
-        parent.add(m);
-        return m;
-      };
-      R = { key: M.key, M, g };
-      R.ext = add(M.ext, this.mats.ext, g, { cast: true, recv: true, reflect: true });
+      R = { g };
+      const add = (geo, mat, parent, o = {}) => this.mesh(geo, mat, parent, { auto: true, ...o });
+      R.ext = add(M.lv[0], E, g, { cast: true, recv: true, reflect: true });
       R.int = add(M.int, this.mats.int, g);
       R.glass = add(M.glass, this.mats.glass, g, { order: 3 });
+      R.tx = add(M.lv[0], this.mats.tx, g, { recv: true });
       R.doorP = new THREE.Group();
-      R.doorP.position.set(-S.hw, 0, S.door[1]);
       g.add(R.doorP);
-      R.door = add(M.door, this.mats.ext, R.doorP, { cast: true, recv: true });
-      R.door.position.set(S.hw, 0, -S.door[1]);
+      R.door = add(M.door, E, R.doorP, { cast: true, recv: true });
+      R.doorTx = add(M.door, this.mats.tx, R.doorP, { recv: true });
       R.doorGl = add(M.doorGlass, this.mats.glass, R.doorP, { order: 3 });
-      R.doorGl.position.set(S.hw, 0, -S.door[1]);
       R.steer = add(M.steer, this.mats.int, g);
-      R.steer.position.set(M.steerAt.x, M.steerAt.y, M.steerAt.z);
       R.steer.rotation.order = 'XYZ';
-      R.lamps = add(M.lamps, this.mats.ext, g, { reflect: true });
-      R.dash = add(M.dash, this.mats.ext, g);
+      R.lamps = add(M.lamps, E, g, { reflect: true });
+      R.dash = add(M.dash, E, g);
       this.group.add(g);
     }
+    const S = M.S;
+    R.M = M; M.rigs = (M.rigs || 0) + 1;
+    R.ext.geometry = M.lv[0]; R.int.geometry = M.int; R.glass.geometry = M.glass; R.door.geometry = M.door; R.doorGl.geometry = M.doorGlass; R.steer.geometry = M.steer; R.lamps.geometry = M.lamps; R.dash.geometry = M.dash;
+    R.tx.visible = !!M.tx; if (M.tx) R.tx.geometry = M.tx;
+    R.doorTx.visible = !!M.doorTx; if (M.doorTx) R.doorTx.geometry = M.doorTx;
+    R.doorP.position.set(-S.hw, 0, S.door[1]);
+    for (const m of [R.door, R.doorTx, R.doorGl]) m.position.set(S.hw, 0, -S.door[1]);
+    R.steer.position.set(M.steerAt.x, M.steerAt.y, M.steerAt.z);
     R.g.visible = true;
     return R;
   }
   putRig(R) {
     R.g.visible = false;
-    let list = this.rigs.get(R.key);
-    if (!list) this.rigs.set(R.key, (list = []));
-    list.push(R);
+    R.M.rigs--; R.M.used[0] = this.clock; R.M = null;
+    this.rigPool.push(R);
   }
   // pose a rig: matrix, door angle, steering wheel, lamps, instruments
   poseRig(R, m, door, steer, lamps, dash) {
@@ -411,45 +441,45 @@ export class Traffic {
   }
 
   // ---------------------------------------------------------------- instances
-  addWheels(m, S, steer, spin) {
-    const W = S.wheel, I = this.wheels;
-    for (let a = 0; a < 2; a++) {
-      const z = a ? W.zr : W.zf, st = a ? 0 : steer, wd = a && W.dual ? W.w * 1.7 : W.w;
-      for (let sd = -1; sd <= 1; sd += 2) {
-        if (I.count >= this.NW) return;
-        _e.set(spin, st, 0, 'YXZ');
-        _q.setFromEuler(_e);
-        _p.set(sd * (S.wx - (wd - W.w) * 0.5), W.r, z);
-        _s.set(wd, W.r, W.r);
-        _m.compose(_p, _q, _s);
-        _m2.multiplyMatrices(m, _m);
-        I.setMatrixAt(I.count++, _m2);
+  // the four wheels of a car (P: its pick), m where they stand (the body leans on its springs,
+  // the wheels do not); near: with its own rims
+  addWheels(m, P, steer, spin, near, spinR = spin) {
+    const S = P.S, W = S.wheel, I = near ? this.rims.get(P.rim) || this.farWheels : this.farWheels, c = P.rimC;
+    _c.setRGB(c[0], c[1], c[2]);
+    for (let a = 0; a < 2; a++) for (let sd = -1; sd <= 1; sd += 2) {
+      for (let k = a && W.dual ? 1 : 0; k >= 0; k--) {
+        if (I.count >= I.max) return;
+        wheelMatrix(_m, S, a, sd, steer, a ? spinR : spin, k * W.wr * 1.1);
+        I.setMatrixAt(I.count, _m2.multiplyMatrices(m, _m));
+        I.setColorAt(I.count++, _c);
+      }
+      const K = this.calipers;
+      if (near && S.cal && K.count < K.max) {
+        wheelMatrix(_m, S, a, sd, steer, 0);
+        K.setMatrixAt(K.count, _m2.multiplyMatrices(m, _m));
+        const q = P.calC || (P.calC = linear(S.cal));
+        K.setColorAt(K.count++, _c.setRGB(q[0], q[1], q[2]));
+        _c.setRGB(c[0], c[1], c[2]);
       }
     }
   }
-  addLamp(m, x, y, z, w, h, back, r, g, b) {
-    const I = this.lampsI;
-    if (I.count >= this.NL) return;
-    _e.set(0, back ? Math.PI : 0, 0, 'YXZ');
+  // a lamp switched on: L its place on the left side ({ x, y, z, w, h, yaw, pitch, c round })
+  addLamp(m, L, sd, r, g, b) {
+    const I = L.c ? this.lampsC : this.lampsI;
+    if (I.count >= I.max) return;
+    _e.set(-L.pitch, sd * L.yaw, 0, 'YXZ');
     _q.setFromEuler(_e);
-    _p.set(x, y, z); _s.set(w, h, 1);
+    _p.set(sd * L.x, L.y, L.z); _s.set(L.w, L.h, 1);
+    _v.set(0, 0, 0.012).applyQuaternion(_q); _p.add(_v);
     _m.compose(_p, _q, _s);
-    _m2.multiplyMatrices(m, _m);
-    I.setMatrixAt(I.count, _m2);
-    I.setColorAt(I.count, _c.setRGB(r, g, b));
-    I.count++;
+    I.setMatrixAt(I.count, _m2.multiplyMatrices(m, _m));
+    I.setColorAt(I.count++, _c.setRGB(r, g, b));
   }
-  // brake lights, indicators, reversing lights of a car (model frame S, matrix m)
+  // brake lights, indicators, reversing lights of a car (S its measures, m its matrix)
   carLamps(m, S, brake, ind, rev, blink) {
-    const L = S.lamps, zr = S.zMin - 0.028, zf = S.prof[S.prof.length - 1][0] + 0.02;
-    const yT = L.yT + L.hT * 0.5, hT = Math.max(0.06, L.hT * 0.7);
-    if (brake) for (let sd = -1; sd <= 1; sd += 2) this.addLamp(m, sd * (S.hw - 0.17), yT, zr, 0.2, hT, true, 4.0, 0.22, 0.1);
-    if (rev) for (let sd = -1; sd <= 1; sd += 2) this.addLamp(m, sd * (S.hw - 0.42), yT, zr, 0.1, hT * 0.8, true, 2.6, 2.6, 2.5);
-    if (ind && blink) {
-      const x = ind * (S.hw - 0.06);
-      this.addLamp(m, x, L.yH + 0.02, zf, 0.1, 0.06, false, 3.4, 1.7, 0.15);
-      this.addLamp(m, x, yT, zr, 0.1, hT * 0.8, true, 3.4, 1.7, 0.15);
-    }
+    if (brake) for (const L of S.brk) for (let sd = -1; sd <= 1; sd += 2) this.addLamp(m, L, sd, 4.0, 0.22, 0.1);
+    if (rev) for (let sd = -1; sd <= 1; sd += 2) this.addLamp(m, S.rev, sd, 2.6, 2.6, 2.5);
+    if (ind && blink) { this.addLamp(m, S.indF, ind, 3.4, 1.7, 0.15); this.addLamp(m, S.indR, ind, 3.4, 1.7, 0.15); }
   }
   // glow: halo sprites and light pools on the road
   glowQuad(x, y, z, ax, az, bx, bz, r, g, b, inten, kind, size) {
@@ -465,15 +495,14 @@ export class Traffic {
   }
   // the headlights (halos and a pool ahead on the road) and the tail lights of a car
   carGlow(m, S, d, brake, k, pool, cabin) {
-    const L = S.lamps, zf = S.prof[S.prof.length - 1][0] + 0.06, zr = S.zMin - 0.06;
+    const F = S.lampF, B = S.lampT, zf = S.zMax, nk = smooth((d - 5) / 30);   // (close up the lamp itself is what one sees)
     const e = m.elements, fx = e[8], fz = e[10];
-    const yT = L.yT + L.hT * 0.5;
     // (from the driver's seat the lamps themselves are out of sight: only the light they throw)
     for (let sd = -1; sd <= 1 && !cabin; sd += 2) {
-      _v.set(sd * (S.hw - 0.2), L.yH + 0.05, zf).applyMatrix4(m);
-      this.glowQuad(_v.x, _v.y, _v.z, 0, 0, 0, 0, 1.0, 0.9, 0.72, 0.85 * k, 3, d < 40 ? 0.32 : 0.45);
-      _v.set(sd * (S.hw - 0.16), yT, zr).applyMatrix4(m);
-      this.glowQuad(_v.x, _v.y, _v.z, 0, 0, 0, 0, 1.0, 0.1, 0.05, (brake ? 1.2 : 0.45) * k, 3, brake ? 0.42 : 0.28);
+      _v.set(sd * F.x, F.y, F.z + 0.05).applyMatrix4(m);
+      this.glowQuad(_v.x, _v.y, _v.z, 0, 0, 0, 0, 1.0, 0.9, 0.72, (0.4 + 0.45 * nk) * k, 3, 0.2 + 0.25 * nk);
+      _v.set(sd * B.x, B.y, B.z - 0.05).applyMatrix4(m);
+      this.glowQuad(_v.x, _v.y, _v.z, 0, 0, 0, 0, 1.0, 0.1, 0.05, (brake ? 0.5 + 0.7 * nk : 0.2 + 0.25 * nk) * k, 3, (brake ? 0.2 : 0.14) + 0.2 * nk);
     }
     if (pool && d < 130) {
       const len = pool > 1 ? 9 : 6, hw = pool > 1 ? 3.4 : 2.6;
@@ -504,16 +533,6 @@ export class Traffic {
     const q = this.g.settings ? this.g.settings.preset : 'high';
     this.target = Math.round(Math.min(MAXN[q] || 46, cap * (1 - 0.15 * this.rain)));
   }
-  pickKind(cls, narrow) {
-    const tab = MIX[narrow ? 'narrow' : cls] || MIX.mixed;
-    const night = this.hour >= 21 || this.hour < 5;
-    const kw = (k) => (night ? (k === 'taxi' || k === 'tallTaxi' ? 1.8 : k === 'boxtruck' || k === 'utility' || k === 'keitruck' ? 0.4 : k === 'van' ? 0.6 : 1) : 1);
-    let tot = 0;
-    for (const k in tab) tot += tab[k] * kw(k);
-    let r = this.rng.next() * tot;
-    for (const k in tab) { r -= tab[k] * kw(k); if (r <= 0) return k; }
-    return 'compact';
-  }
   inView(x, y, z, r) {
     const s = this._sph || (this._sph = new THREE.Sphere());
     s.center.set(x, y + 1, z); s.radius = r;
@@ -538,26 +557,31 @@ export class Traffic {
     for (const o of occ(R)) if (Math.abs(o.s - s) < 15) return false;
     for (const o of this.obstacles(R)) if (s > o.s0 - 12 && s < o.s1 + 7) return false;
     if (R.stopS - s < 8 && R.rule !== 'free') return false;
-    const M = this.anyModel(this.pickKind(E.cls, E.narrow));
-    const car = this.spare.pop() || { m: new THREE.Matrix4(), plan: [], route: [], cols: null, colsIn: false, full: null, lodM: null };
-    this.initCar(car, M, R, s);
+    const P = roadCar(E.cls, E.narrow, this.hour, () => this.rng.next());
+    // (not the same model twice in a row in a street: another try)
+    for (const o of this.cars) if (o.kind === P.kind && o.kind !== 'comfort' && o.kind !== 'jpntaxi' && Math.abs(o.x - PA.x) + Math.abs(o.z - PA.z) < 60) { Object.assign(P, roadCar(E.cls, E.narrow, this.hour, () => this.rng.next())); break; }
+    const car = this.spare.pop() || { m: new THREE.Matrix4(), mw: new THREE.Matrix4(), plan: [], route: [], cols: null, colsIn: false, body: null, tx: null, q: 2 };
+    this.initCar(car, carPick(P.kind, P.seed), R, s);
     return true;
   }
-  initCar(car, M, R, s) {
+  initCar(car, P, R, s) {
     const rng = this.rng;
     car.id = this.nextId++;
-    car.M = M; car.S = M.S; car.kind = M.kind;
+    const S = P.S;
+    car.pick = P; car.S = S; car.kind = P.kind; car.seed = P.seed;
     car.plan.length = 0; car.plan.push(R); car.pi = 0; car.s = s;
     occ(R).push(car);
     car.route.length = 0; car.route.push(R.e); car.ri = 0; car.routeEnd = R.to;
-    car.acc = (ACC[M.kind] || 1.8) * (0.85 + rng.next() * 0.3);
-    car.vf = 0.9 + rng.next() * 0.16;
-    car.T = 1.05 + rng.next() * 0.5;
+    // (the tuned ones are driven the way they look, more so at night)
+    const hot = clamp((S.pw - 90) / 160, 0, 1) * (S.kit.tuned ? 1 : 0.6) * (this.hour >= 20 || this.hour < 5 ? 1.25 : 0.85);
+    car.acc = accOf(S) * (0.82 + rng.next() * 0.26);
+    car.vf = hasteOf(S) * (0.95 + rng.next() * 0.12) * (1 + hot * 0.16);
+    car.T = 1.05 + rng.next() * 0.5 - hot * 0.35;
     car.v = Math.min(R.vmax * 0.65, 7);
-    car.lanePref = rng.next() < 0.5 ? 0 : 1;
+    car.lanePref = rng.next() < 0.5 - hot * 0.4 + (S.D.box || S.D.bed ? 0.35 : 0) ? 0 : 1;
     car.granted = null; car.upTo = 1; car.chain = car.chain || []; car.chain.length = 0; car.resL = car.resL || []; car.resL.length = 0; car.decT = 0; car.stopT = 0; car.waitT = 0;
     car.xok = null; car.xT = 0; car.passing = null; car.dead = false; car.stuckT = 0;
-    car.horn = 3 + rng.next() * 5; car.hitT = 0; car.thr = M.thr || 0.1; car.lag = 0; car.far = false;
+    car.horn = 3 + rng.next() * 5; car.hitT = 0; car.thr = 0.05 + (car.id * 7 % 11) * 0.011; car.lag = 0; car.far = false;
     car.spin = rng.next() * 6; car.steer = 0; car.ind = 0; car.braking = false; car.accNow = 0;
     car.yaw = 0; car.yawRate = 0; car.roll = 0; car.dive = 0; car.lat = 0; car.blocker = null; car.waitBy = 0;
     car.lightsOn = false;
@@ -572,7 +596,7 @@ export class Traffic {
     this.release(car);
     this.dropBody(car);
     if (car.colsIn) { this.col._remove(car.cols[0]); car.colsIn = false; }
-    car.plan.length = 0; car.route.length = 0; car.M = null;
+    car.plan.length = 0; car.route.length = 0;
     this.spare.push(car);
   }
   // cars too far away, stuck for good out of sight, or at the end of the road
@@ -1081,7 +1105,7 @@ export class Traffic {
     // stuck, and losing patience
     if (car.v < 0.1) car.stuckT += dt; else if (car.v > 0.5) car.stuckT = 0;
     if (car.v < 0.2 && (car.blocker === 'player' || car.blocker === 'car') && car.stuckT > 2.5) {
-      if ((car.horn -= dt) <= 0) { car.horn = 5 + this.rng.next() * 6; this.sounds.push({ type: 'horn', x: car.x, z: car.z, kind: car.kind }); }
+      if ((car.horn -= dt) <= 0) { car.horn = 5 + this.rng.next() * 6; this.sounds.push({ type: 'horn', x: car.x, z: car.z, S: car.S }); }
     }
     this.advance(car, car.v * dt);
     // indicators: the turn at the next junction, from 35 m out
@@ -1130,17 +1154,16 @@ export class Traffic {
       const yr = wrapA(yaw - car.yaw) / dt;
       car.yawRate += (yr - car.yawRate) * Math.min(1, dt * 8);
       car.spin = (car.spin + car.v * dt / W.r) % (Math.PI * 2);
-      car.roll += (clamp(-car.v * car.yawRate * 0.012, -0.05, 0.05) - car.roll) * Math.min(1, dt * 5);
-      car.dive += (clamp(car.accNow * 0.008, -0.035, 0.03) - car.dive) * Math.min(1, dt * 6);
+      car.roll += (clamp(car.v * car.yawRate * 0.012 * S.soft, -0.05, 0.05) - car.roll) * Math.min(1, dt * 5);
+      car.dive += (clamp(-car.accNow * 0.008 * S.soft, -0.03, 0.035) - car.dive) * Math.min(1, dt * 6);
     }
     car.x = x; car.y = y; car.z = z; car.yaw = yaw;
     car.fx = Math.sin(yaw); car.fz = Math.cos(yaw);
     car.lat = (lf + lr) / 2;
     car.steer = clamp(wrapA(Math.atan2(PA.dx, PA.dz) - yaw) + (lf - lr) * 0.3, -0.6, 0.6);
-    const pitch = -Math.atan2(PA.y - PB.y, W.zf - W.zr) + car.dive;
-    _e.set(pitch, yaw, car.roll, 'YXZ');
-    car.m.makeRotationFromEuler(_e);
-    car.m.setPosition(x, y, z);
+    const pitch = -Math.atan2(PA.y - PB.y, W.zf - W.zr);
+    car.mw.makeRotationFromEuler(_e.set(pitch, yaw, 0, 'YXZ')).setPosition(x, y, z);
+    car.m.makeRotationFromEuler(_e.set(pitch + car.dive, yaw, car.roll, 'YXZ')).setPosition(x, y, z);
   }
 
   // ---------------------------------------------------------------- the road users
@@ -1249,9 +1272,10 @@ export class Traffic {
       for (const c of this.cars) {
         if (Math.abs(c.x - veh.x) + Math.abs(c.z - veh.z) > c.S.hl + veh.S.hl + 3) continue;
         c.hitT = 2.5 + Math.min(4, v);
-        if (v > 2.5 && (c.horn > 1.5 || c.horn < 0)) { c.horn = 1; this.sounds.push({ type: 'horn', x: c.x, z: c.z, kind: c.kind, long: true }); }
+        if (v > 2.5 && (c.horn > 1.5 || c.horn < 0)) { c.horn = 1; this.sounds.push({ type: 'horn', x: c.x, z: c.z, S: c.S, long: true }); }
       }
     } else if (type === 'shift') this.sounds.push({ type: 'shift', x: veh.x, z: veh.z });
+    else if (type === 'blow') this.sounds.push({ type: 'blow', x: veh.x, z: veh.z, v, loud: !!veh.S.kit.tuned });
     else if (type === 'bump') {
       // into a person or an animal: a soft knock (now and then), and they get out of the way
       if (v > 0.4 && this.clock - (this.bumpAt || -9) > 0.6) { this.bumpAt = this.clock; this.sounds.push({ type: 'bump', x: veh.x, z: veh.z, v }); }
@@ -1294,8 +1318,11 @@ export class Traffic {
     const lm = V.lightMode || 'auto';
     V.lightsOn = lm === 'on' || (lm === 'auto' && (U.uLamps.value > 0.08 || this.rain > 0.3));
     // the camera turns with the car
-    const dy = wrapA(V.yaw - (V.yawPrev ?? V.yaw));
-    V.yawPrev = V.yaw;
+    // (in a slide it looks more where the car is going than where it points)
+    const cy = V.yaw + V.camB;
+    V.camB += ((Math.abs(V.beta) > 0.06 ? V.beta * (P.fp ? 0.3 : 0.55) : 0) - V.camB) * (1 - Math.exp(-3.5 * dt));
+    const dy = wrapA(V.yaw + V.camB - (V.yawPrev ?? cy));
+    V.yawPrev = V.yaw + V.camB;
     P.yaw += dy;
     if (!this.seq) this.seatPlayer(V);
   }
@@ -1333,7 +1360,7 @@ export class Traffic {
     this.mine = null;
     this.drive = V;
     V.lightMode = V.lightMode || 'auto';
-    V.engine = false; V.yawPrev = V.yaw;
+    V.engine = false; V.camB = 0; V.yawPrev = V.yaw;
     if (!V.rig) V.rig = this.takeRig(V.model);
     if (P.anim.emote) P.anim.stopEmote();
     const dp = V.doorPoint();
@@ -1354,7 +1381,7 @@ export class Traffic {
     const P = this.g.player;
     this.seq = { k: 'out', t: 0, ex: ep.x, ey: ep.y, ez: ep.z, side: ep.side, s1: false, s2: false, s3: false };
     V.engine = false; V.cruise = 0;
-    this.sounds.push({ type: 'engineOff', x: V.x, z: V.z });
+    this.sounds.push({ type: 'engineOff', x: V.x, z: V.z, S: V.S });
     V.doorWant = 1;
     this.sounds.push({ type: 'doorOpen', x: V.x, z: V.z });
     void P;
@@ -1419,8 +1446,8 @@ export class Traffic {
       }
       if (t > 0.8 && V.doorWant) V.doorWant = 0;
       if (t > 1.1 && !q.s2) { q.s2 = true; this.sounds.push({ type: 'doorClose', x: V.x, z: V.z }); }
-      if (t > 1.25 && !q.s3) { q.s3 = true; V.engine = true; this.sounds.push({ type: 'engineStart', x: V.x, z: V.z, kind: V.kind }); }
-      if (t > 1.5) this.seq = null;
+      if (t > 1.25 && !q.s3) { q.s3 = true; V.engine = true; this.sounds.push({ type: 'engineStart', x: V.x, z: V.z, S: V.S }); }
+      if (t > 1.5) { this.seq = null; const S = V.S; this.g.hud.note(S.full + ' · ' + S.ps + ' PS · ' + { f: 'front', r: 'rear', a: 'all', m: 'rear', R: 'rear' }[S.drv] + '-wheel drive'); }
       return;
     }
     // out
@@ -1483,8 +1510,8 @@ export class Traffic {
     for (const sp of this.spotsNear(P.pos.x, P.pos.z, 7, this._fs || (this._fs = []))) { this.spotPose(sp); look(sp, sp.x, sp.z, sp.yaw, sp.S); }
     if (this.mine) look(this.mine, this.mine.x, this.mine.z, this.mine.yaw, this.mine.S);
     if (!best) return;
-    if (best === this.mine) this.focus = { veh: best, label: 'Drive your ' + best.S.name };
-    else this.focus = { spot: best, label: 'Drive the ' + best.S.name };
+    if (best === this.mine) this.focus = { veh: best, label: 'Drive your ' + best.S.full };
+    else this.focus = { spot: best, label: 'Drive the ' + best.S.full };
   }
 
   // ---------------------------------------------------------------- frame
@@ -1498,6 +1525,7 @@ export class Traffic {
     this.wet = U.uWet.value > 0.3 || this.rain > 0.2;
     this.takeSpots();
     this.runBuilds(this.fillT > 0 ? 10 : 2.5);
+    if ((this.keepT -= dt) <= 0) { this.keepT = 2.5; this.tidy(); }
     this.updateDrive(dt);
     this.gatherMovers();
     // a jump (fast travel, a restored game): fill the streets at once
@@ -1528,6 +1556,8 @@ export class Traffic {
     this.indoorK += (target - this.indoorK) * (1 - Math.exp(-6 * dt));
     if (this.sounds.length > 48) this.sounds.splice(0, this.sounds.length - 48);
     this.pickFocus();
+    cabinLight(U.uNight.value, this.g.weather ? this.g.weather.overcast : 0);
+    this.tyres.update(dt, this.drive, 1 - U.uNight.value, U.uWet.value, this.g.rnd ? this.g.rnd.r.domElement.height : 800);
   }
   // the rain's dry box round the car the player is in
   dryBox(W) {
@@ -1567,8 +1597,9 @@ export class Traffic {
     return { kind: V.kind, seed: V.seed, x: +V.x.toFixed(2), z: +V.z.toFixed(2), yaw: +V.yaw.toFixed(3), in: !!this.drive, spot: V.spotKey || null };
   }
   restore(st) {
-    if (!st || !KINDS[st.kind] || !isFinite(st.x) || !isFinite(st.z)) return;
-    const V = new Vehicle(this, st.kind, st.seed | 0, st.x, st.z, st.yaw || 0);
+    const kind = st && known(st.kind);
+    if (!kind || !isFinite(st.x) || !isFinite(st.z)) return;
+    const V = new Vehicle(this, kind, (st.seed | 0) & 15, st.x, st.z, st.yaw || 0);
     V.lightMode = 'auto';
     // the kerb it was taken from stays empty (not a second copy of it parked there)
     const W = this.g.world;
@@ -1585,7 +1616,7 @@ export class Traffic {
       const P = this.g.player;
       this.mine = null; this.drive = V;
       P.car = V; P.seat = null; P.baseFov = this.g.settings.fov;
-      V.engine = true; V.yawPrev = V.yaw;
+      V.engine = true; V.camB = 0; V.yawPrev = V.yaw;
       P.yaw = V.yaw + Math.PI; P.pitch = -0.18;
       this.seatPlayer(V);
       P.anim.playEmote('drive');
@@ -1596,9 +1627,8 @@ export class Traffic {
     this.fillT = 3;
     this.takeSpots();
     const p = this.g.player.pos;
-    for (const sp of this.spotsNear(p.x, p.z, 120)) this.model(sp.kind, sp.seed, false);
+    for (const sp of this.spotsNear(p.x, p.z, 120)) this.level(this.model(sp.kind, sp.seed, 'park'), 2, Math.hypot(sp.x - p.x, sp.z - p.z));
     this.refreshCands(p.x, p.z);
-    for (const E of this.cands.slice(0, 40)) this.model(this.pickKind(E.cls, E.narrow), Math.floor(this.rng.next() * SEEDS));
     this.runBuilds(400);
   }
 
@@ -1611,13 +1641,14 @@ export class Traffic {
     this.camX = cx; this.camZ = cz;
     const night = U.uNight.value > 0.01;
     const blink = (this.clock * 1.5) % 1 < 0.55;
-    this.wheels.count = 0; this.lampsI.count = 0; this.gn = 0;
+    for (const I of this.insts) I.count = 0;
+    this.gn = 0;
     let nFull = 0, nLod = 0;
     for (const c of this.cars) {
-      const d = Math.hypot(c.x - cx, c.z - cz);
-      this.showBody(c, d, c.M);
-      if (c.full) { nFull++; this.addWheels(c.m, c.S, c.steer, c.spin); this.carLamps(c.m, c.S, c.braking && c.v < 12, c.ind, false, blink); }
-      else if (c.lodM) nLod++;
+      const d = Math.hypot(c.x - cx, c.z - cz), pop = c.S.D.pop && c.lightsOn;
+      this.showBody(c, d, this.model(c.kind, c.seed, pop ? 'up' : 'lit'));
+      if (c.body && d < FULL_R * 1.1 && c.body.geometry.userData.q !== 2) { nFull++; this.addWheels(c.mw, c.pick, c.steer, c.spin, d < NEAR_R * 1.1); this.carLamps(c.m, c.S, c.braking && c.v < 12, c.ind, false, blink); }
+      else if (c.body) nLod++;
       if (night && c.lightsOn && d < GLOW_R) this.carGlow(c.m, c.S, d, c.braking, 1, 1);
     }
     this.presentParked(cx, cz);
@@ -1629,13 +1660,15 @@ export class Traffic {
       V.rig.g.visible = d < LOD_R;
       const lit = V.lightsOn && (V === this.drive);
       this.poseRig(V.rig, V.m, V.door, V.steerVis, lit, V.engine);
-      if (d < FULL_R * 1.5) this.addWheels(V.m, V.S, V.steerVis, V.spin);
+      if (d < FULL_R * 1.5) this.addWheels(V.mw, V.pick, V.steerVis, V.spin, d < NEAR_R * 1.5, V.spinR);
       if (V === this.drive && V.engine) this.carLamps(V.m, V.S, V.brake > 0.05 || (V.hand && Math.abs(V.u) < 0.3), 0, V.reverse, blink);
       if (night && lit) this.carGlow(V.m, V.S, d, V.brake > 0.05, 1.15, 2, V === this.drive && this.g.player.fp && this.indoorK > 0.5);
     }
-    this.wheels.instanceMatrix.needsUpdate = true;
-    this.lampsI.instanceMatrix.needsUpdate = true;
-    if (this.lampsI.instanceColor) this.lampsI.instanceColor.needsUpdate = true;
+    for (const I of this.insts) {
+      I.visible = I.count > 0;
+      if (!I.count) continue;
+      for (const a of [I.instanceMatrix, I.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, I.count * a.itemSize); a.needsUpdate = true; }
+    }
     const G = this.glow.geometry;
     G.setDrawRange(0, this.gn * 6);
     if (this.gn) {
@@ -1658,26 +1691,18 @@ export class Traffic {
     for (const sp of this.nearSpots) {
       if (sp.gone) continue;
       const d = Math.hypot(sp.x - cx, sp.z - cz);
-      if (d > PARK_R) { if (sp.full || sp.lodM) this.dropBody(sp); continue; }
+      if (d > PARK_R) { if (sp.body) this.dropBody(sp); continue; }
       this.spotPose(sp);
       this.shownSpots.add(sp);
       // close to the player on foot: the real thing, cabin and all
       const dp = Math.hypot(sp.x - P.x, sp.z - P.z);
       if (dp < RIG_R && !this.drive) {
-        const DM = sp.rig ? sp.rig.M : this.wantDrivable(sp.kind, sp.seed);
-        if (DM) {
-          if (!sp.rig) { sp.rig = this.takeRig(DM); this.dropBody(sp); }
-          this.poseRig(sp.rig, sp.m, 0, 0, false, false);
-          this.addWheels(sp.m, sp.S, 0, sp.spin);
-          nr++;
-          continue;
-        }
+        const DM = sp.rig ? sp.rig.M : this.openModel(sp.kind, sp.seed);
+        if (DM && !sp.rig) { sp.rig = this.takeRig(DM); this.dropBody(sp); }
       } else if (sp.rig && dp > RIG_R + 5) { this.putRig(sp.rig); sp.rig = null; }
-      if (sp.rig) { this.poseRig(sp.rig, sp.m, 0, 0, false, false); this.addWheels(sp.m, sp.S, 0, sp.spin); nr++; continue; }
-      const M = this.model(sp.kind, sp.seed, false);
-      if (!M) continue;
-      this.showBody(sp, d, M);
-      if (sp.full) { this.addWheels(sp.m, sp.S, 0, sp.spin); n++; }
+      if (sp.rig) { sp.rig.M.used[0] = this.clock; this.poseRig(sp.rig, sp.m, 0, 0, false, false); this.addWheels(sp.m, sp.pick, 0, sp.spin, true); nr++; continue; }
+      this.showBody(sp, d, this.model(sp.kind, sp.seed, 'park'));
+      if (sp.body && d < FULL_R * 1.1 && sp.body.geometry.userData.q !== 2) { this.addWheels(sp.m, sp.pick, 0, sp.spin, d < NEAR_R * 1.1); n++; }
     }
     this.stats.parked = n; this.stats.rigs = nr;
   }

@@ -523,7 +523,7 @@ export class Player {
     const nearR = near * k + 0.03;
     if (this.lookIdle > 1.2 && Math.abs(V.u) > 1.5) {
       const e = 1 - Math.exp(-2.2 * dt);
-      this.yaw += wrapA(V.yaw + Math.PI - this.yaw) * e;
+      this.yaw += wrapA(V.yaw + (V.camB || 0) + Math.PI - this.yaw) * e;
       this.pitch += (-0.2 - this.pitch) * e * 0.6;
     }
     const hy = V.y + S.h + 0.5;
@@ -548,7 +548,7 @@ export class Player {
     camera.position.set(cx, cy, cz);
     camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     this.fitNear(camera, near, k, cx, cy, cz);
-    const fov = (this.baseFov || camera.fov) + clamp((Math.abs(V.u) - 9) * 0.35, 0, 8);
+    const fov = (this.baseFov || camera.fov) + clamp((Math.abs(V.u) - 9) * 0.35, 0, 13);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-3 * dt)); camera.updateProjectionMatrix(); }
     this.char.root.visible = true;
   }
