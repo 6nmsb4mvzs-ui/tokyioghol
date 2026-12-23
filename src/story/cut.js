@@ -33,7 +33,7 @@ const FORMS = {
   tablechairs: { kai: [-1.02, 0, H - 0.1, 0.42], 0: [1.02, 0, -H + 0.1, 0.42] }, tablechairs3: { kai: [-1.02, 0, H, 0.42], 0: [0.9, 0.3, -H, 0.42], 1: [0.9, -0.35, -H, 0.42] },
   table: { 0: [-0.85, 0, H], 1: [0, -0.7, 0], kai: [0.85, 0.1, -H] },
   counter: { 0: [0, -0.62, 0], kai: [0.1, 0.62, PI] },
-  booth: { 0: [0, 0, 0], kai: [0.6, 1.1, 2.9] }, dance: { kai: [0, 0.35, 2.9], 0: [-0.8, -0.35, 0.6], 1: [0.75, -0.4, -0.5], 2: [0.1, -1.1, 0.1] },
+  booth: { 0: [0, 0, 0], kai: [0.6, 1.1, 2.9] }, dance: { kai: [0, 0.6, 2.9], 0: [-1.15, -0.2, 0.7], 1: [1.2, -0.25, -0.65], 2: [0.05, -1.35, 0.05] },
   hold: { kai: [0, 0, 0], 0: [0.18, 0.3, H] }, bed: { kai: [-0.6, 0, H, 0.4], 0: [-0.3, 0.8, PI, 0.46], 1: [0.5, 0.85, PI, 0.46] }, bedward: { 0: [-0.6, 0, H, 0.4], 1: [0.6, 0.8, 3.5], kai: [-0.35, 0.82, PI, 0.46] },
   van: { 0: [0, -0.7, 0], kai: [0.1, 0.8, PI], 1: [1.35, 0.7, -2], 2: [-1.2, 0.8, 2] }, row: { kai: [0, 0.5, PI], 0: [0.7, 0.55, PI], 1: [1.4, 0.6, PI], 2: [-0.8, 0.6, PI], 3: [0, -0.8, 0] },
   window: { kai: [-0.25, 0, PI], 0: [0.3, 0, PI] }, fall: { kai: [0, 0, H], 0: [0.45, -0.35, 0.2], 1: [-0.3, 0.6, 2.7] }, standsit: { 0: [0, 0, 0], 1: [0.35, 0.8, 3], kai: [-1, 0.7, 2.3], mio: [1.2, 1, -2.3] },
@@ -93,9 +93,9 @@ export class Director {
   // ---------------------------------------------------------------- the stage
   // the things and people of a scene, in the world before it begins (one walks up to them)
   open(id, form, who, key = id) {
-    let T = this.stages.get(key); if (T) return T; const W = this.at(id), p = W.p, g = this.g;
-    if (W.v) { g.interiors.ensure(W.v); if (W.auto) this.autospot(W); else { const gy = g.collision.groundAt(W.x, W.z, W.v.box.y0 + 1.0); if (isFinite(gy) && abs(gy - W.v.box.y0) < 0.8) W.y = gy; } }
-    T = { key, id, W, p, form, who: who.slice(), kits: [], foc: {}, lights: [], meshes: [], spots: [] };
+    let T = this.stages.get(key); if (T) { T.t0 = this.g.storyT || 0; return T; } const W = this.at(id), p = W.p, g = this.g;
+    if (W.v) { g.interiors.ensure(W.v); if (W.auto) this.autospot(W); else { let y = 1e9; const y0 = W.v.box.y0; for (const [x, z] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) { const gy = g.collision.groundAt(W.x + x, W.z + z, y0 + 1.0); if (isFinite(gy) && abs(gy - y0) < 0.8) y = min(y, gy); } if (y < 1e8) W.y = y; } }
+    T = { key, id, W, p, form, t0: g.storyT || 0, who: who.slice(), kits: [], foc: {}, lights: [], meshes: [], spots: [] };
     const add = (kind, o, x = 0, z = 0, yaw = 0, y = 0) => {
       const k = makeSet(kind, { ...(o || {}), ...(kind === 'room' ? { h: g.tod.hours } : {}) }); this.w(W, x, z, y, k.g.position); k.g.rotation.y = W.yaw + yaw; g.scene.add(k.g); k.g.updateMatrixWorld(true); T.kits.push(k);
       for (const n in k.foc) if (n !== 'lamps') T.foc[n] = v3(...k.foc[n]).applyMatrix4(k.g.matrixWorld); else T.foc.lamps = k.foc.lamps; T.last = k;
@@ -138,12 +138,15 @@ export class Director {
     if (P.sk && P.sk.on && P.anim.board) P.req.board = false;
     if (W.studio) P.teleport(W.gx, W.gz); else { P.pos.set(p.x, W.y, p.z); P.vel.set(0, 0, 0); P.vy = 0; } P.facing = W.yaw + m[2];
     const far = hypot(p.x - (this.seen ? this.seen.x : 1e9), p.z - (this.seen ? this.seen.z : 1e9)); if (far > 60) { g.world.loadAround(p.x, p.z); this.seen = { x: p.x, z: p.z }; }
+    // (a room one was far away from has been put away again in the meantime)
+    this.room(W);
     const K = this.kai(); this.put(K, T, m); K.clear(); K.take('stand', { snap: true }); K.show(true); K.lookAt = null; K.mood = ''; K.eyes = null;
     if (!this.on) { this.keepFov = g.camera.fov; this.vw = P.view = P.view || { yaw: P.yaw, pitch: P.pitch, dist: P.dist }; }
     this.on = true; this.S = null; this.side = 0; P.script = { dx: 0, dz: 0, len: 0 }; P.shot = this; document.body.classList.add('cut'); this.snapNext = true; g.rnd.fadeLights(1); this.clearT = 0;
     if (form === 'ledgelean') { const o = this.get(who[0]); K.take('ledge', { snap: true }); o.take('ledge', { snap: true }); K.also('hug', o); o.also('lean', K); K.snap(); o.snap(); }
     if (form === 'side' || form === 'rail' || form === 'ledge' || form === 'ledgelean' || form === 'window') for (const a of this.cast()) a.away = true; else for (const a of this.cast()) a.away = false;
   }
+  room(W) { const I = this.g.interiors; if (!W.v) return; if (W.v.k !== undefined) W.v = I.resolve(W.v.id) || W.v; if (!I.open.has(W.v)) I.ensure(W.v); }
   end() {
     const g = this.g, P = g.player; if (!this.on) return; this.on = false; this.S = null; P.script = null; if (P.shot === this) P.shot = null; if (P.view === this.vw) P.view = null; this.vw = null; document.body.classList.remove('cut'); g.camera.up.set(0, 1, 0); g.camera.fov = this.keepFov || g.settings.fov; g.camera.updateProjectionMatrix(); this.tw.length = 0; this.fill.i = 0.001;
     this.pack(false); const K = this.actors.get('kai'); if (K) { K.clear(); this.hold2(K, null); K.fig.mats.head.map = K.fig.mats.head.emissiveMap = K.fig.open; } for (const w of this.walkers) w.show(false); this.walkers.length = 0; g.player.char.root.visible = true;
@@ -252,7 +255,7 @@ export class Director {
     if (this.on) {
       const c = g.player.char; if (c.umb) c.umb.visible = false; if (c.board && this.stage) c.board.visible = false; g.player.speed = 0;
       // nobody walks through the picture
-      if ((this.clearT -= dt) <= 0) { this.clearT = 0.3; const W = this.stage.W, R = this.stage.p.crowd || 4.6; for (const p of [...g.people.people]) if (!p.gone && abs(p.y - W.y) < 2.4 && hypot(p.x - W.x, p.z - W.z) < R) g.people.remove(p); }
+      if ((this.clearT -= dt) <= 0) { this.clearT = 0.3; this.room(this.stage.W); const W = this.stage.W, R = this.stage.p.crowd || 4.6; for (const p of [...g.people.people]) if (!p.gone && abs(p.y - W.y) < 2.4 && hypot(p.x - W.x, p.z - W.z) < R) g.people.remove(p); }
       if (this.S) { this.film(dt); this.lens(g.camera); }
     }
   }
@@ -268,7 +271,7 @@ export class Director {
     const h = S.still ? 0 : (S.hand || 1), T = this.t; this.pos.x += 0.0035 * h * sin(T * 0.83 + 1); this.pos.y += 0.004 * h * sin(T * 0.61); this.pos.z += 0.0035 * h * sin(T * 0.72 + 2);
     _b.copy(this.aim); _b.x += 0.004 * h * sin(T * 0.47); _b.y += 0.005 * h * sin(T * 0.93 + 0.7); _m.lookAt(this.pos, _b, S.up || UP); this.q.setFromRotationMatrix(_m); this.fov = S.fovAt ? S.fovAt(t) : S.fov;
     // a little light from where the camera is, so that a face at night can be read
-    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (room ? 0.8 : 2.3 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
+    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (room ? (W.p && W.p.fill) || 0.8 : 2.3 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
   }
 }
 const light = (x, y, z, c, i, range) => { _col.set(c); return { x, y, z, r: _col.r, g: _col.g, b: _col.b, i, range, pri: 0.02 }; };

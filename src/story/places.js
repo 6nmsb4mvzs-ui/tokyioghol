@@ -31,7 +31,7 @@ export const PLACES = {
   deliv3: { door: [206.9, 428.8], name: 'The tall building, Roppongi', r: 4 },
   laundry: { room: [-1078.1, -777.3], x: -1082.3, z: -778.4, yaw: 3.14, name: 'Wash House Clover', set: [['washer', {}, 0, -1.3], ['bench', {}, 0, 0]], r: 4 },
   clubfront: S(-242.5, 0.28, 103.8, 3.14, { name: 'Undertow, Shibuya' }),
-  club: { room: [-238.1, 115.8], x: -248.9, z: 110.7, yaw: 1.57, name: 'Undertow' },
+  club: { room: [-238.1, 115.8], x: -248.9, z: 110.7, yaw: 1.57, name: 'Undertow', crowd: 1.75, fill: 1.9 },
   clubside: S(-276.9, 0.43, 140, 4.71, { name: 'Behind the club', set: [['slab', {}, 0, -0.1]] }),
   shibuyast: S(-639.3, 0.14, 116, 1.57, { name: 'Shibuya station', r: 9 }),
   yoyogi: S(-1040, 0.14, -60, 0, { name: 'Yoyogi Park', r: 12, open: 1 }),

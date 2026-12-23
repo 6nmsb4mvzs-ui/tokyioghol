@@ -125,7 +125,7 @@ function nameIt(v, code, used, taken = null) {
   const r = indieName(v.theme.id, code, v.seed, used, { made, taken });
   if (r) { v.name = r.n; v.real = r.real; }
   // (a club the story goes to: it has a name of its own)
-  if (v.name === 'The Room') { v.name = 'Undertow'; v.real = false; }
+  if (v.name === 'The Room') { v.name = 'Undertow'; v.real = false; v.concept = 'bigroom'; }
 }
 function civic(v, b) {
   const d = b.area && b.area.d.name;

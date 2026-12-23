@@ -34,7 +34,7 @@ export const CAST = {
   // Alex's grandmother
   fumi: { name: 'Fumi', col: '#d8c0e0', sex: 1, h: 0.82, hair: ['bun', '#e8e4de'], gait: [0.1, 0, 0.1, 0.9, 0.2, 0.3, 0.3],
     face: { sex: 1, seed: 83, eye: 3, size: 0.96, age: 1.3, brow: [1.3, -1], browCol: 'b0a8a0', lip: [[186, 110, 104], 0.35], tint: 'e2c0a8' },
-    outfit: wear('fumi', { outer: ['cardi', ['8a6f9a'], { f: 'wool' }], top: ['ls', ['e8e0d2']], bottom: ['slacks', ['5a5560']], shoes: ['flat', ['6a5a50']], glasses: ['glasses', ['8a7a5a'], { f: 'round3' }] }) },
+    outfit: wear('fumi', { outer: ['cardi', ['8a6f9a'], { f: 'wool' }], top: ['ls', ['e8e0d2']], bottom: ['slacks', ['5a5560']], shoes: ['flat', ['6a5a50']], glasses: ['glasses', ['8a7a5a'], { f: 'oval clear' }] }) },
   // seventy one, drove the last train for forty years
   gen: { name: 'Gen', col: '#b9c79a', sex: 0, h: 0.89, hair: ['recede', '#c8c4bc'], gait: [0.2, 0.2, 0.1, 0.8, 0.3, 0.4, 0.5],
     face: { sex: 0, seed: 94, eye: 3, age: 1.3, stubble: 0.7, stache: 1, brow: [3.6, -1], browCol: '9a948c', tint: 'cfa384' },
@@ -67,7 +67,7 @@ export const CAST = {
   salary: { name: 'Man at the door', col: '#b0b6c0', sex: 0, h: 0.93, hair: ['recede', '#2a2626'], face: { sex: 0, seed: 161, eye: 0, age: 0.7, stubble: 0.6, tired: 1, brow: [2.6, -0.8], tint: 'deb79c' },
     outfit: wear('sal', { top: ['shirt', ['c8d4e4']], neck: ['tie', ['3a4a6a']], bottom: ['slacks', ['3a3e4a']], shoes: ['loafer', ['2a2220'], { f: 'leather' }] }) },
   sota: { name: 'Sota', col: '#b8d09a', sex: 0, h: 0.92, hair: ['curtain', '#2a2220'], gait: [0.9, 0.5, 1, 0.4, 0.5, 0.9, 0.6], face: { sex: 0, seed: 172, eye: 2, size: 1.14, tired: 1, tint: 'e2bfa6' },
-    outfit: wear('sota', { top: ['crew', ['7a8a5a', 'e8e0c8'], { g: [['smile', 'e8e0c8', 'chest']] }], bottom: ['sweat', ['8a8a8e']], shoes: ['clog', ['3a3a3c']], glasses: ['glasses', ['2a2a2c']] }) },
+    outfit: wear('sota', { top: ['crew', ['7a8a5a', 'e8e0c8'], { g: [['smile', 'e8e0c8', 'chest']] }], bottom: ['sweat', ['8a8a8e']], shoes: ['clog', ['3a3a3c']], glasses: ['glasses', ['2a2a2c'], { f: 'clear' }] }) },
   akari: { name: 'Akari', col: '#e0b8c0', sex: 1, h: 0.89, hair: ['waves', '#3a241c'], face: { sex: 1, seed: 183, eye: 1, lash: 0.7, lip: [[176, 60, 66], 0.8], shadow: [[120, 84, 78], 0.4], brow: [1.6, 0.8], tired: 0.7, tint: 'ecc9b2' },
     outfit: wear('akari', { outer: ['cardi', ['c8b8a4'], { f: 'cashmere wool' }], top: ['ls', ['5a2a34']], bottom: ['slacks', ['4a4048']], shoes: ['flat', ['c8b8a4']] }) },
   smooth: { name: 'Man in a good coat', col: '#a89a8a', sex: 0, h: 0.95, hair: ['sidepart', '#3a2e28'], face: { sex: 0, seed: 194, eye: 1, brow: [2, 1.4], age: 0.4, tint: 'dcb498', full: 0.9 },

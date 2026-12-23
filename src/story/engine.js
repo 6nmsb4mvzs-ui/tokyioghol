@@ -126,10 +126,10 @@ export class Story {
     const D = this.D, T0 = D.stage, key = s.place, on = D.on && !this.ui.isBlack && T0 && T0.id === key;
     if (!on) { if (!this.ui.isBlack) { this.ui.black(true, 0.45); yield 0.5; } this.ui.objective(''); this.setGoal(null); }
     if (this.phone && this.phone.isOpen) this.phone.close(); this.g.hud.show && this.g.hud.open && this.g.hud.open !== 'pause' && this.g.hud.show(null);
-    for (const k of [...D.stages.keys()]) if (k !== key) D.close(k); const T = D.open(key, s.form, s.who); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
+    for (const [k, T] of [...D.stages]) if (k !== key && !(D.on && T === T0)) D.close(k); const T = D.open(key, s.form, s.who); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
     // everybody has to be dressed before the curtain
     let t = 0; const all = Promise.all(s.who.map((w) => { const a = D.get(w); return a && a.ready; })); let ok = false; all.then(() => { ok = true; }); while (!ok && t < 12) { t += this.dt; yield; }
-    D.begin(T, s.form, s.who); this.inCut = s; this.lastShot = -1; this.minT = 0; this.skipped = false; const first = s.steps.findIndex((q) => q.t === 'shot'), said = s.steps.findIndex((q) => q.t === 'say' || q.t === 'beat');
+    D.begin(T, s.form, s.who); if (T0 && T0 !== T && D.stages.get(T0.key) === T0) D.close(T0.key); this.inCut = s; this.lastShot = -1; this.minT = 0; this.skipped = false; const first = s.steps.findIndex((q) => q.t === 'shot'), said = s.steps.findIndex((q) => q.t === 'say' || q.t === 'beat');
     for (const q of s.steps) if (q.t === 'say') this.voice.prep(q.key);
     if (first < 0 || (said >= 0 && said < first)) { for (const q of s.steps) { if (q.t !== 'act') break; D.act(q); q.pre = 1; } D.shoot({ k: s.steps.length > 3 ? 'two' : 'wide', who: [] }); this.shotT = 0; this.shotD = 1; }
     if (!on) { yield; yield; this.ui.black(false, 0.8); } this.g.lightT = 0;
@@ -230,7 +230,7 @@ export class Story {
   *failed(text, s, L, i) { this.driving = false; this.ui.sub(); this.ui.black(true, 0.6); yield 0.7; this.ui.card(text, 'Once more'); yield 2.6; this.ui.card(); if (this.g.traffic.drive) this.g.traffic.leave(); let j = i; while (j > 0 && L[j].t !== 'car') j--; this.jump = j - i - 1; const c = L[j].t === 'car' ? this.D.at(L[j].a[0]) : null; const sp = this.cars.get(L[j].a && L[j].a[0]); if (sp && !sp.gone) this.dropCar(sp); if (c || PLACES[L[j].a[0]]) { const q = PLACES[L[j].a[0]].near; this.g.travel(q[0], q[1]); } yield 0.4; this.ui.black(false, 0.8); }
   // ---- a car that waits for one
   *do_car(s) {
-    const id = s.a[0], g = this.g; this.carAt = id; const sp = this.putCar(id); yield* this.light(); if (g.traffic.drive) return; if (!sp) return; this.setGoal({ x: sp.x, y: g.player.pos.y, z: sp.z, gx: sp.x, gz: sp.z }, { name: PLACES[id].name, any: 1 }); this.ui.objective('Get into the car'); while (!g.traffic.drive) { const P = g.player.pos, d = hypot(P.x - sp.x, P.z - sp.z); this.ui.dist(d > 8 ? d : null); yield; } this.ui.objective(''); this.setGoal(null);
+    const id = s.a[0], g = this.g; this.carAt = id; const sp = this.putCar(id); yield* this.light(); if (g.traffic.drive) return; if (!sp) return; g.traffic.spotPose(sp); this.setGoal({ x: sp.x, y: isFinite(sp.y) ? sp.y : g.player.pos.y, z: sp.z, gx: sp.x, gz: sp.z }, { name: PLACES[id].name, any: 1 }); this.ui.objective('Get into the car'); while (!g.traffic.drive) { const P = g.player.pos, d = hypot(P.x - sp.x, P.z - sp.z); this.ui.dist(d > 8 ? d : null); yield; } this.ui.objective(''); this.setGoal(null);
   }
   putCar(id) {
     const g = this.g, T = g.traffic, p = PLACES[id], key = 'story:' + id; if (T.drive || (T.mine && T.mine.spotKey === key)) return T.mine || null; const old = this.cars.get(id); if (old && !old.gone) return old;
@@ -333,7 +333,7 @@ export class Story {
     if (this.titleT !== undefined && this.titleOf && !this.ui.isBlack) { this.titleT -= dt; if (this.titleT < 0 && !this.titleOn) { this.titleOn = true; this.ui.title('', this.titleOf); } if (this.titleT < -3.4) { this.ui.title(); this.titleOn = false; this.titleT = undefined; } }
     this.follow(dt); this.D.update(dt, this.t); this.voice.update();
     // stages one has walked away from
-    if ((this.farT = (this.farT || 0) - dt) <= 0) { this.farT = 1; const P = g.player.pos; for (const [k, T] of [...this.D.stages]) if (T !== this.D.stage && hypot(P.x - T.W.gx, P.z - T.W.gz) > (T.leftAt ? 45 : 110)) this.D.close(k); }
+    if ((this.farT = (this.farT || 0) - dt) <= 0) { this.farT = 1; const P = g.player.pos; for (const [k, T] of [...this.D.stages]) if (T !== this.D.stage && this.t - T.t0 > 25 && hypot(P.x - T.W.gx, P.z - T.W.gz) > (T.leftAt ? 45 : 110)) this.D.close(k); }
     // the light on the ground where one is to go
     const G = this.goal; if (G && !inC) { this.moveGoal(); if (!this.ring) this.mkRing(); const P = g.player.pos, d = hypot(P.x - G.x, P.z - G.z), k = clamp(1 - (d - 40) / 25, 0, 1) * clamp((d - 1.2) / 2, 0.15, 1); this.ring.visible = k > 0.01; if (this.ring.visible) { let y = G.y; if ((this.rgT = (this.rgT || 0) - dt) <= 0 || this.rgG !== G) { this.rgT = 0.7; this.rgG = G; const q = g.collision.groundAt(G.x, G.z, G.y + 0.8); this.rgY = isFinite(q) && abs(q - G.y) < 1.5 ? q : G.y; } y = this.rgY; this.ring.position.set(G.x, y + 0.03, G.z); const s = min(1.5, max(0.8, G.r * 0.24)) * (1 + 0.05 * sin(this.t * 2.4)); this.ring.scale.set(s, 1, s); this.ring.children[0].material.opacity = 0.55 * k; this.ring.children[1].material.opacity = 0.2 * k; } } else if (this.ring) this.ring.visible = false;
     // the drug, the fear, the love: as the script has it, eased

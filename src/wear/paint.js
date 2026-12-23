@@ -507,7 +507,7 @@ function paintAcc(x) {
     T.C((g) => {
       for (const s of [-1, 1]) {
         g.save(); g.translate(30 + s * (g2 ? 12 : 13.6), g2 ? 21 : 21); if (s < 0) g.scale(-1, 1); const p = new Path2D(g2 ? 'M-9.5 -12C-3 -17 9 -16 13 -8C15 4 8 14 -1 15C-9 14 -12 6 -9.5 -12Z' : ov ? 'M-9 0C-9 -9 9 -10 10 -1C10 8 -8 9 -9 0Z' : av ? 'M-9 -11C-2 -14 8 -13 11 -9C12 4 5 17 -1 17C-8 16 -10 0 -9 -11Z' : cat ? 'M-9 -6C-3 -11 8 -14 15 -14C12 -4 8 9 -1 9C-7 9 -10 2 -9 -6Z' : 'M-10 -10L11 -12L12 6C8 12 -5 12 -9 8Z');
-        const q = g.createLinearGradient(0, -14, 0, 14); q.addColorStop(0, css(mixc(lens, BLACK, 0.35))); q.addColorStop(1, css(mixc(lens, WHITE, 0.28))); g.fillStyle = q; g.fill(p); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(-2, -5, 5, 1.6, -0.4, 0, TAU); g.fill(); g.strokeStyle = css(main); g.lineWidth = sq ? 3.2 : x.metal && av ? 1.3 : 2; g.stroke(p); g.restore();
+        const q = g.createLinearGradient(0, -14, 0, 14); q.addColorStop(0, css(mixc(lens, BLACK, 0.35))); q.addColorStop(1, css(mixc(lens, WHITE, 0.28))); g.fillStyle = q; if (!x.f('clear')) { g.fill(p); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(-2, -5, 5, 1.6, -0.4, 0, TAU); g.fill(); } g.strokeStyle = css(main); g.lineWidth = sq ? 3.2 : x.metal && av ? 1.3 : 2; g.stroke(p); g.restore();
       }
       g.strokeStyle = css(main); g.lineWidth = g2 ? 4 : 2; g.beginPath(); g.moveTo(24, 17); g.quadraticCurveTo(30, 12, 36, 17); g.stroke(); g.fillStyle = css(g2 ? [40, 38, 40] : main); g.fillRect(0, 45, 60, 13); if (x.f('stones') || x.f('heart')) { g.fillStyle = '#f4f0ea'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(6 + i * 3, 51, 1, 0, TAU); g.fill(); } }
     });
