@@ -211,6 +211,8 @@ export class Player {
     let auto = null;
     if (this.script) { auto = this.script; dx = auto.dx; dz = auto.dz; mlen = auto.len; }
     else if (this.auto && !Bd.active) { auto = this.autoStep(dt); if (auto) { dx = auto.dx; dz = auto.dz; mlen = auto.len; } }
+    // sat down on arriving: the rest of this step would set the body on top of the seat
+    if (this.seat) { this.vel.set(0, 0, 0); this.speed = 0; this.moving = false; this.req.board = false; this.animate(dt, 0); this.updateCamera(dt, camera); return; }
     this.ride = { throttle: false, brake: false, pushTarget: run ? BOMB : CRUISE };
     // rolled in through a door: step off the board
     if (Bd.riding && this.where !== 'out' && SK.mode === 'roll' && Bd.want) { Bd.want = false; this.msgs.push('You step off the board.'); }

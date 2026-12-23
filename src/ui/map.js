@@ -100,6 +100,15 @@ export class CityMap {
       x.fillStyle = b.type === 'park' || b.type === 'pocketpark' ? '#173323' : b.type === 'temple' ? '#2b261d' : DCOL[b.dtype] || '#20242c';
       x.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * MS, (b.z1 - b.z0) * MS);
     }
+    // the big parks: their trees, paths and water
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    for (const P of city.parks || []) {
+      const M = P.map, way = (q, w) => { x.lineWidth = Math.max(1, w * MS); x.beginPath(); q.pts.forEach((o, i) => (i ? x.lineTo(X(o[0]), Z(o[1])) : x.moveTo(X(o[0]), Z(o[1])))); if (q.closed) x.closePath(); x.stroke(); };
+      x.fillStyle = '#1f432d'; for (const t of P.trees) { x.beginPath(); x.arc(X(t[0]), Z(t[1]), 2.6 * MS, 0, 7); x.fill(); }
+      x.strokeStyle = '#18344e'; for (const q of M.streams) way(q, q.w + 0.6);
+      x.fillStyle = '#18344e'; for (const q of M.ponds) { x.beginPath(); q.poly.forEach((o, i) => (i ? x.lineTo(X(o[0]), Z(o[1])) : x.moveTo(X(o[0]), Z(o[1])))); x.closePath(); x.fill(); }
+      for (const q of M.paths) { x.strokeStyle = q.kind === 'trail' ? '#4a4c3a' : '#4d5a5c'; way(q, q.w); }
+    }
     x.fillStyle = '#1b3324';
     for (const v of city.verges) x.fillRect(X(v.x0), Z(v.z0), (v.x1 - v.x0) * MS, (v.z1 - v.z0) * MS);
     for (const b of city.buildings) {

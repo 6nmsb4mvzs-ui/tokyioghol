@@ -17,6 +17,7 @@ import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, 
 import { onCrossing } from './xings.js';
 import { buildSpecialStatic, shrub, flowerBed } from './specials.js';
 import { parkDetail } from './park/site.js';
+import { pocketPark } from './park/pocket.js';
 import { buildLinesStatic, placeSubwayEntrances } from './lines.js';
 import { buildTransit } from './transit/network.js';
 import { routeStop } from './transit/stops.js';
@@ -956,7 +957,7 @@ export class World {
     ctx.rng = rng;
     // street furniture stands on the ground (pavements, yards, pads)
     ctx.setLift(liftW);
-    for (const blk of ch.blocks) { this.blockDetail(blk, ctx); yield; }
+    for (const blk of ch.blocks) { if (blk.type === 'pocketpark') yield* this.pocketPark(blk, ctx, ctx.rng = new RNG(blk.seed)); else this.blockDetail(blk, ctx); yield; }
     for (const n of ch.nodes) { this.nodeDetail(n, ctx); yield; }
     ctx.setLift(null);
     for (const e of ch.edges) if (e.stair) stairNear(ctx, e);
@@ -1040,7 +1041,6 @@ export class World {
     const rng = new RNG(blk.seed);
     ctx.rng = rng;
     const P = DTYPES[blk.dtype] || DTYPES.residential;
-    if (blk.type === 'pocketpark') return this.pocketPark(blk, ctx, rng);
     if (blk.type !== 'urban') return;
     const sides = [
       { k: 'n', ax: 'x', a0: blk.x0, a1: blk.x1, edge: blk.z0, inward: 1 },
@@ -1666,8 +1666,7 @@ export class World {
     }
   }
 
-  pocketPark(blk, ctx, rng) {
-    const mb = ctx.mb;
+  *pocketPark(blk, ctx, rng) {
     const r = dryRect(this.city, { x0: blk.x0 + blk.sw.w + 0.3, z0: blk.z0 + blk.sw.n + 0.3, x1: blk.x1 - blk.sw.e - 0.3, z1: blk.z1 - blk.sw.s - 0.3 });
     // a corner left over beside a river or a curved road: grass and trees, no playground
     if (r.x1 - r.x0 < 17 || r.z1 - r.z0 < 15) return this.pocketGreen(r, ctx, blk);
@@ -1677,62 +1676,10 @@ export class World {
       const T = this.city.terrain, ys = [[sk.x0, sk.z0], [sk.x1, sk.z0], [sk.x0, sk.z1], [sk.x1, sk.z1]].map(([x, z]) => T.groundY(x, z));
       if (Math.max(...ys) - Math.min(...ys) < 0.6) return this.skatePocket(blk, ctx, rng, r, sk);
     }
-    const tess = mb.liftTess;
-    mb.liftTess = true;
-    mb.reset().white().mat(L.GRASS, 0, F_GROUND).flat(r.x0 + 2, r.z0 + 2, r.x1 - 2, r.z1 - 2, 0.05, 4);
-    mb.liftTess = tess;
-    const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
-    // playground: slide, swings, sandbox
-    mb.mat(L.PAINT).hex('#e8a020');
-    mb.box(cx - 1.2, 0, cz - 0.6, cx - 0.2, 2, cz + 0.6);
-    // (the chute: a tray with raised sides, open underneath, on two legs)
-    mb.hex('#3a8ae8').quad(cx - 0.2, 2, cz - 0.5, cx - 0.2, 2, cz + 0.5, cx + 2.5, 0.3, cz + 0.5, cx + 2.5, 0.3, cz - 0.5);
-    mb.quad(cx - 0.2, 1.95, cz + 0.5, cx - 0.2, 1.95, cz - 0.5, cx + 2.5, 0.25, cz - 0.5, cx + 2.5, 0.25, cz + 0.5);
-    for (const q of [-0.5, 0.5]) mb.beam(cx - 0.2, 2.06, cz + q, cx + 2.5, 0.36, cz + q, 0.06, 0.24);
-    mb.box(cx + 2.38, 0, cz - 0.5, cx + 2.46, 0.32, cz - 0.42).box(cx + 2.38, 0, cz + 0.42, cx + 2.46, 0.32, cz + 0.5);
-    ctx.box(cx - 1.2, 0, cz - 0.6, cx - 0.2, 2, cz + 0.6);
-    ctx.ramp(cx - 0.2, 0.3, cz - 0.53, cx + 2.5, 2, cz + 0.53, 1, 0, 0.2);
-    mb.mat(L.METAL).hex('#d84a3a');
-    const sx = cx - 5, sz = cz + 4;
-    mb.beam(sx - 2, 0, sz, sx - 1.5, 2.4, sz, 0.08, 0.08).beam(sx + 2, 0, sz, sx + 1.5, 2.4, sz, 0.08, 0.08);
-    mb.beam(sx - 1.5, 2.4, sz, sx + 1.5, 2.4, sz, 0.08, 0.08);
-    ctx.seg(sx - 2, sz, sx - 1.5, sz, 0, 2.4, 0.08); ctx.seg(sx + 1.5, sz, sx + 2, sz, 0, 2.4, 0.08);
-    mb.hex('#333').box(sx - 1, 0.45, sz - 0.2, sx - 0.4, 0.5, sz + 0.2).box(sx + 0.4, 0.45, sz - 0.2, sx + 1, 0.5, sz + 0.2);
-    mb.mat(L.METAL).hex('#9aa0a4');
-    for (const q of [-0.96, -0.44, 0.44, 0.96]) mb.pipe(sx + q, 0.5, sz, sx + q, 2.38, sz, 0.012, 3);   // (the chains)
-    mb.mat(L.DIRT).hex('#d8c8a0').box(cx + 3, 0, cz - 5, cx + 6, 0.2, cz - 2, { tile: 2 });
-    mb.reset();
-    // a ring of trees with shrubs between them, so the park reads as a green island
-    const grng = new RNG(blk.seed ^ 0x9a7c);
-    const ring = [];
-    for (const [ax, az, bx, bz] of [[r.x0 + 1.6, r.z0 + 1.6, r.x1 - 1.6, r.z0 + 1.6], [r.x1 - 1.6, r.z0 + 1.6, r.x1 - 1.6, r.z1 - 1.6], [r.x1 - 1.6, r.z1 - 1.6, r.x0 + 1.6, r.z1 - 1.6], [r.x0 + 1.6, r.z1 - 1.6, r.x0 + 1.6, r.z0 + 1.6]]) {
-      const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.floor(l / 4.6));
-      for (let i = 0; i < n; i++) ring.push([ax + ((bx - ax) * (i + 0.5)) / n, az + ((bz - az) * (i + 0.5)) / n]);
-    }
-    const busy = (x, z) => (Math.abs(x - cx) < 7.5 && Math.abs(z - cz) < 6.5) || (x > r.x1 - 5 && z < r.z0 + 4.5) || (x < r.x0 + 2.5 && Math.abs(z - cz) < 2) || (Math.abs(x - cx) < 2.2 && z < r.z0 + 4.5) || (Math.abs(x - cx - 3) < 2.2 && z > r.z1 - 4.5);
-    for (const [x, z] of ring) {
-      if (busy(x, z)) continue;
-      if (grng.chance(0.7)) tree(ctx, x, z, grng.pick(['cherry', 'zelkova', 'ginkgo', 'cherry', 'zelkova']), grng.range(0.8, 1.15), 0);
-      else shrub(ctx, x, z, grng, grng.range(0.9, 1.3), 0.02, 0.4);
-      if (grng.chance(0.6)) shrub(ctx, x + grng.range(-1.8, 1.8), z + grng.range(-1.8, 1.8), grng, grng.range(0.6, 1.0), 0.02, 0.3);
-    }
-    // a couple of trees and flower beds further in
-    for (let k = 0; k < 4; k++) {
-      const x = grng.range(r.x0 + 4, r.x1 - 4), z = grng.range(r.z0 + 4, r.z1 - 4);
-      if (busy(x, z)) continue;
-      tree(ctx, x, z, grng.pick(['zelkova', 'cherry']), grng.range(0.9, 1.2), 0);
-    }
-    if (r.x1 - r.x0 > 26) flowerBed(ctx, cx - 2, r.z1 - 6.5, cx + 2, r.z1 - 5.2, grng, 0.02);
-    bench(mb, cx, r.z0 + 3, 0);
-    bench(mb, cx + 3, r.z1 - 3, Math.PI);
-    streetLamp(ctx, cx - 6, cz - 4, 0, 'classic', 0.1);
-    streetLamp(ctx, cx + 6, cz + 4, Math.PI, 'classic', 0.15);
-    vending(ctx, r.x0 + 0.9, cz, Math.PI / 2, 2);
-    // public toilet hut
-    mb.mat(L.F_BLANK).hex('#d8d0c0').box(r.x1 - 4, 0, r.z0 + 1, r.x1 - 1, 2.6, r.z0 + 3.5);
-    mb.mat(L.ROOF_TILE_GREY).hex('#ffffff').hipRoof(r.x1 - 4, r.z0 + 1, r.x1 - 1, r.z0 + 3.5, 2.6, 0.8, 0.3);
-    mb.reset();
-    ctx.box(r.x1 - 4, 0, r.z0 + 1, r.x1 - 1, 3.4, r.z0 + 3.5);
+    yield* pocketPark(ctx, r, blk, this.city, (at, out, W, D, take, free) => {
+      // a drinks machine by the way in, where there is room for one
+      const u = Math.min(W / 2 - 2.2, 8.4); if (hashF(blk.id, 0x7e4d) < 0.6 && free(u, 2.2, 1)) { const [x, z] = at(u, 2.2); vending(ctx, x, z, out, 1); take(u - 1.1, 1.2, u + 1.1, 3.2); }
+    });
   }
 
   // ------------------------------------------------------------ intersections
