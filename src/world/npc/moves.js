@@ -159,4 +159,6 @@ export function moves(n, t, dt) {
   n.mb = min(1, b); if (!n.mv && b === 0) n.mw = null;
 }
 export const inHand = (i) => REST[i ? BI.handR : BI.handL];
+// for the poses of the story (story/poses.js)
+export const HELP = { arm, arms, reach, bend, foot, hips, straight, low, cross, ss, pulse, lerp, clamp, r01 };
 void TAU;

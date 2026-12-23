@@ -1045,7 +1045,7 @@ export class People {
           const mv = q.v > 0.05 ? 1 : 0, hard = -((pl.vel.x - mv * (q.vx || 0)) * dx + (pl.vel.z - mv * (q.vz || 0)) * dz) / d;
           if (hard > 1.45 && this.time - (q.knockAt || -9) > (hard > 3 ? 0.4 : 2.5)) {
             const a = Math.atan2(-dx, -dz), m = a + wrapA(Math.atan2(pl.vel.x, pl.vel.z) - a) * 0.5;
-            if (this.knock(q, Math.sin(m), Math.cos(m), hard, pl) && pl.ranInto) pl.ranInto(q, hard);
+            if (this.knock(q, Math.sin(m), Math.cos(m), hard, pl)) { if (pl.ranInto) pl.ranInto(q, hard); this.says(q, hard > 3 ? 'knock' : 'bump'); }
           }
         }
         if (d >= R) continue;
@@ -1057,12 +1057,14 @@ export class People {
         if (this.col.penetration({ x: nxp, z: nzp }, P.y, 1.7, 0.3, 0.4) < 0.02) { P.x = nxp; P.z = nzp; }
         const vn = pl.vel.x * nx + pl.vel.z * nz;
         if (vn < 0) { pl.vel.x -= nx * vn * 0.8; pl.vel.z -= nz * vn * 0.8; }
-        if (q.st === 'walk' || q.st === 'stop' || q.st === 'idle') { q.bumpT = 0.8; q.look[0] = 0; }
+        if (q.st === 'walk' || q.st === 'stop' || q.st === 'idle') { if (!(q.bumpT > 0) && this.time - (q.gripe || -99) > 15) { q.gripe = this.time; this.says(q, 'bump'); } q.bumpT = 0.8; q.look[0] = 0; }
       }
     }
   }
 
   // ------------------------------------------------------------------ bumping into each other
+  // what they have to say about it (story/street.js)
+  says(p, kind) { const T = this.g && this.g.talk; if (T) T.hit(p, kind); }
   // p is hit from (-dx, -dz) at v m/s; true when it does something to them
   knock(p, dx, dz, v, by) {
     if (p.hit || p.gone || FIRM[p.st] || p.firm || v < 1) return false;
@@ -1107,6 +1109,11 @@ export class People {
   // ------------------------------------------------------------------ behaviour
   step(p, dt) {
     if (p.hit) { this.hitStep(p, dt); if (p.gone) return; p.kt.walk = 0; p.kt.talk = 0; p.kt.laugh = 0; if (p.hit) { this.lookAbout(p, dt); const dy = wrapA(p.yawT - p.yaw); if (Math.abs(dy) > 0.02) p.yaw = wrapA(p.yaw + clamp(dy, -3 * dt, 3 * dt)); return; } }
+    // somebody is talking to them: they stop and turn to them
+    if (p.heed > 0) {
+      p.heed -= dt; const P = this.g.player.pos, a = Math.atan2(P.x - p.x, P.z - p.z), st = p.st === 'sit' || p.st === 'gsit'; p.v = 0; p.vx = p.vz = 0; p.kt.walk = 0; p.kt.laugh = 0; p.kt.phone = 0; p.kt.talk = p.sayT > 0 ? 1 : 0; if (p.sayT > 0) p.sayT -= dt;
+      if (!st) p.yawT = a; p.lookTo = [clamp(wrapA(a - p.yaw), -1, 1), 0]; p.lookT = 1; this.lookAbout(p, dt); const dy = wrapA(p.yawT - p.yaw); p.yaw = wrapA(p.yaw + clamp(dy, -3.4 * dt, 3.4 * dt)); return;
+    }
     p.t -= dt;
     p.onRoad = false;
     // a car coming at them: out of the way
@@ -1140,6 +1147,7 @@ export class People {
       const G = p.grp;
       K.talk = G.members[G.speaker] === p ? 1 : 0.15;
     } else K.talk = p.chat ? (Math.sin(this.time * 0.31 * p.chat + p.seed2 * 3) > 0.25 ? 1 : 0.1) : 0;
+    if (p.sayT > 0) { p.sayT -= dt; K.talk = 1; }
     // the gait: the phase follows the distance walked
     p.strideM = 1.38 * p.G.stride * p.legK * (0.62 + 0.38 * Math.min(p.v, 1.5) / 1.3 + 0.16 * Math.max(0, Math.min(p.v, 4) - 1.5));
     const stride = p.strideM * p.sc;
@@ -1867,6 +1875,7 @@ export class People {
     p.v = Math.max(p.v, 2);
     p.kt.phone = 0;
     if (p.dist < 30) this.sounds.push({ type: 'gasp', x: p.x, y: p.y + 1.5, z: p.z, voice: p.L.voice, pres: p.L.pres });
+    if (p.dist < 25) this.says(p, 'car');
   }
   // the player's car ran into p (they had nowhere to go, or it crept up on them): a start,
   // and out of its way

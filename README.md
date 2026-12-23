@@ -19,7 +19,21 @@ ramen, sushi and yakiniku shops, karaoke boxes, pachinko parlours, cinemas, gyms
 clinics, offices, studios, schools, workshops, hotels, department stores and homes from a
 capsule-sized studio to a two-storey house. A room is only loaded and drawn when you are
 at its door. Doors open, lights switch on and off, and you can sit down, play a crane game
-or get a can from a vending machine with **E**. Nothing is required: there are no missions.
+or get a can from a vending machine with **E**. Nothing is required: between the parts of the story
+you go where you like, for as long as you like.
+
+**The story.** Kai is nineteen and wakes up on a wet street in Kita-Futō without knowing how he got there. Then his phone
+buzzes: somebody called Alex wants to know where he is. From there it goes through one year in the city, in 30 missions
+and 12 smaller meetings: a friend who makes music above his grandmother's kitchen, a girl who counts the days on her wrist, a van that hands out soup, people who
+lend money and people who sell sleep. It is about friendship, first love and what drugs do to people, and it does not end well.
+The scenes are shown with their own cameras and spoken aloud; all of it is subtitled. Missions begin from the phone when
+you want them to; in between the city is open. The game saves by itself, and the start screen takes you back to where you were.
+It deals with addiction and death. Nothing in it is made to look good, and nothing tells how it is done.
+
+**The phone.** It peeks out at the bottom left. **P** takes it out: messages with everybody you know, a map with the places they
+send you, and the weather.
+
+**People.** They talk: to each other, into their phones, to you when you run into them or stop them with **E**.
 
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
 customers, and there are guests in bars and restaurants.
@@ -111,9 +125,11 @@ the game window uses its own separate profile.
 | Look around (no button needed; the game keeps the mouse) | Mouse |
 | Zoom the camera | Mouse wheel |
 | First or third person | V |
-| **Bag**: phone, cigarette, drink, headphones; drugs; skateboard, umbrella, what you bought; hour, weather, photo mode | Tab |
+| **Bag**: cigarette, drink, headphones; drugs; skateboard, umbrella, what you bought; hour, weather, photo mode | Tab |
 | On the board: push and steer / brake / trick | W, A D / S / Space |
-| Skip a scene (ordering, paying) | E |
+| **Phone** | P |
+| In a scene: next line / skip (hold) / answer | E / Space / 1 – 4 or the mouse |
+| Skip ordering or paying | E |
 | Drive: accelerate / brake, then reverse; steer | W / S, A / D (or RT / LT and the left stick) |
 | Handbrake / horn / headlights / cruise control | Space / Q / L / C |
 | Map: search, layers, place details, travel, waypoint | M |
@@ -185,6 +201,7 @@ anywhere. Take a file out of the folder and the normal sign is back at the next 
 
 ## Credits
 
+- The spoken lines were made with ElevenLabs voices. Story, characters, music and sounds were made for this game.
 - Names of shops, bars, cafés and restaurants by district come from OpenStreetMap:
   © OpenStreetMap contributors, available under the
   [Open Database License (ODbL)](https://www.openstreetmap.org/copyright).

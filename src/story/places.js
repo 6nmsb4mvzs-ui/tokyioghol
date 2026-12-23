@@ -1,0 +1,107 @@
+// Where the story happens. A place is a small stage: a point on the ground (or in a room), the
+// way its front faces (where the camera has room), the things put there for a scene, and where
+// everybody stands when that is not what the scene's form says. The spots were looked for in the
+// finished city (free ground, a wall behind, a view), so they are plain numbers here.
+//   x, y, z, yaw    the stage; yaw: from the back to the front
+//   room [x, z]     it lies in the room whose door is nearest to this point
+//   door [x, z]     it lies outside this door, facing away from it (out: how far)
+//   at [x, z], r    where the player has to go, and how near
+//   set             [kind, options, x, z, yaw, y] things of props.js in the frame of the stage
+//   marks           { form: { kai | 0 | 1 ..: [x, z, yaw, y] } }
+//   studio          a room of its own under the ground, where the city's rooms do not fit
+//   name            what the map and the messages call it
+const S = (x, y, z, yaw, o = {}) => ({ x, y, z, yaw, ...o });
+const PI = Math.PI;
+
+export const PLACES = {
+  // ---- act 1
+  wake: S(372.4, 0.29, -1315, 1.57, { name: 'Kita-Futō', lamp: ['#9fd0ff', 2.4] }),
+  yanaka: S(114.2, 5.63, -1061, 1.57, { name: 'Small shrine, Yanaka', r: 9, set: [['bench']] }),
+  yanakafood: S(153, 0.63, -967.7, 0, { name: 'Food stalls, Yanaka', r: 6 }),
+  flat: { home: 1, name: 'Your flat, Kōenji', set: [['plant', {}, 0.5, -0.5]] },
+  aquarium: S(-532.4, 3.16, -752, -1.57, { name: 'The Aquarium', r: 11, set: [['screen', {}, 0, -2.55], ['vent', {}, 0, -0.15], ['slab', {}, -1.9, -0.3], ['slab', {}, 1.9, -0.3]], marks: { ring: { 0: [-0.95, 0.35, 1.1], 1: [0.95, 0.5, -1.2], 2: [0.15, -0.1, 0.1, 0.22], kai: [0.2, 1.25, 2.9] }, standsit: { 0: [0, -0.1, 0, 0.22], 1: [0.25, 0.75, 3.0], kai: [-1.0, 0.75, 2.3], mio: [1.25, 1.0, -2.3] } } }),
+  florist: { room: [-239.3, -683], x: -244.8, z: -678, yaw: 0, name: 'Night florist', set: [['buckets']], marks: { face: { 0: [0.15, -0.55, 0.1], kai: [-0.25, 0.75, 3.0] } } },
+  floristout: { door: [-239.3, -683], out: 0.35, side: 2.2, name: 'Night florist', set: [['slab'], ['buckets', { out: 1 }, 0, -0.1]] },
+  floristcar: { car: 1, near: [-235, -683], kind: 'every', name: 'The delivery van' },
+  hostfront: S(-397, 1.91, -195.5, 4.71, { name: 'Club Ace of Hearts', set: [['tributes']] }),
+  hostcurb: S(-397, 1.91, -195.5, 4.71, { name: 'Club Ace of Hearts', set: [['slab', {}, 0, -0.2]] }),
+  bridge: S(-48.7, 6, 219, 0, { name: 'Footbridge, Roppongi', deck: 1, r: 7 }),
+  deliv1: { door: [-252.2, 636.6], name: 'Second door on the left, Ebisu', r: 4 },
+  deliv2: { door: [-647.3, 776.7], name: 'The house by the river, Naka-Meguro', r: 4 },
+  deliv3: { door: [206.9, 428.8], name: 'The tall building, Roppongi', r: 4 },
+  laundry: { room: [-1078.1, -777.3], x: -1082.3, z: -778.4, yaw: 3.14, name: 'Wash House Clover', set: [['washer', {}, 0, -1.3], ['bench', {}, 0, 0]], r: 4 },
+  clubfront: S(-242.5, 0.28, 103.8, 3.14, { name: 'Undertow, Shibuya' }),
+  club: { room: [-238.1, 115.8], x: -248.9, z: 110.7, yaw: 1.57, name: 'Undertow' },
+  clubside: S(-276.9, 0.43, 140, 4.71, { name: 'Behind the club', set: [['slab', {}, 0, -0.1]] }),
+  shibuyast: S(-639.3, 0.14, 116, 1.57, { name: 'Shibuya station', r: 9 }),
+  yoyogi: S(-1040, 0.14, -60, 0, { name: 'Yoyogi Park', r: 12, open: 1 }),
+  // ---- between
+  shopstreet: S(-755.5, 4.77, -165.5, 4.71, { name: 'Harajuku' }),
+  clothes: { door: [-698.6, -152.2], name: 'The second-hand shop', r: 8 },
+  booth2: S(-771.3, 4.72, -162.5, 1.57, { name: 'Photo booth, Harajuku', set: [['photobooth', {}, 0, -0.3]], marks: { side: { 0: [-0.21, 0.2, 0.12], kai: [0.21, 0.25, -0.12] } } }),
+  office: { door: [-773, -427.2], name: 'Office tower, Nishi-Shinjuku', r: 16 },
+  lovehotel: { door: [-495.3, 73.2], name: 'Hotel on the hill, Shibuya', r: 16 },
+  roadside: S(-259.5, 3.42, 637.5, 2.36, { name: 'The crossing, Ebisu', r: 16, set: [['roadside', {}, 0, -0.35]] }),
+  hospital: { door: [180.7, -701.4], name: 'Night ward, Hongō', r: 16, marks: { three: { 0: [0.4, 0.75, -2.7], 1: [0, -0.3, 0.1], kai: [-0.65, 0.85, 2.6] } } },
+  mothmeet: S(427, 2.09, -729, 0, { name: 'Akihabara' }),
+  arcadef: S(468, 2.4, -794, 0, { name: 'Two old machines, Akihabara', r: 7, wall: [464.8, -788.9], set: [['cabinets', {}, 0, 0]], marks: { side: { 0: [-0.05, -0.42, -1.57], kai: [-0.05, 0.42, -1.57] } } }),
+  licence: S(432.5, 3.48, -780.4, 0, { name: 'The licence office', r: 7 }),
+  shrine: S(693, 0.14, -1048, 0, { name: 'The temple, Asakusa', r: 9, set: [['slab', {}, -1.1, -0.1]], marks: { ring: { 0: [0.85, -0.05, -0.9], 1: [0.25, -0.5, -0.2], 2: [-1.1, 0.1, 0.7], 3: [1.25, 0.75, -1.7], kai: [-0.15, 1.05, 2.9] } } }),
+  // ---- act 2
+  fumi: { room: [-972.2, 236.2], x: -972.4, z: 242.65, yaw: 0, name: "Fumi's house, Shimokitazawa", r: 5, set: [['bowls', {}, 0, 0.25]], marks: { table: { 1: [0, -0.62, 0], 0: [-0.92, 0.25, 1.5], kai: [0.88, 0.25, -1.5] }, face: { 0: [0.45, -0.1, -1.2], kai: [-0.5, 0, 1.25] } } },
+  fumiroom: S(-967, 0.15, 235.5, 3.14, { name: "Fumi's back step", set: [['slab', {}, 0, -0.12], ['tin', {}, 0.95, -0.1]] }),
+  lounge: { room: [-270.5, -132.6], x: -265.7, z: -134.6, yaw: 1.57, name: 'Aurum, Akasaka', set: [['lounge', {}]], r: 4 },
+  carspot: { car: 1, near: [-268, -146], kind: 'crown', name: 'The black car', stage: S(-269.7, 0.17, -145.5, 4.71) },
+  port: S(1161, 0.14, 901, 0, { name: 'Container terminal, Ōi', r: 18 }),
+  portbox: S(1161, 0.14, 901, 0, { name: 'The box', r: 2.4, set: [['crate', {}, 0, -0.3]] }),
+  garage: S(418.5, 0.93, 100.8, 0, { name: 'Garage, Ginza', r: 16 }),
+  van: S(31, 0.14, -414.5, 0, { name: "Tomoe's van, Central Park", r: 9, set: [['soup', {}, 0, -0.35]], cars: [['hiace', 3, 0, -2.3, 1.5708]], marks: { van: { 0: [-0.3, -0.95, 0.1], 1: [1.35, 0.4, -1.5], 2: [-1.05, 0.45, 1.6], kai: [0.25, 0.85, 3.0] }, fall: { kai: [0, 1.35, 1.57], 0: [0.45, 0.95, 0.2], 1: [-0.35, 1.95, 2.6] } } }),
+  river: S(982, 0.16, -940, 1.5, { name: 'The canal wall, Kiba', r: 10, set: [['marks', { n: 5 }, 0, -2.4], ['bench', {}, 1.75, -0.7, -0.5], ['wall', {}, -2.6, 0.1]], marks: { three: { 0: [-0.55, 0.15, 1.2], 1: [1.65, -0.6, -0.5], kai: [0.35, 0.95, 2.4] }, ledge: { 0: [-2.85, 0.05, 0, 0.72], kai: [-2.35, 0.05, 0, 0.72] } } }),
+  hostclub: { room: [-407.3, -196.1], x: -417.4, z: -193.6, yaw: 1.57, name: 'Club Ace of Hearts', r: 4, set: [['lounge', { three: 1, c: '#2a2140', lamp: '#d9a0ff' }]], marks: { tablechairs3: { kai: [-0.98, 0, 1.45], 0: [0.98, 0.3, -1.5], 1: [0.98, -0.32, -1.4] } } },
+  vent: { like: 'aquarium', r: 6 },
+  skatepark: S(-1226, 8, -867, 0, { name: 'The skatepark', r: 9, ground: 1 }),
+  netcafe: { room: [-449.3, -164.6], x: -443.3, z: -167.1, yaw: 1.57, name: 'Net Room Wisteria', r: 5, set: [['counter', {}, 0, -0.35]] },
+  booth: { room: [-449.3, -164.6], x: -437, z: -167.1, yaw: 4.71, name: 'Booth 40', r: 3.2, set: [['booth', {}]], marks: { booth: { 0: [0.15, -0.15, 1.57, 0.09], kai: [0.75, 1.15, 2.9] } } },
+  netfront: S(-469.7, 10.01, -174, 1.57, { name: 'Outside the net room' }),
+  temple: S(104.3, 4.32, -1012.3, 0, { name: 'The temple, Yanaka', r: 7, set: [['altar', {}, 0, -1.95]], marks: { row: { kai: [-0.1, 0.55, 3.14], 0: [0.65, 0.6, 3.14], 1: [1.4, 0.65, -3.0], 2: [-0.95, 0.65, 3.0], 3: [0.05, -0.75, 0] } } }),
+  templegate: S(133.8, 1.02, -986, 4.71, { name: 'The gate', r: 6 }),
+  alley: S(-410.3, 4.78, -719.5, 1.57, { name: 'Kabukichō', lamp: ['#ff7ab0', 1.6] }),
+  tomoeroom: { studio: 'room', by: [-275.3, 1262.2], name: "Tomoe's flat, Togoshi", set: [['bed', { two: 1 }, -0.95, -0.55]], marks: { bed: { kai: [-1.6, -0.55, 1.57, 0.4], 0: [-1.3, 0.27, 3.14, 0.46], 1: [-0.45, 0.31, 3.14, 0.46] }, window: { kai: [0.95, -1.15, 3.14], 0: [1.45, -1.1, 3.1] } } },
+  corridor: { studio: 'corridor', by: [-275.3, 1262.2], name: '', marks: { solo: { kai: [0, 2.2, 3.14], moth: [0, -4.4, 0] } } },
+  // ---- act 3
+  warm1: S(913, 1.41, -965.1, 3.14, { name: 'Behind the bread factory, Kiba', set: [['grille', {}, 0, -0.6]] }),
+  warm2: S(872, 0.91, 38.5, 1.57, { name: 'The drinks machine, fish market', set: [['vending', {}, 0, -0.35]], marks: { side: { 0: [-0.55, 0.35, 2.4], kai: [0.6, 0.4, -2.4] } } }),
+  warm3: S(96.5, 7.69, -1048.5, 1.57, { name: 'The long wall, Yanaka' }),
+  warm4: S(719.8, 0.14, -1000.5, 1.57, { name: 'Behind the bath house, Asakusa', set: [['slab', {}, 0, -0.1], ['bathdoor', {}, 1.35, -0.62]], marks: { three: { 0: [1.35, 0.1, -0.7], 1: [-0.36, 0, 0.3], kai: [0.32, 0, 0.35] } } }),
+  seijo: { door: [-1300.5, 966.5], out: 5.2, name: 'Your parents’ house, Seijō', r: 9, set: [['house', {}, 0, -5.1], ['gate', {}, 0, -1.0]], marks: { solo: { kai: [0, 0, 3.14] } } },
+  seijoside: S(-1280.8, 16.11, 951, 4.71, { name: 'Seijō' }),
+  seijocorner: S(-1323.2, 18.86, 939, 4.71, { name: 'Seijō', set: [['slab', {}, 0, -0.1]] }),
+  arcade: S(-381.8, 1.61, -664, 1.57, { name: 'Under the arcade, Kabukichō' }),
+  flatcar: { car: 1, near: [-1150, -1025], kind: 'probox', name: 'The old van' },
+  canal: S(804, 0.14, 598, -1.51, { name: 'The canal, Shibaura', r: 20, lamp: ['#ffc890', 3], marks: { lie2: { 0: [0.1, 0, 1.57], 1: [1.5, 0.25, -1.4], kai: [-1.7, 0.9, 1.9] } } }),
+  clinic: { room: [-259, 1208.9], x: -261, z: 1214.6, yaw: 0, name: 'Aoki Clinic, Togoshi', r: 16, set: [['bed', { c: '#7f9c9a' }]], marks: { bedward: { 0: [-0.65, 0, 1.57, 0.4], 1: [0.55, 0.85, 3.6], kai: [-0.35, 0.82, 3.14, 0.46] } } },
+  vancar: { car: 1, near: [-1150, -1025], kind: 'every', name: "Tomoe's van" },
+  yunaflat: S(-980, 6.67, -555.6, 3.14, { name: "Yuna's flat, Nakano", r: 16, set: [['suitcase', {}, -0.95, 0.35]] }),
+  shelter: S(-1390, 1.61, -262.6, 3.14, { name: "The women's house, Mitaka", r: 16, set: [['porch', {}, 0, -0.35]] }),
+  beach: S(-1488.2, 1.27, 540, 4.71, { name: 'The sea, Nishi-Kaigan', r: 11 }),
+  beach2: S(-1489.4, 2.35, 600, 4.71, { name: 'The end of the wall', r: 9 }),
+  // ---- act 4
+  graves: S(132.1, 1.02, -985.1, 4.71, { name: 'The cemetery, Yanaka', r: 7, set: [['graves', { few: 1 }, 0, -0.75]], marks: { side: { 0: [-0.35, 0.3, 2.9], kai: [0.5, 0.75, 2.9] } } }),
+  pier: S(1304, 0.15, 484, 1.76, { name: 'The harbour wall', r: 18 }),
+  pieredge: S(1304, 0.15, 484, 1.76, { name: 'The edge', r: 3, set: [['crate', { gone: 1 }, 0.9, -0.5]] }),
+  tokyost: S(542.5, 0.14, -159.5, 1.57, { name: 'Tokyo station', r: 9 }),
+  gen2: S(984, 0.17, -964, 1.48, { name: "Gen's bench, Kiba", r: 6, set: [['bench']] }),
+  tomoe2: { like: 'van', r: 8 }, vent2: { like: 'aquarium', r: 6, marks: { solo: { kai: [0, -0.1, 0, 0.22] } } },
+  market2: S(897.8, 0.86, 56, 4.71, { name: 'The fish market, Tsukiji', r: 7 }),
+  roofdoor: { door: [1289.3, 520], name: "Mio's building, by the harbour", r: 5 },
+  roof: S(1302.8, 14.19, 541, 1.57, { name: 'The roof', view: 1, set: [['channel', { y: 14.4 }]], marks: { ledge: { 0: [-0.24, 0, 0], kai: [0.3, 0, 0] }, ledgelean: { 0: [-0.19, 0, 0], kai: [0.2, 0, 0] }, hold: { kai: [0, -1.25, 0], 0: [0.18, -0.95, 1.57] } } }),
+  // ---- moments
+  vend1: S(-505, 1.72, -664, 1.57, { name: 'Drinks machine, Kabukichō', set: [['vending', {}, -0.75, -0.35]], marks: { side: { 0: [0.15, 0, 0.3], kai: [0.8, 0.35, -1.6] } } }),
+  junspot: S(-269.7, 0.17, -145.5, 4.71, { name: 'Akasaka' }),
+  shelterfront: S(-1376, 1.1, -261.2, 3.14, { name: 'Mitaka' }),
+  seijopark: S(-1288, 17.74, 919.5, 1.57, { name: 'Seijō', set: [['bench']] }),
+};
+for (const k in PLACES) { const p = PLACES[k]; if (p.like) PLACES[k] = { ...PLACES[p.like], ...p }; p.id = k; PLACES[k].id = k; }
+// the cars of the story stand at a kerb near these points; the place to meet somebody at one
+export const STAGE_OF = (id) => (PLACES[id].stage ? { ...PLACES[id].stage, id, name: PLACES[id].name } : PLACES[id]);
+void PI;

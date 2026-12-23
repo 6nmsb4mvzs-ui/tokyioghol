@@ -347,7 +347,7 @@ export function buildCharacter() {
   bag.castShadow = true; bag.receiveShadow = true; bag.frustumCulled = false;
   bag.bind(skeleton, new THREE.Matrix4());
   root.add(bag);
-  bag.userData.own = body; fig.near.push(bag);
+  bag.userData.own = body; bag.userData.pack = true; fig.near.push(bag);
   const strap = () => {
     let e = 0.004;
     for (const s of ['top', 'outer']) { const it = fig.wear[s], c = it && CUTS[it.sh]; if (c) e = Math.max(e, (c.ch || 0) + 0.006 + (c.puff ? 0.012 : 0)); }

@@ -330,7 +330,7 @@ export function posePerson(n, t, dt) {
       armFK(TMP, sd, -0.42 - 0.22 * sin(o) * amp - 0.1 * d, 0.26 + 0.1 * sin(ph / 2 + s0), 1.25 + 0.3 * sin(o + 0.6) * amp, 0.3, 0, -0.1, 0, 0.55); if (kind === 2) armFK(TMP, sd, -0.12 - 0.3 * sin(o) * amp, 0.36, 0.75 + 0.35 * sin(o + 0.9), 0.25, 0, -0.1, 0, 0.4); ARM[i].mix(TMP, w); if (hi > 0.02) ARM[i].mix(armTo(TMP, sd, 0.3 + 0.05 * sw, 0.5 + 0.05 * d, 0.2 + 0.05 * sin(o), 1, -0.1, -0.35, 0.3, 0.1, 0, 0.45), w * hi); }
   }
   // what goes on in the parks (moves.js)
-  if (n.mv || n.mw) { MK.ox = ox; MK.oy = oy; MK.oz = oz; MK.legK = legK; MK.gl = MK.gr = 0; moves(n, t, dt); ox = MK.ox; oy = MK.oy; oz = MK.oz; girL += MK.gl; girR += MK.gr; }
+  MK.free = 0; if (n.mv || n.mw) { MK.ox = ox; MK.oy = oy; MK.oz = oz; MK.legK = legK; MK.gl = MK.gr = 0; moves(n, t, dt); ox = MK.ox; oy = MK.oy; oz = MK.oz; girL += MK.gl; girR += MK.gr; }
   if (K.bow > 0.002) { w = K.bow; addV(1, 0.28, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.15, 0, 0, w); }
   if (n.extra) for (const [b, x, y, z] of n.extra) { const k = [B.hips, B.spine, B.chest, B.neck, B.head].indexOf(b); if (k >= 0) addV(k, x, y, z, 1); }
   // knocked by somebody (falls.js): hurried steps with the arms out, or down on the ground and up
@@ -375,7 +375,7 @@ export function posePerson(n, t, dt) {
     const yaw = f[4] * 0.75, cyw = cos(yaw), syw = sin(yaw), rx = dx * cyw - dz * syw, rz = dx * syw + dz * cyw;
     const z = Math.asin(clamp(rx / D, -1, 1)), x = atan2(-rz, -dy) - al;
     rot(L.th, x, yaw, z); rot(L.sh, kn, 0, 0);
-    const pit = f[3] - V[0] - x - kn; rot(L.ft, pit, f[4] - yaw - V[1] * 0.8, -z - V[2]); rot(L.to, -max(0, f[3]) * f[5] * 0.95, 0, 0);
+    const pit = f[3] - V[0] - x - kn, fr = MK.free; if (fr > 0.001) rot(L.ft, lerp(pit, 0.42, fr), (f[4] - yaw - V[1] * 0.8) * (1 - fr), (-z - V[2]) * (1 - fr)); else rot(L.ft, pit, f[4] - yaw - V[1] * 0.8, -z - V[2]); rot(L.to, -max(0, f[3]) * f[5] * 0.95, 0, 0);
   }
   // arms and hands
   for (let i = 0; i < 2; i++) {
@@ -463,4 +463,4 @@ export function compose(local, x, y, z, yaw, sc, out) {
   }
   return out;
 }
-export { NB, BI };
+export { NB, BI, Q, OFF };

@@ -1,4 +1,4 @@
-// HUD: clock and weather, the district name, the minimap and waypoint, the effects list, the
+// HUD: clock and weather, the district name, the waypoint, the effects list, the
 // prompt and notes, the speedometer, the departures board, a one-line key hint that follows
 // what the player is doing, and the menus (pause, map, settings, controls).
 import { CATS } from '../subs/defs.js';
@@ -11,7 +11,7 @@ const WEATHER = { clear: ['Clear', 'clear'], cloudy: ['Cloudy', 'cloud'], rain: 
 const K = (k) => `<kbd>${k}</kbd>`;
 // the hint line, by what the player is doing
 const HINTS = {
-  foot: `${K('Tab')} bag · ${K('E')} use · ${K('M')} map · ${K('V')} camera`,
+  foot: `${K('P')} phone · ${K('Tab')} bag · ${K('E')} use · ${K('M')} map · ${K('V')} camera`,
   board: `${K('W')} push · ${K('Space')} trick · ${K('Tab')} bag: board away`,
   drive: `${K('W')} ${K('S')} drive, brake · ${K('A')} ${K('D')} steer · ${K('Space')} handbrake · ${K('Q')} horn · ${K('L')} lights · ${K('C')} cruise · ${K('E')} get out`,
   ride: `${K('E')} get off at a stop · ${K('Tab')} bag · ${K('M')} map`,
@@ -48,7 +48,7 @@ export class HUD {
       el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     }
     if (!this.frame) this.frame = 0;
-    if (this.frame++ % 2 === 0) this.map.drawMini(p.x, p.z, g.player.yaw);
+    this.frame++;
     if (this.open === 'map') {
       this.map.draw();
       this.cardT = (this.cardT || 0) - dt;
@@ -57,7 +57,7 @@ export class HUD {
     const fps = g.fpsText || '';
     if (fps !== this.fpsTxt) { this.fpsTxt = fps; $('fps').textContent = fps; }
     // what E would do now (doors, seats, counters, machines, cars, trains)
-    const f = !this.open && g.started && !(g.checkout && g.checkout.active) ? (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) : null;
+    const f = !this.open && g.started && !(g.checkout && g.checkout.active) ? (g.story && g.story.focus) || (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) || (g.talk && g.talk.focus) : null;
     const pl = f ? f.label : '';
     if (pl !== this.promptLabel) {
       this.promptLabel = pl;
@@ -177,7 +177,7 @@ export class HUD {
   // ------------------------------------------------------------------ menus
   show(which) {
     this.open = which;
-    for (const id of ['pause', 'map', 'settings', 'controls', 'shop', 'ask', 'chess']) if ($(id)) $(id).classList.toggle('open', id === which);
+    for (const id of ['start', 'pause', 'map', 'settings', 'controls', 'shop', 'ask', 'chess']) if ($(id)) $(id).classList.toggle('open', id === which);
     const inMenu = !!which;
     this.g.input.enabled = !inMenu;
     if (inMenu) this.g.input.release();
@@ -205,6 +205,7 @@ export class HUD {
   }
   travelTo(p) {
     const g = this.g;
+    if (g.story && g.story.noTravel) { this.show(null); this.note('Not now.'); return; }
     const v = p.venue && p.venue.approach;
     g.travel(v ? v.x : p.x, v ? v.z : p.z, !!v);
     // (one arrives looking at the door)
@@ -237,7 +238,7 @@ export class HUD {
     $('btn-settings').onclick = () => this.show('settings');
     $('btn-controls').onclick = () => this.show('controls');
     $('btn-update').onclick = () => g.updater.check(true);
-    for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => this.show('pause');
+    for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => this.show(g.started ? 'pause' : 'start');
     $('s-money').onclick = () => { g.wardrobe.earn(500); $('s-money-v').textContent = g.wardrobe.money.toLocaleString('en-US'); };
     $('map-close').onclick = () => this.show(null);
     // ---- the map: drag to move, scroll to zoom, click picks, double-click travels,

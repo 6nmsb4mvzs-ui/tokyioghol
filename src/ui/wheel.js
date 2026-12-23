@@ -107,8 +107,7 @@ export class Wheels {
     const add = (o) => out.push(o);
     if (gid === 'items') {
       const H = I.held, hold = (k) => H && H.kind === k;
-      add({ id: 'phone', icon: 'phone', label: Gr.phoneOn ? 'Phone away' : 'Phone', cur: Gr.phoneOn, off: car, why: noCar,
-        text: Gr.phoneOn ? 'Back in your pocket.' : 'Take your phone out and scroll for a while.', act: () => { P.req.phone = true; } });
+      add({ id: 'phone', icon: 'phone', label: 'Phone', off: car, why: noCar, text: 'Messages, map, weather.', act: () => { const F = this.g.phone; if (F && !F.isOpen) F.open(); } });
       add({ id: 'smoke', icon: 'cigarette', label: Gr.smoking ? 'Put it out' : 'Cigarette', cur: Gr.smoking, off: car, why: noCar,
         text: Gr.smoking ? 'Stub it out.' : 'Light a cigarette (not indoors or on a train).', act: () => { P.req.smoke = true; } });
       const dn = I.bag.drinks.length;

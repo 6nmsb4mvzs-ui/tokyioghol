@@ -1,4 +1,4 @@
-// The city map and the minimap.
+// The city map (the phone draws its own maps from the same picture and places).
 //
 // A picture of the ground is drawn once (land, water, roads, blocks, buildings, rail and subway
 // lines) and the places go on top of it live, at a constant size on screen: stations (one
@@ -7,7 +7,7 @@
 // much is shown depends on the zoom, and markers that would overlap give way to the more
 // important ones (a dot instead of a badge, no label). The sidebar finds places, switches the
 // layers, and shows the picked place: what it is, where, how far, the departures at a station
-// or stop, and the buttons to travel there or set a waypoint (shown on the minimap).
+// or stop, and the buttons to travel there or set a waypoint (shown on the phone).
 import { WORLD } from '../world/data.js';
 import { SCRAMBLE } from '../world/layout.js';
 import { FIELD } from '../world/geo.js';
@@ -52,7 +52,6 @@ export class CityMap {
   constructor(hud) {
     this.hud = hud; this.g = hud.g;
     this.view = { x: 0, z: 0, zoom: 0.45 };
-    this.mini = $('minimap'); this.miniCtx = this.mini.getContext('2d');
     this.big = $('mapcanvas'); this.bigCtx = this.big.getContext('2d');
     this.layerOn = {};
     let saved = {};
@@ -208,7 +207,7 @@ export class CityMap {
     if (city.home) { const h = city.home, a = h.entrance.approach; this.home = { layer: 'home', icon: 'home', name: 'Home', short: 'Home', jp: '自宅', kind: `Your apartment, floor ${h.floor + 1}`, x: a.x, z: a.z, venue: h.entrance, named: true }; P.push(this.home); }
     for (const d of city.districts) P.push({ layer: 'district', name: d.name, short: d.name, jp: d.jp, kind: 'Area', x: d.x, z: d.z, district: d });
     this.places = P;
-    // a coarse grid for the minimap's lookups
+    // a coarse grid for the lookups near a place
     this.grid = new Map();
     for (const p of P) {
       if (p.layer === 'district') continue;
@@ -384,6 +383,8 @@ export class CityMap {
       x.beginPath(); x.moveTo(px, py); x.lineTo(wx, wy); x.stroke(); x.setLineDash([]);
       this.pin(x, wx, wy, dpr, '#ffd65a');
     }
+    // where the story goes on
+    for (const q of [...(this.goals || []), ...(this.goal ? [this.goal] : [])]) { const [gx, gy] = toS(q.x, q.z); this.pin(x, gx, gy, dpr * 1.25, '#ffb52e'); }
     // what is picked
     if (sp) {
       const [sx, sy] = toS(sp.x, sp.z);
@@ -441,73 +442,7 @@ export class CityMap {
     x.restore();
   }
 
-  // ------------------------------------------------------------------ the minimap
-  drawMini(px, pz, yaw) {
-    const c = this.mini, x = this.miniCtx, W = c.width, H = c.height, R = W / 2 - 2;
-    x.save();
-    x.clearRect(0, 0, W, H);
-    x.beginPath(); x.arc(W / 2, H / 2, R, 0, Math.PI * 2); x.clip();
-    x.fillStyle = '#0c1826'; x.fillRect(0, 0, W, H);
-    x.translate(W / 2, H / 2);
-    x.rotate(yaw);
-    const sc = 1.8, k = MS * sc;
-    x.save(); x.scale(sc, sc);
-    x.drawImage(this.img, -(px - MX0) * MS, -(pz - MZ0) * MS);
-    x.restore();
-    // the places nearby, in the map's colours (the same layers as the map)
-    const on = this.layerOn, reach = R / k;
-    this.near(px, pz, reach, (p) => {
-      if (!on[p.layer] || p.layer === 'station') return;
-      if (p.layer === 'bus') return;
-      x.fillStyle = LAYER[p.layer].col;
-      x.beginPath(); x.arc((p.x - px) * k, (p.z - pz) * k, p.layer === 'landmark' ? 5 : 3.2, 0, Math.PI * 2); x.fill();
-    });
-    // trains and buses
-    const T = this.g.transit;
-    if (T) {
-      x.lineCap = 'round';
-      for (const v of T.vehicles) {
-        if (!v.head) continue;
-        const hx = v.head.x - px, hz = v.head.z - pz;
-        if (hx * hx + hz * hz > (reach + 60) ** 2) continue;
-        x.strokeStyle = v.route.color || '#ccc'; x.lineWidth = v.route.kind === 'bus' ? 5 : 6.5;
-        x.beginPath(); x.moveTo(hx * k, hz * k); x.lineTo((v.tail.x - px) * k, (v.tail.z - pz) * k); x.stroke();
-      }
-    }
-    this.near(px, pz, reach + 20, (p) => { if (p.layer === 'station' && on.station) this.station(x, (p.x - px) * k, (p.z - pz) * k, 11, p, 1); });
-    x.restore();
-    // home: a house in its disc, at its place or on the rim in its direction
-    if (this.home && on.home) {
-      const dx = this.home.x - px, dz = this.home.z - pz, cs = Math.cos(yaw), sn = Math.sin(yaw), a = (dx * cs - dz * sn) * k, b = (dx * sn + dz * cs) * k, d = Math.hypot(a, b), q = d > R - 20 ? (R - 20) / d : 1, hx = W / 2 + a * q, hy = H / 2 + b * q;
-      x.fillStyle = '#ff4f9a'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(hx, hy, q < 1 ? 13 : 17, 0, Math.PI * 2); x.fill(); x.stroke(); this.house(x, hx, hy - 0.5, q < 1 ? 0.72 : 0.95, '#fff');
-    }
-    // the waypoint: a pin inside, an arrow on the rim when further
-    if (this.waypoint) {
-      const dx = this.waypoint.x - px, dz = this.waypoint.z - pz;
-      const cs = Math.cos(yaw), sn = Math.sin(yaw);
-      let ux = (dx * cs - dz * sn) * k, uz = (dx * sn + dz * cs) * k;
-      const d = Math.hypot(ux, uz);
-      if (d < R - 18) this.pin(x, W / 2 + ux, H / 2 + uz, 1.6, '#ffd65a');
-      else {
-        ux /= d; uz /= d;
-        x.save(); x.translate(W / 2 + ux * (R - 14), H / 2 + uz * (R - 14)); x.rotate(Math.atan2(uz, ux) + Math.PI / 2);
-        x.fillStyle = '#ffd65a'; x.strokeStyle = '#0a0d14'; x.lineWidth = 2.5;
-        x.beginPath(); x.moveTo(0, -12); x.lineTo(10, 8); x.lineTo(-10, 8); x.closePath(); x.fill(); x.stroke();
-        x.restore();
-      }
-    }
-    // the player
-    x.save(); x.translate(W / 2, H / 2); x.rotate(yaw - this.g.player.facing + Math.PI);
-    x.fillStyle = '#ff4f9a'; x.strokeStyle = '#fff'; x.lineWidth = 3;
-    x.beginPath(); x.moveTo(0, -14); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.stroke();
-    x.restore();
-    // north
-    const nx = W / 2 + Math.sin(yaw) * (R - 16), ny = H / 2 - Math.cos(yaw) * (R - 16);
-    x.fillStyle = 'rgba(8,11,18,0.85)'; x.beginPath(); x.arc(nx, ny, 12, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#fff'; x.font = '700 15px -apple-system, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('N', nx, ny + 1);
-    x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 3;
-    x.beginPath(); x.arc(W / 2, H / 2, R, 0, Math.PI * 2); x.stroke();
-  }
+  colOf(layer) { return (LAYER[layer] || {}).col || '#9fb6d6'; }
 
   // ------------------------------------------------------------------ interaction
   screenToWorld(px, py) {

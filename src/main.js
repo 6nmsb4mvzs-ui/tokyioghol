@@ -21,6 +21,10 @@ import { Renderer } from './gfx/render.js';
 import { Player, Input } from './player/player.js';
 import { SignalLamps } from './world/signals.js';
 import { HUD } from './ui/hud.js';
+import { Phone } from './ui/phone.js';
+import { StartScreen } from './ui/start.js';
+import { Story } from './story/engine.js';
+import { StreetTalk } from './story/street.js';
 import { Wheels } from './ui/wheel.js';
 import { LiftPanel } from './ui/lift.js';
 import { RailMenu } from './ui/rail.js';
@@ -161,6 +165,10 @@ class Game {
     this.player.people = this.people;
     // the drugs taken from the bag: the effect stack and its blended parameters
     this.subs = new Substances(this);
+    // the story, the phone it comes over, and the screen one starts from
+    this.story = new Story(this); this.talk = new StreetTalk(this);
+    this.phone = this.story.phone = new Phone(this);
+    this.title = new StartScreen(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -211,22 +219,23 @@ class Game {
     addEventListener('resize', () => this.rnd.resize());
     this.updater.start();
     $('loading').classList.add('done');
-    $('start').classList.add('open');
-    const go = () => {
-      $('start').classList.remove('open');
-      this.started = true;
-      this.audio.start();
-      this.audio.setVolume(this.settings.volume);
-      this.input.requestLock(true);
-    };
     this.input.wantLock = () => this.started && !this.hud.open && !this.wheel.isOpen;
     this.input.onFreeMode = () => this.hud.toast('Mouse capture is not available here: move the mouse to look, hold it at the edge to keep turning');
-    $('start').addEventListener('click', go, { once: true });
+    this.title.open();
     setInterval(() => this.saveState(), 8000);
     addEventListener('beforeunload', () => this.saveState());
     this.last = performance.now();
     this.fpsAcc = 0; this.fpsN = 0; this.slowT = 0; this.lightT = 0; this.envT = 99;
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  // from the start screen into the city
+  begin() {
+    this.started = true;
+    this.audio.start();
+    this.audio.setVolume(this.settings.volume);
+    this.hud.show(null);
+    this.input.requestLock(true);
   }
 
   // Compile every shader variant the game can need before play starts: hidden props
@@ -290,10 +299,10 @@ class Game {
     if (st.snow > 0 && st.snow <= 1) W.cover = Math.max(W.cover, st.snow);
   }
   saveState() {
-    if (!this.player) return;
-    const p = this.player.pos, I = this.interiors;
+    if (!this.player || !this.started) return;
+    const at = this.story && this.story.standing(), p = at || this.player.pos, I = this.interiors;
     // inside a venue the height and the venue are kept too (a room on an upper floor)
-    const venue = I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
+    const venue = !at && I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
     const car = this.traffic ? this.traffic.save() : null;
     try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, snow: Math.round(this.weather.cover * 100) / 100, car })); } catch (e) { /* ignore */ }
   }
@@ -418,9 +427,11 @@ class Game {
       // E: board, get off, sit in a train or bus; in the venues the door, seat or thing in
       // front; walking off a seat stands up
       if (this.input.pressed('KeyE') && !this.hud.open && !warm) {
-        if (TF.focus) { const t = TF.use(); if (t) this.hud.note(t); }
+        if (this.story.use()) { /* the story's */ }
+        else if (TF.focus) { const t = TF.use(); if (t) this.hud.note(t); }
         else if (TR.focus) { const t = TR.use(); if (t) this.hud.note(t); }
         else if (!I.focus && this.street.focus) { const t = this.street.use(); if (t) this.hud.note(t); }
+        else if (!I.focus && this.talk.use()) { /* somebody on the street */ }
         else { const t = I.use(this.player); if (t) this.hud.note(t); }
       }
       if (this.player.wantStand) {
@@ -436,6 +447,8 @@ class Game {
       const sn = this.subs.notes;
       if (sn.length) { if (!warm) this.hud.note(sn[sn.length - 1]); sn.length = 0; }
       I.update(dt, this.player);
+      // the story: who stands where, what is said, and the camera of a scene
+      if (!warm) { this.title.update(dt); this.story.update(dt); this.talk.update(dt); }
       // a shorter camera boom in small rooms and inside a car
       const iv = I.inside;
       this.player.distCap = iv && I.indoorK > 0.3 ? clampN(Math.min(iv.room.x1 - iv.room.x0, iv.room.z1 - iv.room.z0) * 0.75, 2.2, 4.5) : TR.ride ? 3.4 : 99;
@@ -464,8 +477,8 @@ class Game {
     this.lightT -= dt;
     if (this.lightT <= 0 || warm) {
       this.lightT = 0.15;
-      const ind = this.interiors.activeLights(), trl = this.transit.activeLights(), tfl = this.traffic.activeLights();
-      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length || tfl.length ? ind.concat(trl, tfl) : ind);
+      const ind = this.interiors.activeLights(), trl = this.transit.activeLights(), tfl = this.traffic.activeLights(), stl = this.story.lights();
+      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length || tfl.length || stl.length ? ind.concat(trl, tfl, stl) : ind);
     }
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);

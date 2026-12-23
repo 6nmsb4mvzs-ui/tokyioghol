@@ -1,0 +1,353 @@
+// The story as it is played: runs the steps of the missions (script/*.js), one after the other, as
+// a coroutine: `yield` waits a frame, `yield n` n seconds, `yield () => bool` until it is so. It
+// remembers how far one has come after every step, so that the game goes on right there.
+import * as THREE from 'three';
+import { ORDER, ACTS, MISSIONS, MOMENTS, dayOf, walk } from './parse.js';
+import { PLACES } from './places.js';
+import { CAST, CONTACTS } from './cast.js';
+import { Director } from './cut.js';
+import { Screen } from './ui.js';
+import { Voices } from './voice.js';
+import { StorySound } from './sound.js';
+import { U } from '../gfx/materials.js';
+
+const KEY = 'tokyo.story', { hypot, min, max, abs, sin, cos, PI, atan2 } = Math, wrapA = (a) => atan2(sin(a), cos(a));
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), _v = new THREE.Vector3();
+const SKY = { clear: 'clear', cloudy: 'cloudy', rain: 'rain', snow: 'snow', mist: 'mist', storm: 'storm', drizzle: 'drizzle' };
+const ALL = ORDER.map((o) => o[0]), PART = ['one', 'two', 'three', 'four'];
+// one coroutine
+class Co {
+  constructor(gen) { this.g = gen; this.w = 0; this.done = false; }
+  tick(dt) {
+    for (let n = 0; n < 400 && !this.done; n++) {
+      if (typeof this.w === 'function') { if (!this.w()) return; } else if (this.w > 0) { this.w -= dt; dt = 0; if (this.w > 1e-9) return; }
+      const r = this.g.next(); if (r.done) { this.done = true; return; } this.w = r.value; if (this.w === undefined) { this.w = 1e-8; return; }
+    }
+  }
+}
+// what the voice is asked for tells what the face shows
+const MOOD = [[/cry|sob|tears|break(ing|s)|wail/, 'cry'], [/laugh|grin|smil|giggl|delight|cheer|bright|excit|teas|playful/, 'smile'], [/sad|quiet|asham|tired|hoarse|hurt|afraid|fear|scared|lost|empty|numb|frighten|shak/, 'sad'], [/soft|gentle|warm|kind|tender|calm/, 'soft']];
+const moodOf = (raw) => { const m = /\[([^\]]*)\]/.exec(raw); if (!m) return ''; for (const [r, k] of MOOD) if (r.test(m[1])) return k; return ''; };
+const lenOf = (t) => clamp(0.9 + t.split(/\s+/).length * 0.31 + (t.match(/[.?!]/g) || []).length * 0.16, 1.5, 14);
+
+export class Story {
+  static ALL = ALL;
+  static MISSIONS = MISSIONS;
+  constructor(game) {
+    this.g = game; this.D = new Director(game); this.ui = new Screen(); this.voice = new Voices(game); this.snd = new StorySound(game); this.co = null; this.side = null; this.t = 0; this.dt = 0; this.goal = null; this.focus = null; this.comp = []; this.carried = {}; this.phone = null; this.skipK = 0; this.skip = false; this.nextLine = false; this.active = false; this.holdHint = 0; this.trail = [];
+    game.storyT = 0; this.st = this.load(); this.cars = new Map(); this.fxK = {}; this.mo = null; this.moT = 0;
+    addEventListener('mousedown', (e) => { if (this.D.on && !this.ui.opts && e.button === 0 && !game.hud.open) this.nextLine = true; });
+  }
+  // ---------------------------------------------------------------- what is remembered
+  fresh() { return { v: 1, m: ALL[0], i: 0, free: false, done: [], flags: {}, th: {}, un: {}, mo: [], items: {}, ended: false }; }
+  load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ } if (!s || s.v !== 1 || (s.m && !MISSIONS[s.m])) return this.fresh(); return { ...this.fresh(), ...s }; }
+  save() { if (this.noSave) return; try { localStorage.setItem(KEY, JSON.stringify(this.st)); } catch (e) { /* ignore */ } }
+  get begun() { return this.st.done.length > 0 || this.st.i > 0; }
+  // the line on the start screen
+  where() { const S = this.st; if (S.ended) return 'After the story'; const id = S.m || ALL[S.done.length] || ALL[0], M = MISSIONS[id]; let part = 0; for (let k = 0; k < ACTS.length; k++) if (ALL.indexOf(id) >= ALL.indexOf(ACTS[k][0])) part = k; return 'Part ' + PART[part] + ' · ' + (S.free ? 'before “' : '“') + M.title + '”'; }
+  reset() { this.st = this.fresh(); this.save(); }
+  get busy() { return this.D.on || this.ui.isBlack || !!this.ui.opts; }
+
+  // ---------------------------------------------------------------- start and go on
+  start() {
+    this.active = true; const S = this.st; this.D.setDress(this.dressOf(S.m)); if (S.ended || S.free) { this.idle(); this.ui.black(false, 1.2); return; }
+    this.rebuild(); this.co = new Co(this.mission(S.m, S.i));
+  }
+  // what earlier steps of the mission have left behind (people with one, things, a car)
+  rebuild() {
+    const M = MISSIONS[this.st.m]; for (let j = 0; j < this.st.i && j < M.steps.length; j++) { const s = M.steps[j]; if (s.t === 'join') for (const id of s.a.join(',').split(',')) this.join(id); else if (s.t === 'leave') for (const id of s.a.join(',').split(',')) this.leave(id); else if (s.t === 'give') this.carry(s.a[0], true); else if (s.t === 'take') this.carry(s.a[0], false); else if (s.t === 'car') this.carAt = s.a[0]; else if (s.t === 'fx') this.fx(s.a[0], +(s.a[1] || 0)); else if (s.t === 'passenger') this.rider = s.a[0]; else if (s.t === 'pace') this.pace = +s.a[0]; }
+    if (this.carAt) this.putCar(this.carAt);
+  }
+  // free time: the city, until one goes on
+  idle() { this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) { this.voice.drop([this.st.m]); this.voice.load(this.st.m); } }
+  get nextId() { return this.st.ended ? null : this.st.m; }
+  get canGoOn() { return this.active && this.st.free && !this.st.ended && !this.D.on && !this.co; }
+  goOn() { if (!this.canGoOn) return; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
+
+  *mission(id, from) {
+    const M = MISSIONS[id], act = ACTS.findIndex((a) => a[0] === id); this.cur = id; this.voice.drop([id]); let heard = false; this.voice.load(id).then(() => { heard = true; }); this.D.setDress(this.dressOf(id));
+    for (const s of walk(M.steps)) if (s.t === 'cut') for (const w of s.who) if (CAST[w] && CAST[w].outfit) this.D.get(w); if (M.steps.some((s) => s.t === 'cut' && s.steps.some((q) => q.t === 'walker'))) this.D.get('salary');
+    if (from === 0) {
+      if (act >= 0) { this.ui.black(true, 0.9); yield 1.1; this.ui.title('Part ' + PART[act], ACTS[act][1]); yield 3.4; this.ui.title(); yield 1.1; } else this.titleT = 1.2;
+      this.titleOf = M.title;
+    }
+    this.ink(); for (let t = 0; !heard && t < 6; t += this.dt) yield;
+    yield* this.steps(M.steps, from, true);
+    // done
+    const S = this.st; S.done.push(id); const n = ALL[ALL.indexOf(id) + 1]; this.snd.music('off'); this.fx('off', 0); for (const c of [...this.comp]) this.leave(c.id); this.rider = null; this.pace = 0; this.carAt = null; for (const k in this.carried) this.carry(k, false); S.items = {};
+    if (!n) { S.ended = true; S.m = null; S.i = 0; this.idle(); return; }
+    S.m = n; S.i = 0; S.free = true; this.save(); this.leaveBlack(); this.snd.sfx('done');
+    // the same day goes straight on
+    if (dayOf(n) === dayOf(id)) { yield 3.5; S.free = false; this.save(); this.co = new Co(this.mission(n, 0)); return; }
+    this.idle(); if (S.done.length < 5) this.g.hud.note('The city is yours. The story goes on from your phone.');
+  }
+  // the clothes people have on in a chapter
+  dressOf(id) { const i = ALL.indexOf(id); return id === 'm13' ? 'black' : i >= ALL.indexOf('m20') ? 'spring' : ''; }
+  // days without, written on the wrist
+  ink() {
+    const id = this.cur, k = ALL.indexOf(id), at = (m) => ALL.indexOf(m), days = (a, b) => (dayOf(b) - dayOf(a) + 365) % 365, n = k > at('m14') ? days('m14', id) : undefined;
+    // (hers: twenty nine on the day they met; at the end only the place where it was)
+    const m = k >= at('m03') && k < at('m23') ? 29 + days('m03', id) : id === 'm26' ? null : undefined; if (n !== this.inkN) { this.inkN = n; this.D.ink('kai', n); } if (m !== this.inkM || !this.inkS) { this.inkS = 1; this.inkM = m; if (m !== undefined || this.D.actors.has('mio')) this.D.ink('mio', m); }
+  }
+
+  *steps(L, from = 0, top = false) {
+    for (let i = from; i < L.length; i++) {
+      if (top) { this.at = i; if (this.st.i !== i) { this.st.i = i; this.save(); } } this.nextStep = L[i + 1]; this.L = L; this.Li = i;
+      const s = L[i], f = this['do_' + s.t]; if (!f) { console.warn('no step', s.t); continue; } this.jump = 0; yield* f.call(this, s, L, i); if (this.jump) { i += this.jump; this.jump = 0; }
+    }
+  }
+
+  // ---------------------------------------------------------------- waiting, saying
+  // seconds, unless the scene is being skipped or the key for the next line is pressed
+  *pause(s, byKey = false) { let t = 0; s *= this.pk || 1; while (t < s) { if (this.skip) return; if (byKey && this.nextLine) { this.nextLine = false; return; } t += this.dt; yield; } }
+  *do_beat(s) { yield* this.pause(+(s.a && s.a[0]) || +s.text || 1); }
+  *do_say(s) {
+    const c = CAST[s.who] || { name: s.who, col: '#ddd' }, D = this.D; if (this.skip) return; let a = D.actors.get(s.who); if (a && a.gone) a = null; if (s.who === 'kai' && !D.on) a = null; const loud = !s.vo;
+    if (s.phone && !D.on && this.phone) this.phone.call(s.who === 'kai' ? this.callWith : (this.callWith = s.who));
+    this.nextLine = false; const q = this.voice.prep(s.key); if (q && !q.r) { let t = 0; while (!q.r && t < 1.2) { t += this.dt; yield; } }
+    const K = this.g.player.pos, pos = () => { if (a) { a.head(_v); return [_v.x, _v.y, _v.z]; } return [K.x, K.y + 1.5, K.z]; };
+    const near = s.vo || s.phone || !a || (D.on && true), V = this.voice.play(s.key, { at: near ? null : pos, phone: s.phone && s.who !== 'kai' }), dur = V ? V.dur : lenOf(s.text);
+    this.ui.sub(s.vo ? '' : c.name, c.col, s.text, s.vo); if (loud && a) D.speak(s.who, true, { mood: moodOf(s.raw), quiet: /whisper|quiet|soft|low/.test(s.raw) }); if (loud && !a && s.who === 'kai' && !D.on) this.selfTalk = true;
+    let t = 0; const n = s.text.length; while (t < dur + 0.12) {
+      if (this.skip) break; if (this.nextLine && t > 0.25) { this.nextLine = false; break; } t += this.dt; if (loud && a) a.mouth = V ? this.voice.level() : t < dur - 0.4 ? clamp(0.5 + 0.55 * sin(t * 13 + n) * sin(t * 5.1) + 0.2 * sin(t * 31), 0, 1) : 0; yield;
+    }
+    this.voice.stop(); if (loud && a) D.speak(s.who, false); this.selfTalk = false; this.ui.sub();
+    if (!this.skip) { const nx = this.nextStep; yield* this.pause(nx && nx.t === 'say' ? 0.22 : 0.3); } if (s.phone && !D.on && this.phone && !(this.nextStep && this.nextStep.t === 'say' && this.nextStep.phone)) this.phone.call(null);
+  }
+  *do_choice(s) {
+    this.skip = false; const P = this.g.player, frozen = !P.script; if (frozen) P.script = { dx: 0, dz: 0, len: 0 }; let got = -1; this.ui.ask(s.opts.map((o) => o.text), (i) => { got = i; }); while (got < 0) yield; if (frozen && !this.D.on) P.script = null; this.nextLine = false; this.snd.sfx('tick'); yield 0.15; yield* this.steps(s.opts[got].steps); this.nextStep = null;
+  }
+  *do_if(s) { yield* this.steps(this.st.flags[s.flag] ? s.yes : s.no); }
+  *do_set(s) { this.st.flags[s.a[0]] = 1; }
+  *do_save() { this.save(); this.g.saveState(); }
+
+  // ---------------------------------------------------------------- scenes
+  *do_cut(s, L, i) {
+    const D = this.D, T0 = D.stage, key = s.place, on = D.on && !this.ui.isBlack && T0 && T0.id === key;
+    if (!on) { if (!this.ui.isBlack) { this.ui.black(true, 0.45); yield 0.5; } this.ui.objective(''); this.setGoal(null); }
+    if (this.phone && this.phone.isOpen) this.phone.close(); this.g.hud.show && this.g.hud.open && this.g.hud.open !== 'pause' && this.g.hud.show(null);
+    for (const k of [...D.stages.keys()]) if (k !== key) D.close(k); const T = D.open(key, s.form, s.who); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
+    // everybody has to be dressed before the curtain
+    let t = 0; const all = Promise.all(s.who.map((w) => { const a = D.get(w); return a && a.ready; })); let ok = false; all.then(() => { ok = true; }); while (!ok && t < 12) { t += this.dt; yield; }
+    D.begin(T, s.form, s.who); this.inCut = s; this.lastShot = -1; this.minT = 0; this.skipped = false; const first = s.steps.findIndex((q) => q.t === 'shot'), said = s.steps.findIndex((q) => q.t === 'say' || q.t === 'beat');
+    for (const q of s.steps) if (q.t === 'say') this.voice.prep(q.key);
+    if (first < 0 || (said >= 0 && said < first)) { for (const q of s.steps) { if (q.t !== 'act') break; D.act(q); q.pre = 1; } D.shoot({ k: s.steps.length > 3 ? 'two' : 'wide', who: [] }); this.shotT = 0; this.shotD = 1; }
+    if (!on) { yield; yield; this.ui.black(false, 0.8); } this.g.lightT = 0;
+    this.sceneL = s.steps; yield* this.steps(s.steps); for (const q of s.steps) delete q.pre; yield* this.holdShot(); this.skip = false; this.inCut = null; this.L = L; this.Li = i;
+    const nx = this.after(L, i + 1); if (nx === 'cut') return; if (nx === 'black') { this.ui.black(true, 0.7); yield 0.75; this.D.end(); return; }
+    this.ui.black(true, 0.45); yield 0.5; this.back(T); yield; yield; this.ui.black(false, 0.6);
+  }
+  // does the camera stay with the scene, go black, or come back to the player
+  after(L, j) { for (; j < L.length; j++) { const t = L[j].t; if (t === 'cut' || t === 'hold' || t === 'bed') return 'cut'; if (['time', 'black', 'card', 'credits', 'announce'].includes(t)) return 'black'; if (['fx', 'sfx', 'music', 'set', 'beat', 'say', 'save', 'money', 'give', 'take', 'wear', 'if'].includes(t) && !(t === 'say' && !L[j].vo)) continue; return 'play'; } return 'play'; }
+  *holdShot() { while (this.shotT < (this.shotD || 0) && !this.skip) { this.shotT += 0; yield; } }
+  *do_shot(s) { if (!this.D.on) return; yield* this.holdShot(); this.D.shoot(s); this.shotT = 0; this.shotD = s.d || 0; const nx = this.nextStep; if (!s.d && (!nx || nx.t === 'shot')) this.shotD = 1.8; if (nx && nx.t === 'say') yield* this.pause(0.28); }
+  *do_act(s) { if (s.pre) return; if (s.exit && !this.skip) yield* this.pause(0.1); this.D.act(s); if (s.enter) yield* this.pause(0.6); if (this.nextStep && this.nextStep.t !== 'shot' && this.nextStep.t !== 'act' && (s.pose || s.hug || s.lean)) yield* this.pause(0.55); }
+  *do_walker() { this.D.walker(); }
+  // control goes back to the player, where the scene has left them
+  back(T) {
+    const D = this.D, g = this.g, P = g.player, W = T.W, K = D.actors.get('kai'); const x = K ? K.x : W.x, z = K ? K.z : W.z; D.end(); let px = x, pz = z, py = W.y, yaw = W.yaw;
+    if (W.studio || T.p.view || T.p.view === 1) { P.teleport(W.gx, W.gz); } else {
+      const col = g.collision, ok = (a, b) => col.penetration({ x: a, z: b }, W.y, 1.7, 0.3, 0.5) < 0.02 && abs(col.groundAt(a, b, W.y + 0.6) - W.y) < 0.6; if (!ok(px, pz)) { let best = null, bd = 1e9; for (let r = 0.3; r < 3.2; r += 0.3) for (let i = 0; i < 16; i++) { const a = i * PI / 8, X = x + sin(a) * r, Z = z + cos(a) * r; if (r < bd && ok(X, Z)) { bd = r; best = [X, Z]; } } if (best) [px, pz] = best; }
+      const gy = col.groundAt(px, pz, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) py = gy; P.pos.set(px, py, pz); P.vel.set(0, 0, 0); P.vy = 0;
+    }
+    P.facing = yaw; P.yaw = yaw + PI; P.pitch = -0.16; D.stage = null; T.leftAt = this.t; for (const id of T.who) { const a = D.actors.get(id); if (a) { a.lookAt = null; a.ext = {}; a.keepLook = null; } } if (T.form === 'hold') D.close(T.key);
+    for (const c of this.comp) this.beside(c, true); this.recarry();
+  }
+  leaveBlack() { if (this.D.on && this.D.stage) this.back(this.D.stage); if (this.ui.isBlack) this.ui.black(false, 0.9); }
+  // whoever comes next is out in the world: the black goes
+  *light() { if (this.D.on && this.D.stage) { if (!this.ui.isBlack) { this.ui.black(true, 0.4); yield 0.45; } this.back(this.D.stage); yield; } if (this.ui.isBlack) { yield 0.2; this.ui.black(false, 0.9); } }
+
+  // ---------------------------------------------------------------- the sky, words on black
+  *do_time(s) {
+    if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.65; } if (this.D.on && this.D.stage) this.back(this.D.stage); const g = this.g; let d = dayOf(this.cur); if (d === null) d = null; else { d = (d - 90 + 365) % 365; let past = 0; for (const q of MISSIONS[this.cur].steps) { if (q === s) break; if (q.t === 'time' && q.h > s.h) past++; } d += past; }
+    if (d !== null) g.tod.day = d; g.tod.hours = s.h % 24; const w = SKY[s.sky] || 'clear'; g.weather.auto = false; g.weather.set(w, true); if (w === 'snow') g.weather.cover = max(g.weather.cover, 0.8); else if (!this.snowy()) g.weather.cover = 0; g.envT = 99; g.lightT = 0; this.skyT = 0; yield 0.7;
+    // what follows says who lifts the curtain
+    const nx = this.after(this.L, this.Li + 1); if (nx === 'play') { yield 0.2; this.ui.black(false, 1); }
+  }
+  snowy() { const i = ALL.indexOf(this.cur); return i >= ALL.indexOf('m12') && i <= ALL.indexOf('m14'); }
+  *do_black(s) { if (!this.ui.isBlack) { this.ui.black(true, 1); } yield* this.pause(+(s.a[0] || 2)); if (this.D.on && this.D.stage) this.back(this.D.stage); if (this.after(this.L, this.Li + 1) === 'play') this.ui.black(false, 1); }
+  *do_card(s) { if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.7; } this.ui.card(s.text); yield* this.pause(2.8); this.ui.card(); yield* this.pause(0.8); if (this.after(this.L, this.Li + 1) === 'play') this.ui.black(false, 0.9); }
+  *do_announce(s) { this.snd.sfx('chime'); this.ui.sub('', '#fff', s.text); yield* this.pause(lenOf(s.text)); this.ui.sub(); }
+  *do_sfx(s) { if (!this.skip) this.snd.sfx(s.a[0]); }
+  *do_music(s) { this.snd.music(s.a[0]); }
+  *do_fx(s) { this.fx(s.a[0], +(s.a[1] || 0)); }
+  fx(k, v) { this.fxK = { k: k === 'off' ? this.fxK.k : k, v }; }
+  *do_wear() { /* the clothes are the player's own */ }
+  *do_money(s) { const n = +s.a[0]; this.g.wardrobe.earn(n); this.g.hud.toast('+ ' + n + ' Money'); }
+  *do_give(s) { this.carry(s.a[0], true); }
+  *do_take(s) { this.carry(s.a[0], false); }
+  // something one carries through the streets
+  carry(k, on) { const M = { bouquet: 'bouquet', bag1: 'paperbag', box: 'box', soup: 'soupcan' }; if (on) this.carried[k] = 1; else delete this.carried[k]; const K = this.D.kai(), top = Object.keys(this.carried).map((q) => M[q]).find(Boolean); this.D.hold2(K, top || null); }
+  recarry() { const k = Object.keys(this.carried)[0]; if (k) this.carry(k, true); }
+  *do_join(s) { for (const id of s.a.join(',').split(',')) this.join(id); }
+  *do_leave(s) { for (const id of s.a.join(',').split(',')) this.leave(id); }
+  *do_passenger(s) { this.rider = s.a[0]; }
+  *do_pace(s) { this.pace = +s.a[0]; }
+  *do_there() {}
+
+  // ---------------------------------------------------------------- messages
+  *do_msg(s) {
+    if (this.skip) this.skip = false; const mine = s.from === 'kai', who = mine ? s.to : s.from; if (!mine && this.ui.isBlack && !this.D.on) yield* this.light(); if (!mine && s.text) yield* this.pause(min(2.4, 0.5 + s.text.length * 0.014)); else if (mine) yield* this.pause(min(2.2, 0.8 + s.text.length * 0.02));
+    const S = this.st, L = S.th[who] || (S.th[who] = []), h = this.g.tod.hours, t = String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0');
+    L.push({ f: mine ? 1 : 0, x: s.text, a: s.at || undefined, t, d: this.g.tod.day }); if (L.length > 160) L.shift(); if (!mine && !(this.phone && this.phone.reading(who))) S.un[who] = (S.un[who] || 0) + 1; this.save(); this.snd.sfx(mine ? 'sent' : 'msg'); if (this.phone) this.phone.got(who, mine ? null : s); yield* this.pause(mine ? 0.35 : 0.5);
+  }
+  *do_phone(s) {
+    yield* this.light(); const [app, arg] = s.a; this.ui.objective(s.text); this.wantPhone = { app, arg }; if (this.phone) { this.phone.nudge(true); while (!this.phone.done(app, arg)) yield; this.phone.nudge(false); } this.wantPhone = null; yield 0.9; this.ui.objective('');
+  }
+
+  // ---------------------------------------------------------------- ways
+  setGoal(id, o = {}) {
+    if (!id) { this.goal = null; if (this.ring) this.ring.visible = false; if (this.g.hud) this.g.hud.map.goal = null; return; }
+    const W = id.x !== undefined ? id : this.D.at(id), p = PLACES[id.x !== undefined ? '' : id] || {}; this.goal = { id, W, r: o.r || p.r || 4.5, name: o.name || p.name || '', o, person: o.person }; this.moveGoal();
+  }
+  // the door first, then the place in the room
+  moveGoal() { const G = this.goal; if (!G) return; const I = this.g.interiors, W = G.W, inn = W.v && I.inside === W.v; const x = W.v && !inn ? W.gx : W.studio ? W.gx : W.x, z = W.v && !inn ? W.gz : W.studio ? W.gz : W.z, y = W.v && !inn ? W.gy : W.studio ? W.gy : W.y; G.x = x; G.z = z; G.y = y; G.in = inn; const M = this.g.hud.map; if (!M.goal || M.goal.x !== x || M.goal.z !== z) M.goal = { x, z, name: G.name }; }
+  here() { const G = this.goal, P = this.g.player.pos; if (!G) return false; if (G.W.v) return this.g.interiors.inside === G.W.v && (G.o.exact ? hypot(P.x - G.W.x, P.z - G.W.z) < G.r : true); const d = hypot(P.x - G.x, P.z - G.z); G.d = d; if (abs(P.y - G.y) > 4.5 && !G.o.any) return false; return d < G.r; }
+  // the scene that waits at the end of the way is there before one arrives
+  stageAhead(place, L, i) { for (let j = i + 1; j < L.length && j < i + 8; j++) { const s = L[j]; if (s.t === 'cut') { if (s.place === place || (PLACES[s.place] && PLACES[place] && PLACES[s.place].like === place)) return s; return null; } if (['go', 'walk', 'run', 'drive', 'race', 'use', 'tour', 'time'].includes(s.t) && s.t !== 'use') return null; } return null; }
+  *way(s, L, i, o = {}) {
+    yield* this.light(); const D = this.D, g = this.g, next = o.next || this.stageAhead(s.place, L, i); this.setGoal(s.place, { r: o.r, any: o.any }); this.ui.objective(s.text); this.driving = s.t === 'race' || s.t === 'drive'; let T = null, talk = s.steps && s.steps.length ? new Co(this.steps(s.steps)) : null, t = 0, slow = 0; const race = s.t === 'race' ? s.n || 300 : 0;
+    for (;;) {
+      this.moveGoal(); const P = g.player.pos, G = this.goal, d = hypot(P.x - G.x, P.z - G.z); t += this.dt;
+      if (!T && next && d < 75 && !D.stages.has(next.place)) { T = D.open(next.place, next.form, next.who.filter((w) => !this.comp.some((c) => c.id === w))); D.before(T, next.steps); }
+      if (talk) { const keep = this.nextStep; talk.tick(this.dt); this.nextStep = keep; if (talk.done) talk = null; }
+      const V = g.traffic.drive, need = s.t === 'drive' || s.t === 'race'; let warn = '';
+      if (race) { const left = race - t; warn = Math.floor(max(0, left) / 60) + ':' + String(Math.floor(max(0, left) % 60)).padStart(2, '0'); if (left <= 0) { yield* this.failed('You came too late.', s, L, i); return; } }
+      if (V && this.pace) { const k = abs(V.u) * 3.6; if (k > this.pace + 12) slow += this.dt; else slow = max(0, slow - this.dt); if (slow > 2.5) { slow = 0; g.hud.note('Slower.'); } }
+      let there = this.here(); if (need && there && V && abs(V.u) > 2.2) there = false; if (need && !V && !there) warn = warn || 'You need a car'; else if (need && there && !V && this.rider) warn = '';
+      if (there && (!talk || (t > 1 && (this.arr = (this.arr || 0) + this.dt) > 40))) break; this.ui.dist(d > 14 ? d : null, there && talk ? '' : warn); yield;
+    }
+    this.arr = 0; this.driving = false; if (this.D.on === false) this.ui.sub(); this.voice.stop(); this.ui.objective(''); this.setGoal(null); if (s.t === 'drive' || s.t === 'race') { if (g.traffic.drive) { const V = g.traffic.drive; V.u *= 0.2; g.traffic.exit(); let k = 0; while ((g.traffic.seq || g.traffic.drive) && k < 4) { k += this.dt; yield; } } this.rider = null; this.carAt = null; this.pace = 0; }
+  }
+  *do_go(s, L, i) { yield* this.way({ ...s, place: s.a[0] }, L, i); }
+  *do_walk(s, L, i) { yield* this.way(s, L, i); }
+  *do_run(s, L, i) { yield* this.way(s, L, i); }
+  *do_race(s, L, i) { yield* this.way(s, L, i); }
+  *do_drive(s, L, i) {
+    // what is said in the car stands after it: the passenger, and the talk
+    let j = i + 1; const S = [...(s.steps || [])]; if (!S.length && L[j] && L[j].t === 'passenger') { this.rider = L[j].a[0]; } yield* this.way({ ...s, steps: S }, L, i);
+  }
+  *failed(text, s, L, i) { this.driving = false; this.ui.sub(); this.ui.black(true, 0.6); yield 0.7; this.ui.card(text, 'Once more'); yield 2.6; this.ui.card(); if (this.g.traffic.drive) this.g.traffic.leave(); let j = i; while (j > 0 && L[j].t !== 'car') j--; this.jump = j - i - 1; const c = L[j].t === 'car' ? this.D.at(L[j].a[0]) : null; const sp = this.cars.get(L[j].a && L[j].a[0]); if (sp && !sp.gone) this.dropCar(sp); if (c || PLACES[L[j].a[0]]) { const q = PLACES[L[j].a[0]].near; this.g.travel(q[0], q[1]); } yield 0.4; this.ui.black(false, 0.8); }
+  // ---- a car that waits for one
+  *do_car(s) {
+    const id = s.a[0], g = this.g; this.carAt = id; const sp = this.putCar(id); yield* this.light(); if (g.traffic.drive) return; if (!sp) return; this.setGoal({ x: sp.x, y: g.player.pos.y, z: sp.z, gx: sp.x, gz: sp.z }, { name: PLACES[id].name, any: 1 }); this.ui.objective('Get into the car'); while (!g.traffic.drive) { const P = g.player.pos, d = hypot(P.x - sp.x, P.z - sp.z); this.ui.dist(d > 8 ? d : null); yield; } this.ui.objective(''); this.setGoal(null);
+  }
+  putCar(id) {
+    const g = this.g, T = g.traffic, p = PLACES[id], key = 'story:' + id; if (T.drive || (T.mine && T.mine.spotKey === key)) return T.mine || null; const old = this.cars.get(id); if (old && !old.gone) return old;
+    // the nearest parking spot by the kerb becomes its place
+    let b = null, bd = 1e9; for (const r of [60, 140, 260]) { for (const q of T.spotsNear(p.near[0], p.near[1], r, [])) { if (q.meet || String(q.key).startsWith('story:')) continue; const d = hypot(q.x - p.near[0], q.z - p.near[1]); if (d < bd) { bd = d; b = q; } } if (b) break; } let x = p.near[0], z = p.near[1], yaw = 0; if (b) { T.spotPose(b); x = b.x; z = b.z; yaw = b.yaw; T.removeSpot(b); }
+    const s = { key, x, z, yaw, kind: p.kind, seed: 7 }; T.addSpot(s); this.cars.set(id, s); return s;
+  }
+  dropCar(s) { this.g.traffic.removeSpot(s); for (const [k, v] of this.cars) if (v === s) this.cars.delete(k); }
+  // ---- one thing to do, with E
+  *do_use(s, L, i) {
+    const next = this.stageAhead(s.a[0], L, i); yield* this.light(); this.setGoal(s.a[0], { r: 3 }); this.ui.objective(s.text); const W = this.goal.W; let done = false; this.useAt = { label: s.text, x: () => this.goal.x, z: () => this.goal.z, y: () => this.goal.y, r: W.v ? 3.2 : 2.6, fn: () => { done = true; } }; const v = W.v;
+    while (!done) { this.moveGoal(); if (v && this.g.interiors.inside === v && s.a[0] !== 'laundry' && s.a[0] !== 'booth') { /* inside is enough to press it */ } const P = this.g.player.pos, d = hypot(P.x - this.goal.x, P.z - this.goal.z); this.ui.dist(d > 14 ? d : null); yield; }
+    this.useAt = null; this.focus = null; this.ui.objective(''); this.setGoal(null); this.snd.sfx(/bell/i.test(s.text) ? 'bell' : 'tick', [W.gx, W.gy + 1.3, W.gz]); yield 0.7; void next;
+  }
+  // ---- several places, in any order
+  *do_tour(s) {
+    const left = s.at.slice(); while (left.length) {
+      yield* this.light(); let b = null, bd = 1e9; const P = this.g.player.pos; for (const q of left) { const W = this.D.at(q.place), d = hypot(P.x - W.gx, P.z - W.gz); if (d < bd) { bd = d; b = q; } } const need = this.st.flags['tour:' + s.places.join()] || 0; if (need & (1 << s.at.indexOf(b))) { left.splice(left.indexOf(b), 1); continue; }
+      this.tourL = left; const cutS = b.steps.find((q) => q.t === 'cut'); this.g.hud.map.goals = left.filter((q) => q !== b).map((q) => { const W = this.D.at(q.place); return { x: W.gx, z: W.gz, name: PLACES[q.place].name }; }); let hit = null; this.setGoal(b.place); this.ui.objective(s.text + '  ' + (s.at.length - left.length) + '/' + s.at.length); let T = null;
+      while (!hit) { const Q = this.g.player.pos; let n = null, nd = 1e9; for (const q of left) { const W = this.D.at(q.place), d = hypot(Q.x - W.gx, Q.z - W.gz); if (d < nd) { nd = d; n = q; } } if (n !== b && nd < 60) { b = n; this.setGoal(b.place); T = null; } const c = b.steps.find((q) => q.t === 'cut'); if (!T && c && nd < 75 && !this.D.stages.has(c.place)) { T = this.D.open(c.place, c.form, c.who); this.D.before(T, c.steps); } this.moveGoal(); this.ui.dist(nd > 14 ? nd : null); if (this.here()) hit = b; yield; } void cutS;
+      this.ui.objective(''); this.setGoal(null); this.g.hud.map.goals = null; yield* this.steps(hit.steps); this.st.flags['tour:' + s.places.join()] = (this.st.flags['tour:' + s.places.join()] || 0) | (1 << s.at.indexOf(hit)); left.splice(left.indexOf(hit), 1); this.save();
+    }
+  }
+  // ---- marks on the wall
+  *do_paint(s) {
+    const D = this.D, g = this.g; yield* this.light(); let T = D.stages.get(s.place) || D.open(s.place, 'side', []); const kit = T.kits.find((k) => k.marks), n = s.n || 5; if (kit) kit.marks.forEach((m) => { m.visible = false; }); this.ui.objective(s.text); const talk = new Co(this.steps(s.steps || [])); let k = 0; this.D.hold2(D.kai(), 'brush'); let left = 0; const pos = (i) => { const m = kit && kit.marks[i]; if (m) { m.getWorldPosition(_v); return [_v.x, _v.z]; } const p = D.w(T.W, -1.6 + 0.8 * i, -1.2, 0, _v); return [p.x, p.z]; };
+    while (k < n || !talk.done) {
+      const keep = this.nextStep; if (k > 0 || talk.g) talk.tick(this.dt); this.nextStep = keep; if (k < n && !this.useAt) { const q = pos(k), i = k; this.setGoal({ x: q[0], y: g.player.pos.y, z: q[1], gx: q[0], gz: q[1] }, { name: '', any: 1, r: 1 }); this.useAt = { label: 'Paint a marker', x: () => q[0], z: () => q[1], y: () => g.player.pos.y, r: 2.4, fn: () => { left = 1.4; this.useAt = { label: '', x: () => 1e9, z: () => 1e9, y: () => 0, r: 0 }; this.snd.sfx('spray', [q[0], T.W.y + 1.2, q[1]]); const m = kit && kit.marks[i]; if (m) { m.visible = true; } g.player.act && g.player.act('reach'); } }; }
+      if (left > 0) { left -= this.dt; if (left <= 0) { k++; this.useAt = null; this.focus = null; } } this.ui.dist(null, k + '/' + n); yield;
+    }
+    this.useAt = null; this.focus = null; this.D.hold2(D.kai(), null); this.ui.objective(''); this.setGoal(null);
+  }
+  *do_shop(s) {
+    yield* this.light(); const W = this.g.wardrobe, n0 = W.owned.length + W.bag.length + Object.keys(W.worn).length; this.setGoal(s.place, { r: 6 }); this.ui.objective(s.text); let t = 0; const talk = s.steps && s.steps.length ? new Co(this.steps(s.steps)) : null; const n = () => W.owned.length + W.bag.filter((id) => !String(id).startsWith('f:')).length + Object.keys(W.worn).length, m0 = n(); void n0;
+    while (n() <= m0 && t < 150) { if (talk) talk.tick(this.dt); const P = this.g.player.pos, I = this.g.interiors.inside; if (I && this.g.rail && (I.kind === 'vintage' || I.kind === 'store')) t += this.dt; const d = hypot(P.x - this.goal.x, P.z - this.goal.z); this.ui.dist(d > 14 ? d : null); yield; }
+    while (this.g.checkout && this.g.checkout.active) yield; yield 1; this.ui.objective(''); this.setGoal(null);
+  }
+  // ---- keys to hold
+  *keep(text, sec, lines, o = {}) {
+    let k = 0, on = 0; const talk = lines && lines.length ? new Co(this.steps(lines)) : null; this.holding = true; const I = this.g.input; yield 0.3;
+    while (k < 1 || (talk && !talk.done)) { const h = I.down('KeyE') || (I.gp && I.keys.has('KeyE')); if (h) { k = min(1, k + this.dt / sec); on += this.dt; } else k = max(0, k - this.dt / (sec * (o.leak || 2.2))); if (talk && (h || on > 0.4)) talk.tick(this.dt); this.ui.holdKey(text, k); this.nextLine = false; yield; }
+    this.ui.holdKey(); this.holding = false;
+  }
+  *do_hold(s, L, i) {
+    const lines = []; let j = i + 1; while (L[j] && (L[j].t === 'say' || L[j].t === 'beat')) lines.push(L[j++]); const D = this.D; if (!D.on) { const nx = L.slice(i).find((q) => q.t === 'cut'); if (nx) { yield* this.curtain(nx.place, nx.form, nx.who, 'behind'); } } else { const W = s.a[0] === 'call' ? 'close' : ['two', 'behind', 'close', 'close'][(+s.a[1] || 1) - 1] || 'two'; D.shoot({ k: W, who: W === 'close' ? ['kai'] : [] }); }
+    yield* this.keep(s.text, 3.2, lines); this.jump = lines.length;
+  }
+  *do_bed(s) {
+    const D = this.D; if (!D.on || !D.stage || D.stage.id !== 'tomoeroom') yield* this.curtain('tomoeroom', 'bed', ['mio'], null); else if (D.stage.form !== 'bed') D.begin(D.stage, 'bed', ['mio']); const n = +s.a[0]; D.act({ who: 'kai', pose: 'lying', shake: 1 }); D.act({ who: 'mio', pose: 'bedside' }); D.shoot({ k: n === 1 ? 'close' : n === 2 ? 'top' : 'wide', who: n === 1 ? ['kai'] : [] }); if (this.ui.isBlack) this.ui.black(false, 0.8);
+    for (let k = 0; k < (n === 2 ? 1 : 2); k++) { yield* this.keep(s.text, n === 2 ? 7 : 2.4, null, { leak: n === 2 ? 1.1 : 2 }); if (n !== 2) { D.shoot({ k: k ? 'two' : 'close', who: k ? [] : ['mio'] }); yield* this.pause(0.8); } }
+  }
+  *curtain(place, form, who, shot) { const D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } const T = D.open(place, form, who); let ok = false, t = 0; Promise.all(who.map((w) => D.get(w).ready)).then(() => { ok = true; }); while (!ok && t < 10) { t += this.dt; yield; } D.begin(T, form, who); if (shot) { D.shoot({ k: shot, who: [] }); this.ui.black(false, 0.7); } yield; }
+
+  // ---------------------------------------------------------------- the end
+  *do_credits() {
+    const g = this.g, D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 1); yield 1.2; } if (D.on && D.stage) this.back(D.stage); D.closeAll(); this.fx('off', 0); this.snd.music('off'); this.voice.stop();
+    // some months later, the street where it began: somebody lies there, and this time somebody stays
+    g.tod.day = (dayOf('m01') - 90 + 365 + 12) % 365 + 365; g.tod.hours = 5.6; g.weather.set('clear', true); const T = D.open('wake', 'lie2', ['sota']); D.get('sota'); let ok = false; D.get('sota').ready.then(() => { ok = true; }); let t = 0; while (!ok && t < 10) { t += this.dt; yield; }
+    D.begin(T, 'lie2', ['sota']); T.marks.kai = [-0.75, 0.55, 2.1]; D.put(D.kai(), T, T.marks.kai); D.act({ who: 'sota', pose: 'collapsed' }); D.act({ who: 'kai', pose: 'sitdown' }); D.shoot({ k: 'far', who: [], d: 60 }); this.snd.music('alexsong', { vol: 1.2 }); this.ui.black(false, 3); yield 9; D.shoot({ k: 'wide', who: [], d: 60 }); yield 7; D.shoot({ k: 'behind', who: ['kai'], d: 60 }); yield 6; this.ui.black(true, 3); yield 3.4;
+    const P = [...new Set(['alex', 'mio', 'yuna', 'moth', 'nene', 'tomoe', 'fumi', 'gen', 'hina', 'kurose', 'jun', 'rei', 'ara', 'endo'])].map((k) => '<p>' + CAST[k].name + '</p>').join(''); let end = false; this.snd.music('end', { vol: 1 });
+    this.ui.credits('<h1>Tokyo Nights</h1><h2>With</h2><p>Kai</p>' + P + '<h2>For</h2><p>everybody who was only going to try it once,</p><p>and everybody who waited up for them.</p><h2>If this is close to home</h2><p>You do not have to do it on your own.<br>findahelpline.com lists free and private help in most countries.</p><h2>&nbsp;</h2><p>Thank you for staying.</p>', 46, () => { end = true; }); this.skip = false; t = 0; while (!end) { t += this.dt; if (t > 3 && this.skip) break; yield; } this.skip = false; this.ui.credits(null); this.snd.music('off'); this.back(T); D.close('wake'); yield 1.5; this.ui.black(false, 2);
+  }
+
+  // ---------------------------------------------------------------- people who go with one
+  join(id) { if (this.comp.some((c) => c.id === id)) return; const a = this.D.get(id); if (!a) return; for (const T of this.D.stages.values()) T.who = T.who.filter((w) => w !== id); a.T = null; const c = { id, a, side: this.comp.length % 2 ? -1 : 1, k: this.comp.length }; this.comp.push(c); a.clear(); a.take('stand'); if (a.gone) this.beside(c, true); a.show(!this.D.on); a.ground = (x, z, y) => { const g = this.g.collision.groundAt(x, z, y + 0.7); return isFinite(g) && abs(g - y) < 1.2 ? g : y; }; }
+  leave(id) { const i = this.comp.findIndex((c) => c.id === id); if (i < 0) return; const c = this.comp.splice(i, 1)[0]; c.a.ground = null; c.a.path = null; if (this.D.on || !this.active) { c.a.show(false); return; } c.going = this.t; this.goers = this.goers || []; this.goers.push(c); const P = this.g.player, y = P.yaw; let b = y, bd = 0; for (let k = 0; k < 8; k++) { const q = y + PI + (k % 2 ? 1 : -1) * k * PI / 8, d = this.D.free(c.a.x, c.a.y + 1, c.a.z, q, 12, 0.25); if (d > bd + 1) { bd = d; b = q; } } c.a.go([[c.a.x + sin(b) * bd, c.a.z + cos(b) * bd]], 1.4); }
+  beside(c, snap) { const P = this.g.player, y = P.facing, col = this.g.collision; for (const [f, s] of [[-0.25, 0.85], [-0.25, -0.85], [-1, 0.4], [-1.2, -0.4], [0, 0.6], [0.8, 0.5]]) { const x = P.pos.x + sin(y) * f + cos(y) * s * c.side, z = P.pos.z + cos(y) * f - sin(y) * s * c.side, gy = col.groundAt(x, z, P.pos.y + 0.7); if (!isFinite(gy) || abs(gy - P.pos.y) > 0.6 || col.penetration({ x, z }, gy, 1.6, 0.24, 0.4) > 0.02) continue; if (snap) { c.a.place(x, gy, z, y); c.a.take('stand', { snap: true }); c.a.path = null; } return; } c.a.place(P.pos.x - sin(y) * 0.8, P.pos.y, P.pos.z - cos(y) * 0.8, y); }
+  follow(dt) {
+    const g = this.g, P = g.player, TF = g.traffic, V = TF.drive, Tr = this.trail; if (!Tr.length || hypot(Tr[Tr.length - 1][0] - P.pos.x, Tr[Tr.length - 1][1] - P.pos.z) > 0.45) { Tr.push([P.pos.x, P.pos.z, P.pos.y]); if (Tr.length > 60) Tr.shift(); }
+    const show = !this.D.on && !(g.transit && g.transit.ride), L = [...this.comp]; if (this.rider && V && !L.some((c) => c.id === this.rider)) { const a = this.D.get(this.rider); if (a) L.push({ id: this.rider, a, ride: 1, k: 0 }); }
+    for (const c of L) {
+      const a = c.a; if (!show) { if (!this.D.on) a.show(false); continue; }
+      if (V && !TF.seq) { if (c.k > 0) { a.show(false); continue; } const s = V.seatLocal(); V.local(-s.x, s.y, s.z, _v); if (a.pose !== 'car') a.take('car', { seat: V.S.seatH || 0.3, snap: true }); a.show(true); a.path = null; a.v = 0; a.place(_v.x, _v.y, _v.z, V.yaw); a.inCar = true; continue; }
+      if (c.ride) { a.show(false); continue; } if (a.inCar) { a.inCar = false; this.beside(c, true); } if (a.gone) { this.beside(c, true); a.show(true); }
+      const fx = sin(P.facing), fz = cos(P.facing), dx = P.pos.x - a.x, dz = P.pos.z - a.z, d = hypot(dx, dz); if (d > 22 || abs(P.pos.y - a.y) > 3.2) { this.beside(c, true); continue; } const mv = P.speed > 0.4;
+      if (d < 1.55 && !mv) { a.path = null; a.yawT = atan2(dx, dz); a.lookAt = d < 4 ? { head: (o) => o.set(P.pos.x, P.pos.y + 1.45, P.pos.z) } : null; continue; }
+      let tx = P.pos.x + fx * (mv ? 0.35 : -0.2) + fz * 0.85 * c.side, tz = P.pos.z + fz * (mv ? 0.35 : -0.2) - fx * 0.85 * c.side; const D2 = hypot(tx - a.x, tz - a.z), y = atan2(tx - a.x, tz - a.z); if (D2 > 0.6 && this.D.free(a.x, a.y + 0.7, a.z, y, D2, 0.2) < D2 - 0.25) { let b = Tr[0], n = 0; for (let k = Tr.length - 2; k >= 0; k--) { const q = Tr[k], e = hypot(q[0] - a.x, q[1] - a.z), yy = atan2(q[0] - a.x, q[1] - a.z); if (e < 0.5) { b = Tr[k + 1]; break; } if (++n > 24) break; if (this.D.free(a.x, a.y + 0.7, a.z, yy, e, 0.2) >= e - 0.2) { b = q; break; } } tx = b[0]; tz = b[1]; }
+      const want = clamp(P.speed * 0.98 + (hypot(tx - a.x, tz - a.z) - 0.3) * 1.1, 0.8, 7.2); a.path = [[tx, tz]]; a.vT = want; a.lookAt = null; if (hypot(tx - a.x, tz - a.z) < 0.25) { a.path = null; a.yawT = P.facing; } if (a.stepped && g.audio && g.audio.footstep && d < 9) g.audio.burst(320, 0.9, 0.07, 0.05, 'lowpass', 0, g.audio.at(a.x, a.y, a.z, 1.4));
+    }
+    if (this.goers) for (let i = this.goers.length - 1; i >= 0; i--) { const c = this.goers[i], a = c.a; if (this.comp.some((q) => q.id === c.id) || a.T) { this.goers.splice(i, 1); continue; } if (this.t - c.going > 14 || hypot(a.x - P.pos.x, a.z - P.pos.z) > 30 || (this.t - c.going > 4 && !g.people.inView(a.x, a.y + 0.9, a.z, 1))) { a.show(false); this.goers.splice(i, 1); } }
+    void dt; void wrapA;
+  }
+
+  // ---------------------------------------------------------------- people one may meet in free time
+  openMoments() { const S = this.st, n = S.done.length, i = (m) => (m ? ALL.indexOf(m) : 99); return MOMENTS.filter((m) => !S.mo.includes(m.id) && n > i(m.after) && (S.ended ? false : n <= i(m.before))).map((m) => ({ m, place: PLACES[m.at], who: (m.steps.find((s) => s.t === 'cut') || { who: [] }).who[0] })); }
+  inHours(m) { let h = this.g.tod.hours; const a = m.from ?? 0, b = m.to ?? 24; return (h >= a && h < b) || (h + 24 >= a && h + 24 < b); }
+  meet(id) { const e = this.openMoments().find((q) => q.m.id === id); if (!e || !this.canGoOn) return; this.co = new Co(this.toMoment(e)); }
+  *toMoment(e) {
+    const g = this.g, W = this.D.at(e.m.at); if (!this.inHours(e.m)) { this.ui.black(true, 0.6); yield 0.7; const a = e.m.from ?? 0; if (g.tod.hours > a % 24) g.tod.day++; g.tod.hours = (a % 24) + 0.4; g.weather.auto = true; g.weather.follow(g.tod, true); g.envT = 99; yield 0.7; this.ui.black(false, 0.9); } this.setGoal(e.m.at); this.ui.objective('Meet ' + (CAST[e.who] ? CAST[e.who].name : 'them')); const c = e.m.steps.find((s) => s.t === 'cut'); let T = null; this.voice.load('x');
+    for (;;) { const P = g.player.pos, d = hypot(P.x - W.gx, P.z - W.gz); this.moveGoal(); if (!T && d < 75) { T = this.D.open(c.place, c.form, c.who); this.D.before(T, c.steps); } this.ui.dist(d > 14 ? d : null); if (this.here()) break; yield; }
+    this.ui.objective(''); this.setGoal(null); this.cur = null; yield* this.steps(e.m.steps); this.st.mo.push(e.m.id); this.leaveBlack(); this.idle();
+  }
+
+  // ---------------------------------------------------------------- every frame
+  update(dt) {
+    this.dt = dt; this.t += dt; const g = this.g; g.storyT = this.t; if (!this.active) { this.D.update(dt, this.t); return; }
+    const I = g.input, inC = this.D.on; if (inC && !this.ui.opts && !this.holding) { const h = I.down('Space'); if ((I.pressed('KeyE') || I.pressed('Enter') || I.pressed('Space')) && !g.hud.open) this.nextLine = true; if (h) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1 && !this.skip) { this.skip = true; this.voice.stop(); this.ui.sub(); } } else this.skipK = max(0, this.skipK - dt * 3); if (I.justPressed.size) this.holdHint = 2.6; this.holdHint -= dt; this.ui.skip(!!this.inCut && (this.holdHint > 0 || h), this.skipK); } else if (this.ui.q('.crs').classList.contains('on')) { if (I.down('Space')) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1) this.skip = true; } else this.skipK = 0; } else { this.skipK = 0; this.ui.skip(false); if (!inC && I.pressed('Enter')) this.nextLine = true; }
+    this.shotT = (this.shotT || 0) + dt; this.focus = null; if (this.useAt && !inC && !g.hud.open) { const P = g.player.pos, u = this.useAt; if (u.label && hypot(P.x - u.x(), P.z - u.z()) < u.r && abs(P.y - u.y()) < 2.4) this.focus = { label: u.label, fn: u.fn }; }
+    if (this.co) { this.co.tick(dt); if (this.co && this.co.done) this.co = null; }
+    if (this.titleT !== undefined && this.titleOf && !this.ui.isBlack) { this.titleT -= dt; if (this.titleT < 0 && !this.titleOn) { this.titleOn = true; this.ui.title('', this.titleOf); } if (this.titleT < -3.4) { this.ui.title(); this.titleOn = false; this.titleT = undefined; } }
+    this.follow(dt); this.D.update(dt, this.t); this.voice.update();
+    // stages one has walked away from
+    if ((this.farT = (this.farT || 0) - dt) <= 0) { this.farT = 1; const P = g.player.pos; for (const [k, T] of [...this.D.stages]) if (T !== this.D.stage && hypot(P.x - T.W.gx, P.z - T.W.gz) > (T.leftAt ? 45 : 110)) this.D.close(k); }
+    // the light on the ground where one is to go
+    const G = this.goal; if (G && !inC) { this.moveGoal(); if (!this.ring) this.mkRing(); const P = g.player.pos, d = hypot(P.x - G.x, P.z - G.z), k = clamp(1 - (d - 40) / 25, 0, 1) * clamp((d - 1.2) / 2, 0.15, 1); this.ring.visible = k > 0.01; if (this.ring.visible) { let y = G.y; if ((this.rgT = (this.rgT || 0) - dt) <= 0 || this.rgG !== G) { this.rgT = 0.7; this.rgG = G; const q = g.collision.groundAt(G.x, G.z, G.y + 0.8); this.rgY = isFinite(q) && abs(q - G.y) < 1.5 ? q : G.y; } y = this.rgY; this.ring.position.set(G.x, y + 0.03, G.z); const s = min(1.5, max(0.8, G.r * 0.24)) * (1 + 0.05 * sin(this.t * 2.4)); this.ring.scale.set(s, 1, s); this.ring.children[0].material.opacity = 0.55 * k; this.ring.children[1].material.opacity = 0.2 * k; } } else if (this.ring) this.ring.visible = false;
+    // the drug, the fear, the love: as the script has it, eased
+    const S = g.subs.stack, F = this.fxK; S.story = S.story || { k: '', v: 0 }; if (F.k && S.story.k !== F.k && S.story.v < 0.02) S.story.k = F.k; const to = S.story.k === F.k ? F.v || 0 : 0; S.story.v += clamp(to - S.story.v, -dt * 0.35, dt * 0.5);
+    if (!this.co && this.ui.isBlack && !this.D.on) this.ui.black(false, 1);
+    if (this.phone) this.phone.update(dt); void U;
+  }
+  mkRing() { const R = this.ring = new THREE.Group(), m = (o) => new THREE.MeshBasicMaterial({ color: '#ffd38a', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, ...o }); const a = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 48).rotateX(-PI / 2), m()), w = new THREE.CylinderGeometry(1, 1, 0.9, 40, 1, true); w.translate(0, 0.45, 0); { const n = w.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = 1 - w.attributes.position.getY(i) / 0.9; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k; } w.setAttribute('color', new THREE.BufferAttribute(c, 3)); } R.add(a, new THREE.Mesh(w, m({ vertexColors: true }))); this.g.scene.add(R); }
+  // where one is saved to be: during a scene its door or place, not the stage
+  standing() { const W = this.D.on && this.D.stage && this.D.stage.W; return W ? { x: W.gx, y: W.gy, z: W.gz } : null; }
+  get noTravel() { return !!this.co && (this.busy || this.driving || this.holding); }
+  // E: true when the story takes the key
+  use() { if (this.D.on || this.ui.opts || this.holding) return true; if (this.focus && this.focus.fn) { this.focus.fn(); this.focus = null; return true; } return false; }
+  lights() { return this.D.activeLights(); }
+  titleFor(id) { return MISSIONS[id] ? MISSIONS[id].title : ''; }
+  contact(id) { return CONTACTS[id] || (CAST[id] ? { name: CAST[id].name, col: CAST[id].col } : { name: id, col: '#888' }); }
+}

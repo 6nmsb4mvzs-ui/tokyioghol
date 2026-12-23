@@ -9,6 +9,7 @@
 // the perception layers and the movement code, and it returns to neutral on its own as the
 // instances fade. Nothing is saved: a reload starts sober.
 import { SUB, total } from './defs.js';
+import { FEEL } from '../story/feel.js';
 
 // name: [rule, neutral, min, max]
 //   add  - weighted sum of the instances' values
@@ -220,11 +221,7 @@ export class EffectStack {
     let level = 0, visual = 0, audible = 0;
     for (const k of KEYS) { acc[k] = 0; wsum[k] = 0; }
     for (const k in col) { col[k][0] = col[k][1] = col[k][2] = 0; }
-    for (const I of L) {
-      const d = I.d, pr = d.stack.priority || 1, A = this.agg[I.id];
-      // the waves of one substance add up with diminishing returns, never past its cap
-      const w = A && A.w > 1e-6 ? I.w * (strength(d, A.w) / A.w) : I.w;
-      if (w < 1e-4) continue;
+    const mix = (d, w, pr) => {
       level += w;
       if (d.visual && Object.keys(d.visual).length) visual += w;
       if (d.audio && Object.keys(d.audio).length) audible += w;
@@ -244,7 +241,16 @@ export class EffectStack {
           }
         }
       }
+    };
+    for (const I of L) {
+      const d = I.d, pr = d.stack.priority || 1, A = this.agg[I.id];
+      // the waves of one substance add up with diminishing returns, never past its cap
+      const w = A && A.w > 1e-6 ? I.w * (strength(d, A.w) / A.w) : I.w;
+      if (w >= 1e-4) mix(d, w, pr);
     }
+    // what the story does to one's senses
+    const F = this.story;
+    if (F && F.v > 1e-3 && FEEL[F.k]) mix(FEEL[F.k], F.v, 1);
     for (const k of KEYS) {
       const p = PARAMS[k], rule = p[0];
       if (rule === 'col') {

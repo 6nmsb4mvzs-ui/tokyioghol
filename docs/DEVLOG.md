@@ -1,5 +1,29 @@
 # Tokyo Nights: development log
 
+## v0.31.0: the story, the phone, voices
+
+### What changed
+
+- **A story (`src/story`):** one year in the city, in 4 parts, 30 missions and 12 optional meetings. The screenplay is plain text (`story/script/act1.js` to
+  `act4.js`, `between.js`, `moments.js`) in a small language of its own: who is where, what is said, which picture, what to do next. `parse.js` turns it into
+  steps, `engine.js` plays them: walk, drive, race, ride, carry, use, paint, look at the phone, choose an answer, wait for a day.
+  The state is saved after every step, so a mission goes on where it was left.
+- **Characters (`cast.js`, `actor.js`, `poses.js`):** 26 people with a face, hair, clothes, voice and manner of their own. They use the body
+  and the clothes of everybody else in the city and add poses for the scenes: leaning, holding, crying, sleeping on a shoulder, sitting on a ledge.
+  Mouths follow the loudness of the recording. Tears, dark rings, ink on the wrist and wet hair are drawn onto the skin.
+- **Scenes (`cut.js`, `places.js`, `props.js`):** 81 places, most of them real ones on the map, 97 scenes with over 600 pictures, each with marks for the people, furniture, props
+  and light. A picture is named by what it is meant to show (over a shoulder, two people, hands, what somebody sees, from behind, from far away), and the camera finds a
+  free position for it, keeps the sides of a conversation and does not stand in walls. Every scene can be skipped.
+- **Effects (`feel.js`, `sound.js`):** waking up, fear, being high, being in love and grief change the picture and the sound. The score is made in the game.
+- **The phone (`ui/phone.js`):** it sits at the bottom left and comes to the middle of the screen with **P**, held in the hand. Messages, Map and Weather. Messages arrive with a
+  sound and a small notice; places in them open in the map. The missions begin there.
+- **The start screen (`ui/start.js`):** the city from above the roofs with Continue, New game, Settings and Controls. Continue puts the player back where they were:
+  place, hour, weather, money and point in the story.
+- **Voices (`story/voice.js`, `game/voice`):** 1,181 spoken lines, about 75 minutes, by 26 voices made with ElevenLabs. One file per mission, fetched when it begins
+  and dropped after it. Without them the subtitles run on their own time.
+- **The street speaks (`story/street.js`, `script/street.js`):** another 320 lines by nine voices. People talk to each other and into their phones, complain when they are bumped into or
+  nearly run over, greet at the till, and answer when spoken to (**E**).
+
 ## v0.30.0: parks
 
 ### What changed
