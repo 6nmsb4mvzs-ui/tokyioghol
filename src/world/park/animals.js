@@ -236,7 +236,7 @@ export class ParkAnimals {
     this.part('sqHead', c, [0, SQ.neck[1] + o, SQ.neck[2] + e], (climb ? -0.35 : sit * 0.95) + dig + nib, a.st === 'sit' || a.st === 'cling' ? Math.sin(a.w * 0.8) * 0.35 : 0, 0);
     // tail: along the ground when it runs, curled up the back when it sits
     const fl = Math.sin(a.w * (a.st === 'forage' ? 5 : 2.2)) * 0.12, L = SQ.link, rel = sit > 0.3 ? [2.5 + sit * 0.2, 0.1, -0.75] : run ? [0.15, 0.12, 0.1] : climb ? [0.15, 0.1, 0.1] : [0.7, 0.75, -0.9];
-    let y = SQ.tail[1] + o, z = SQ.tail[2] + e, t = 0; for (let k = 0; k < 3; k++) { t = k ? t + rel[k] + fl * 0.5 : rel[0] + fl * 0.4; const u = sit > 0.3 ? t - sit * 0.9 : t; this.part('sqTail', c, [0, y, z], u, Math.PI, 0, k === 2 ? 1.05 : 1); y += Math.sin(u) * L * -1 * -1; z -= Math.cos(u) * L; }
+    let y = SQ.tail[1] + o, z = SQ.tail[2] + e, t = 0; for (let k = 0; k < 3; k++) { t = k ? t + rel[k] + fl * 0.5 : rel[0] + fl * 0.4; const u = sit > 0.3 ? t - sit * 0.9 : t; this.part('sqTail', c, [0, y, z], -u, Math.PI, 0, k === 2 ? 1.05 : 1); y += Math.sin(u) * L; z -= Math.cos(u) * L; }
     const F = run ? b * 0.95 : 0; for (let i = 0; i < 4; i++) { const p = SQ.legs[i], fr = i < 2; const ang = climb ? (fr ? -0.55 : 0.5) + F * 0.4 * (i % 2 ? 1 : -1) : sit > 0.3 ? (fr ? -1.25 + nib : sit * 1.0) : fr ? -F : F; this.part('sqLeg', c, [p[0] * (climb ? 1.25 : 1), p[1] + o, p[2] + e], ang, 0, climb ? (p[0] > 0 ? 0.6 : -0.6) : 0); }
   }
   drawFowl(h, a) {

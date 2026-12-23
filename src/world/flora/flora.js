@@ -63,7 +63,7 @@ function patch(shader, depth) {
       vec2 gN = kind > ${K.twig + 0.5} ? uFarN : vec2(${GRID}.0);
       vLUv = kind < 0.5 ? uv : (vec2(mod(cell, gN.x), floor(cell / gN.x + 0.0001)) + clamp(uv, 0.012, 0.988)) / gN;
       vLK = vec4(kind, aB.z, P1.w, gone);
-      ${depth ? '' : `vEdge = (kind == ${K.leaf}.0 || kind == ${K.ever}.0) && aB.y < ${C.fern}.0 ? 1.0 : 0.0;`}
+      ${depth ? '' : `vEdge = (kind == ${K.leaf}.0 || kind == ${K.ever}.0) && aB.y < ${C.fern}.0 ? 1.0 : kind == ${K.ever}.0 && aB.y == ${C.hedge}.0 ? 2.0 : 0.0;`}
       ${depth ? '' : `
       float h0 = fh(iP.x * 1.7 + iP.z * 3.1), h1 = fh(iP.x * 5.3 - iP.z * 1.9 + 2.0), h2 = fh(aA.x * 9.1 + aA.y * 3.7 + iP.x);
       vHue = (h0 - 0.5) * 0.34 + (h2 - 0.5) * 0.22;
@@ -83,7 +83,9 @@ function patch(shader, depth) {
         lt4.a *= 1.0 + ml * (vLK.x == 3.0 ? 0.16 : 0.28);
         if (vLK.w > 0.97) discard;
         ${depth ? '' : `// (a tuft seen from the edge would be a hard line: it fades out)
-        if (vEdge > 0.5) lt4.a *= smoothstep(0.05, 0.34, abs(dot(normalize(cross(dFdx(vWp), dFdy(vWp))), normalize(cameraPosition - vWp))));
+        // (of a clipped hedge only the outsides: the back of its far side would stand up over its top)
+        if (vEdge > 1.5) { if (!gl_FrontFacing) discard; }
+        else if (vEdge > 0.5) lt4.a *= smoothstep(0.05, 0.34, abs(dot(normalize(cross(dFdx(vWp), dFdy(vWp))), normalize(cameraPosition - vWp))));
         // (nor does one hang right before the eye)
         lt4.a *= smoothstep(0.45, 1.5, distance(cameraPosition, vWp));`}
       }`;

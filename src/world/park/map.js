@@ -194,7 +194,7 @@ export class ParkMap {
       b[o] = Math.round(clamp(this.wear[k], 0, 1) * 255); b[o + 1] = Math.round(this.gravel[k] * 255); b[o + 2] = Math.round(this.moss[k] * 255); b[o + 3] = 0;
     });
     const shore = (x0, z0, x1, z1, f) => this.each(x0, z0, x1, z1, (k, x, z) => { const v = f(x, z); if (v > 0) b[k * 4 + 3] = Math.max(b[k * 4 + 3], Math.round(Math.min(1, v) * 255)); });
-    for (const p of this.ponds) if (!p.walled) shore(p.box[0] - 3, p.box[1] - 3, p.box[2] + 3, p.box[3] + 3, (x, z) => 1 - smoothstep(0.15, 0.55, this.y(x, z) - p.water));
+    for (const p of this.ponds) if (!p.walled) shore(p.box[0] - 5, p.box[1] - 5, p.box[2] + 5, p.box[3] + 5, (x, z) => (1 - smoothstep(0.15, 0.55, this.y(x, z) - p.water)) * (1 - smoothstep(0.7, 3.4 + 1.3 * Math.sin(x * 0.55 + z * 0.23) + 0.8 * Math.sin(z * 0.8 - x * 0.31), p.sd(x, z))));
     for (const s of this.streams) for (const p of s.pts) shore(p[0] - s.w, p[1] - s.w, p[0] + s.w, p[1] + s.w, (x, z) => (Math.hypot(x - p[0], z - p[1]) < s.w * 0.5 + 0.9 ? 1 - smoothstep(0.1, 0.3, this.y(x, z) - p[2]) : 0));
     return { a, b, w: this.tx, h: this.tz };
   }

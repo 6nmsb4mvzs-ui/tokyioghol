@@ -27,7 +27,7 @@ export const GLSL_PARK = /* glsl */`
     vec3 ga = pkL(${L.GRASS}.0, p * 0.25), gb = pkL(${L.GRASS}.0, vec2(p.y, -p.x) * 0.091 + p.x * 0.031), g = mix(ga, gb, 0.35 + 0.3 * n2.r) * 1.25;
     float lush = clamp(n3.a * 0.7 + n2.a * 0.5 - 0.1, 0.0, 1.0);
     g *= mix(vec3(1.12, 1.0, 0.66), vec3(0.78, 1.04, 0.7), smoothstep(0.3, 0.7, lush));
-    float mead = smoothstep(0.32, 0.5, cover) * (1.0 - smoothstep(0.62, 0.8, cover)), wood = smoothstep(0.6, 0.82, cover + rag * 0.16);
+    float mead = smoothstep(0.32, 0.5, cover) * (1.0 - smoothstep(0.62, 0.8, cover)), wood = smoothstep(0.6, 0.82, cover + rag * 0.3);
     g *= mix(vec3(1.0), vec3(0.94, 0.9, 0.74), mead);
     // mown stripes, barely there
     g *= 1.0 + 0.035 * (1.0 - smoothstep(0.2, 0.34, cover)) * sin(p.x * 1.15 + p.y * 0.42) * fine;
