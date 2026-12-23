@@ -274,9 +274,11 @@ kai: [breathes in slowly] It helps.
 mio: For a minute. [pause] A minute's quite a lot, sometimes.
 !mio pose=stand
 kai: You've got something on your hand.
+!mio pose=number
+%hands4 mio
 mio: [turning it away] That's just ink.
-%hands mio
 kai~: It was a number. Twenty nine. She pulled her sleeve over it, not fast, just the way you'd close the door to a room that isn't tidy.
+!mio pose=stand
 %close mio
 @beat 1.2
 mio: What's your name?

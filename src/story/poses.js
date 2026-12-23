@@ -12,6 +12,8 @@ const SEAT = 0.1, hipAt = (h) => h - 0.95 * MK.legK;
 export const POSES = {
   stand: {}, enter: {}, face: {},
   hip: { f(w) { arm(0, w, 0.2, -0.2, 0.05, 1, 0, -0.55, -0.5, 0.5, -0.5, 0.35); bend(0, 0, 0, -0.05, w); bend(1, 0, 0, 0.05, w); } },
+  // the back of the left hand held up in front of the chest
+  number: { f(w) { arm(0, w, 0.0, -0.1, 0.3, 1, -0.5, -0.6, 0.1, 0.1, 0, 0.12); arm(1, w * 0.7, 0.1, -0.16, 0.26, 1, -0.5, -0.6, 0.2, 0, 0, 0.3); bend(4, 0.18, 0, 0, w); } },
   arms: { f(w) { arm(0, w, -0.09, 0.0, 0.2, 1, -0.6, 0.1, -0.2, 0, -0.1, 0.3); arm(1, w, -0.1, -0.045, 0.175, 1, -0.55, 0.15, 0.1, 0.1, 0, 0.4); bend(1, -0.03, 0, 0, w); } },
   pockets: { f(w) { arms(w, 0.185, -0.235, 0.075, 1, -0.1, -0.75, 0.1, 0.35, 0.05, 0.35, 1); bend(1, 0.05, 0, 0, w); bend(4, 0.05, 0, 0, w); } },
   // the back against a wall, one foot up on it

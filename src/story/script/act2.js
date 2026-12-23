@@ -901,6 +901,7 @@ mio: It was true, what you said. That's why I'm not angry. [pause] I went downst
 %hands kai mio d=3
 mio: Give me your hand. Hold still.
 @beat 2
+@set day1
 kai~: She wrote it with the pen that she used for the price tags. A one. It took up half the back of my hand.
 %close mio
 mio: It washes off. It's supposed to.
@@ -913,6 +914,5 @@ mio: [quietly] Tomorrow you're allowed to.
 kai~: Down in the street a man was putting out the sign in front of his shop. He straightened it, took two steps back, and straightened it again. A dog barked at the snow. A woman was looking for her key.
 kai~: I'd thought that this was what I was running away from. And I stood there with a blanket round my shoulders, and I'd have given anything to be allowed to stay and watch it.
 @end
-@set day1
 @done
 `;

@@ -74,7 +74,7 @@ export class Director {
     else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: e.y - 14, z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.room) { const v = this.venue(p.room), e = v.approach; W = { v, x: p.x, y: v.box.y0, z: p.z, yaw: p.yaw, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.door) { const v = this.venue(p.door), e = v.approach, o = p.out || 0.15, y = e.yaw + PI, sd = p.side || 0; W = { x: e.x + sin(y) * o + cos(y) * sd, z: e.z + cos(y) * o - sin(y) * sd, y: e.y || 0, yaw: y, dv: v, door: 1 }; const gy = col.groundAt(W.x, W.z, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) W.y = gy; }
-    else { W = { x: p.x, y: p.y, z: p.z, yaw: p.yaw }; if (p.ground) W.y = col.groundAt(p.x, p.z, 200); if (p.deck) { const gy = col.groundAt(p.x, p.z, 40); if (isFinite(gy)) W.y = gy; } }
+    else { W = { x: p.x, y: p.y, z: p.z, yaw: p.yaw }; if (p.ground) W.y = col.groundAt(p.x, p.z, 200); }
     W.gx = W.gx ?? (p.at ? p.at[0] : W.x); W.gz = W.gz ?? (p.at ? p.at[1] : W.z); W.gy = W.gy ?? W.y; W.id = id; W.p = p; p.W = W; return W;
   }
   venue([x, z]) { let b = null, bd = 1e9; for (const v of this.g.interiors.venues || []) { const a = v.approach; if (!a) continue; const d = hypot(a.x - x, a.z - z); if (d < bd) { bd = d; b = v; } } if (!b || bd > 6) console.warn('no door near', x, z, bd); return b; }
@@ -200,11 +200,11 @@ export class Director {
     const e = this.items.get(a); if (e) { if (e.kind === kind) return e; e.k.g.removeFromParent(); this.items.delete(a); } if (!kind) return null; let k; try { k = makeHeld(kind); } catch (er) { console.warn('nothing to hold called', kind); return null; }
     a.byName[hand ? 'handR' : 'handL'].add(k.g); const r = { kind, k }; this.items.set(a, r); return r;
   }
-  // the number on the inside of the wrist
-  ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.foreL || a.byName.handL; b.add(m); }
+  // the number on the back of the left hand: it reads from the finger tips to the wrist
+  ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.handL; m.matrix.makeBasis(_a.set(0, 1, 0), _b.set(1, 0, 0), _c.set(0, 0, -1)).setPosition(...INK); m.matrix.decompose(m.position, m.quaternion, m.scale); b.add(m); }
   // people who only pass
   walker(o = {}) {
-    const T = this.stage; if (!T) return; const id = o.who || 'salary', a = this.get(id); if (!a) return; const L = o.L || 4.5, z = o.z ?? 0.35; const p = this.w(T.W, -L, z, 0, _a); a.place(p.x, T.W.y, p.z, T.W.yaw + H); a.baseY = T.W.y; a.T = null; a.clear(); a.take('stand', { snap: true }); a.show(true); a.lookAt = null; const q = this.w(T.W, L, z, 0, _b); a.go([[q.x, q.z]], o.v || 1.4, undefined, () => { a.show(false); this.walkers = this.walkers.filter((w) => w !== a); }); this.walkers.push(a);
+    const T = this.stage; if (!T) return; const id = o.who || 'salary', a = this.get(id); if (!a) return; const L = o.L || 4.5, z = o.z ?? 0.35; const p = this.w(T.W, -L, z, 0, _a); a.place(p.x, T.W.y, p.z, T.W.yaw + H); a.baseY = T.W.y; a.T = null; a.clear(); a.take('stand', { snap: true }); a.show(true); a.lookAt = null; const q = this.w(T.W, L, z, 0, _b); a.go([[q.x, q.z]], o.v || 1.4, undefined, () => { a.show(false); this.walkers = this.walkers.filter((w) => w !== a); }); a.wShot = this.nShot; this.walkers.push(a);
   }
 
   // ---------------------------------------------------------------- who looks at whom
@@ -218,6 +218,8 @@ export class Director {
   // what is asked of the camera at one picture: { k, who, d, look }
   shoot(s) { this.nShot = (this.nShot || 0) + 1;
     const T = this.stage; if (!T) return; const m = /^([a-z]+)(\d*)$/.exec(s.k), k = m[1], n = m[2] ? +m[2] : 1;
+    // nothing of the last picture lingers in the next one; somebody who only walks through is gone after two
+    if (this.g.perc) this.g.perc.histFresh = true; for (const w of [...this.walkers]) if (this.nShot - (w.wShot || 0) >= 2) { w.show(false); w.path = null; this.walkers = this.walkers.filter((q) => q !== w); }
     // the cut hides that everybody has already taken up their new place
     const L = this.cast(); for (const w of this.tw) { w.a.x = w.x; w.a.z = w.z; w.a.yaw = w.a.yawT; } this.tw.length = 0; for (const a of L) { if (a.fresh || this.snapNext) { a.yaw = a.path ? a.yaw : a.yawT; a.snap(); a.fresh = false; } }
     this.snapNext = false; for (let i = 0; i < 4; i++) for (const a of L) if (!a.gone && !a.path) a.update(0.12, this.t);
@@ -274,6 +276,7 @@ export class Director {
     const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (room ? (W.p && W.p.fill) || 0.8 : 2.3 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
   }
 }
+const INK = [0, -0.05, -0.021];
 const light = (x, y, z, c, i, range) => { _col.set(c); return { x, y, z, r: _col.r, g: _col.g, b: _col.b, i, range, pri: 0.02 }; };
 
 // ---------------------------------------------------------------- the kinds of pictures
@@ -335,7 +338,7 @@ const SHOTS = {
   },
   low(D, T, s, n, L) { const G = s.who.length ? [D.A(s.who[0])] : L, m = D.mid(G), C = []; for (const r of [1.5, 1.2, 1.9, 2.4]) for (const az of [15, -15, 35, -35, 55, -55, 0]) { const y = (s.who.length ? G[0].yaw : T.W.yaw) + az * RAD; C.push({ c: v3(m.x + sin(y) * r, T.W.y + 0.4, m.z + cos(y) * r), s: -abs(r - 1.5) * 0.5 - abs(az) * 0.006 }); } const e = D.best(T, C, G.map((a) => [a.head(v3(0, 0, 0)), [a]]), {}); if (!e) return null; const g = v3(0, 0, 0); return { pos: creep(e.c, m, 0.08, 6), aim: () => { if (G.length === 1) G[0].head(g); else g.copy(m); g.y -= 0.1; return g; }, fov: 42 }; },
   // among them, turning from face to face
-  ring(D, T, s, n, L) { const O = L.slice(1); if (O.length < 2) return SHOTS.orbit(D, T, s, n, L); const m = D.mid(L); m.y -= 0.02; const P = O.map((a) => a.head(v3(0, 0, 0))), Y = P.map((p) => atan2(p.x - m.x, p.z - m.z)).sort((a, b) => wrapA(a - T.W.yaw - PI) - wrapA(b - T.W.yaw - PI)), a0 = Y[0], a1 = a0 + wrapA(Y[Y.length - 1] - a0), a = v3(0, 0, 0), d = max(5, s.d || 6); const back = v3(m.x + sin(T.W.yaw) * 0.55, m.y + 0.03, m.z + cos(T.W.yaw) * 0.55); return { pos: () => back, aim: (t) => { const k = smooth(min(1, t / d)), y = a0 + (a1 - a0) * k; return a.set(back.x + sin(y), m.y - 0.07, back.z + cos(y)); }, fov: 44, follow: 8 }; },
+  ring(D, T, s, n, L) { const O = L.slice(1); if (O.length < 2) return SHOTS.orbit(D, T, s, n, L); const m = D.mid(L), back = v3(m.x + sin(T.W.yaw) * 0.55, 0, m.z + cos(T.W.yaw) * 0.55), key = (y) => wrapA(y - T.W.yaw - PI), F = O.map((a) => { const p = a.head(v3(0, 0, 0)), r = max(0.4, hypot(p.x - back.x, p.z - back.z)); return { y: key(atan2(p.x - back.x, p.z - back.z)), h: p.y, r }; }).sort((a, b) => a.y - b.y), a = v3(0, 0, 0), d = max(5, s.d || 6); back.y = max(m.y - 0.02, max(...F.map((f) => f.h)) - 0.12); return { pos: () => back, aim: (t) => { const k = min(1, t / d) * (F.length - 1), i = min(F.length - 2, Math.floor(k)), q = smooth(k - i), A = F[i], B = F[i + 1], y = T.W.yaw + PI + A.y + (B.y - A.y) * q; return a.set(back.x + sin(y), back.y + (A.h - 0.07 - back.y) / A.r * (1 - q) + (B.h - 0.07 - back.y) / B.r * q, back.z + cos(y)); }, fov: 44, follow: 8 }; },
   // round them
   orbit(D, T, s, n, L) { const m = D.mid(L), p = v3(0, 0, 0), a = m.clone(); a.y -= 0.2; let r = 2.3, y = T.W.yaw - 0.7; const col = D.g.collision; return { pos: (t) => { const Y = y + t * 0.2; let R = 2.6; if (!T.W.studio) { const d = col.cast(m.x, m.y, m.z, sin(Y), 0, cos(Y), 2.9, 0.16); if (isFinite(d)) R = min(R, max(0.9, d - 0.25)); } r += (R - r) * 0.04; return p.set(m.x + sin(Y) * r, m.y + 0.12, m.z + cos(Y) * r); }, aim: () => a, fov: 42 }; },
   // through somebody's eyes

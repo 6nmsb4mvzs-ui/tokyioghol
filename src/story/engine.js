@@ -63,8 +63,8 @@ export class Story {
   }
   // what earlier steps of the mission have left behind (people with one, things, a car)
   rebuild() {
-    const M = MISSIONS[this.st.m]; for (let j = 0; j < this.st.i && j < M.steps.length; j++) { const s = M.steps[j]; if (s.t === 'join') for (const id of s.a.join(',').split(',')) this.join(id); else if (s.t === 'leave') for (const id of s.a.join(',').split(',')) this.leave(id); else if (s.t === 'give') this.carry(s.a[0], true); else if (s.t === 'take') this.carry(s.a[0], false); else if (s.t === 'car') this.carAt = s.a[0]; else if (s.t === 'fx') this.fx(s.a[0], +(s.a[1] || 0)); else if (s.t === 'passenger') this.rider = s.a[0]; else if (s.t === 'pace') this.pace = +s.a[0]; }
-    if (this.carAt) this.putCar(this.carAt);
+    let near = null; const M = MISSIONS[this.st.m]; for (let j = 0; j < this.st.i && j < M.steps.length; j++) { const s = M.steps[j]; if (s.t === 'join') for (const id of s.a.join(',').split(',')) this.join(id); else if (s.t === 'leave') for (const id of s.a.join(',').split(',')) this.leave(id); else if (s.t === 'give') this.carry(s.a[0], true); else if (s.t === 'take') this.carry(s.a[0], false); else if (s.t === 'car') { this.carAt = s.a[0]; near = null; } else if (s.t === 'drive' || s.t === 'race') { const W = this.D.at(s.place || s.a[0]); near = [W.gx, W.gz]; } else if (s.t === 'fx') this.fx(s.a[0], +(s.a[1] || 0)); else if (s.t === 'passenger') this.rider = s.a[0]; else if (s.t === 'pace') this.pace = +s.a[0]; }
+    if (this.carAt) this.putCar(this.carAt, near);
   }
   // free time: the city, until one goes on
   idle() { this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) { this.voice.drop([this.st.m]); this.voice.load(this.st.m); } }
@@ -93,7 +93,7 @@ export class Story {
   dressOf(id) { const i = ALL.indexOf(id); return id === 'm13' ? 'black' : i >= ALL.indexOf('m20') ? 'spring' : ''; }
   // days without, written on the wrist
   ink() {
-    const id = this.cur, k = ALL.indexOf(id), at = (m) => ALL.indexOf(m), days = (a, b) => (dayOf(b) - dayOf(a) + 365) % 365, n = k > at('m14') ? days('m14', id) : undefined;
+    const id = this.cur, k = ALL.indexOf(id), at = (m) => ALL.indexOf(m), days = (a, b) => (dayOf(b) - dayOf(a) + 365) % 365, n = k > at('m14') ? days('m14', id) : k === at('m14') && this.st.flags.day1 ? 1 : undefined;
     // (hers: twenty nine on the day they met; at the end only the place where it was)
     const m = k >= at('m03') && k < at('m23') ? 29 + days('m03', id) : id === 'm26' ? null : undefined; if (n !== this.inkN) { this.inkN = n; this.D.ink('kai', n); } if (m !== this.inkM || !this.inkS) { this.inkS = 1; this.inkM = m; if (m !== undefined || this.D.actors.has('mio')) this.D.ink('mio', m); }
   }
@@ -126,7 +126,7 @@ export class Story {
     this.skip = false; const P = this.g.player, frozen = !P.script; if (frozen) P.script = { dx: 0, dz: 0, len: 0 }; let got = -1; this.ui.ask(s.opts.map((o) => o.text), (i) => { got = i; }); while (got < 0) yield; if (frozen && !this.D.on) P.script = null; this.nextLine = false; this.snd.sfx('tick'); yield 0.15; yield* this.steps(s.opts[got].steps); this.nextStep = null;
   }
   *do_if(s) { yield* this.steps(this.st.flags[s.flag] ? s.yes : s.no); }
-  *do_set(s) { this.st.flags[s.a[0]] = 1; }
+  *do_set(s) { this.st.flags[s.a[0]] = 1; if (s.a[0] === 'day1') this.ink(); }
   *do_save() { this.save(); this.g.saveState(); }
 
   // ---------------------------------------------------------------- scenes
@@ -214,7 +214,10 @@ export class Story {
   // the scene that waits at the end of the way is there before one arrives
   stageAhead(place, L, i) { for (let j = i + 1; j < L.length && j < i + 8; j++) { const s = L[j]; if (s.t === 'cut') { if (s.place === place || (PLACES[s.place] && PLACES[place] && PLACES[s.place].like === place)) return s; return null; } if (['go', 'walk', 'run', 'drive', 'race', 'use', 'tour', 'time'].includes(s.t) && s.t !== 'use') return null; } return null; }
   *way(s, L, i, o = {}) {
-    yield* this.light(); const D = this.D, g = this.g, next = o.next || this.stageAhead(s.place, L, i); this.setGoal(s.place, { r: o.r, any: o.any }); this.ui.objective(s.text); this.driving = s.t === 'race' || s.t === 'drive'; let T = null, talk = s.steps && s.steps.length ? new Co(this.steps(s.steps)) : null, t = 0, slow = 0; const race = s.t === 'race' ? s.n || 300 : 0;
+    yield* this.light(); const D = this.D, g = this.g, next = o.next || this.stageAhead(s.place, L, i);
+    // the car still stands where the last way ended
+    if ((s.t === 'race' || s.t === 'drive') && !g.traffic.drive) { const M = g.traffic.mine, c = M && hypot(M.x - g.player.pos.x, M.z - g.player.pos.z) < 160 ? M : this.carAt && this.cars.get(this.carAt); if (c) yield* this.getIn(c); }
+    this.setGoal(s.place, { r: o.r, any: o.any }); this.ui.objective(s.text); this.driving = s.t === 'race' || s.t === 'drive'; let T = null, talk = s.steps && s.steps.length ? new Co(this.steps(s.steps)) : null, t = 0, slow = 0; const race = s.t === 'race' ? s.n || 300 : 0;
     for (;;) {
       this.moveGoal(); const P = g.player.pos, G = this.goal, d = hypot(P.x - G.x, P.z - G.z); t += this.dt;
       if (!T && next && d < 75 && !D.stages.has(next.place)) { T = D.open(next.place, next.form, next.who.filter((w) => !this.comp.some((c) => c.id === w))); D.before(T, next.steps); }
@@ -238,13 +241,17 @@ export class Story {
   *failed(text, s, L, i) { this.driving = false; this.ui.sub(); this.ui.black(true, 0.6); yield 0.7; this.ui.card(text, 'Once more'); yield 2.6; this.ui.card(); if (this.g.traffic.drive) this.g.traffic.leave(); let j = i; while (j > 0 && L[j].t !== 'car') j--; this.jump = j - i - 1; const c = L[j].t === 'car' ? this.D.at(L[j].a[0]) : null; const sp = this.cars.get(L[j].a && L[j].a[0]); if (sp && !sp.gone) this.dropCar(sp); if (c || PLACES[L[j].a[0]]) { const q = PLACES[L[j].a[0]].near; this.g.travel(q[0], q[1]); } yield 0.4; this.ui.black(false, 0.8); }
   // ---- a car that waits for one
   *do_car(s) {
-    const id = s.a[0], g = this.g; this.carAt = id; const sp = this.putCar(id); yield* this.light(); if (g.traffic.drive) return; if (!sp) return; g.traffic.spotPose(sp); this.setGoal({ x: sp.x, y: isFinite(sp.y) ? sp.y : g.player.pos.y, z: sp.z, gx: sp.x, gz: sp.z }, { name: PLACES[id].name, any: 1 }); this.ui.objective('Get into the car'); while (!g.traffic.drive) { const P = g.player.pos, d = hypot(P.x - sp.x, P.z - sp.z); this.ui.dist(d > 8 ? d : null); yield; } this.ui.objective(''); this.setGoal(null);
+    const id = s.a[0]; this.carAt = id; const sp = this.putCar(id); yield* this.light(); if (sp) yield* this.getIn(sp, PLACES[id].name);
   }
-  putCar(id) {
-    const g = this.g, T = g.traffic, p = PLACES[id], key = 'story:' + id; if (T.drive || (T.mine && T.mine.spotKey === key)) return T.mine || null; const old = this.cars.get(id); if (old && !old.gone) return old;
+  // the way to the car one is meant to take, until one sits in it
+  *getIn(sp, name) {
+    const g = this.g; if (g.traffic.drive) return; if (String(sp.key).startsWith('story:')) g.traffic.spotPose(sp); this.setGoal({ x: sp.x, y: isFinite(sp.y) ? sp.y : g.player.pos.y, z: sp.z, gx: sp.x, gz: sp.z }, { name: name || 'The car', any: 1 }); this.ui.objective('Get into the car'); while (!g.traffic.drive) { const P = g.player.pos, d = hypot(P.x - sp.x, P.z - sp.z); this.ui.dist(d > 8 ? d : null); yield; } this.ui.objective(''); this.setGoal(null);
+  }
+  putCar(id, near) {
+    const g = this.g, T = g.traffic, p = near ? { ...PLACES[id], near } : PLACES[id], key = 'story:' + id; if (T.drive || (T.mine && T.mine.spotKey === key)) return T.mine || null; const old = this.cars.get(id); if (old && !old.gone) return old;
     // the nearest parking spot by the kerb becomes its place
     let b = null, bd = 1e9; for (const r of [60, 140, 260]) { for (const q of T.spotsNear(p.near[0], p.near[1], r, [])) { if (q.meet || String(q.key).startsWith('story:')) continue; const d = hypot(q.x - p.near[0], q.z - p.near[1]); if (d < bd) { bd = d; b = q; } } if (b) break; } let x = p.near[0], z = p.near[1], yaw = 0; if (b) { T.spotPose(b); x = b.x; z = b.z; yaw = b.yaw; T.removeSpot(b); }
-    const s = { key, x, z, yaw, kind: p.kind, seed: 7 }; T.addSpot(s); this.cars.set(id, s); return s;
+    const s = { key, x, z, yaw, kind: p.kind, seed: p.seed || 7 }; T.addSpot(s); this.cars.set(id, s); return s;
   }
   dropCar(s) { this.g.traffic.removeSpot(s); for (const [k, v] of this.cars) if (v === s) this.cars.delete(k); }
   // ---- one thing to do, with E

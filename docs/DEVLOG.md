@@ -15,13 +15,15 @@
   and light. A picture is named by what it is meant to show (over a shoulder, two people, hands, what somebody sees, from behind, from far away), and the camera finds a
   free position for it, keeps the sides of a conversation and does not stand in walls. Every scene can be skipped.
 - **Effects (`feel.js`, `sound.js`):** waking up, fear, being high, being in love and grief change the picture and the sound. The score is made in the game.
+- **How it is told:** like the film of a novel. Kai tells the story looking back, over the pictures; the people in it talk about ordinary things and mean others. A first version of the
+  script was too jokey and was written anew from beginning to end. Subtitles show two rows at a time and turn the page with the voice, at the end of a sentence or a clause.
 - **The phone (`ui/phone.js`):** it sits at the bottom left and comes to the middle of the screen with **P**, held in the hand. Messages, Map and Weather. Messages arrive with a
   sound and a small notice; places in them open in the map. The missions begin there.
 - **The start screen (`ui/start.js`):** the city from above the roofs with Continue, New game, Settings and Controls. Continue puts the player back where they were:
   place, hour, weather, money and point in the story.
 - **Voices (`story/voice.js`, `game/voice`):** 1,181 spoken lines, about 75 minutes, by 26 voices made with ElevenLabs. One file per mission, fetched when it begins
   and dropped after it. Without them the subtitles run on their own time.
-- **The street speaks (`story/street.js`, `script/street.js`):** another 320 lines by nine voices. People talk to each other and into their phones, complain when they are bumped into or
+- **The street speaks (`story/street.js`, `script/street.js`):** another 240 or so lines by nine voices. People talk to each other and into their phones, complain when they are bumped into or
   nearly run over, greet at the till, and answer when spoken to (**E**).
 
 ## v0.30.0: parks
