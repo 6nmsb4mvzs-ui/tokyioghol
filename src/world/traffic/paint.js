@@ -16,6 +16,9 @@ export function carPaint(m) {
           material.roughness = min(material.roughness, 0.05 + min(geometryRoughness, 0.25));
         }`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        // the glow of the city at night: from all sides, a little more from above
+        float cg = uNight * uLamps;
+        { vec3 gn = inverseTransformDirection(geometryNormal, viewMatrix); irradiance += cg * vec3(0.29, 0.26, 0.28) * (0.7 + 0.3 * gn.y); }
         if (lac) {
           vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
           float c = atan(rw.z, rw.x) * 4.9 + dot(vWPos.xz, vec2(0.045, 0.06)), ci = floor(c);
@@ -27,6 +30,7 @@ export function carPaint(m) {
           float on = step(0.8, wn) * exp(-dot(q, q) * 26.0) * (1.0 - smoothstep(0.08, 0.35, fw)) * (1.0 - up) * ab * uNight * uLamps;
           vec3 lc = wn > 0.97 ? vec3(1.0, 0.25, 0.5) : wn > 0.94 ? vec3(0.2, 0.8, 1.0) : vec3(1.0, 0.8, 0.5);
           radiance += lc * on * 0.5;
+          radiance += cg * mix(vec3(0.012), mix(vec3(0.10, 0.085, 0.09) * (0.5 + h12(vec2(ci, 5.0))), vec3(0.05, 0.04, 0.06), up), ab);
         }`);
   };
   m.customProgramCacheKey = () => key + 'lac';

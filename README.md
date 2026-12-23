@@ -23,6 +23,14 @@ or get a can from a vending machine with **E**. Nothing is required: there are n
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
 customers, and there are guests in bars and restaurants.
 
+**Cars.** Over 100 models after real ones, each with its own body, lights, wheels, cabin and engine:
+Japanese sports cars and their drift versions (Silvia, Skyline GT-R, AE86, RX-7, Supra, Chaser, …),
+luxury cars, supercars, old-timers, Kei cars, vans, trucks and taxis. Power, weight and driven wheels
+are those of the real car, so a GT-R leaves a Kei car standing. Which cars you meet depends on the
+district and the hour. Walk up to any of them and press **E** to get in. Tuned rear-wheel drive
+cars drift: turn in, pull the handbrake with **Space** and stay on the throttle. All cars with their
+figures are in [docs/CARS.md](docs/CARS.md).
+
 **Food and drinks.** Walk up to the counter of a restaurant, café, konbini or bar, press **E** and pick from
 what the place serves: ramen, sushi, curry, tacos, pho, kebab and some 360 more. Eat in and a waiter
 brings it to a free table, or take it away and have it later from your bag. Bars and clubs mix drinks,
@@ -150,10 +158,14 @@ You can hang your own pictures over the shops:
 1. Make a folder called **Tokyo Nights Signs** in your home folder (next to Documents and
    Downloads).
 2. Put images into it, named after the shop as its sign reads: `Los Apson?.png`,
-   `Yayoiken.jpg`. PNG, JPG, WebP and SVG work, up to 4 MB each and 32 in all. Capitals,
+   `Yayoiken.jpg`. PNG, JPG, WebP and SVG work, up to 4 MB each and 64 in all. Capitals,
    accents and punctuation do not matter.
 3. Start the game with the Tokyo Nights app. The picture takes the place of the lettering on
    the board and on the small hanging sign of every shop with that name.
+
+**Badges on the cars** work the same way: a picture named after the make (`Nissan.png`,
+`Toyota.png`, `Honda.png`, …) becomes the badge on the nose and tail of every car of that make.
+Without one, the cars carry their maker's name in plain letters.
 
 The images stay on your computer. They are not part of this repository and are not sent
 anywhere. Take a file out of the folder and the normal sign is back at the next start.
@@ -163,5 +175,5 @@ anywhere. Take a file out of the folder and the normal sign is back at the next 
 - Names of shops, bars, cafés and restaurants by district come from OpenStreetMap:
   © OpenStreetMap contributors, available under the
   [Open Database License (ODbL)](https://www.openstreetmap.org/copyright).
-- Brand and shop names belong to their owners. They appear as plain lettering only, without
+- Brand, shop and car names belong to their owners. They appear as plain lettering only, without
   logos or artwork. None of these companies made, sponsored or approved this game.

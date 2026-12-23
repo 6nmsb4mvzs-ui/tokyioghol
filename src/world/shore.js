@@ -970,13 +970,22 @@ function portCranes(city, ctx, c) {
     const isPort = (x, z) => city.districtAt(x + nx * 30, z + nz * 30).type === 'port' && !onStreetBridge(city, x, z, 40);
     // clear of a river mouth that opens on the quay, and of the paths along it
     const dry = (x, z, hl, hw, m) => [[0, 0], [hl, hw], [-hl, hw], [hl, -hw], [-hl, -hw], [0, hw], [0, -hw]].every(([a, b]) => { const px = x + tx * a + nx * b, pz = z + tz * a + nz * b, w = city.waterAt(px, pz); return city.waterSD(px, pz) > ((w && w.walk) || 0) + m; });
+    // ... and of the streets that lead out onto the apron
+    const open = (x, z, hl, hw, m) => [-1, -0.5, 0, 0.5, 1].every((a) => [-1, 0, 1].every((b) => {
+      const px = x + tx * hl * a + nx * hw * b, pz = z + tz * hl * a + nz * hw * b;
+      return !city.edges.some((e) => {
+        if (!e.road) return false;
+        const ex = e.b.x - e.a.x, ez = e.b.z - e.a.z, k = Math.max(0, Math.min(1, ((px - e.a.x) * ex + (pz - e.a.z) * ez) / (ex * ex + ez * ez || 1)));
+        return Math.hypot(px - e.a.x - ex * k, pz - e.a.z - ez * k) < e.road.w / 2 + m;
+      });
+    }));
     const count = Math.max(1, Math.floor(len / 70));
     let placed = 0;
     for (let k = 0; k < count; k++) {
       const f = (k + 0.5) / count, by = [0, 12, -12, 24, -24].find((o) => dry(pA.x + dx * f + tx * o + nx * 13.5, pA.z + dz * f + tz * o + nz * 13.5, 9.5, 14.5, 1));
       if (by === undefined) continue;
       const x = pA.x + dx * f + tx * by, z = pA.z + dz * f + tz * by;
-      if (!isPort(x, z)) continue;
+      if (!isPort(x, z) || [-8, 8].some((lx) => [1.5, 25.5].some((lz) => !open(x + tx * lx + nx * lz, z + tz * lx + nz * lz, 2.5, 1.2, 0.5)))) continue;
       crane(ctx, x, z, tx, tz, nx, nz, rng);
       placed++;
     }
@@ -993,7 +1002,7 @@ function portCranes(city, ctx, c) {
         const d = 28 + row * 5.6;
         if (d > PORT_APRON - 4) continue;
         const x = pA.x + tx * s + nx * d, z = pA.z + tz * s + nz * d;
-        if (!isPort(pA.x + tx * s, pA.z + tz * s) || !dry(x, z, 6.1, 1.3, 2)) continue;
+        if (!isPort(pA.x + tx * s, pA.z + tz * s) || !dry(x, z, 6.1, 1.3, 2) || !open(x, z, 6.1, 1.3, 1.5)) continue;
         const h = rng.int(1, 4);
         mb.at(x, 0, z, yaw);
         for (let q = 0; q < h; q++) mb.hex(rng.pick(cols)).box(-1.22, q ? CURB + q * 2.6 : -0.1, -6.1, 1.22, CURB + q * 2.6 + 2.58, 6.1, { tile: 2.6 });

@@ -143,7 +143,7 @@ if [ ! -f "$GAME/game/index.html" ]; then
 fi
 
 # ---------------------------------------------------------------- the player's own shop signs
-# Images in "~/Tokyo Nights Signs" (named after a shop) go to the game as one small script.
+# Images in "~/Tokyo Nights Signs" (named after a shop or the make of a car) go to the game as one small script.
 # They are read here and written only next to the installed game, never sent anywhere.
 own_signs() {
   DIR="$HOME/Tokyo Nights Signs"; OUT="$GAME/game/ownsigns.js"
@@ -163,7 +163,7 @@ own_signs() {
       printf '{ "name": "%s", "src": "data:%s;base64,' "$NAME" "$T"
       base64 < "$f" | tr -d '\n'
       printf '" },\n'
-      N=$((N + 1)); [ "$N" -ge 32 ] && break
+      N=$((N + 1)); [ "$N" -ge 64 ] && break
     done
     echo "];"
   } > "$OUT"

@@ -1,5 +1,40 @@
 # Tokyo Nights: development log
 
+## v0.28.0: real cars
+
+### What changed
+
+- **All cars are new.** 106 models after real ones, 304 with their versions: Japanese sports and drift cars, luxury cars,
+  supercars, old-timers, Kei cars, vans, trucks and taxis. The list with all figures is in `docs/CARS.md`.
+- **Bodies (`traffic/body.js`, `fittings.js`, `wheels.js`):** a body is a smooth skin over the car's own outline from the side, from
+  above and in section, with real wheel arches, panel gaps, lamps, grilles, mirrors, exhausts, plates and lettering. 13 rim designs.
+  Tuned versions have wide arches, wings, splitters, cambered wheels, roll cages and bucket seats.
+- **Cabins (`cabin.js`):** dashboard with clocks that glow at night, wheel, pedals, gear lever, seats, belts, mirrors, on the right.
+  Lit by the daylight through the windows.
+- **Paint (`paint.js`):** the lacquer mirrors the sky, a skyline and, at night, the lights of the street.
+- **How they drive (`drive.js`):** every car has its engine's power and torque curve, weight, gears, driven wheels and tyres. Grip goes
+  with the load on each axle; turbos need a moment; stability control catches everyday cars, tuned rear-wheel drive cars
+  slide and hold the slide on the throttle. Tyres leave smoke and marks (`tyres.js`), and the camera looks into the slide.
+- **Traffic (`mix.js`):** what drives and parks where follows the district and the hour: limousines and supercars in the expensive
+  districts, Kei cars and vans among the homes, trucks at the works, more tuned cars at night. They gather at some car parks by the
+  harbour and among the works. A strong car also pulls away faster and drives closer to its limit.
+- **Sound (`audio/cars.js`):** each engine layout has its own tone, from the two-cylinder to the V12, with rotary, boxer, diesel and
+  electric. Turbos whistle and let off, loud exhausts crackle.
+- **Own badges:** a picture named after a make in the "Tokyo Nights Signs" folder becomes its badge. The folder now takes 64 images.
+- Traffic used to lean into its bends and rise when braking. It now leans out and dips.
+- Containers and crane legs no longer stand on the streets of the container terminal (`shore.js`).
+
+### Checks
+
+- Acceleration, top speed and braking of all 106 cars were run through the same physics as in the game. 0 to 100 km/h: GT-R R35
+  3.3 s, Silvia K's 7.0 s, N-BOX 12.3 s, a loaded truck about 20 s. Everyday cars never slide by more than 5 degrees, a
+  drift Silvia holds about 40.
+- On a busy main street among the neon signs: 1 to 10 % more draw calls, about 9 % more triangles and 120 MB more memory than 0.27.0. The slowest
+  frame is about the same.
+- Saved games from older versions load, with the nearest new model in place of the old car.
+- Shops, streets, interiors, clothes and food: all test suites run through as before.
+- Tested on a computer without a graphics card: how smoothly it runs on a real one was not measured.
+
 ## v0.27.0: food, bars, guests and one bag key
 
 ### What changed

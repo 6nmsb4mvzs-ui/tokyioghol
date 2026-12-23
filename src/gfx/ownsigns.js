@@ -4,7 +4,7 @@
 // shop with the same name. Without any, nothing is loaded and nothing is drawn differently.
 import * as THREE from 'three';
 
-const W = 2048, H = 2048, CW = 512, CH = 256, MAX = (W / CW) * (H / CH);
+const W = 2048, H = 4096, CW = 512, CH = 256, MAX = (W / CW) * (H / CH);
 const OWN = new Map();
 // "Café No. 5.png", "cafe no 5" and "CAFÉ NO. 5" are the same shop
 const key = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\.(png|jpe?g|webp|svg|gif)$/, '').replace(/[^a-z0-9\u3040-\u9fff]+/g, '');
