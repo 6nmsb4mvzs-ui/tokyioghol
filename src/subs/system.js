@@ -39,7 +39,7 @@ export class Substances {
     P.fx = this.stack.level > 1e-4 ? this.stack.out : null;
   }
 
-  // the time skip (T): an hour of the game is a minute of real time
+  // the time skip (T): the effects run on a clock of their own, a real minute for an hour
   skip(sec) { this.stack.skip(sec); }
   // sober at once (tests, a new game)
   reset() { this.stack.clear(); if (this.g.audio && this.g.audio.fx) this.g.audio.fx.reset(); }

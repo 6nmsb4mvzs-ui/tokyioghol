@@ -342,7 +342,7 @@ export class HUD {
     $('s-time').addEventListener('input', (e) => { g.tod.hours = parseFloat(e.target.value); $('s-time-v').textContent = g.tod.label(); });
     $('s-weather').addEventListener('change', (e) => {
       const v = e.target.value;
-      if (v === 'auto') g.weather.auto = true; else { g.weather.auto = false; g.weather.set(v); }
+      if (v === 'auto') { g.weather.auto = true; g.weather.haste = 8; } else { g.weather.auto = false; g.weather.choose(v); }
     });
     $('s-fps').addEventListener('change', (e) => { S.showFps = e.target.checked; $('fps').style.display = S.showFps ? 'block' : 'none'; g.saveSettings(); });
     $('s-hints').addEventListener('change', (e) => { this.hintsOff = !e.target.checked; localStorage.setItem('tn-hints', this.hintsOff ? 'off' : 'on'); });

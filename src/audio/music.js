@@ -2,7 +2,8 @@
 // little ahead on the audio clock. Each style has its own tempo, chord progression and
 // instruments (all original, nothing sampled): a jazz trio for cafés and bars, a crackly
 // radio for diners and coin laundries, light pop in shops, a lounge pad in boutiques, four on
-// the floor in the club, square-wave arpeggios in the game center and slow pads in lobbies.
+// the floor in the club, square-wave arpeggios in the game center, slow pads in lobbies, and
+// something fast out of the open boot of a car (cars.js).
 
 const mtof = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -17,6 +18,8 @@ const STYLES = {
   club: { bpm: 124, swing: 0.5, vol: 0.15, keys: [45, 47, 50], prog: [[0, 3, 7], [8, 12, 15], [10, 14, 17], [0, 3, 7]], beats: 8 },
   chip: { bpm: 150, swing: 0.5, vol: 0.06, keys: [60, 62, 64], prog: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], beats: 4 },
   pad: { bpm: 60, swing: 0.5, vol: 0.05, keys: [52, 55, 57], prog: [[0, 7, 11, 14, 16], [9, 12, 16, 19, 23], [5, 12, 16, 19, 21], [7, 12, 14, 17, 21]], beats: 8 },
+  // where the tuned cars meet: fast, bright and in a minor key
+  drive: { bpm: 154, swing: 0.5, vol: 0.2, keys: [52, 54, 57], prog: [[0, 3, 7, 12], [8, 12, 15, 20], [10, 14, 17, 22], [7, 10, 14, 19]], beats: 8 },
   // in the player's headphones: slow dusty beats under soft seventh chords
   lofi: { bpm: 76, swing: 0.6, vol: 0.11, keys: [50, 53, 55], prog: [[0, 4, 7, 11, 14], [9, 12, 16, 19], [2, 5, 9, 12, 16], [7, 11, 14, 17]], beats: 4 },
 };
@@ -189,6 +192,21 @@ export class Music {
           this.osc('sawtooth', mtof(root - 12), t, spb * 0.45, lp);
         }
         if (e === beats * 2 - 1 && Math.random() < 0.6) for (const n of chord) this.pluck(n + 12, t, spb * 0.5, 0.05, 'sawtooth');
+        break;
+      }
+      case 'drive': {
+        // four to the floor, the bass jumping octaves between the beats, a saw lead that keeps to
+        // a figure for four bars, stabs, a short fill at the end of each eight bars
+        if (step % 128 === 0 || !this.fig) this.fig = Array.from({ length: 16 }, (_, i) => (i % 2 && Math.random() < 0.45 ? null : k + 12 + pick(MPENT) + (Math.random() < 0.25 ? 12 : 0)));
+        const part = Math.floor(step / 64) % 4, fill = step % 128 > 119;
+        if (!off && !fill) this.kick(t, 0.85);
+        if (!off && beat % 2 === 1) this.snare(t, 0.3, 0.12);
+        if (fill) this.snare(t, 0.12 + (step % 8) * 0.03, 0.07);
+        this.hat(t, off ? 0.22 : 0.08, off ? 0.06 : 0.03);
+        this.pluck(root - 24 + (off ? 12 : 0), t, spb * 0.42, 0.34, 'sawtooth');
+        if (part !== 1) { const n = this.fig[step % 16]; if (n !== null) { this.pluck(n, t, spb * 0.7, 0.075, 'sawtooth'); this.pluck(n + 0.07, t, spb * 0.7, 0.06, 'square'); } }
+        if (e % 6 === 0 || part === 1 && e % 3 === 0) for (const n of chord) this.pluck(n + 12, t, spb * 0.5, 0.035, 'sawtooth');
+        if (e === 0 && part > 1) for (const n of chord) this.pad(n, t, spb * beats, 0.02);
         break;
       }
       case 'chip': {

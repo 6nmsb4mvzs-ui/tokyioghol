@@ -83,6 +83,9 @@ export function parkedCar(space, dt, a, b) {
 // a car of the tuning scene (for the night meets)
 export const meetCar = (a, b) => toCar(pick(TUNE, a), b);
 
+// a patrol car
+export const patrolCar = (r) => toCar('crown:police', r);
+
 // cars of older saved games
 const WAS = { kei: 'nbox', compact: 'fit', sedan: 'corolla', wagon: 'levorg', minivan: 'sienta', taxi: 'comfort', tallTaxi: 'jpntaxi', van: 'hiace', keivan: 'every', keitruck: 'carry', utility: 'carry', boxtruck: 'elf' };
 export const known = (kind) => (CARS[kind] ? kind : WAS[kind] || null);

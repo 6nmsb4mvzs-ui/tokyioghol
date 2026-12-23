@@ -1,8 +1,10 @@
-// Weather: clear / cloudy / rain / misty states with smooth transitions,
+// Weather: clear / cloudy / rain / misty states with smooth transitions (which one when: see
+// world/climate.js),
 // rain streaks around the camera, ground wetness and drifting cherry petals.
 import * as THREE from 'three';
 import { U } from './materials.js';
 import { RNG, clamp, lerp } from '../core/rng.js';
+import { Climate } from '../world/climate.js';
 
 const STATES = {
   clear:  { clouds: 0.15, overcast: 0.0, rain: 0, mist: 0.0 },
@@ -13,6 +15,11 @@ const STATES = {
   drizzle:{ clouds: 0.9, overcast: 0.6, rain: 0.3, mist: 0.3 },
 };
 export const WEATHER_NAMES = Object.keys(STATES);
+// the same, by how much of it there is (0..1): a few clouds or many, light rain or heavy
+const VARY = {
+  clear: (k) => ({ clouds: 0.04 + 0.42 * k }), cloudy: (k) => ({ clouds: 0.62 + 0.3 * k, overcast: 0.18 + 0.5 * k }), rain: (k) => ({ rain: 0.5 + 0.38 * k }),
+  drizzle: (k) => ({ rain: 0.18 + 0.24 * k }), mist: (k) => ({ mist: 0.5 + 0.5 * k }), storm: () => ({}),
+};
 // how wet the streets are once a state has settled in
 const WET = { clear: 0, cloudy: 0, mist: 0.05, drizzle: 0.6, rain: 1, storm: 1 };
 
@@ -23,8 +30,9 @@ export class Weather {
     this.target = { ...STATES[this.state] };
     Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist });
     this.wet = WET[this.state];
-    this.timer = 240;
     this.auto = true;
+    this.climate = new Climate((Math.random() * 4294967296) >>> 0);
+    this.now = null; this.last = null; this.haste = 0;
     // rain streaks
     const N = 9000;
     const pos = new Float32Array(N * 2 * 3);
@@ -156,30 +164,35 @@ export class Weather {
     this.dropMesh.geometry.attributes.position.needsUpdate = true;
   }
 
-  set(name, instant = false) {
+  set(name, instant = false, k = null) {
     if (!STATES[name]) return;
     this.state = name;
-    this.target = { ...STATES[name] };
+    this.target = { ...STATES[name], ...(k === null ? {} : VARY[name](k)) };
     if (instant) { Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist }); this.wet = WET[name]; }
-    this.timer = this.rng.range(200, 520);
+  }
+  // chosen by hand: there in a few seconds (until the climate's next change, or for good)
+  choose(name) { this.set(name); this.haste = 8; }
+  // the weather the climate has for this day and hour (at once: the start of the game)
+  follow(tod, instant = false) {
+    const p = this.climate.at(tod.day, tod.hours);
+    if (p === this.now && !instant) return;
+    this.now = p;
+    this.set(p[1], instant, p[2]);
   }
 
   update(dt, cam, tod, petalAmt, pixelRatio) {
-    if (this.auto) {
-      this.timer -= dt;
-      if (this.timer <= 0) {
-        const next = this.rng.weighted ? null : null;
-        void next;
-        const opts = { clear: ['cloudy', 'clear', 'mist'], cloudy: ['rain', 'clear', 'drizzle', 'cloudy'], rain: ['drizzle', 'storm', 'cloudy'], storm: ['rain'], mist: ['clear', 'cloudy'], drizzle: ['rain', 'cloudy', 'clear'] }[this.state];
-        this.set(opts[Math.floor(this.rng.next() * opts.length)]);
-      }
-    }
-    const k = 1 - Math.exp(-dt / 25);
+    // the clock moved by hand: the weather catches up in a few seconds, the streets dry in between
+    const t = tod.day * 24 + tod.hours, jump = this.last === null ? 0 : Math.abs(t - this.last);
+    this.last = t;
+    if (jump > 0.2) { this.haste = 8; if (this.rain < 0.05) this.wet = Math.max(0, this.wet - jump * 0.6); }
+    this.haste = Math.max(0, this.haste - dt);
+    if (this.auto) this.follow(tod); else this.now = null;
+    const k = 1 - Math.exp(-dt / (this.haste > 0 ? 1.5 : 45));
     for (const key of ['clouds', 'overcast', 'rain', 'mist']) this[key] = lerp(this[key], this.target[key], k);
     // ground wetness follows rain, dries slowly (faster by day)
-    // (puddles go first, then the damp: about two minutes in the sun, five at night)
-    if (this.rain > 0.05) this.wet = Math.min(1, this.wet + dt * this.rain * 0.05);
-    else this.wet = Math.max(0, this.wet - dt * (tod.night > 0.5 ? 0.0035 : 0.009));
+    // (puddles go first, then the damp: about an hour on the clock by day, two at night)
+    if (this.rain > 0.05) this.wet = Math.min(1, this.wet + dt * this.rain * (this.haste > 0 ? 0.3 : 0.03));
+    else this.wet = Math.max(0, this.wet - dt * (tod.night > 0.5 ? 0.0009 : 0.0018));
     U.uRain.value = this.rain;
     U.uWet.value = clamp(this.wet, 0, 1);
     U.uWind.value = 0.3 + this.overcast * 0.5 + (this.state === 'storm' ? 0.6 : 0);

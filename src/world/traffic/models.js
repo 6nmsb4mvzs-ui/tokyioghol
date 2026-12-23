@@ -67,6 +67,7 @@ function spec(kind, kitName) {
   S.door = [B.z(dr[1]), B.z(dr[0])];
   S.rear = DD.rear || (D.seats === 2 || kit.cage ? 'none' : 'bench');
   S.gh = { yr: B.yRoof - low, za: B.z(B.G.ws), zc: B.z(B.G.rw), za2: B.z(B.a1), zc2: B.z(B.c1) };
+  if (kit.police) { const q = lerp(B.a1, B.c1, 0.3); S.bar = { x: 0.36, y: B.R(q) - low + 0.1, z: B.z(q) }; }   // the light bar on the roof
   lampSpots(S);
   engine(S);
   SPECS.set(key, S);

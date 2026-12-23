@@ -1,5 +1,54 @@
 # Tokyo Nights: development log
 
+## v0.29.0: car meets, police, floor lighting, clock and weather
+
+### What changed
+
+- **Floor lighting (`traffic/neon.js`):** most tuned cars have coloured light under their sills. Which car has it, and in which
+  colours, follows from the car itself. Most have one colour; some have a second one at the ends, breathe, fade or run through all
+  colours. It is on at every meet, on a few tuned cars in normal traffic, and on the player's own tuned car together with its
+  headlights. It shines on the ground, on what stands next to the car and into the smoke of its tyres.
+- **Car meets (`traffic/meets.js`, `traffic/sites.js`):** about six at a time by night, two or three in the evening and by day, fewer in the
+  rain, at random places all over the map. 33 lots and the kerbs of wide streets can have one. Each lasts a while, then another
+  begins somewhere else. What happens there:
+  - parked in rows, or in a circle with a car turning donuts in the middle
+  - drifting: up to three cars one behind the other, round a circle or a figure of eight
+  - burnouts: revs, spinning rear wheels, a rest
+  - sprints: two cars side by side down a long lot, and back round for another
+  - street races: two cars from a line at the kerb, round the block and back
+  - people standing together or watching, and music from one of the cars
+- The parked cars at a meet can be driven like any others.
+- **Police:** after two and a half to five and a half minutes near a meet, two to four patrol cars come through the streets
+  with light bars and sirens on. The people run, some of them to their cars. The cars leave through the ways out of the lot,
+  tuned ones slide round the corners, and the patrol cars go after them. Whoever drives off in a tuned car has
+  one behind them for a while. Being caught has no consequences.
+- **Traffic (`traffic/system.js`):** drivers in a hurry go through lights when the junction is free and pull out round slower cars. The
+  others keep to the kerb and hold back at the junction for them.
+- **Tyres (`traffic/tyres.js`):** every car can leave marks and smoke now, not only the player's.
+- **Sound (`audio/cars.js`, `audio/music.js`):** tyres of other cars squeal, revs while standing, two sirens whose pitch shifts as they
+  pass, and a new fast piece of music for the meets.
+- **Clock (`gfx/sky.js`):** an hour takes ten minutes. There are days now, starting on 1 April, and the sun rises and sets by the date.
+- **Weather (`world/climate.js`, `gfx/weather.js`):** follows the figures of the Japan Meteorological Agency for Tokyo (1991 to 2020): how often
+  it rains, how much sun there is and how foggy it is in each month. The same weather can last for days. The day and the
+  weather are saved.
+- Tyre marks looked brighter than the road on dark ground. Fixed.
+
+### Checks
+
+- 120 years of weather were simulated: the share of sunny, cloudy and wet days is within one percentage point of the real
+  figures for April.
+- Every way out of every lot was driven with the outline of a car against the walls and posts there. Three lots and two
+  exits touched something and were taken out.
+- A raid was simulated at every one of the 33 lots. That showed faults, now fixed: a few exits led against the
+  traffic or into a dead end, cars pulling out onto the road drove into standing ones, and some waited for each other. A light
+  touch between two cars in the rush at an exit still happens.
+- Clock and weather: ten minutes an hour, midnight, skipping hours, saving and loading, and saves from older versions.
+- All 26 test suites for buildings, rooms, shops, clothes, food and saves pass.
+- Compared with v0.28.0 at the same busy junction at night: about 2 % more objects to draw and the same memory. A meet costs less
+  than that junction.
+- Tested on a computer without a graphics card and without sound: how smoothly it runs on a real one, and how the
+  sirens and the music sound, was not checked.
+
 ## v0.28.0: real cars
 
 ### What changed

@@ -154,10 +154,10 @@ export class Wheels {
       const T = g.tod, W = g.weather;
       const nh = (Math.floor(T.hours) + 1) % 24;
       add({ id: 'hour', icon: 'clock', label: 'Skip an hour', sub: String(nh).padStart(2, '0') + ':' + String(Math.floor((T.hours % 1) * 60)).padStart(2, '0'),
-        text: 'An hour later. Whatever you took moves on an hour too.', act: () => { T.hours = (T.hours + 1) % 24; if (g.subs) g.subs.skip(60); g.hud.toast(T.label()); } });
+        text: 'An hour later. Whatever you took moves on an hour too.', act: () => { T.skip(1); if (g.subs) g.subs.skip(60); g.hud.toast(T.label()); } });
       const nw = WEATHER_NAMES[(WEATHER_NAMES.indexOf(W.state) + 1) % WEATHER_NAMES.length];
       add({ id: 'weather', icon: 'cloud', label: 'Weather', sub: (WEATHER_WORD[W.state] || W.state) + ' → ' + (WEATHER_WORD[nw] || nw),
-        text: 'Change the weather now (the settings can keep it fixed).', act: () => { W.set(nw); g.hud.toast('Weather: ' + (WEATHER_WORD[nw] || nw)); } });
+        text: 'Change the weather now (the settings can keep it fixed).', act: () => { W.choose(nw); g.hud.toast('Weather: ' + (WEATHER_WORD[nw] || nw)); } });
       add({ id: 'photo', icon: 'camera', label: 'Photo mode', text: 'Hide everything on screen for a clean shot. Esc brings it back.',
         act: () => { document.body.classList.add('photo'); } });
       add({ id: 'map', icon: 'map', label: 'Map', sub: 'or M', text: 'The city map: places, stations and travel.', act: () => { g.hud.show('map'); } });

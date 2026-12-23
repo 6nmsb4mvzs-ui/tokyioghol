@@ -5,8 +5,9 @@ open-world games. You explore on foot through a city on an island: cramped neon
 alleys under sign-covered towers, cluttered back lanes, wet scramble crossings,
 apartment corridors and stairwells, elevated and ground-level stations, a river
 and canals lined with cherry trees, a big central park, shrines, beaches,
-promenades, quays and a container port. There is a full day/night cycle and
-changing weather.
+promenades, quays and a container port. An hour takes ten minutes, the sun follows
+the date, and the weather is as sunny and as wet as in the real Tokyo, month by month (after the
+figures of the Japan Meteorological Agency); it can stay the same for days.
 
 About 12,700 buildings can be walked into, on every floor: lifts, staircases and corridors
 lead to flats, offices, bars and studios upstairs. Shopping streets carry real names where
@@ -30,6 +31,12 @@ are those of the real car, so a GT-R leaves a Kei car standing. Which cars you m
 district and the hour. Walk up to any of them and press **E** to get in. Tuned rear-wheel drive
 cars drift: turn in, pull the handbrake with **Space** and stay on the throttle. All cars with their
 figures are in [docs/CARS.md](docs/CARS.md).
+
+**Car meets.** Tuned cars gather at changing places all over the city, most of all at night: parked in rows
+or in a circle, with coloured light under the sills, drifting, doing burnouts, sprinting or racing round the
+block, with music and people watching. Sooner or later the police turn up, everybody makes off and the patrol cars go
+after them. There is no mark for a meet on the map: listen for the tyres and the music.
+Your own tuned car has its floor lighting on with the headlights (**L**).
 
 **Food and drinks.** Walk up to the counter of a restaurant, café, konbini or bar, press **E** and pick from
 what the place serves: ramen, sushi, curry, tacos, pho, kebab and some 360 more. Eat in and a waiter

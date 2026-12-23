@@ -3,8 +3,8 @@
 // perception layers (gfx/perception.js, audio/perception.js) and the player read the blended
 // result, and the consumption code (player/subuse.js, player/gear.js) plays the animations
 // named here. Each one is modelled on the real drug: its usual way of being taken, its onset,
-// peak and duration on the game's clock (a game hour is a real minute, so `time` below is in
-// game minutes), and the character of its effects, turned into the game's visual, audio and
+// peak and duration (on a clock of its own: a real minute stands for an hour, so `time` below is
+// in minutes of the real thing), and the character of its effects, turned into the game's visual, audio and
 // movement parameters. Doses are abstract (a drag, a tab, a pill, a bump), never amounts.
 //
 // A definition:
@@ -13,7 +13,7 @@
 //   item                      the prop (kind + colours) and how many uses a pack holds
 //   use                       how it is taken: 'smoke' (the cigarette system, a dose per drag) or
 //                             a consumption animation (pill, bagpill, tab, caps, bump, gum)
-//   time                      envelope in real seconds (= game minutes): delay before anything,
+//   time                      envelope in seconds (= minutes of the real thing): delay before anything,
 //                             rise (transition), sustain, fade; waves = slow swells in the sustain
 //   fade                      'smooth' (eased all the way) or 'tail' (a long, slow last stretch)
 //   visual / world / camera / audio / play   profile values at full strength (weight 1);

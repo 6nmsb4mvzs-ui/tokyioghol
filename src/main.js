@@ -13,6 +13,7 @@ import { LAYER_VIEW, LAYER_SHADOW } from './world/visibility.js';
 import { buildWater } from './gfx/water.js';
 import { buildScreens } from './gfx/screens.js';
 import { Sky, TimeOfDay, Lighting } from './gfx/sky.js';
+import { Climate } from './world/climate.js';
 import { Weather } from './gfx/weather.js';
 import { Renderer } from './gfx/render.js';
 import { Player, Input } from './player/player.js';
@@ -168,12 +169,13 @@ class Game {
     const inBox = sv && isFinite(st.y) && st.x > sv.box.x0 && st.x < sv.box.x1 && st.z > sv.box.z0 && st.z < sv.box.z1 && st.y > sv.box.y0 - 0.3 && st.y < sv.box.y1;
     if (inBox) {
       this.restoreIn = { v: sv, x: st.x, y: st.y, z: st.z };
-      this.player.teleport(st.x, st.z); this.tod.hours = st.hours; if (st.weather) this.weather.set(st.weather, true);
+      this.player.teleport(st.x, st.z); this.restoreSky(st);
     } else if (st && isFinite(st.x) && isFinite(st.z)) {
       const sp = this.safeSpot(st.x, st.z);
-      this.player.teleport(sp.x, sp.z); this.tod.hours = st.hours; if (st.weather) this.weather.set(st.weather, true);
+      this.player.teleport(sp.x, sp.z); this.restoreSky(st);
     } else {
       const sp = this.safeSpot(-592, 228);
+      this.weather.follow(this.tod, true);
       this.player.teleport(sp.x, sp.z); this.player.yaw = Math.PI * 0.25; this.player.pitch = -0.22; this.player.dist = 6;
     }
     this.applySettings();
@@ -269,13 +271,21 @@ class Game {
     }
   }
 
+  // the clock, the day and the weather as they were saved
+  restoreSky(st) {
+    const T = this.tod, W = this.weather;
+    if (isFinite(st.hours)) T.hours = clampN(st.hours, 0, 23.999);
+    if (Number.isInteger(st.day) && st.day >= 0) T.day = st.day;
+    if (Number.isInteger(st.wx)) W.climate = new Climate(st.wx);
+    if (st.weather && Number.isInteger(st.wx)) { W.auto = false; W.set(st.weather, true); } else W.follow(T, true);
+  }
   saveState() {
     if (!this.player) return;
     const p = this.player.pos, I = this.interiors;
     // inside a venue the height and the venue are kept too (a room on an upper floor)
     const venue = I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
     const car = this.traffic ? this.traffic.save() : null;
-    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, weather: this.weather.state, car })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, car })); } catch (e) { /* ignore */ }
   }
 
   applyPreset(name) {
@@ -300,7 +310,7 @@ class Game {
     U.uFadeFar.value = S.draw;
     this.world.closeRadius = Math.round(clampN(S.draw * 0.46, 80, 135));
     U.uFadeClose.value = this.world.closeRadius;
-    this.tod.speed = (1 / 60) * S.timeSpeed;
+    this.tod.speed = (1 / 600) * S.timeSpeed;
     if (this.audio) this.audio.setVolume(S.volume);
     $('fps').style.display = S.showFps ? 'block' : 'none';
     if (this.ready) {

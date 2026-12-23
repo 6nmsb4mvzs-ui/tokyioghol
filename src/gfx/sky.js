@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { U } from './materials.js';
 import { clamp, smoothstep, lerp } from '../core/rng.js';
+import { sunHours } from '../world/climate.js';
 
 const skyVert = /* glsl */`
   varying vec3 vDir;
@@ -147,7 +148,7 @@ function samplePal(e, out) {
 export class TimeOfDay {
   constructor() {
     this.hours = 20.5;
-    this.speed = 1 / 60;        // in-game hours per real second (1 day = 24 real minutes)
+    this.speed = 1 / 600;       // hours per real second (an hour takes ten minutes)
     this.paused = false;
     this.sunDir = new THREE.Vector3();
     this.moonDir = new THREE.Vector3();
@@ -160,9 +161,10 @@ export class TimeOfDay {
       if (this.hours >= 24) { this.hours -= 24; this.day++; }
     }
     const h = this.hours;
-    // sunrise ~5:20, sunset ~18:40
-    const a = ((h - 5.33) / 13.33) * Math.PI;
-    this.sunDir.set(Math.cos(a), Math.sin(a) * 0.86, Math.sin(Math.max(0, Math.min(Math.PI, a))) * 0.42 + 0.08).normalize();
+    // the sun's way: half a turn from its rise to its setting, the other half through the night
+    const [up, down] = sunHours(this.day), len = down - up;
+    const a = h >= up && h <= down ? (h - up) / len * Math.PI : Math.PI * (1 + (h > down ? h - down : h + 24 - down) / (24 - len));
+    this.sunDir.set(Math.cos(a), Math.sin(a) * 0.86, Math.max(0, Math.sin(a)) * 0.42 + 0.08).normalize();
     const ma = a + Math.PI + 0.35;
     this.moonDir.set(Math.cos(ma) * 0.9, Math.sin(ma) * 0.75, 0.35).normalize();
     this.elev = Math.asin(this.sunDir.y) * 180 / Math.PI;
@@ -182,6 +184,11 @@ export class TimeOfDay {
     else if (h < 4) off = lerp(0.32, 0.14, smoothstep(0, 3, h));
     else off = lerp(0.14, 1, smoothstep(5, 7.5, h));
     this.office = off;
+  }
+  // the clock put on (or back) by some hours
+  skip(n) {
+    this.hours += n;
+    while (this.hours >= 24) { this.hours -= 24; this.day++; }
   }
   label() {
     const h = Math.floor(this.hours), m = Math.floor((this.hours - h) * 60);

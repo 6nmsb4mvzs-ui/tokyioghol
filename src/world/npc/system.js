@@ -114,7 +114,7 @@ export class People {
     if (this.col && this.col.addBodyList) this.col.addBodyList(this.bodies);
     // what people step round besides each other: animals on the ground, the player's car
     // (parked, or standing): [{ x, y, z, r, vx, vz, obj }], the first nObst in use
-    this.obst = []; this.nObst = 0;
+    this.obst = []; this.nObst = 0; this.fast = [];
     this.sounds = [];             // events for the audio: { type, x, y, z, ... }
     this.talkers = [];            // people talking near the camera (for the audio)
     this.benches = new Map();     // chunk id -> benches
@@ -325,13 +325,15 @@ export class People {
 
   // ------------------------------------------------------------------ population
   populate(P) {
-    const n = this.people.length - this.rooms.n, T = this.target, all = T + this.rooms.n;
+    // (the crowd at a car meet comes on top of the people of the street)
+    let fans = 0; for (const p of this.people) if (p.fan) fans++;
+    const n = this.people.length - this.rooms.n - fans, T = this.target, all = T + this.rooms.n + fans;
     if (!this.near.length) return;
     if (n < T) {
       const fill = this.fill || n < T * 0.5;
       const tries = fill ? 8 : 2, end = performance.now() + (fill ? 2 : 0.8);
       for (let k = 0; k < tries && this.people.length < all && performance.now() < end; k++) this.spawnSomewhere(P, fill);
-      if (this.people.length - this.rooms.n >= T * 0.9) this.fill = false;
+      if (this.people.length - this.rooms.n - fans >= T * 0.9) this.fill = false;
     } else if (n > T * 1.15 + 3 && this.frame % 20 === 0) {
       // too many (the hour moved on): put back one nobody is looking at
       for (const p of this.people) if (!p.grp && !p.room && p.dist > 30 && !this.inView(p.x, p.y + 1, p.z, 2)) { this.remove(p); break; }
@@ -450,7 +452,7 @@ export class People {
     p.posed = false; p.poseAcc = 0;
     p.stepPh = 0; p.talk = 0; p.laughT = 0;
     p.lean = best.style === 'business' ? 0.03 : 0; p.phoneOn = false;
-    p.avoidT = 0; p.dodge = 0;
+    p.avoidT = 0; p.dodge = 0; p.fan = null; p.into = null; p.watch = null;
     this.people.push(p);
     return p;
   }
@@ -624,6 +626,72 @@ export class People {
         p.goal = pair.goal; p.vp = pair.vp;
       } else pair = p;
     }
+  }
+
+  // ------------------------------------------------------------------ at a car meet
+  // a few people standing together at (x, z), looking at each other or towards face [x, z]
+  // (traffic/meets.js; key: what they belong to): who they are, or null if they can't appear now
+  fans(key, x, z, n, face, fill) {
+    const P = this.camPos(), y0 = this.col.baseHeight(x, z);
+    if (!this.hidden(x, y0, z, P, fill) || this.people.length > this.cap + 40) return null;
+    const a0 = face ? Math.atan2(face[0] - x, face[1] - z) : rnd() * TAU, out = [];
+    const G = { kind: 'gather', members: [], t: 1e9, cx: x, cz: z, speaker: 0, talkT: 2, laughT: 8 + rnd() * 20 };
+    for (let i = 0; i < n; i++) {
+      // side by side when there is something to see, else in a round
+      const R = 0.42 + n * 0.1, a = a0 + (i / n) * TAU + (rnd() - 0.5) * 0.5, o = (i - (n - 1) / 2) * (0.72 + rnd() * 0.12), b = (rnd() - 0.5) * 0.4;
+      const px = face ? x + Math.cos(a0) * o + Math.sin(a0) * b : x + Math.sin(a) * R, pz = face ? z - Math.sin(a0) * o + Math.cos(a0) * b : z + Math.cos(a) * R;
+      const y = this.nav.stand(px, pz, y0, 0.5, 0.5, 0.2);
+      if (y === null) continue;
+      const p = this.make(null, px, pz, 'entertainment');
+      p.x = px; p.z = pz; p.y = y; p.fan = key;
+      p.yaw = p.yawT = face ? a0 + (rnd() - 0.5) * 0.5 : Math.atan2(x - px, z - pz) + (rnd() - 0.5) * 0.4;
+      p.watch = face ? { x: face[0], z: face[1] } : null;
+      p.st = 'chat'; p.t = 1e9; p.kt.walk = 0; p.k.walk = 0; p.kt.carry = p.k.carry = 0;
+      if (rnd() < 0.3) p.kt.pockets = 1; else if (rnd() < 0.3) { p.kt.phone = 1; this.syncPhone(p); }
+      this.join(G, p); out.push(p);
+    }
+    if (!out.length) return null;
+    this.groups.push(G);
+    return out;
+  }
+  // run for it: away from (cx, cz), or to a car door (to: { x, z, into })
+  flee(p, cx, cz, to) {
+    if (p.gone || p.hit) return;
+    this.leave(p);
+    if (p.grp) this.ungroup(p);
+    p.st = 'flee'; p.t = 0; p.path = null; p.watch = null; p.wayA = Math.atan2(p.x - cx, p.z - cz) + (rnd() - 0.5) * 1.2; p.runTo = to; p.into = to ? to.into : null;
+    p.vRun = 3.3 + rnd() * 1.1; p.kt.phone = 0; p.kt.pockets = 0; p.kt.talk = 0; p.phoneOn = false; p.turnT = 0; p.wait = rnd() * 0.7;
+    if (p.dist < 30 && rnd() < 0.4) this.sounds.push({ type: 'gasp', x: p.x, y: p.y + 1.5, z: p.z, voice: p.L.voice, pres: p.L.pres });
+  }
+  fleeStep(p, dt) {
+    p.t += 2 * dt;                                       // (step() counts it down)
+    if (p.t < p.wait) { p.v = 0; return; }
+    const q = p.runTo;
+    let a = p.wayA, d = 99;
+    if (q) {
+      d = Math.hypot(q.x - p.x, q.z - p.z); a = Math.atan2(q.x - p.x, q.z - p.z);
+      if (d < 0.5) { p.gone = true; const T = this.g.traffic; if (T) T.sounds.push({ type: 'doorClose', x: p.x, z: p.z }); return; }
+      if (p.t > 10) { p.runTo = null; p.into = null; }
+    } else if (p.dist > 62 || (p.t > 5 && p.dist > 18 && !this.inView(p.x, p.y + 1, p.z, 1.2))) { p.gone = true; return; }
+    else if (p.t > 16) { p.v = 0; p.vp *= 1.15; p.fan = null; this.exitTo(p); return; }
+    // the way ahead: straight on, or past what stands there
+    if ((p.turnT -= dt) <= 0 || !p.runA) {
+      p.turnT = 0.18; p.runA = null;
+      for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
+        const b = a + o * (p.id & 1 ? 1 : -1), r = q && d < 2.2 ? Math.min(d, 0.4) : 1.3;
+        if (this.nav.stand(p.x + Math.sin(b) * r, p.z + Math.cos(b) * r, p.y, 0.45, 0.6, 0.2) === null && !(q && d < 1.6)) continue;
+        p.runA = [Math.sin(b), Math.cos(b)]; if (o && !q) p.wayA = b; break;
+      }
+    }
+    const go = p.runA ? p.vRun * (q && d < 1.2 ? 0.5 : 1) : 0;
+    p.v += clamp(go - p.v, -8 * dt, 6 * dt);
+    if (!p.runA) return;
+    const k = Math.min(p.v * dt, q ? d : 9);
+    p.x += p.runA[0] * k; p.z += p.runA[1] * k; p.vx = p.runA[0] * p.v; p.vz = p.runA[1] * p.v;
+    p.yawT = Math.atan2(p.runA[0], p.runA[1]);
+    const g = this.col.groundAt(p.x, p.z, p.y + 0.45);
+    if (g > p.y - 0.8) p.y += (g - p.y) * Math.min(1, dt * 12);
+    p.onRoad = true;
   }
 
   // ------------------------------------------------------------------ parks
@@ -875,18 +943,22 @@ export class People {
   // the player's car coming at people, fast
   threats() {
     const T = this.g.traffic, d = T && T.drive;
-    this.car = null;
-    if (!d) return;
+    this.car = null; this.fast.length = 0;
+    // (the ones making off from a meet)
+    if (T && T.meets) { const P = this.camPos(); for (const L of [T.meets.actors, T.cars]) for (const c of L) if ((c.rush || c.role === 'leave') && c.v > 2 && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 80) this.fast.push({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, v: c.v, hw: c.S.hw, len: 2.4 }); }
+    if (!d) { if (this.fast.length) this.car = this.fast[0]; return; }
     const sp = Math.abs(d.u || 0);
-    if (sp < 0.6) return;
+    if (sp < 0.6) { if (this.fast.length) this.car = this.fast[0]; return; }
     this.car = { x: d.x, z: d.z, fx: Math.sin(d.yaw) * Math.sign(d.u), fz: Math.cos(d.yaw) * Math.sign(d.u), v: sp, hw: (d.S && d.S.hw) || 0.9, len: 2.4 };
+    this.fast.push(this.car);
   }
   danger(p) {
-    const c = this.car;
-    if (!c) return false;
-    const rx = p.x - c.x, rz = p.z - c.z;
-    const a = rx * c.fx + rz * c.fz, b = Math.abs(rx * c.fz - rz * c.fx);
-    return a > -1 && a < c.v * 1.6 + 3 && b < c.hw + 1.2;
+    for (const c of this.fast) {
+      const rx = p.x - c.x, rz = p.z - c.z;
+      const a = rx * c.fx + rz * c.fz, b = Math.abs(rx * c.fz - rz * c.fx);
+      if (a > -1 && a < c.v * 1.6 + 3 && b < c.hw + 1.2) { this.car = c; return true; }
+    }
+    return false;
   }
 
   // ------------------------------------------------------------------ the grid
@@ -1033,7 +1105,7 @@ export class People {
     p.t -= dt;
     p.onRoad = false;
     // a car coming at them: out of the way
-    if (this.car && !p.room && p.st !== 'sit' && p.st !== 'gsit' && p.st !== 'enter' && this.danger(p)) this.dodge(p);
+    if (this.car && !p.room && p.st !== 'sit' && p.st !== 'gsit' && p.st !== 'enter' && p.st !== 'flee' && this.danger(p)) this.dodge(p);
     switch (p.st) {
       case 'walk': this.walk(p, dt); break;
       case 'goto': this.gotoStop(p, dt); break;
@@ -1046,6 +1118,7 @@ export class People {
       case 'sit': this.sitStep(p, dt); break;
       case 'roam': case 'tobench': case 'enter': case 'join': this.follow(p, dt); break;
       case 'dodge': this.dodgeStep(p, dt); break;
+      case 'flee': this.fleeStep(p, dt); break;
       case 'shift': this.shift(p, dt); break;
       case 'work': case 'shop': case 'aisle': case 'wait': case 'duty': case 'dance': this.rooms.step(p, dt); break;
     }
@@ -1053,7 +1126,7 @@ export class People {
     if (p.dist < 46 && !p.duty) this.brush(p);
     // weights for the pose
     const K = p.kt;
-    const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge' || p.st === 'aisle';
+    const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge' || p.st === 'flee' || p.st === 'aisle';
     K.walk = moving && p.v > 0.08 ? 1 : 0;
     p.laughT = Math.max(0, p.laughT - dt);
     K.laugh = p.laughT > 0 ? 1 : 0;
@@ -1083,6 +1156,7 @@ export class People {
       const st = p.st;
       if (st === 'xwait') p.lookTo = [(rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.4), 0];
       else if (p.kt.phone > 0.5) p.lookTo = [0, 0];
+      else if (p.watch && rnd() < 0.8) { const a = wrapA(Math.atan2(p.watch.x - p.x, p.watch.z - p.z) - p.yaw); p.lookTo = [clamp(a, -0.9, 0.9), 0]; p.lookT *= 0.5; }
       else if (p.grp && p.grp.members.length > 1) {
         const G = p.grp, sp = G.speaker % G.members.length, q = G.members[sp] === p ? G.members[(sp + 1) % G.members.length] : G.members[sp];
         const a = wrapA(Math.atan2(q.x - p.x, q.z - p.z) - p.yaw);
@@ -1648,7 +1722,7 @@ export class People {
     if (rnd() < dt * 0.05) p.yawT = p.yaw + (rnd() - 0.5) * 0.6;
     if (p.grp.kind !== 'walk') {
       const G = p.grp;
-      const a = Math.atan2(G.cx - p.x, G.cz - p.z);
+      const a = p.watch ? Math.atan2(p.watch.x - p.x, p.watch.z - p.z) : Math.atan2(G.cx - p.x, G.cz - p.z);
       if (Math.abs(wrapA(a - p.yawT)) > 0.6) p.yawT = a + (rnd() - 0.5) * 0.3;
     }
     if (rnd() < dt * 0.02 && !p.L.umbrella) p.kt.phone = p.kt.phone ? 0 : 1;

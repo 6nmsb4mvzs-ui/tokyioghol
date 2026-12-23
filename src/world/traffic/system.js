@@ -21,6 +21,11 @@
 // Cars parked at the kerb (placed with the street furniture, world.js) can be driven: E at the
 // driver's door. The player's car stays where it was left (and is saved).
 //
+// Drivers in a hurry (meets.js: racers, the ones who run from the police and the police
+// themselves, car.rush) drive the same lanes much faster, go through lights and stop signs
+// when the junction is free, slide through the bends if the car can, and pull out round
+// slower cars; the others keep to the kerb to let them by.
+//
 // Pedestrians: `peds` takes walkers ({ x, z, r, vx, vz }) the traffic yields to in its path and
 // on the crossings it turns over; the player on foot is one already.
 //
@@ -35,6 +40,8 @@ import { makeCityMaterial, makeInteriorMaterial, makeSignMaterial, makeGlowMater
 import { vehicleMat } from '../transit/system.js';
 import { carPaint, carCabin, cabinLight } from './paint.js';
 import { Tyres } from './tyres.js';
+import { neonOf, neonNow } from './neon.js';
+import { Meets } from './meets.js';
 import { signalState } from '../signals.js';
 import { LaneNet, laneOffsets, drivable, other, turnOf, RANK } from './lanes.js';
 import { carPick, buildCar, buildLevel, buildStep, dropLevel, wheelGeo, wheelFar, caliperGeo, wheelMatrix, linear, RIM_NAMES } from './models.js';
@@ -158,6 +165,7 @@ export class Traffic {
     this.setupInstances();
     this.setupGlow();
     this.tyres = new Tyres(this.group);
+    this.meets = new Meets(this);
     this.setupWarm();
   }
 
@@ -512,6 +520,55 @@ export class Traffic {
     }
   }
 
+  // the floor lighting of a tuned car: tubes under its sills, their light on the ground
+  // (m where its wheels stand, d how far off, k how bright)
+  carNeon(m, P, d, k = 1) {
+    const N = neonOf(P);
+    if (!N || d > 170) return;
+    const c = neonNow(N, this.clock), S = P.S, z0 = S.zMin, z1 = S.zMax, zc = (z0 + z1) / 2, hl = (z1 - z0) / 2, W = S.wheel;
+    this.floorQuad(m, 0, zc, S.hw + 1.05, hl + 0.8, c.side, 0.95 * k);
+    this.floorQuad(m, 0, zc, S.hw + 0.35, hl + 0.25, c.side, 0.8 * k);
+    if (N.mode !== 'one' && N.mode !== 'breathe') for (const z of [z0, z1]) this.floorQuad(m, 0, z, S.hw + 0.5, 0.95, c.end, 1.0 * k);
+    // the tubes themselves, seen from close by
+    if (d < 42) {
+      const L = this._nt || (this._nt = { x: 0, y: 0, z: 0, w: 1, h: 0.022, yaw: Math.PI / 2, pitch: 0, c: 0 }), q = 2.6 * k, len = W.zf - W.zr - W.r * 2 - 0.24, e = c.end;
+      L.x = S.hw - 0.1; L.y = Math.max(0.075, 0.15 - S.low * 0.7); L.z = 0; L.w = len;
+      for (let sd = -1; sd <= 1; sd += 2) this.addLamp(m, L, sd, c.side[0] * q + 0.12, c.side[1] * q + 0.12, c.side[2] * q + 0.12);
+      void e;
+    }
+  }
+  // the colour it throws into the smoke of its tyres
+  tintOf(c) { const N = c.neon !== false && neonOf(c.pick); return N ? N.a : null; }
+  // a soft-edged oblong of light on the ground under a car (its own plane, so it follows a slope)
+  floorQuad(m, x, z, hx, hz, c, inten) {
+    if (this.gn >= this.GN) return;
+    const i = this.gn++, P = this.gPos, C = this.gCol, G = this.gGlow;
+    for (let k = 0; k < 4; k++) {
+      _v.set(x + (k === 0 || k === 3 ? -hx : hx), 0.035, z + (k < 2 ? -hz : hz)).applyMatrix4(m);
+      const o = (i * 4 + k) * 3, q = (i * 4 + k) * 4;
+      P[o] = _v.x; P[o + 1] = _v.y; P[o + 2] = _v.z;
+      C[o] = c[0]; C[o + 1] = c[1]; C[o + 2] = c[2];
+      G[q] = inten; G[q + 1] = 0; G[q + 2] = 4; G[q + 3] = 0;
+    }
+  }
+  // the light bar of a patrol car: two lamps turning, and their red light sweeping the street
+  carBeacon(m, S, d, id, night) {
+    const B = S.bar;
+    if (!B || d > GLOW_R) return;
+    const t = this.clock * 7.5 + id, L = this._bl || (this._bl = { x: 0, y: 0, z: 0, w: 0.34, h: 0.11, yaw: 0, pitch: 0, c: 0 });
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const a = t + sd * 1.3, k = Math.pow(Math.max(0, Math.cos(a)), 3), kb = Math.pow(Math.max(0, -Math.cos(a)), 3);
+      L.x = B.x; L.y = B.y; L.z = B.z + 0.12; L.yaw = 0; if (k > 0.03) this.addLamp(m, L, sd, 5 * k, 0.18 * k, 0.12 * k);
+      L.z = B.z - 0.12; L.yaw = Math.PI; if (kb > 0.03) this.addLamp(m, L, sd, 5 * kb, 0.18 * kb, 0.12 * kb);
+      if (!night) continue;
+      _v.set(sd * B.x, B.y, B.z).applyMatrix4(m);
+      const nk = smooth((d - 4) / 30);
+      this.glowQuad(_v.x, _v.y, _v.z, 0, 0, 0, 0, 1, 0.06, 0.03, (0.35 + 0.9 * (k + kb)) * (0.6 + 0.4 * nk), 3, 0.35 + 0.5 * nk);
+      _v.set(Math.sin(a) * 3.4, 0.05, B.z + Math.cos(a) * 3.4).applyMatrix4(m);
+      this.glowQuad(_v.x, _v.y, _v.z, 3, 0, 0, 3, 1, 0.04, 0.02, 0.55, 2, 0);
+    }
+  }
+
   // ---------------------------------------------------------------- spawning
   refreshCands(px, pz) {
     const out = this.cands; out.length = 0;
@@ -566,7 +623,7 @@ export class Traffic {
   }
   initCar(car, P, R, s) {
     const rng = this.rng;
-    car.id = this.nextId++;
+    car.id = this.nextId++; car.out = false;
     const S = P.S;
     car.pick = P; car.S = S; car.kind = P.kind; car.seed = P.seed;
     car.plan.length = 0; car.plan.push(R); car.pi = 0; car.s = s;
@@ -585,12 +642,17 @@ export class Traffic {
     car.spin = rng.next() * 6; car.steer = 0; car.ind = 0; car.braking = false; car.accNow = 0;
     car.yaw = 0; car.yawRate = 0; car.roll = 0; car.dive = 0; car.lat = 0; car.blocker = null; car.waitBy = 0;
     car.lightsOn = false;
+    car.rush = null; car.side = 0; car.sideT = 0; car.sideV = 0; car.sideK = 0; car.lead = null; car.yieldT = 0; car.yieldV = 0; car.beta = 0; car.beacon = false; car.keep = null; car.mark = null; car.hold = false; car.rev = 0; car.tr = null;
+    // (a few of the tuned ones cruise with their floor lighting on)
+    const N = S.kit.tuned ? neonOf(P) : null;
+    car.neon = !!N && N.on < 0.22;
     this.extend(car);
     this.place(car, 0);
     this.cars.push(car);
   }
   removeCar(i) {
     const car = this.cars[i];
+    car.out = true;
     this.cars[i] = this.cars[this.cars.length - 1]; this.cars.pop();
     for (const P of car.plan) { const a = P.cars; if (a) { const k = a.indexOf(car); if (k >= 0) { a[k] = a[a.length - 1]; a.pop(); } } }
     this.release(car);
@@ -603,7 +665,9 @@ export class Traffic {
   cull(px, pz) {
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i], d = Math.hypot(c.x - px, c.z - pz);
+      if (c.keep && !(c.dead && d > DESPAWN_R)) continue;
       const hidden = d > VIEW_SAFE || !this.inView(c.x, c.y, c.z, 3.5);
+      if (c.rush) { if (d > DESPAWN_R + 60 || (c.stuckT > 25 && d > 90 || c.dead && c.v < 0.5) && hidden) this.removeCar(i); continue; }
       if (d > DESPAWN_R || ((c.dead || c.stuckT > 40) && hidden) || this.cars.length > this.target + 6 && d > SIM_R * 0.8 && hidden) this.removeCar(i);
     }
   }
@@ -628,6 +692,25 @@ export class Traffic {
     car.routeEnd = m;
     if (car.ri > 6) { car.route.splice(0, car.ri); car.ri = 0; }
     return true;
+  }
+  // somewhere to go: from the end of what is planned already to junction n
+  aim(car, n) {
+    const last = car.plan[car.plan.length - 1];
+    if (!last || !last.run) return false;
+    const seg = last.to === n ? [] : this.net.route(last.to, last.e, n, 3500);
+    if (!seg) return false;
+    car.route.length = car.ri + 1; car.routeEnd = last.to; car.dead = false;
+    let m = last.to;
+    for (const e of seg) { car.route.push(e); m = other(e, m); }
+    car.routeEnd = m;
+    return true;
+  }
+  // a car from elsewhere (a meet) joins the traffic: at s on run R
+  joinLane(P, R, s, v) {
+    const car = this.spare.pop() || { m: new THREE.Matrix4(), mw: new THREE.Matrix4(), plan: [], route: [], cols: null, colsIn: false, body: null, tx: null, q: 2 };
+    this.initCar(car, P, R, s);
+    car.v = v;
+    return car;
   }
   // a few edges at random (mostly straight on, never back)
   wander(n, inE, k) {
@@ -864,11 +947,13 @@ export class Traffic {
     this.why = 'light';
     if (!inBox) {
       if (R.inner) { /* a few metres after the last junction: that one's light governs */ }
-      else if (R.rule === 'signal') {
+      else if (R.rule === 'signal' && !car.rush) {
         const st = signalState(node, this.g.signalTime || 0)[R.axis];
         if (st === 'r') return 0;
         if (st === 'y' && dStop > v * v / (2 * 4.5) + 0.3) return 0;
-      } else if (R.rule === 'stop' && car.stopT < 0.7) { this.why = 'stop'; return 0; }
+      } else if (R.rule === 'stop' && car.stopT < 0.7 && !car.rush) { this.why = 'stop'; return 0; }
+      // (a siren, or somebody racing up to it: they hold back)
+      if (!car.rush && node.callT > this.clock - 0.5 && !R.inner) { this.why = 'light'; return 0; }
       // no stopping in the box: room on the far side first
       this.why = 'room';
       const B = C.B;
@@ -878,7 +963,7 @@ export class Traffic {
     this.why = 'box';
     if (node.res) for (const q of node.res) if (q.car !== car && this.crosses(C, q)) return 0;
     this.why = 'priority';
-    if (car.waitT > 15) return 1;
+    if (car.waitT > 15 || car.rush) return 1;
     // cars coming at the junction with the right of way
     const turnR = C.turn === 'R', minor = R.rule === 'stop' || R.rule === 'yield' || R.inner;
     const sig = node.signal ? signalState(node, this.g.signalTime || 0) : null;
@@ -925,17 +1010,21 @@ export class Traffic {
   // the acceleration a car wants now (intelligent driver model against everything ahead)
   think(car, dt) {
     const S = car.S, plan = car.plan, pi = car.pi, v = car.v, wet = this.wet;
-    const b = wet ? 2.2 : 2.8, a = car.acc * (wet ? 0.8 : 1);
-    const T = car.T + (wet ? 0.5 : 0), s0 = wet ? 2.6 : 2.0;
+    const hot = car.rush, b = (wet ? 2.2 : 2.8) * (hot ? 1.9 : 1), a = car.acc * (wet ? 0.8 : 1) * (hot ? hot.a : 1);
+    const T = hot ? 0.4 : car.T + (wet ? 0.5 : 0), s0 = hot ? 1.5 : wet ? 2.6 : 2.0;
     const look = Math.max(32, v * v / (2 * b) + v * 2 + 14);
     // the speed the road allows, now and ahead (bends, junctions)
-    let v0 = plan[pi].vmax * car.vf, d = plan[pi].total - car.s;
+    const U = car.rush, vf = car.vf * (U ? U.f : 1);
+    // (a car in a hurry slides round even a tight corner)
+    const vm = (P) => (U && P.conn ? Math.max(P.vmax * vf, wet ? 4 : 5.2) : P.vmax * vf);
+    let v0 = vm(plan[pi]), d = plan[pi].total - car.s;
     for (let k = pi + 1; k < plan.length && d < look + 30; k++) {
-      const vm = plan[k].vmax * car.vf;
-      v0 = Math.min(v0, Math.sqrt(vm * vm + 2 * b * 0.7 * Math.max(0, d - S.zMax)));
+      const vk = vm(plan[k]);
+      v0 = Math.min(v0, Math.sqrt(vk * vk + 2 * b * 0.7 * Math.max(0, d - S.zMax)));
       d += plan[k].total;
     }
     v0 = Math.max(1, v0 * (wet ? 0.86 : 1));
+    if (car.yieldT > 0 && !U) v0 = Math.min(v0, car.yieldV);
     if (car.hitT > 0) v0 = 0.01;
     const free = 1 - Math.pow(v / v0, 4);
     let acc = a * free;
@@ -969,19 +1058,24 @@ export class Traffic {
       if (L) break;
       off += P.total;
     }
-    if (L) ob(Ld - S.zMax + L.S.zMin, L.v, s0, T, L);
+    car.lead = L; car.leadD = Ld;
+    // (pulled out beside it there is room to go by)
+    if (L && !(U && !L.rush && Math.abs(car.lat - L.lat) > S.hw + L.S.hw + 0.12)) ob(Ld - S.zMax + L.S.zMin, L.v, s0, T, L);
+    // the line a racer pulls up at
+    if (car.mark) { const k = plan.indexOf(car.mark.R); if (k >= pi) { const dm = this.distTo(car, k, car.mark.s) - S.zMax; if (dm > -1.5) ob(dm + 0.8, 0, 0.8, 0.3, 'mark'); } }
     // the next junction: at the end of this run, or of the one after the connector we are in
     const kR = plan[pi].run ? pi : pi + 1;
     const R = plan[kR] && plan[kR].run ? plan[kR] : null, C = R && plan[kR + 1] && plan[kR + 1].conn ? plan[kR + 1] : null;
     const dStop = C ? this.distTo(car, kR, R.stopS) - S.zMax : Infinity;
     // (the light changed while we were still short of the line, and there is room to stop)
-    if (C && car.granted === C && R.rule === 'signal' && !R.inner && car.upTo >= 1 && dStop > 0.5) {
+    if (C && !U && car.granted === C && R.rule === 'signal' && !R.inner && car.upTo >= 1 && dStop > 0.5) {
       const st = signalState(C.node, this.g.signalTime || 0)[R.axis];
       if ((st === 'r' && dStop > v * v / (2 * 5.5) + 0.5) || (st === 'y' && dStop > v * v / (2 * 4.5) + 0.3)) {
         car.granted = null; car.chain.length = 0; this.release(car);
       }
     }
     const has = C && (car.granted === C || car.chain.includes(C));
+    if (U && !has && dStop < 18 + v * 1.6 && !car.hold) C.node.callT = this.clock;
     if (C && !has && dStop < Math.max(v * v / (2 * b) + 9, 16)) {
       if (dStop < 1.6 && v < 0.25) car.stopT += dt; else if (dStop > 3) car.stopT = 0;
       if ((car.decT -= dt) <= 0) {
@@ -1040,6 +1134,7 @@ export class Traffic {
         const dx = this.distTo(car, k, xs.s) - S.zMax;
         if (dx < -0.5 || dx > look) continue;
         if (xs.X.on || xs.X.k > 0.02) { ob(dx + 0.8, 0, 0.8, 0.3, 'crossing'); car.xT = 0; continue; }
+        if (U) continue;
         if (dx < 1.6 && v < 0.3) { car.xT += dt; if (car.xT > 1.0) { car.xok = xs; car.xT = 0; continue; } }
         ob(dx + 0.8, 0, 0.8, 0.3, 'crossing');
       }
@@ -1061,7 +1156,7 @@ export class Traffic {
     // our path ahead
     if (this.movers.length) {
       let pts = null;
-      const lim0 = S.hw + 0.3;
+      const lim0 = S.hw + (U ? 0.08 : 0.3);
       for (const m of this.movers) {
         if (m.owner === car) continue;
         const ex = m.x - car.x, ez = m.z - car.z;
@@ -1072,8 +1167,8 @@ export class Traffic {
           pts = this._pts || (this._pts = []); pts.length = 0;
           const W = S.wheel, tw = -W.zr / (W.zf - W.zr);
           for (let ds = S.zMax; ds < look; ds += 1.6) {
-            this.planAt(car, ds + W.zr, PC); const lr = this.latOn(plan, PC.k, PC.ps);
-            this.planAt(car, ds + W.zf, PC); const lf = this.latOn(plan, PC.k, PC.ps);
+            this.planAt(car, ds + W.zr, PC); const lr = this.latOn(plan, PC.k, PC.ps) + car.side;
+            this.planAt(car, ds + W.zf, PC); const lf = this.latOn(plan, PC.k, PC.ps) + car.side;
             const lt = lr + (lf - lr) * tw;
             this.planAt(car, ds, PC);
             pts.push(PC.x - PC.dz * lt, PC.z + PC.dx * lt, ds);
@@ -1090,7 +1185,50 @@ export class Traffic {
         }
       }
     }
+    if (car.hold) return -5;
     return Math.max(-9, Math.min(a, acc));
+  }
+  // where in the road to drive: over to the kerb to let a car in a hurry by, out round a slower
+  // one for the car in a hurry (0: in the middle of its lane)
+  sideways(car) {
+    const P = car.plan[car.pi], S = car.S, U = car.rush;
+    if (!P.run) { car.sideT = 0; return; }
+    const half = P.road.w / 2, clear = (a, b) => { for (const q of P.obs || []) if (q.s1 > car.s + a && q.s0 < car.s + b) return false; return true; };
+    if (!U) {
+      const room = P.nl > 1 ? (P.li ? 0.5 : 0) : Math.min(1.5, half - P.o - S.hw - 0.3);
+      car.sideT = car.yieldT > 0 && room > 0.15 && P.road.kind !== 'lane' && P.total - car.s > 9 && clear(-6, 24) ? -room : 0;
+      return;
+    }
+    // the slower car: just ahead, or beside us still
+    let L = car.lead && !car.lead.rush && car.leadD < 16 + car.v * 1.6 ? car.lead : null;
+    if (P.cars) for (const o of P.cars) if (o !== car && !o.rush && o.s < car.s + 1 && o.s + o.S.zMax > car.s + S.zMin - 1.5) L = o;
+    if (!L || !clear(-4, 30)) { car.sideT = 0; return; }
+    const want = (L.lat || 0) + S.hw + L.S.hw + 0.3, own = P.o - S.hw - 0.1, over = P.o + half - S.hw - 0.5;
+    let ok = false;
+    if (want <= own || P.nl > 1 && P.li > 0) {
+      ok = true;
+      if (P.li > 0) { const Q = this.net.peek(P.e, P.from, 0); if (Q && Q.cars) for (const o of Q.cars) if (o.s > car.s - 9 && o.s < car.s + 16) ok = false; }
+    } else if (want <= over && P.total - car.s > 26 + car.v) {
+      ok = true;
+      for (let li = 0; li < P.nl && ok; li++) { const Q = this.net.peek(P.e, P.to, li); if (Q && Q.cars) for (const o of Q.cars) { const g = P.total - o.s - car.s; if (g > -8 && g < 70 + o.v * 2) ok = false; } }
+    }
+    car.sideT = ok ? want : Math.min(car.side, Math.max(0, own));
+  }
+  // who has to make room for whom
+  makeRoom(dt) {
+    for (const c of this.cars) if (c.yieldT > 0) c.yieldT -= dt;
+    if ((this.roomT = (this.roomT || 0) - dt) > 0) return;
+    this.roomT = 0.2;
+    for (const r of this.cars) {
+      if (!r.rush || r.rush.quiet) continue;
+      const far = r.beacon ? 75 : 45;
+      for (const c of this.cars) {
+        if (c.rush || c === r) continue;
+        const dx = c.x - r.x, dz = c.z - r.z, a = dx * r.fx + dz * r.fz, f = c.fx * r.fx + c.fz * r.fz;
+        if (a < -6 || a > far || Math.abs(dx * r.fz - dz * r.fx) > 9 || (f < 0.5 && !(r.beacon && f < -0.5))) continue;
+        c.yieldT = 1.3; c.yieldV = r.beacon ? 2.8 : 6;
+      }
+    }
   }
 
   stepCar(car, dt) {
@@ -1107,6 +1245,8 @@ export class Traffic {
     if (car.v < 0.2 && (car.blocker === 'player' || car.blocker === 'car') && car.stuckT > 2.5) {
       if ((car.horn -= dt) <= 0) { car.horn = 5 + this.rng.next() * 6; this.sounds.push({ type: 'horn', x: car.x, z: car.z, S: car.S }); }
     }
+    if ((car.sideK -= dt) <= 0) { car.sideK = 0.15 + (car.id % 5) * 0.02; this.sideways(car); }
+    if (car.side !== car.sideT) { const m = Math.min(car.rush ? 3 : 1.6, car.v * 0.3), want = clamp((car.sideT - car.side) * 2.2, -m, m); car.sideV += (want - car.sideV) * Math.min(1, dt * 6); const n = car.side + car.sideV * dt; if ((car.sideT - n) * (car.sideT - car.side) <= 0 || Math.abs(car.sideT - n) < 0.004) { car.side = car.sideT; car.sideV = 0; } else car.side = n; }
     this.advance(car, car.v * dt);
     // indicators: the turn at the next junction, from 35 m out
     const k = car.plan[car.pi].conn ? car.pi : car.pi + 1, C = car.plan[k];
@@ -1145,11 +1285,21 @@ export class Traffic {
   place(car, dt) {
     const S = car.S, W = S.wheel, plan = car.plan;
     this.planAt(car, W.zf, PA); this.planAt(car, W.zr, PB);
-    const lf = this.latOn(plan, PA.k, PA.ps), lr = this.latOn(plan, PB.k, PB.ps);
+    // (moving over to the side the nose goes first)
+    const yv = car.side || car.sideV ? clamp(car.sideV * (W.zf - W.zr) / Math.max(car.v, 3), -0.6, 0.6) / 2 : 0;
+    const lf = this.latOn(plan, PA.k, PA.ps) + car.side + yv, lr = this.latOn(plan, PB.k, PB.ps) + car.side - yv;
     const fx = PA.x - PA.dz * lf, fz = PA.z + PA.dx * lf, rx = PB.x - PB.dz * lr, rz = PB.z + PB.dx * lr;
     const t = -W.zr / (W.zf - W.zr);
     const x = rx + (fx - rx) * t, z = rz + (fz - rz) * t, y = PB.y + (PA.y - PB.y) * t;
-    const yaw = Math.atan2(fx - rx, fz - rz);
+    let yaw = Math.atan2(fx - rx, fz - rz);
+    const way = yaw;
+    if (dt > 0 && (car.rush || car.beta)) {
+      // through a bend in a hurry: the tail out, the front wheels turned against it
+      const P = plan[car.pi], turn = car.rush && P.conn && P.turn !== 'S' && car.v > 4.5 ? (P.turn === 'L' ? 1 : -1) * Math.min(0.62, 0.1 + car.v * 0.055) * S.drift : 0;
+      car.beta += (turn - car.beta) * (1 - Math.exp(-dt * (turn ? 5 : 2.8)));
+      if (!turn && Math.abs(car.beta) < 0.004) car.beta = 0;
+    }
+    yaw += car.beta;
     if (dt > 0) {
       const yr = wrapA(yaw - car.yaw) / dt;
       car.yawRate += (yr - car.yawRate) * Math.min(1, dt * 8);
@@ -1160,7 +1310,7 @@ export class Traffic {
     car.x = x; car.y = y; car.z = z; car.yaw = yaw;
     car.fx = Math.sin(yaw); car.fz = Math.cos(yaw);
     car.lat = (lf + lr) / 2;
-    car.steer = clamp(wrapA(Math.atan2(PA.dx, PA.dz) - yaw) + (lf - lr) * 0.3, -0.6, 0.6);
+    car.steer = clamp(wrapA(Math.atan2(PA.dx, PA.dz) - way) + (lf - lr) * 0.3 - car.beta * 1.1, -0.65, 0.65);
     const pitch = -Math.atan2(PA.y - PB.y, W.zf - W.zr);
     car.mw.makeRotationFromEuler(_e.set(pitch, yaw, 0, 'YXZ')).setPosition(x, y, z);
     car.m.makeRotationFromEuler(_e.set(pitch + car.dive, yaw, car.roll, 'YXZ')).setPosition(x, y, z);
@@ -1203,6 +1353,8 @@ export class Traffic {
     }
     // cars round an obstacle, over on the other side of the road
     for (const c of this.cars) if (Math.abs(c.lat) > 0.8) for (const z of [c.S.zMin + c.S.hw, c.S.zMax - c.S.hw]) this.mover(c.x + c.fx * z, c.z + c.fz * z, c.S.hw, c.fx * c.v, c.fz * c.v, 'car', c);
+    // cars on their way out of a meet, on to the road
+    for (const c of this.meets.actors) if (c.role === 'leave') for (const z of [c.S.zMin + c.S.hw, c.S.zMax - c.S.hw]) this.mover(c.x + c.fx * z, c.z + c.fz * z, c.S.hw, c.fx * c.v, c.fz * c.v, 'car', c);
     for (const p of this.peds) this.mover(p.x, p.z, p.r || 0.4, p.vx || 0, p.vz || 0, 'ped', null);
   }
   // the nearest car on path P ahead of s (for the buses): distance to its rear, or Infinity
@@ -1233,7 +1385,7 @@ export class Traffic {
   updateColliders() {
     const p = this.g.player.pos, col = this.col;
     let n = 0;
-    for (const c of this.cars) {
+    for (const list of [this.cars, this.meets.actors]) for (const c of list) {
       if (c.colsIn) { col._remove(c.cols[0]); c.colsIn = false; }
       if (Math.abs(c.x - p.x) + Math.abs(c.z - p.z) > COL_R * 1.4) continue;
       const q = this.capsule(c, c.cols || (c.cols = [{ t: 2, m: 0, veh: c }]));
@@ -1269,7 +1421,7 @@ export class Traffic {
     if (type === 'crash') {
       this.sounds.push({ type: 'crash', x: veh.x, z: veh.z, v });
       // the car we hit stops (and says so)
-      for (const c of this.cars) {
+      for (const c of this.cars.concat(this.meets.actors)) {
         if (Math.abs(c.x - veh.x) + Math.abs(c.z - veh.z) > c.S.hl + veh.S.hl + 3) continue;
         c.hitT = 2.5 + Math.min(4, v);
         if (v > 2.5 && (c.horn > 1.5 || c.horn < 0)) { c.horn = 1; this.sounds.push({ type: 'horn', x: c.x, z: c.z, S: c.S, long: true }); }
@@ -1352,7 +1504,7 @@ export class Traffic {
     else {
       const sp = f.spot;
       V = new Vehicle(this, sp.kind, sp.seed, sp.x, sp.z, sp.yaw);
-      V.spotKey = sp.key;
+      V.spotKey = sp.meet ? null : sp.key;
       this.removeSpot(sp);
       if (this.mine) this.parkMine();
     }
@@ -1532,11 +1684,14 @@ export class Traffic {
     if (this.lastP && Math.hypot(px - this.lastP.x, pz - this.lastP.z) > 80) { this.fillT = 3; this.candT = 0; }
     this.lastP = this.lastP || { x: 0, z: 0 }; this.lastP.x = px; this.lastP.z = pz;
     if ((this.candT -= dt) <= 0) { this.candT = 2; this.refreshCands(px, pz); }
+    this.makeRoom(dt);
+    this.meets.update(dt, px, pz);
     for (const c of this.cars) {
       const d = Math.abs(c.x - px) + Math.abs(c.z - pz);
       c.far = d > FAR_R * 1.3;
       if (c.far && (this.frame + c.id) % 3 !== 0) { c.lag += dt; continue; }
       this.stepCar(c, dt + c.lag);
+      if (c.rush) this.rubber(c, dt + c.lag, d);
       c.lag = 0;
     }
     if (this.fillT > 0) this.fillT -= dt;
@@ -1550,6 +1705,15 @@ export class Traffic {
     this.stats.cars = this.cars.length;
     this.stats.ms = performance.now() - t0;
   }
+  // the tyres of a car in a hurry: sliding out of the bends, spinning as it pulls away
+  rubber(c, dt, d) {
+    if (d > 150) return;
+    const S = c.S, sR = Math.max(Math.min(1, Math.max(0, Math.abs(c.beta) - 0.07) * 3), S.kit.tuned && c.accNow > 2.6 && c.v < 8 && c.v > 0.2 ? 0.75 : 0), fr = S.drv === 'f';
+    c.skid = Math.max(sR, c.accNow < -6.5 && c.v > 6 ? 0.5 : 0);
+    if (sR < 0.18 && !c.tr) return;
+    if (!c.tr) c.tr = { last: [null, null, null, null], emit: 0 };
+    this.tyres.trail(c.tr, S, c.mw, fr ? sR : 0, fr ? 0 : sR, c.fx * c.v, c.fz * c.v, dt, U.uWet.value, 0.8, this.tintOf(c));
+  }
   // after the player moved
   after(dt) {
     const target = this.drive && (!this.seq || this.seq.k === 'in' && this.seq.t > 0.6) && this.drive.door < 0.3 ? 1 : 0;
@@ -1557,7 +1721,7 @@ export class Traffic {
     if (this.sounds.length > 48) this.sounds.splice(0, this.sounds.length - 48);
     this.pickFocus();
     cabinLight(U.uNight.value, this.g.weather ? this.g.weather.overcast : 0);
-    this.tyres.update(dt, this.drive, 1 - U.uNight.value, U.uWet.value, this.g.rnd ? this.g.rnd.r.domElement.height : 800);
+    this.tyres.update(dt, this.drive, 1 - U.uNight.value, U.uWet.value, this.g.rnd ? this.g.rnd.r.domElement.height : 800, this.drive && this.drive.lightsOn ? this.tintOf(this.drive) : null);
   }
   // the rain's dry box round the car the player is in
   dryBox(W) {
@@ -1582,6 +1746,7 @@ export class Traffic {
       const H = this.headL; H.x = _v.x; H.y = _v.y; H.z = _v.z; H.off = false;
       out.push(H);
     }
+    this.meets.lights(out);
     const W = this.drive || this.mine;
     if (W && (W.door > 0.05 || (this.drive && U.uNight.value > 0.3))) {
       W.local(0, W.S.gh.yr - 0.2, (W.S.gh.za + W.S.gh.zc) / 2 + 0.2, _v);
@@ -1644,12 +1809,14 @@ export class Traffic {
     for (const I of this.insts) I.count = 0;
     this.gn = 0;
     let nFull = 0, nLod = 0;
-    for (const c of this.cars) {
+    for (const list of [this.cars, this.meets.actors]) for (const c of list) {
       const d = Math.hypot(c.x - cx, c.z - cz), pop = c.S.D.pop && c.lightsOn;
       this.showBody(c, d, this.model(c.kind, c.seed, pop ? 'up' : 'lit'));
-      if (c.body && d < FULL_R * 1.1 && c.body.geometry.userData.q !== 2) { nFull++; this.addWheels(c.mw, c.pick, c.steer, c.spin, d < NEAR_R * 1.1); this.carLamps(c.m, c.S, c.braking && c.v < 12, c.ind, false, blink); }
+      if (c.body && d < FULL_R * 1.1 && c.body.geometry.userData.q !== 2) { nFull++; this.addWheels(c.mw, c.pick, c.steer, c.spin, d < NEAR_R * 1.1, c.spinR === undefined ? c.spin : c.spinR); this.carLamps(c.m, c.S, c.braking && (c.v < 12 || c.rush), c.ind, false, blink); }
       else if (c.body) nLod++;
       if (night && c.lightsOn && d < GLOW_R) this.carGlow(c.m, c.S, d, c.braking, 1, 1);
+      if (night && c.neon && c.body) this.carNeon(c.mw, c.pick, d);
+      if (c.beacon) this.carBeacon(c.m, c.S, d, c.id, night);
     }
     this.presentParked(cx, cz);
     // the player's car (driven or parked)
@@ -1663,6 +1830,7 @@ export class Traffic {
       if (d < FULL_R * 1.5) this.addWheels(V.mw, V.pick, V.steerVis, V.spin, d < NEAR_R * 1.5, V.spinR);
       if (V === this.drive && V.engine) this.carLamps(V.m, V.S, V.brake > 0.05 || (V.hand && Math.abs(V.u) < 0.3), 0, V.reverse, blink);
       if (night && lit) this.carGlow(V.m, V.S, d, V.brake > 0.05, 1.15, 2, V === this.drive && this.g.player.fp && this.indoorK > 0.5);
+      if (night && lit) this.carNeon(V.mw, V.pick, d);
     }
     for (const I of this.insts) {
       I.visible = I.count > 0;
@@ -1688,9 +1856,12 @@ export class Traffic {
       for (const sp of this.shownSpots) if (!keep.has(sp)) { this.dropBody(sp); if (sp.rig) { this.putRig(sp.rig); sp.rig = null; } this.shownSpots.delete(sp); }
     }
     let n = 0, nr = 0;
+    const night = U.uNight.value > 0.01;
     for (const sp of this.nearSpots) {
       if (sp.gone) continue;
       const d = Math.hypot(sp.x - cx, sp.z - cz);
+      // (at a meet: the floor lighting on, with some the headlights too)
+      if (night && sp.meet && sp.m && (sp.body || sp.rig)) { this.carNeon(sp.m, sp.pick, d); if (sp.on && d < GLOW_R) this.carGlow(sp.m, sp.S, d, false, 0.8, 1); }
       if (d > PARK_R) { if (sp.body) this.dropBody(sp); continue; }
       this.spotPose(sp);
       this.shownSpots.add(sp);
@@ -1700,8 +1871,8 @@ export class Traffic {
         const DM = sp.rig ? sp.rig.M : this.openModel(sp.kind, sp.seed);
         if (DM && !sp.rig) { sp.rig = this.takeRig(DM); this.dropBody(sp); }
       } else if (sp.rig && dp > RIG_R + 5) { this.putRig(sp.rig); sp.rig = null; }
-      if (sp.rig) { sp.rig.M.used[0] = this.clock; this.poseRig(sp.rig, sp.m, 0, 0, false, false); this.addWheels(sp.m, sp.pick, 0, sp.spin, true); nr++; continue; }
-      this.showBody(sp, d, this.model(sp.kind, sp.seed, 'park'));
+      if (sp.rig) { sp.rig.M.used[0] = this.clock; this.poseRig(sp.rig, sp.m, 0, 0, !!sp.on, false); this.addWheels(sp.m, sp.pick, 0, sp.spin, true); nr++; continue; }
+      this.showBody(sp, d, this.model(sp.kind, sp.seed, sp.on ? (sp.S.D.pop ? 'up' : 'lit') : 'park'));
       if (sp.body && d < FULL_R * 1.1 && sp.body.geometry.userData.q !== 2) { this.addWheels(sp.m, sp.pick, 0, sp.spin, d < NEAR_R * 1.1); n++; }
     }
     this.stats.parked = n; this.stats.rigs = nr;

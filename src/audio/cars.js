@@ -2,12 +2,15 @@
 // pooled voices on the nearest cars (an engine whose note follows their speed and pull, the
 // tyres' roll, the hiss of a wet road), the player's own car in more detail (the engine
 // following its revs and throttle through the gears, intake, tyre squeal, brakes, wind at
-// speed, the horn, rain drumming on the roof), and the events the simulation reports: horns,
+// speed, the horn, rain drumming on the roof), the sirens of patrol cars in a hurry, the music
+// at a car meet, and the events the simulation reports: horns,
 // doors, the starter, the engine going off, a gear change, a crash.
 //
 // Inside the car with its doors shut (traffic.indoorK) the street is muffled through the
 // cabin (audio.js does that for the street bus; the car voices here muffle themselves), much
 // more in the cabin view than with the camera outside behind the car.
+
+import { Music } from './music.js';
 
 const VOICES = 6;          // other cars heard at once
 const HEAR = 140;          // how far a car is heard (m)
@@ -49,6 +52,19 @@ export class CarSound {
     for (let i = 0; i < VOICES; i++) this.voices.push(this.voice(false));
     this.own = this.voice(true);
     this.scanT = 0;
+    // two sirens, for the nearest patrol cars with theirs on: a tone rising to 870 Hz and
+    // sinking again to 435, as the patrol cars there have it
+    this.sirens = [0, 1].map(() => {
+      const pan = c.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 11; pan.rolloffFactor = 1.15; pan.maxDistance = 600;
+      const g = c.createGain(); g.gain.value = 0;
+      const f = A.lp(2600), o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 435;
+      const h = A.bp(1150, 0.8); o.connect(h); h.connect(f); f.connect(g); g.connect(pan); pan.connect(A.outF || A.master); o.start();
+      return { pan, g, o, f, car: null, t: Math.random() * 5 };
+    });
+    // the stereo of a meet
+    this.boxP = c.createPanner(); this.boxP.panningModel = 'equalpower'; this.boxP.distanceModel = 'inverse'; this.boxP.refDistance = 7; this.boxP.rolloffFactor = 1.25; this.boxP.maxDistance = 400;
+    this.boxP.connect(A.master);
+    this.box = new Music(A, this.boxP); this.boxK = 0;
     // the horn: two square tones a third apart through the trumpet's band
     const hb = A.bp(900, 0.9);
     this.hornG = c.createGain(); this.hornG.gain.value = 0;
@@ -89,11 +105,11 @@ export class CarSound {
     const road = src(A.brown, [A.lp(380)]);
     const hiss = src(A.noise, [A.hp(2200), A.lp(8000)]);
     const v = { pan, out, muf, o1, o2, ef, eng, road, hiss, car: null };
+    v.sqF = A.bp(1500, 14);
+    v.squeal = src(A.noise, [v.sqF]);
     if (own) {
       v.intakeF = A.bp(600, 1.2);
       v.intake = src(A.noise, [v.intakeF]);
-      v.sqF = A.bp(1500, 14);
-      v.squeal = src(A.noise, [v.sqF]);
       v.wind = src(A.noise, [A.bp(520, 0.5)]);
       // the turbo's whistle
       v.tuO = c.createOscillator(); v.tuO.type = 'sine'; v.tuO.frequency.value = 3000; v.tuG = c.createGain(); v.tuG.gain.value = 0;
@@ -139,7 +155,12 @@ export class CarSound {
       const near = this._near || (this._near = []);
       near.length = 0;
       for (const car of T.cars) {
-        const d = Math.abs(car.x - L.x) + Math.abs(car.z - L.z);
+        const d = (Math.abs(car.x - L.x) + Math.abs(car.z - L.z)) * (car.rush ? 0.6 : 1);
+        if (d < HEAR * 1.2) near.push(d, car);
+      }
+      // (the ones at a meet, when they are up to something)
+      for (const car of T.meets.actors) {
+        const d = (Math.abs(car.x - L.x) + Math.abs(car.z - L.z)) * (car.rev > 0.1 || car.v > 1 ? 0.5 : 1.2);
         if (d < HEAR * 1.2) near.push(d, car);
       }
       const want = this._want || (this._want = []);
@@ -154,7 +175,7 @@ export class CarSound {
         if (bi < 0) break;
         used.add(bi); want.push(near[bi * 2 + 1]);
       }
-      for (const vo of this.voices) if (vo.car && (!want.includes(vo.car) || !T.cars.includes(vo.car))) vo.car = null;
+      for (const vo of this.voices) if (vo.car && (!want.includes(vo.car) || vo.car.out)) vo.car = null;
       for (const car of want) {
         if (this.voices.some((vo) => vo.car === car)) continue;
         const vo = this.voices.find((q) => !q.car);
@@ -164,17 +185,18 @@ export class CarSound {
     }
     for (const vo of this.voices) {
       const car = vo.car;
-      if (!car || !T.cars.includes(car)) { vo.car = null; vo.out.gain.setTargetAtTime(0, now, 0.3); continue; }
+      if (!car || car.out) { vo.car = null; vo.out.gain.setTargetAtTime(0, now, 0.3); continue; }
       A.place(vo.pan, car.x, car.y + 0.6, car.z);
       const S = car.S, v = car.v;
       this.setEngine(vo, S);
-      const pull = car.accNow > 0.25 ? 1 : 0, hot = S.kit.tuned || S.pw > 150 ? 1 : 0;
+      const pull = car.accNow > 0.25 || car.rev > 0.3 ? 1 : 0, hot = S.kit.tuned || S.pw > 150 ? 1 : 0;
       // the gears: up where a driver like this one shifts, down when the revs fall away
       const at = (q) => v / S.wheel.r * S.gears[q] * 9.549, up = S.rpmMax * (0.36 + pull * 0.16 + hot * 0.14);
       if (vo.gear === undefined || vo.gear >= S.gears.length || vo.gCar !== car) { vo.gCar = car; vo.gear = 0; while (vo.gear < S.gears.length - 1 && at(vo.gear) > up) vo.gear++; }
       else if (vo.gear < S.gears.length - 1 && at(vo.gear) > up) vo.gear++;
       else if (vo.gear > 0 && at(vo.gear) < S.rpmMax * 0.2) vo.gear--;
-      const rpm = Math.max(S.idle, at(vo.gear)), k = rpm / S.rpmMax, ld = loudOf(S);
+      // (or as high as the foot on the pedal has it: standing, wheels spinning)
+      const rpm = Math.max(S.idle, at(vo.gear), S.idle + (car.rev || 0) * (S.rpmMax * 0.96 - S.idle)), k = rpm / S.rpmMax, ld = loudOf(S), sk = car.skid || 0;
       // (a tuned engine does not sit still at idle)
       const f = cycle(S, rpm) * (hot && v < 0.5 ? 1 + 0.05 * Math.sin(now * 9 + car.seed) * Math.sin(now * 3.7) : 1);
       vo.o1.frequency.setTargetAtTime(f, now, 0.12); vo.o2.frequency.setTargetAtTime(f * 1.006, now, 0.12);
@@ -182,13 +204,50 @@ export class CarSound {
       vo.eng.gain.setTargetAtTime((0.1 + pull * 0.12 + k * 0.08) * ld, now, 0.2);
       vo.road.gain.setTargetAtTime(Math.min(0.28, v * 0.022), now, 0.3);
       vo.hiss.gain.setTargetAtTime(wet * Math.min(0.32, v * 0.03), now, 0.3);
+      vo.sqF.frequency.setTargetAtTime(1150 + sk * 750 + 120 * Math.sin(now * 5 + car.id), now, 0.1);
+      vo.squeal.gain.setTargetAtTime(sk * (1 - wet * 0.65) * 0.5, now, 0.08);
       vo.muf.frequency.setTargetAtTime(mufF(shut), now, 0.15);
       vo.out.gain.setTargetAtTime(0.9 * (1 - 0.45 * shut), now, 0.3);
     }
+    this.siren(T, L, now, dt, shut);
+    this.stereo(T, L, dt, cab, venue, ride);
     this.ownCar(V, T, g, now, cab, wet, dt);
     // rain drumming on the roof, inside
     this.roofG.gain.setTargetAtTime(V ? (g.weather ? g.weather.rain : 0) * 0.09 * T.indoorK * (g.player.fp ? 1 : 0.4) : 0, now, 0.4);
     for (const e of ev) this.event(e, g, L, V, shut);
+  }
+
+  siren(T, L, now, dt, shut) {
+    let a = null, b = null, da = 330, db = 330;
+    for (const q of T.meets.cops) {
+      const c = q.car; if (c.out || !c.beacon || c.hold) continue;
+      const d = Math.hypot(c.x - L.x, c.z - L.z);
+      if (d < da) { b = a; db = da; a = c; da = d; } else if (d < db) { b = c; db = d; }
+    }
+    // (each keeps to its car while that is one of the two)
+    const S = this.sirens;
+    for (const s of S) if (s.car !== a && s.car !== b) s.car = null;
+    for (const c of [a, b]) if (c && S[0].car !== c && S[1].car !== c) { const s = S.find((q) => !q.car); if (s) s.car = c; }
+    for (const s of S) {
+      s.t = (s.t + dt) % 6;
+      const c = s.car;
+      s.g.gain.setTargetAtTime(c ? 0.16 * (1 - 0.6 * shut) : 0, now, c ? 0.25 : 0.5);
+      if (!c) continue;
+      this.A.place(s.pan, c.x, c.y + 1.5, c.z);
+      // the tone, and the pitch bent by its coming closer or going away
+      const u = s.t / 6, k = u < 0.32 ? Math.sin(u / 0.32 * Math.PI / 2) : Math.pow(1 - (u - 0.32) / 0.68, 1.15);
+      const dx = L.x - c.x, dz = L.z - c.z, d = Math.hypot(dx, dz) || 1, to = (c.fx * dx + c.fz * dz) / d * c.v;
+      s.o.frequency.setTargetAtTime((435 + 435 * k) / (1 - clamp(to, -40, 40) / 340), now, 0.05);
+      s.f.frequency.setTargetAtTime(shut > 0.4 ? 900 : 2600, now, 0.2);
+    }
+  }
+  // the music of the nearest meet, from an open car there
+  stereo(T, L, dt, cab, venue, ride) {
+    const M = T.meets.music(L.x, L.z), on = M && venue < 0.5 && ride < 0.5;
+    if (M) { this.A.place(this.boxP, M.x, M.y, M.z); this.boxS = M.style; }
+    this.boxK += ((on ? 1 - cab * 0.7 : 0) - this.boxK) * Math.min(1, dt * (on ? 1.2 : 3));
+    // (one that has ended is let go; the next begins its own piece)
+    this.box.update(this.boxK > 0.01 ? this.boxS || null : null, this.boxK);
   }
 
   // the player's car: engine on its revs and throttle, intake, squeal, wind, horn

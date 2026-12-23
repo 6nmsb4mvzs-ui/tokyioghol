@@ -205,7 +205,7 @@ export class LaneNet {
 }
 
 // a small binary heap (min by priority)
-class Heap {
+export class Heap {
   constructor() { this.a = []; this.p = []; }
   get size() { return this.a.length; }
   push(v, pr) {

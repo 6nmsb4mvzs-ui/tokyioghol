@@ -707,7 +707,7 @@ export function makeGlowMaterial(detail = true) {
         float kind = aGlow.z;
         bool halo = abs(kind - 1.0) < 0.5 || abs(kind - 3.0) < 0.5;
         bool always = kind > 1.5;
-        vKind = halo ? 1.0 : 0.0;
+        vKind = halo ? 1.0 : kind > 3.5 ? 2.0 : 0.0;
         float on = always ? 1.0 : smoothstep(aGlow.y, aGlow.y + 0.06, uLamps);
         // (light pools ignore the ground colour, so they are kept well below the lamp itself;
         // nothing glows in daylight)
@@ -730,8 +730,11 @@ export function makeGlowMaterial(detail = true) {
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r2 = dot(p, p);
+        // (kind 4: the floor lighting of a car, a soft-edged oblong as bright at the sills as in
+        // the middle)
+        if (vKind > 1.5) { vec2 q = p * p; r2 = dot(q, q); }
         if (r2 > 1.0) discard;
-        float a = vKind > 0.5 && vKind < 1.5 ? pow(1.0 - r2, 2.2) * 0.9 : (1.0 - r2) * (1.0 - r2) * (0.6 + 0.4 * exp(-r2 * 6.0));
+        float a = vKind > 1.5 ? (1.0 - r2) * (1.0 - r2) : vKind > 0.5 ? pow(1.0 - r2, 2.2) * 0.9 : (1.0 - r2) * (1.0 - r2) * (0.6 + 0.4 * exp(-r2 * 6.0));
         float fogF = exp(-uFogDensity * uFogDensity * vDist * vDist);
         float fade = 1.0;
         #ifdef DETAIL
