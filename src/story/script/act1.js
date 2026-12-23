@@ -1,167 +1,181 @@
 // The story, act one: THE AQUARIUM (November). The format is described in ../parse.js.
 export default String.raw`
-== m01 | Face Down
+== m01 | Kita-Futo
 @time 4.6 autumn rain
 @wear start
 @black 3
 @sfx heart
-kai~: [barely audible, slow] Cold. That's the first thing. Cold is good. Cold means you're still here.
+kai~: [quiet, slow] When people ask me how it began, they mean the drugs, or they mean the girl. I always tell them that it began with me waking up.
 @fx trip 1
 @cut wake form=lie
 !kai pose=collapsed
 %ground d=5
-kai~: [slow, slurred] There's a sound like the sea. It isn't the sea. It's a drinks machine.
+kai~: [slow] There was rain on the back of my neck. That was the first thing I understood, that it was raining, and that I was lying in it.
+kai~: I had my cheek on the asphalt, and I listened to a humming that I took for the sea. It was a drinks machine.
 %top d=4
 @walker
 %ground d=3
-kai~: Someone steps over me. Not on me. Over me. Very polite. Very Tokyo.
+kai~: A man stepped over me. He had good shoes on, and he lifted the second one a little higher, so as not to touch me. He wasn't a cruel man. He was on his way to work.
 @sfx heart
 %close kai d=3
-kai~: I remember a staircase. Blue light on the ceiling. Alex laughing. Then nothing, like somebody cut the film.
+kai~: The last thing I had was a staircase, and blue light moving over a ceiling, and Alex laughing at something behind me. After that there was nothing. As if somebody had cut those hours out and kept them.
 !kai pose=sitdown
 %low kai d=3
-kai: [coughs, groans] Okay. Okay. Hands. Two. Good.
+kai: [coughs, hoarse] Okay. [pause] Okay. Get up.
 %two kai d=2
-kai: [hoarse] Where the hell am I?
+kai: [to himself] Where is this?
 %wide d=4
-kai~: No jacket on the ground, no blood. Phone. I still have my phone. That means nobody robbed me. That means nobody even looked.
+kai~: I went through my pockets. A key to a house I didn't live in any more. Forty yen. My phone. So nobody had robbed me, and I remember that this hurt me a little. It meant that nobody had stopped.
 !kai pose=stand
 @end
 @fx trip 0.55
 @save
-alex>: yo
-alex>: YO
-alex>: kai answer me man
-alex>: i swear if you're dead i'll kill you
+alex>: kai
+alex>: where are you
+alex>: please just write something. anything
+alex>: i've called you eleven times
 @phone messages alex | Read the messages from Alex
-kai>alex: im alive. i think
-alex>: oh thank god
-alex>: where are you????
-kai>alex: no idea. warehouses. a drinks machine
-alex>: ok thats kita futo you muppet. thats like the END of the map
-alex>: come find me. there's a bench in yanaka by the old shops, im not moving
+kai>alex: i'm awake
+alex>: thank god
+alex>: where
+kai>alex: i don't know. warehouses. there's a canal behind me
+alex>: that's kita-futo. how did you even get up there
+alex>: don't move. no wait, do move, you have to stay warm. can you walk?
+kai>alex: i think so
+alex>: there's a little shrine in yanaka, by the old shops. i'm sitting there. i'll wait, however long it takes
 alex>: {loc yanaka}
-alex>: DRINK SOME WATER
+alex>: drink some water if you find any
 @phone map yanaka | Open the location Alex sent
 @walk yanaka | Find Alex in Yanaka
-kai~: Left foot. Right foot. It's a whole system, walking. You only notice when it breaks.
+kai~: I was nineteen. I'd been living in the city for eight months, if you can call it living when there's no part of it you can lock behind you.
 @fx trip 0.35
-kai~: There's a taste in my mouth like coins. And my hands smell of somebody else's cigarettes.
-kai~: Nineteen years old, and I'm holding on to a wall so the street doesn't tip me off.
-kai~: Funny thing about this city. It never sleeps, but at five in the morning it does close its eyes and pretend.
+kai~: There was a taste of coins in my mouth, and my hands smelled of somebody else's cigarettes.
+kai~: At that hour the streets belong to the people who clean them. A woman was hosing down the pavement in front of a shop. She waited until I'd gone past, and then she hosed down the place where I'd been standing.
+kai~: I tried to work out what I'd taken, and I realised that I hadn't asked. Somebody had held it out to me, and I'd said thank you.
 @fx trip 0.15
-kai~: What did I take? I never ask that before. Only after. That's sort of the whole problem, isn't it.
-kai~: My mother used to say, call if you're late. I've been late for eight months.
+kai~: My mother always used to say, call me if it gets late. I thought about that the whole way. I never decided not to call. It just kept getting later.
 @there
 @cut yanaka alex form=bench
 !alex pose=bench
 !kai pose=stand
 %far d=3
-alex: [relieved, breathless] There he is. There he IS. Look at you. You look like something the cat threw up.
+alex: [relieved, out of breath] Kai. Oh, God. Sit down. No, sit, you're soaked through.
 %over kai alex
-kai: Morning.
-alex: Don't you morning me. I've been sat here an hour rehearsing what I'd say to your mum.
-kai: You don't know my mum.
-alex: That's why I had to rehearse!
+kai: I'm all right.
+alex: You're grey, mate. I've seen pigeons with more colour in them.
 !kai pose=bench
 %two d=1
 @beat 1.2
-kai: What happened, Alex?
+kai: What happened to me?
 %close alex
-alex: [hesitates] You went down. At the party. You just sort of folded up. Like a deck chair.
-alex: We carried you out for some air, and I put you on your side, yeah? Like they tell you. On your side.
+alex: [hesitates] You went down. On the stairs, at the party. You said you needed some air, and then your legs just weren't there any more.
+alex: Four of us carried you out. I laid you on your side. They say you have to do that, so that you don't... I laid you on your side.
 %close kai
 kai: And then?
 %close alex
-alex: [quietly] And then somebody said police. And everyone ran. So I ran.
+alex: [quietly] Then somebody said the police were coming. And everybody ran. [pause] I ran too.
 %two
 @beat 2
-kai: You left me there.
-alex: I put you on your side.
-kai: And then you left me there.
-%close alex
-alex: [small voice] Yeah.
+kai: You left me lying there.
+alex: I came back. It took me an hour until I dared to, and by then you were gone. I looked under the cars, Kai. I was on my knees in the rain looking under parked cars, and I was so scared that I'd find you.
 @beat 1.5
-alex: I came back. An hour later I came back, I swear on my nan, and you weren't there. I thought, he's walked off. Then I thought, or he hasn't.
 %close kai
-kai: I must have crawled into a truck or something. I woke up at the edge of the world.
+kai~: I didn't say anything. A cat was crossing the gravel. I wasn't even angry, that was the strange thing. I'd only understood that it was possible to lose me, and that the morning would come up just the same.
+%close alex
+alex: [small voice] Say something. Shout at me. Please.
 %two
-alex: [exhales, laughs shakily] Right. Rules. New rule. Nobody dies before breakfast.
-kai: That's the rule?
-alex: It's a good rule! It covers most of the day. Come on. I'm buying. I found a five thousand yen note in my shoe.
-kai: Whose shoe?
-alex: [laughs] Details, mate. Details.
+@beat 1
+kai: Did you call an ambulance?
+alex: No.
+kai: Why not?
+%close alex
+alex: Because they'd have asked who gave it to you. [pause] That's the answer. I've been sitting here for three hours trying to find a better one.
+%close kai
+@beat 2
+kai: Is there anywhere warm around here?
+%two
+alex: [breathes out, shaky] Yeah. Yeah, come on. I've got a bit of money. I'm going to put something hot into you, and you're going to eat it, and I'm going to watch.
+%far d=5
+kai~: That was Alex. He ran away, and he came back. I've known a lot of people since then who only did one of the two.
 @end
 @done
 
 == m02 | Eight Months
 @join alex
 @walk yanakafood | Walk with Alex to the food stall street
-alex: Rice ball or noodles? Think carefully, it's the first decision of your new life.
-kai: Something that stays down.
-alex: Rice ball. Wise. Boring, but wise.
-alex: You know what your problem is? You go at everything like it's the last night on earth.
-kai: And you?
-alex: I go at it like it's Tuesday. That's how you survive, see. Tuesday.
-kai: You had a five thousand yen note in your shoe and you don't know whose shoe it is.
-alex: [laughs] It's a lifestyle.
+alex: Slowly. We're not in a hurry.
+kai: You're the one who's walking fast.
+alex: I'm freezing. I've been on that bench since two.
+alex: You know what I was thinking about? What I'd say to your parents. I had the whole speech ready. And then I noticed that I don't know their names. I don't even know where they live.
+kai: Seijo.
+alex: Seijo? [pause] That's twenty five minutes on the train.
+kai: I know how far it is.
 @there
 @cut yanakafood alex form=side
 !alex pose=lean eat=1
 !kai pose=lean eat=1
 %wide d=2
-alex: [mouth full] So how long is it now? Since you left home?
+alex: [mouth full] How long has it been? Since you left?
 %two
-kai: Eight months. Eight months and four days.
-alex: You count?
-kai: No. It just turns out I know.
+kai: Eight months.
+alex: And nobody's come looking for you?
+kai: My mother writes. She says that I don't have to answer.
+alex: And do you?
+kai: No.
 %close alex
-alex: And the exam thing. You failed it, or you didn't go?
+alex: What was it? Did they hit you?
 %close kai
-kai: I went. I sat down. I turned the paper over and I could hear everybody writing. Four hundred pencils. Like rain.
-kai: And I thought, if I pick this up, I know every single day until I'm sixty five.
+kai: No. Nobody ever hit me. They were nice. That's what's so hard to explain. [pause] It was the entrance exam. I'd studied for it for two years.
+kai: I sat down, and I turned the paper over, and I could do it. I knew the answer to every single question on the first page. And I looked along the row, and there were four hundred people writing, and it sounded like rain.
+kai: And I thought, if I pick up that pencil now, I know every day of my life until I'm sixty five.
 %close alex
 alex: So you walked out.
-kai: So I walked out. I went to Shinjuku to buy a coffee. And I'm still on my way back.
 %two
-@beat 1.2
-alex: [softly] That's the best explanation of anything I ever heard.
-kai: My dad didn't think so.
-alex: Dads don't. Mine was so disappointed in me he moved to Portugal.
-kai: [laughs] Is that true?
-alex: Mum's in Manchester, dad's in Portugal, and I'm here with my nan. We're like a very small airline.
+kai: I said that I felt sick. I took the train to Shinjuku to get a coffee and calm down. And I never went back.
+@beat 1.5
+alex: Do you regret it?
+%close kai
+kai: I don't know. Sometimes I think I was the only one in that room who was awake. And sometimes I think I was just scared, and I found a nice sentence for it afterwards.
 %close alex
-alex: Listen. You can't keep sleeping in laundrettes. My cousin's flat in Koenji's empty till spring. He's in Osaka being successful.
+alex: [quietly] I'd have liked somebody to expect that much of me.
+%two
+kai: No, you wouldn't.
+alex: No. Maybe not. [pause] My mum went back to Manchester, and my dad went to Lisbon, and each of them thought that the other one was taking me. So now I've got my grandmother. She's the best of the lot anyway.
+%close alex
+alex: Listen. You can't keep sleeping in laundrettes. My cousin's got a flat in Koenji. He's working in Osaka until the spring, it's just standing there.
 %close kai
 kai: What does he want for it?
-alex: Water the plant. That's it. That's the rent. There's one plant and it hates everyone.
+alex: Somebody has to water the plant.
 @give key
 %two
-kai: Why are you nice to me, Alex?
+kai: Why are you doing this, Alex?
+@beat 1.5
+alex: Because I ran.
+%close alex
 @beat 1
-alex: [light, then not] Because you're the only one who waits for me when I tie my shoes.
+alex: And because you stop when I tie my shoes. Everybody else just keeps walking, and I have to catch up with them. You stop. You probably haven't even noticed.
 @end
-alex: Right, I've got a thing. An errand. Go to the flat, have a shower, burn those trousers. Then come to the Aquarium tonight, everybody wants to see you alive.
+alex: I've got to go and see somebody. Go home. Have a wash. Sleep. And come down to the square tonight, okay? They've all been asking.
 @leave alex
 alex>: {loc flat}
-alex>: key works if you lift the door a bit. like youre being polite to it
+alex>: you have to lift the door a bit when you turn the key
 @go flat | Go to the flat in Koenji
 @cut flat form=solo
 %wide d=3
-kai~: A room. With a door. I'd forgotten the noise a door makes when it closes and you're on the right side of it.
+kai~: One room, a sink, a window. I closed the door, and then I stood behind it for a while. For eight months every door I'd walked through had belonged to somebody else. I'd forgotten what they sound like when you're the one who's allowed to shut them.
 %behind d=3
 !kai pose=stand
-kai: [to the plant, quietly] Hey. I'm Kai. I hear you hate everyone.
+kai~: I washed, and the water ran grey for a long time. Then I filled a glass and gave it to the plant, because that was the rent.
 %close kai d=2
-kai: Me too. We'll be fine.
+kai: [quietly, to the plant] So. It's just us, then.
 @end
 @save
-mom>: Kai. It is mum. You do not have to answer. I made too much again.
-mom>: It is getting cold. The blue jacket is still here.
+mom>: Kai, it's Mum. You don't have to answer. I made too much again.
+mom>: It's getting cold. Your blue jacket is still here.
 @beat 4
 @time 20.5 autumn clear
-yuna>: ALEX SAYS YOU DIED???
-yuna>: get your corpse to the aquarium RIGHT NOW i bought you a melon bread
+yuna>: alex told us. are you really ok??
+yuna>: come to the square. i bought you something to eat and if you're not here in an hour moth gets it
 yuna>: {loc aquarium}
 @go aquarium | Go to the Aquarium in Kabukicho
 @cut aquarium alex,yuna,moth form=ring
@@ -169,173 +183,178 @@ yuna>: {loc aquarium}
 !moth pose=knees
 !alex pose=stand
 %crane d=5
-kai~: We call it the Aquarium. A square between glass towers, with blue light coming down from a screen nobody turns off.
-kai~: People stand at the edge with their phones up. They look. Nobody ever taps on the glass.
+kai~: We called it the Aquarium. A paved square between glass towers, and above it a screen that was never switched off, so that everybody who sat there looked as if they were under water.
+kai~: On the other side of the railings people stood and took pictures of us. After a few weeks you stopped seeing them. I suppose it's the same for the fish.
 %push yuna
-yuna: [loud, delighted] There he is! Come here. Come HERE. Let me smell you. Oh my god, no, go away.
+yuna: [angry with relief] You idiot. You complete idiot. Come here.
 !yuna hug=kai
 %two yuna kai
 kai: Hi, Yuna.
-yuna: Do not "hi Yuna" me. You know what I did today? I practised crying at your funeral. I was amazing.
+yuna: [into his shoulder] I ironed my black dress. Do you understand that? Alex called me at five in the morning, and I got up, and I didn't know what to do, so I ironed my black dress.
 %close yuna
-yuna: If you die, I'm wearing white and I'm upstaging everybody. So don't.
+yuna: [letting go, wiping her eyes] And it looks terrible on me. So don't you ever make me wear it.
 !yuna pose=stand
-kai: Noted.
+%close kai
+kai~: And then there was Moth. He sat where he always sat, on the grating, with his arms round his knees. We called him that because you always found him where there was a light on.
 %over kai moth
 moth: [very quiet] Hey, Kai.
-kai: Hey, Moth. You cold?
-moth: [quiet, sincere] It's fine. If you sit exactly here, there's a vent. It comes up warm every four minutes. I timed it.
+kai: Hey. Aren't you cold?
+moth: Not here. There's warm air coming up from the underground. Not all the time. Every four minutes, for about forty seconds.
 %close moth
-moth: I kept your place. Somebody wanted to sit here, and I said, no, he's coming back.
+moth: Somebody wanted to sit there. I told them that it's taken.
 %close kai
 @beat 1
-kai: Thanks, man.
-moth: Did it hurt? Where you went?
-kai: There wasn't any me there for it to hurt.
+kai: Thanks, Moth.
 %close moth
-moth: [thoughtful] Oh. That sounds nice.
+moth: What was it like? When you were gone?
+%close kai
+kai: It wasn't like anything. There wasn't anybody there for it to be like something.
+%close moth
+moth: [thoughtful] That must be quiet.
 %two kai moth
 @beat 1.5
-kai: No. It wasn't.
+kai: I think it was the loneliest place I've ever been. I just only noticed afterwards.
+@beat 1
+moth: [softly] Then I'm glad that you came back out.
 %ring
-alex: Can we please have one evening that isn't a poem? Who's hungry? Yuna, where's this bread?
-yuna: I ate it. I was grieving.
-alex: [laughs] You're a monster.
-yuna: A beautiful one. Look at us. All my idiots in one place.
+alex: Can we eat? I've aged about ten years today, and I did it on an empty stomach.
+yuna: There's bread, and there's soup from the machine. Sit down. All of you. Moth, you as well, you haven't eaten since yesterday, I'm not blind.
 %top d=6
-kai~: None of them ever asked me for my last name. I thought that meant they didn't care.
-kai~: It took me a long time to understand it was manners.
+kai~: In all that time not one of them ever asked me for my last name. I thought that it was because they didn't care.
+kai~: It took me a long time to understand that it was kindness. Everybody on that square had a name that they were hiding from.
 @end
 @set met
 @done
 
-== m03 | Flowers at Three
+== m03 | The Night Florist
 @time 2.6 autumn clear
-yuna>: are you awake. you're awake. nobody normal is your friend
-yuna>: i need a HERO
-yuna>: rei's birthday event is TONIGHT at the club and the bouquet i ordered didnt come and if i show up without flowers i will literally evaporate
-yuna>: there's a night florist two streets from the aquarium. its paid. just CARRY it
+yuna>: are you awake
+yuna>: i need a favour and i know what time it is
+yuna>: it's rei's birthday at the club tonight. the flowers i ordered never came. if i go in there without flowers i can't go in at all
+yuna>: there's a florist two streets from the square, she's open all night. it's paid for, somebody just has to carry it
 yuna>: {loc florist}
-kai>yuna: its three in the morning
-yuna>: thats when flowers are cheapest and girls are stupidest. GO
+kai>yuna: it's three in the morning
+yuna>: for these people that's lunchtime
+yuna>: please kai
 @go florist | Pick up the flowers for Yuna
 @cut florist mio form=face
 !mio pose=work
 !kai pose=stand
 %far d=4
-kai~: In this part of town the flower shops open when the offices close. They sell to people who need to be forgiven by midnight.
+kai~: In that part of town the florists open when the offices close. They sell to men who've stayed out too long, and to girls who are in love with somebody who's paid by the hour.
 %over kai mio
-mio: [not looking up] We're out of roses. If it's an apology, take the lilies. If it's a big apology, take the shop.
-kai: I'm picking up. For Yuna.
-mio: Ah. The two metre one. With the balloons.
-kai: [flat] There are balloons?
+mio: [not looking up] The roses are gone. If it's an apology, take the lilies.
+kai: I'm just picking something up. For Yuna.
+mio: Ah. That one.
 !mio pose=stand look=kai
 %close mio
-mio: [dry] There's a photograph of his face on a stick. You didn't know? You'll be carrying a man's head through Kabukicho.
+mio: It's heavier than it looks. You have to hold it from underneath, or the balloons pull it over.
 %close kai
-kai: Is that normal?
-mio: It's Friday.
+kai: There are balloons?
+mio: There are always balloons. They've got his name on them.
 %two
 @beat 1
-mio: You're holding the wall.
+mio: You're holding on to the wall.
 kai: What?
 %close mio
-mio: You're holding on to the wall. A bit. Like someone on a boat.
+mio: Your hand. You haven't taken it off the wall since you came in.
 %close kai
-kai: It's been a long week.
+kai: I had a bad week.
 %close mio
-mio: [gently] It's always been a long week, in here.
+mio: [without pity] Yes. I can see that.
 @beat 1
-mio: Sit down one second. On the bucket. The clean one. Here, hold this.
+mio: Sit down for a minute. On the crate there. Give me your hands.
 !mio pose=give item=rosemary
 %detail
-kai: What is it?
-mio: Rosemary. Smell it. It's not magic. It's just impossible to smell rosemary and feel sorry for yourself at the same time.
+kai: What is that?
+mio: Rosemary. Rub it between your fingers, and then breathe in. [pause] Somebody did that with me once, when I was about as grey as you are.
 %close kai d=2
-kai: [breathes in, surprised laugh] Huh.
+kai: [breathes in slowly] It helps.
 %close mio
-mio: See.
+mio: For a minute. [pause] A minute's quite a lot, sometimes.
 !mio pose=stand
-kai: What are you drawing? On your hand?
-mio: [caught] Nothing. It's ink. It's where I write things so I don't forget them.
+kai: You've got something on your hand.
+mio: [turning it away] That's just ink.
 %hands mio
-kai: It's a number. Twenty nine.
+kai~: It was a number. Twenty nine. She pulled her sleeve over it, not fast, just the way you'd close the door to a room that isn't tidy.
 %close mio
 @beat 1.2
-mio: [light, closing the door] Then I suppose I remembered it. What's your name, wall boy?
+mio: What's your name?
 %two
 kai: Kai.
-mio: Which way do you write it?
+mio: How do you write that?
 kai: Like the sea.
 %close mio
 @beat 1
-mio: [small laugh] Of course you do.
-kai: What? What's yours?
+mio: [a short breath, almost a laugh] Of course you do.
+kai: Why? What's yours?
 mio: Mio.
 kai: And how do you write that?
 %push mio
-mio: Look it up, when you're bored. Go on. Your head is wilting.
+mio: Look it up. If you still want to know tomorrow.
 @end
 @give bouquet
 @walk hostfront | Carry the flowers to the club
-yuna: [phone] Where are you? Are you close? Are the balloons gold? Tell me they're gold.
-kai: They're gold. Yuna, how much was this?
-yuna: [phone, breezy] Don't be vulgar.
-kai: Yuna.
-yuna: [phone] It's fine. It's an investment. He said this month he's really counting on me. ME, Kai. Out of everyone.
-kai: He's a host. It's his job to say that.
-yuna: [phone, quieter] You think I don't know that? I know that. It's just nice when somebody's bad at lying and does it for you anyway.
-kai~: A man in a suit bows to me. No. He bows to the flowers.
+yuna: [phone] Where are you? Can you see the sign yet?
+kai: Almost. Yuna, how much was this?
+yuna: [phone] Why does everybody always ask me that?
+kai: Because I'm the one carrying it.
+yuna: [phone, quieter] It's his birthday. He said that he's counting on me. He's got forty girls, Kai, and he said it to me.
+kai: That's his job.
+yuna: [phone] I know that it's his job. I'm not a child. [pause] It was still the nicest thing that anybody said to me this week.
+kai~: On the way a man in a dark suit bowed to me, very low, and I'd already started to bow back when I understood that he meant the flowers.
 @there
 @take bouquet
 @cut hostfront yuna,rei form=trio
 !rei pose=pockets
 !yuna pose=stand
 %wide d=3
-yuna: [gasps] They're PERFECT. Kai, I love you, I'm naming my first cat after you.
+yuna: [softly] Oh. They're beautiful. Thank you. Stay for a second, okay? Please.
 %over yuna rei
-rei: [smooth, warm] Yuna. You didn't have to do all this.
+rei: [smooth, warm] Yuna. You shouldn't have done all this.
 yuna: [suddenly shy] It's nothing. Happy birthday.
 %close rei
-rei: It's not nothing. You're the only one who remembers I like the white ones.
+rei: It isn't nothing. You're the only one who remembers that I like the white ones.
 %close kai
-kai~: They were yellow. Every flower in that thing was yellow.
+kai~: They were yellow. There wasn't one white flower in the whole thing. I looked at Yuna, and I saw that she'd noticed it too, and that she'd already forgiven him.
 %two yuna rei
-rei: Come up. I kept you the good table.
+rei: Come up. I kept the table by the window for you.
 !yuna exit
 !rei look=kai
 %over kai rei
-rei: And you are?
-kai: Delivery.
+rei: And who are you?
+kai: I only carried it.
 %close rei
-rei: [amused, a little tired] Aren't we all.
+rei: [a little tired] Yeah. That's how I started, too.
 !rei exit
 %wide d=3
 @end
-mio>: this is the florist
-mio>: yuna gave me your number. i asked her if the head arrived safely
-kai>mio: it did. he liked it. he thinks hes a white rose
-mio>: did you look it up
-kai>mio: not bored yet
-mio>: good
+mio>: this is the florist. yuna gave me your number, i hope that's all right
+mio>: did it get there in one piece?
+kai>mio: yes. he thinks they were white
+mio>: they always do
+mio>: have you looked it up?
+kai>mio: not yet
+mio>: then you've still got something to look forward to
 @done
 
-== m04 | Vitamins
+== m04 | Three Doors
 @time 16 autumn cloudy
-alex>: want to earn some money doing literally nothing
-kai>alex: whats the something
-alex>: carry a little bag from A to B. then to C. then C goes "cheers" and youre done
-alex>: come by the footbridge
+alex>: are you free this afternoon
+alex>: i could use your help with something. it's paid
+kai>alex: what is it?
+alex>: not on the phone. i'm on the footbridge in roppongi
 alex>: {loc bridge}
 @go bridge | Meet Alex on the footbridge
 @cut bridge alex form=rail
 !alex pose=rail
 !kai pose=rail
 %behind d=3
-alex: You ever just watch them? Every car, there's a whole person in there. With like, a dentist.
-kai: You okay?
+alex: Do you ever do that? Stand up here and look into the cars? There's somebody in every one of them. And every one of them's got somewhere to be.
+kai: What is it, Alex?
 %two
-alex: Me? I'm a delight. Here.
+@beat 1
+alex: Here.
 !alex pose=give item=paperbag
 %detail
 kai: What's in it?
@@ -343,113 +362,127 @@ alex: Vitamins.
 %close kai
 kai: Alex.
 %close alex
-alex: [sighs] It's three little bags. Three doors. They've already paid. You don't talk, you don't look, you don't smile. You're a letterbox with legs.
+alex: [sighs] Three envelopes. Three addresses. They've already paid. You ring the bell, you give it to them, you go. You don't have to say anything, and nobody's going to say anything to you.
 %close kai
-kai: Is it the stuff I had? At the party?
+kai: Is it the same stuff that I had?
 %close alex
-alex: [a bit too fast] No. No, no. This is like, prescription. It's basically from a pharmacy. It's just that the pharmacy doesn't know.
-@beat 1
-alex: I'd do it myself, but my knee, and I've got my nan's thing. And I'm behind, mate. I'm a bit behind with somebody. Just this once.
+alex: [too fast] No. God, no. It's the kind of thing a doctor gives you. It's just that the doctor stopped giving it to them.
 %two
-? Give me the bags.
-kai: Fine. Give me the bags.
-@set easy
-? What happens if I say no?
-kai: What happens if I say no?
+@beat 1.5
+kai: And who are you doing this for?
 %close alex
-alex: [honest] Then I do it myself, late, and somebody's cross with me. And tomorrow we have noodles and I never mention it again.
+alex: Somebody I owe. [pause] It started really small, you know? I borrowed three hundred for a keyboard. That's all it was. I wanted a keyboard. And now it's been a year and a half, and I don't even have the keyboard any more.
+%close kai
+kai: And if you just stopped?
+%close alex
+alex: Then he'd be very polite about it. That's the bad thing about him. [pause] I'd go myself today, but somebody has to be with my nan at five. It's just this once. I promise you.
+%two
+? Take the envelopes
+kai: All right. Give them to me.
+@set easy
+? Ask what happens if you say no
+kai: And if I say no?
+%close alex
+alex: [honest] Then I'll do it tonight, and I'll be late, and he writes that down too. And I'm not going to be angry with you. I mean that. You'd be right.
 @beat 1
-kai: [exhales] Give me the bags.
+kai~: If he'd pushed me, I think I would have gone home. But he'd have let me go. So I stayed.
+kai: Give them to me.
 ?end
 %close alex
-alex: [relieved] You're a good man. Terrible judge of character, but a good man.
+alex: [relieved] Thank you. I mean it.
+%behind d=4
+kai~: It's strange what you remember. Before I left he straightened my collar, as if I was going to a job interview.
 @end
 @give bag1
-alex>: door 1 {loc deliv1}
-@go deliv1 | Bring the first bag to Ebisu
+alex>: the first one's in ebisu {loc deliv1}
+@go deliv1 | Bring the first envelope to Ebisu
 @use deliv1 | Ring the bell
 @cut deliv1 salary form=face
 !salary pose=stand
 %over kai salary
-salary: [whispering, tense] You're late. My daughter has piano at five.
+salary: [whispering, tense] You're late. My daughter gets back from piano at five.
 kai: Sorry.
 %close salary
-salary: Is it the same as last time? It has to be the same. I have a presentation on Monday. Forty people.
+salary: Is it the same as last time? It has to be exactly the same. I have to speak in front of forty people on Monday.
 %close kai
-kai: I just carry it.
+kai: I don't know. I only bring it.
 %close salary
-salary: [exhausted, trying to smile] Yes. Good. Better. You know, I started so I could sleep. Isn't that funny? Now I need the other ones to wake up.
+salary: [exhausted, polite] Of course. Excuse me. [pause] You know, I only wanted to sleep through one night. That was all. One single night. And now I need the other ones so that I can wake up.
 !salary exit
 %wide d=2
-kai~: There were four pairs of shoes in the hall. One of them had cartoon rabbits on it.
+kai~: Behind him there were four pairs of shoes in the hall, side by side, with the toes towards the door. The smallest ones had rabbits on them.
 @end
-alex>: legend. door 2 {loc deliv2}
-@go deliv2 | Bring the second bag to Naka-Meguro
+alex>: ok good. next one is naka-meguro {loc deliv2}
+@go deliv2 | Bring the second envelope to Naka-Meguro
 @use deliv2 | Ring the bell
 @cut deliv2 sota form=face
 !sota pose=stand
 %over kai sota
-sota: [young, fast talking] Hey! You're new. Is Alex dead? Joke. Is he, though?
-kai: He's got a knee.
-sota: [laughs too much] He's got a knee! Man. I've been up two days. I've got finals. I'm on page four hundred and I can see the letters breathing.
+sota: [young, speaking too fast] Are you from Alex? You're new. Is he sick?
+kai: He's with his grandmother.
+sota: That's good. That's nice of him. Sorry, I've been up since Sunday, I've got finals, I'm on page four hundred, and the letters won't hold still any more.
 %close kai
-kai: What do you study?
+kai: What are you studying?
 %close sota
 sota: Medicine.
 @beat 1.5
 %two
-sota: [awkward laugh] Yeah. Yeah, I know. Don't say it.
+sota: [ashamed laugh] I know. You don't have to say it.
 kai: I wasn't going to.
-sota: It's only till the exam.
+%close sota
+sota: My father's got a practice. There's already a sign made for the door, with both our names on it. He showed it to me when I was sixteen. [pause] It's just until the exam.
 !sota exit
 %close kai d=2
-kai~: Four hundred pencils. Like rain.
+kai~: I'd seen his desk behind him, and all around it sheets of paper on the floor, hundreds of them, in rows. And I heard it again. That sound, like rain.
 @end
-alex>: last one!! door 3 {loc deliv3}
-@go deliv3 | Bring the last bag to Roppongi
+alex>: last one. roppongi, the tall building {loc deliv3}
+@go deliv3 | Bring the last envelope to Roppongi
 @use deliv3 | Ring the bell
 @cut deliv3 akari form=face
 !akari pose=arms
 %over kai akari
-akari: [soft, tired] Oh. Quietly, please. She's finally asleep.
+akari: [soft, tired] Quietly, please. She's only just fallen asleep.
 kai: [whispers] Sorry.
 %close akari
-akari: You're so young. Does your mother know you're out here with no scarf?
+akari: You're so young. Does your mother know that you're out without a scarf?
 %close kai
 kai: It's not that cold.
 %close akari
-akari: [gently] It is, though. Wait.
+akari: [gently] It is, though. Wait a moment.
 !akari pose=give item=scarf
 %detail
-akari: It was my husband's. Take it. He's not using it any more.
+akari: It was my husband's. It's been hanging there since the spring, and I have to walk past it every time I leave the house.
 %two
 @beat 1.5
-kai: Thank you.
-akari: [barely] Same time next week?
+kai: I can't take that.
+akari: You'd be doing me a favour. [pause] I'd like it to be cold with somebody again. That's what it's for.
 @beat 1
+akari: [barely] Will it be you next week?
 kai: I don't know.
-akari: No. Nobody ever does, do they. Good night.
+akari: No. Of course not. Good night.
 !akari exit
 %far d=4
-kai~: I thought they'd look like us. I thought there'd be a kind of person.
-kai~: It was just doors. You could ring any bell in this city.
+kai~: I'd thought that they'd look like us. I'd thought you could see it on people.
+kai~: It was a man with a family, and a student, and a widow with a little girl. I could've rung any other bell in that city, and somebody would've opened, and been tired.
 @end
 @money 120
 @set scarf
-alex>: you did it!! drinks on me
-alex>: hows it feel being employed
+alex>: did it go ok?
 kai>alex: the last one gave me a scarf
-alex>: aw
-alex>: dont wear it
+alex>: is it warm
+kai>alex: yes
+alex>: then wear it, and don't think about it too much
+kai>alex: how do you do that
+alex>: i'll let you know when i find out
 @done
 
-== m05 | Spin Cycle
+== m05 | Forty-One
 @time 1.3 autumn rain
 @cut flat form=solo
 !kai pose=sitdown
 %close kai d=2
-kai~: Couldn't sleep. When I closed my eyes, there were rabbits on the shoes.
-kai~: And the jacket still smelled like that night. So.
+kai~: I couldn't sleep in the new room. Every time I closed my eyes I saw those shoes, with the rabbits on them.
+kai~: And the jacket still smelled of that night. At one in the morning I put it over my arm and went looking for somewhere to wash it.
 @end
 @go laundry | Take the jacket to the laundrette
 @use laundry | Put the jacket in the machine
@@ -457,140 +490,141 @@ kai~: And the jacket still smelled like that night. So.
 !mio pose=bench read=1
 !kai pose=stand
 %wide d=3
-mio: [without looking up] You've put it on hot. It'll come out for a much smaller person.
-kai: [startled] Jesus. Hi.
+mio: [without looking up] If you wash it that hot, it won't fit you afterwards.
+kai: [startled] Jesus. I didn't see you.
 %over kai mio
-mio: Hello, wall boy. Do you live here, or are you haunting it?
-kai: Round the corner. You?
-mio: Two streets that way. This one has the good chairs.
+mio: People don't, in here. That's why I like it. [pause] You're the one with the wall.
+kai: I live round the corner now. Do you?
+mio: Two streets further. But this one's never full.
 !kai pose=bench
 %two d=1.5
 @beat 1
-kai: You wash things at one in the morning?
-mio: Everybody who works at night does. Look. Chef whites. Nurse. That one's a dancer. You can tell the whole street by what's going round.
+kai: Do you always come this late?
+mio: I work until midnight. Everybody in here does. Those are from a kitchen. The ones next to them belong to a nurse. After a while you know the whole street, and you've never talked to any of them.
 %close kai
-kai: And yours?
+kai: Which ones are yours?
 %close mio
-mio: Guess.
-kai: All black.
-mio: [amused] All black. And one yellow sock, who I believe in.
+mio: The black ones. It's all black. It saves having to think in the morning.
 %two
 @beat 1.5
 kai: I looked it up.
-mio: [pretending] Looked what up?
+mio: What?
 %close kai
-kai: Mio. It's the deep part. In shallow water, near a harbour. The way through, where a boat won't get stuck.
+kai: Your name. It's the deep part of a shallow bay. The channel that the boats have to stay in, so that they don't run aground.
 %close mio
 @beat 1.2
-mio: [quietly pleased] So you got bored.
-kai: I got to page two of being bored.
+mio: [quietly] Most people just say that it's pretty.
 %two
-mio: My grandmother picked it. She said, some girls get called flower, and flowers get cut. A channel, nobody can cut.
+mio: My grandmother chose it. In that family all the girls were called after flowers. She said, flowers get cut. But nobody's ever managed to cut a channel.
 @beat 1
-kai: Mine just means sea. My dad wanted something big.
-mio: So you're the thing it gets lost in.
-%close kai
-kai: [laughs softly] Thanks.
-%close mio
-mio: I'm only saying. It's a lot of water.
+kai: Mine's only the sea. My father wanted something big.
+mio: [thinks about it] Then it's harder for you. A channel at least knows where it's going.
 %machine d=4
 @sfx drum
 %close kai
-kai: Your hand says forty one now.
+kai: It says forty one on your hand now.
 %close mio
 @beat 1.5
-mio: [carefully] You notice things. It's annoying.
+mio: [carefully] You notice things.
 %two
 kai: You don't have to tell me.
 mio: No. I don't.
 @beat 2.5
 %push mio
-mio: [low, simple] It's days. I had an operation on my knee when I was eighteen. They gave me something for it. And then the knee got better, and I didn't.
-mio: Forty one days since the last one. I write it on my hand because it washes off. So every morning I have to decide to write it again.
+mio: [low, even] It's days. When I was eighteen they operated on my knee, and I got something for the pain. The knee got better. And I went on taking it for two years.
+mio: Forty one days since the last time. I write it on my hand, because it washes off. So every morning I have to decide if I'm going to write it again.
 %close kai
 @beat 2
-kai: That's...
-mio: Don't say brave.
-kai: I was going to say, that's a lot of ink.
+kai~: I wanted to say something that was as honest as that, and I couldn't find anything. So I didn't say anything. I think that was the first thing I ever did right with her.
 %two
-mio: [laughs, surprised] It is. It is a lot of ink.
-@beat 1
-%close mio
-mio: What about you? What was it, that week? When you were holding the wall?
+mio: And you? That week, when you couldn't let go of the wall?
 %close kai
-kai: I don't know. I took what somebody gave me. I woke up on the ground.
+kai: Somebody gave me something, and I took it. I don't even know what it was. I woke up in the street.
 %close mio
-mio: And did you like it? Before the ground?
+mio: And before that? Was it good?
 %close kai
 @beat 1.5
-kai: [honest] Yeah. For a bit there I didn't owe anybody anything.
+kai: [honest] Yes. [pause] For a couple of hours I didn't owe anybody anything. I wasn't somebody's son who'd disappointed them. I wasn't anyone's anything.
 %close mio
-mio: [softly] That's it. That's exactly it. That's what it sells you.
-mio: It isn't happiness, you know. It's your own. From tomorrow. It just lends it to you early, and the interest is insane.
+mio: [softly] Yes. That's it. That's exactly it.
+mio: Everybody thinks that we want to be happy. I never wanted to be happy. I wanted it to be quiet. And it really does get quiet, Kai. That's the terrible thing. It works.
+%two
+@beat 1.5
+kai: So what's wrong with it?
+%close mio
+mio: It takes the quiet from somewhere. It takes it out of all the days that come after. And you don't find that out until you're living in them. [pause] I've been living in them for forty one days, and they're so loud.
+%close kai
+@beat 1.5
+kai: Does it get better?
+%close mio
+mio: I'll tell you when I get there.
 %two
 @beat 2
 @sfx buzzer
-kai: That's me.
-mio: Let's see the damage.
+kai: That's mine.
 !kai pose=give item=tinyjacket
 %detail
-kai: [holding up jacket] It's fine! It's completely...
-mio: That's a jacket for a dog.
+kai~: The sleeves ended a hand's width above my wrists.
+mio: I did warn you.
+kai: Maybe it'll fit me when I'm smaller.
 %two
 !mio laugh=1
-kai: [laughing] It's a very stylish dog.
+kai~: She laughed, and it changed her whole face, and then she looked round as if she might have woken somebody. We hung the jacket on the hook by the door, for whoever it would fit.
 @end
 @wear scarf
-mio>: get home ok?
-kai>mio: its forty metres
-mio>: a lot can happen in forty metres
-kai>mio: get home ok?
-mio>: 42 now. its past midnight
+mio>: are you home?
+kai>mio: it's just round the corner
+mio>: i know. i'd still like to know
+kai>mio: i'm home. are you?
+mio>: yes
+mio>: it's past midnight. forty two
 @set laundry
 @done
 
 == m06 | The Last Train
 @time 21.5 autumn clear
-alex>: TONIGHT. shibuya. moth has never danced in his life and we are fixing it
-yuna>: i am wearing something illegal
-moth>: i dont know if i can dance
-alex>: nobody can mate thats the secret
+alex>: we're going out tonight. all of us. shibuya
+alex>: moth has never been dancing. he told me that like it was a medical condition
+yuna>: i got us on the list
+moth>: i don't know how you do it
+alex>: nobody does. that's why it's dark in there
 alex>: {loc clubfront}
 ? Ask Mio to come
-kai>mio: we're going out. shibuya. you want to come?
-mio>: loud room full of people swallowing things
-mio>: ill wait for you outside at the end. with tea. like a ghost
+kai>mio: we're going dancing tonight. do you want to come?
+mio>: i can't be in rooms like that at the moment
+mio>: but i could wait for you afterwards. at the station. i'd bring tea
 @set tea
 ? Go without asking her
-mio>: yuna says youre all going dancing. be a bit careful with my wall boy
+mio>: yuna says you're all going dancing tonight
+mio>: i'll be near the station later. if you'd like to walk home with somebody. i'd bring tea
 @set tea
 ?end
 @go clubfront | Meet everyone at the club in Shibuya
 @cut clubfront alex,yuna,moth form=ring
 %ring d=2
-yuna: Moth. MOTH. Is that a shirt with a collar?
-moth: [shy] It's my interview shirt.
-yuna: Oh, honey. You look like a tiny accountant. I'd let you do my taxes.
+yuna: Moth. Are you wearing a shirt with a collar?
+moth: [shy] It's for job interviews. It's the only good one I've got.
+yuna: [kindly] It suits you. Come here. But the top button's only for the interviews. There.
 %close alex
-alex: Right. Before we go in. Hold out your hand.
+alex: Before we go in. Give me your hand for a second.
 !alex pose=give item=pills
 %detail
-alex: One each. It's soft, it's a cuddle. It's not like last time, I asked. I actually asked, this time.
+alex: One each. It's a mild one. I asked this time, Kai. I asked him twice.
 %close moth
-moth: Is it warm?
+moth: What does it do?
 %close alex
-alex: [kind] Yeah, buddy. It's really warm.
+alex: [kind] It makes you warm.
 %close kai
-kai~: This is the bit where you're supposed to hear a voice. An angel or something. I listened. There was only the bass.
+kai~: I'd like to be clear about one thing. People like to say, afterwards, that they didn't know. I knew. Two weeks earlier I'd been lying in the rain.
 ? Take it
 kai: [quiet] Okay.
 @set took
 ? Hold it, and look at Moth
-kai: Moth, you don't have to.
+kai: Moth. You don't have to.
 %close moth
-moth: [gently] I know. But I want to know what everybody's smiling about.
+moth: [gently] I know. But I've been wondering for such a long time what it is that everybody else has got.
 @beat 1
-kai~: He'd already swallowed it. So I did too. I didn't want him to be in there alone. That's what I told myself.
+kai~: He'd already swallowed it. I told myself that I couldn't leave him alone in there, and I took mine. It was true, and it was an excuse. It can be both.
 @set took
 ?end
 @end
@@ -605,17 +639,16 @@ kai~: He'd already swallowed it. So I did too. I didn't want him to be in there 
 %crowd d=6
 @music club
 %orbit d=8
-kai~: I want to be honest about this part. It was beautiful.
+kai~: I'd like to be able to tell you that it was ugly. It wasn't. For three hours everything I looked at was exactly where it belonged, and so was I.
 %close moth d=4
-kai~: Moth danced like somebody shaking water off. He kept saying, it's warm, it's warm. He held my face in both hands and told me about pigeons.
+kai~: Moth danced as if he was shaking water off his hands. He kept saying that it was warm, that nobody had ever told him it could be this warm. He told a complete stranger about his father's van.
 %close yuna d=3
-yuna: [shouting over music, joyful] I love you! I love ALL of you! I'm going to buy us a house!
+yuna: [shouting over music, joyful] I love you! Do you hear me? I love every single one of you!
 %close alex d=3
-alex: [shouting, laughing] With a pool!
-yuna: [shouting] With a pool for the DOG!
+alex: [shouting, happy] Stay like that! Nobody move! Stay exactly like that!
 %orbit d=6
-kai~: Nobody tells you that. They say it's poison, and then you try it, and it's the best night of your life, and you think, so they lied about everything.
-kai~: They should tell you it's beautiful. And then they should tell you the price.
+kai~: That's the part that they leave out when they come to your school. They tell you that it's poison. And then you try it, and it's the most beautiful night of your life, and you think, so they lied about everything else, too.
+kai~: I was happy. I've often asked myself if it counts, when it came out of a little bag. I still don't know. I only know what it cost, and that I wasn't the one who paid for it.
 @end
 @music off
 @black 1.5
@@ -625,30 +658,36 @@ kai~: They should tell you it's beautiful. And then they should tell you the pri
 !moth pose=curb
 !kai pose=curb
 %far d=4
-moth: [teeth chattering slightly] It's going away.
+moth: [shivering] It's going away.
 kai: Yeah. It does that.
 %two
-moth: How do you make it stay?
+moth: Is there a way to make it stay?
 %close kai
-kai: I don't think you can, man.
+kai: I don't think so.
 %close moth
-moth: [very quietly] I was a person in there. Did you see? People looked at me, and then they didn't look somewhere else.
+moth: [very quietly] People looked at me in there. They looked at me, and they didn't look away again. I didn't know what to do with my face.
 %two
 @beat 1.5
-kai: You're a person out here too, Moth.
-moth: [small smile] It's Takumi. My name. You can still say Moth. I just wanted somebody to have it.
+kai: You could've had that without the pill, you know.
+moth: [thinks about it] Maybe. But I wouldn't have been there. [pause] I'm always a little bit behind the glass, Kai. I can see all of you, and I can hear you, and I'm knocking, and nobody turns round. Tonight somebody opened a window.
+%close kai
+@beat 1.5
+kai: I turned round.
+%close moth
+moth: [small smile] Yes. You did. That's why I wanted to tell you something. [pause] It's Takumi. My name. You don't have to use it. I just wanted somebody to have it.
 %close kai
 @beat 1.5
 kai: Takumi.
 %close moth
-moth: [content] Yeah. That's me.
+moth: [content] Yes. That's me.
 %two d=3
-kai: The last train's in six minutes. Are you going to be okay?
-moth: I've got a booth. Number forty. It has a lid like a box. It's the best one, you can't hear anybody.
+kai: The last train's in six minutes. Where are you going to sleep?
+moth: I've got my booth. Number forty, at the end of the corridor. You can shut the door, and then you don't hear anybody.
 !moth pose=stand
-moth: Night, Kai. Thanks for dancing next to me.
+moth: Good night, Kai. Thank you for standing next to me.
 !moth exit
 %far d=4
+kai~: I let him go. It was late, and I was cold, and I was already thinking about a girl with a flask of tea.
 @end
 @set takumi
 @go shibuyast | Catch the last train at Shibuya station
@@ -656,62 +695,71 @@ moth: Night, Kai. Thanks for dancing next to me.
 !mio pose=cup
 @announce The last train of the night has now departed. We thank you for travelling with us, and wish you a safe journey home.
 %wide d=4
-mio: You missed it by the length of a cigarette.
-kai: [tired, glad] You came.
+mio: You've just missed it.
+kai: You came.
 %over kai mio
-mio: I said I would. Here. It's gone cold twice. This is the third tea.
+mio: I said that I would. It's gone cold, I'm sorry. I've already filled it up twice.
 %close mio
-mio: [looks at him, softly] Oh. Your eyes are like dinner plates.
+mio: [looks at him, softly] Look at me for a second. [pause] Yes. I thought so.
 %close kai
-kai: Are you angry?
+kai: Are you angry with me?
 %close mio
-mio: No. I'm jealous. That's worse. Come on, walk me home, before I start asking what it was called.
+mio: No. I'm jealous. That's worse. [pause] Can we walk, please? If we stay here, I'll start asking you what it was like.
 @end
 @join mio
 @fx love 0.2
 @walk yoyogi | Walk home with Mio through Yoyogi Park
-mio: Do you know how many people miss the last train? Every night? There's a whole second city of them.
-kai: What do they do?
-mio: Sit in burger places. Fall in love. Buy umbrellas. It's the only time this town gives anyone the evening off.
-kai: Alex says the last train's a question. Every night the city goes, are you sure?
-mio: [smiling] That sounds like Alex. Clever, and no idea what to do with it.
+mio: Do you know how many people miss it, every night? They stand there for a moment, and then something goes out of them. And then they almost look relieved.
+kai: Relieved?
+mio: Nobody can expect anything of you until five.
+kai: Alex says that the last train is a question. Every night the city asks you if you're sure.
+mio: And what do you say?
+kai: So far I've always just missed it.
 @beat 5
-mio: Look up. No, up. When it's this late, you can hear the trees again.
-kai: I grew up with trees. Seijo. We had a persimmon in the garden. My sister named every single one of the fruits.
-mio: You've got a sister?
-kai: Hina. She's fourteen. She sends me pictures of the dog, and never asks when I'm coming.
-mio: Then she's asking.
+mio: Listen. This late, you can hear the trees again.
+kai: We had a persimmon at home, in the garden. My sister gave every single fruit a name, and then nobody was allowed to eat them.
+mio: [laughs softly] I didn't know that you had a sister.
+kai: Hina. She's fourteen. She sends me pictures of the dog. She never asks when I'm coming home.
+mio: Then that's how she's asking.
 @beat 6
-mio: Can I tell you something horrible? When the booths were closing and you came out with those eyes, my whole body stood up. Like a dog when somebody says walk.
+mio: Can I tell you something that isn't nice? When you came across that square with those eyes, everything in me got up. Like a dog that hears somebody take the lead off the hook.
 kai: I'm sorry.
-mio: Don't be sorry. Just know it. I'm not a nice quiet girl with flowers. I'm a person standing very still.
+mio: You don't have to be sorry. I'd just like you to know who you're walking with. People think that I'm calm. I'm not calm, Kai. I'm holding still.
 @there
 @time 4.9 autumn mist
 @cut yoyogi mio form=side
 !mio pose=stand
 %behind d=5
-kai~: We walked for three hours. My feet were bleeding, and I'd have gone round again.
+kai~: We walked for three hours. My feet were bleeding, and when we got to the gate I asked her if we could go round again.
 %two
-mio: What's the first thing you'd buy? If you had a life?
-kai: What sort of question is that?
-mio: Mine's a kettle. A stupid expensive one. You don't buy a kettle unless you think you'll be there in the morning.
+mio: If you had a flat. A real one, with your name next to the bell. What would you buy first?
+kai: I've never thought about it.
+mio: I'd buy a kettle. I've always boiled my water in a pan. I've never stayed anywhere long enough for a kettle.
 %close kai
-@beat 1
-kai: Shoes with laces that stay tied. So Alex would stop waiting for me.
+@beat 1.5
+kai: A table, I think. And more chairs than I need.
 %close mio
-mio: [laughs softly] That's not true. You'd untie them.
+mio: How many?
+kai: Six. [pause] Moth would only sit on one if you told him three times that it's his.
+%two
+@beat 1.5
+mio: Do you think that we're allowed to want that? People like us?
+%close kai
+kai: I don't know who'd stop us.
+%close mio
+mio: [quietly] No. Me neither. That's what frightens me. I always thought that somebody was stopping us.
 %two
 @beat 2
 !mio lean=kai
 %behind d=5
-mio: [murmurs] The light's coming.
+mio: [murmurs] It's getting light.
 kai: Yeah.
-mio: I hate this bit. When it gets light and you can see how tired everybody is.
+mio: I never liked this hour. You can suddenly see how tired everybody is.
 @beat 1
-mio: But it's all right today.
+mio: But today I don't mind it.
 %far d=6
-kai~: I was nineteen, I had nothing, and I had everybody. I knew exactly what the night had cost.
-kai~: Three thousand yen. I remember thinking, is that all?
+kai~: I was nineteen. I had nothing, and I had all of them. If somebody had asked me that morning, I'd have said that my life was starting.
+kai~: And maybe it was. You only ever find out later which of the mornings it was.
 @end
 @leave mio
 @card Borrowed Light

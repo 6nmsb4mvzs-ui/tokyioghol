@@ -1,135 +1,143 @@
 // The story: the missions between the big turns. They are where one gets to know people.
 export default String.raw`
-== m04b | New Skin
+== m04b | Half a Strip
 @time 14.2 autumn clear
-yuna>: you have MONEY now. alex told me. he tells me everything
-yuna>: you cannot keep dressing like a haunted scarecrow. im taking you shopping
+yuna>: alex says you've earned some money
+yuna>: you can't go on wearing that jumper. it makes me sad to look at it. come shopping with me
 yuna>: {loc shopstreet}
 @go shopstreet | Meet Yuna in Harajuku
 @cut shopstreet yuna form=face
 !yuna pose=hip
 %over kai yuna
-yuna: Turn around. All the way. Slowly. Oh, babe. No.
+yuna: Turn round. Slowly. [pause] Oh, Kai.
 kai: What's wrong with it?
-yuna: It looks like you found it. ON somebody.
+yuna: Nothing's wrong with it. It looks as if you were hoping that nobody would see you in it.
 %close yuna
-yuna: Rule one of not falling apart. You dress like the person you're going to be on Thursday.
-kai: Why Thursday?
-yuna: Because nobody can plan further than Thursday. Come on!
+@beat 1
+yuna: I used to have one like that. It was grey as well. I wore it for a whole year. [brisk] Come on. I'm paying for lunch, and you're buying a jumper, and I won't hear a word.
 @end
 @join yuna
 @shop clothes | Buy something new to wear
-yuna: Not that. Not that. That's a curtain.
-yuna: You know I sew? I wanted to go to the fashion school. I had the form and everything. I had a pattern for a coat with eleven pockets.
+yuna: Not that one. That's a curtain.
+yuna: Did you know that I can sew? I wanted to go to the fashion college. I'd already filled in the form. I'd designed a coat with eleven pockets.
 kai: Why eleven?
-yuna: One for every thing you'd need if you had to leave in a hurry. I'd thought about it a lot.
-yuna: My stepdad threw the sewing machine off the balcony. It didn't even break. It just lay there and hummed.
-kai: Did you get it back?
-yuna: I took a picture of it. It's still my lock screen.
+yuna: I'd worked out what you need if you have to leave quickly. Money, your papers, a toothbrush. It came to eleven things. I was fifteen. I thought that everybody has a list like that.
+@beat 2
+yuna: Then my stepfather threw the sewing machine off the balcony. It was the fourth floor. I ran down, and it was lying there on its side, and the wheel was still turning.
+kai: Did you leave because of that?
+yuna: No. I stayed for another two years. I took a photo of it. It's still the picture on my phone. People always ask if it's art.
 @there
 @go booth2 | Go to the photo booth with Yuna
 @cut booth2 yuna form=side
 !yuna pose=peace
 !kai pose=stand
 %selfie d=2
-yuna: Look at the camera! Not like that. Like you don't owe it money.
+yuna: Look at the camera. No, not like that, you look as if you'd been arrested.
 @sfx shutter
 %selfie d=1.5
 @sfx shutter
 %two
-yuna: [looking at the strip, softer] Oh, look at us. We look like people with a car.
+yuna: [looking at the strip, softer] Look at us. [pause] We look like people who've got a car.
 %close kai
-kai: Yuna. Who paid for the bags? At the till?
+kai: Yuna. All those bags. How do you pay for that?
 %close yuna
-yuna: [breezy] The card did.
+yuna: [lightly] With the card.
 kai: And who pays the card?
-yuna: Thursday does.
+%close yuna
+@beat 2
+yuna: [quieter] You know, when I'm carrying a bag like that, the people in the shops say, have a nice day. And they look at you when they say it. I know that you can't live on it. I do know that.
 %two
 @beat 1.5
-yuna: [quieter] Don't look at me like a big brother. I'm the big one. I've got four years on you. Here. Half the strip's yours.
-kai~: She cut it exactly in the middle. She was always very fair, with the things that didn't cost anything.
+yuna: And don't look at me like a big brother. I'm four years older than you. Here. Half of it's yours.
+kai~: She cut the strip through exactly in the middle, with nail scissors. She was very careful about things like that. She never took more than her half of anything.
 @end
 @leave yuna
-yuna>: you looked CUTE today. illegal levels
-yuna>: dont tell rei i said that
+yuna>: you looked really nice today. i mean it
+yuna>: wear the new one. let people see you
 @done
 
 == m07b | Night Flowers
 @time 23.2 winter clear
-mio>: do you have a driving licence
+mio>: have you got a driving licence?
 kai>mio: yes
-mio>: do you have anywhere to be till five
+mio>: have you got anything to do until five in the morning?
 kai>mio: no
-mio>: our driver quit. he fell in love with a customer. come and be a driver
+mio>: our driver's handed in his notice. he's fallen in love with a customer. would you drive for me tonight?
 mio>: {loc florist}
 @go florist | Meet Mio at the florist
 @cut florist mio form=face
 !mio pose=stand
 %over kai mio
-mio: Four deliveries. One at a time, no braking. The orchids are nervous.
-kai: What do I do?
+mio: It's four deliveries. The orchids don't like it when you brake.
+kai: And what do I do?
 %close mio
-mio: You drive. I'll do the faces. Everybody makes a face when the flowers come. That's what they really pay for.
+mio: You drive. I ring the bells. You'll see, everybody's face does something when somebody's standing there with flowers. Just for a second. Then they put it away again. I think that's what I really do this job for.
 @end
 @car floristcar
 @passenger mio
 @drive office | Deliver to the office tower in Nishi-Shinjuku
-mio: Card says, congratulations on your promotion. It's from himself.
-kai: How do you know?
-mio: Same handwriting on the envelope and the card. Second one this month. He signs for them very loudly, so the others hear.
+mio: This one says, congratulations on your promotion. He sends them to himself.
+kai: How do you know that?
+mio: It's the same handwriting on the envelope and on the card. That's the second time this month. He always comes down to fetch them himself, and he carries them past everybody else's desk.
 kai: That's sad.
-mio: It's a bit sad. But he always asks me if I've eaten.
+mio: Yes. [pause] But he's the only one who ever asks me if I've had something to eat.
 @there
 @use office | Deliver the flowers
 @sfx bell
 @drive lovehotel | Deliver to the hotel on the hill in Shibuya
-mio: Ah. Room three oh one. White roses, no card. It's the same couple every year.
-kai: Romantic.
-mio: They're about eighty. They've got a perfectly good house. They told me, at home we're somebody's grandparents.
-kai: [laughs] That's the best thing I've heard all week.
-mio: This city's like that. You think you've found the dirtiest place in it, and there's two old people inside, holding hands.
+mio: Room three hundred and one. White roses. It's the same couple every year, on the same day.
+kai: Here? In a hotel like this?
+mio: They're about eighty. They've got a house and a garden and seven grandchildren. She told me that at home they're always somebody's grandparents.
+kai: [laughs] I hope that I'll be like that one day.
+mio: [after a moment] That's the first time I've heard you say something about one day.
 @there
 @use lovehotel | Deliver the flowers
 @sfx bell
 @drive roadside | Deliver to the crossing in Ebisu
-mio: [quiet] This one isn't for a door.
+mio: [quiet] There's no door for the next one.
 kai: What do you mean?
-mio: You'll see. It's a standing order. First of every month. Just stop by the railing.
+mio: It's a standing order. On the first of every month. Just stop by the railing over there.
 @there
 @cut roadside mio form=side
 !mio pose=crouch
 %far d=4
-mio: She was nine. It was a truck. The driver orders them. He's never missed one.
+mio: She was nine years old. It was a truck. It's the driver who orders them.
 %two
-kai: The driver does?
+kai: The driver?
 %close mio
-mio: He can't come himself. He says he hasn't got the right. So I put them down, and I say, he sends his love, and he doesn't know what to do with his hands.
+mio: He's never missed a month. He doesn't come himself. He says that he hasn't got the right to. So I put them down here, and I tell her that they're from him.
+%close kai
+@beat 2
+kai: Do you think he'll ever forgive himself?
+%close mio
+mio: I don't think that's what he wants. I think he only wants it not to be forgotten. [pause] It wasn't even his fault. She ran out between two cars. He told me that on the phone, and then he said, but it was my truck.
 %behind d=4
 @beat 2
-mio: [softly] He sends his love.
+mio: [softly, to the flowers] They're from him.
 @end
 @drive hospital | The last one. The night ward in Hongo
-kai: Does it get to you? Doing this?
-mio: It's the opposite. All day long people pretend. Then it's four in the morning and somebody needs a flower, and there's no pretending left. It's the honest shift.
+kai: Doesn't that get you down? Every night?
+mio: No. It's the other way round. In the daytime everybody tells you that they're fine. At four in the morning nobody's got the strength for that any more.
 kai: And who sends you flowers?
-mio: [laughs] Nobody sends a florist flowers. It'd be like giving a baker bread.
-kai~: I thought about that all the way up the hill.
+mio: [laughs] Me? Nobody. You don't send flowers to somebody who sells them.
+kai~: I thought about that sentence the whole way up the hill.
 @there
 @cut hospital mio,nurse form=three
 !nurse pose=arms
 !mio pose=give item=roses
 %over mio nurse
-nurse: [tired, tender] For bed nine? Oh. She's just gone. Ten minutes ago.
+nurse: [tired, tender] For bed nine? Oh. [pause] She's just died. Ten minutes ago.
 %close mio
 @beat 2
-mio: Was somebody with her?
+mio: Was anybody with her?
 %close nurse
-nurse: I was. I'd only gone in to do the drip. She thought I was her sister. So I was her sister.
+nurse: I was. I'd only gone in because of the drip. She took my hand, and she thought that I was her sister. So then I was her sister.
 %close mio
+@beat 1.5
 mio: Then these are for you.
 %close nurse
-@beat 1.5
-nurse: [undone by it] Nobody's ever... Thank you.
+@beat 2
+nurse: [undone by it] For me? [pause] Nobody's ever... I'm sorry. Thank you.
 %two
 @end
 @time 5.1 winter clear
@@ -137,118 +145,122 @@ nurse: [undone by it] Nobody's ever... Thank you.
 !mio pose=curb
 !kai pose=curb
 %wide d=3
-mio: You're a terrible driver.
-kai: The orchids lived.
+mio: You drive very badly.
+kai: The orchids are still alive.
 %two
 @beat 1
 !kai pose=give item=tulip
 %detail
-kai: Here. It's from the bucket. I'll pay for it.
+kai: Here. It's from the bucket in the shop. I'll pay for it tomorrow.
 %close mio
-@beat 2
-mio: [very quiet] It's rosemary.
+@beat 2.5
+mio: [very quiet] What's that for?
 %close kai
-kai: You can't feel sorry for yourself and smell it at the same time.
+kai: You said that nobody does it.
 %push mio
-@beat 1.5
-mio: [thickly] That's the face, Kai. That's the one they pay for.
+@beat 2
+mio: [thickly] My grandmother grew these. Exactly these ones. [pause] Don't look at me now, please. My face is doing something.
+%behind d=4
+kai~: So I looked at the street, and we sat there until the first bus came.
 @end
 @done
 
-== m09b | Pigeons
+== m09b | Closed Until the Seventh
 @time 13 winter clear
-moth>: kai are you busy
-moth>: its ok if you are
-moth>: its a small thing
-kai>moth: never busy. whats up
-moth>: i have to go to a place with a counter and i dont like counters
+moth>: kai? are you busy
+moth>: it doesn't matter if you are
+kai>moth: i'm not. what's up?
+moth>: i have to go to an office, and i don't like going to offices
+moth>: could you come with me. you wouldn't have to do anything
 moth>: {loc mothmeet}
 @go mothmeet | Meet Moth in Akihabara
 @cut mothmeet moth form=face
 !moth pose=stand
 %over kai moth
-moth: [shy] Thank you for coming. You can go if you want. I've got snacks.
-kai: What's the place with the counter?
+moth: [shy] You really came. I've brought us something to eat. You can still go, if you want to.
+kai: What kind of an office is it?
 %close moth
-moth: The driving office. I had a licence, and then I didn't renew it, and then I was scared of the letter, and then there were a lot of letters.
+moth: For my driving licence. I had one. Then a letter came because I had to renew it, and I was frightened of the letter. And then more and more letters came.
 %close kai
 kai: You can drive?
 %close moth
-moth: I'm really good. You wouldn't think so. My dad had a delivery van. I know all the roads up to Nagoya. I just don't like the talking part.
+moth: I'm good at it. Nobody would think so. My father had a delivery van, and I drove with him every summer. I know all the roads as far as Nagoya. It's only the talking that I can't do. When I'm standing at a counter like that, I can't get anything out, and then they look at me.
 %two
-kai: Okay. So I'll do the talking part.
-moth: [relieved breath] Okay. Can we do something nice first? So there's something nice on both sides of it?
+kai: Then I'll do the talking, and you just stand next to me.
+@beat 1
+moth: [relieved breath] Okay. Could we do something nice first? If I've got something nice to think about, then I can stand it better.
 @end
 @join moth
 @walk arcadef | Go to the arcade with Moth
-moth: Did you know pigeons can recognise a face? They did a study. If you're bad to one, it tells the others.
-kai: Seriously?
-moth: So somewhere there's a pigeon who knows everything about me.
-kai: That's either really nice or really scary.
-moth: I decided it's nice. It took me about a week.
+moth: Did you know that pigeons can recognise people? They tested it. If somebody's been bad to them, they remember the face for years.
+kai: Really?
+moth: Yes. And if somebody's been good to them, too. I've been thinking about that a lot. There are probably about forty pigeons in this city who are happy when they see me.
+kai: [laughs softly] I'm happy when I see you.
+moth: [after a pause] Then it's forty one.
 @beat 3
-moth: You walk like you're going to say sorry to somebody.
-kai: Do I?
-moth: It's okay. I do it as well. We could say it's a style.
+moth: Kai? When you were little, did you always know what you were allowed to do? In a room, I mean. Where you're allowed to stand.
+kai: I think so. I never thought about it.
+moth: I always have to think about it. I come in, and I look for the place where I'm least in the way. And by the time I've found it, everybody else has already started talking.
 @there
 @cut arcadef moth form=side
 !moth pose=arcade
 !kai pose=arcade
 %two d=2
-moth: [concentrating] You don't aim at the toy. Everybody aims at the toy. You aim at the string on the label.
+moth: [concentrating] Everybody aims at the animal. But it's too heavy. You've got to aim at the loop on the label.
 @sfx arcade
 %close moth
 @beat 2
 moth: [soft gasp] There.
 @sfx win
 %two
-kai: First try! How did you do that?
-moth: I've watched it for four months. It's my first try. But it's not my first watch.
+kai: At the first try!
+moth: It's my first try. But I've been watching for four months. I didn't want to waste the coin.
 %close moth
-moth: It's a seal. I think. Or a potato that believes in itself. Do you want it?
+moth: It's a seal, I think. Here. It's for you.
 %close kai
 kai: You won it.
 %close moth
-moth: I know. That's why I can give it to somebody.
+moth: Yes. That's why. I've never had anything that I could give to somebody.
 @give seal
 @end
 @walk licence | Take Moth to the office
-moth: What do you want to be? If it wasn't you?
-kai: Good question. Somebody who picks up the phone.
-moth: I'd like to be a night bus driver. All the lights off, and everyone asleep, and you're the only one who knows where you are.
-kai: You'd be brilliant at that.
-moth: You've got to renew the licence, though.
-kai: Yeah. You've got to do that first.
+moth: What would you like to be? If you could choose?
+kai: I don't know. For a long time I only knew what I didn't want to be. And you?
+moth: A bus driver. At night. You switch the light off at the back, and they all fall asleep, and nobody has to talk. And in the morning you've brought them all somewhere. They get off, and they don't even know what you look like.
+kai: Wouldn't you want them to know?
+moth: No. I'd know it. [pause] I think I just want to be of use to somebody, without them having to look at me.
+kai: Moth. I like looking at you.
+moth: [very quietly] That's nice of you.
 @there
 @cut licence moth form=side
 !moth pose=stand
 %wide d=3
-kai~: It was shut. There was a paper on the door. Closed until the sixth, for the New Year holidays.
+kai~: It was closed. There was a sheet of paper on the door. Because of the New Year holidays the office would open again on the seventh of January.
 %close moth
 moth: [reading it carefully] Oh.
 %close kai
-kai: It's fine. We come back. The seventh, first thing. I'll do the talking part.
+kai: Then we'll come back. On the seventh, first thing in the morning. I'll pick you up.
 %close moth
-moth: [brightly, relieved and sad at once] The seventh. Okay. That's good. That's still both sides nice.
+moth: You don't have to pick me up. I'll be there. [pause] Nine o'clock. I'll get the questions ready beforehand.
 %two
-moth: Kai? I wrote you in my book.
-kai: What book?
-moth: Just a book. It's not finished.
+@beat 1.5
+moth: Kai? I've written you down in my book.
+kai: What kind of a book?
+moth: Just a book. It's not finished yet.
 %behind d=5
-kai~: The seventh. I put it in my phone. I had it in my phone, with a little bell on it.
+kai~: I put it in my phone. The seventh, nine o'clock, Moth. I even gave it its own sound, a little bell, so that I wouldn't miss it.
 @end
 @leave moth
 @set seal
 moth>: thank you for today
-moth>: a pigeon looked at me on the way back. i think you made a good impression
+moth>: a pigeon looked at me on the way home. i think it saw us together
 @done
 
-== m11b | Bells
+== m11b | A Hundred and Eight
 @card New Year's Eve
 @time 22.8 winter clear
-alex>: ATTENTION FAMILY
-alex>: nobody is spending tonight in a net cafe, a club, or a bucket of flowers
-alex>: asakusa. 11. moth has found a warm step
+alex>: nobody's going to be on their own tonight. that's an order
+alex>: asakusa, eleven o'clock. moth's found a step that's warm
 alex>: {loc shrine}
 @go shrine | Meet everyone in Asakusa for the New Year's bells
 @cut shrine alex,yuna,moth,mio form=ring
@@ -257,51 +269,55 @@ alex>: {loc shrine}
 !yuna pose=stand
 !mio pose=stand
 %crane d=5
-yuna: I'm FREEZING. Why does the new year have to be outside?
-alex: Because inside costs money. Who's got the noodles?
-moth: I've got five. I counted us.
+yuna: I can't feel my feet any more. Why does the new year always have to start outdoors?
+alex: Because it's free. Who's got the noodles?
+moth: I have. Five. I counted us.
 %close kai
-kai~: He'd counted us. Five cups, in a bag, with five pairs of chopsticks. He'd put a rubber band round them.
+kai~: Five cups in a plastic bag, and five pairs of chopsticks with a rubber band round them. I'd never seen him look so sure of anything. He'd counted us, and it came to five.
 %ring d=2
-mio: What are we wishing for? You've got to say it, or it doesn't know who it's for.
-alex: You're NOT supposed to say it!
+mio: What are we wishing for? You've got to say it out loud.
+alex: You're not supposed to say it out loud.
 mio: That's birthdays.
 %close yuna
-yuna: I'll go first. I wish for one person to look at me and not want change.
+yuna: Then I'll start. [pause] I'd like somebody to look at me, and not want anything.
 %close alex
-@beat 1
-alex: Blimey, Yuna. I was going to say a pool.
+@beat 2
+alex: [gently] I'm looking at you right now.
 %close yuna
-yuna: And a pool.
+yuna: You want my noodles.
+alex: [laughs] Yes. All right. That's true.
 %two alex kai
-alex: All right, all right. Mine. [breath] I'd like to finish something. One thing. It doesn't have to be good.
+@beat 1
+alex: I'd like to finish something. Just one thing. It doesn't even have to be good. I'd just like to know how it feels when you put the last bit on, and it's done.
 %close moth
 moth: I'd like to be on a bus.
-alex: Mate, you can be on a bus tomorrow. It's two hundred yen.
-moth: Driving it.
+yuna: Moth, sweetheart, you can go on a bus tomorrow.
+moth: No. At the front. At the wheel.
 %ring
-@beat 1.5
-alex: [softly] Yeah. All right. That's a better one.
+@beat 2
+alex: [softly] You'd be the best one that they've got.
 %close mio
-mio: Mine's a kettle. Kai knows.
+mio: I'd like a kettle. Kai knows about it.
 %close kai
 ? Say it out loud
-kai: This. I'd like this. Again next year. Exactly this, with the same five cups.
+kai: I'd like this. The same thing again. Next year, the same step, and the same five of us.
+@beat 1.5
+kai~: Nobody said anything. Moth nodded, very seriously, as if I'd given him a job.
 ? Keep it to yourself
-kai: I'm not telling.
-alex: He's wishing for a jacket that fits.
-kai~: I was wishing for this. The same five cups. I didn't say it, because I thought if I said it, somebody would hear how much I meant it.
+kai: I'm not going to say.
+alex: He's wishing for a jacket that fits him.
+kai~: I'd wished for exactly this. The same step and the same five cups. I didn't say it, because I was afraid that they'd hear how much I meant it. I've regretted that ever since.
 ?end
 @sfx templebell
 %far d=6
-yuna: [whispering] There. That's the first one. A hundred and eight, they do. One for every stupid thing a person can want.
-alex: We'll be here a while, then.
+yuna: [whispering] That was the first one. They ring it a hundred and eight times. Once for everything that a person can suffer from.
+moth: [quietly] That isn't very many.
 %top d=6
-kai~: We counted all of them. Moth kept time. By the sixtieth, Yuna was asleep on Alex, and Alex didn't move, not even his foot, not even when it hurt.
+kai~: We counted along, all the way to the end. Moth kept the time. At about the sixtieth Yuna fell asleep on Alex's shoulder, and Alex didn't move any more. I could see that his leg had gone to sleep. He didn't move.
 %behind d=7
-kai~: If somebody asked me, was it worth it. All of it, the whole year. I'd say, come here. Sit on this step. It's warm. Look at them.
+kai~: Sometimes somebody asks me if I'd undo it, the whole year, if I could. And then I think of that step. There were five of us, and it was warm from below, and nobody knew anything yet.
 @end
 moth>: happy new year kai
-moth>: i put the seventh in my phone too
+moth>: i've put the seventh in my phone, too. nine o'clock
 @done
 `;

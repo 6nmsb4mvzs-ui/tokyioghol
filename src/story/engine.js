@@ -28,7 +28,15 @@ class Co {
 // what the voice is asked for tells what the face shows
 const MOOD = [[/cry|sob|tears|break(ing|s)|wail/, 'cry'], [/laugh|grin|smil|giggl|delight|cheer|bright|excit|teas|playful/, 'smile'], [/sad|quiet|asham|tired|hoarse|hurt|afraid|fear|scared|lost|empty|numb|frighten|shak/, 'sad'], [/soft|gentle|warm|kind|tender|calm/, 'soft']];
 const moodOf = (raw) => { const m = /\[([^\]]*)\]/.exec(raw); if (!m) return ''; for (const [r, k] of MOOD) if (r.test(m[1])) return k; return ''; };
-const lenOf = (t) => clamp(0.9 + t.split(/\s+/).length * 0.31 + (t.match(/[.?!]/g) || []).length * 0.16, 1.5, 14);
+// a long line is read in parts of at most two rows, cut where a sentence or a clause ends
+function pages(t, max = 124) {
+  const out = []; while (t.length > max) {
+    let at = -1; const lo = Math.max(38, t.length - max > max ? 60 : t.length / 2 - 30); for (const re of [/[.?!]["”]? /g, /, /g, / /g]) { let m, b = 1e9; while ((m = re.exec(t)) && m.index < max) { const e = m.index + m[0].length, d = Math.abs(e - Math.min(max, t.length / Math.ceil(t.length / max))); if (e >= lo - 22 && d < b) { b = d; at = e; } } if (at > 0) break; }
+    if (at <= 0) break; out.push(t.slice(0, at).trim()); t = t.slice(at).trim();
+  }
+  out.push(t); return out;
+}
+const lenOf = (t) => clamp(0.9 + t.split(/\s+/).length * 0.31 + (t.match(/[.?!]/g) || []).length * 0.16, 1.5, 24);
 
 export class Story {
   static ALL = ALL;
@@ -107,9 +115,9 @@ export class Story {
     this.nextLine = false; const q = this.voice.prep(s.key); if (q && !q.r) { let t = 0; while (!q.r && t < 1.2) { t += this.dt; yield; } }
     const K = this.g.player.pos, pos = () => { if (a) { a.head(_v); return [_v.x, _v.y, _v.z]; } return [K.x, K.y + 1.5, K.z]; };
     const near = s.vo || s.phone || !a || (D.on && true), V = this.voice.play(s.key, { at: near ? null : pos, phone: s.phone && s.who !== 'kai' }), dur = V ? V.dur : lenOf(s.text);
-    this.ui.sub(s.vo ? '' : c.name, c.col, s.text, s.vo); if (loud && a) D.speak(s.who, true, { mood: moodOf(s.raw), quiet: /whisper|quiet|soft|low/.test(s.raw) }); if (loud && !a && s.who === 'kai' && !D.on) this.selfTalk = true;
+    const P = pages(s.text), show = (i) => this.ui.sub(s.vo ? '' : c.name, c.col, P[i], s.vo); let pg = 0, pe = P[0].length; const pt = () => dur * pe / P.join('').length; show(0); if (loud && a) D.speak(s.who, true, { mood: moodOf(s.raw), quiet: /whisper|quiet|soft|low/.test(s.raw) }); if (loud && !a && s.who === 'kai' && !D.on) this.selfTalk = true;
     let t = 0; const n = s.text.length; while (t < dur + 0.12) {
-      if (this.skip) break; if (this.nextLine && t > 0.25) { this.nextLine = false; break; } t += this.dt; if (loud && a) a.mouth = V ? this.voice.level() : t < dur - 0.4 ? clamp(0.5 + 0.55 * sin(t * 13 + n) * sin(t * 5.1) + 0.2 * sin(t * 31), 0, 1) : 0; yield;
+      if (this.skip) break; if (this.nextLine && t > 0.25) { this.nextLine = false; if (V || pg >= P.length - 1) break; t = pt(); } t += this.dt; if (pg < P.length - 1 && t >= pt()) { pg++; pe += P[pg].length; show(pg); } if (loud && a) a.mouth = V ? this.voice.level() : t < dur - 0.4 ? clamp(0.5 + 0.55 * sin(t * 13 + n) * sin(t * 5.1) + 0.2 * sin(t * 31), 0, 1) : 0; yield;
     }
     this.voice.stop(); if (loud && a) D.speak(s.who, false); this.selfTalk = false; this.ui.sub();
     if (!this.skip) { const nx = this.nextStep; yield* this.pause(nx && nx.t === 'say' ? 0.22 : 0.3); } if (s.phone && !D.on && this.phone && !(this.nextStep && this.nextStep.t === 'say' && this.nextStep.phone)) this.phone.call(null);
