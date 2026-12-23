@@ -262,7 +262,7 @@ export class People {
     for (let i = this.people.length - 1; i >= 0; i--) {
       const p = this.people[i];
       p.dist = Math.hypot(p.x - P.x, p.z - P.z);
-      if ((p.dist > KEEP_R && !p.room) || p.gone) { this.remove(p); continue; }
+      if ((p.dist > KEEP_R && !p.room && !p.ev) || p.gone) { this.remove(p); continue; }
       p.acc += dt;
       const every = p.dist > 60 ? 3 : p.dist > 40 ? 2 : 1;
       if ((this.frame + p.id) % every) continue;
@@ -300,7 +300,7 @@ export class People {
     for (const p of this.people) {
       if (p.gone || p.st === 'sit' || p.st === 'shift') continue;
       if (Math.abs(p.x - X) > BODY_R || Math.abs(p.z - Z) > BODY_R) continue;
-      pushBody(B, p, p.x, p.z, 0.25, p.y + 0.05, p.y + (p.st === 'gsit' ? 1.0 : 1.7));
+      pushBody(B, p, p.x, p.z, 0.25, p.y + 0.05, p.y + (p.st === 'gsit' || p.low ? 1.0 : 1.7));
     }
   }
   // animals on the ground and the player's car: in the way of people walking
@@ -336,7 +336,7 @@ export class People {
       if (this.people.length - this.rooms.n - fans >= T * 0.9) this.fill = false;
     } else if (n > T * 1.15 + 3 && this.frame % 20 === 0) {
       // too many (the hour moved on): put back one nobody is looking at
-      for (const p of this.people) if (!p.grp && !p.room && p.dist > 30 && !this.inView(p.x, p.y + 1, p.z, 2)) { this.remove(p); break; }
+      for (const p of this.people) if (!p.grp && !p.room && !p.fan && p.dist > 30 && !this.inView(p.x, p.y + 1, p.z, 2)) { this.remove(p); break; }
     }
   }
   inView(x, y, z, r) {
@@ -413,7 +413,7 @@ export class People {
     }
   }
   // a new person: their look (unlike the people round them), their walk
-  make(sd, x, z, dt) {
+  make(sd, x, z, dt, style) {
     const E = this.E;
     const dtype = dt || (sd ? (this.profileOf(sd) === 'park' ? 'park' : sd.dt) : 'mixed');
     const W = styleWeights(dtype, E.hour);
@@ -421,7 +421,7 @@ export class People {
     for (const q of this.people) if (Math.abs(q.x - x) < 30 && Math.abs(q.z - z) < 30) near.push(q.L);
     let best = null, bs = 1e9;
     for (let k = 0; k < 3; k++) {
-      const L = makeLook(this.closet, rnd, pickW(W), { rain: E.rain, night: E.night });
+      const L = makeLook(this.closet, rnd, style || pickW(W), { rain: E.rain, night: E.night });
       let worst = 0;
       for (const o of near) worst = Math.max(worst, alike(L, o));
       if (worst < bs) { bs = worst; best = L; }
@@ -436,7 +436,7 @@ export class People {
     p.vp = 1.28 * best.pace * (0.92 + rnd() * 0.16) * (E.rain > 0.3 ? 1.08 : 1);
     p.lp = rnd();                 // where across the pavement they like to walk
     p.x = x; p.z = z; p.y = 0; p.yaw = 0; p.yawT = 0;
-    p.st = 'walk'; p.t = 0; p.acc = 0; p.dist = 0; p.gone = false; p.onRoad = false;
+    p.st = 'walk'; p.t = 0; p.acc = 0; p.dist = 0; p.gone = p.away = false; p.onRoad = false;
     p.sd = null; p.s = 0; p.l = 0; p.lt = 0; p.dir = 1; p.think = 0; p.stuck = 0;
     p.xg = null; p.xu = 0; p.xp = 0; p.wait = 0;
     p.stop = null; p.goStop = null; p.bench = null; p.seat = 0; p.gv = 0; p.path = null; p.pi = 0; p.door = null;
@@ -452,12 +452,13 @@ export class People {
     p.posed = false; p.poseAcc = 0;
     p.stepPh = 0; p.talk = 0; p.laughT = 0;
     p.lean = best.style === 'business' ? 0.03 : 0; p.phoneOn = false;
-    p.avoidT = 0; p.dodge = 0; p.fan = null; p.into = null; p.watch = null;
+    p.avoidT = 0; p.dodge = 0; p.fan = null; p.ev = null; p.A = null; p.mv = null; p.mw = null; p.mb = 0; p.mvE = 6; p.firm = false; p.prop = null; p.low = false; p.pet = false; p.play = 0; p.cr = p.air = p.psh = 0; p.side = 1; p.into = null; p.watch = null;
     this.people.push(p);
     return p;
   }
   wear(p, L) { p.L = L; p.G = L.G; p.sc = L.sc; p.S = L.S; p.legK = L.legK; p.longHair = L.longHair; p.bagR = L.bagR; p.strideM = 1.36; }
   remove(p) {
+    if (p.away) return;                       // (already put back)
     this.leave(p);
     if (p.room) this.rooms.out(p);
     if (p.grp) this.ungroup(p);
@@ -467,7 +468,7 @@ export class People {
     p.sd = null; p.xg = null;
     const i = this.people.indexOf(p);
     if (i >= 0) { this.people[i] = this.people[this.people.length - 1]; this.people.pop(); }
-    p.gone = true;
+    p.gone = p.away = true; p.ev = null;
     this.pool.push(p);
   }
   // put p on side sd at (s, l), facing along it (toward its goal)
@@ -657,6 +658,7 @@ export class People {
   // run for it: away from (cx, cz), or to a car door (to: { x, z, into })
   flee(p, cx, cz, to) {
     if (p.gone || p.hit) return;
+    p.mv = null; p.firm = p.low = false; p.kt.sit = p.kt.gnd = 0;
     this.leave(p);
     if (p.grp) this.ungroup(p);
     p.st = 'flee'; p.t = 0; p.path = null; p.watch = null; p.wayA = Math.atan2(p.x - cx, p.z - cz) + (rnd() - 0.5) * 1.2; p.runTo = to; p.into = to ? to.into : null;
@@ -1046,7 +1048,7 @@ export class People {
         if (d >= R) continue;
         const push = (R - d);
         // the player gives way most; someone sitting not at all
-        const k = q.st === 'sit' || q.st === 'gsit' ? 1 : 0.75;
+        const k = q.st === 'sit' || q.st === 'gsit' || q.firm ? 1 : 0.75;
         const nx = dx / d, nz = dz / d;
         const nxp = P.x + nx * push * k, nzp = P.z + nz * push * k;
         if (this.col.penetration({ x: nxp, z: nzp }, P.y, 1.7, 0.3, 0.4) < 0.02) { P.x = nxp; P.z = nzp; }
@@ -1060,7 +1062,7 @@ export class People {
   // ------------------------------------------------------------------ bumping into each other
   // p is hit from (-dx, -dz) at v m/s; true when it does something to them
   knock(p, dx, dz, v, by) {
-    if (p.hit || p.gone || FIRM[p.st] || v < 1) return false;
+    if (p.hit || p.gone || FIRM[p.st] || p.firm || v < 1) return false;
     const a = wrapA(Math.atan2(dx, dz) - p.yaw), kind = pickKnock(v, a, rnd(), rnd()), fall = FALL_T[kind], lt = kind === 'step' || kind === 'turn';
     p.knockAt = this.time; p.kt.phone = 0; p.kt.rail = 0;
     const H = (p.hit = { kind, t: 0, T: (fall || KNOCK_T[kind]) * (fall ? 0.94 + rnd() * 0.2 : 0.9 + rnd() * 0.2), a, dx, dz, sd: Math.sin(a) * (rnd() < 0.8 ? 1 : -1) >= 0 ? 1 : -1, D: lt ? 0.1 + Math.min(0.12, v * 0.05) : fall ? Math.min(0.8, 0.09 * v) : 0.3 + Math.min(0.75, v * 0.11), s: 0, by, rest: fall ? 0.5 + rnd() * 0.8 : 0.1, yaw: null, thud: fall ? (kind === 'front' ? 0.5 : 0.57) : 0 });
@@ -1120,13 +1122,14 @@ export class People {
       case 'dodge': this.dodgeStep(p, dt); break;
       case 'flee': this.fleeStep(p, dt); break;
       case 'shift': this.shift(p, dt); break;
+      case 'act': this.syncPhone(p); break;                // (park/events.js moves them)
       case 'work': case 'shop': case 'aisle': case 'wait': case 'duty': case 'dance': this.rooms.step(p, dt); break;
     }
     if (p.gone) return;
-    if (p.dist < 46 && !p.duty) this.brush(p);
+    if (p.dist < 46 && !p.duty && !p.ev) this.brush(p);
     // weights for the pose
     const K = p.kt;
-    const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge' || p.st === 'flee' || p.st === 'aisle';
+    const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge' || p.st === 'flee' || p.st === 'aisle' || p.st === 'act';
     K.walk = moving && p.v > 0.08 ? 1 : 0;
     p.laughT = Math.max(0, p.laughT - dt);
     K.laugh = p.laughT > 0 ? 1 : 0;
@@ -1853,7 +1856,7 @@ export class People {
     if (!best) return;
     this.leave(p);
     if (p.grp) this.ungroup(p);
-    p.kt.sit = 0; p.kt.gnd = 0; p.sh = null;
+    p.kt.sit = 0; p.kt.gnd = 0; p.sh = null; p.mv = null; p.firm = p.low = false;
     if (p.xg) { p.xg.users = Math.max(0, p.xg.users - 1); p.xg = null; }
     p.prevSt = p.st === 'xwait' || p.st === 'xing' || p.st === 'goto' || p.st === 'stop' || p.st === 'tobench' ? 'walk' : p.st;
     p.st = 'dodge'; p.t = 1.4; p.dodge = 1;

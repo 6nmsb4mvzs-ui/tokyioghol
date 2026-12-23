@@ -13,6 +13,7 @@
 // frame into the world every drawn frame, so somebody posed a few frames ago still glides along.
 import { NB, BI, PARENT, REST, SHX, HPX } from '../../wear/rig.js';
 import { fallAt, FALL_T, stepAt, along } from './falls.js';
+import { moves, MK } from './moves.js';
 
 const TAU = Math.PI * 2, { sin, cos, max, min, abs, exp, sqrt, atan2, PI } = Math;
 const clamp = (v, a, b) => (!(v > a) ? a : v > b ? b : v);
@@ -211,8 +212,11 @@ export function posePerson(n, t, dt) {
   // ---- sitting on the ground: knees up, arms round them; or legs out, leaning back on the hands
   if (wG > 0.001) {
     const w = wG, gv = n.gv;
-    oy += (0.115 / sc + 0.05 - HIP_Y * legK) * w; oz += (gv ? -0.2 : -0.12) * w;
-    if (gv) {
+    oy += (0.115 / sc + 0.05 - HIP_Y * legK) * w; oz += (gv === 1 ? -0.2 : -0.12) * w;
+    if (gv === 2) {
+      addV(0, -0.02, 0, 0, w); addV(1, 0.16, 0.05 * sin(t * 0.3 + s0), 0, w); addV(2, 0.1, 0, 0, w); addV(4, -0.1, 0, 0, w);
+      addF(0, w, 0.07, 0.075, 0.19, 0.25, -1.35, 0); addF(1, w, -0.1, 0.085, 0.27, 0.25, 1.35, 0);
+    } else if (gv) {
       addV(0, -0.35, 0, 0, w); addV(1, -0.05, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.16, 0, 0, w);
       addF(0, w, -0.12, ANKLE + 0.01, 0.6, -0.35, -0.3, 0); addF(1, w, 0.14, ANKLE, 0.33, 0, 0.15, 1);
     } else {
@@ -220,11 +224,11 @@ export function posePerson(n, t, dt) {
       addF(0, w, -0.1, ANKLE, 0.33, 0, -0.1, 1); addF(1, w, 0.1, ANKLE, 0.35, 0, 0.1, 1);
     }
     armW += w;
-    for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1; ARM[i].mix(gv ? armTo(TMP, sd, 0.24, -0.36, -0.2, 0.6, 0, -1, -0.4, -1.1, 0, 0.05) : armTo(TMP, sd, i ? 0.02 : 0.05, i ? -0.12 : -0.15, 0.4, 1, -0.5, 0, 0.1, 0.1, -0.5, 0.45), w / armW); }
+    for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1; ARM[i].mix(gv === 2 ? armTo(TMP, sd, i ? 0.12 : 0.05, -0.27, i ? 0.24 : 0.22, 1, -0.4, -0.3, 0.25, 0.1, -0.2, 0.3) : gv ? armTo(TMP, sd, 0.24, -0.36, -0.2, 0.6, 0, -1, -0.4, -1.1, 0, 0.05) : armTo(TMP, sd, i ? 0.02 : 0.05, i ? -0.12 : -0.15, 0.4, 1, -0.5, 0, 0.1, 0.1, -0.5, 0.45), w / armW); }
   }
 
   // ---- what the upper body does besides
-  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.sip || 0) + (K.dance || 0) + (K.talk || 0) * 0.7, 0, 1);
+  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.sip || 0) + (K.dance || 0) + (n.mb || 0) + (K.talk || 0) * 0.7, 0, 1);
   // the ways to stand, each eased in and out
   for (let i = 1; i < IDLES.length; i++) { const k = IDLES[i], key = 'i_' + k, on = (idle === k && w0 > 0.5) || (k === 'pockets' && T.pockets > 0.5 && wS < 0.5 && wG < 0.5); K[key] = (K[key] || 0) + ((on ? 1 : 0) - (K[key] || 0)) * (1 - exp(-dt * 3.2)); }
   let w = smoothW(K.i_pockets) * (1 - busy);
@@ -325,6 +329,8 @@ export function posePerson(n, t, dt) {
       const o = ph / 2 + (i ? 0 : Math.PI), hi = kind === 1 ? (i ? 1 : 0.1) * (0.35 + 0.65 * slow) : kind === 3 ? 0.85 * slow : 0;
       armFK(TMP, sd, -0.42 - 0.22 * sin(o) * amp - 0.1 * d, 0.26 + 0.1 * sin(ph / 2 + s0), 1.25 + 0.3 * sin(o + 0.6) * amp, 0.3, 0, -0.1, 0, 0.55); if (kind === 2) armFK(TMP, sd, -0.12 - 0.3 * sin(o) * amp, 0.36, 0.75 + 0.35 * sin(o + 0.9), 0.25, 0, -0.1, 0, 0.4); ARM[i].mix(TMP, w); if (hi > 0.02) ARM[i].mix(armTo(TMP, sd, 0.3 + 0.05 * sw, 0.5 + 0.05 * d, 0.2 + 0.05 * sin(o), 1, -0.1, -0.35, 0.3, 0.1, 0, 0.45), w * hi); }
   }
+  // what goes on in the parks (moves.js)
+  if (n.mv || n.mw) { MK.ox = ox; MK.oy = oy; MK.oz = oz; MK.legK = legK; MK.gl = MK.gr = 0; moves(n, t, dt); ox = MK.ox; oy = MK.oy; oz = MK.oz; girL += MK.gl; girR += MK.gr; }
   if (K.bow > 0.002) { w = K.bow; addV(1, 0.28, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.15, 0, 0, w); }
   if (n.extra) for (const [b, x, y, z] of n.extra) { const k = [B.hips, B.spine, B.chest, B.neck, B.head].indexOf(b); if (k >= 0) addV(k, x, y, z, 1); }
   // knocked by somebody (falls.js): hurried steps with the arms out, or down on the ground and up
@@ -391,6 +397,7 @@ function bend(h, V, w, legK) {
 }
 function trunk(oy, oz, legK) { const a = V[0], b = a + V[3]; tr[0] = HIP_Y * legK + oy + 0.08 * cos(a) + 0.19 * cos(b); tr[1] = oz + 0.08 * sin(a) + 0.19 * sin(b); tr[2] = b + V[6]; }
 function inChest(x, y, z) { const dy = y - tr[0], dz = z - tr[1], c = cos(tr[2]), s = sin(tr[2]); tc[0] = dy * c + dz * s; tc[1] = -dy * s + dz * c; }
+Object.assign(MK, { ARM, TMP, armTo, armFK, addV, V, F, trunk, inChest, tc });
 const smoothW = (x) => (x > 0 ? (x < 1 ? x * x * (3 - 2 * x) : 1) : 0);
 
 // Forward kinematics: the pose and the person's bone scales S (NB * 3) to skin matrices in the
@@ -432,6 +439,15 @@ export function boneAt(b) { return [PW[b * 3], PW[b * 3 + 1], PW[b * 3 + 2]]; }
 export function handPoint(p, i, o) {
   const b = SIDE[i].hand, m = p.local, k = b * 12, R = REST[b], x = R[0], y = R[1] - 0.072, z = R[2] + 0.02, a = m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3], h = m[k + 4] * x + m[k + 5] * y + m[k + 6] * z + m[k + 7], d = m[k + 8] * x + m[k + 9] * y + m[k + 10] * z + m[k + 11], c = cos(p.yaw) * p.sc, s = sin(p.yaw) * p.sc;
   o.x = p.x + c * a + s * d; o.y = p.y + p.L.lift * p.sc + h * p.sc; o.z = p.z - s * a + c * d; return o;
+}
+
+// a thing fixed to bone b of person p: o = world matrix of T(x, y, z in the rest pose) * R (3x3, rows)
+export function boneMatrix(p, b, x, y, z, R, o) {
+  const m = p.local, k = b * 12, c = cos(p.yaw) * p.sc, s = sin(p.yaw) * p.sc, e = o.elements, t = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let r = 0; r < 3; r++) { const a0 = m[k + r * 4], a1 = m[k + r * 4 + 1], a2 = m[k + r * 4 + 2]; for (let q = 0; q < 3; q++) t[r * 4 + q] = a0 * R[q] + a1 * R[3 + q] + a2 * R[6 + q]; t[r * 4 + 3] = a0 * x + a1 * y + a2 * z + m[k + r * 4 + 3]; }
+  // (the scale of the bone is left out: things do not grow with the arm that holds them)
+  for (let q = 0; q < 3; q++) { const l = Math.sqrt(t[q] * t[q] + t[4 + q] * t[4 + q] + t[8 + q] * t[8 + q]) * p.sc || 1, X = t[q], Y = t[4 + q], Z = t[8 + q]; e[q * 4] = (c * X + s * Z) / l; e[q * 4 + 1] = p.sc * Y / l; e[q * 4 + 2] = (-s * X + c * Z) / l; e[q * 4 + 3] = 0; }
+  e[12] = p.x + c * t[3] + s * t[11]; e[13] = p.y + p.L.lift * p.sc + p.sc * t[7]; e[14] = p.z - s * t[3] + c * t[11]; e[15] = 1; return o;
 }
 
 // Place the person's frame in the world: out = T(x, y, z) * Ry(yaw) * scale(sc) * local

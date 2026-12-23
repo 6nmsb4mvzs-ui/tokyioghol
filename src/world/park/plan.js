@@ -130,7 +130,7 @@ const lib = {
   play(P, x, z, w, d, yaw) { lib.pad(P, 'playground', x, z, w, d, yaw, { margin: 2, ground: 'trail', gravel: 0.4 }); P.place(['play'], x, z, Math.min(w, d) / 2, { yaw, w, d }); },
   dogs(P, x, z, w, d, yaw) { P.put('dogpark', x, z, yaw, { r: 0, big: true, w, d }); P.map.pads.push({ x0: x - w / 2 - 0.6, z0: z - d / 2 - 0.6, x1: x + w / 2 + 0.6, z1: z + d / 2 + 0.6, tag: 'dogpark', soft: true }); P.place(['dogs'], x, z, Math.min(w, d) / 2 - 3, { yaw, w, d }); for (let k = 0; k < 9; k++) P.map.bare(x + P.rng.range(-0.4, 0.4) * w, z + P.rng.range(-0.4, 0.4) * d, P.rng.range(2, 5), 0.75); },
   chess(P, x, z, yaw) { lib.pad(P, 'chess', x, z, 15, 11, yaw, { margin: 0.5, ground: 'stone' }); P.place(['chess'], x, z, 5, { yaw }); },
-  cafe(P, x, z, yaw, o = {}) { lib.pad(P, 'cafe', x, z, 13, 19, yaw, { margin: 0.8, ground: 'stone', ...o }); P.place(['cafe'], ...P.at(x, z, yaw, 0, 5), 5, { yaw }); },
+  cafe(P, x, z, yaw, o = {}) { lib.pad(P, 'cafe', x, z, 13, 19, yaw, { margin: 0.8, ground: 'stone', ...o }); P.place(['cafe'], ...P.at(x, z, yaw, 0, 5), 5, { yaw, it: { x, z, yaw } }); },
   toilet(P, x, z, yaw) { lib.pad(P, 'toilet', x, z, 9.5, 8, yaw, { margin: 0.6, ground: 'stone' }); },
   yard(P, x, z, w, d, yaw) { lib.pad(P, 'yard', x, z, w, d, yaw, { margin: 0.6, ground: 'trail', gravel: 1 }); },
   amphi(P, x, z, R, yaw) { const h = R + 1; P.map.discArea(x, z, h, h, 'stone'); P.map.level(x - h, z - h, x + h, z + h, 'amphi'); P.take(x, z, R + 1); P.put('amphi', x, z, yaw, { r: 0, big: true, R }); P.place(['show'], x, z, R, { yaw, R, amphi: true }); },
@@ -149,7 +149,7 @@ const lib = {
   // tables and fire places under trees
   picnic(P, x, z, r, n, o = {}) {
     const R = P.rng; let k = 0;
-    P.later.push(() => { for (let t = 0; t < 90 && k < n; t++) { const a = R.next() * TAU, d = Math.sqrt(R.next()) * r, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!P.free(X, Z, 2.6) || P.map.slope(X, Z) > 0.12) continue; P.put('table', X, Z, R.next() * 3.14, { r: 2.7, umbrella: R.chance(0.35) }); P.map.bare(X, Z, 2.2, 0.75); k++; if (o.grill && k % 2) { const [gx, gz] = P.at(X, Z, R.next() * TAU, 3.1, 0); if (P.free(gx, gz, 0.6)) { P.put('grill', gx, gz, R.next() * TAU, { r: 0.8 }); P.map.bare(gx, gz, 1.4, 0.9); P.place(['bbq'], (X + gx) / 2, (Z + gz) / 2, 4, { table: [X, Z], grill: [gx, gz] }); } } } });
+    P.later.push(() => { for (let t = 0; t < 90 && k < n; t++) { const a = R.next() * TAU, d = Math.sqrt(R.next()) * r, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!P.free(X, Z, 2.6) || P.map.slope(X, Z) > 0.12) continue; const tb = P.put('table', X, Z, R.next() * 3.14, { r: 2.7, umbrella: R.chance(0.35) }); P.map.bare(X, Z, 2.2, 0.75); k++; if (o.grill && k % 2) { const [gx, gz] = P.at(X, Z, R.next() * TAU, 3.45, 0); if (P.free(gx, gz, 0.6)) { const gr = P.put('grill', gx, gz, R.next() * TAU, { r: 0.8 }); P.map.bare(gx, gz, 1.4, 0.9); P.place(['bbq'], (X + gx) / 2, (Z + gz) / 2, 4, { table: tb, grill: gr }); } } } });
     P.place(['picnic'], x, z, r);
   },
 };

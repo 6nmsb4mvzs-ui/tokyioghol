@@ -177,7 +177,7 @@ export class HUD {
   // ------------------------------------------------------------------ menus
   show(which) {
     this.open = which;
-    for (const id of ['pause', 'map', 'settings', 'controls', 'shop', 'ask']) if ($(id)) $(id).classList.toggle('open', id === which);
+    for (const id of ['pause', 'map', 'settings', 'controls', 'shop', 'ask', 'chess']) if ($(id)) $(id).classList.toggle('open', id === which);
     const inMenu = !!which;
     this.g.input.enabled = !inMenu;
     if (inMenu) this.g.input.release();

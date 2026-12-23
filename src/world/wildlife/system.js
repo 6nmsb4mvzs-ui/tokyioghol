@@ -1522,6 +1522,16 @@ export class Wildlife {
       this.poseQuad(o, this.frame - (o.seenF || -99) > 20 ? 1 : dt, n[sp]++);
       o.seenF = this.frame;
     }
+    // (dogs with their owners in the parks: park/games.js moves them)
+    if (this.extra) for (const o of this.extra) {
+      if (n.dog >= CAP.dog) break;
+      const d = Math.hypot(o.x - P.x, o.y - P.y, o.z - P.z);
+      if (d > DRAW_R.dog) continue;
+      sph.center.set(o.x, o.y + 0.2 * o.scale, o.z); sph.radius = 0.75 * o.scale;
+      if (!F.intersectsSphere(sph)) continue;
+      this.poseQuad(o, this.frame - (o.seenF || -99) > 20 ? 1 : dt, n.dog++);
+      o.seenF = this.frame;
+    }
     if (birds.length > CAP.bird) birds.sort((p, q) => p.dCam - q.dCam);
     for (let i = 0; i < Math.min(CAP.bird, birds.length); i++) {
       const b = birds[i];

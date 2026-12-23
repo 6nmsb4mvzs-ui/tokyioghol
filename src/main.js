@@ -35,6 +35,8 @@ import { Traffic } from './world/traffic/system.js';
 import { Wildlife } from './world/wildlife/system.js';
 import { Closet } from './world/npc/closet.js';
 import { People } from './world/npc/system.js';
+import { ParkLife } from './world/park/events.js';
+import { ChessTable } from './chess/table.js';
 import { Street } from './world/street.js';
 import { Substances } from './subs/system.js';
 import { Perception } from './gfx/perception.js';
@@ -149,6 +151,8 @@ class Game {
     this.wildlife = new Wildlife(this);
     // the people of the city: walking its pavements, browsing, sitting, crossing, in groups
     this.people = new People(this);
+    this.parkLife = new ParkLife(this);
+    this.chess = new ChessTable(this);
     // benches, ledges, walls, railings, vending machines and bins the player can use
     this.street = new Street(this);
     this.player.people = this.people;
@@ -384,7 +388,7 @@ class Game {
       TR.after(dt);
       TF.after(dt);
       this.wildlife.update(dt);
-      this.people.update(dt); this.checkout.guests.update(dt);
+      this.parkLife.update(dt); this.chess.update(dt); this.people.update(dt); this.checkout.guests.update(dt);
       this.street.update(dt);
       // what the traffic yields to on the carriageway: people crossing, and animals
       {
@@ -472,6 +476,7 @@ class Game {
     this.traffic.present(this.camera);
     this.wildlife.present(this.camera);
     this.people.present(this.camera);
+    this.parkLife.present();
     this.checkout.present(); this.checkout.guests.present();
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);

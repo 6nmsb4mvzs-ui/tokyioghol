@@ -65,6 +65,7 @@ export class Street {
 
   pick() {
     const g = this.g, P = g.player, Bd = P.anim.board, Its = P.anim.items;
+    if (P.seat && P.seat.kind === 'chess') return g.chess.openT > 0 ? null : { label: g.chess.end ? 'Back to the board' : 'Go on playing', act: 'board' };
     if (P.seat && P.seat.street) return { label: P.seat.lean ? (P.seat.kind === 'rail' ? 'Step back from the railing' : 'Step away from the wall') : 'Stand up', act: 'stand' };
     if (P.seat || P.car || P.where !== 'out' || Bd.active || P.auto || !P.grounded || P.inWater > 0) return null;
     if (g.traffic && g.traffic.seq) return null;
@@ -96,6 +97,8 @@ export class Street {
         offer({ label: 'Buy a drink (¥130)', act: 'vend', n, ox, fx: fxw, fz: fzw }, fxw, fzw, 1.9);
       }
     }
+    // a chess table with one person at it
+    if (g.chess && !H) for (const c of g.chess.near(p.x, p.z, 2.2)) offer({ label: 'Play chess', act: 'chess', c }, c.s.x, c.s.z, 1.9, -0.3);
     // benches (shared with the people, who sit on them too)
     const ppl = g.people;
     if (ppl && ppl.benchesNear) for (const b of ppl.benchesNear(p.x, p.z, 3, this._bn)) {
@@ -167,6 +170,8 @@ export class Street {
     this.focus = null; this.t = 0;
     switch (f.act) {
       case 'stand': this.standUp(); return null;
+      case 'chess': return g.chess.start(f.c);
+      case 'board': g.chess.open(); return null;
       case 'toss': {
         const n = f.n;
         const yaw = Math.atan2(n.x - P.pos.x, n.z - P.pos.z);
