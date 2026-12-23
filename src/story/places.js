@@ -50,7 +50,7 @@ export const PLACES = {
   shrine: S(693, 0.14, -1048, 0, { name: 'The temple, Asakusa', r: 9, set: [['slab', {}, -1.1, -0.1]], marks: { ring: { 0: [0.85, -0.05, -0.9], 1: [0.25, -0.5, -0.2], 2: [-1.1, 0.1, 0.7], 3: [1.25, 0.75, -1.7], kai: [-0.15, 1.05, 2.9] } } }),
   // ---- act 2
   fumi: { room: [-972.2, 236.2], x: -972.4, z: 242.65, yaw: 0, name: "Fumi's house, Shimokitazawa", r: 5, set: [['bowls', {}, 0, 0.25]], marks: { table: { 1: [0, -0.62, 0], 0: [-0.92, 0.25, 1.5], kai: [0.88, 0.25, -1.5] }, face: { 0: [0.45, -0.1, -1.2], kai: [-0.5, 0, 1.25] } } },
-  fumiroom: S(-967, 0.15, 235.5, 3.14, { name: "Fumi's back step", set: [['slab', {}, 0, -0.12], ['tin', {}, 0.95, -0.1]] }),
+  fumiroom: { door: [-972.2, 236.2], out: 0.5, side: 1.9, name: "Fumi's front step", r: 6, set: [['slab', {}, 0, -0.12], ['tin', {}, 0.95, -0.1]] },
   lounge: { room: [-270.5, -132.6], x: -265.7, z: -134.6, yaw: 1.57, name: 'Aurum, Akasaka', set: [['lounge', {}]], r: 4 },
   carspot: { car: 1, near: [-268, -146], kind: 'crown', seed: 8, name: 'The black car', stage: S(-269.7, 0.17, -145.5, 4.71) },
   port: S(1161, 0.14, 901, 0, { name: 'Container terminal, Ōi', r: 18 }),

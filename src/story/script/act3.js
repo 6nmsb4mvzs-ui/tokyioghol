@@ -370,7 +370,7 @@ kai>alex: did you know
 alex>: know what?
 kai>alex: what was in the box. six people, alex
 @beat 3
-alex>: i'm at home. on the back step. {loc fumi}
+alex>: i'm at home. on the step outside. {loc fumi}
 @go fumi | Find Alex in Shimokitazawa
 @cut fumiroom alex form=side
 !alex pose=knees

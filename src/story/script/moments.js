@@ -126,7 +126,7 @@ hina: Okay. [writes] Then I'll put that in as well. It's better if it's true.
 
 == x11 | Arakawa's evening | after:m18 before:m25 at:arcade from:19 to:27
 @cut arcade ara form=side
-!ara pose=lean
+!ara pose=pockets
 ara: I've got a daughter your age. I come here because she used to like these machines. She hasn't spoken to me for two years.
 kai: What happened?
 ara: Nothing. That's what happened. I was never there. I was looking for other people's children. [pause] I was good at it, too. I found a lot of them.

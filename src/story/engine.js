@@ -211,7 +211,7 @@ export class Story {
   }
   // the door first, then the place in the room
   moveGoal() { const G = this.goal; if (!G) return; const I = this.g.interiors, W = G.W, inn = W.v && I.inside === W.v; const x = W.v && !inn ? W.gx : W.studio ? W.gx : W.x, z = W.v && !inn ? W.gz : W.studio ? W.gz : W.z, y = W.v && !inn ? W.gy : W.studio ? W.gy : W.y; G.x = x; G.z = z; G.y = y; G.in = inn; const M = this.g.hud.map; if (!M.goal || M.goal.x !== x || M.goal.z !== z) M.goal = { x, z, name: G.name }; }
-  here() { const G = this.goal, P = this.g.player.pos; if (!G) return false; if (G.W.v) return this.g.interiors.inside === G.W.v && (G.o.exact ? hypot(P.x - G.W.x, P.z - G.W.z) < G.r : true); const d = hypot(P.x - G.x, P.z - G.z); G.d = d; if (abs(P.y - G.y) > 4.5 && !G.o.any) return false; return d < G.r; }
+  here() { const G = this.goal, P = this.g.player.pos; if (!G) return false; if (G.W.v && !this.driving) return this.g.interiors.inside === G.W.v && (G.o.exact ? hypot(P.x - G.W.x, P.z - G.W.z) < G.r : true); const d = hypot(P.x - G.x, P.z - G.z); G.d = d; if (abs(P.y - G.y) > 4.5 && !G.o.any) return false; return d < G.r; }
   // the scene that waits at the end of the way is there before one arrives
   stageAhead(place, L, i) { for (let j = i + 1; j < L.length && j < i + 8; j++) { const s = L[j]; if (s.t === 'cut') { if (s.place === place || (PLACES[s.place] && PLACES[place] && PLACES[s.place].like === place)) return s; return null; } if (['go', 'walk', 'run', 'drive', 'race', 'use', 'tour', 'time'].includes(s.t) && s.t !== 'use') return null; } return null; }
   *way(s, L, i, o = {}) {

@@ -133,10 +133,18 @@ export class Director {
   closeAll() { for (const k of [...this.stages.keys()]) this.close(k); }
 
   // ---------------------------------------------------------------- a scene begins and ends
+  // the player's own car, stopped right where the scene is: to the next free space by the kerb
+  carAside(W) {
+    const T = this.g.traffic, M = T.mine, col = this.g.collision; if (!M || hypot(M.x - W.x, M.z - W.z) > 8.5) return; let q = null, bd = 1e9;
+    for (const s of T.spotsNear(W.x, W.z, 80, [])) { const d = hypot(s.x - W.x, s.z - W.z); if (s.meet || String(s.key).startsWith('story:') || d < 10.5 || d > bd) continue; bd = d; q = s; }
+    if (q) { T.spotPose(q); q = { x: q.x, z: q.z, yaw: q.yaw, s: q }; T.removeSpot(q.s); }
+    else for (let r = 11; r < 40 && !q; r += 3) for (let a = 0; a < 6.28 && !q; a += 0.35) { const x = W.x + sin(a) * r, z = W.z + cos(a) * r, y = col.groundAt(x, z, W.y + 2); if (abs(y - W.y) < 1 && !this.g.city.waterAt(x, z) && col.clearance(x, y + 0.8, z, 3) > 2.6) q = { x, z, yaw: a + H }; }
+    if (!q) return; M.x = q.x; M.z = q.z; M.yaw = q.yaw; M.u = M.w = M.r = 0; M.lights = false; const A = M.S.wheel, b = col.baseHeight(q.x, q.z) + 1.5, yf = col.groundAt(q.x + sin(q.yaw) * A.zf, q.z + cos(q.yaw) * A.zf, b), yr = col.groundAt(q.x + sin(q.yaw) * A.zr, q.z + cos(q.yaw) * A.zr, b); M.y = yr - (yf - yr) * A.zr / (A.zf - A.zr); M.pitch = M.pitchG = -atan2(yf - yr, A.zf - A.zr); M.roll = M.rollG = 0; M.place(); T.spotGen++;
+  }
   begin(T, form, who) {
     const g = this.g, P = g.player; this.stage = T; if (form) { const keep = T.form === form && T.who.join() === who.join(); if (!keep) this.people(T, form, who); }
     if (g.interiors.seated) g.interiors.standUp(P); if (g.street.standUp && P.seat && P.seat.street) g.street.standUp(); if (P.seat) P.seat = null; if (g.traffic.drive) g.traffic.leave();
-    const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a);
+    const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a); if (!W.studio && !W.v) this.carAside(W);
     // the player's own place in the world: on the mark (a stage under the ground: by its door)
     if (P.sk && P.sk.on && P.anim.board) P.req.board = false;
     if (W.studio) P.teleport(W.gx, W.gz); else { P.pos.set(p.x, W.y, p.z); P.vel.set(0, 0, 0); P.vy = 0; } P.facing = W.yaw + m[2];
@@ -333,7 +341,9 @@ const SHOTS = {
   ground(D, T, s, n, L) { const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), C = [], f = D.faceDir(a, v3(0, 0, 0)); for (let i = 0; i < 16; i++) for (const r of [1.15, 0.85, 1.5]) { const y = i * PI / 8; C.push({ c: v3(h.x + sin(y) * r, a.baseY + 0.13, h.z + cos(y) * r), s: 1.2 * (sin(y) * f.x + cos(y) * f.z) - abs(r - 1.15) }); } const e = D.best(T, C, [[h, [a]]], { r: 0.1, min: -9, axis: false }); if (!e) return null; const g = v3(0, 0, 0); return { pos: creep(e.c, h, 0.1, 6), aim: () => { a.head(g); g.y += 0.07; return g; }, fov: 40 }; },
   // on a pair of hands (or what is in them)
   hands(D, T, s, n, L) {
-    const a = D.A(s.who[0] || (n === 4 || n === 6 ? 'mio' : 'kai')), b = s.who[1] ? D.A(s.who[1]) : null, p = a.hand(1, v3(0, 0, 0)), q = v3(0, 0, 0); if (n === 6 || n === 4) a.hand(0, p); if (b) { let bd = 9; for (const i of [0, 1]) for (const j of [0, 1]) { a.hand(i, _c); b.hand(j, _d); const d = _c.distanceTo(_d); if (d < bd) { bd = d; p.copy(_c).add(_d).multiplyScalar(0.5); } } }
+    const a = D.A(s.who[0] || (n === 4 || n === 6 ? 'mio' : 'kai')), b = s.who[1] ? D.A(s.who[1]) : null, p = a.hand(1, v3(0, 0, 0)), q = v3(0, 0, 0); if (n === 6 || n === 4) a.hand(0, p); if (b) { let bd = 9; for (const i of [0, 1]) for (const j of [0, 1]) { a.hand(i, _c); b.hand(j, _d); const d = _c.distanceTo(_d); if (d < bd) { bd = d; p.copy(_c).add(_d).multiplyScalar(0.5); } }
+      // the arm is still on its way out when something is being handed over
+      if (D.items.get(a) && D.items.get(a).give) { a.head(p); p.y -= 0.56; p.x += sin(a.yaw) * 0.36; p.z += cos(a.yaw) * 0.36; } }
     return near(D, T, p, b ? 0.72 : 0.5, b ? [a, b] : [a], b ? 30 : 34, () => { if (b) return p; return a.hand(n === 6 || n === 4 ? 0 : 1, q); });
   },
   // the thing it is about
@@ -361,8 +371,8 @@ const SHOTS = {
   row(D, T, s, n, L) { const R = [...L].sort((a, b) => D.loc(T.W, a)[0] - D.loc(T.W, b)[0]).filter((a) => cos(a.yaw - T.W.yaw) < -0.2); if (R.length < 2) return SHOTS.wide(D, T, s, n, L); const P = R.map((a) => a.head(v3(0, 0, 0))), p = v3(0, 0, 0), a = v3(0, 0, 0), y = T.W.yaw + PI, d = max(5, (s.d || 5) * 1.3), A = P[0], B = P[P.length - 1]; return { pos: (t) => { const k = smooth(min(1, t / d)); return p.lerpVectors(A, B, k).add(_a.set(sin(y) * 0.95, 0.02, cos(y) * 0.95)); }, aim: (t) => { const k = smooth(min(1, t / d)); return a.lerpVectors(A, B, k).setY(A.y + (B.y - A.y) * k - 0.06); }, fov: 36, follow: 12 }; },
   // down the corridor, after them
   // through the window of the house, from the garden
-  window(D, T) { const F = T.foc.window; if (!F) return null; const o = v3(0, 0, 0), a = D.w(T.W, 0.62, 4.3, 1.42), b = D.w(T.W, 0.3, 3.35, 1.4); return { pos: (t) => o.lerpVectors(a, b, smooth(min(1, t / 9))), aim: () => F, fov: 35, hand: 1.4 }; },
-  jacket(D, T) { const F = T.foc.jacket; if (!F) return null; const o = v3(0, 0, 0), a = D.w(T.W, 0.5, 2.75, 1.22), b = D.w(T.W, 0.42, 2.5, 1.18); return { pos: (t) => o.lerpVectors(a, b, smooth(min(1, t / 8))), aim: () => F, fov: 27, hand: 1.2 }; },
+  window(D, T) { const F = T.foc.window; if (!F) return null; const o = v3(0, 0, 0), a = D.w(T.W, 0.3, 4.3, 1.5), b = D.w(T.W, 0.02, 3.2, 1.46); return { pos: (t) => o.lerpVectors(a, b, smooth(min(1, t / 9))), aim: () => F, fov: 35, hand: 1.4 }; },
+  jacket(D, T) { const F = T.foc.jacket; if (!F) return null; const o = v3(0, 0, 0), a = D.w(T.W, 0.42, 2.15, 1.34), b = D.w(T.W, 0.34, 1.86, 1.28); return { pos: (t) => o.lerpVectors(a, b, smooth(min(1, t / 8))), aim: () => F, fov: 40, hand: 1.2 }; },
   corridor(D, T, s, n, L) { const K = L[0], h = K.head(v3(0, 0, 0)), y = K.yaw, o = v3(0, 0, 0), a = v3(h.x + sin(y) * 6, h.y - 0.1, h.z + cos(y) * 6); return { pos: (t) => o.set(h.x - sin(y) * (1.35 - 0.1 * t), h.y + 0.05, h.z - cos(y) * (1.35 - 0.1 * t)), aim: () => a, fovAt: (t) => 46 + 3.2 * t, fov: 46, hand: 2 }; },
   crowd(D, T, s, n, L) { return group(D, T, L, [4.6, 3.8, 3, 2.3], [1.9, 2.3, 1.5], 50, 0, s); },
 };
