@@ -34,17 +34,19 @@ export class Climate {
     h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0;
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
   }
-  // 's' fine, 'c' dull, 'r' wet (the rare snow of the winter months comes down as thin rain)
+  // 's' fine, 'c' dull, 'r' wet, 'n' the rare snow of the winter months
   type(d) {
     if (d < 0) return this.type(0);
     for (let i = this.types.length; i <= d; i++) {
       if (i && this.r(i, 1) < STAY) { this.types.push(this.types[i - 1]); continue; }
       const p = DAYS[monthOf(i)];
       let q = this.r(i, 2) * (p[0] + p[1] + p[2] + p[3]);
-      this.types.push((q -= p[0]) < 0 ? 's' : (q -= p[1]) < 0 ? 'c' : 'r');
+      this.types.push((q -= p[0]) < 0 ? 's' : (q -= p[1]) < 0 ? 'c' : (q -= p[2]) < 0 || !p[3] ? 'r' : 'n');
     }
     return this.types[d];
   }
+  // a day of snow, asked for (the season chosen by hand)
+  snowOn(d) { this.type(d); this.types[d] = 'n'; this.plans.delete(d); }
   // the day's weather, hour by hour: [from, state, how much of it 0..1]
   plan(d) {
     let P = this.plans.get(d);
@@ -61,6 +63,9 @@ export class Climate {
       P.push([0, 'cloudy', 0.4 + r(3) * 0.6]);
       if (r(4) < FOG[m] / (LEN[m] * DAYS[m][1] / 100)) { P[0] = [0, 'mist', 0.6 + r(9) * 0.4]; P.push([7 + r(5) * 3, 'cloudy', 0.5]); }
       else if (r(4) > 0.72) { const a = 3 + r(5) * 16; P.push([a, 'drizzle', 0.3 + r(6) * 0.4], [a + 1 + r(7) * 2.5, 'cloudy', 0.7]); }
+    } else if (t === 'n') {
+      // snow out of a grey sky, for hours
+      const a = r(4) * 8, l = 6 + r(5) * 8; P.push([0, 'cloudy', 0.9], [a, 'snow', 0.4 + r(6) * 0.6], [Math.min(23, a + l), 'cloudy', 0.5]);
     } else {
       // a wet day: clouds, thin rain, the rain itself, thin rain again, clouds
       const on = this.type(d - 1) === 'r' && r(3) < 0.5, l = 5 + r(4) * 10, a = on ? 0 : 1 + r(5) * Math.max(1, 21 - l);

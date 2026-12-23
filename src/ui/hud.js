@@ -7,7 +7,7 @@ import { svgIcon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
-const WEATHER = { clear: ['Clear', 'clear'], cloudy: ['Cloudy', 'cloud'], rain: ['Rain', 'umbrella'], storm: ['Storm', 'umbrella'], mist: ['Mist', 'cloud'], drizzle: ['Drizzle', 'umbrella'] };
+const WEATHER = { clear: ['Clear', 'clear'], cloudy: ['Cloudy', 'cloud'], rain: ['Rain', 'umbrella'], storm: ['Storm', 'umbrella'], mist: ['Mist', 'cloud'], drizzle: ['Drizzle', 'umbrella'], snow: ['Snow', 'snow'] };
 const K = (k) => `<kbd>${k}</kbd>`;
 // the hint line, by what the player is doing
 const HINTS = {
@@ -344,6 +344,7 @@ export class HUD {
       const v = e.target.value;
       if (v === 'auto') { g.weather.auto = true; g.weather.haste = 8; } else { g.weather.auto = false; g.weather.choose(v); }
     });
+    $('s-season').addEventListener('change', (e) => { g.setSeason(e.target.value); $('s-weather').value = g.weather.auto ? 'auto' : g.weather.state; });
     $('s-fps').addEventListener('change', (e) => { S.showFps = e.target.checked; $('fps').style.display = S.showFps ? 'block' : 'none'; g.saveSettings(); });
     $('s-hints').addEventListener('change', (e) => { this.hintsOff = !e.target.checked; localStorage.setItem('tn-hints', this.hintsOff ? 'off' : 'on'); });
   }
@@ -361,6 +362,7 @@ export class HUD {
     set('s-lights', S.lights); set('s-fov', S.fov); set('s-sens', S.sens); set('s-invert', S.invertY, 'check');
     set('s-volume', S.volume); set('s-timespeed', S.timeSpeed); set('s-draw', S.draw);
     $('s-time').value = this.g.tod.hours; $('s-time-v').textContent = this.g.tod.label();
+    $('s-season').value = this.g.season();
     $('s-weather').value = this.g.weather.auto ? 'auto' : this.g.weather.state;
     $('s-fps').checked = !!S.showFps;
     $('s-hints').checked = !this.hintsOff;

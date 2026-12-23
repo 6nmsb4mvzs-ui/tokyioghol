@@ -83,7 +83,9 @@ function patch(shader, depth) {
         lt4.a *= 1.0 + ml * (vLK.x == 3.0 ? 0.16 : 0.28);
         if (vLK.w > 0.97) discard;
         ${depth ? '' : `// (a tuft seen from the edge would be a hard line: it fades out)
-        if (vEdge > 0.5) lt4.a *= smoothstep(0.05, 0.34, abs(dot(normalize(cross(dFdx(vWp), dFdy(vWp))), normalize(cameraPosition - vWp))));`}
+        if (vEdge > 0.5) lt4.a *= smoothstep(0.05, 0.34, abs(dot(normalize(cross(dFdx(vWp), dFdy(vWp))), normalize(cameraPosition - vWp))));
+        // (nor does one hang right before the eye)
+        lt4.a *= smoothstep(0.45, 1.5, distance(cameraPosition, vWp));`}
       }`;
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D uLeaf; uniform sampler2D uFar; uniform sampler2DArray uAlbedoArr; uniform float uWet; uniform float uSnow; uniform float uNight;

@@ -16,6 +16,7 @@ import { Music, styleFor } from './music.js';
 import { TransitSound } from './transit.js';
 import { CarSound } from './cars.js';
 import { AnimalSound } from './animals.js';
+import { ParkSound } from './park.js';
 import { CrowdSound } from './crowd.js';
 import { PlayerSound } from './player.js';
 import { AudioPerception } from './perception.js';
@@ -114,6 +115,7 @@ export class Audio {
     this.tr = new TransitSound(this);
     this.cars = new CarSound(this);
     this.animals = new AnimalSound(this);
+    this.park = new ParkSound(this);
     this.crowd = new CrowdSound(this);
     this.pl = new PlayerSound(this);
     this.fx = new AudioPerception(this);
@@ -290,6 +292,7 @@ export class Audio {
     this.tr.update(dt, g);
     this.cars.update(dt, g);
     this.animals.update(dt, g);
+    this.park.update(dt, g);
     this.crowd.update(dt, g);
     // thunder
     if (g.weather.thunderAt !== undefined) {

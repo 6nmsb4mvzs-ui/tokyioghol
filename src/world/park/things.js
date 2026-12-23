@@ -69,7 +69,8 @@ const T = {
   camera: [6, 0, (mb) => { mb.mat(L.I_RUBBER); PLAIN(mb, '#1f2124').rbox(-0.068, -0.045, -0.025, 0.068, 0.045, 0.025, 0.012, 2, 0.006, true); mb.box(-0.022, 0.045, -0.02, 0.022, 0.065, 0.02); mb.mat(L.METAL).hex('#b9bdbf').box(-0.066, 0.03, -0.0255, 0.066, 0.045, 0.0255); mb.hex('#17181a').zcyl(0, -0.004, 0.02, 0.08, 0.034, 14); mb.hex('#3f4a5c').zcyl(0, -0.004, 0.079, 0.0815, 0.026, 12); }],
   stool: [10, 1, (mb) => { // a folding seat, 0.44 high
     mb.mat(L.METAL); PLAIN(mb, '#4a4f54'); for (const s of [-1, 1]) for (const k of [-1, 1]) mb.rod(s * 0.18, 0, k * 0.17, s * 0.18, 0.43, -k * 0.17, 0.009, 0.009, 6); for (const k of [-1, 1]) mb.rod(-0.18, 0.43, k * 0.17, 0.18, 0.43, k * 0.17, 0.01, 0.01, 6); TINT(mb).mat(L.I_FABRIC); mb.box(-0.17, 0.43, -0.18, 0.17, 0.443, 0.18, { bottom: true }); }],
-  bag: [14, 0, (mb) => { mb.mat(L.I_FABRIC); TINT(mb).blob(0, 0.13, 0, 0.15, 0.16, 0.1, 12, 8, 0.05, 4); mb.mat(L.I_RUBBER); PLAIN(mb, '#2a2b2e').tube([[-0.05, 0.26, 0.02], [-0.03, 0.33, 0.02], [0.03, 0.33, 0.02], [0.05, 0.26, 0.02]], 0.007, 5); mb.rbox(-0.09, 0.03, 0.08, 0.09, 0.14, 0.115, 0.02, 2, 0.01, true); }],
+  // a rucksack set down: a body that sags a little, a pocket in front, a flap, the loop on top
+  bag: [14, 0, (mb) => { mb.mat(L.I_FABRIC); TINT(mb).rbox(-0.14, 0, -0.08, 0.14, 0.34, 0.08, 0.055, 3, 0.02, true); mb.rbox(-0.11, 0.03, 0.06, 0.11, 0.19, 0.125, 0.025, 2, 0.01, true); mb.mat(L.I_RUBBER); PLAIN(mb, '#2a2b2e').tube([[-0.05, 0.33, -0.03], [-0.035, 0.375, -0.03], [0.035, 0.375, -0.03], [0.05, 0.33, -0.03]], 0.008, 5); mb.tube([[-0.13, 0.225, 0.06], [0, 0.235, 0.088], [0.13, 0.225, 0.06]], 0.005, 4); }],
   icecream: [8, 0, (mb) => { mb.mat(L.I_GRAIN); PLAIN(mb, '#d6a25c').lathe(0, -0.05, 0, [[0.002, 0], [0.026, 0.1], [0.027, 0.105]], 10); TINT(mb).mat(L.WHITE).blob(0, 0.065, 0, 0.034, 0.03, 0.034, 10, 6, 0.06, 2); }],
 };
 export const KINDS = Object.keys(T);

@@ -15,11 +15,11 @@ import { MeshBuilder } from '../../gfx/builder.js';
 import { L } from '../../gfx/textures.js';
 
 const TAU = Math.PI * 2;
-const R_MAIN = 0, R_STRIPE = 1, R_PA = 2, R_PB = 3, R_UNDER = 4, R_FIXED = 5, R_BEAK = 6;
+export const R_MAIN = 0, R_STRIPE = 1, R_PA = 2, R_PB = 3, R_UNDER = 4, R_FIXED = 5, R_BEAK = 6;
 
 // ---------------------------------------------------------------- geometry helpers
 // One face (3 or 4 points) facing away from `c` (a point inside the part), coat region reg.
-function face(mb, pts, c, reg) {
+export function face(mb, pts, c, reg) {
   const [a, b, d] = [pts[0], pts[1], pts[pts.length - 1]];
   let nx = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]);
   let ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]);
@@ -37,7 +37,7 @@ function face(mb, pts, c, reg) {
   for (let k = 1; k < pts.length - 1; k++) mb.tri(i0, i0 + k, i0 + k + 1);
 }
 // both sides of a thin flat face
-function face2(mb, pts, reg) {
+export function face2(mb, pts, reg) {
   face(mb, pts, null, reg);
   face(mb, pts.slice().reverse(), null, reg);
 }
@@ -46,7 +46,7 @@ function face2(mb, pts, reg) {
 // ends are capped. reg(i, j) is the region of the face between ring i and i + 1 on side j
 // (0 the top, counting round over the left side; seg / 2 the bottom). map(p) moves the result
 // into the part's frame (legs hang down -y).
-function loft(mb, rings, seg, reg, map = (p) => p, capA = R_MAIN, capB = R_MAIN) {
+export function loft(mb, rings, seg, reg, map = (p) => p, capA = R_MAIN, capB = R_MAIN) {
   const P = rings.map(([z, cy, rx, ry]) => {
     const out = [];
     for (let j = 0; j < seg; j++) { const a = (j - 0.5) * TAU / seg; out.push(map([rx * Math.sin(a), cy + ry * Math.cos(a), z])); }
@@ -68,7 +68,7 @@ function loft(mb, rings, seg, reg, map = (p) => p, capA = R_MAIN, capB = R_MAIN)
 const legMap = (p) => [p[0], -p[2], p[1]];   // a tube along +z hung down -y (its cy leans forward)
 const mirrorX = (pts) => pts.map((p) => [-p[0], p[1], p[2]]);
 
-function part(build) {
+export function part(build) {
   const mb = new MeshBuilder(1024);
   mb.reset().mat(L.WHITE).white();
   build(mb);

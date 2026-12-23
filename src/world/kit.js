@@ -417,7 +417,7 @@ export class BuildCtx {
   // A light source: shows as point light when near + ground pool + halo
   light(x, y, z, color, inten, range, thr, o = {}) {
     const c = typeof color === 'string' ? lin(color) : color;
-    this.lights.push({ x, y: this.liftFn ? y + this.liftFn(x, y, z) : y, z, r: c.r, g: c.g, b: c.b, i: inten, range, thr, always: !!o.always });
+    this.lights.push({ x, y: this.liftFn ? y + this.liftFn(x, y, z) : y, z, r: c.r, g: c.g, b: c.b, i: inten, k: o.gain || 1, range, thr, always: !!o.always });
     const groundY = o.groundY !== undefined ? o.groundY : 0.16;
     if (o.pool !== 0) {
       const rad = o.pool || range * 0.55, pi = (o.poolI || 0.3) * Math.min(1.6, inten / 3);

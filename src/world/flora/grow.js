@@ -44,7 +44,7 @@ export class Geo {
       const ring = [];
       for (let k = 0; k <= sides; k++) {
         const a = (k / sides) * T, ca = Math.cos(a), sa = Math.sin(a), n = [s[0] * ca + t[0] * sa, s[1] * ca + t[1] * sa, s[2] * ca + t[2] * sa];
-        const R = P[i][3] * (o.flare && i < 2 ? 1 + o.flare[i] * Math.max(0, Math.cos(a * o.roots + o.ph)) : 1);
+        const R = P[i][3] * (o.flare && i < o.flare.length ? 1 + o.flare[i] * Math.max(0, Math.cos(a * o.roots + o.ph)) : 1);
         ring.push(this.v([P[i][0] + n[0] * R, P[i][1] + n[1] * R, P[i][2] + n[2] * R], n, (k / sides) * Math.max(1, Math.round(P[0][3] * 5)), v * 0.55, [P[i][0], P[i][1], P[i][2]], 0, K.bark, 0, o.ao || 1, o.sw ? o.sw(P[i]) : 0));
       }
       if (prev) for (let k = 0; k < sides; k++) this.i.push(prev[k], ring[k], prev[k + 1], prev[k + 1], ring[k], ring[k + 1]);
@@ -73,7 +73,7 @@ export const SPECIES = {
   street: { n: 3, H: 7.4, hb: 2.7, R: 1.95, r0: 0.13, prof: (t) => Math.sin(Math.PI * (0.2 + 0.68 * t)) * 1.0, lobes: [11, 1.12, 0.98], cards: 9, size: 1.0, up: 1.05, habit: 'mast', cell: 'fine', roots: 4, slim: 1 },
   avenue: { n: 2, H: 8.6, hb: 2.8, R: 1.75, r0: 0.15, prof: (t) => (1 - t) ** 0.6 * 0.95 + 0.14, lobes: [12, 0.98, 1.0], cards: 8, size: 1.02, up: 1.05, habit: 'mast', cell: 'ginkgo', roots: 4, slim: 1 },
   // garden trees, clipped in clouds
-  niwaki: { n: 3, H: 3.3, hb: 0.9, R: 1.55, r0: 0.12, prof: (t) => 1.05 - 0.6 * t, lobes: [8, 0.68, 0.42], cards: 8, size: 0.92, up: 0.25, habit: 'pads', cell: 'needle', ever: 1, roots: 4, lean: 1.7 },
+  niwaki: { n: 3, H: 3.3, hb: 0.9, R: 1.55, r0: 0.12, prof: (t) => 1.05 - 0.6 * t, lobes: [8, 0.68, 0.42], cards: 8, size: 0.92, up: 0.25, habit: 'pads', cell: 'needle', ever: 1, roots: 4, lean: 1.7, low: 0.55 },
 };
 
 const bez = (a, b, c, t) => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1], u * u * a[2] + 2 * u * t * b[2] + t * t * c[2]]; };
@@ -89,12 +89,18 @@ export function growTree(name, k) {
   const tr0 = tr(0), at = (y) => { const p = tr(y); return [p[0] - tr0[0], y, p[2] - tr0[2]]; };
   const rad = (y) => { const t = clamp(y / top, 0, 1); return S.r0 * (S.habit === 'mast' ? (1 - t) ** 0.85 * 0.92 + 0.08 : S.habit === 'pads' ? 1 - 0.72 * t : 1 - 0.42 * t); };
   const sw = (p) => 0.45 * clamp(p[1] / H, 0, 1) ** 1.6;
-  const trunk = (n) => { const P = [[...at(-0.12), rad(0) * 1.45], [...at(0.32), rad(0.3) * 1.1]]; P[0][0] = P[1][0] * 0.2; P[0][2] = P[1][2] * 0.2; for (let i = 1; i <= n; i++) { const y = 0.32 + (top - 0.32) * (i / n); P.push([...at(y), rad(y)]); } return P; };
-  g0.tube(trunk(S.habit === 'mast' ? 7 : 6), name === 'cedar' || S.r0 > 0.25 ? 8 : 6, { flare: [0.75, 0.16], roots: S.roots, ph: r.next() * T, sw, cap: S.habit !== 'fork' });
+  const ph0 = r.next() * T;
+  const trunk = (n) => { const P = [[...at(-0.14), rad(0) * 1.55], ...(n > 4 ? [[...at(0.07), rad(0) * 1.3]] : []), [...at(0.36), rad(0.3) * 1.08]]; const l = P.length - 1; for (let i = 0; i < l; i++) { P[i][0] = P[l][0] * 0.2; P[i][2] = P[l][2] * 0.2; } for (let i = 1; i <= n; i++) { const y = 0.36 + (top - 0.36) * (i / n); P.push([...at(y), rad(y)]); } return P; };
+  g0.tube(trunk(S.habit === 'mast' ? 7 : 6), name === 'cedar' || S.r0 > 0.25 ? 8 : 6, { flare: [0.7, 0.42, 0.12], roots: S.roots, ph: ph0, sw, cap: S.habit !== 'fork' });
   g1.tube(trunk(S.habit === 'mast' ? 3 : 3), 5, { flare: [0.3, 0.05], roots: 4, ph: 0, sw });
   const TP = trunk(5); for (let i = 1; i < TP.length; i++) sticks.push([...TP[i - 1], ...TP[i]]);
   // roots that show above the ground
-  if (S.r0 > 0.22) for (let i = 0; i < S.roots; i++) { const a = (i / S.roots) * T + r.range(-0.3, 0.3), l = S.r0 * r.range(2.6, 5.2), b = a + r.range(-0.5, 0.5), q = S.r0 * r.range(0.24, 0.36); g0.tube([[Math.cos(a) * S.r0 * 0.7, 0.2, Math.sin(a) * S.r0 * 0.7, q * 1.2], [Math.cos(a) * l * 0.55, 0.05, Math.sin(a) * l * 0.55, q * 0.85], [Math.cos(b) * l, -0.08, Math.sin(b) * l, q * 0.4]], 4); }
+  if (S.r0 > 0.22) for (let i = 0; i < S.roots; i++) {
+    // (each runs out of a fold of the foot, bends, dips and goes under)
+    const a = (i * T - ph0) / S.roots - Math.PI / 2 + r.range(-0.15, 0.15), l = S.r0 * r.range(2.5, 4.8), w = r.range(-0.55, 0.55), q = S.r0 * r.range(0.3, 0.42), P = [], n = 5;
+    for (let k = 0; k <= n; k++) { const t = k / n, d = S.r0 * 0.75 + (l - S.r0 * 0.75) * t, b = a + w * t * t + Math.sin(t * 5 + i * 2.1) * 0.09 * t; P.push([Math.cos(b) * d, 0.3 * S.r0 * (1 - t) ** 2 + 0.035 * Math.sin(t * 7 + i) * (1 - t) - 0.075 * t - q * 0.25 * t, Math.sin(b) * d, q * (1 - 0.72 * t)]); }
+    g0.tube(P, 5, { ao: 1.35 });
+  }
 
   // the tufts: where the crown's lobes sit
   const [nl, lr, fl] = S.lobes, L = [], y0 = hb + lr * fl * 0.55, y1 = H - lr * fl * 0.75, off = r.next() * T;
@@ -127,7 +133,7 @@ export function growTree(name, k) {
     }
   }
   // the leaves
-  const cards = [], cell = C[S.cell], kind = S.ever ? K.ever : K.leaf;
+  const LOW = S.low === undefined ? (S.H > 7 ? 2.45 : 1.95) : S.low, cards = [], cell = C[S.cell], kind = S.ever ? K.ever : K.leaf;
   const put = (g, l, m, size, far) => {
     const off = r.next() * T;
     for (let i = 0; i < m; i++) {
@@ -141,6 +147,8 @@ export function growTree(name, k) {
       const ax = nrm(cross(Math.abs(N[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], N)), ay = cross(N, ax);
       const z = l.r * size * r.range(0.82, 1.15), ro = S.cell === 'frond' ? r.range(-0.35, 0.35) : S.cell === 'needle' ? r.range(-0.3, 0.3) : r.next() * T, co = Math.cos(ro) * z, si = Math.sin(ro) * z;
       const A = [ax[0] * co + ay[0] * si, ax[1] * co + ay[1] * si, ax[2] * co + ay[2] * si], B = [ay[0] * co - ax[0] * si, ay[1] * co - ax[1] * si, ay[2] * co - ax[2] * si];
+      // no spray hangs into the way of people under the tree: it sits higher, a little drawn in
+      const lo = c[1] - Math.abs(A[1]) - Math.abs(B[1]) * 0.86; if (lo < LOW) { const u = LOW - lo; c[1] += u; if (u > l.ry * 0.7) { c[0] += (l.c[0] - c[0]) * 0.35; c[2] += (l.c[2] - c[2]) * 0.35; } }
       // how much light gets there: outside and on top the most
       const rel = [c[0] - mid[0], c[1] - mid[1], c[2] - mid[2]], o = clamp(Math.hypot(rel[0] / R, rel[1] / ((y1 - y0) * 0.75), rel[2] / R), 0, 1);
       const ao = clamp(0.3 + 0.42 * o + 0.3 * (d[1] * 0.5 + 0.5) + 0.12 * (rel[1] / (y1 - y0)), 0.26, 1.06);
@@ -153,7 +161,7 @@ export function growTree(name, k) {
   // hanging strands
   if (S.strand) for (const l of L) for (const [g, m, zk] of [[g0, 7, 1], [g1, 3, 1.7]]) for (let i = 0; i < m; i++) {
     const a = (i / m) * T + r.next(), e = r.range(0.6, 1.05), ox = l.c[0] - mid[0], oz = l.c[2] - mid[2], ol = Math.hypot(ox, oz) || 1;
-    const x = l.c[0] + Math.cos(a) * l.r * e * 0.8 + (ox / ol) * 0.35, z = l.c[2] + Math.sin(a) * l.r * e * 0.8 + (oz / ol) * 0.35, h = Math.min(l.c[1] - 0.5, r.range(2.4, 4.2)), w = r.range(0.62, 0.95) * zk, b = Math.atan2(oz, ox) + Math.PI / 2 + r.range(-0.7, 0.7);
+    const x = l.c[0] + Math.cos(a) * l.r * e * 0.8 + (ox / ol) * 0.35, z = l.c[2] + Math.sin(a) * l.r * e * 0.8 + (oz / ol) * 0.35, h = Math.min(l.c[1] - 0.95, r.range(2.4, 4.2)), w = r.range(0.62, 0.95) * zk, b = Math.atan2(oz, ox) + Math.PI / 2 + r.range(-0.7, 0.7);
     const c = [x, l.c[1] + 0.25 - h / 2, z], nn = nrm([ox / ol + Math.cos(a) * 0.4, 0.45, oz / ol + Math.sin(a) * 0.4]);
     g.card(c, [Math.cos(b) * w, 0, Math.sin(b) * w], [0, h / 2, 0], nn, C[S.strand], { k: K.leaf, r: r.next(), ao: 0.92, aoB: 0.85, sw: 0.75, round: 0.2 });
     if (g === g0) cards.push([x, l.c[1] + 0.25 - h / 2, h * 0.9, 0, z, 0.8, C[S.strand]]);
@@ -228,7 +236,8 @@ export const PLANTS = {
   // lying flat: on the water, on the ground
   pads: { n: 1, d: 110, R: 0.9, h: 0.05, f: () => { const g = G(); g.card([0, 0, 0], [0.95, 0, 0], [0, 0, -0.95], [0, 1, 0], C.pad, { k: K.ever, r: 0, ao: 1, sw: 0, flatN: 1 }); return [g, g]; } },
   lotus: { n: 1, d: 80, R: 0.3, h: 0.3, f: () => { const r = new RNG(211); return [stand(G(), C.lotus, 0.46, 0.36, 3, { r, sw: 0, dark: 0.9 }), stand(G(), C.lotus, 0.46, 0.36, 1, { r, sw: 0, dark: 0.9 })]; } },
-  leaves: { n: 1, d: 55, R: 0.9, h: 0.03, f: () => { const g = G(); g.card([0, 0.012, 0], [0.9, 0, 0], [0, 0.02, -0.9], [0, 1, 0], C.litter, { k: K.ever, r: 0, ao: 1, sw: 0, flatN: 1 }); return [g, g]; } },
+  leaves: { n: 1, d: 55, R: 0.9, h: 0.03, f: () => { const g = G(); g.card([0, 0.012, 0], [0.45, 0, 0], [0, 0.02, -0.9], [0, 1, 0], C.litter, { k: K.ever, r: 0, ao: 1, sw: 0, flatN: 1 }); for (let i = 0; i < 4; i++) g.uv[i * 2] *= 0.5; return [g, g]; } },
+  fallen: { n: 1, d: 45, R: 0.75, h: 0.03, f: () => { const g = G(); g.card([0, 0.012, 0], [0.36, 0, 0], [0, 0.02, -0.72], [0, 1, 0], C.litter, { k: K.ever, r: 0, ao: 1, sw: 0, flatN: 1 }); for (let i = 0; i < 4; i++) g.uv[i * 2] = 0.5 + g.uv[i * 2] * 0.5; return [g, g]; } },
   clover: { n: 1, d: 45, R: 0.7, h: 0.05, f: () => { const g = G(); g.card([0, 0.03, 0], [0.75, 0.02, 0], [0, 0.02, -0.75], [0, 1, 0], C.clover, { k: K.ever, r: 0, ao: 1, sw: 0, flatN: 1 }); return [g, g]; } },
   // climbing plants: a panel 1 x 1 m hung on whatever carries them, a little off it, uneven
   ivy: { n: 2, d: 120, R: 0.6, h: 1, f: (k) => { const r = new RNG(221 + k), g = G(), g1 = G(); for (let i = 0; i < 5; i++) g.card([r.range(-0.2, 0.2), 0.5 + r.range(-0.2, 0.2), 0.04 + r.next() * 0.1], [0.5, 0, r.range(-0.14, 0.14)], [0, 0.5, r.range(-0.1, 0.1)], [0, 0.5, 0.86], C.ivy, { k: K.ever, r: r.next(), ao: r.range(0.75, 1.05), sw: 0.1, round: 0.4 }); g1.card([0, 0.5, 0.08], [0.62, 0, 0], [0, 0.62, 0], [0, 0.5, 0.86], C.ivy, { k: K.ever, r: 0, ao: 0.95, sw: 0.1, round: 0.4 }); return [g, g1]; } },

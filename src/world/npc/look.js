@@ -228,7 +228,7 @@ export function makeLook(closet, r, style, o = {}) {
     wear[slot] = h; h.used++; on.push(info(h.it));
     return h;
   };
-  const wet = o.rain > 0.3, dressy = sex && r() < st.dress * (wet ? 0.4 : 1), skirt = sex && r() < st.skirt * (wet ? 0.6 : 1);
+  const cold = o.cold || 0, wet = o.rain > 0.3 || cold > 0.6, dressy = sex && !o.sport && r() < st.dress * (wet ? 0.4 : 1) * (1 - cold * 0.7), skirt = sex && !o.sport && r() < st.skirt * (wet ? 0.6 : 1) * (1 - cold * 0.5);
   if (dressy) take('top', (c) => !!CUTS[c].dress);
   if (!wear.top) {
     take('top', (c) => !CUTS[c].dress && !(style === 'worker' && c === 'tank'), true);
@@ -238,6 +238,8 @@ export function makeLook(closet, r, style, o = {}) {
   // a second layer: not over something as thick as itself
   let pO = st.out * (wet ? 1.5 : 1) * (o.night ? 1.15 : 1) * (thin ? 1.15 : 1);
   if (cover === 'hoodie' || cover === 'hoodc') pO *= 0.3; else if (cover === 'crew' || cover === 'knit' || cover === 'knitc') pO *= 0.45;
+  if (cold > 0.3) pO = Math.max(pO, cold * 0.95) * (thin && cold > 0.6 ? 1.1 : 1); else if (o.warm && !wet) pO *= 0.12;
+  if (o.sport) pO *= 0.15 + 0.4 * cold;
   if (r() < pO) take('outer', (c) => !(CUTS[cover].thick && CUTS[c].tier < 2));
   const low = wear.bottom ? wear.bottom.it.sh : cover, bare = !!BARE[low];
   take('shoes', (c) => !(TALL[c] && !bare && low !== 'slip' && low !== 'slim' && low !== 'midi') && !(c === 'clog' && wet), true);
@@ -261,8 +263,8 @@ export function makeLook(closet, r, style, o = {}) {
   // bracelets only on bare wrists; rings show with any sleeve
   if (!wear.outer && (thin || ['tee', 'boxy', 'shirtss'].includes(cover)) && r() < J[2] * 1.5 && !(wear.arms && wear.arms.it.sh === 'armw')) take('wrist');
   if (r() < J[3] && !(wear.arms && wear.arms.it.sh === 'gloves')) take('ring');
-  const umbrella = wet ? r() < 0.8 : o.rain > 0.1 && r() < 0.4;
-  if (r() < st.bag) take('bag');
+  const umbrella = o.free ? false : o.rain > 0.3 ? r() < 0.8 : o.rain > 0.1 && r() < 0.4;
+  if (!o.free && r() < st.bag) take('bag');
   const strap = wear.bag && wear.bag.it.sh !== 'backpack';
 
   // the person
@@ -283,8 +285,8 @@ export function makeLook(closet, r, style, o = {}) {
   let carry = 0;
   if (helmet) props.push(['helmet', vary(r, one(r, ['#e6e4dc', '#e6e4dc', '#e2c23a', '#3c62a8']), 0.03), 0x222222]);
   if (umbrella) props.push(['umbrella', vary(r, one(r, ['#d8dde0', '#d8dde0', '#c9d3d8', '#1a1a1c', '#1f2a44', '#3a3a3f', '#5e2230', '#2f4a36', '#d6a8b8']), 0.04), 0x9aa0a4]);
-  else if (st.board && r() < st.board) { props.push(['board', vary(r, one(r, ['#1c1c1e', '#d8d2c4', '#9c2f2c', '#2c4ea0', '#c4972f', '#6a4a33']), 0.05), 0x1a1a1c]); carry = 1; }
-  else if (!wear.bag && r() < (style === 'older' ? 0.4 : 0.16)) { const big = r() < 0.7; props.push([big ? 'shopper' : 'handbag', vary(r, one(r, big ? ['#e4e0d6', '#c9a87c', '#1c1c1e', '#d99aae', '#3a5a88'] : ['#1c1c1e', '#6a4a33', '#8c2f34', '#c9b79a']), 0.04), one(r, [0x222224, 0x8a8a8c, 0xc8c2b4])]); carry = 1; }
+  else if (!o.free && st.board && r() < st.board) { props.push(['board', vary(r, one(r, ['#1c1c1e', '#d8d2c4', '#9c2f2c', '#2c4ea0', '#c4972f', '#6a4a33']), 0.05), 0x1a1a1c]); carry = 1; }
+  else if (!o.free && !wear.bag && r() < (style === 'older' ? 0.4 : 0.16)) { const big = r() < 0.7; props.push([big ? 'shopper' : 'handbag', vary(r, one(r, big ? ['#e4e0d6', '#c9a87c', '#1c1c1e', '#d99aae', '#3a5a88'] : ['#1c1c1e', '#6a4a33', '#8c2f34', '#c9b79a']), 0.04), one(r, [0x222224, 0x8a8a8c, 0xc8c2b4])]); carry = 1; }
   if (r() < (style === 'older' ? 0.2 : st.quiet ? 0.12 : 0.07)) props.push(['mask', vary(r, one(r, ['#eceae6', '#eceae6', '#1b1b1d', '#b9bcc0', '#e0c0c8']), 0.02), 0]);
   if (!wear.hat && !helmet && !wear.glasses && !st.quiet && r() < 0.09) props.push(['headphones', vary(r, one(r, ['#1c1c1e', '#e4e2dc', '#8a8c90', '#b0382f']), 0.04), 0x2a2a2c]);
   const hoodie = wear.outer ? wear.outer.it.sh : cover, hood = !helmet && !wear.hat && ['zip', 'zipc', 'hoodie', 'hoodc', 'parka'].includes(hoodie) && HAIR[hair].hat && r() < (wet && !umbrella ? 0.85 : style === 'alt' || style === 'street' || style === 'skate' ? 0.22 : 0.06);

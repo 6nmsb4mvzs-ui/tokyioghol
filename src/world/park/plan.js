@@ -10,7 +10,7 @@ export class Plan {
   constructor(kind, blk, seed) {
     const r = { x0: blk.x0 + blk.sw.w, z0: blk.z0 + blk.sw.n, x1: blk.x1 - blk.sw.e, z1: blk.z1 - blk.sw.s };
     this.kind = kind; this.r = r; this.blk = blk; this.map = new ParkMap(kind, r, seed); this.seed = seed; this.rng = new RNG(seed ^ 0x51ab);
-    this.items = []; this.trees = []; this.woods = []; this.rows = []; this.gates = []; this.places = []; this.taken = new Map(); this.boards = 0; this.decks = [];
+    this.items = []; this.trees = []; this.woods = []; this.rows = []; this.gates = []; this.places = []; this.taken = new Map(); this.boards = 0; this.decks = []; this.glades = [];
   }
   at(x, z, yaw, lx, lz) { const c = Math.cos(yaw), s = Math.sin(yaw); return [x + lx * c + lz * s, z - lx * s + lz * c]; }
   path(pts, w, kind = 'foot', o = {}) { const c = o.straight ? pts : curve(pts, 2, o.closed); return this.map.path(c, w, kind, o); }
@@ -72,12 +72,12 @@ export class Plan {
   wood(x0, z0, x1, z1, kinds, o = {}) { this.woods.push({ x0, z0, x1, z1, kinds, step: 6, dens: 0.85, ...o }); return this; }
   // its floor: earth and leaves, thinning out to the edges
   woodFloor(x0, z0, x1, z1, k = 1, fade = 9) { const S = this.seed; this.map.ground(x0, z0, x1, z1, (x, z, c) => { const e = Math.min(x - x0, x1 - x, z - z0, z1 - z), n = fbm(x * 0.032, z * 0.032, 3, S + 3); return Math.max(c, Math.min(1, smoothstep(-fade * 0.2, fade, e + (n - 0.56) * 46) * (0.6 + n * 0.62) * k)); }); return this; }
-  meadow(x, z, rx, rz, v = 0.52) { const S = this.seed; this.map.ground(x - rx, z - rz, x + rx, z + rz, (X, Z, c) => { const d = 1 - Math.hypot((X - x) / rx, (Z - z) / rz) + (fbm(X * 0.06, Z * 0.06, 2, S + 8) - 0.5) * 0.5; return d > 0 ? c + (v - c) * smoothstep(0, 0.25, d) : c; }); return this; }
+  meadow(x, z, rx, rz, v = 0.52) { const S = this.seed; (this.meadows ||= []).push([x, z, rx, rz]); this.map.ground(x - rx, z - rz, x + rx, z + rz, (X, Z, c) => { const d = 1 - Math.hypot((X - x) / rx, (Z - z) / rz) + (fbm(X * 0.06, Z * 0.06, 2, S + 8) - 0.5) * 0.5; return d > 0 ? c + (v - c) * smoothstep(0, 0.25, d) : c; }); return this; }
   plantWoods() {
     const R = this.rng;
     for (const w of this.woods) for (let x = w.x0; x < w.x1; x += w.step) for (let z = w.z0; z < w.z1; z += w.step) {
       const d = fbm(x * 0.03, z * 0.03, 2, this.seed + 5); if (R.next() > w.dens * (0.45 + d * 1.1)) continue;
-      const X = x + R.range(-0.45, 0.45) * w.step, Z = z + R.range(-0.45, 0.45) * w.step; let k = R.next(), kind = w.kinds[0][0]; for (const [n, p] of w.kinds) { if (k < p) { kind = n; break; } k -= p; }
+      const X = x + R.range(-0.45, 0.45) * w.step, Z = z + R.range(-0.45, 0.45) * w.step; if (this.glades.some((g) => X > g[0] && X < g[2] && Z > g[1] && Z < g[3]) && R.next() > 0.09) continue; let k = R.next(), kind = w.kinds[0][0]; for (const [n, p] of w.kinds) { if (k < p) { kind = n; break; } k -= p; }
       this.tree(X, Z, kind, R.range(0.78, 1.22), w.m || 1.7);
     }
   }
@@ -128,7 +128,7 @@ const lib = {
   skate(P, x, z, w, d, yaw) { lib.pad(P, 'skate', x, z, w, d, yaw, { margin: 2, ground: 'foot' }); P.place(['skate'], x, z, Math.min(w, d) / 2, { yaw, w, d }); },
   fitness(P, x, z, yaw) { lib.pad(P, 'fitness', x, z, 18, 11, yaw, { margin: 1.5, ground: 'foot' }); P.place(['fitness'], x, z, 7, { yaw }); },
   play(P, x, z, w, d, yaw) { lib.pad(P, 'playground', x, z, w, d, yaw, { margin: 2, ground: 'trail', gravel: 0.4 }); P.place(['play'], x, z, Math.min(w, d) / 2, { yaw, w, d }); },
-  dogs(P, x, z, w, d, yaw) { P.put('dogpark', x, z, yaw, { r: 0, big: true, w, d }); P.map.pads.push({ x0: x - w / 2 - 0.6, z0: z - d / 2 - 0.6, x1: x + w / 2 + 0.6, z1: z + d / 2 + 0.6, tag: 'dogpark', soft: true }); P.place(['dogs'], x, z, Math.min(w, d) / 2 - 3, { yaw, w, d }); for (let k = 0; k < 9; k++) P.map.bare(x + P.rng.range(-0.4, 0.4) * w, z + P.rng.range(-0.4, 0.4) * d, P.rng.range(2, 5), 0.75); },
+  dogs(P, x, z, w, d, yaw) { P.put('dogpark', x, z, yaw, { r: 0, big: true, w, d }); P.map.pads.push({ x0: x - w / 2 - 0.6, z0: z - d / 2 - 0.6, x1: x + w / 2 + 0.6, z1: z + d / 2 + 0.6, tag: 'dogpark', soft: true }); P.glades.push([x - w / 2 - 1.5, z - d / 2 - 1.5, x + w / 2 + 1.5, z + d / 2 + 1.5]); P.later.push(() => P.map.ground(x - w / 2 - 1.5, z - d / 2 - 1.5, x + w / 2 + 1.5, z + d / 2 + 1.5, (X, Z, c) => Math.min(c, 0.1))); P.place(['dogs'], x, z, Math.min(w, d) / 2 - 3, { yaw, w, d }); for (let k = 0; k < 9; k++) P.map.bare(x + P.rng.range(-0.4, 0.4) * w, z + P.rng.range(-0.4, 0.4) * d, P.rng.range(2, 5), 0.75); },
   chess(P, x, z, yaw) { lib.pad(P, 'chess', x, z, 15, 11, yaw, { margin: 0.5, ground: 'stone' }); P.place(['chess'], x, z, 5, { yaw }); },
   cafe(P, x, z, yaw, o = {}) { lib.pad(P, 'cafe', x, z, 13, 19, yaw, { margin: 0.8, ground: 'stone', ...o }); P.place(['cafe'], ...P.at(x, z, yaw, 0, 5), 5, { yaw, it: { x, z, yaw } }); },
   toilet(P, x, z, yaw) { lib.pad(P, 'toilet', x, z, 9.5, 8, yaw, { margin: 0.6, ground: 'stone' }); },

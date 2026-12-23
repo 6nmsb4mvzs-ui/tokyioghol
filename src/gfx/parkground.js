@@ -70,7 +70,7 @@ export const GLSL_PARK = /* glsl */`
     // --- fallen leaves in autumn, petals in spring, small flowers in the lawn in the warm months
     if (fine > 0.01) {
       float where = smoothstep(0.35, 0.8, n3.a * 0.8 + n2.g * 0.5 + cover * 0.35 - hard * 0.25);
-      if (uEarth.y > 0.01) { float q = pkBits(p * 5.2 + 7.0, uEarth.y * 0.72 * where, 0.44, id); vec3 lf = id < 0.4 ? vec3(0.52, 0.3, 0.05) : id < 0.75 ? vec3(0.42, 0.13, 0.03) : vec3(0.3, 0.17, 0.06); c = mix(c, lf * (0.8 + 0.4 * n1.r), q * fine); }
+      if (uEarth.y > 0.01) { float q = pkBits(p * 7.6 + 7.0, uEarth.y * 0.7 * where, 0.4, id); vec3 lf = id < 0.4 ? vec3(0.52, 0.3, 0.05) : id < 0.75 ? vec3(0.42, 0.13, 0.03) : vec3(0.3, 0.17, 0.06); c = mix(c, lf * (0.8 + 0.4 * n1.r), q * fine); }
       float fw = (1.0 - uEarth.x) * (1.0 - hard) * (1.0 - wood) * (1.0 - sh) * smoothstep(0.55, 0.72, n3.r * 0.5 + n2.b * 0.5 + mead * 0.2);
       if (fw > 0.01) { float q = pkBits(p * 6.5, 0.3 * fw, 0.2, id); c = mix(c, id < 0.6 ? vec3(0.8, 0.8, 0.74) : vec3(0.75, 0.55, 0.05), q * fine); }
     }

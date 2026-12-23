@@ -31,7 +31,7 @@ export const PALETTES = {
   pine: { days: EVER(['#4e7c38', '#8cac50'], ['#305a2e', '#5f8c42'], ['#34562f', '#5e8040']), bark: '#6a4c3c' },
   cedar: { days: EVER(['#4a7634', '#7ea04a'], ['#2f582c', '#5a843e'], ['#46582e', '#6f7a40']), bark: '#704c38' },
   willow: { days: LEAFY(['#a4c44c', '#cce07c'], ['#6c9a36', '#a4c45c'], ['#7c9a3a', '#b0be5a'], ['#c0a836', '#dcc85a'], ['#b89a34', '#d8bc50'], 358, 312), bark: '#665a4a' },
-  birch: { days: LEAFY(['#98bc4c', '#bcd46c'], ['#5e8e38', '#94b850'], ['#6a9038', '#a0b04c'], ['#d4a42a', '#f0cc48'], ['#cc9a28', '#e8c040'], 344, 298), bark: '#d8d2c6' },
+  birch: { days: LEAFY(['#98bc4c', '#bcd46c'], ['#5e8e38', '#94b850'], ['#6a9038', '#a0b04c'], ['#d4a42a', '#f0cc48'], ['#cc9a28', '#e8c040'], 344, 298), bark: '#b4aea2' },
   bamboo: { days: EVER(['#8cac44', '#b8cc64'], ['#5c8c38', '#94b850'], ['#6c8c3c', '#a0b058']), bark: '#7f9a4c' },
   box: { days: EVER(['#7a9f3e', '#a8c258'], ['#42702e', '#76a044'], ['#4a6c32', '#729046']), bark: '#5a4e40' },
   laurel: { days: EVER(['#6c9638', '#98b84e'], ['#33622a', '#62903e'], ['#3a602e', '#628640']), bark: '#5a4e40' },

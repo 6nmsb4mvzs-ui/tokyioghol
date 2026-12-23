@@ -19,6 +19,7 @@
 // Drawing: instanced GPU skinning (render.js). Poses (pose.js) are worked out every frame
 // close to the camera, every 2nd or 4th frame further off, and the small things (glasses,
 // chains, phones) are left off far away.
+import { monthOf } from '../climate.js';
 import * as THREE from 'three';
 import { Nav, BODY, STEP } from './nav.js';
 import { NPCRender } from './render.js';
@@ -86,6 +87,7 @@ const isOpenAt = (kind, h) => { const H = HOURS[kind]; if (!H) return false; con
 // who does not give way when somebody runs into them (on a seat, at their work)
 const FIRM = { sit: 1, gsit: 1, shift: 1, enter: 1, work: 1, wait: 1, duty: 1, dodge: 1 };
 
+const COLD = [1, 1, 0.6, 0.15, 0, 0, 0, 0, 0, 0.15, 0.55, 0.9];      // by month: how warmly people dress
 export class People {
   constructor(game) {
     this.g = game;
@@ -170,6 +172,7 @@ export class People {
     const g = this.g, tod = g.tod || { hours: 12, night: 0 }, w = g.weather || { rain: 0 };
     const E = this._E || (this._E = { hour: 12, night: 0, rain: 0 });
     E.hour = tod.hours ?? 12; E.night = tod.night || 0; E.rain = w.rain || 0;
+    const m = monthOf(tod.day || 0); E.cold = Math.min(1, COLD[m] + (w.snow > 0.3 ? 0.4 : 0)); E.warm = m >= 5 && m <= 8;
     return E;
   }
   camPos() { return this.g.camera ? this.g.camera.position : this.g.player.pos; }
@@ -413,7 +416,7 @@ export class People {
     }
   }
   // a new person: their look (unlike the people round them), their walk
-  make(sd, x, z, dt, style) {
+  make(sd, x, z, dt, style, o) {
     const E = this.E;
     const dtype = dt || (sd ? (this.profileOf(sd) === 'park' ? 'park' : sd.dt) : 'mixed');
     const W = styleWeights(dtype, E.hour);
@@ -421,7 +424,7 @@ export class People {
     for (const q of this.people) if (Math.abs(q.x - x) < 30 && Math.abs(q.z - z) < 30) near.push(q.L);
     let best = null, bs = 1e9;
     for (let k = 0; k < 3; k++) {
-      const L = makeLook(this.closet, rnd, style || pickW(W), { rain: E.rain, night: E.night });
+      const L = makeLook(this.closet, rnd, style || pickW(W), { rain: E.rain, night: E.night, cold: E.cold, warm: E.warm, ...o });
       let worst = 0;
       for (const o of near) worst = Math.max(worst, alike(L, o));
       if (worst < bs) { bs = worst; best = L; }

@@ -1674,7 +1674,7 @@ export class Traffic {
     this.clock += dt; this.frame++;
     this.hour = g.tod ? g.tod.hours : 12;
     this.rain = g.weather ? g.weather.rain || 0 : 0;
-    this.wet = U.uWet.value > 0.3 || this.rain > 0.2;
+    this.wet = U.uWet.value > 0.3 || this.rain > 0.2 || U.uSnow.value > 0.3;
     this.takeSpots();
     this.runBuilds(this.fillT > 0 ? 10 : 2.5);
     if ((this.keepT -= dt) <= 0) { this.keepT = 2.5; this.tidy(); }

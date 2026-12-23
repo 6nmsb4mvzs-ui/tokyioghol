@@ -7,6 +7,7 @@ import * as B from './build.js';
 import * as S from './courts.js';
 import { put, growAt, bush } from '../flora/plant.js';
 import { variants } from '../flora/flora.js';
+import { SPECIES } from '../flora/grow.js';
 import { railDist } from '../layout.js';
 import { fallRocks } from './shorelife.js';
 
@@ -31,7 +32,7 @@ export function parkStatic(P, ctx, city) {
   for (const it of P.items) if (it.big) { const f = BUILD[it.k]; if (f) { f(ctx, it); ctx.mb.reset(); ctx.sb.reset(); } }
   for (const t of P.trees) {
     const [x, z, kind, s] = t, r = new RNG(hashInt(Math.round(x * 10), Math.round(z * 10), 77)), [n, pal, k0] = r.pick(TREES[kind] || TREES.oak); if (railDist(city.rail, x, z) < 9) continue;
-    const w = k0 * s, g = growAt(ctx, n, x, -0.06, z, w, w * r.range(0.92, 1.1), pal, r, r.int(0, variants(n) - 1)); t.R = g.R; t.r0 = w * 0.32;
+    const w = k0 * s, g = growAt(ctx, n, x, -0.06, z, w, w * r.range(0.92, 1.1), pal, r, r.int(0, variants(n) - 1)); t.R = g.R; t.tr = SPECIES[n].r0 * w; t.hb = SPECIES[n].hb * w; t.habit = SPECIES[n].habit;
   }
   if (P.kind !== 'centralpark') edgeHedge(P, ctx);
   borders(P, ctx); shores(P, ctx);
@@ -127,7 +128,7 @@ export function* parkDetail(P, ctx, ch, city) {
   // under the trees: roots over the ground, leaves and petals on it, now and then a fallen branch
   for (const t of near(I.trees)) {
     const [x, z, kind, s] = t, q = hashF(Math.round(x * 7), Math.round(z * 7), 3), big = s > 0.95 && kind !== 'birch' && kind !== 'niwaki' && kind !== 'pine'; if (big && q < 0.42) K.roots(ctx, x, z, 0.3 * s, Math.floor(q * 9999));
-    const L = LITTER[kind]; if (L) for (let k = 0; k < 6; k++) { const a = R.next() * TAU, d = Math.sqrt(R.next()) * 5.2 * s + 0.4, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (M.has(X, Z, 1) && M.water(X, Z) === null && !P.over(X, Z)) { put(ctx, 'leaves', X, 0.004 + k * 0.002, Z, R.range(0.8, 1.35), 1, L[0], R); if (L[0] === 'petals' && k < 4) put(ctx, 'leaves', X + 0.4, 0.016 + k * 0.002, Z, R.range(0.8, 1.2), 1, L[1], R); } }
+    const L = LITTER[kind]; if (L) for (let k = 0; k < 10; k++) { const a = R.next() * TAU, d = Math.sqrt(R.next()) * 5.2 * s + 0.4, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (M.has(X, Z, 1) && M.water(X, Z) === null && !P.over(X, Z)) { put(ctx, L[0] === 'petals' ? 'fallen' : 'leaves', X, 0.004 + k * 0.002, Z, R.range(0.85, 1.3), 1, L[0], R); if (L[0] === 'petals' && k < 6) put(ctx, 'leaves', X + 0.4, 0.026 + k * 0.002, Z, R.range(0.85, 1.2), 1, L[1], R); } }
     if (++n % 30 === 0) yield;
   }
   yield;

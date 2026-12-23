@@ -549,7 +549,8 @@ function cityCompile(shader, material) {
           vec4 s1 = texture2D(uDetail, vWPos.xz * 0.13 + 0.2), s2 = texture2D(uDetail, vWPos.xz * 0.031 + 0.6);
           float way = (fl & 1) != 0 ? hard : 0.0, amt = uSnow * (1.0 - 0.42 * way);
           float sn = up * smoothstep(1.0 - amt * 1.25, 1.18 - amt * 1.05, s1.g * 0.45 + s2.g * 0.35 + 0.22);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.76, 0.79, 0.84), vec3(0.5, 0.52, 0.55), way * 0.7) * (0.94 + 0.1 * s1.r), sn);
+          // (the vertex colour is applied after this: taken out of the snow)
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.76, 0.79, 0.84), vec3(0.5, 0.52, 0.55), way * 0.7) * (0.94 + 0.1 * s1.r) / max(vColor.rgb, vec3(0.03)), sn);
           gloss *= 1.0 - sn * 0.7; puddle *= 1.0 - sn;
         }
       }`)

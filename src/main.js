@@ -14,7 +14,8 @@ import { LAYER_VIEW, LAYER_SHADOW } from './world/visibility.js';
 import { buildWater } from './gfx/water.js';
 import { buildScreens } from './gfx/screens.js';
 import { Sky, TimeOfDay, Lighting } from './gfx/sky.js';
-import { Climate } from './world/climate.js';
+import { Climate, yearDay } from './world/climate.js';
+import { SEASONS, seasonOf, groundOf } from './world/flora/season.js';
 import { Weather } from './gfx/weather.js';
 import { Renderer } from './gfx/render.js';
 import { Player, Input } from './player/player.js';
@@ -33,6 +34,7 @@ import { Interiors } from './world/interiors/manager.js';
 import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
 import { Wildlife } from './world/wildlife/system.js';
+import { ParkAnimals } from './world/park/animals.js';
 import { Closet } from './world/npc/closet.js';
 import { People } from './world/npc/system.js';
 import { ParkLife } from './world/park/events.js';
@@ -153,6 +155,7 @@ class Game {
     this.people = new People(this);
     this.parkLife = new ParkLife(this);
     this.chess = new ChessTable(this);
+    this.parkAnimals = new ParkAnimals(this);
     // benches, ledges, walls, railings, vending machines and bins the player can use
     this.street = new Street(this);
     this.player.people = this.people;
@@ -284,6 +287,7 @@ class Game {
     if (Number.isInteger(st.day) && st.day >= 0) T.day = st.day;
     if (Number.isInteger(st.wx)) W.climate = new Climate(st.wx);
     if (st.weather && Number.isInteger(st.wx)) { W.auto = false; W.set(st.weather, true); } else W.follow(T, true);
+    if (st.snow > 0 && st.snow <= 1) W.cover = Math.max(W.cover, st.snow);
   }
   saveState() {
     if (!this.player) return;
@@ -291,7 +295,7 @@ class Game {
     // inside a venue the height and the venue are kept too (a room on an upper floor)
     const venue = I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
     const car = this.traffic ? this.traffic.save() : null;
-    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, car })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, snow: Math.round(this.weather.cover * 100) / 100, car })); } catch (e) { /* ignore */ }
   }
 
   applyPreset(name) {
@@ -368,13 +372,25 @@ class Game {
     this.hud.toast(this.city.districtAt(x, z).jp + ' — ' + this.city.districtAt(x, z).name);
   }
 
+  // the season by the calendar; choosing one goes on to its middle (winter: to a day with snow)
+  season() { return seasonOf(yearDay(this.tod.day)); }
+  setSeason(s) {
+    if (!(s in SEASONS)) return;
+    const d = this.tod.day + ((SEASONS[s] - yearDay(this.tod.day) + 365) % 365);
+    this.tod.day = d;
+    if (s === 'winter') this.weather.climate.snowOn(d);
+    if (this.weather.auto) { this.weather.follow(this.tod, true); if (s === 'winter') this.weather.cover = Math.max(this.weather.cover, 0.85); else this.weather.cover = 0; }
+  }
+
   tick(dt, warm = false) {
     U.uTime.value += dt;
     const S = this.settings;
     if (!this.paused || warm) {
       this.tod.update(dt);
-      const petal = Math.max(0, 1 - (this.city.waterSD(this.player.pos.x, this.player.pos.z) + 9) / 60);
-      this.weather.update(dt, this.camera, this.tod, petal, this.rnd.r.getPixelRatio());
+      // petals while the cherries are out (along the rivers and in the parks), leaves in autumn
+      const yd = yearDay(this.tod.day), out = Math.max(0, Math.min(1, (yd - 82) / 8, (118 - yd) / 10)), fall = groundOf(yd).fall, px = this.player.pos.x, pz = this.player.pos.z, green = out + fall > 0 && this.city.parkAt && this.city.parkAt(px, pz) ? 1 : 0;
+      const river = out ? Math.max(0, 1 - (this.city.waterSD(px, pz) + 9) / 60) : 0;
+      this.weather.update(dt, this.camera, this.tod, out * Math.max(river, green * 0.35), this.rnd.r.getPixelRatio(), fall * (green ? 0.5 : 0.12));
       if (this.world.emitters) this.weather.drips(dt, this.camera, this.world.emitters, this._dropGround || (this._dropGround = (x, z, y) => this.collision.groundAt(x, z, y)), this.tod.night);
       const I = this.interiors, TR = this.transit, TF = this.traffic;
       // the trains and buses move first, carrying a rider with them; then the player's car
@@ -387,7 +403,7 @@ class Game {
       this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK)));
       TR.after(dt);
       TF.after(dt);
-      this.wildlife.update(dt);
+      this.wildlife.update(dt); this.parkAnimals.update(dt);
       this.parkLife.update(dt); this.chess.update(dt); this.people.update(dt); this.checkout.guests.update(dt);
       this.street.update(dt);
       // what the traffic yields to on the carriageway: people crossing, and animals
@@ -435,6 +451,9 @@ class Game {
     this.world.viewDir = vd;
     this.world.update(this.camera.position.x, this.camera.position.z, warm ? 1e9 : 4);
     this.lighting.update(this.tod, this.weather, this.sky, this.scene, this.player.pos, this.rnd.r);
+    // out in a park no shop window or sign lights the ground: what the city throws up into the sky does
+    const inPark = this.city.parkAt && this.city.parkAt(this.camera.position.x, this.camera.position.z) ? 1 : 0; this.parkK = warm || this.parkK === undefined ? inPark : this.parkK + (inPark - this.parkK) * Math.min(1, dt * 0.8);
+    if (this.parkK > 0.01 && this.tod.night > 0) { const k = this.parkK * this.tod.night, h = this.lighting.hemi; h.intensity *= 1 + 2.6 * k; h.color.lerp(this._glowSky || (this._glowSky = new THREE.Color(0.25, 0.265, 0.33)), 0.6 * k); h.groundColor.lerp(this._glowSky, 0.35 * k); }
     // lightning flash
     if (this.weather.flash > 0) { this.lighting.hemi.intensity += this.weather.flash * 3; U.uNight.value *= 1 - this.weather.flash * 0.5; }
     const wm = this.water.mat.uniforms;
@@ -474,7 +493,7 @@ class Game {
     // trains and buses near the camera get their meshes (after the camera has moved)
     this.transit.present(this.camera);
     this.traffic.present(this.camera);
-    this.wildlife.present(this.camera);
+    this.wildlife.present(this.camera); this.parkAnimals.present(this.camera);
     this.people.present(this.camera);
     this.parkLife.present();
     this.checkout.present(); this.checkout.guests.present();

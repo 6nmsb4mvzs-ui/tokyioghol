@@ -15,7 +15,7 @@ const arc = (mb, cx, cz, R, a0, a1, w = 0.05, y = 0.034, n = 24) => { for (let k
 const slab = (mb, hx, hz, y = 0.022, t = 4) => { mb.box(-hx, -0.2, -hz, hx, y, hz, { tile: t }); };
 // a net between two points: mesh with a band along the top
 function net(mb, ax, az, bx, bz, y0, y1, band = '#f2f0e8', tile = 0.5) {
-  const l = Math.hypot(bx - ax, bz - az); mb.mat(L.NETTING, 0, F_CUTOUT).hex('#3a3f3c'); for (const s of [0, 1]) { const [px, pz, qx, qz] = s ? [bx, bz, ax, az] : [ax, az, bx, bz]; mb.quad(px, y0, pz, qx, y0, qz, qx, y1, qz, px, y1, pz, 0, 0, l / tile / 2, (y1 - y0) / tile / 2); }
+  const l = Math.hypot(bx - ax, bz - az); mb.mat(L.CHAINLINK, 0, F_CUTOUT).hex('#3a3f3c'); for (const s of [0, 1]) { const [px, pz, qx, qz] = s ? [bx, bz, ax, az] : [ax, az, bx, bz]; mb.quad(px, y0, pz, qx, y0, qz, qx, y1, qz, px, y1, pz, 0, 0, l / tile / 2, (y1 - y0) / tile / 2); }
   if (band) { mb.mat(L.PAINT).hex(band); mb.beam(ax, y1 - 0.03, az, bx, y1 - 0.03, bz, 0.02, 0.07); }
 }
 const rect = (it, hx, hz) => { const [a, b] = at2(it, -hx, -hz), [c, d] = at2(it, hx, hz); return { x0: Math.min(a, c), z0: Math.min(b, d), x1: Math.max(a, c), z1: Math.max(b, d) }; };
@@ -28,7 +28,7 @@ export function soccer(ctx, it) {
     // goal: white posts, a net that hangs back to the ground bar
     const z = s * hz, W = 2.6, H = 2.05, D = 1.25; mb.mat(L.METAL).hex('#f2f2ee'); mb.rod(-W, -0.1, z, -W, H, z, 0.055, 0.055, 8).rod(W, -0.1, z, W, H, z, 0.055, 0.055, 8).rod(-W - 0.05, H, z, W + 0.05, H, z, 0.055, 0.055, 8);
     for (const x of [-W, W]) { mb.tube([[x, H - 0.03, z], [x, H - 0.1, z + s * 0.5], [x, 0.04, z + s * D]], 0.022, 5); mb.rod(x, 0.03, z, x, 0.03, z + s * D, 0.022, 0.022, 5); } mb.rod(-W, 0.03, z + s * D, W, 0.03, z + s * D, 0.022, 0.022, 5);
-    mb.mat(L.NETTING, 0, F_CUTOUT).hex('#e8e8e2'); const q = (a, b, c, d, u, v) => { mb.quad(...a, ...b, ...c, ...d, 0, 0, u, v).quad(...b, ...a, ...d, ...c, 0, 0, u, v); };
+    mb.mat(L.CHAINLINK, 0, F_CUTOUT).hex('#e8e8e2'); const q = (a, b, c, d, u, v) => { mb.quad(...a, ...b, ...c, ...d, 0, 0, u, v).quad(...b, ...a, ...d, ...c, 0, 0, u, v); };
     q([-W, 0.03, z + s * D], [W, 0.03, z + s * D], [W, H - 0.1, z + s * 0.5], [-W, H - 0.1, z + s * 0.5], 5, 2.2); q([-W, H - 0.1, z + s * 0.5], [W, H - 0.1, z + s * 0.5], [W, H, z], [-W, H, z], 5, 0.5); for (const x of [-W, W]) q([x, 0.03, z], [x, 0.03, z + s * D], [x, H - 0.1, z + s * 0.5], [x, H, z], 1.2, 2);
     lseg(ctx, it, -W, z, -W, z + s * D, 0.06, H); lseg(ctx, it, W, z, W, z + s * D, 0.06, H); lseg(ctx, it, -W, z + s * (D - 0.35), W, z + s * (D - 0.35), 0.3, H); { const [a, b] = at2(it, -W, z), [c, d] = at2(it, W, z); ctx.seg(a, b, c, d, H - 0.08, H + 0.06, 0.06); }
     // a tall net behind the goal
@@ -52,7 +52,7 @@ function hoop(ctx, it, s) {
   mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#f4f4f0').box(-0.88, Y - 0.15, Math.min(s * zb, s * (zb + 0.045)), 0.88, Y + 0.93, Math.max(s * zb, s * (zb + 0.045)), { bottom: true }); mb.mat(L.PAINT).hex('#c8432c'); const z = s * (zb - 0.004), f = (x0, y0, x1, y1) => { if (s > 0) mb.quad(x1, y0, z, x0, y0, z, x0, y1, z, x1, y1, z); else mb.quad(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z); };
   f(-0.29, Y + 0.08, 0.29, Y + 0.13); f(-0.29, Y + 0.46, 0.29, Y + 0.51); f(-0.29, Y + 0.13, -0.24, Y + 0.46); f(0.24, Y + 0.13, 0.29, Y + 0.46); f(-0.88, Y - 0.15, 0.88, Y - 0.11); f(-0.88, Y + 0.89, 0.88, Y + 0.93);
   const cz = s * (zb - 0.38); mb.mat(L.METAL).hex('#e05a26').torus(0, Y, cz, 0.225, 0.011, 16, 5); mb.box(-0.07, Y - 0.04, Math.min(s * zb, cz + s * 0.22), 0.07, Y + 0.01, Math.max(s * zb, cz + s * 0.22), { bottom: true });
-  mb.mat(L.NETTING, 0, F_CUTOUT).hex('#f1f0ea'); const n = 10; for (let k = 0; k < n; k++) { const a = k / n * TAU, b = (k + 1) / n * TAU, P = (t, r, y) => [Math.cos(t) * r, y, cz + Math.sin(t) * r]; for (const [r0, y0, r1, y1, v0, v1] of [[0.22, Y, 0.15, Y - 0.22, 0.4, 0.2], [0.15, Y - 0.22, 0.125, Y - 0.4, 0.2, 0]]) { const p = P(a, r0, y0), q = P(b, r0, y0), u = P(b, r1, y1), v = P(a, r1, y1); mb.quad(...v, ...u, ...q, ...p, k * 0.1, v1, k * 0.1 + 0.1, v0).quad(...u, ...v, ...p, ...q, k * 0.1, v1, k * 0.1 + 0.1, v0); } }
+  mb.mat(L.CHAINLINK, 0, F_CUTOUT).hex('#f1f0ea'); const n = 10; for (let k = 0; k < n; k++) { const a = k / n * TAU, b = (k + 1) / n * TAU, P = (t, r, y) => [Math.cos(t) * r, y, cz + Math.sin(t) * r]; for (const [r0, y0, r1, y1, v0, v1] of [[0.22, Y, 0.15, Y - 0.22, 0.4, 0.2], [0.15, Y - 0.22, 0.125, Y - 0.4, 0.2, 0]]) { const p = P(a, r0, y0), q = P(b, r0, y0), u = P(b, r1, y1), v = P(a, r1, y1); mb.quad(...v, ...u, ...q, ...p, k * 0.1, v1, k * 0.1 + 0.1, v0).quad(...u, ...v, ...p, ...q, k * 0.1, v1, k * 0.1 + 0.1, v0); } }
   lseg(ctx, it, 0, s * 11.95, 0, s * 11.95, 0.17, 3); { const [a, b] = at2(it, -0.85, s * (zb + 0.02)), [c, d] = at2(it, 0.85, s * (zb + 0.02)); ctx.seg(a, b, c, d, Y - 0.15, Y + 0.93, 0.04); }
 }
 

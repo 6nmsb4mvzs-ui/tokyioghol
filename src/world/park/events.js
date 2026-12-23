@@ -9,6 +9,7 @@
 // (npc/system.js): here they get a place, something to do (npc/moves.js) and the things that go with
 // it (things.js). Whoever is bumped into or chased off leaves and strolls on through the park.
 import * as THREE from 'three';
+import { U } from '../../gfx/materials.js';
 import { Things } from './things.js';
 import { handPoint, boneMatrix } from '../npc/pose.js';
 import { BI } from '../../wear/rig.js';
@@ -32,6 +33,9 @@ const RULES = {
 };
 const DRINKS = ['#f2efe6', '#c8432f', '#3f7fb0', '#e8c04a', '#6f9a5c', '#d98aa8', '#2f3a44'], CLOTHS = ['#a5574c', '#5b7690', '#75876a', '#bfa06a', '#7d6a80', '#d0c8b4', '#5f7278'], MATS = ['#7a7394', '#6a918c', '#b08493', '#7d9272', '#647f9e', '#bd946a', '#8f9398'];
 const FOOD = { cup: 'cup', can: 'can', bites: 'bites', icecream: 'icecream', bottle: 'bottle' };
+
+const SNOWY = { social: 1, photo: 1, dogs: 1, cafe: 1, cart: 1, chess: 1, play: 1 };
+const SPORT = { soccer: 1, basket: 1, volley: 1, tennis: 1, frisbee: 1, fitness: 1, yoga: 1, skate: 1 };
 
 // axes of a thing in the frame it is fixed to: y and z given, x follows
 const basis = (y, z) => { const n = (v) => { const l = Math.hypot(...v); return v.map((a) => a / l); }; const Y = n(y); let Z = n(z); const d = Y[0] * Z[0] + Y[1] * Z[1] + Y[2] * Z[2]; Z = n(Z.map((v, i) => v - d * Y[i])); const X = [Y[1] * Z[2] - Y[2] * Z[1], Y[2] * Z[0] - Y[0] * Z[2], Y[0] * Z[1] - Y[1] * Z[0]]; return [X[0], Y[0], Z[0], X[1], Y[1], Z[1], X[2], Y[2], Z[2]]; };
@@ -57,7 +61,7 @@ export class Event {
   // somebody at (x, z), or null where there is no room; o: y the height to look at, at: exactly there, style
   add(x, z, yaw, o = {}) {
     const y = o.at !== undefined ? o.at : this.room(x, z, o.y, o.up); if (y === null) return null;
-    const W = this.W, p = W.make(null, x, z, 'park', o.style); p.x = x; p.z = z; p.y = y; p.yaw = p.yawT = yaw; p.ev = p.fan = this; p.st = 'act'; p.t = 1e9; p.v = 0; p.kt.walk = p.k.walk = 0; p.kt.carry = p.k.carry = 0; p.kt.umb = p.k.umb = 0; p.kt.pockets = 0; p.A = { rt: rr(1, 9), opts: null }; this.ppl.push(p); return p;
+    const W = this.W, p = W.make(null, x, z, 'park', o.style, SPORT[this.kind] ? { free: true, sport: true } : { free: true }); p.x = x; p.z = z; p.y = y; p.yaw = p.yawT = yaw; p.ev = p.fan = this; p.st = 'act'; p.t = 1e9; p.v = 0; p.kt.walk = p.k.walk = 0; p.kt.carry = p.k.carry = 0; p.kt.umb = p.k.umb = 0; p.kt.pockets = 0; p.A = { rt: rr(1, 9), opts: null }; this.ppl.push(p); return p;
   }
   talk() { if (!this.G) { this.G = { kind: 'event', members: [], t: 1e9, cx: this.x, cz: this.z, speaker: 0, talkT: 2, laughT: rr(6, 24) }; this.W.groups.push(this.G); } return this.G; }
   chat(p) { this.W.join(this.talk(), p); return p; }
@@ -237,7 +241,7 @@ export class ParkLife {
   }
   // does another event stand there already?
   taken(x, z, d, me) { for (const e of this.events) if (e !== me) { if (Math.hypot(e.x - x, e.z - z) > 40) continue; for (const p of e.ppl) if (Math.abs(p.x - x) < d + 0.6 && Math.abs(p.z - z) < d + 0.6) return true; } return this.W.crowded(x, z, 0.8); }
-  odds(k) { const [c, a, b, w] = RULES[k], E = this.W.E || { hour: 12, rain: 0 }, h = E.hour; if (h < a || h > b || E.rain > 0.12) return 0; const m = monthOf(this.g.tod ? this.g.tod.day || 0 : 0), cold = m === 11 || m <= 1 ? 1 : m === 2 || m === 10 ? 0.4 : 0; return c * (1 - cold * (1 - w)) * Math.min(1, 0.45 + Math.min(h - a, b - h) * 0.4); }
+  odds(k) { const [c, a, b, w] = RULES[k], E = this.W.E || { hour: 12, rain: 0 }, h = E.hour; if (h < a || h > b || E.rain > 0.12) return 0; if (U.uSnow.value > 0.25 && !SNOWY[k]) return 0; const m = monthOf(this.g.tod ? this.g.tod.day || 0 : 0), cold = m === 11 || m <= 1 ? 1 : m === 2 || m === 10 ? 0.4 : 0; return c * (1 - cold * (1 - w)) * Math.min(1, 0.45 + Math.min(h - a, b - h) * 0.4); }
   update(dt) {
     if (!this.enabled || !this.W || !this.places.length) return; const t0 = performance.now(), W = this.W, P = W.camPos(), T = W.time; this.sounds.length = 0;
     if (this.last && Math.hypot(P.x - this.last.x, P.z - this.last.z) > 60) { for (const e of [...this.events]) this.end(e, 0); this.jump = 6; this.last = { x: P.x, z: P.z }; this.scanT = 0.1; return; } this.last = { x: P.x, z: P.z }; this.jump = Math.max(0, (this.jump ?? 6) - dt);

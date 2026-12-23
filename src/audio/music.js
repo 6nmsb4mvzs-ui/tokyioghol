@@ -20,6 +20,8 @@ const STYLES = {
   pad: { bpm: 60, swing: 0.5, vol: 0.05, keys: [52, 55, 57], prog: [[0, 7, 11, 14, 16], [9, 12, 16, 19, 23], [5, 12, 16, 19, 21], [7, 12, 14, 17, 21]], beats: 8 },
   // where the tuned cars meet: fast, bright and in a minor key
   drive: { bpm: 154, swing: 0.5, vol: 0.2, keys: [52, 54, 57], prog: [[0, 3, 7, 12], [8, 12, 15, 20], [10, 14, 17, 22], [7, 10, 14, 19]], beats: 8 },
+  // somebody with a guitar in the park
+  acoustic: { bpm: 96, swing: 0.54, vol: 0.13, keys: [52, 55, 57], prog: [[0, 7, 12, 16, 19], [9, 16, 21, 24, 28], [5, 12, 17, 21, 24], [7, 14, 19, 23, 26]], beats: 4 },
   // in the player's headphones: slow dusty beats under soft seventh chords
   lofi: { bpm: 76, swing: 0.6, vol: 0.11, keys: [50, 53, 55], prog: [[0, 4, 7, 11, 14], [9, 12, 16, 19], [2, 5, 9, 12, 16], [7, 11, 14, 17]], beats: 4 },
 };
@@ -154,6 +156,15 @@ export class Music {
         if (e === 0 || e === 3) for (const n of chord) this.epiano(n, t, spb * (e ? 1.2 : 2), 0.09);
         this.noise(t, off ? 0.05 : 0.12, off ? 0.05 : 0.08, 'bandpass', 5200, 0.6);
         if (Math.random() < 0.3) this.epiano(k + 12 + pick(PENT) + (Math.random() < 0.3 ? 12 : 0), t, spb * 0.8, 0.07);
+        break;
+      }
+      case 'acoustic': {
+        // picked chords, the thumb on the beat, a strum into the next bar, a hand on the box
+        const str = (n, at, g) => { this.pluck(n, at, 0.9, g, 'triangle'); this.osc('sawtooth', mtof(n), at, 0.25, this.env(at, 0.002, 0.18, g * 0.22)); };
+        if (!off) str(chord[beat % 2 ? 1 : 0], t, 0.34); str(chord[[2, 4, 3, 2, 4, 3, 2, 3][e % 8]], t + 0.004, 0.2 + Math.random() * 0.05);
+        if (e === 7 && bar % 2) chord.forEach((n, i) => str(n, t + i * 0.012, 0.16));
+        if (e === 0 || e === 5) this.kick(t, 0.22); if (e === 2 || e === 6) this.noise(t, 0.06, 0.14, 'bandpass', 1700, 0.8);
+        if (bar % 8 > 3 && Math.random() < 0.4) str(k + 24 + pick(PENT), t, 0.16);
         break;
       }
       case 'radio': {

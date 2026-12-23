@@ -67,14 +67,14 @@ export function lamp(ctx, it) {
   mb.mat(L.WHITE, 2.6, 0, 0.06 + (it.seed % 100) / 900).hex('#ffe7bd').lathe(0, h, 0, [[0.115, 0], [0.155, 0.34], [0.15, 0.36]], 8, { caps: 0 });
   mb.mat(L.METAL).hex(IRON); for (let k = 0; k < 4; k++) { const a = (k + 0.5) / 4 * TAU; mb.beam(Math.cos(a) * 0.122, h, Math.sin(a) * 0.122, Math.cos(a) * 0.162, h + 0.36, Math.sin(a) * 0.162, 0.018, 0.018); }
   mb.lathe(0, h + 0.35, 0, [[0.21, 0], [0.2, 0.03], [0.09, 0.16], [0.03, 0.2], [0.03, 0.25], [0, 0.29]], 10, { caps: 0 }); mb.disc(0, h + 0.35, 0, 0.21, 10, true);
-  ctx.light(it.x, h + 0.18, it.z, WARM, 2.1 * (ctx.lampMul || 1), 11, 0.06 + (it.seed % 100) / 900, { pool: 4.6, halo: 0.6, haloI: 0.65 }); perch(mb, 'top', it.x, h + 0.6, it.z, it.yaw);
+  ctx.light(it.x, h + 0.18, it.z, WARM, 5.2 * (ctx.lampMul || 1), 17, 0.06 + (it.seed % 100) / 900, { gain: 7, pool: 7, poolI: 0.5, halo: 0.75, haloI: 0.75 }); perch(mb, 'top', it.x, h + 0.6, it.z, it.yaw);
   mb.reset(); ctx.box(it.x - 0.16, 0, it.z - 0.16, it.x + 0.16, h + 0.5, it.z + 0.16);
 }
 // low lights beside beds and garden paths
 export function glow(ctx, it) {
   const mb = ctx.mb, h = it.low ? 0.32 : 0.62, th = 0.07; mb.at(it.x, 0, it.z, it.yaw).mat(L.METAL).hex('#34372f').cyl(0, -0.03, 0, it.low ? 0.05 : 0.06, it.low ? 0.05 : 0.06, h, 8, 0);
   mb.mat(L.WHITE, 2.2, 0, th).hex('#ffdba6').cyl(0, h - 0.03, 0, it.low ? 0.048 : 0.056, it.low ? 0.048 : 0.056, 0.1, 8, 0); mb.mat(L.METAL).hex('#34372f').lathe(0, h + 0.07, 0, [[0.1, 0], [0.1, 0.015], [0.02, 0.05]], 10); mb.disc(0, h + 0.07, 0, 0.1, 10, true); mb.reset();
-  ctx.light(it.x, h + 0.02, it.z, WARM2, 0.7, 4, th, { pool: it.low ? 1.7 : 2.4, halo: 0.22, haloI: 0.5 });
+  ctx.light(it.x, h + 0.02, it.z, WARM2, 1.2, 5, th, { gain: 4, pool: it.low ? 2.2 : 3, poolI: 0.7, halo: 0.26, haloI: 0.55 });
   ctx.box(it.x - 0.06, 0, it.z - 0.06, it.x + 0.06, h + 0.1, it.z + 0.06);
 }
 // a stone lantern of the gardens: 0 tall, 1 on spread feet with a wide roof (by the water), 2 small
@@ -86,7 +86,7 @@ export function lantern(ctx, it) {
   } else { const k = t === 2 ? 0.55 : 1; mb.lathe(0, -0.05, 0, [[0.3 * (0.6 + 0.4 * k), 0], [0.3 * (0.6 + 0.4 * k), 0.16], [0.17, 0.24], [0.115, 0.3], [0.1, 0.3 + 0.36 * k], [0.13, 0.32 + 0.38 * k], [0.1, 0.34 + 0.4 * k], [0.11, 0.3 + 0.72 * k], [0.26, 0.36 + 0.74 * k], [0.26, 0.42 + 0.74 * k], [0.18, 0.43 + 0.74 * k]], 8); y = 0.38 + 0.74 * k; }
   mb.mat(L.SHOJI, 1.7, 0, th).hex('#ffe2b0').cbox(0, y, 0, 0.23, 0.2, 0.23); mb.mat(L.CONCRETE).hex(C); for (const a of [-1, 1]) for (const b of [-1, 1]) mb.cbox(a * 0.125, y, b * 0.125, 0.06, 0.21, 0.06); mb.cbox(0, y - 0.005, 0, 0.3, 0.03, 0.3); y += 0.2;
   const R = t === 1 ? 0.52 : 0.38; mb.lathe(0, y, 0, [[R * 0.6, 0], [R, 0.03], [R, 0.075], [R * 0.55, 0.16], [0.09, 0.25], [0.06, 0.26], [0.1, 0.31], [0.085, 0.38], [0, 0.45]], t === 1 ? 12 : 6); mb.disc(0, y, 0, R * 0.98, 8, true);
-  mb.reset(); ctx.light(it.x, y - 0.1, it.z, WARM2, 0.7, 4, th, { pool: 1.6, halo: 0.3 }); ctx.box(it.x - 0.24, 0, it.z - 0.24, it.x + 0.24, y + 0.4, it.z + 0.24);
+  mb.reset(); ctx.light(it.x, y - 0.1, it.z, WARM2, 1.2, 5, th, { gain: 4, pool: 2.4, poolI: 0.7, halo: 0.34 }); ctx.box(it.x - 0.24, 0, it.z - 0.24, it.x + 0.24, y + 0.4, it.z + 0.24);
 }
 
 // ------------------------------------------------------------------------------- bins and racks
