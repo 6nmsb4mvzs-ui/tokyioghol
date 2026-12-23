@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {
   TAU, clamp, lerp, sstep, smoother, damp, wrap, fract, wob, env, HIP_Y, UPPER, LEG_J, SHOULDER, SPINE_OFF, HEEL, DOWN, _v1, _q1, _e, qE, KEYS, Arm, Pose, _W, solve2, chainFromDirs, armFK, _T, _pa, armIK, CF, chestFrame, _pr, armIKRoot, stanceFoot, THIGH, SHIN, ANKLE, FORE, CHEST_OFF, BALL, UP, _v2, _v3, _v4, _q2, _q3, _q4, _P, _U, _L, _pd, _pc, SCALE,
 } from './ik.js';
+import { fallAt, FALL_T } from '../world/npc/falls.js';
 import { BoardCtl } from './board.js';
 import { Gear } from './gear.js';
 import { Items } from './items.js';
@@ -203,6 +204,8 @@ export class Animator {
       P.hy -= 0.11 * k; P.sx += 0.16 * k; P.hrx += 0.12 * k; P.cx += 0.05 * k; P.nx -= 0.1 * k;
       for (const i of [0, 1]) { Q.arm[i].copy(P.arm[i]); armFK(Q.arm[i], i ? 1 : -1, 0.6, 0.14, 0.35, 0.1); P.arm[i].blend(Q.arm[i], 0.75 * k); }
     }
+    // ====== ran into somebody
+    this.poseHit(P, dt, v);
     // ====== additive: landing, look, lean
     P.hy -= this.land; P.sx += this.land * 2.2; P.cx += this.land * 0.8; P.nx -= this.land * 1.2;
     P.hrx += this.land * 0.6;
@@ -270,6 +273,7 @@ export class Animator {
     to(1, 0.95, U.anchorW);                                             // the umbrella's handle
     to(0, 0.5, G.phoneVis);                                             // the phone, thumb free
     if (S.state !== 'off' && S.anchor === 'hand') to(0, 0.35, 1);      // a cigarette between two fingers
+    if (I.look.on) { const o = I.look.open(I.look.on); to(1, 0.12, 1); if (I.look.on.big) to(0, 0.12, o); }
     const M = I.meal.on; if (M) { if (M.way === 'dine') { to(0, 0.45, M.done || M.first === undefined ? 0 : 1); to(1, M.place === 'hand' ? 0.25 : 0.12, M.done || M.first === undefined ? 0 : 1); } else if (M.held) to(M.h, M.way === 'cup' ? 0.62 : 0.5, 1); }
     if (H && H.vis) to(H.h, H.kind === 'drink' ? 0.72 : 0.5, 1);
     const bw = B.anchorA === 'hand' ? 1 - B.anchorW : B.anchorB === 'hand' ? B.anchorW : 0;
@@ -320,9 +324,9 @@ export class Animator {
     if ((G.smoking || G.phoneOn) && this.action) this.action = null;
     const I = this.items;
     // the board needs both hands: whatever is held goes in the bag first
-    if (B.want && B.state === 'off' && (I.held || (I.meal.on && I.meal.on.place === 'hand')) && !I.busy) I.tryStart('bag', s);
-    if (I.held || I.busy || I.meal.on) this.action = null;
-    const canStart = !G.umbBusy && !G.smoking && !G.phoneOn && s.grounded && s.inWater <= 0 && !this.emote && !I.held && !I.busy && !(I.meal.on && I.meal.on.place === 'hand');
+    if (B.want && B.state === 'off' && (I.held || I.look.on || (I.meal.on && I.meal.on.place === 'hand')) && !I.busy) I.tryStart('bag', s);
+    if (I.held || I.busy || I.meal.on || I.look.on) this.action = null;
+    const canStart = !G.umbBusy && !G.smoking && !G.phoneOn && s.grounded && s.inWater <= 0 && !this.emote && !I.held && !I.busy && !I.look.on && !(I.meal.on && I.meal.on.place === 'hand');
     B.update(s, dt, canStart);
     G.umb.want = !!s.umbrella && !B.want && !B.active && !I.usesArm(1);
     G.update(s, dt);
@@ -518,7 +522,7 @@ export class Animator {
     if (!still || this.emote || s.fp || s.scene) return;
     this.nextAction -= dt;
     if (this.nextAction > 0 || this.idleT < 2.5) return;
-    if (this.items.held || this.items.busy || this.items.meal.on) return;
+    if (this.items.held || this.items.busy || this.items.meal.on || this.items.look.on) return;
     const busy = s.umbrella || this.gear.smoking || this.gear.phoneOn || this.gear.umbBusy;
     const pool = busy ? ['look', 'tap', 'neck', 'kick', 'look2'] : ['phone', 'hair', 'straps', 'stretch', 'tap', 'look', 'neck', 'nails', 'kick', 'phone', 'look2'];
     let name = pool[Math.floor(Math.random() * pool.length)];
@@ -713,6 +717,23 @@ export class Animator {
       if (!this.emoteFast) G.phoneVis = Math.max(G.phoneVis, tm.vis);
       armIKRoot(P, P.arm[1], 1, 0.15, 0.47, 0.27, 1, 0, -0.5, 0, 0, -0.3, [-0.3, -1, 0]); P.arm[1].g = 0.4;
     }
+  }
+
+  // knocked: 'nudge' (a shoulder), 'trip' (a stumble that goes on), 'front' (onto hands and knees
+  // and up again: npc/falls.js); returns the state { kind, t, T }
+  knock(kind, T) { if (this.hit && FALL_T[this.hit.kind]) return this.hit; this.hit = { kind, t: 0, T: T || FALL_T[kind] * 0.92, sd: Math.random() < 0.5 ? -1 : 1 }; if (FALL_T[kind]) { this.action = null; if (this.emote) { this.emoteOut = 1e-4; this.emoteFast = true; } } return this.hit; }
+  poseHit(P, dt, v) {
+    const H = this.hit; if (!H) return; H.t += dt; const t = H.t, T = H.T, Q = this.Q; if (t >= T) { this.hit = null; return; }
+    if (FALL_T[H.kind]) {
+      const f = FALL_T[H.kind] / T, R = fallAt(H.kind, t * f), w = sstep(0, 0.09, t) * (1 - sstep(T - 0.35, T, t)); Q.copy(P);
+      Q.hx = 0; Q.hy = -R[0] * (HIP_Y - 0.165); Q.hz = R[1]; Q.hrx = R[2]; Q.hry = 0; Q.hrz = 0; Q.sx = R[3]; Q.sy = R[7] * 0.5; Q.sz = 0; Q.cx = R[4]; Q.cy = R[7] * 0.5; Q.cz = 0; Q.nx = R[5]; Q.ny = 0; Q.nz = 0; Q.ex = R[6]; Q.ey = 0; Q.ez = 0;
+      for (const i of [0, 1]) { const q = 8 + i * 4, h = 16 + i * 3, sd = i ? 1 : -1, g = R[23]; Q.foot(i, R[q], R[q + 1], R[q + 2], R[q + 3], sd * 0.16, R[q + 1] < 0.12 ? 1 : 0); if (R[22] > 0.02) { this.items.arm0.copy(Q.arm[i]); armIKRoot(Q, Q.arm[i], sd, R[h], R[h + 1] + 0.01, R[h + 2], 1, -0.3, -0.5, 0, -1.05 * g, 0, [-0.4 * (1 - g), -1, 0.1]); this.items.arm1.copy(Q.arm[i]); Q.arm[i].copy(this.items.arm0).blend(this.items.arm1, Math.min(1, R[22])); Q.arm[i].g = lerp(0.3, 0.05, g); } }
+      P.blend(Q, w); return;
+    }
+    // (the legs go on: the trunk is thrown forward and round, the arms come out)
+    const k = H.kind === 'trip' ? 1 : 0.45, ln = sstep(0, 0.1, t) * (1 - sstep(0.18, T, t)), sd = H.sd; void v;
+    P.hy -= 0.05 * ln * k; P.hrx += 0.1 * ln * k; P.sx += 0.34 * ln * k; P.cx += 0.1 * ln * k; P.sy += sd * 0.22 * ln; P.cy += sd * 0.25 * ln; P.sz += sd * 0.08 * ln * k; P.nx -= 0.12 * ln * k; P.ex -= 0.16 * ln * k; P.ey -= sd * 0.25 * ln;
+    for (const i of [0, 1]) { if (this.items.usesArm(i) || this.items.gearArm(i)) continue; const s1 = i ? 1 : -1, q = t * 10 + i * 2.4; Q.arm[i].copy(P.arm[i]); armFK(Q.arm[i], s1, -0.6 + 0.5 * Math.sin(q) * k, 0.55 + 0.25 * Math.cos(q) * k, 0.6, 0.2, -0.05, 0.1); P.arm[i].blend(Q.arm[i], Math.min(1, ln * (k > 0.9 ? 1 : 0.55))); }
   }
 
   // back against a wall (it is behind the root, the backpack touching it): feet out in front,

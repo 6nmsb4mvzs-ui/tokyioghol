@@ -1,8 +1,11 @@
 // Skateboarding physics: riding the board through the city. Momentum, pushing, carving,
-// slopes, kerbs, drops, walls and stairs; ollies and flip tricks; manuals; grinds and slides
-// on rails, ledges, benches and kerbs. No score and no falling off: walls and kerbs take the
-// speed, the rider stays on. BoardCtl (board.js) animates the rider and the board from the
-// state kept here.
+// slopes, kerbs, drops, walls and stairs; flips, manuals, and grinds and slides on rails,
+// ledges, benches and kerbs. No score and no falling off: walls and kerbs take the speed, the
+// rider stays on. BoardCtl (board.js) animates the rider and the board from the state kept here.
+//
+// Two keys: push (W) and trick (Space). The trick is whatever the place offers (doTrick): a line
+// within reach is slid or ground, the rider steering onto it in the air; a drop gets a big flip,
+// a step up an ollie, open ground a flip or a manual, never the same one twice in a row.
 import { clamp, lerp } from '../core/rng.js';
 
 const G = 18;                    // the game's gravity
@@ -13,13 +16,23 @@ const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const COS_LOCK = Math.cos(0.62); // grinds lock within about 35 degrees of the line
 
 export const TRICKS = {
-  kickflip: { key: 'KeyQ', dur: 0.42, roll: -1, yaw: 0 },
-  heelflip: { key: 'KeyX', dur: 0.42, roll: 1, yaw: 0 },
-  shuvit: { key: 'KeyF', dur: 0.36, roll: 0, yaw: 1 },
+  kickflip: { dur: 0.42, roll: -1, yaw: 0 }, heelflip: { dur: 0.42, roll: 1, yaw: 0 },
+  shuvit: { dur: 0.38, roll: 0, yaw: 1 }, shuvit360: { dur: 0.48, roll: 0, yaw: 2, up: 0.3 },
+  varial: { dur: 0.44, roll: -1, yaw: 1 }, inward: { dur: 0.44, roll: 1, yaw: 1 }, hardflip: { dur: 0.45, roll: -1, yaw: -1 },
+  treflip: { dur: 0.5, roll: -1, yaw: 2, up: 0.35 }, double: { dur: 0.52, roll: -2, yaw: 0, up: 0.4 },
+};
+// what is picked where: [trick, how often]
+const POOL = {
+  open: [['kickflip', 5], ['heelflip', 2.5], ['shuvit', 2], ['varial', 2], ['treflip', 2], ['hardflip', 1], ['inward', 1], ['manual', 1.6]],
+  still: [['kickflip', 3], ['shuvit', 3], ['heelflip', 2], ['varial', 1]],
+  gap: [['kickflip', 4], ['treflip', 3], ['heelflip', 2], ['double', 1.5], ['shuvit360', 1.5], ['hardflip', 1]],
+  bank: [['kickflip', 3], ['shuvit360', 2], ['treflip', 2], ['varial', 2]], up: [['ollie', 3], ['shuvit', 1]],
+  out: [['ollie', 3], ['shuvit', 2], ['kickflip', 1]],
+  curb: [['board', 5], ['50-50', 2.5], ['5-0', 2]], ledge: [['50-50', 3], ['board', 3], ['5-0', 2.5]], rail: [['board', 4], ['50-50', 3], ['5-0', 2]], bench: [['50-50', 3], ['board', 3]],
 };
 // friction of each grind (a boardslide drags on the deck)
-const GRINDS = { '50-50': { fric: 0.9 }, '5-0': { fric: 1.2 }, board: { fric: 1.9 } };
-const SURF_FRIC = { rail: 0, ledge: 0.6, curb: 0.7, bench: 0.4 };
+const GRINDS = { '50-50': { fric: 0.7 }, '5-0': { fric: 0.9 }, board: { fric: 1.2 } };
+const SURF_FRIC = { rail: 0, ledge: 0.3, curb: 0.3, bench: 0.3 };
 
 export class Skate {
   constructor(player) {
@@ -37,6 +50,8 @@ export class Skate {
     this.airT = 0; this.slope = 0;
     this.cands = [];
     this.t = 0; this.lockCd = 0;
+    this.aim = null;             // the line a trick was started for: { c, kind, x, z }
+    this.last = {}; this.hold = 0;
   }
 
   emit(type, k = 1, surf) { this.ev.push({ type, k, surf }); if (this.ev.length > 24) this.ev.shift(); }
@@ -45,9 +60,9 @@ export class Skate {
     const P = this.P;
     this.on = true; this.mode = 'roll'; this.v = Math.min(P.boardSpeed || 0, 4); this.heading = P.facing;
     this.trick = null; this.manual = null; this.grind = null; this.slide = 0; this.flip = 0; this.shuv = 0;
-    this.lockCd = 0;
+    this.lockCd = 0; this.aim = null; this.hold = 0;
   }
-  end() { this.on = false; this.mode = 'roll'; this.trick = null; this.manual = null; this.grind = null; this.slide = 0; this.flip = 0; this.shuv = 0; }
+  end() { this.aim = null; this.on = false; this.mode = 'roll'; this.trick = null; this.manual = null; this.grind = null; this.slide = 0; this.flip = 0; this.shuv = 0; }
 
   // ------------------------------------------------------------------ riding
   // dx, dz: the camera-relative input direction (unit), mv the raw move vector
@@ -60,9 +75,15 @@ export class Skate {
     const steerIn = (mv.y > 0.01 || Math.abs(mv.x) > 0.01) && !brakeKey;
     const grounded = this.mode !== 'air';
     const ride = P.ride;
-    ride.pushTarget = run ? 10.5 : 7.2;
+    // pushed on for longer it gets faster
+    ride.pushTarget = 7.2 + 2.6 * clamp((this.hold - 2.5) / 4, 0, 1); void run;
     // --- steering: carve toward the input direction
-    if (this.mode !== 'grind') {
+    this.hold = steerIn ? this.hold + dt : 0;
+    if (this.aim && this.mode === 'air') {
+      // onto the line: the shoulders turn the board to it in the air
+      const A = this.aim, d = wrapA(Math.atan2(A.x - p.x, A.z - p.z) - this.heading); if (Math.abs(d) < 1.2) this.heading = wrapA(this.heading + clamp(d, -6 * dt, 6 * dt));
+      ride.throttle = false;
+    } else if (this.mode !== 'grind') {
       if (steerIn) {
         const d = wrapA(Math.atan2(dx, dz) - this.heading);
         let rate = lerp(2.8, 1.5, clamp(this.v / 10, 0, 1));
@@ -81,22 +102,18 @@ export class Skate {
     if (this.slide > 0) ride.brake = false;
     // --- tricks, manuals, ollies
     if (this.mode === 'roll' || this.mode === 'manual') {
-      if (inp.pressed('Space') && this.slide < 0.5) this.ollie(POP + Math.min(0.6, this.v * 0.06));
-      else if (inp.down('KeyC') && this.mode === 'roll' && this.v > 1.2 && this.slide === 0) {
-        this.mode = 'manual'; this.manual = { t: 0 }; this.emit('manual');
-      } else if (this.mode === 'manual' && !inp.down('KeyC')) this.endManual(false);
+      if (inp.pressed('Space') && this.slide < 0.5) this.doTrick();
     } else if (this.mode === 'air') {
-      if (!this.trick) for (const name in TRICKS) {
-        if (inp.pressed(TRICKS[name].key)) { this.trick = { name, def: TRICKS[name], t: 0, k: 0 }; this.emit('flip'); break; }
-      }
+      // rolled off something high enough: a flip on the way down
+      if (inp.pressed('Space') && !this.trick && !this.aim && p.y - this.col.groundAt(p.x, p.z, p.y + 0.05) > 0.45) this.start(this.choose('still'));
     } else if (this.mode === 'grind') {
-      if (inp.pressed('Space')) this.unlock(true);
+      if (inp.pressed('Space')) { this.unlock(true); this.start(this.choose('out')); }
     }
     // --- speed along the ground
     if (this.mode === 'roll' || this.mode === 'manual') {
       this.slope = this.slopeAt(p.x, p.z, p.y);
       let a = -9.8 * this.slope * 0.9;
-      if (Bd.pushK > 0 && this.v < ride.pushTarget && this.mode === 'roll') a += 4.6;
+      if (this.mode === 'roll') a += 6.4 * Bd.pushK;
       a -= 0.12 + 0.0016 * this.v * this.v;
       a -= 5.5 * Bd.brakeK;
       a -= 7.5 * this.slide;
@@ -124,10 +141,48 @@ export class Skate {
     P.boardSpeed = this.v;
   }
 
+  // ------------------------------------------------------------------ the trick key
+  // one of a pool, not the one that came last
+  choose(pool) {
+    const L = POOL[pool], last = this.last[pool]; let sum = 0; for (const [n, w] of L) if (n !== last) sum += w;
+    let r = Math.random() * sum; for (const [n, w] of L) { if (n === last) continue; r -= w; if (r <= 0) { this.last[pool] = n; return n; } } return L[0][0];
+  }
+  start(name) { const def = TRICKS[name]; if (!def) return; this.trick = { name, def, t: 0, k: 0 }; this.emit('flip'); }
+  doTrick() {
+    const P = this.P, p = P.pos, v = this.v, inMan = this.mode === 'manual';
+    const vy0 = v < 0.8 ? 4.5 : POP + Math.min(0.6, v * 0.06);
+    // something to slide along within reach
+    const A = v > 1.4 ? this.findLine(vy0) : null;
+    if (A) { this.ollie(A.vy); this.aim = A; return; }
+    // what lies ahead: a drop, a step up, a bank
+    const hx = Math.sin(this.heading), hz = Math.cos(this.heading); let drop = 0, up = 0;
+    for (let d = 0.6; d <= Math.max(1.2, v * 0.5); d += 0.4) { const g = this.col.groundAt(p.x + hx * d, p.z + hz * d, p.y + 0.75) - p.y - this.slope * d; if (g < drop) drop = g; if (g > up && g < 0.7) up = g; }
+    let pool = 'open'; if (v < 0.8) pool = 'still'; else if (drop < -0.32) pool = 'gap'; else if (up > 0.07 && up > this.slope * 0.5) pool = 'up'; else if (Math.abs(this.slope) > 0.16) pool = 'bank';
+    let name = this.choose(pool); if (name === 'manual' && (inMan || v < 2.4)) name = 'kickflip';
+    if (name === 'manual') { this.mode = 'manual'; this.manual = { t: 0, dur: 0.9 + Math.random() * 0.9 }; this.emit('manual'); return; }
+    const D = TRICKS[name]; this.ollie(vy0 + (D && D.up || 0) + (pool === 'gap' ? 0.35 : 0) + (pool === 'up' ? Math.min(0.9, up * 1.6) : 0)); this.start(name);
+  }
+  // the best line that can be landed on from here: { c, kind, vy, x, z }
+  findLine(vy0) {
+    const P = this.P, p = P.pos, v = this.v; this.gather(p.x + Math.sin(this.heading) * 1.6, p.z + Math.cos(this.heading) * 1.6, 2.4); let best = null, bs = 1e9;
+    for (const c of this.cands) {
+      let ux = c.bx - c.ax, uz = c.bz - c.az; const L = Math.hypot(ux, uz); ux /= L; uz /= L; const dot = Math.sin(this.heading) * ux + Math.cos(this.heading) * uz; if (Math.abs(dot) < 0.74) continue;
+      const dir = dot > 0 ? 1 : -1, top = Math.max(c.top0, c.top1), dh = top - p.y; if (dh > 0.95 || dh < -0.5) continue;
+      // popped just high enough to come down onto it, after this long
+      const vy = Math.max(vy0, Math.sqrt(2 * G * Math.max(0, dh + 0.22))); if (vy > 6.6) continue; const t = (vy + Math.sqrt(Math.max(0, vy * vy - 2 * G * dh))) / G, reach = v * t;
+      const rx = p.x - c.ax, rz = p.z - c.az, u = rx * ux + rz * uz, lx = c.ax + ux * u - p.x, lz = c.az + uz * u - p.z, lat = Math.hypot(lx, lz); if (lat > Math.min(1.5, reach * 0.62)) continue;
+      const u1 = u + dir * Math.sqrt(reach * reach - lat * lat), left = dir > 0 ? L - u1 : u1; if (!c.kerb && (left < 0.6 || (dir > 0 ? u1 < 0.05 : u1 > L - 0.05))) continue;
+      const x = c.ax + ux * u1, z = c.az + uz * u1, turn = Math.abs(wrapA(Math.atan2(x - p.x, z - p.z) - this.heading)); if (turn > 0.75) continue;
+      if (this.col.penetration({ x, z }, top, HEIGHT, R, 0.55) > 0.06) continue;
+      const s = lat + turn * 1.2 - (c.surf === 'rail' ? 0.4 : c.surf === 'curb' ? 0 : 0.25); if (s < bs) { bs = s; best = { c, vy, x, z, surf: c.surf }; }
+    }
+    if (best) best.kind = this.choose(best.surf); return best;
+  }
+
   ollie(vy) {
     const P = this.P;
     if (this.mode === 'manual') this.endManual(true);
-    P.vy = vy; this.mode = 'air'; this.airT = 0; P.grounded = false;
+    P.vy = vy; this.mode = 'air'; this.airT = 0; P.grounded = false; this.aim = null;
     this.emit('pop', vy / POP);
   }
 
@@ -135,10 +190,10 @@ export class Skate {
     this.manual = null;
     this.mode = intoAir ? 'air' : 'roll';
   }
-  // on the back wheels for as long as C is held, until the board slows to a walk
+  // on the back wheels for a moment, until the board slows to a walk
   manualStep(dt) {
     this.manual.t += dt;
-    if (this.v < 0.8) this.endManual(false);
+    if (this.v < 0.8 || this.manual.t > this.manual.dur) this.endManual(false);
   }
 
   slopeAt(x, z, y) {
@@ -156,12 +211,13 @@ export class Skate {
     const h = dt / n;
     const sx = p.x, sz = p.z;
     let hit = 0;
-    if (this.mode === 'air') this.gather();
+    if (this.mode === 'air') { this.gather(p.x, p.z, 1.6); if (this.aim && !this.aim.c.kerb) this.cands.push(this.aim.c); else if (this.aim) this.cands.unshift(this.aim.c); }
     col.withBodies = col.banks = true;
     try {
       for (let k = 0; k < n; k++) {
         const ox = p.x, oz = p.z, air = this.mode === 'air';
         p.x += vx * h; p.z += vz * h;
+        if (air && this.hop) { const H = this.hop; p.x += H.x * h; p.z += H.z * h; if ((H.t -= h) <= 0) this.hop = null; }
         if (air) {
           P.vy -= G * h; p.y += P.vy * h;
           if (P.vy > 0) {
@@ -218,21 +274,19 @@ export class Skate {
   land(g) {
     const P = this.P, p = P.pos;
     const vy = P.vy;
-    p.y = g; P.vy = 0; P.grounded = true; P.landV = vy; P.landed = true;
+    p.y = g; P.vy = 0; P.grounded = true; P.landV = vy; P.landed = true; this.aim = null; this.hop = null;
     this.emit('land', clamp(-vy / 8, 0.3, 1.4));
     this.v *= vy < -12 ? 0.65 : vy < -8 ? 0.82 : 0.96;
-    if (P.input.down('KeyC') && this.v > 1.2) { this.mode = 'manual'; this.manual = { t: 0 }; }
-    else this.mode = 'roll';
+    this.mode = 'roll';
   }
 
   // ------------------------------------------------------------------ grinds
   // lines to grind near the board: thin rails, the top edges of low boxes (ledges, planters,
   // low walls), the front edges of benches, and kerbs (found in the ground itself)
-  gather() {
+  gather(px, pz, r) {
     const P = this.P, p = P.pos, col = this.col, out = this.cands;
     out.length = 0;
-    const r = 1.6;
-    const list = col.query(p.x - r, p.z - r, p.x + r, p.z + r).slice();
+    const list = col.query(px - r, pz - r, px + r, pz + r).slice();
     for (const c of list) {
       if (c.veh || c.body || c.soft || c.m === 9 || c.ng) continue;
       if (c.t === 2) {
@@ -260,24 +314,24 @@ export class Skate {
     // bench seats (the people system keeps them)
     const ppl = P.people;
     if (ppl && ppl.benchesNear) {
-      for (const b of ppl.benchesNear(p.x, p.z, r + 1, this._bn || (this._bn = []))) {
+      for (const b of ppl.benchesNear(px, pz, r + 1, this._bn || (this._bn = []))) {
         const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
         const fx = s * 0.2, fz = c * 0.2;
         out.push({ ax: b.x - c * 0.85 + fx, az: b.z + s * 0.85 + fz, bx: b.x + c * 0.85 + fx, bz: b.z - s * 0.85 + fz, top0: b.y, top1: b.y, surf: 'bench', th: 0 });
       }
     }
     // a kerb beside the board (the ground steps up along it)
-    const k = this.kerbNear(p.x, p.z, p.y);
+    const far = r > 2, k = this.kerbNear(p.x, p.z, far ? 1.3 : 0.75) || (far ? this.kerbNear(px, pz, 1.2) : null);
     if (k) out.push(k);
   }
 
   // The kerb edge round (x, z): sample the ground across the heading for a step of 8 to 30 cm
   // and follow it a little way ahead to find its direction.
-  kerbNear(x, z, y) {
-    const e1 = this.kerbEdge(x, z, this.heading, 0.75);
+  kerbNear(x, z, reach) {
+    const e1 = this.kerbEdge(x, z, this.heading, reach);
     if (!e1) return null;
     const hx = Math.sin(this.heading), hz = Math.cos(this.heading);
-    const e2 = this.kerbEdge(e1.x + hx * 0.6, e1.z + hz * 0.6, this.heading, 0.35);
+    const e2 = this.kerbEdge(e1.x + hx * 0.6, e1.z + hz * 0.6, this.heading, 0.62);
     if (!e2) return null;
     let ux = e2.x - e1.x, uz = e2.z - e1.z;
     const l = Math.hypot(ux, uz) || 1;
@@ -315,7 +369,7 @@ export class Skate {
     if (this.lockCd > 0) return false;
     if (this.trick && this.trick.k < 0.8) return false;    // still flipping: it can't catch a line
     const P = this.P, p = P.pos, hx = Math.sin(this.heading), hz = Math.cos(this.heading);
-    let best = null, bd = 0.45;
+    let best = null, bd = 0.32;
     for (const c of this.cands) {
       let ux = c.bx - c.ax, uz = c.bz - c.az;
       const L = Math.hypot(ux, uz);
@@ -328,7 +382,7 @@ export class Skate {
       const dot = hx * ux + hz * uz;
       if (Math.abs(dot) < COS_LOCK) continue;
       const top = c.top0 + (c.top1 - c.top0) * (u / L);
-      if (p.y < top - 0.16 || p.y > top + 0.5) continue;
+      if (p.y < top - 0.16 || p.y > top + 0.07) continue;
       // the far end must be ahead with some length left to grind
       const dir = dot > 0 ? 1 : -1;
       if ((dir > 0 ? L - u : u) < 0.5) continue;
@@ -336,18 +390,20 @@ export class Skate {
       best = { c, ux, uz, L, u, dir, top }; bd = lat;
     }
     if (!best) return false;
-    const inp = P.input, c = best.c;
-    const kind = inp.down('KeyF') ? 'board' : inp.down('KeyC') ? '5-0' : '50-50';
+    const c = best.c, kind = this.aim ? this.aim.kind : this.choose(c.surf);
+    this.aim = null;
     this.grind = {
+      // (from where the board came down to the line in a moment, not at once; a slide to either side)
+      ox: p.x - (c.ax + best.ux * best.u), oz: p.z - (c.az + best.uz * best.u), side: Math.random() < 0.5 ? 1 : -1,
       kind, def: GRINDS[kind], surf: c.surf, kerb: !!c.kerb, ax: c.ax, az: c.az, ux: best.ux, uz: best.uz, L: best.L,
       u: best.u, dir: best.dir, top0: c.top0, top1: c.top1, t: 0, nx: c.nx || 0, nz: c.nz || 0,
     };
     this.trick = null;
     this.mode = 'grind';
     this.heading = Math.atan2(best.ux * best.dir, best.uz * best.dir);
-    p.x = c.ax + best.ux * best.u; p.z = c.az + best.uz * best.u; p.y = best.top;
+    p.y = best.top;
     P.vy = 0; P.grounded = true;
-    this.v = Math.max(1.6, this.v * 0.9);
+    this.v = Math.max(2.4, this.v * 0.96);
     this.emit('lock', 1, c.surf);
     return true;
   }
@@ -358,7 +414,7 @@ export class Skate {
     g.t += dt;
     const slope = ((g.top1 - g.top0) / g.L) * g.dir;
     this.v += (-9.8 * slope * 0.9 - g.def.fric - (SURF_FRIC[g.surf] || 0) - 0.0016 * this.v * this.v) * dt;
-    if (this.v < 0.7) { this.unlock(false, true); return; }
+    if (this.v < 0.9) { this.unlock(false, true); return; }
     g.u += g.dir * this.v * dt;
     if (g.kerb && (g.dir > 0 ? g.u > g.L - 0.6 : g.u < 0.6)) {
       // follow the kerb on: find it again a little ahead
@@ -374,7 +430,8 @@ export class Skate {
       }
     }
     if (g.u < 0 || g.u > g.L) { this.unlock(false); return; }
-    p.x = g.ax + g.ux * g.u; p.z = g.az + g.uz * g.u;
+    const e = Math.exp(-dt * 16); g.ox *= e; g.oz *= e;
+    p.x = g.ax + g.ux * g.u + g.ox; p.z = g.az + g.uz * g.u + g.oz;
     p.y = g.top0 + (g.top1 - g.top0) * (g.u / g.L);
     // something in the way of the body: step back and drop off the side
     if (this.col.penetration(p, p.y, HEIGHT, R, 0.55) > 0.1) {
@@ -394,7 +451,7 @@ export class Skate {
     if (stall) {
       // drop off the side that is lower (or away from the ledge)
       const sx = g.nx || g.uz, sz = g.nz || -g.ux;
-      p.x += sx * 0.35; p.z += sz * 0.35;
+      this.hop = { x: sx * 1.5, z: sz * 1.5, t: 0.24 };
       this.v = Math.max(this.v, 0.8);
     }
     this.emit('unlock', 1, g.surf);

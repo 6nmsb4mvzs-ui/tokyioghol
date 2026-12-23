@@ -1,179 +1,102 @@
-// Selection wheels: one key per group of actions in place of a key per action.
+// The bag: one key (Tab) for everything one can take out, use or change.
 //
-// Hold the group's key and its wheel opens; the mouse (or the right stick) points at a slice
-// and letting go of the key picks it. A quick tap does the group's quick thing (the last pick:
-// the board for B, the phone for Tab...) or, for the drugs and the world, leaves the wheel open
-// to click. While a wheel is open the camera stays put (the mouse moves the pointer instead),
-// walking goes on, Q / E or the scroll wheel switch to the next group, the number keys pick a
-// slice directly and Esc closes it.
+// Tab opens the wheel and lets go of the mouse: click a slice to take it, click the arrows beside
+// it (or Q / E, or scroll) for the next or the previous page. Holding Tab, pointing and letting go
+// picks at once. Tab again, Esc or a click beside it closes it. Walking goes on meanwhile; the
+// number keys pick a slice directly. On a pad: B opens it, the right stick points, LB / RB turn
+// the pages.
 import { ICONS } from './icons.js';
 import { SUB, CATS, total } from '../subs/defs.js';
 import { WEATHER_NAMES } from '../gfx/weather.js';
-import { EMOTE_KEYS } from '../player/anim.js';
+import { BAG_MAX, pieceOf, foodOf, nameOf, typeOf, aboutOf } from '../shop/wardrobe.js';
 
-const HOLD = 200;                       // ms a key is held before its wheel opens (real time, so a slow frame rate does not delay it)
+const HOLD = 260;                       // ms the key is held before letting go of it picks what is pointed at
 const C = 230, R0 = 98, R1 = 218, RI = 158;   // the wheel's centre and radii (SVG units)
-const DEAD = 26, REACH = 100;           // pointer: nothing picked inside DEAD, clamped at REACH
+const KEY = 'Tab';
 
 export const GROUPS = [
-  { id: 'items', key: 'Tab', cap: 'Tab', name: 'Items', jp: '持ち物', tap: 'last' },
-  { id: 'drugs', key: 'KeyG', cap: 'G', name: 'Drugs', jp: 'ドラッグ', tap: 'open' },
-  { id: 'misc', key: 'KeyB', cap: 'B', name: 'Misc', jp: 'その他', tap: 'last' },
-  { id: 'emotes', key: 'KeyZ', cap: 'Z', name: 'Emotes', jp: 'しぐさ', tap: 'last' },
-  { id: 'world', key: 'KeyT', cap: 'T', name: 'World', jp: '時間と天気', tap: 'open' },
+  { id: 'items', name: 'Items', jp: '持ち物' }, { id: 'drugs', name: 'Drugs', jp: 'ドラッグ' }, { id: 'misc', name: 'Misc', jp: 'その他' }, { id: 'world', name: 'World', jp: '時間と天気' },
 ];
 
 const ICON_OF_USE = { smoke: 'smoke', gum: 'gum', pill: 'pill', bagpill: 'pill', bump: 'bump', tab: 'tab', caps: 'caps' };
-const EMOTE = {
-  wave: ['Wave', 'A wave to whoever is looking.'], dance: ['Dance', 'A few steps to whatever is playing.'],
-  sit: ['Sit down', 'Sit down on the ground where you are.'], selfie: ['Selfie', 'Phone up, a smile, a photo.'],
-  stretch: ['Stretch', 'Arms up, a long stretch.'], squat: ['Squat', 'Down on your heels, the way people wait for a train.'],
-};
 const WEATHER_WORD = { clear: 'Clear', cloudy: 'Cloudy', drizzle: 'Drizzle', rain: 'Rain', storm: 'Storm', mist: 'Mist' };
 
 // game time: a second of real time is a minute on the clock
 const gameTime = (s) => (s < 1 ? 'at once' : s < 90 ? Math.max(5, Math.round(s / 5) * 5) + ' min' : Math.round(s / 30) / 2 + ' h');
+const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
 const esc = (t) => String(t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 
 export class Wheels {
   constructor(game) {
-    this.g = game;
-    this.open = -1;          // the group shown, or -1
-    this.sticky = false;     // opened by a tap: stays until a click, a number, its key or Esc
-    this.held = null;        // { i, code, t0, opened } the group key being held
-    this.ptr = { x: 0, y: 0 };
-    this.hi = -1;
-    this.last = { items: 'phone', misc: 'board', emotes: 'wave' };
-    this.slices = [];
-    this.zoomAcc = 0;
-    this.click = false;
-    this.build();
-    addEventListener('mousedown', (e) => { if (this.open >= 0 && e.button === 0) { this.click = true; e.preventDefault(); } }, true);
+    this.g = game; this.open = -1; this.page = 0; this.t0 = 0; this.held = false; this.hi = -1; this.slices = []; this.zoomAcc = 0; this.pics = new Map(); this.build();
   }
-
   build() {
-    const el = this.el = document.createElement('div');
-    el.id = 'wheel';
-    el.innerHTML = `<div class="wtabs">${GROUPS.map((G, i) => `<span class="wtab" data-i="${i}"><kbd>${G.cap}</kbd>${G.name}</span>`).join('')}</div>`
-      + `<div class="wring"><svg viewBox="0 0 ${C * 2} ${C * 2}" width="${C * 2}" height="${C * 2}"><circle class="hub" cx="${C}" cy="${C}" r="${R0 - 5}"></circle><g class="sl"></g><path class="ptr" d="M0 -7L6 3L-6 3Z"></path></svg>`
-      + '<div class="wc"><div class="t"></div><div class="j jp"></div><div class="d"></div><div class="m"></div></div></div>'
+    const el = this.el = document.createElement('div'); el.id = 'wheel';
+    const arrow = (d) => `<svg viewBox="0 0 24 24" width="30" height="30"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
+    el.innerHTML = '<div class="whead"><b></b><i class="jp"></i><span class="dots"></span></div>'
+      + `<div class="wrow"><button class="wgo" data-d="-1">${arrow(-1)}<span></span></button><div class="wring"><svg viewBox="0 0 ${C * 2} ${C * 2}" width="${C * 2}" height="${C * 2}"><circle class="hub" cx="${C}" cy="${C}" r="${R0 - 5}"></circle><g class="sl"></g></svg>`
+      + `<div class="wc"><div class="t"></div><div class="j jp"></div><div class="d"></div><div class="m"></div></div></div><button class="wgo" data-d="1">${arrow(1)}<span></span></button></div>`
       + '<div class="whint"></div>';
-    document.body.appendChild(el);
-    this.tabs = [...el.querySelectorAll('.wtab')];
-    this.svgG = el.querySelector('.sl');
-    this.ptrEl = el.querySelector('.ptr');
-    this.cT = el.querySelector('.wc .t'); this.cJ = el.querySelector('.wc .j'); this.cD = el.querySelector('.wc .d'); this.cM = el.querySelector('.wc .m');
-    this.hint = el.querySelector('.whint');
+    document.body.appendChild(el); const q = (s) => el.querySelector(s);
+    this.svgG = q('.sl'); this.ring = q('.wring'); this.name = q('.whead b'); this.jp = q('.whead i'); this.dots = q('.dots'); this.go = [...el.querySelectorAll('.wgo')];
+    this.cT = q('.wc .t'); this.cJ = q('.wc .j'); this.cD = q('.wc .d'); this.cM = q('.wc .m');
+    q('.whint').innerHTML = 'click to choose · <kbd>Q</kbd> <kbd>E</kbd> or scroll: page · <kbd>Tab</kbd> close';
+    for (const b of this.go) b.addEventListener('click', (e) => { e.stopPropagation(); this.turn(+b.dataset.d); });
+    el.addEventListener('mousemove', (e) => { if (this.open >= 0) this.point(this.at(e)); });
+    el.addEventListener('mousedown', (e) => {
+      if (this.open < 0 || e.button || e.target.closest('.wgo')) return; e.preventDefault(); const k = this.at(e); if (k >= 0) this.pick(k); else if (k === -2) this.close();
+    });
+    this.dots.addEventListener('click', (e) => { const i = [...this.dots.children].indexOf(e.target); if (i >= 0) this.turn(i - this.open); });
   }
-
   get isOpen() { return this.open >= 0; }
+
+  // the slice under the mouse, -1 for none, -2 beside the wheel
+  at(e) {
+    if (e.target.closest && e.target.closest('.wgo')) return -1; const r = this.ring.getBoundingClientRect(), k = C * 2 / r.width, x = (e.clientX - r.left) * k - C, y = (e.clientY - r.top) * k - C, d = Math.hypot(x, y);
+    return d > R1 + 14 ? -2 : d < R0 - 8 ? -1 : this.toward(x, y);
+  }
+  toward(x, y) { const n = this.slices.length; if (!n) return -1; const step = Math.PI * 2 / n; let a = Math.atan2(x, -y); if (a < 0) a += Math.PI * 2; return Math.floor((a + step / 2) / step) % n; }
+  point(k) { if (k < 0) k = -1; if (k !== this.hi) { this.hi = k; this.highlight(); } }
 
   // ------------------------------------------------------------------ per frame (before the player)
   update(dt) {
-    const g = this.g, inp = g.input;
-    if (!g.started || g.hud.open || !inp.enabled) { if (this.isOpen) this.close(); this.held = null; return; }
-    for (let i = 0; i < GROUPS.length; i++) {
-      const code = GROUPS[i].key;
-      if (!inp.pressed(code)) continue;
-      inp.justPressed.delete(code);
-      if (this.isOpen) {
-        // the key of the open wheel closes it again (once it was left open), another one
-        // switches to its group
-        if (i === this.open) { if (this.sticky) this.close(); }
-        else { this.setGroup(i); if (this.held) this.held.i = i; }
-      } else this.held = { i, code, t0: performance.now(), opened: false };
-    }
-    const h = this.held;
-    if (h) {
-      if (inp.down(h.code)) {
-        if (performance.now() - h.t0 >= HOLD && !h.opened) { h.opened = true; this.show(h.i, false); }
-      } else {
-        this.held = null;
-        if (h.opened) { if (this.isOpen && !this.sticky) this.pick(this.hi); }
-        else if (!this.isOpen) this.tap(h.i);
-      }
-    }
+    const g = this.g, inp = g.input, T = g.rail.thumbs;
+    if (!g.started || g.hud.open || !inp.enabled) { if (this.isOpen) this.close(false); this.held = false; return; }
+    if (inp.pressed(KEY)) { inp.justPressed.delete(KEY); if (this.isOpen) this.close(); else { this.held = true; this.t0 = performance.now(); this.show(this.page); } }
+    // held, pointed and let go: that one
+    if (this.held && !inp.down(KEY)) { this.held = false; if (this.isOpen && performance.now() - this.t0 > HOLD && this.hi >= 0) { this.pick(this.hi); return; } }
     if (!this.isOpen) { inp.frozen = false; return; }
-    inp.frozen = true;
-    // the pointer: the mouse's (or the stick's) movement, not the cursor
-    const l = inp.takeLook(dt);
-    const p = this.ptr;
-    p.x += l.x * 0.9; p.y += l.y * 0.9;
-    const len = Math.hypot(p.x, p.y);
-    if (len > REACH) { p.x *= REACH / len; p.y *= REACH / len; }
-    let hi = -1;
-    if (len > DEAD && this.slices.length) {
-      const n = this.slices.length, step = Math.PI * 2 / n;
-      let a = Math.atan2(p.x, -p.y); if (a < 0) a += Math.PI * 2;
-      hi = Math.floor((a + step / 2) / step) % n;
-    }
-    // the scroll wheel and Q / E: the next group
-    this.zoomAcc += inp.zoom; inp.zoom = 0;
-    let sw = 0;
-    if (Math.abs(this.zoomAcc) > 60) { sw = Math.sign(this.zoomAcc); this.zoomAcc = 0; }
-    if (inp.pressed('KeyE')) sw = 1;
-    if (inp.pressed('KeyQ')) sw = -1;
-    inp.justPressed.delete('KeyE'); inp.justPressed.delete('KeyQ');
-    if (sw) { this.setGroup((this.open + sw + GROUPS.length) % GROUPS.length); hi = -1; }
-    // the number keys: a slice straight away
-    for (let k = 0; k < 10; k++) {
-      const code = 'Digit' + ((k + 1) % 10);
-      if (!inp.pressed(code)) continue;
-      inp.justPressed.delete(code);
-      if (k < this.slices.length) { this.pick(k); return; }
-    }
-    if (this.click) { this.click = false; if (hi >= 0) { this.pick(hi); return; } }
-    if (hi !== this.hi) { this.hi = hi; this.highlight(); }
-    // a small arrow on the hub's rim, pointing the way the mouse went
-    const pl = Math.hypot(p.x, p.y);
-    if (pl > DEAD * 0.5) {
-      const ux = p.x / pl, uy = p.y / pl, r = R0 - 13;
-      this.ptrEl.setAttribute('transform', `translate(${(C + ux * r).toFixed(1)} ${(C + uy * r).toFixed(1)}) rotate(${(Math.atan2(ux, -uy) * 180 / Math.PI).toFixed(1)})`);
-      this.ptrEl.style.opacity = pl > DEAD ? 1 : 0.4;
-    } else this.ptrEl.style.opacity = 0;
+    inp.frozen = true; inp.takeLook(dt); const G = inp.gpLook; if (Math.hypot(G.x, G.y) > 0.4) this.point(this.toward(G.x, G.y));
+    this.zoomAcc += inp.zoom; inp.zoom = 0; let sw = 0; if (Math.abs(this.zoomAcc) > 60) { sw = Math.sign(this.zoomAcc); this.zoomAcc = 0; }
+    for (const [c, d] of [['KeyE', 1], ['KeyQ', -1], ['PageNext', 1], ['PagePrev', -1]]) if (inp.pressed(c)) { sw = d; inp.justPressed.delete(c); }
+    if (sw) this.turn(sw);
+    for (let k = 0; k < 10; k++) { const c = 'Digit' + ((k + 1) % 10); if (!inp.pressed(c)) continue; inp.justPressed.delete(c); if (k < this.slices.length) { this.pick(k); return; } }
+    if (T.queue.length) T.update();
     // what the slices say changes with what happens (a drink finished, the phone away)
-    this.refreshT = (this.refreshT || 0) - dt;
-    if (this.refreshT <= 0) { this.refreshT = 0.3; this.render(); }
+    this.refreshT = (this.refreshT || 0) - dt; if (this.refreshT <= 0) { this.refreshT = 0.25; this.render(); }
   }
 
   // ------------------------------------------------------------------ open, close, pick
-  show(i, sticky) {
-    this.open = i; this.sticky = sticky;
-    this.ptr.x = this.ptr.y = 0; this.hi = -1; this.zoomAcc = 0; this.click = false;
-    this.g.input.zoom = 0;
-    this.el.classList.add('on');
-    this.el.classList.toggle('sticky', sticky);
-    this.render();
+  show(i) {
+    this.open = this.page = i; this.hi = -1; this.zoomAcc = 0; const inp = this.g.input; inp.zoom = 0; inp.release(); inp.frozen = true;
+    this.el.classList.add('on'); document.body.classList.add('bag'); this.render();
   }
-  setGroup(i) {
-    this.open = i; this.ptr.x = this.ptr.y = 0; this.hi = -1;
-    this.render();
+  turn(d) { const n = GROUPS.length; this.open = this.page = (this.open + d + n * 4) % n; this.hi = -1; this.render(); }
+  close(lock = true) {
+    this.open = -1; this.hi = -1; this.el.classList.remove('on'); document.body.classList.remove('bag'); this.g.input.frozen = false;
+    if (lock && this.g.started && !this.g.hud.open) this.g.input.requestLock();
   }
-  close() {
-    this.open = -1; this.sticky = false; this.hi = -1; this.click = false;
-    this.el.classList.remove('on');
-    this.g.input.frozen = false;
-  }
-  // Esc (from the HUD's key handler): true when it closed a wheel
-  cancel() { if (!this.isOpen) return false; this.close(); this.held = null; return true; }
-
-  tap(i) {
-    const G = GROUPS[i];
-    if (G.tap === 'open') { this.show(i, true); return; }
-    const S = this.list(G.id);
-    const s = S.find((x) => x.id === this.last[G.id]) || S[0];
-    this.run(G, s);
-  }
+  // Esc (from the HUD's key handler): true when it closed the bag
+  cancel() { if (!this.isOpen) return false; this.close(); this.held = false; return true; }
   pick(k) {
-    const G = GROUPS[this.open], s = this.slices[k];
-    this.close();
-    if (s) this.run(G, s);
+    const s = this.slices[k], g = this.g; this.held = false; if (!s) return; if (s.off) { if (s.why) g.hud.note(s.why); return; }
+    this.close(false); const msg = s.act(); if (msg) g.hud.note(msg); if (!g.hud.open) g.input.requestLock();
   }
-  run(G, s) {
-    if (s.off) { if (s.why) this.g.hud.note(s.why); return; }
-    if (G.id in this.last && s.repeat !== false) this.last[G.id] = s.id;
-    const msg = s.act();
-    if (msg) this.g.hud.note(msg);
+
+  // the little picture of something bought
+  pic(it) {
+    const P = this.pics.get(it.id); if (P) return P; const T = this.g.rail.thumbs, cv = T.get(it), e = T.pics.get(it.id); if (!e || !e.done) return null;
+    const u = cv.toDataURL(); this.pics.set(it.id, u); if (this.pics.size > 24) this.pics.delete(this.pics.keys().next().value); return u;
   }
 
   // ------------------------------------------------------------------ the slices
@@ -188,21 +111,17 @@ export class Wheels {
         text: Gr.phoneOn ? 'Back in your pocket.' : 'Take your phone out and scroll for a while.', act: () => { P.req.phone = true; } });
       add({ id: 'smoke', icon: 'cigarette', label: Gr.smoking ? 'Put it out' : 'Cigarette', cur: Gr.smoking, off: car, why: noCar,
         text: Gr.smoking ? 'Stub it out.' : 'Light a cigarette (not indoors or on a train).', act: () => { P.req.smoke = true; } });
-      const dn = I.bag.drinks.length, fn = I.bag.food.length;
+      const dn = I.bag.drinks.length;
       add({ id: 'drink', icon: 'drink', label: hold('drink') ? (H.empty ? 'Empty' : H.open ? 'Sip' : 'Open it') : 'Drink',
         sub: hold('drink') ? H.def.name : dn ? dn + ' in bag' : 'none', cur: hold('drink'),
         off: car || (!hold('drink') && !dn), why: noCar || 'Nothing to drink in your bag. There is a vending machine on every other corner.',
         text: hold('drink') ? H.def.name + (H.empty ? ': empty. A bin takes it (E), or put it away.' : ': another sip.') : dn ? 'Take out ' + I.bag.drinks[0].name + '.' : '',
         act: () => { P.req.item = 'drink'; } });
-      add({ id: 'food', icon: 'food', label: hold('food') ? (H.open ? 'Bite' : 'Unwrap') : 'Food',
-        sub: hold('food') ? H.def.name : fn ? fn + ' in bag' : 'none', cur: hold('food'),
-        off: car || (!hold('food') && !fn), why: noCar || 'No food left in your bag. Try a convenience store.',
-        text: hold('food') ? H.def.name + ': another bite (standing still).' : fn ? 'Take out ' + I.bag.food[0].name + '.' : '',
-        act: () => { P.req.item = 'food'; } });
       add({ id: 'phones', icon: 'headphones', label: I.hp.on ? 'Phones off' : 'Headphones', cur: I.hp.on, off: car, why: noCar,
         text: I.hp.on ? 'Take the headphones off.' : 'Headphones on: the city goes quiet behind the music.', act: () => { P.req.item = 'phones'; } });
-      add({ id: 'bag', icon: 'bag', label: H ? 'Put away' : 'Look in bag', repeat: false, off: car, why: noCar,
-        text: H ? 'Put what you hold back in the bag.' : 'See what is in your bag.', act: () => { P.req.item = 'bag'; } });
+      const out1 = H || I.look.on || (I.meal.on && I.meal.on.place === 'hand');
+      add({ id: 'bag', icon: 'bag', label: out1 ? 'Put away' : 'Look in bag', off: car, why: noCar,
+        text: out1 ? 'Put what you hold back in the bag.' : 'See what is in your bag.', act: () => { P.req.item = 'bag'; } });
     } else if (gid === 'drugs') {
       const S = I.sub, act = g.subs ? g.subs.stack.active() : [];
       S.stash.forEach((e, k) => {
@@ -217,21 +136,20 @@ export class Wheels {
     } else if (gid === 'misc') {
       const on = Bd.active || Bd.want;
       add({ id: 'board', icon: 'skateboard', label: on ? 'Board away' : 'Skateboard', cur: on, off: car, why: noCar,
-        text: on ? 'Step off and put the board on your back.' : 'Drop the board and ride (W push, Space ollie, Q X F flips, C manual).', act: () => { P.boardKey(); } });
-      const um = P.umbrella;
-      add({ id: 'umbAuto', icon: 'umbrellaAuto', label: 'Umbrella auto', sub: um === 'auto' ? 'current' : '', cur: um === 'auto', off: car, why: noCar,
-        text: 'The umbrella opens by itself when it rains.', act: () => { P.umbrella = 'auto'; return 'Umbrella: opens when it rains.'; } });
-      add({ id: 'umbOn', icon: 'umbrella', label: 'Umbrella open', sub: um === 'on' ? 'current' : '', cur: um === 'on', off: car, why: noCar,
-        text: 'Keep the umbrella up, rain or not.', act: () => { P.umbrella = 'on'; return null; } });
-      add({ id: 'umbOff', icon: 'umbrellaShut', label: 'Umbrella shut', sub: um === 'off' ? 'current' : '', cur: um === 'off', off: car, why: noCar,
-        text: 'Leave the umbrella in the bag, even in the rain.', act: () => { P.umbrella = 'off'; return null; } });
+        text: on ? 'Step off and put the board on your back.' : 'Drop the board and ride (W push, Space for a trick).', act: () => { P.boardKey(); } });
+      const um = P.umbrella, UM = { auto: ['umbrellaAuto', 'opens in rain', 'on'], on: ['umbrella', 'up', 'off'], off: ['umbrellaShut', 'shut', 'auto'] }[um];
+      add({ id: 'umb', icon: UM[0], label: 'Umbrella', sub: UM[1], cur: um === 'on', off: car, why: noCar, text: { auto: 'It opens by itself when it rains. Click to keep it up.', on: 'Up, rain or not. Click to shut it.', off: 'In the bag, even in the rain. Click for automatic.' }[um],
+        act: () => { P.umbrella = UM[2]; return { auto: 'Umbrella: opens when it rains.', on: null, off: 'Umbrella: stays shut.' }[UM[2]]; } });
       add({ id: 'cam', icon: 'eye', label: P.fp ? 'Third person' : 'First person', sub: 'or V',
         text: P.fp ? 'The camera back behind you.' : 'See through your own eyes.', act: () => { P.fp = !P.fp; } });
-    } else if (gid === 'emotes') {
-      for (const n of EMOTE_KEYS) {
-        const [label, text] = EMOTE[n] || [n, ''];
-        add({ id: n, icon: n in ICONS ? n : 'wave', label, text, off: car, why: noCar, act: () => P.emote(n) });
-      }
+      // what was bought: food to eat wherever one is, clothes to have a look at
+      const B = g.wardrobe.bag, U = g.bagUse; B.forEach((id, k) => {
+        const F = foodOf(id), it = F ? F.it : pieceOf(id), on2 = U.cur && U.using === k; if (!it) return;
+        const cup = F && it.by === 'cup';
+        add({ id: 'b' + k, icon: F ? (cup ? 'drink' : 'food') : 'bag', it, label: on2 ? 'Put away' : F ? it.n : nameOf(it), sub: F ? (F.left < 0.99 ? Math.round(F.left * 100) + '% left' : cup ? 'to drink' : 'to eat') : typeOf(it), cur: on2, jp: F ? it.jp : it.b, off: car, why: noCar,
+          text: on2 ? 'Back into the bag.' : F ? `${cup ? 'Drink' : 'Eat'} it here: ${it.txt.charAt(0).toLowerCase() + it.txt.slice(1)}.` : 'Take it out and have a look: ' + aboutOf(it) + '.', act: () => U.use(k) });
+      });
+      for (let k = B.length; k < BAG_MAX; k++) add({ id: 'e' + k, icon: 'bag', label: 'Empty', sub: `place ${k + 1} of ${BAG_MAX}`, off: true, why: 'Nothing in this place of your bag. Food to take away and new clothes go here.', text: '' });
     } else if (gid === 'world') {
       const T = g.tod, W = g.weather;
       const nh = (Math.floor(T.hours) + 1) % 24;
@@ -240,7 +158,7 @@ export class Wheels {
       const nw = WEATHER_NAMES[(WEATHER_NAMES.indexOf(W.state) + 1) % WEATHER_NAMES.length];
       add({ id: 'weather', icon: 'cloud', label: 'Weather', sub: (WEATHER_WORD[W.state] || W.state) + ' → ' + (WEATHER_WORD[nw] || nw),
         text: 'Change the weather now (the settings can keep it fixed).', act: () => { W.set(nw); g.hud.toast('Weather: ' + (WEATHER_WORD[nw] || nw)); } });
-      add({ id: 'photo', icon: 'camera', label: 'Photo mode', text: 'Hide everything on screen for a clean shot. Esc or T brings it back.',
+      add({ id: 'photo', icon: 'camera', label: 'Photo mode', text: 'Hide everything on screen for a clean shot. Esc brings it back.',
         act: () => { document.body.classList.add('photo'); } });
       add({ id: 'map', icon: 'map', label: 'Map', sub: 'or M', text: 'The city map: places, stations and travel.', act: () => { g.hud.show('map'); } });
     }
@@ -267,18 +185,16 @@ export class Wheels {
       const col = s.col ? ` style="--c:${s.col}"` : '';
       html += `<g class="${cls}" data-k="${k}"${col}><path class="bg" d="${sector(a0, a1, R0, R1)}"/>`
         + (s.col ? `<path class="band" d="${sector(a0, a1, R1 - 5, R1)}"/>` : '')
-        + `<g transform="translate(${(ix - 13).toFixed(1)} ${(iy - 30).toFixed(1)}) scale(1.08)"><path class="ic" d="${ICONS[s.icon] || ICONS.pin}"/></g>`
-        + `<text class="lb" x="${ix.toFixed(1)}" y="${(iy + 16).toFixed(1)}">${esc(s.label)}</text>`
-        + (s.sub ? `<text class="sb" x="${ix.toFixed(1)}" y="${(iy + 30).toFixed(1)}">${esc(s.sub)}</text>` : '')
+        + (s.it && this.pic(s.it) ? `<image href="${this.pic(s.it)}" x="${(ix - 27).toFixed(1)}" y="${(iy - 62).toFixed(1)}" width="54" height="65"/>` : `<g transform="translate(${(ix - 13).toFixed(1)} ${(iy - 30).toFixed(1)}) scale(1.08)"><path class="ic" d="${ICONS[s.icon] || ICONS.pin}"/></g>`)
+        + `<text class="lb" x="${ix.toFixed(1)}" y="${(iy + 16).toFixed(1)}">${esc(cut(s.label, n > 6 ? 15 : 20))}</text>`
+        + (s.sub ? `<text class="sb" x="${ix.toFixed(1)}" y="${(iy + 30).toFixed(1)}">${esc(cut(s.sub, n > 6 ? 17 : 22))}</text>` : '')
         + (n > 1 && k < 10 ? `<text class="nb" x="${(ix + 19).toFixed(1)}" y="${(iy - 22).toFixed(1)}">${(k + 1) % 10}</text>` : '')
         + '</g>';
     });
     if (html !== this.svgHtml) { this.svgHtml = html; this.svgG.innerHTML = html; }
-    this.tabs.forEach((t, i) => t.classList.toggle('on', i === this.open));
-    const tapWord = G.tap === 'open' ? `tap <kbd>${G.cap}</kbd> opens this wheel` : `tap <kbd>${G.cap}</kbd>: ${esc((this.slices.find((s) => s.id === this.last[G.id]) || this.slices[0] || {}).label || '')}`;
-    const how = this.sticky ? 'point and click' : 'point, let go to choose';
-    const hint = `${how} · <kbd>1</kbd>–<kbd>${Math.min(n, 10) % 10}</kbd> pick · <kbd>Q</kbd> <kbd>E</kbd> or scroll: next wheel · <kbd>Esc</kbd> close · ${tapWord}`;
-    if (hint !== this.hintHtml) { this.hintHtml = hint; this.hint.innerHTML = hint; }
+    const N = GROUPS.length, nm = (d) => GROUPS[(this.open + d + N) % N].name; this.name.textContent = G.name; this.jp.textContent = G.jp;
+    this.go[0].querySelector('span').textContent = nm(-1); this.go[1].querySelector('span').textContent = nm(1);
+    const dots = GROUPS.map((_, i) => `<i class="${i === this.open ? 'on' : ''}"></i>`).join(''); if (dots !== this.dotsHtml) { this.dotsHtml = dots; this.dots.innerHTML = dots; }
     this.center();
   }
   highlight() {
@@ -290,7 +206,7 @@ export class Wheels {
     const G = GROUPS[this.open], s = this.slices[this.hi];
     let t, j, d, m;
     if (s) { t = s.label; j = s.jp || ''; d = s.off ? s.why || '' : s.text || ''; m = s.meta || (s.sub && !s.off ? s.sub : ''); }
-    else { t = G.name; j = G.jp; d = this.slices.length ? 'Move the mouse towards a slice.' : ''; m = ''; }
+    else { t = G.name; j = G.jp; d = G.id === 'misc' ? `Bag: ${this.g.wardrobe.bag.length} of ${BAG_MAX}` : 'Click what you want.'; m = ''; }
     const key = t + j + d + m;
     if (key === this.cKey) return;
     this.cKey = key;

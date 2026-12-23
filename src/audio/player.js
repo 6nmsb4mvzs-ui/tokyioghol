@@ -173,6 +173,7 @@ export class PlayerSound {
   item(s) {
     const a = this.a, d = a.steps, r = Math.random;
     switch (s) {
+      case 'cloth': for (let i = 0; i < 4; i++) a.burst(900 + r() * 900, 0.7, 0.05 + r() * 0.03, 0.11, 'bandpass', i * 0.07 + r() * 0.03, d); break;
       case 'zip': for (let i = 0; i < 9; i++) a.burst(3200 + i * 180 + r() * 300, 4, 0.018, 0.03, 'bandpass', i * 0.028, d); break;
       case 'can-open': a.burst(3800, 3, 0.025, 0.14, 'bandpass', 0, d); a.burst(6500, 0.7, 0.4, 0.04, 'highpass', 0.02, d); break;
       case 'cap': a.burst(2900, 5, 0.02, 0.06, 'bandpass', 0, d); a.burst(5000, 3, 0.05, 0.02, 'bandpass', 0.02, d); break;

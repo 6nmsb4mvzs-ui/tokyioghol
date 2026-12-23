@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { Nav, BODY, STEP } from './nav.js';
 import { NPCRender } from './render.js';
 import { NB, posePerson, fk, compose } from './pose.js';
+import { pickKnock, FALL_T, KNOCK_T, along as knockAlong } from './falls.js';
 import { Closet } from './closet.js';
 import { makeLook, styleWeights, alike } from './look.js';
 import { blockAt } from '../cables.js';
@@ -81,6 +82,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapA = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const pickW = (list) => { let t = 0; for (const [, w] of list) t += w; let r = rnd() * t; for (const [v, w] of list) { r -= w; if (r <= 0) return v; } return list[list.length - 1][0]; };
 const isOpenAt = (kind, h) => { const H = HOURS[kind]; if (!H) return false; const hh = h < H[0] ? h + 24 : h; return hh >= H[0] && hh < H[1]; };
+
+// who does not give way when somebody runs into them (on a seat, at their work)
+const FIRM = { sit: 1, gsit: 1, shift: 1, enter: 1, work: 1, wait: 1, duty: 1, dodge: 1 };
 
 export class People {
   constructor(game) {
@@ -424,7 +428,7 @@ export class People {
     const p = this.pool.pop() || { local: new Float32Array(NB * 12), k: {}, kt: {}, look: [0, 0], posed: false };
     for (const key in p.k) p.k[key] = 0;
     for (const key in p.kt) p.kt[key] = 0;
-    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false; p.hold = null; p.duty = false; p.pushT = 0;
+    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false; p.hold = null; p.duty = false; p.pushT = 0; p.hit = null; p.knockAt = -99; p.sh = null; p.mate = null; p.dish = null; p.glass = null; p.held = 0; p.wants = 0; p.late = 0; p.toStop = null;
     this.wear(p, best);
     p.seed2 = rnd() * 10; p.ph = rnd(); p.v = 0; p.vx = 0; p.vz = 0;
     p.vp = 1.28 * best.pace * (0.92 + rnd() * 0.16) * (E.rain > 0.3 ? 1.08 : 1);
@@ -863,7 +867,7 @@ export class People {
     const I = this.g.interiors, open = I && I.open && I.open.has(v);
     p.st = 'enter';
     p.path = [{ x: v.approach.x, y: v.approach.y, z: v.approach.z }, { x: F.wx(dc, 0.25), y: v.approach.y, z: F.wz(dc, 0.25), door: v }, { x: open ? v.inside.x : F.wx(dc, -0.5), y: v.approach.y, z: open ? v.inside.z : F.wz(dc, -0.5), end: true }];
-    p.pi = 0; p.door = v;
+    p.pi = 0; p.door = v; p.waitT = p.sqT = 0;
     if (p.grp && p.grp.kind === 'walk' && p.gi === 0) p.grp.enter = st;
   }
 
@@ -957,7 +961,17 @@ export class People {
       for (const q of a) {
         if (q.gone || Math.abs(q.y - P.y) > 1.4) continue;
         const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz);
-        if (d >= R || d < 1e-4) continue;
+        if (d < 1e-4) continue;
+        // how hard they meet: walked into, it is a step aside, at a run somebody ends up on the
+        // ground (the player has been stopped at their side already: a little wider than that)
+        if (d < (pl.rad || 0.3) + 0.25 + 0.06 && !q.hit) {
+          const mv = q.v > 0.05 ? 1 : 0, hard = -((pl.vel.x - mv * (q.vx || 0)) * dx + (pl.vel.z - mv * (q.vz || 0)) * dz) / d;
+          if (hard > 1.45 && this.time - (q.knockAt || -9) > (hard > 3 ? 0.4 : 2.5)) {
+            const a = Math.atan2(-dx, -dz), m = a + wrapA(Math.atan2(pl.vel.x, pl.vel.z) - a) * 0.5;
+            if (this.knock(q, Math.sin(m), Math.cos(m), hard, pl) && pl.ranInto) pl.ranInto(q, hard);
+          }
+        }
+        if (d >= R) continue;
         const push = (R - d);
         // the player gives way most; someone sitting not at all
         const k = q.st === 'sit' || q.st === 'gsit' ? 1 : 0.75;
@@ -971,8 +985,51 @@ export class People {
     }
   }
 
+  // ------------------------------------------------------------------ bumping into each other
+  // p is hit from (-dx, -dz) at v m/s; true when it does something to them
+  knock(p, dx, dz, v, by) {
+    if (p.hit || p.gone || FIRM[p.st] || v < 1) return false;
+    const a = wrapA(Math.atan2(dx, dz) - p.yaw), kind = pickKnock(v, a, rnd(), rnd()), fall = FALL_T[kind], lt = kind === 'step' || kind === 'turn';
+    p.knockAt = this.time; p.kt.phone = 0; p.kt.rail = 0;
+    const H = (p.hit = { kind, t: 0, T: (fall || KNOCK_T[kind]) * (fall ? 0.94 + rnd() * 0.2 : 0.9 + rnd() * 0.2), a, dx, dz, sd: Math.sin(a) * (rnd() < 0.8 ? 1 : -1) >= 0 ? 1 : -1, D: lt ? 0.1 + Math.min(0.12, v * 0.05) : fall ? Math.min(0.8, 0.09 * v) : 0.3 + Math.min(0.75, v * 0.11), s: 0, by, rest: fall ? 0.5 + rnd() * 0.8 : 0.1, yaw: null, thud: fall ? (kind === 'front' ? 0.5 : 0.57) : 0 });
+    // in a fall the body comes round to the way it goes
+    if (fall) H.yaw = Math.atan2(dx, dz) + (kind === 'front' ? 0 : Math.PI);
+    if (!lt && !p.room) { this.leave(p); if (p.grp) this.ungroup(p); if (p.xg) { p.xg.users = Math.max(0, p.xg.users - 1); p.xg = null; } p.sh = null; p.path = null; H.back = true; }
+    if (p.dist < 30) this.sounds.push({ type: 'bump', x: p.x, y: p.y + 1.1, z: p.z, k: Math.min(1, v / 6) });
+    return true;
+  }
+  hitStep(p, dt) {
+    const H = p.hit, lt = H.kind === 'step' || H.kind === 'turn', t0 = H.t; H.t += dt; p.v = 0; p.vx = p.vz = 0; H.a = wrapA(Math.atan2(H.dx, H.dz) - p.yaw);
+    if (H.yaw !== null) { const d = wrapA(H.yaw - p.yaw), k = clamp(d, -8 * dt, 8 * dt); if (H.t < 0.6) p.yaw = wrapA(p.yaw + k); p.yawT = p.yaw; if (t0 < H.thud && H.t >= H.thud && p.dist < 30) this.sounds.push({ type: 'thud', x: p.x, y: p.y + 0.1, z: p.z, k: H.kind === 'flat' ? 1 : 0.75 }); } else p.yawT = p.yaw;
+    if (!lt && !H.stop) {
+      // moved along by it, as far as there is room; into somebody else, who feels it too
+      const s = knockAlong(H.t, H.T) * H.D, m = s - H.s, x = p.x + H.dx * m, z = p.z + H.dz * m, v = m / Math.max(dt, 1e-3), g = this.col.groundAt(x, z, p.y + 0.3);
+      if (this.col.penetration({ x, z }, p.y, 1.7, 0.25, 0.4) > 0.03 || Math.abs(g - p.y) > 0.3) H.stop = true;
+      else { p.x = x; p.z = z; p.y = g; H.s = s; const R = 2 * BODY.r - 0.04; for (const q of this.close(x, z)) { if (q === p || q === H.by || q.hit || q.gone) continue; const rx = q.x - x, rz = q.z - z, d = Math.hypot(rx, rz); if (d < R && rx * H.dx + rz * H.dz > 0.3 * d && v > 0.35) { H.stop = true; if (this.time - (q.knockAt || -9) > 1.5) this.knock(q, rx / (d || 1), rz / (d || 1), 1.2 + v * 0.9, p); } } }
+    }
+    if (H.t < H.T) return;
+    // on the feet again: a look at who it was, then on
+    const b = H.by, bx = b && (b.pos ? b.pos.x : b.x), bz = b && (b.pos ? b.pos.z : b.z);
+    if (b && H.t < H.T + H.rest) { const a = wrapA(Math.atan2(bx - p.x, bz - p.z) - p.yaw); p.lookTo = [clamp(a, -1, 1), 0]; p.lookT = 1; if (Math.abs(a) > 0.9 && H.rest > 0.3) p.yawT = p.yaw + a * 0.7; return; }
+    p.hit = null; p.idleK = -1;
+    if (p.room) { this.rooms.onward(p); return; } if (H.back) this.exitTo(p);
+  }
+  // the people in the cells round (x, z)
+  close(x, z) {
+    const L = this._close || (this._close = []); L.length = 0; for (let i = Math.floor((x - 0.7) / CELL); i <= Math.floor((x + 0.7) / CELL); i++) for (let j = Math.floor((z - 0.7) / CELL); j <= Math.floor((z + 0.7) / CELL); j++) { const a = this.grid.get(i * 65536 + j); if (a) L.push(...a); } return L;
+  }
+  // two who walk into each other: a shoulder each
+  brush(p) {
+    if (p.v < 0.6 || p.hit || this.time - (p.knockAt || -99) < 8) return; const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    for (const q of this.close(p.x, p.z)) {
+      if (q === p || q.gone || q.hit || (p.grp && p.grp === q.grp) || Math.abs(q.y - p.y) > 0.8 || this.time - (q.knockAt || -99) < 8) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 2 * BODY.r + 0.02 || d < 1e-3 || dx * fx + dz * fz < 0.2 * d) continue;
+      const v = (fx * p.v - (q.vx || 0)) * dx / d + (fz * p.v - (q.vz || 0)) * dz / d; if (v < 1.05) continue; if (this.knock(q, dx / d, dz / d, Math.max(1.3, v), p)) this.knock(p, -dx / d, -dz / d, 1.2, q); return;
+    }
+  }
+
   // ------------------------------------------------------------------ behaviour
   step(p, dt) {
+    if (p.hit) { this.hitStep(p, dt); if (p.gone) return; p.kt.walk = 0; p.kt.talk = 0; p.kt.laugh = 0; if (p.hit) { this.lookAbout(p, dt); const dy = wrapA(p.yawT - p.yaw); if (Math.abs(dy) > 0.02) p.yaw = wrapA(p.yaw + clamp(dy, -3 * dt, 3 * dt)); return; } }
     p.t -= dt;
     p.onRoad = false;
     // a car coming at them: out of the way
@@ -990,9 +1047,10 @@ export class People {
       case 'roam': case 'tobench': case 'enter': case 'join': this.follow(p, dt); break;
       case 'dodge': this.dodgeStep(p, dt); break;
       case 'shift': this.shift(p, dt); break;
-      case 'work': case 'shop': case 'aisle': case 'wait': case 'duty': this.rooms.step(p, dt); break;
+      case 'work': case 'shop': case 'aisle': case 'wait': case 'duty': case 'dance': this.rooms.step(p, dt); break;
     }
     if (p.gone) return;
+    if (p.dist < 26 && !p.duty) this.brush(p);
     // weights for the pose
     const K = p.kt;
     const moving = p.st === 'walk' || p.st === 'xing' || p.st === 'goto' || p.st === 'roam' || p.st === 'tobench' || p.st === 'enter' || p.st === 'join' || p.st === 'dodge' || p.st === 'aisle';
@@ -1029,6 +1087,7 @@ export class People {
         const G = p.grp, sp = G.speaker % G.members.length, q = G.members[sp] === p ? G.members[(sp + 1) % G.members.length] : G.members[sp];
         const a = wrapA(Math.atan2(q.x - p.x, q.z - p.z) - p.yaw);
         p.lookTo = [clamp(a, -0.9, 0.9), -0.05];
+      } else if (p.mate && !p.mate.gone && rnd() < 0.7) { const a = wrapA(Math.atan2(p.mate.x - p.x, p.mate.z - p.z) - p.yaw); p.lookTo = [clamp(a, -0.95, 0.95), -0.03];
       } else if (st === 'walk' && p.sd && rnd() < 0.3) p.lookTo = [p.dir > 0 ? 0.7 : -0.7, 0.05];   // a shop window
       else if (st === 'stop') p.lookTo = [(rnd() - 0.5) * 0.6, 0.1 - rnd() * 0.25];
       else p.lookTo = rnd() < 0.55 ? [0, 0] : [(rnd() - 0.5) * 1.2, (rnd() - 0.5) * 0.2];
@@ -1073,7 +1132,9 @@ export class People {
       // the leader waits for stragglers
       for (const q of G.members) if (q !== p && q.sd === sd && (p.s - q.s) * p.dir > 4) vT = Math.min(vT, 0.5);
     }
-    const da = this.ahead(p, fx, fz, 2.2, 0.42);
+    let da = this.ahead(p, fx, fz, 2.2, 0.42);
+    // (some have only eyes for their phone)
+    if (da < 1.2 && p.id % 5 === 0 && p.kt.phone > 0.5 && this._who && this._who.st && this.time - (p.knockAt || -99) > 20) da = 9;
     if (da < 2.2) {
       const q = this._who;
       const qv = q && q !== 'player' && q.st === 'walk' && q.dir === p.dir ? q.v : 0;
@@ -1277,7 +1338,7 @@ export class People {
     }
     for (const st of sd.stops) {
       if (st.s < lo || st.s >= hi) continue;
-      if (p.goStop === st) { this.goStop(p, st); return; }
+      if (p.goStop === st) { if (st.kind === 'door') { p.goStop = null; this.goInto(p, st); } else this.goStop(p, st); return; }
       if (st.kind === 'door') {
         if (!isOpenAt(st.vkind, E.hour) || !this.canUseDoor(st.v, this.camPos())) continue;
         let pr = DOOR_P[st.vkind] || 0.05;
@@ -1631,6 +1692,9 @@ export class People {
     // somebody right in front: wait a moment
     const da = d > 0.05 ? this.ahead(p, dx / d, dz / d, 1.1, 0.35) : 9;
     let v = da < 0.9 ? 0 : vT;
+    // at a door: whoever comes out goes first; in the doorway they squeeze past each other
+    if (p.door && p.st === 'enter' && p.pi === 0 && d < 1.3 && (p.waitT || 0) < 6 && this.rooms.leaving(p.door, p)) { v = 0; p.waitT = (p.waitT || 0) + dt; p.stuck = 0; }
+    else if (p.door && v === 0 && (p.st !== 'enter' || p.pi > 0) && (p.sqT = (p.sqT || 0) + dt) > 0.5) { v = 0.6; if (p.sqT > 2.5) p.sqT = 0; }
     p.stuck = v === 0 ? (p.stuck || 0) + dt : 0;
     if (p.stuck > 3) {
       p.stuck = 0;
@@ -1644,7 +1708,7 @@ export class People {
       p.x = q.x; p.z = q.z;
       if (q.y !== undefined) p.y += (q.y - p.y) * 0.5;
       p.pi++;
-      if (q.end) { p.gone = true; }
+      if (q.end && p.st !== 'enter') p.gone = true;
       return;
     }
     p.x += dx / d * stepL; p.z += dz / d * stepL;
@@ -1681,6 +1745,7 @@ export class People {
     p.x = h.x0 + (h.x1 - h.x0) * e; p.z = h.z0 + (h.z1 - h.z0) * e; p.v = 0;
     if (k < 1) return;
     p.sh = null;
+    if (h.next === 'seat') { this.rooms.seated(p); return; } if (h.next === 'risen') { this.rooms.risen(p); return; }
     if (h.next === 'sit') {
       p.st = 'sit'; p.t = 20 + rnd() * 120;
       if (rnd() < 0.35) p.kt.phone = 1;

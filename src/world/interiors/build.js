@@ -808,6 +808,19 @@ function folkPass(ib, { free, got, reach, nx, nz, g, b }) {
     // (a konbini has something to eat at the till as well)
     if (ib.till && (ib.v.kind === 'konbini' || ib.v.kind === 'minimart')) { const t = ib.till; ib.items.unshift({ x: t.x + Math.sin(t.yaw) * 0.45, y: t.y + 1.05, z: t.z + Math.cos(t.yaw) * 0.45, r: 1.25, act: 'menu', label: 'Order' }); }
   }
+  browsePass(ib, { got, ok, reach });
+}
+// before the shelves and racks of a shop: where customers stand who look at what is there
+const WARES = { konbini: 1, minimart: 1, store: 1, boutique: 1, vintage: 1, clothing: 1, gallery: 1, atrium: 1 };
+function browsePass(ib, { got, ok, reach }) {
+  if (!WARES[ib.v.kind]) return; const F = ib.v.F, y0 = F.oy + ib.r.y0, L = ib.folk.filter((f) => f.role !== 'clerk'), T = ib.till, d = ib.v.doors[0], dx = d ? F.wx((d.x0 + d.x1) / 2, d.z) : 1e9, dz = d ? F.wz((d.x0 + d.x1) / 2, d.z) : 1e9; if (L.length >= 10) return;
+  const S = [...ib.cols].filter((c) => c.t === 0 && c.y0 < y0 + 0.5 && c.y1 > y0 + 0.7 && c.y1 < y0 + 2.7 && Math.max(c.x1 - c.x0, c.z1 - c.z0) < 9), off = PR_W + 0.13; const at = [];
+  for (const c of S) { const w = c.x1 - c.x0, h = c.z1 - c.z0; for (const [len, ax, sg] of [[w, 0, 1], [w, 0, -1], [h, 1, 1], [h, 1, -1]]) { if (len < 0.25) continue; const n = Math.max(1, Math.round(len / 1.25)); for (let k = 0; k < n; k++) { const q = (k + 0.5 + 0.22 * Math.sin(k * 7.1 + c.x0 * 3.3 + sg)) / n; at.push(ax ? [sg > 0 ? c.x1 + off : c.x0 - off, c.z0 + h * q, sg > 0 ? -Math.PI / 2 : Math.PI / 2] : [c.x0 + w * q, sg > 0 ? c.z1 + off : c.z0 - off, sg > 0 ? Math.PI : 0]); } } }
+  // (spread over the room: every third first, then the ones between)
+  for (let r = 0; r < 3; r++) for (let i = r; i < at.length && L.length < 18; i += 3) {
+    const [x, z, yaw] = at[i]; if (!ok(x, z, got) || reach(x, z, 0.3, got) > 0.2 || Math.hypot(x - dx, z - dz) < 1.6 || (T && Math.hypot(x - T.x, z - T.z) < 1.3) || L.some((f) => Math.hypot(f.x - x, f.z - z) < 1.05) || ib.folk.some((f) => f.role === 'clerk' && Math.hypot(f.x - x, f.z - z) < 1.1)) continue;
+    const e = { x, z, y: y0, yaw, role: 'browse' }; L.push(e); ib.folk.push(e);
+  }
 }
 export function reachPass(ib) {
   const v = ib.v, F = v.F, r = v.room, b = v.box, g = (r.x1 - r.x0) * (r.z1 - r.z0) < 170 ? 0.125 : 0.25;

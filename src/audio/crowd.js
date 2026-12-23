@@ -140,7 +140,7 @@ export class CrowdSound {
         if (now - this.lastLaugh < 0.6 && Math.random() < 0.7) continue;
         this.lastLaugh = now;
         this.laugh(e);
-      } else if (e.type === 'gasp') this.gasp(e);
+      } else if (e.type === 'bump' || e.type === 'thud') this.bump(e); else if (e.type === 'gasp') this.gasp(e);
     }
   }
 
@@ -206,6 +206,13 @@ export class CrowdSound {
       at += d + rr(0.04, 0.09);
     }
     setTimeout(() => o.disconnect(), (at + 0.5) * 1000);
+  }
+  // two bodies in clothes meet; somebody comes down on the ground
+  bump(e) {
+    const A = this.A, o = A.at(e.x, e.y, e.z, 1.6, A.outF), k = e.k || 0.6, r = Math.random;
+    A.burst(170 + r() * 60, 0.8, 0.11, 0.5 * k, 'lowpass', 0, o); A.burst(900 + r() * 500, 0.7, 0.09, 0.16 * k, 'bandpass', 0.004, o);
+    if (e.type === 'thud') { A.burst(95 + r() * 25, 0.9, 0.2, 0.6 * k, 'lowpass', 0.01, o); A.burst(1500 + r() * 700, 0.6, 0.22, 0.1 * k, 'bandpass', 0.05, o); A.burst(320, 1, 0.08, 0.22 * k, 'bandpass', 0.12 + r() * 0.05, o); }
+    setTimeout(() => o.disconnect(), 900);
   }
   // a sharp breath in and an "oh"
   gasp(e) {

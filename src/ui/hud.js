@@ -11,10 +11,10 @@ const WEATHER = { clear: ['Clear', 'clear'], cloudy: ['Cloudy', 'cloud'], rain: 
 const K = (k) => `<kbd>${k}</kbd>`;
 // the hint line, by what the player is doing
 const HINTS = {
-  foot: `Hold ${K('Tab')} items · ${K('G')} drugs · ${K('B')} misc · ${K('Z')} emotes · ${K('T')} world · ${K('M')} map · ${K('V')} camera`,
-  board: `${K('W')} push · ${K('S')} brake · ${K('Space')} ollie · ${K('Q')} ${K('X')} ${K('F')} flips · ${K('C')} manual · ${K('B')} off the board`,
+  foot: `${K('Tab')} bag · ${K('E')} use · ${K('M')} map · ${K('V')} camera`,
+  board: `${K('W')} push · ${K('Space')} trick · ${K('Tab')} bag: board away`,
   drive: `${K('W')} ${K('S')} drive, brake · ${K('A')} ${K('D')} steer · ${K('Space')} handbrake · ${K('Q')} horn · ${K('L')} lights · ${K('C')} cruise · ${K('E')} get out`,
-  ride: `${K('E')} get off at a stop · ${K('Tab')} items · ${K('T')} world · ${K('M')} map`,
+  ride: `${K('E')} get off at a stop · ${K('Tab')} bag · ${K('M')} map`,
 };
 
 export class HUD {

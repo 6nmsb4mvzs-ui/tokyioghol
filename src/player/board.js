@@ -10,7 +10,8 @@ import {
   clamp, lerp, sstep, damp, ANKLE, Pose, armFK, placeHand, chestPoint, bez, handFrame,
 } from './ik.js';
 
-const T_MOUNT = 1.75, T_DISMOUNT = 1.65, T_PUSH = 0.9;
+const T_MOUNT = 1.75, T_DISMOUNT = 1.65;
+const T_SWING = 0.4, T_BACK = 0.52, STROKE = 0.72, PLANT_Z = 0.2;   // a push: the foot forward, back onto the tail; how far it drives
 const MOUNT_Z = 0.34;                 // the board lands this far in front, then she steps forward onto it
 const DIS_X = -0.2, DIS_Z = -0.1;     // where she ends up after stepping off (root space)
 const STANCE_YAW = -1.25;
@@ -26,6 +27,10 @@ const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p1 = new THREE.Vecto
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _hq = new THREE.Quaternion();
 const ease = (t) => t * t * (3 - 2 * t);
+// a curve from a to b in T seconds that leaves with speed va and arrives with vb
+const herm = (a, va, b, vb, T, u) => { const u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * va * T + (3 * u2 - 2 * u3) * b + (u3 - u2) * vb * T; };
+// a value on a spring without overshoot: it starts and stops softly
+class Soft { constructor() { this.x = 0; this.v = 0; } to(t, w, dt) { const e = Math.exp(-w * dt), d = this.x - t, q = (this.v + w * d) * dt; this.v = (this.v - w * q) * e; this.x = t + (d + q) * e; return this.x; } }
 
 // a root-space board placement
 class Xf {
@@ -49,8 +54,11 @@ export class BoardCtl {
     // at the end of a mount/dismount the body has moved off the root: the player is moved by
     // `pending`, and until then `resid` keeps the (new-frame) pose where it was
     this.pending = new THREE.Vector2(); this.resid = new THREE.Vector2();
-    this.pushPh = -1; this.pushK = 0; this.turnK = 0; this.contact = 0; this.brakeK = 0;
-    this.pushFrom = new THREE.Vector3(); this.pushFoot = new THREE.Vector3();
+    // the push: which part of it (null | 'swing' | 'drive' | 'back'), how far through, and what
+    // the body does with it (turned forward, sunk over the front knee, the arms), all on springs
+    this.stage = null; this.su = 0; this.sT = 1; this.n = 0; this.rest = 0; this.vg = 1; this.pushK = 0; this.turnK = 0; this.brakeK = 0;
+    this.sTurn = new Soft(); this.sDip = new Soft(); this.sArm = new Soft(); this.dip = 0; this.arm = 0;
+    this.pushFrom = new THREE.Vector3(); this.pushFoot = new THREE.Vector3(); this.pushV = 0;
     this.ollieT = -1; this.lift = 0; this.pitch = 0; this.wasGrounded = true;
     this.ride = new Xf(); this.free = new Xf();
     this.anchorA = 'stow'; this.anchorB = 'stow'; this.anchorW = 0;
@@ -87,7 +95,7 @@ export class BoardCtl {
       if (t >= T_MOUNT) {
         this.state = 'ride'; this.t = 0;
         this.pending.set(0, MOUNT_Z); this.resid.set(0, MOUNT_Z);
-        this.pushPh = -1; this.ollieT = -1; this.pushFoot.set(0, 0.15, -0.235);
+        this.stage = null; this.pushK = 0; this.ollieT = -1; this.pushFoot.set(0, 0.15, -0.235);
       }
     } else if (this.state === 'ride') {
       if (s.inWater > 0) { this.stowNow(); return; }
@@ -128,28 +136,39 @@ export class BoardCtl {
     this.lift = damp(this.lift, liftT, s.grounded ? 25 : 14, dt);
     // foot brake
     this.brakeK = damp(this.brakeK, (s.brake || !this.want) && v > 0.35 && s.grounded ? 1 : 0, 8, dt);
-    // pushing with the back foot
-    const wantPush = s.throttle && s.grounded && this.brakeK < 0.3 && o < 0 && v < (s.pushTarget || 7) - 0.15;
-    const footNow = this.pushFoot;
-    if (this.pushPh < 0) {
-      if (wantPush) { this.pushPh = 0; this.pushFrom.copy(footNow); }
-    } else {
-      const prev = this.pushPh;
-      this.pushPh += dt / T_PUSH;
-      if (prev < 0.6 && this.pushPh >= 0.6 && wantPush) { this.pushPh = 0; this.pushFrom.copy(footNow); }
-      if (this.pushPh >= 1) this.pushPh = -1;
-      if (!s.grounded && this.pushPh > 0.6) this.pushPh = -1;
+    // pushing with the back foot: a few strokes one after the other, then the feet stay on and
+    // the board rolls until it has lost some speed
+    const top = s.pushTarget || 7, free = s.grounded && this.brakeK < 0.3 && o < 0 && !gk && md === 'roll', go = s.throttle && free;
+    this.rest = Math.max(0, this.rest - dt); this.pushK = 0;
+    if (!this.stage) { if (go && this.rest <= 0 && v < top - (v < 3 ? 0.1 : 0.9)) { this.n = 0; this.begin('swing', v); } }
+    else {
+      this.su += dt / this.sT;
+      if (this.stage === 'drive') this.pushK = Math.sin(Math.PI * Math.min(1, this.su));
+      if (!free && this.stage === 'swing') this.begin('back', v);
+      else if (this.su >= 1) {
+        const over = (this.su - 1) * this.sT;     // (the next part starts where this one ended, in the middle of a frame)
+        if (this.stage === 'swing') this.begin('drive', v, over, dt);
+        else if (this.stage === 'drive') { this.n++; this.begin(go && v < top && this.n < 4 ? 'swing' : 'back', v, over, dt); }
+        else { this.stage = null; this.rest = 0.45; }
+      }
+      if (!s.grounded && this.stage) { this.stage = null; this.rest = 0.3; }
     }
-    const ph = this.pushPh;
-    this.contact = ph >= 0.22 && ph < 0.6 ? 1 : 0;
-    this.pushK = ph >= 0.25 && ph < 0.58 ? 1 : 0;
-    this.turnK = damp(this.turnK, ph >= 0 && ph < 0.85 ? 1 : this.brakeK * 0.55, 7, dt);
+    const st = this.stage, on = st === 'swing' || st === 'drive';
+    this.turnK = this.sTurn.to(on ? 1 : this.brakeK * 0.55, 8, dt);
+    this.dip = this.sDip.to(st === 'swing' ? 0.45 + 0.4 * this.su : st === 'drive' ? 1 - 0.35 * this.su : 0, 11, dt);
+    this.arm = this.sArm.to(st === 'swing' ? 0.3 : st === 'drive' ? -0.38 : 0, 7, dt);
+  }
+  begin(stage, v, over = 0, dt = 0) {
+    this.pushFrom.copy(this.pushFoot); this.pushV = this.stage === 'drive' ? -this.vg : 0; this.stage = stage; this.su = 0;
+    // the foot goes back with the ground: the faster, the shorter it stays down
+    if (stage === 'swing') { this.sT = T_SWING; this.vg = STROKE / clamp(STROKE / Math.max(v + 0.5, 1.2), 0.19, 0.46); } else this.sT = stage === 'drive' ? STROKE / this.vg : T_BACK;
+    this.pushFrom.z += this.pushV * (dt - over); this.su = over / this.sT;
   }
 
   // ------------------------------------------------------------ poses
   // stance on a board standing at (bx, bz) in root space; writes the board's root placement
   ridePose(P, bx, bz, s, t, full = true) {
-    const v = s.speed, tk = full ? this.turnK : 0, ct = full ? this.contact : 0, bk = full ? this.brakeK : 0;
+    const v = s.speed, tk = full ? this.turnK : 0, ct = full ? this.dip : 0, bk = full ? this.brakeK : 0;
     const mk = full ? this.manK : 0, gk = full ? this.grK : 0, k5 = full ? this.k50 : 0, bs = full ? this.bsK : 0, sl = full ? this.slK : 0, tu = full ? this.tuck : 0;
     // nose up on a manual or a 5-0 (about the back wheels), the deck down on the rail in a
     // boardslide, the board up under the feet while it flips
@@ -175,22 +194,15 @@ export class BoardCtl {
     P.foot(1, _a.x - 0.09 * fl, _a.y + 0.11 * tu, _a.z + 0.04 * tu, -0.3 * tu, lerp(-1.2, -0.22, tk), tu > 0.2 ? 0 : 1);
     deck(BACK.x, BACK.z, _b);
     let fx = _b.x, fy = _b.y, fz = _b.z, fw = -1.5, fc = 1, fp = 0;
-    const ph = full ? this.pushPh : -1;
-    if (ph >= 0) {
-      const plant = _c.set(bx - 0.21, ANKLE, bz + 0.13);
-      if (ph < 0.22) { // swing forward to the plant spot
-        const k = ease(ph / 0.22);
-        fx = lerp(this.pushFrom.x, plant.x, k); fz = lerp(this.pushFrom.z, plant.z, k); fy = lerp(this.pushFrom.y, plant.y, k) + 0.06 * Math.sin(Math.PI * k);
-        fc = 0; fw = lerp(-1.5, -0.1, k);
-      } else if (ph < 0.6) { // on the ground, sliding back with the ground
-        const k = (ph - 0.22) * T_PUSH;
-        fx = plant.x; fy = ANKLE; fz = Math.max(bz - 0.6, plant.z - v * k); fw = -0.1; fp = -0.15 + 0.5 * sstep(0.35, 0.6, ph);
-        this.pushEnd = fz;
-      } else { // back up onto the tail
-        const k = ease((ph - 0.6) / 0.4), z0 = this.pushEnd ?? plant.z;
-        fx = lerp(plant.x, _b.x, k); fz = lerp(z0, _b.z, k); fy = lerp(ANKLE, _b.y, k) + 0.08 * Math.sin(Math.PI * k);
-        fc = k > 0.95 ? 1 : 0; fw = lerp(-0.1, -1.5, k); fp = lerp(0.35, 0, k);
-      }
+    const stage = full ? this.stage : null, F0 = this.pushFrom, u = Math.min(1, this.su), T0 = this.sT, px = bx - 0.21, pz = bz + PLANT_Z, vg = this.vg;
+    if (stage === 'swing') {        // past the board to where it is put down, already going back with the ground
+      fx = herm(F0.x, 0, px, 0, T0, u); fz = herm(F0.z, this.pushV, pz, -vg, T0, u); fy = herm(F0.y, this.pushV ? 0.5 : 0.3, ANKLE, -0.25, T0, u) + 0.035 * Math.sin(Math.PI * u);
+      fc = 0; fw = lerp(this.pushV ? -0.1 : -1.5, -0.1, ease(Math.min(1, u * 1.3))); fp = (this.pushV ? 0.45 * (1 - ease(Math.min(1, u * 1.6))) : 0) - 0.12 * ease(u);
+    } else if (stage === 'drive') { // on the ground, the heel coming up at the end
+      fx = px; fy = ANKLE + 0.03 * ease(clamp((u - 0.55) / 0.45, 0, 1)); fz = pz - vg * T0 * u; fw = -0.1; fc = u < 0.75 ? 1 : 0; fp = -0.12 + 0.57 * ease(clamp((u - 0.25) / 0.75, 0, 1));
+    } else if (stage === 'back') {  // round and up onto the tail
+      const k = ease(u); fx = herm(F0.x, 0, _b.x, 0, T0, u); fz = herm(F0.z, this.pushV, _b.z, 0, T0, u); fy = herm(F0.y, 0.4, _b.y, 0, T0, u) + 0.06 * Math.sin(Math.PI * u);
+      fc = u > 0.95 ? 1 : 0; fw = lerp(-0.1, -1.5, k); fp = 0.45 * (1 - ease(Math.min(1, u * 1.7)));
     } else if (bk > 0.01) { // foot brake: the back foot drags behind on the toe side
       fx = lerp(_b.x, bx - 0.2, bk); fy = lerp(_b.y, ANKLE + 0.005, bk); fz = lerp(_b.z, bz - 0.33, bk); fw = lerp(-1.5, -0.6, bk); fc = 1 - bk; fp = -0.1 * bk;
     }
@@ -199,7 +211,7 @@ export class BoardCtl {
     P.foot(0, fx, fy, fz, fp, fw, fc);
     P.k0 = 0.14 + 0.1 * tu; P.k1 = 0.14 + 0.1 * tu;
     // arms out for balance; they swing a little with the push
-    const sw = ph >= 0 ? Math.sin(ph * Math.PI * 2) * 0.35 : 0, wb = Math.sin(t * 1.3) * 0.06;
+    const sw = full ? this.arm : 0, wb = Math.sin(t * 1.3) * 0.06;
     // arms: out wide on a rail or a manual (working against the balance), up in a flip
     const wide = 0.35 * Math.max(gk, mk) + 0.25 * tu + 0.2 * sl;
     armFK(P.arm[1], 1, lerp(-0.25, -0.1, tk) + sw, lerp(0.45, 0.2, tk) + wb + air + wide + bal * 0.4 * (gk + mk), 0.55, 0.3, -0.05, 0.1);

@@ -24,6 +24,7 @@ import { RailMenu } from './ui/rail.js';
 import { Wardrobe } from './shop/wardrobe.js';
 import { Checkout } from './shop/checkout.js';
 import { Choice } from './ui/choice.js';
+import { Bag } from './shop/bag.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
@@ -126,6 +127,7 @@ class Game {
     this.perc = new Perception(this.rnd, this.camera, this.scene);
     this.hud = new HUD(this);
     this.wheel = new Wheels(this);
+    this.bagUse = new Bag(this);
     this.lift = new LiftPanel(this);
     // the clothes shops: the menu of a rail (and of the wardrobe), and paying at the till
     this.rail = new RailMenu(this);
@@ -206,7 +208,7 @@ class Game {
       this.audio.setVolume(this.settings.volume);
       this.input.requestLock(true);
     };
-    this.input.wantLock = () => this.started && !this.hud.open;
+    this.input.wantLock = () => this.started && !this.hud.open && !this.wheel.isOpen;
     this.input.onFreeMode = () => this.hud.toast('Mouse capture is not available here: move the mouse to look, hold it at the edge to keep turning');
     $('start').addEventListener('click', go, { once: true });
     setInterval(() => this.saveState(), 8000);
@@ -363,13 +365,13 @@ class Game {
       TR.update(dt);
       TF.update(dt);
       // the selection wheels take their keys (and the mouse, while one is open) first
-      if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); }
+      if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.bagUse.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); }
       // no rain on the player indoors (a venue, a train, a bus, a car)
       this.player.update(dt, this.camera, this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK)));
       TR.after(dt);
       TF.after(dt);
       this.wildlife.update(dt);
-      this.people.update(dt);
+      this.people.update(dt); this.checkout.guests.update(dt);
       this.street.update(dt);
       // what the traffic yields to on the carriageway: people crossing, and animals
       {
@@ -457,7 +459,7 @@ class Game {
     this.traffic.present(this.camera);
     this.wildlife.present(this.camera);
     this.people.present(this.camera);
-    this.checkout.present();
+    this.checkout.present(); this.checkout.guests.present();
     // the room's walls hide the city behind them while the camera is inside
     this.world.vis.extraOcc = this.interiors.occluders(this.camera.position);
     // the drugs change how this frame is seen (camera, fog, bloom, world and grade

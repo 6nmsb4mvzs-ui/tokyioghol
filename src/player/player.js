@@ -177,7 +177,8 @@ export class Player {
     }
     this.holdView(dt, camera);
     // --- move
-    let mv = this.script ? NOMOVE : inp.moveVec();
+    if (this.fall && (this.fall.t >= this.fall.T || this.anim.hit !== this.fall)) this.fall = null;
+    let mv = this.script || this.fall ? NOMOVE : inp.moveVec();
     // walking up to something (a bench, a wall, the board): any input takes over again
     if (this.auto && (mv.len > 0.3 || inp.pressed('Space') || Bd.riding)) this.auto = null;
     if (this.seat && this.seat.lean && (mv.len > 0.3 || inp.pressed('Space'))) this.leaveLean();
@@ -249,7 +250,7 @@ export class Player {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         this.facing += d * (1 - Math.exp(-12 * ctl * (SFX ? 1 + SFX.turn : 1) * dt));
       }
-      if (inp.pressed('Space') && (this.grounded || this.inWater > 0) && this.jumpT < 0) {
+      if (inp.pressed('Space') && !this.fall && (this.grounded || this.inWater > 0) && this.jumpT < 0) {
         if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }
         // from a standstill the knees bend first (a moment); on the move she just goes
         else if (this.grounded) { if (this.speed < 1.2) this.jumpT = 0; else { this.vy = 5.2; this.grounded = false; } }
@@ -281,6 +282,13 @@ export class Player {
     if (this.seat) this.leaveLean();
     this.anim.playEmote(name);
     return null;
+  }
+  // ran into somebody at v m/s (npc/system.js): a stumble that takes the speed, or down with them
+  ranInto(q, v) {
+    if (this.fall || this.car || this.seat || this.script) return; const A = this.anim; if (this.sk.on) { this.sk.v *= 0.45; this.hardT = 0.2; return; }
+    if (v < 2.6) { A.knock('nudge', 0.5); return; }
+    const down = v > 7.5 ? 0.3 : v > 5 ? 0.1 : 0; if (Math.random() < down && this.grounded && this.inWater <= 0 && this.where !== 'transit') { if (A.items.held || A.items.meal.on || A.items.look.on) A.items.stowNow(); A.gear.stopPhone(true); if (A.gear.smoking) A.gear.stopSmoke(A.lastS || {}, 'flick'); this.fall = A.knock('front', 0); this.fallV = v; }
+    else { A.knock('trip', 0.85); this.hardT = 0.5; this.vel.x *= 0.45; this.vel.z *= 0.45; }
   }
   // on or off the board
   boardKey() {
@@ -467,7 +475,7 @@ export class Player {
     const r = this.ride || {};
     // the body turned across the board's heading in a boardslide or a powerslide
     const SK = this.sk;
-    const yt = !SK.on ? 0 : SK.grind && SK.grind.kind === 'board' ? Math.PI / 2 : SK.slide > 0 ? SK.slideSide * (Math.PI / 2) * Math.min(1, SK.slide * 1.2) : 0;
+    const yt = !SK.on ? 0 : SK.grind && SK.grind.kind === 'board' ? SK.grind.side * Math.PI / 2 : SK.slide > 0 ? SK.slideSide * (Math.PI / 2) * Math.min(1, SK.slide * 1.2) : 0;
     this.yawOff += (yt - this.yawOff) * (1 - Math.exp(-14 * dt));
     if (Math.abs(this.yawOff) < 1e-4) this.yawOff = 0;
     A.update({
@@ -576,8 +584,15 @@ export class Player {
       // eyes of the animated body; vertical bob softened, a little roll from the lean
       const e = this.anim.eye;
       if (!this.fpEye || this.fpEye.distanceToSquared(e) > 4) this.fpEye = e.clone();
-      this.fpEye.x = e.x; this.fpEye.z = e.z;
-      this.fpEye.y = lerp(this.fpEye.y, e.y, 1 - Math.exp(-18 * dt));
+      if (this.anim.board.active && !(this.where !== 'out')) {
+        // on the board the eyes ride along level: what the hips and shoulders do in a push reaches
+        // them softened, as the neck does it
+        const o = this.fpOff || (this.fpOff = new THREE.Vector3().subVectors(this.fpEye, p)), k = 1 - Math.exp(-6 * dt), ky = 1 - Math.exp(-(this.grounded ? 7 : 16) * dt), gy = this.fpBase === undefined ? p.y : this.fpBase + (p.y - this.fpBase) * (1 - Math.exp(-(this.grounded ? 14 : 30) * dt));
+        this.fpBase = Math.abs(gy - p.y) > 0.5 ? p.y : gy; o.x += (e.x - p.x - o.x) * k; o.z += (e.z - p.z - o.z) * k; o.y += (e.y - p.y - o.y) * ky; this.fpEye.set(p.x + o.x, this.fpBase + o.y, p.z + o.z);
+      } else {
+        this.fpOff = null; this.fpBase = undefined; this.fpEye.x = e.x; this.fpEye.z = e.z;
+        this.fpEye.y = lerp(this.fpEye.y, e.y, 1 - Math.exp(-18 * dt));
+      }
       // the phone coming out of the pocket: the eyes drop to it, as anyone's do (only on the
       // way out, only ever down; the mouse is free all along)
       const ph = this.anim.gear.ph;
@@ -741,6 +756,8 @@ export class Input {
     if (this.frozen) return { x: 0, y: 0 };
     return this.takeLook(dt);
   }
+  // (the pad's stick, for pointing in the bag)
+  gpLook = { x: 0, y: 0 };
   takeLook(dt = 1 / 60) {
     // the fallback: the cursor held at the window's edge keeps turning
     if (this.free && this.enabled) { this.lookX += this.edge.x * 900 * dt; this.lookY += this.edge.y * 450 * dt; }
@@ -776,11 +793,9 @@ export class Input {
     const btn = (i, code) => { const b = gp.buttons[i]; const was = this['_gp' + i]; this['_gp' + i] = b && b.pressed; if (b && b.pressed && !was) this.justPressed.add(code); };
     const hold = (i, code) => { const b = gp.buttons[i], on = !!(b && b.pressed), was = this['_gh' + i]; this['_gh' + i] = on; if (on && !was) { this.keys.add(code); this.justPressed.add(code); } else if (!on && was) this.keys.delete(code); };
     btn(0, 'Space'); btn(2, 'KeyE'); btn(3, 'KeyV'); btn(9, 'Escape'); btn(8, 'KeyM');
-    // the wheels (held like the keys): B misc, d-pad left items, d-pad right drugs, right stick
-    // click emotes; the right stick points
-    hold(1, 'KeyB'); hold(14, 'Tab'); hold(15, 'KeyG'); hold(11, 'KeyZ');
-    // on the board: RB kickflip, LB shove-it, d-pad up heelflip, d-pad down held for a manual
-    btn(5, 'KeyQ'); btn(4, 'KeyF'); btn(12, 'KeyX');
-    hold(13, 'KeyC');
+    // the bag: B or d-pad left (held like the key); the right stick points, LB and RB turn its pages
+    this.gpLook.x = dz(gp.axes[2]); this.gpLook.y = dz(gp.axes[3]);
+    hold(1, 'Tab'); hold(14, 'Tab');
+    btn(5, 'PageNext'); btn(4, 'PagePrev');
   }
 }

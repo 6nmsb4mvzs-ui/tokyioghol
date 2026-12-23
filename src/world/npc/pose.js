@@ -12,6 +12,7 @@
 // fk() turns a pose into one skin matrix per bone in the person's own frame; compose() puts that
 // frame into the world every drawn frame, so somebody posed a few frames ago still glides along.
 import { NB, BI, PARENT, REST, SHX, HPX } from '../../wear/rig.js';
+import { fallAt, FALL_T, stepAt, along } from './falls.js';
 
 const TAU = Math.PI * 2, { sin, cos, max, min, abs, exp, sqrt, atan2, PI } = Math;
 const clamp = (v, a, b) => (!(v > a) ? a : v > b ? b : v);
@@ -223,7 +224,7 @@ export function posePerson(n, t, dt) {
   }
 
   // ---- what the upper body does besides
-  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.talk || 0) * 0.7, 0, 1);
+  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.sip || 0) + (K.dance || 0) + (K.talk || 0) * 0.7, 0, 1);
   // the ways to stand, each eased in and out
   for (let i = 1; i < IDLES.length; i++) { const k = IDLES[i], key = 'i_' + k, on = (idle === k && w0 > 0.5) || (k === 'pockets' && T.pockets > 0.5 && wS < 0.5 && wG < 0.5); K[key] = (K[key] || 0) + ((on ? 1 : 0) - (K[key] || 0)) * (1 - exp(-dt * 3.2)); }
   let w = smoothW(K.i_pockets) * (1 - busy);
@@ -305,8 +306,45 @@ export function posePerson(n, t, dt) {
     addV(1, 0.08 + 0.09 * dn + 0.04 * u, 0, 0, w); addV(4, 0.16 + 0.12 * dn - 0.06 * u, 0, 0, w); addV(3, 0.05 + 0.06 * u, 0, 0, w); if (c > 0.7 && !rest) addV(4, 0.014 * sin(t * 11), 0, 0, w);
     ARM[1].mix(armTo(TMP, 1, 0.1 - 0.075 * u, -0.17 - 0.05 * dn + (0.395 + hi) * u, 0.33 + 0.02 * dn - 0.125 * u, 1, -0.65, -0.2 + 0.3 * u, 0.0 + 0.55 * u, 0.1 - 0.35 * u, 0.05, 0.5), w); ARM[0].mix(armTo(TMP, -1, 0.15, -0.2, 0.31, 1, -0.5, -0.55, -0.45, -0.35, 0, 0.15), w * 0.9);
   }
+  // with a glass before them (n.glass, in their own frame): the hand goes to it, lifts it to the
+  // mouth, tips it, puts it back; n.held: how much the glass follows the hand, n.tip: its tilt
+  w = smoothW(K.sip); n.held = 0;
+  if (w > 0.002 && n.glass) {
+    const per = 9 + rnd01(s0, 51) * 7, q = t / per + s0 * 1.7, c = (q - Math.floor(q)) * per, g = n.glass, rc = sstep(0.1, 0.75, c) * (1 - sstep(4.1, 4.8, c)), up = sstep(0.85, 1.75, c) * (1 - sstep(2.9, 3.9, c)), tp = sstep(1.7, 2.1, c) * (1 - sstep(2.7, 3.0, c));
+    addV(1, 0.06 + 0.1 * rc * (1 - up), 0, 0, w); addV(4, 0.08 * (1 - up) - 0.14 * tp, 0, 0, w); trunk(oy, oz, legK); inChest(g.x + 0.03, g.y, g.z - 0.015); const gx = g.x + 0.035, gy = tc[0], gz = tc[1], x0 = lerp(0.15, gx, rc), y0 = lerp(-0.2, gy, rc), z0 = lerp(0.29, gz, rc);
+    ARM[1].mix(armTo(TMP, 1, lerp(x0, 0.045, up), lerp(y0, 0.205 + 0.02 * tp, up), lerp(z0, 0.215, up), 1, -0.6, -0.3 + 0.2 * up, lerp(-0.45, 0.25, max(rc, up)), lerp(-0.35, 0.05, rc) - 0.25 * tp, 0.05, lerp(0.15, 0.55, rc)), w); ARM[0].mix(armTo(TMP, -1, 0.15, -0.2, 0.31, 1, -0.5, -0.55, -0.45, -0.35, 0, 0.15), w * 0.8);
+    n.held = w > 0.7 ? sstep(0.72, 0.86, c) * (1 - sstep(3.95, 4.1, c)) : 0; n.tip = 0.75 * tp * n.held;
+  }
+  // dancing (124 beats a minute, as the club plays): the knees give on the beat, the weight goes from
+  // foot to foot, the arms do what this person's arms do
+  w = smoothW(K.dance);
+  if (w > 0.002) {
+    const b = t * 2.0667 + (s0 % 1) * 0.12, ph = b * TAU, d = 0.5 - 0.5 * cos(ph), sw = sin(ph / 2), kind = Math.floor(rnd01(s0, 61) * 4), amp = 0.7 + rnd01(s0, 62) * 0.6, slow = 0.5 + 0.5 * sin(t * 0.37 + s0 * 9), tw = sin(ph / 4 + s0) * 0.16 * amp;
+    oy -= (0.028 + 0.04 * d) * amp * w; ox += 0.055 * sw * amp * w; addV(0, 0.05, tw, -0.06 * sw * amp, w); addV(1, 0.06 + 0.05 * d, -tw * 0.7, 0.05 * sw * amp, w); addV(2, 0.05 * d, tw * 0.9, 0.05 * sw, w); addV(4, 0.12 * d * amp, -tw * 0.6, -0.05 * sw, w);
+    for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1, l = max(0, -sd * sw); F[i][1] += 0.045 * l * l * amp * w; F[i][3] += 0.28 * l * w; F[i][5] *= 1 - 0.6 * l * w; F[i][0] += sd * 0.035 * w; F[i][4] += sd * 0.1 * w;
+      const o = ph / 2 + (i ? 0 : Math.PI), hi = kind === 1 ? (i ? 1 : 0.1) * (0.35 + 0.65 * slow) : kind === 3 ? 0.85 * slow : 0;
+      armFK(TMP, sd, -0.42 - 0.22 * sin(o) * amp - 0.1 * d, 0.26 + 0.1 * sin(ph / 2 + s0), 1.25 + 0.3 * sin(o + 0.6) * amp, 0.3, 0, -0.1, 0, 0.55); if (kind === 2) armFK(TMP, sd, -0.12 - 0.3 * sin(o) * amp, 0.36, 0.75 + 0.35 * sin(o + 0.9), 0.25, 0, -0.1, 0, 0.4); ARM[i].mix(TMP, w); if (hi > 0.02) ARM[i].mix(armTo(TMP, sd, 0.3 + 0.05 * sw, 0.5 + 0.05 * d, 0.2 + 0.05 * sin(o), 1, -0.1, -0.35, 0.3, 0.1, 0, 0.45), w * hi); }
+  }
   if (K.bow > 0.002) { w = K.bow; addV(1, 0.28, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.15, 0, 0, w); }
   if (n.extra) for (const [b, x, y, z] of n.extra) { const k = [B.hips, B.spine, B.chest, B.neck, B.head].indexOf(b); if (k >= 0) addV(k, x, y, z, 1); }
+  // knocked by somebody (falls.js): hurried steps with the arms out, or down on the ground and up
+  const H = n.hit;
+  if (H && H.t < H.T) {
+    const T = H.T, ht = H.t, a = H.a, sa = sin(a), ca = cos(a);
+    if (FALL_T[H.kind]) {
+      const R = fallAt(H.kind, ht), w = sstep(0, 0.07, ht) * (1 - sstep(T - 0.3, T, ht)), d = R[0]; oy = lerp(oy, -d * (HIP_Y * legK - 0.165), w); ox *= 1 - w; oz = lerp(oz, R[1], w);
+      for (let i = 0; i < 15; i++) V[i] *= 1 - w; for (let i = 0; i < 5; i++) V[i * 3] += R[2 + i] * w; V[4] += R[7] * 0.5 * w; V[7] += R[7] * 0.5 * w; girL *= 1 - w; girR *= 1 - w;
+      trunk(oy, oz, legK); const g = R[23]; for (let i = 0; i < 2; i++) {
+        const f = F[i], q = 8 + i * 4, h = 16 + i * 3, sd = i ? 1 : -1; f[0] = lerp(f[0], R[q], w); f[1] = lerp(f[1], R[q + 1], w); f[2] = lerp(f[2], R[q + 2], w); f[3] = lerp(f[3], R[q + 3], w); f[4] = lerp(f[4], sd * 0.16, w); f[5] = lerp(f[5], 1, w);
+        inChest(R[h], R[h + 1], R[h + 2]); ARM[i].mix(armTo(TMP, sd, R[h] * sd, tc[0], tc[1], 1, -0.35 + 0.3 * g, -0.55, -0.35 * g, -1.05 * g, 0, lerp(0.22, 0.04, g)), w * min(1, R[22]));
+      }
+    } else {
+      const lt = H.kind === 'step' || H.kind === 'turn', w = sstep(0, 0.07, ht) * (1 - sstep(T - 0.28, T, ht)), D = H.D / sc, bo = lt ? 0.8 * sstep(0, 0.2, ht) * (1 - sstep(0.42, 0.78, ht)) : along(ht, T), ln = sstep(0, 0.12, ht) * (1 - sstep(0.2, T * 0.8, ht)), k = lt ? 0.55 : 1; if (lt) { ox += sa * bo * D; oz += ca * bo * D; }
+      for (let i = 0; i < 2; i++) { stepAt(H.kind, i, ht, ss); const r = (ss[0] - (lt ? 0 : bo)) * D, f = F[i], sd = i ? 1 : -1; f[0] = lerp(f[0], sd * (G.width + 0.02 * ln) + sa * r, w); f[1] = lerp(f[1], ANKLE + 0.085 * ss[1], w); f[2] = lerp(f[2], 0.01 + ca * r, w); f[3] = lerp(f[3], 0.3 * ss[1], w); f[5] = lerp(f[5], 1 - ss[1], w); }
+      const tw = H.kind === 'turn' ? H.sd * 0.75 : H.kind === 'reel' ? H.sd * 0.5 * sin(ht * 6) : H.sd * 0.15; oy -= 0.045 * ln * k; addV(0, ca * 0.07, tw * 0.25, -sa * 0.06, ln * k); addV(1, ca * 0.26, tw * 0.4, -sa * 0.16, ln * k); addV(2, ca * 0.1, tw * 0.4, -sa * 0.08, ln * k); addV(4, -ca * 0.34 * (1 - sstep(0.1, 0.5, ht)) - 0.05, -tw * 0.5, sa * 0.12, ln * k);
+      for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1, q = ht * 9.5 + i * 2.5 + H.sd; ARM[i].mix(armFK(TMP, sd, (lt ? -0.35 : -0.55) + sin(q) * (lt ? 0.15 : 0.6), (lt ? 0.5 : 0.95) + 0.22 * cos(q), 0.55 + 0.2 * sin(q + 1), 0.2, 0, -0.25, 0, 0.12), min(1, ln * (lt ? 0.75 : 1.15)) * w); }
+    }
+  }
   // the head looks about, the shoulders a little with it
   if (n.look) { const ly = n.look[0], lp = n.look[1]; addV(2, 0, ly * 0.1, 0, 1); addV(3, lp * 0.35, ly * 0.35, 0, 1); addV(4, lp * 0.65, ly * 0.55, -ly * 0.05, 1); }
 
@@ -345,6 +383,7 @@ export function posePerson(n, t, dt) {
   }
   return n;
 }
+const ss = [0, 0];
 // how far the back bends so that the arms reach h; where the chest is then; a point as the chest sees it
 const tr = [0, 0, 0], tc = [0, 0];
 function bend(h, V, w, legK) {

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Walk } from './walk.js';
 import { SceneCam } from './camera.js';
 import { Order } from './order.js';
+import { GuestTables } from './guests.js';
 import { money, nameOf, BAG_MAX } from './wardrobe.js';
 import { clothMaterial } from '../player/figure.js';
 
@@ -13,7 +14,7 @@ const T_PAY = 1.15, T_SLIDE = 1.75, T_TAKE = 2.75, T_BAG = 3.75, T_END = 4.4;
 
 export class Checkout {
   constructor(game) {
-    this.g = game; this.on = null; this.cam = new SceneCam(game); this.order = new Order(this);
+    this.g = game; this.on = null; this.cam = new SceneCam(game); this.order = new Order(this); this.guests = new GuestTables(this.order);
     // the paper bag, and the card held to the reader
     const box = (w, h, d, c) => { const g = new THREE.BoxGeometry(w, h, d); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); const m = clothMaterial({ map: null, normalMap: null, emissiveMap: null }); m.color.set(c); const o = new THREE.Mesh(g, m); o.castShadow = true; return o; };
     const bag = this.bag = new THREE.Group(), body = box(0.24, 0.28, 0.1, '#efe6d6'); body.position.y = 0.14; bag.add(body); this.body = body;

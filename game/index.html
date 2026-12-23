@@ -189,15 +189,19 @@
   #liftdial.on { opacity: 1; }
 
   /* selection wheels */
-  #wheel { position: fixed; inset: 0; z-index: 15; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none;
-    background: radial-gradient(circle at 50% 50%, rgba(5, 7, 12, 0.55) 0, rgba(5, 7, 12, 0.25) 320px, transparent 520px); }
+  #wheel { position: fixed; inset: 0; z-index: 15; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; user-select: none; -webkit-user-select: none; cursor: default;
+    background: radial-gradient(circle at 50% 50%, rgba(5, 7, 12, 0.6) 0, rgba(5, 7, 12, 0.3) 340px, transparent 560px); }
   #wheel.on { display: flex; animation: wIn 0.12s ease-out; }
   @keyframes wIn { from { opacity: 0; transform: scale(0.96); } }
-  .wtabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--glass); border: 1px solid var(--line); }
-  .wtab { display: flex; align-items: center; gap: 6px; padding: 5px 11px 5px 6px; border-radius: 9px; font-size: 12px; color: var(--dim); }
-  .wtab.on { background: rgba(255, 255, 255, 0.1); color: #fff; }
-  .wtab.on kbd { border-color: var(--acc); color: #fff; }
-  .wring { position: relative; width: 460px; height: 460px; max-width: 90vmin; max-height: 90vmin; }
+  .whead { display: flex; align-items: baseline; gap: 10px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); } .whead b { font-size: 21px; color: #fff; } .whead .jp { font-style: normal; font-size: 12px; color: var(--dim); }
+  .whead .dots { display: flex; gap: 6px; align-self: center; margin-left: 4px; } .whead .dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); cursor: pointer; } .whead .dots i.on { background: var(--acc); }
+  .wrow { display: flex; align-items: center; gap: 18px; }
+  .wgo { width: 74px; padding: 16px 6px 12px; border-radius: 18px; border: 1px solid var(--line2); background: rgba(14, 17, 27, 0.86); color: #fff; cursor: pointer; text-align: center; transition: background 0.1s, transform 0.1s; }
+  .wgo svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; display: block; margin: 0 auto 4px; } .wgo span { font: 600 11.5px var(--sans); color: var(--dim); }
+  .wgo:hover { background: var(--acc); transform: scale(1.05); } .wgo:hover span { color: #fff; }
+  body.bag #hints, body.bag #prompt { opacity: 0 !important; }
+  .wring { position: relative; width: 460px; height: 460px; max-width: 76vmin; max-height: 76vmin; }
+  .wring .s { cursor: pointer; } .wring .s.off { cursor: default; } .wring .s.off image { opacity: 0.5; }
   .wring svg { width: 100%; height: 100%; overflow: visible; }
   .wring .s .bg { fill: rgba(14, 17, 27, 0.86); stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; transition: fill 0.08s; }
   .wring .s .band { fill: var(--c); opacity: 0.85; }
@@ -216,7 +220,6 @@
   .wring .s.hi[style] .lb, .wring .s.hi[style] .sb, .wring .s.hi[style] .nb { fill: #10131c; }
   .wring .s.hi.off .bg { fill: rgba(80, 86, 100, 0.9); }
   .wring .hub { fill: rgba(10, 12, 20, 0.9); stroke: rgba(255, 255, 255, 0.08); }
-  .wring .ptr { fill: var(--acc); opacity: 0; transition: opacity 0.1s; }
   .wc { position: absolute; left: 50%; top: 50%; width: 168px; transform: translate(-50%, -50%); text-align: center; }
   .wc .t { font-size: 15px; font-weight: 700; color: #fff; }
   .wc .j { font-size: 11px; color: var(--dim); min-height: 1em; }
@@ -334,7 +337,7 @@
   <div class="logo"><div class="k jp">東京ナイツ</div><div class="e">TOKYO NIGHTS</div></div>
   <div id="load-track"><div id="load-bar"></div></div>
   <div id="load-text">Starting…</div>
-  <div class="tip">Hold <b>Tab</b>, <b>G</b>, <b>B</b>, <b>Z</b> or <b>T</b> for the selection wheels · <b>M</b> opens the map</div>
+  <div class="tip"><b>Tab</b> opens your bag with everything in it · <b>M</b> opens the map</div>
 </div>
 
 <div id="start">
@@ -347,11 +350,7 @@
     <div><kbd>Shift</kbd><b>run</b></div>
     <div><kbd>Space</kbd><b>jump</b></div>
     <div><kbd>V</kbd><b>camera</b></div>
-    <div><kbd>Tab</kbd><b>items wheel</b></div>
-    <div><kbd>G</kbd><b>drugs wheel</b></div>
-    <div><kbd>B</kbd><b>misc wheel</b></div>
-    <div><kbd>Z</kbd><b>emotes wheel</b></div>
-    <div><kbd>T</kbd><b>world wheel</b></div>
+    <div><kbd>Tab</kbd><b>bag</b></div>
     <div><kbd>M</kbd><b>map</b> · <kbd>Esc</kbd><b>menu</b></div>
   </div>
 </div>
@@ -449,21 +448,19 @@
       <div><span><kbd>V</kbd></span><span>First or third person</span></div>
       <div><span><kbd>E</kbd></span><span>Use: doors, seats, counters, machines, benches, walls to lean on, cars, trains and buses</span></div>
     </div>
-    <div class="cbox"><h4>Selection wheels</h4>
-      <div><span><kbd>Tab</kbd> Items</span><span>Phone, cigarette, drink, food, headphones, put away</span></div>
-      <div><span><kbd>G</kbd> Drugs</span><span>What is in your bag, with what each does</span></div>
-      <div><span><kbd>B</kbd> Misc</span><span>Skateboard, umbrella (auto, open, shut), camera</span></div>
-      <div><span><kbd>Z</kbd> Emotes</span><span>Wave, dance, sit, selfie, stretch, squat</span></div>
-      <div><span><kbd>T</kbd> World</span><span>Skip an hour, weather, photo mode, map</span></div>
-      <div><span>How</span><span>Hold, point, let go. A tap repeats the last pick (drugs and world stay open to click). <kbd>Q</kbd> <kbd>E</kbd> switch wheels.</span></div>
+    <div class="cbox"><h4>Bag</h4>
+      <div><span><kbd>Tab</kbd></span><span>Open and close it</span></div>
+      <div><span><kbd>Click</kbd></span><span>Take what you want; the arrows turn the page (also <kbd>Q</kbd> <kbd>E</kbd> or the mouse wheel)</span></div>
+      <div><span>Items</span><span>Phone, cigarette, drink, headphones, put away</span></div>
+      <div><span>Drugs</span><span>What you have, with what each does</span></div>
+      <div><span>Misc</span><span>Skateboard, umbrella, camera, and the food and clothes you bought (3 at most)</span></div>
+      <div><span>World</span><span>Skip an hour, weather, photo mode, map</span></div>
     </div>
     <div class="cbox"><h4>Skateboard</h4>
-      <div><span><kbd>W</kbd> / <kbd>Shift</kbd></span><span>Push, push harder</span></div>
-      <div><span><kbd>S</kbd></span><span>Foot brake, powerslide when fast</span></div>
-      <div><span><kbd>Space</kbd></span><span>Ollie; on a rail: hop off</span></div>
-      <div><span><kbd>Q</kbd> <kbd>X</kbd> <kbd>F</kbd></span><span>Kickflip, heelflip, shove-it (in the air)</span></div>
-      <div><span><kbd>C</kbd></span><span>Hold for a manual; on a rail a 5-0 (<kbd>F</kbd> boardslide)</span></div>
-      <div><span>Grinds</span><span>Come down on a rail, kerb, ledge or bench edge</span></div>
+      <div><span><kbd>W</kbd></span><span>Push</span></div>
+      <div><span><kbd>Space</kbd></span><span>Trick, whatever fits the place: a flip in the open, a slide or grind along a kerb, a ledge or a rail</span></div>
+      <div><span>Steer, slow down</span><span><kbd>A</kbd> <kbd>D</kbd> and <kbd>S</kbd>, as on foot</span></div>
+      <div><span>Board out, away</span><span>In the bag (<kbd>Tab</kbd>), page Misc</span></div>
     </div>
     <div class="cbox"><h4>Driving</h4>
       <div><span><kbd>E</kbd></span><span>Get in a parked car, get out</span></div>
@@ -475,7 +472,7 @@
     <div class="cbox wide"><h4>Map, menu and gamepad</h4>
       <div><span><kbd>M</kbd></span><span>Map: search, choose what it shows, click a place for details, double-click to travel, right-click for a waypoint</span></div>
       <div><span><kbd>Esc</kbd> / <kbd>H</kbd></span><span>Menu / show or hide the key hints</span></div>
-      <div><span>Gamepad</span><span>Left stick move · right stick look (and point on a wheel) · A jump · X use · Y camera · RT run · B misc wheel · d-pad left items, right drugs · R3 emotes · board: RB kickflip, LB shove-it, d-pad up heelflip, down manual · driving: RT / LT pedals, A handbrake, LB horn</span></div>
+      <div><span>Gamepad</span><span>Left stick move · right stick look (and point in the bag) · A jump, trick · X use · Y camera · RT run · B bag, LB and RB turn its pages</span></div>
     </div>
   </div>
   <button class="btn back" data-back>← Back</button>
