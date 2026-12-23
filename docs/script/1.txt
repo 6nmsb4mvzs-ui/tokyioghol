@@ -1,0 +1,378 @@
+# ONE: FRIDAY
+
+== 0 | The Room
+@ A police station. No window. Afternoon.
+> Black. A chair is pulled back. A recorder clicks on. We only see hands on a table: Kai's hands, clean, the nails bitten. Opposite them a man's hands and a paper cup.
+ara: You can still have the lawyer in here.
+kai: No.
+ara: Then start wherever it starts.
+> A long silence. The recorder hums.
+kai: On the ground.
+
+== 1 | Get Up
+@ Kita-Futō, a service road under the railway. October, 5:40 in the morning, wet.
+> A party, heard as if from under water. Somebody laughs. Somebody says: he's fine, he's fine, leave him. A car door. Then nothing.
+> The picture lies on its side. Wet asphalt. Kai's face on it, his mouth open. A pair of work boots comes along, stops, stands there for two breaths, and walks round him. A woman with a dog sees him from far off and crosses the road.
+> The first train goes over the bridge. Kai's hand moves.
+= You get up. It takes three tries. The road sways. You find your phone in the gutter, still lit.
+alex>: kai
+alex>: KAI
+alex>: please answer
+alex>: its 5 in the morning im going mental
+kai>: where am i
+alex>: oh thank fuck
+alex>: im at the shrine in yanaka. come here. please just come here
+= The map opens with the place he sent. You walk through the waking city: men unloading fish, a host in a silver suit asleep on a bench with his shoes beside him, a schoolgirl muttering English words. Nobody looks at you.
+@ The small shrine in Yanaka. 6:30.
+> Alex sits on the steps between three paper cups. When he sees Kai he gets up too fast and knocks one over.
+alex: Oh my God. Come here. [holds him, much too tight] You're freezing. You're absolutely freezing.
+kai: What happened?
+alex: You had a good night, that's what happened.
+kai: Alex.
+alex: I got you a tea. It's gone cold. I got it at five, and then I got another one. I've got three teas here, mate, I'm like a...
+kai: I woke up on a road.
+> Alex stops talking.
+kai: My trousers are wet and I don't know if that's the rain.
+alex: You went quiet. About two. You were sat against the speaker, and you just stopped. And your lips went a funny colour.
+kai: And then?
+alex: We took you outside. For some air.
+kai: Who's we?
+alex: Me. Some lads.
+kai: That road's twenty minutes from the party.
+alex: [quieter] Someone said ambulance. And someone else said, if there's an ambulance there's police. And one of them had a car.
+kai: So you drove me somewhere and put me down.
+alex: On your side. I put you on your side. I put my jumper under your head.
+kai: There wasn't a jumper.
+> Alex looks at him.
+alex: Then somebody's nicked it.
+> A crow on the roof. An old man comes, bows, claps twice, throws in a coin, goes to work.
+kai: Did you look back?
+alex: What?
+kai: When you drove off.
+alex: Don't do this.
+kai: I'm only asking.
+alex: I looked the whole way. All right? I looked till I couldn't see you. And then I made them stop, and I got out and walked back, and I couldn't find the road. They're all the same down there. I was walking about shouting your name like you were a dog. [his voice goes] And then I ran out of roads.
+> Kai sits down on the step. After a while he picks up one of the cold teas and drinks it.
+kai: Okay.
+alex: Is it okay?
+kai: No. I'm just cold.
+alex: [laughs, wipes his face] Yeah. Fair.
+> They sit.
+kai: What was it? That I took?
+alex: Blue one. Same as me.
+kai: And you were fine.
+alex: Yeah. [pause] That's what I've been thinking about. Since five.
+kai: What was it like, for you?
+alex: Honestly?
+kai: Yeah.
+alex: Best I ever felt in my life. You?
+> Kai thinks about it for a long time.
+kai: Like somebody turned something off. Not the music. The other thing.
+alex: What other thing?
+kai: You know. The one that talks.
+> Alex doesn't laugh. He nods slowly.
+alex: That's the trouble with it, isn't it?
+> He holds out a key on a shoelace.
+alex: My cousin's flat, in Kōenji. He's away till spring. You can't keep sleeping in that laundrette.
+kai: What do I have to do for it?
+alex: Nothing. Water the plant. [pause] You don't have to do anything for it, Kai. It's just a key.
+
+== 2 | Friday
+@ The flat in Kōenji. Evening, a week later.
+= You look round your new home: a mattress, a cold kitchen, one plant. You can shower, water the plant, look out of the window. In the flat across the road a family is watching television with the sound off.
+mum>: Rice with chestnuts tonight. They're in season now. You don't need to answer.
+hina>: she cooked for four again
+hina>: its getting weird kai
+alex>: its friday. come to the square. people want to see if ur real
+@ The square under the big screen, Shinjuku. Night.
+> A place between towers where nobody lives. Suitcases, plastic bags, chargers plugged into a lamp post. Thirty or so young people sit on the ground in small circles. Above them an advert for a private school plays without sound. A loudspeaker asks them, very politely, to go home.
+yuna: Is that the dead one?
+alex: Yuna.
+yuna: What? He looks good on it. Sit down, baby, you're making the place look untidy. I'm Yuna. I'm twenty three, I'm the oldest here, and if you tell me I look it I'll finish the job.
+moth: Hello. I'm Takumi. They call me Moth.
+kai: Why?
+moth: Because of the drinks machines. I sit next to them at night. They're warm at the back.
+yuna: That's the saddest thing I've ever heard, and he just says it.
+moth: It isn't sad. It's thirty degrees.
+> Even Kai has to laugh. A woman in a yellow vest comes past with leaflets.
+woman: How old are you?
+kai: Nineteen.
+woman: Then go home, love.
+yuna: Which one?
+> The woman has no answer to that. She gives them each a packet of tissues and goes on to the next circle.
+kai: Do you all sleep here?
+yuna: Nobody sleeps here. We just don't go home.
+moth: There's a difference. If you sleep outside, that means you've lost something. We're only out late.
+kai: Since when?
+moth: Since March.
+> Alex opens his hand on his knee. Four blue pills in a bit of foil. Nobody says anything. Nobody looks at them directly either.
+alex: I'm not giving you one. I'm just saying it's Friday.
+kai: I nearly died on that.
+alex: I know. I was there.
+yuna: For a bit.
+alex: [flinches] Cheers.
+? "Take one" / "Not tonight"
+> If you say not tonight, Kai sits there with them. And one after another they leave without getting up. Their shoulders sink. Yuna stops talking in the middle of a word and smiles. Moth puts his head back against the lamp post like a child who's been carried up to bed. Kai is the only one still sitting in the cold. After a while he puts out his hand by himself.
+> The sound of the city goes down, slowly, as if somebody were being careful. The lights get soft at the edges. Somebody leans against him. He lets them.
+kai: It's quiet.
+alex: I know.
+kai: No, I mean... Is it like this for other people? All the time?
+alex: Like what?
+kai: Like nobody's angry with them.
+> Alex looks at him. It's a very clear look, for one second. Then it's gone. On the big screen a family in white jumpers runs along a beach. Kai's cheeks are wet, and he hasn't noticed.
+
+== 3 | Twenty Nine
+@ The night florist, Kabukichō. Monday, 11 at night.
+yuna>: baby can u pick up flowers for me at the night florist. its for reis birthday
+yuna>: DONT let them give you the small one
+> A narrow shop full of light, open when everything else shuts. A young woman stands at the table and strips the leaves from yellow roses, quickly, without gloves.
+mio: We're open.
+kai: I'm picking something up for Yuna.
+mio: It isn't finished. You can sit there. Don't touch those, they bruise.
+> He sits. She works. He looks at her hands.
+kai: Who buys flowers at midnight?
+mio: Men who've forgotten a birthday. Women who pay for men. And the undertaker, about four. He gets a discount.
+> On the back of her left hand there's a number in blue ink. 29.
+kai: What's that?
+mio: A number.
+kai: What of?
+mio: What do you think?
+kai: Days?
+> The knife stops. She looks at him properly for the first time. Not at his face. At his eyes, one and then the other.
+mio: When did you last take something?
+kai: What?
+mio: Your pupils are like pinheads, and this corner's dark.
+kai: Friday.
+mio: It's Monday.
+> He could get up now. He doesn't.
+kai: Last night.
+mio: Thank you.
+> She goes on working.
+mio: Twenty nine days. I write it on that hand because it's the one I'd hold it in.
+kai: Is it hard?
+mio: Ask me something else.
+kai: What's... what's your favourite flower?
+mio: Is that what you've got?
+kai: I'm not very good at this.
+mio: No. [pause] None of them. I don't like cut flowers. They look so alive.
+> She ties the bunch. She's fast, and rough, and it's beautiful.
+kai: I only do it at weekends.
+mio: I didn't ask.
+kai: No.
+mio: I used to say that. Weekends. Then my weekend had a Thursday in it.
+> She pushes the flowers across the table and doesn't let go of them.
+mio: You seem nice. So I'll say it nicely. I can't have anyone in here who's on it. It's not about you. You sit there being all soft, and then you go home, and I stand here for two hours and think about nothing else.
+kai: Okay.
+mio: So don't come back.
+kai: Okay. [at the door] What if I wasn't on it?
+mio: Then you'd be somebody I don't know.
+@ In front of the host club. Midnight.
+= You carry the flowers through the crowd. They're so big you can hardly see. Drunk men bow to them.
+> Yuna waits by the entrance with bare shoulders in the cold. Above her a wall of photographs, forty young men with the same hair. She takes the flowers, goes in, and comes out again after ten minutes. She sits down on the kerb next to Kai and takes off her shoes.
+kai: Did he like them?
+yuna: He cried.
+kai: Really?
+yuna: He's good. [pause] He's very good.
+kai: How much was that?
+yuna: Two weeks.
+kai: Two weeks of what?
+yuna: Of me, baby.
+> A taxi stops, a man gets out, looks her up and down, and gets back in.
+kai: You know he's paid for that.
+yuna: I'm loud. I'm not stupid. He says my name like he's been waiting all day to say it. My dad did it for free, and he only ever said it when something was broken. [she rubs her feet] So. I'd rather pay.
+
+== 4 | Lockers
+@ The square. Thursday evening.
+alex: We're out.
+kai: It's Thursday.
+alex: I know what day it is. I've got a thing with my nan, I can't go. There's a guy in Ikebukuro, by the lockers. Black cap.
+kai: You want me to go.
+alex: I don't want you to. I'm just saying I can't.
+alex>: dont say hello to him. he hates that
+@ Ikebukuro station, the long underpass with the coin lockers. 10 at night.
+= Hundreds of people walk past the lockers. Which one is he? The man with the newspaper? The one who's tying his shoe? You find him by watching who isn't waiting for anything.
+coin: Keep walking.
+kai: I was told...
+coin: Walk past me. Look at your phone. Go to the end, buy a drink, come back.
+= You do as he says. When you come back, he's standing two metres further along, as if he'd never moved.
+coin: Who sent you?
+kai: Alex.
+coin: Don't know him.
+kai: He said you'd say that.
+coin: Then he's an idiot, and now there's two of you. What do you want?
+kai: Blue.
+coin: Where's your money? Don't show me. Did I say show me? In your hand. Fold it. Look at the timetable.
+> Two policemen come along the passage. Kai stops breathing. The man in the cap laughs suddenly, warmly, slaps his shoulder and shakes his hand.
+coin: Smile. We were at school together. How's your mother?
+kai: She's... she's fine.
+coin: Tell her I said hi.
+> The policemen go past. The laugh goes off like a light.
+coin: Two one four. It's in your pocket.
+kai: When did you...
+> There's nobody there any more. Only the key in his jacket.
+= Locker 214. Inside, a child's umbrella with frogs on it, and behind it a bit of foil. You count. There's one missing.
+kai>: theres one missing
+alex>: theres always one missing. thats his tip
+@ In front of the station.
+> A black car with the window down. A man of about twenty seven, in a cheap suit, with a cook's burnt hands. He eats an egg sandwich and makes a face at it.
+jun: You did that badly.
+kai: Did what?
+jun: You looked at the policemen. Everyone else looks at their phones. [chews] They've overcooked this. You could sole a shoe with it. What do you do?
+kai: What do you mean?
+jun: For work.
+kai: Nothing. At the moment.
+jun: Alex used to do doors for me. Three, four a night. You ring, you hand it over, you go. You don't talk. He talked.
+kai: What do I get?
+jun: You never pay for your own.
+> He says it kindly, like somebody offering a chair.
+kai: I only do it at weekends.
+jun: Sure. [starts the engine] Friday, then.
+
+== 5 | Three Doors
+@ Ebisu, a block of flats. Friday, 7:30 in the evening.
+= Jun's list: three addresses, three envelopes. You can walk, skate, ride or take the train. Nobody hurries you.
+> A man in a shirt and tie opens, in his socks. Behind him a small bicycle in the hall.
+salary: You're late.
+kai: Sorry.
+salary: My wife's back at nine. [counts the notes, his hands aren't steady] What do you tell them at home? About what you do?
+kai: I don't tell them.
+salary: I tell mine I've got a bad back.
+> A child calls from the living room: Daddy? Who is it?
+salary: Just the parcel man, sweetheart.
+> He shuts the door very gently, so that it doesn't click.
+@ Naka-Meguro, a house by the river. 9 o'clock.
+akari: [whispers] Quiet, please. She's only just gone off.
+> A young woman with a baby monitor clipped to her cardigan. The hall is spotless. There's a man's coat on the hook, and dust on its shoulders.
+akari: You're very young. What's your name?
+kai: I'm not supposed to say.
+akari: No. Of course not. [she doesn't take the envelope yet] It's only... you're the first person I've spoken to since Sunday.
+> Kai doesn't know where to look.
+kai: It's Kai.
+akari: Kai. That's nice. [takes it] Mind the step on the way out, Kai. The bulb's gone. I keep meaning to.
+@ Roppongi, the thirty first floor. 11 at night.
+= You ring. You ring again. In front of the door there are four parcels and eleven newspapers.
+> The door opposite opens a crack.
+neighbour: He's away, I think.
+kai: Since when?
+neighbour: I don't know him. We say good morning in the lift. [pause] I did think there was a smell. But I thought it was the drains.
+> They both look at the door. Neither of them does anything.
+neighbour: He'll be travelling.
+> She shuts hers. The light in the corridor goes out by itself.
+@ The black car, Roppongi.
+kai: The last one didn't open.
+jun: Then leave it.
+kai: I think he's dead.
+> Jun looks ahead through the windscreen. The indicator ticks.
+jun: How many newspapers?
+kai: Eleven.
+jun: [quietly] Shit. [pause] There's a phone box by the bridge. Ring them, say the number of the flat, and hang up. Don't use yours.
+kai: You're not going to...
+jun: I'm not going to what? He was thirty four. He always said thank you. [starts the engine] Here. That's for today.
+> A bit of foil. Kai takes it. It's Friday. The next picture is the calendar in the flat, and it's Sunday, and then it's Wednesday.
+
+== 6 | Day Three
+@ The night florist. 4:40 in the morning.
+> Mio is pulling down the shutter. Kai stands on the other side of the road. He's grey, and he's sweating in the cold.
+mio: I told you not to come back.
+kai: It's been three days.
+mio: Come here. In the light.
+> She takes his chin and turns his face to the shop sign. She looks at one eye, then the other.
+mio: You look like shit.
+kai: Thanks.
+mio: No. That's good. That's what it looks like. [lets go of him] I walk home. You can come along, if you don't talk much.
+= You walk beside her through the city at the hour when it belongs to nobody. Street sweepers. The last drunk and the first jogger wait at the same red light. At the fish market men are shouting numbers. She buys two cans of hot soup from a machine and puts one in your hand.
+@ Behind the drinks machine, the fish market. 5:30.
+> They stand with their backs to the warm metal.
+mio: What does it do, for you?
+kai: Nothing. That's what it does.
+> She waits.
+kai: There's somebody who comments. In my head. I pour a glass of water, and he goes, you're spilling it. I say something, and he goes, nobody asked you. He isn't loud. It's like a radio in the next flat. And then you take that stuff, and it goes off. And you notice it's been on the whole time. All your life.
+mio: Whose voice is it?
+kai: Mine.
+mio: It's never your own.
+> He drinks. He looks at the can.
+kai: My dad's. [pause] He wasn't even shouting. He was going through my homework. I was about nine. He just kept putting his finger on things.
+> A forklift goes past. She doesn't say she's sorry. She moves a little so that he has more of the warm part.
+mio: With me it was being cold. In summer as well. My mum was ill for years, and we had to be quiet, so I used to sit under the table by the little heater. And when she'd died nobody ever thought of putting it on again. I didn't say anything. I thought they'd notice.
+kai: And then?
+mio: And then I was eighteen, and somebody at a party gave me something, and I got warm. From the inside. I sat on a stranger's kitchen floor, and I thought: oh. So that's what people go home for.
+> For a while there's only the machine, humming.
+kai: Why did you stop?
+mio: I lived with a girl called Saki. I came home one night, and she was in the bath, and I brushed my teeth. I told her about my day. [very even] I brushed my teeth for quite a long time.
+> Kai puts his hand down on the metal next to hers. Not on it. Next to it.
+mio: I'm going to tell you something now, and you're not going to like it. I'm not a reason.
+kai: What do you mean?
+mio: If you stop for me, you'll start again because of me. So don't. Don't make me into something.
+kai: All right.
+mio: You're going to, though.
+kai: Probably.
+> She laughs, for the first time, short, through her nose. She takes the pen out of her coat and holds his hand still, and writes a 3 on it.
+
+== 7 | Nan
+@ Fumi's house, Shimokitazawa. Sunday evening.
+fumi: Shoes! Shoes off, and wash your hands, both of you. Who's this? He's got no colour.
+alex: This is Kai, Nan. I told you about Kai.
+fumi: You did not. You tell me nothing. [to Kai] He tells me nothing. Sit. Do you like stew? It doesn't matter, it's stew.
+> A low table, a hot lamp, three bowls. On the shelf there's a photograph of a man beside a truck, and next to it a biscuit tin.
+fumi: Peter, pass your friend the rice.
+> Alex's hand stops for a moment. Then he passes the rice.
+alex: There you go, mate.
+fumi: Did you lock the truck?
+alex: Yeah, Nan. It's locked.
+fumi: Good boy. They're terrible round here. [to Kai] He leaves it open. One day he'll come out, and there'll be nothing there. [she looks at Alex, confused, for just a breath] You need a haircut, Alexander.
+alex: I know, Nan.
+@ The step in front of the house. Later.
+> They sit side by side. Through the wall you can hear her talking to the television.
+kai: Who's Peter?
+alex: My dad.
+kai: Where is he?
+alex: Portugal. With a woman called Debbie. He sends a card. [pause] I used to say, I'm not Peter, Nan, I'm Alex. And every time she'd find out all over again that he's gone. I did that to her about ten times before I got it. So now I'm Peter in the evenings.
+kai: What's in the tin?
+alex: The roof. She's saving up for the roof. It's been leaking since I was twelve.
+> He gets the foil out, turns it over between his fingers, holds it out to Kai.
+kai: Not today.
+alex: Ooh. [grins] What's her name?
+kai: It's not that.
+alex: It's always that.
+> The grin stays there too long. Then he puts one in his own mouth and looks at the lamp in the street.
+kai: What if she falls? When you're up there with your headphones on?
+> It takes a long time before Alex answers.
+alex: I think about that every single night. She's got nobody else, Kai. If I'm not there, there's nobody.
+kai: Then why do you?
+alex: Because there's nobody else.
+> Inside, Fumi laughs at something. Alex listens until she's stopped.
+alex: Do you want to hear something? It's not finished. It's never finished.
+> One earphone each. A slow song, a bass, something like rain. In the middle there's a place where it breaks off.
+kai: Why does it stop?
+alex: I don't know what comes after that bit.
+
+== 8 | Eleven
+@ Mio's building by the harbour. A clear night in November.
+mio>: are you busy
+mio>: i want to show you something. you have to be not busy
+= On the way you go past the lockers. The game doesn't tell you to. The man in the cap looks up, sees you, and looks at the timetable. You can walk past him. You get as far as the stairs.
+> In the lift of Mio's building there's a mirror. Kai looks at the number on his hand, which says 11. He looks at his eyes. He turns up his collar.
+@ The roof.
+> We see them from behind: two people on a wide concrete ledge, their legs hanging down on the safe side of a lower roof, and in front of them the whole harbour. Cranes with red lamps. The bridge. Fourteen million windows.
+mio: Are you scared of heights?
+kai: Not of heights. Of edges.
+mio: That's the same.
+kai: No. The height doesn't want anything from you.
+> She looks at him sideways and says nothing, but she's kept it.
+mio: See the station down there? The little one. There's a train at twelve minutes past five. The first one. All the lights are on, and there's nobody in it. I see it every morning when I come home. It goes to the sea.
+kai: Have you ever been on it?
+mio: I've got an aunt there. She's got a guest house. She writes to me at New Year: the room's still free. [pause] I always think, when I get to a hundred.
+kai: How many have you got?
+mio: Fifty four. [holds up her hand, then takes his] And you've got eleven. Eleven's the worst. At eleven I bit through a towel. And you're just sitting here. You're doing so well.
+? "Tell her" / "Say nothing"
+> If you choose to tell her, Kai opens his mouth.
+kai: Mio, I...
+mio: What?
+> She's smiling. She has a gap between her teeth that he's never seen before.
+kai: Nothing. It's cold.
+> You chose it. He didn't do it. It won't be the last time.
+> She puts his cold hand in her coat pocket, with hers.
+mio: I don't normally do this.
+kai: Sit on roofs?
+mio: Believe people.
+> She kisses him. From behind we see their two heads, and beyond them, very far down, a small row of lit windows pulling out of the station. Nobody in it. Kai has his eyes open.
