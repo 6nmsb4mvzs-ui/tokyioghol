@@ -861,10 +861,9 @@ export class Animator {
     }
     // first person hides the head (and hair) by collapsing the head bone
     c.head.scale.setScalar(s.fp ? 0.001 : 1);
-    // the eyes blink every few seconds, now and then twice
-    this.blinkT -= dt;
-    if (this.blinkT < 0) this.blinkT = Math.random() < 0.2 ? 0.32 : 2 + Math.random() * 4.5;
-    c.fig.blink(this.blinkT < 0.13);
+    c.fig.hands(this.t || 0, P.fingers || null);
+    c.fig.life.update(dt, this.t || 0);
+    if (!s.fp) c.fig.swing.update(dt, this.t || 0);
     // hair: a damped spring driven by vertical bounce, speed and turning
     const hy = hip.y;
     const vy = (hy - this.prevHipY) / Math.max(dt, 1e-3);

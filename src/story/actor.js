@@ -1,7 +1,8 @@
 // Somebody of the story: a full figure (player/figure.js) moved by the common pose (npc/pose.js)
 // with the story's own poses on top. The player's own figure is moved the same way in a scene.
+import { INK, HAND_INK } from '../wear/ink.js';
 import * as THREE from 'three';
-import { Figure, makeBones, tex } from '../player/figure.js';
+import { Figure, makeBones, tex, MOODS } from '../player/figure.js';
 import { posePerson, gaitOf, NB, BI, Q, OFF } from '../world/npc/pose.js';
 import { BONES, REST } from '../wear/rig.js';
 import { POSES, EXTRA } from './poses.js';
@@ -9,8 +10,8 @@ import { U } from '../gfx/materials.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), { sin, cos, max, min, hypot, atan2, abs } = Math;
 const ONES = new Float32Array(NB * 3).fill(1);
-const MOODS = { '': {}, sad: { sad: 0.7, tired: 0.7 }, cry: { sad: 1, tears: 1, tired: 1 }, smile: { smile: 1 }, soft: { smile: 0.45 } };
-const MOUTH = [0, 0.38, 0.9];
+// what a mood changes in the paint (the rest is moved: Life in player/figure.js)
+const PAINT = { cry: { tears: 1, tired: 1 }, numb: { tired: 1 }, tired: { tired: 1 } };
 const _v = new THREE.Vector3();
 
 export class Actor {
@@ -20,7 +21,7 @@ export class Actor {
     if (o.char) { const c = o.char; this.char = c; this.root = c.root; this.fig = c.fig; this.sc = c.root.scale.x; this.bones = c.bones || c.fig.sk.bones; } else {
       this.root = new THREE.Group(); this.root.name = 'story:' + o.id; const B = makeBones(); this.bones = B.list; this.root.add(B.bones.root); this.root.updateMatrixWorld(true);
       this.sk = new THREE.Skeleton(B.list); this.sc = o.h || 0.92; this.root.scale.setScalar(this.sc);
-      this.fig = new Figure(this.root, this.sk, { sex: o.sex, q: 1, face: o.face, skin: o.skin || {}, hair: o.hair, hood: !!o.hood, S: 512 });
+      this.fig = new Figure(this.root, this.sk, { sex: o.sex, q: 1, face: o.face, skin: { ink: INK[o.id], handInk: HAND_INK[o.id], ...o.skin }, hair: o.hair, hood: !!o.hood, S: 512 });
       this.ready = Promise.all([this.fig.ready, this.fig.set(o.outfit)]);
     }
     if (!Array.isArray(this.bones)) this.bones = Object.values(this.bones); this.byName = Object.fromEntries(this.bones.map((b) => [b.name, b])); this.bl = BONES.map((n) => this.byName[n]);
@@ -29,12 +30,10 @@ export class Actor {
     this.lookK = 0;
   }
   // everything it takes to draw a mood without a hitch later
-  warm(moods = ['', 'sad']) { const L = []; for (const m of moods) for (let k = 0; k < 3; k++) L.push(this.face(m, k)); for (const m of moods) L.push(this.face(m, 'shut')); return Promise.all(L.map((e) => e && e.p)); }
-  face(mood, k) {
-    if (mood === '' && k === 0) return { t: this.fig.open }; if (mood === '' && k === 'shut') return { t: this.fig.shut };
-    const key = mood + k; let e = this.faces[key]; if (e) return e; e = this.faces[key] = { t: null };
-    const f = { ...(this.fig.o.face), ...MOODS[mood], ...(k === 'shut' ? { closed: 1 } : { mouth: MOUTH[k] }) };
-    e.p = this.fig.job({ t: 'face', f, S: 512 }).then((r) => { e.t = tex(r.data, r.S, true); }); return e;
+  warm(moods = []) { return Promise.all(moods.filter((m) => PAINT[m]).map((m) => this.face(m).p)); }
+  face(mood) {
+    if (!PAINT[mood]) return { t: this.fig.open }; let e = this.faces[mood]; if (e) return e; e = this.faces[mood] = { t: null };
+    e.p = this.fig.job({ t: 'face', f: { ...(this.fig.o.face), ...PAINT[mood] }, S: 1024 }).then((r) => { e.t = tex(r.data, r.S, true); }); return e;
   }
   place(x, y, z, yaw) { this.x = x; this.y = y; this.z = z; if (yaw !== undefined) this.yaw = this.yawT = yaw; return this; }
   // take up a pose; at: { seat: height of the seat, h: height of what they lie on }
@@ -83,9 +82,11 @@ export class Actor {
     // the eyes: on somebody, or resting
     let ly = 0, lp = 0; const L = this.lookAt; if (L) { const h = this.headP || (this.headP = new THREE.Vector3()); this.head(h); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
     const w = this.lookW = (this.lookW || 0) + ((L ? 1 : 0.2) - (this.lookW || 0)) * min(1, dt * 3), k = min(1, dt * 4.5); n.look[0] += (ly * w + 0.05 * sin(t * 0.43 + this.seed * 5) - n.look[0]) * k; n.look[1] += (lp * w * 0.8 + 0.025 * sin(t * 0.61 + this.seed * 3) - n.look[1]) * k;
+    // (the eyes are there first, the head follows)
+    this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp * w - n.look[1]) / 0.6, -1, 1) : 0;
     // speaking
     n.kt.talk = this.talking ? (this.quiet ? 0.25 : 0.75) : 0;
-    posePerson(n, t, dt); this.write();
+    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || null);
     this.express(dt, t);
   }
   write() {
@@ -94,10 +95,9 @@ export class Actor {
     const lift = this.fig.lift * this.sc * (this.seated ? 0 : 1); this.up += (lift - this.up) * 0.2; this.root.position.set(this.x, this.y + this.up, this.z); this.root.rotation.set(0, this.yaw, 0); this.root.updateMatrixWorld(true);
   }
   express(dt, t) {
-    const n = this.n, F = this.fig; if (!F.open) return; this.mouthS = (this.mouthS || 0) + ((this.mouth || 0) - (this.mouthS || 0)) * min(1, dt * 22);
-    this.blinkT -= dt; if (this.blinkT < -0.12) this.blinkT = 1.8 + Math.random() * 3.5; const shut = this.eyes === 'shut' || (n.shut || 0) > 0.6 || (this.blinkT < 0 && this.mouthS < 0.5);
-    const m = this.mouthS, k = shut ? 'shut' : m < 0.16 ? 0 : m < 0.5 ? 1 : 2; let e = this.face(this.mood, k); if (!e.t) e = this.face('', k); if (!e.t) e = { t: F.open };
-    const M = F.mats.head; if (M.map !== e.t) M.map = M.emissiveMap = e.t; F.night = 0.1 * U.uNight.value;
+    const n = this.n, F = this.fig, L = F.life; if (!F.open) return; if (!MOODS[this.mood]) this.mood = '';
+    L.mood = this.mood; L.mouth = this.mouth || 0; L.eyes = this.eyes === 'shut' || (n.shut || 0) > 0.6 ? 'shut' : this.eyes || ''; L.look[0] = clamp((this.eyeX || 0) * 1.1, -0.9, 0.9); L.look[1] = clamp((this.eyeY || 0) * 1.1, -0.9, 0.9); L.update(dt, t, this.lookAt ? 1 : 0);
+    const e = this.face(this.mood), M = F.mats.head; if (e.t && M.map !== e.t) M.map = M.emissiveMap = e.t; F.night = 0.1 * U.uNight.value;
   }
   show(on) { this.gone = !on; if (!this.char) this.root.visible = on; }
   dispose() { this.root.removeFromParent(); for (const m of this.fig.meshes) m.geometry.dispose(); for (const e of Object.values(this.faces)) if (e.t) e.t.dispose(); }

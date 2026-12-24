@@ -5,6 +5,7 @@
 // person inside gets a build, an age, a face, a skin tone and a hairstyle that go with the style.
 // Which styles walk a street depends on its district and the hour (weights below; the population
 // system passes them in).
+import { SKIN_REF, flesh } from '../../wear/face.js';
 import { ITEMS, CUTS } from '../../wear/index.js';
 import { HAIR } from '../../wear/hair.js';
 import { FACES } from '../../wear/face.js';
@@ -25,8 +26,7 @@ function vary(r, h, k = 0.06) {
   return (f((v >> 16) & 255) << 16) | (f((v >> 8) & 255) << 8) | f(v & 255);
 }
 // a skin tone as the shader wants it: how much of each colour of the painted skin is kept
-const SKIN_REF = [226, 186, 164];
-const toneOf = (c) => [16, 8, 0].reduce((o, s, i) => o | (Math.min(255, Math.round((((c >> s) & 255) / SKIN_REF[i] / 1.25) * 255)) << s), 0);
+const toneOf = (c) => { const q = flesh([c >> 16, (c >> 8) & 255, c & 255]); return [16, 8, 0].reduce((o, s, i) => o | (Math.min(255, Math.round((q[i] / SKIN_REF[i] / 1.25) * 255)) << s), 0); };
 
 const SKIN = [['#e9c6ae', 3], ['#e2bb9d', 4], ['#d9ad8c', 4], ['#cf9e7c', 3], ['#c2906e', 2], ['#b58058', 0.8], ['#98694a', 0.5], ['#784e38', 0.35], ['#5a3a2a', 0.25], ['#eed3c4', 0.8]];
 const HAIR_NAT = [['#1b1716', 6], ['#281e19', 4], ['#3a2a20', 2.5], ['#54392a', 1.2], ['#735038', 0.5]];
@@ -309,7 +309,7 @@ export function makeLook(closet, r, style, o = {}) {
   const G = gaitOf(g), pace = (age === 'older' ? 0.78 : age === 'teen' ? 1.04 : 1) * (st.brisk || 1) * (0.9 + r() * 0.22);
   const id = (k) => (wear[k] ? wear[k].it.id : '');
   return {
-    sex, wear, face, ink: st.ink && r() < st.ink ? 1 : 0, tone: toneOf(skin), hair, hc1: c1, hc2: c2, hood, props, dv: -1, ds: [], whole: false, lift: 0,
+    sex, wear, face, ink: st.ink && age !== 'teen' && r() < st.ink ? 1 + (r() < 0.45) : 0, tone: toneOf(skin), hair, hc1: c1, hc2: c2, hood, props, dv: -1, ds: [], whole: false, lift: 0,
     sc, S: Sx, legK, G, pace, style, pres: sex ? 'f' : 'm', age, umbrella, carry, heavy, longHair: !!sex && ['long', 'longpart', 'layers', 'waves', 'hime'].includes(hair) && !hood, bagR: !!strap,
     sig: [id('top'), id('bottom'), id('outer'), id('shoes'), id('hat'), hair, face, quant(c1)],
     hard: ['loafer', 'boot', 'boots', 'plat', 'knee', 'mary'].includes(shoes), voice: (sex ? 200 : 115) * (0.85 + r() * 0.3) * (age === 'older' ? 0.9 : age === 'teen' ? 1.12 : 1),

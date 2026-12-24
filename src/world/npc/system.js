@@ -38,6 +38,7 @@ const DRAW_R = 95;
 const FAR_PARTS = 48;        // the small things are left off beyond this
 const CAPS = { ultra: 230, high: 180, medium: 130, low: 80 };
 const DRAW_CAP = 200;
+const NEAR_R = 9, NEAR_N = 10;  // so many of those so close get faces that move and finer clothes
 const CELL = 2;              // the people grid (avoidance)
 const BODY_R = 70;           // people this close to the player are solid bodies
 
@@ -1928,8 +1929,8 @@ export class People {
       if (d > 7 && !F.intersectsSphere(this._sph)) { p.poseAcc += this.dt || 0.016; continue; }
       list.push(p);
     }
-    if (list.length > DRAW_CAP) list.sort((a, b) => a.dCam - b.dCam);
-    let posed = 0;
+    list.sort((a, b) => a.dCam - b.dCam);
+    let posed = 0, nn = 0;
     const n = Math.min(list.length, DRAW_CAP);
     for (let i = 0; i < n; i++) {
       const p = list[i];
@@ -1941,9 +1942,12 @@ export class People {
         p.poseAcc = 0; p.posed = true; posed++;
       }
       compose(p.local, p.x, p.y + p.L.lift * p.sc, p.z, p.yaw, p.sc, M);
-      // a blink every few seconds
-      const bl = p.dCam < 14 && (this.time * 1.05 + p.seed2 * 7) % (2.6 + (p.id % 5) * 0.7) < 0.13;
-      R.add(M, p.L, p.dCam > FAR_PARTS, bl, p.inside, p.phoneOn);
+      // close by they blink every few seconds and move their mouth when they speak
+      const near = p.dCam < (p.near ? NEAR_R + 1.2 : NEAR_R) && nn < NEAR_N; p.near = near; if (near) nn++;
+      const c = (this.time + p.seed2 * 9) % (2.7 + (p.id % 5) * 0.75), bl = near ? Math.max(p.shutE || 0, c < 0.16 ? Math.sin(c / 0.16 * Math.PI) : 0) : 0;
+      let jaw = 0; if (near && p.kt.talk > 0.05) { const T = this.time * 6.3 + p.id * 1.7, w = Math.sin(T) + Math.sin(T * 1.73 + 1.3) + 0.7 * Math.sin(T * 0.37); jaw = Math.min(1, Math.max(0, 0.2 + 0.24 * w)) * Math.min(1, p.kt.talk) * 0.6; }
+      p.jaw = (p.jaw || 0) + (jaw - (p.jaw || 0)) * Math.min(1, (this.dt || 0.016) * 18);
+      R.add(M, p.L, p.dCam > FAR_PARTS, bl, p.inside, p.phoneOn, near, p.jaw);
     }
     R.end();
     this.stats.drawn = n;

@@ -2,32 +2,44 @@
 // and one mesh per piece of clothing. Changing clothes swaps a mesh and its picture; parts of the
 // skin (or of a shirt under a jacket) that are covered are left out, so nothing pokes through.
 import * as THREE from 'three';
-import { BONE_DEF } from '../wear/index.js';
+import { BONE_DEF, EXTRA_DEF } from '../wear/rig.js';
 import { buildBody, buildCut, buildHoodUp, buildHair, CUTS, SLOTS, geoFlags, drawn, ZONE } from '../wear/index.js';
 import { paint } from '../wear/painter.js';
-import { sstep } from '../wear/rig.js';
+import { MORPHS, useFace } from '../wear/head.js';
+import { fingers } from '../wear/fingers.js';
+import { sstep, lerp } from '../wear/rig.js';
+import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
 
 
 const bit = (z) => 1 << ZONE[z];
 const HATS = bit('trim');
 export function makeBones() {
-  const bones = {}, list = [];
-  for (const [name, parent, x, y, z] of BONE_DEF) {
-    const b = new THREE.Bone(), P = parent ? BONE_DEF.find((d) => d[0] === parent) : null; b.name = name;
+  const bones = {}, list = [], DEF = BONE_DEF.concat(EXTRA_DEF);
+  for (const [name, parent, x, y, z] of DEF) {
+    const b = new THREE.Bone(), P = parent ? DEF.find((d) => d[0] === parent) : null; b.name = name;
     b.position.set(x - (P ? P[2] : 0), y - (P ? P[3] : 0), z - (P ? P[4] : 0));
     if (parent) bones[parent].add(b);
     bones[name] = b; list.push(b);
   }
   return { bones, list };
 }
+// a part of a mesh on its own: only the points it needs
+function part(m, z) {
+  const at = new Int32Array(m.n).fill(-1), L = [], idx = [];
+  for (let t = 0; t < m.idx.length; t += 3) if (m.part[m.idx[t]] === z) for (let q = 0; q < 3; q++) { const i = m.idx[t + q]; if (at[i] < 0) { at[i] = L.length; L.push(i); } idx.push(at[i]); }
+  const pick = (a, w, T) => { const o = new T(L.length * w); for (let k = 0; k < L.length; k++) for (let x = 0; x < w; x++) o[k * w + x] = a[L[k] * w + x]; return o; };
+  return { n: L.length, idx, pos: pick(m.pos, 3, Float32Array), nor: pick(m.nor, 3, Float32Array), uv: pick(m.uv, 2, Float32Array), si: pick(m.si, 4, Uint8Array), sw: pick(m.sw, 4, Float32Array), ao: pick(m.ao, 1, Float32Array), part: pick(m.part, 1, Uint8Array), lo: pick(m.lo, 1, Float32Array), morph: m.morph && z === ZONE.head ? Object.fromEntries(Object.entries(m.morph).map(([k, a]) => [k, pick(a, 3, Float32Array)])) : null };
+}
 export function geometry(m, mask = 0, only = -1, tuck = false) {
+  if (only >= 0) m = part(m, only);
   const g = new THREE.BufferGeometry(), P = tuck ? Float32Array.from(m.pos) : m.pos, C = new Float32Array(m.n * 3), I = [];
-  if (tuck) for (let k = 0; k < m.n; k++) if (m.lo[k]) for (let x = 0; x < 3; x++) P[k * 3 + x] -= m.nor[k * 3 + x] * m.lo[k];
-  for (let k = 0; k < m.n; k++) C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = m.ao[k];
+  if (tuck) for (let k = 0; k < m.n; k++) if (m.lo[k] && m.lo[k] < 5) for (let x = 0; x < 3; x++) P[k * 3 + x] -= m.nor[k * 3 + x] * m.lo[k];
+  for (let k = 0; k < m.n; k++) { C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = m.ao[k]; if (m.strands) C[k * 3 + 1] = m.lo[k]; }
   for (let t = 0; t < m.idx.length; t += 3) { const z = m.part[m.idx[t]]; if (((mask >> z) & 1) || (only >= 0 ? z !== only : false)) continue; I.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(m.si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(m.sw), 4));
+  if (m.morph && !(mask & 1)) { g.morphAttributes.position = MORPHS.map((n) => new THREE.BufferAttribute(m.morph[n] || new Float32Array(m.n * 3), 3)); g.morphTargetsRelative = true; }
   g.setIndex(I); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2);
   return g;
 }
@@ -36,7 +48,7 @@ function underHood(m) {
   const I = [], P = m.pos;
   for (let t = 0; t < m.idx.length; t += 3) {
     let ok = true;
-    for (let k = 0; k < 3; k++) { const i = m.idx[t + k] * 3, y = P[i + 1], z = P[i + 2]; if (z < (y > 1.655 ? -0.075 : 0.022)) ok = false; }
+    for (let k = 0; k < 3; k++) { const i = m.idx[t + k] * 3, y = P[i + 1], z = P[i + 2]; if (z < (y > 1.655 ? -0.012 : 0.022)) ok = false; }
     if (ok) I.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]);
   }
   return { ...m, idx: I };
@@ -56,7 +68,9 @@ export function clothMaterial(o = {}) {
   const m = new THREE.MeshStandardMaterial({ map: GREY, normalMap: FLAT, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0, ...o });
   m.normalScale.set(0.8, -0.8);
   m.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.5;')
+    s.uniforms.uSkin = m.userData.skin || (m.userData.skin = { value: 0 });
+    s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin;'), 'uSkin')
+      .replace('#include <color_fragment>', '#ifdef USE_COLOR\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.55, 1.05, 1.2)), uSkin);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.5;')
       .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(roughnessFactor, 0.3, mK);')
       .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n totalEmissiveRadiance *= diffuseColor.rgb;\n#endif');
   };
@@ -64,26 +78,42 @@ export function clothMaterial(o = {}) {
   return m;
 }
 
+// hair: thin cards cut out softly, the same light on both sides, a shine that runs across the strands
+export function hairMaterial() {
+  const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 });
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = hairLight(s.fragmentShader, '1.0')
+      .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.rgb *= vColor.r;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); hairT = strandDir(normal); hairC = diffuseColor.rgb;')
+      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n totalEmissiveRadiance *= diffuseColor.rgb;\n#endif');
+  };
+  m.customProgramCacheKey = () => 'hair';
+  return m;
+}
 export class Figure {
   // o: { sex, q, face, skin (options of paintSkin), hair: [style, colour], hood: bool, S }
   constructor(group, skeleton, o) {
     this.g = group; this.sk = skeleton; this.o = o; this.q = o.q ?? 1; this.S = o.S || 1024;
     this.wear = {}; this.meshes = []; this.near = []; this.pics = new Map(); this.jobs = 0; this.glow = 0; this.fp = false; this.lift = 0; this.tris = 0;
-    this.body = buildBody(o.sex, this.q, (a, b) => [a, b]);
-    this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide }), hair: clothMaterial({ roughness: 0.62 }) };
-    this.mats.hair.color.set(o.hair[1]);
+    this.body = buildBody(o.sex, this.q, (a, b) => [a, b], o.face); this.B = Object.fromEntries(skeleton.bones.map((b) => [b.name, b])); this.life = new Life(this); this.swing = new Swing(this);
+    this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide }), hand: clothMaterial({ roughness: 0.58, side: THREE.FrontSide }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide }), hair: hairMaterial() };
+    for (const k of ['skin', 'hand', 'head']) this.mats[k].userData.skin = { value: 1 };
+
     const put = (m, r) => { m.map = m.emissiveMap = tex(r.data, r.S, true); m.needsUpdate = true; };
     this.ready = Promise.all([
-      this.job({ t: 'face', f: o.face, S: 512 }).then((r) => { put(this.mats.head, r); this.open = this.mats.head.map; }),
-      this.job({ t: 'face', f: { ...o.face, closed: 1 }, S: 512 }).then((r) => { this.shut = tex(r.data, r.S, true); }),
+      this.job({ t: 'face', f: o.face, S: 1024 }).then((r) => { put(this.mats.head, r); this.open = this.mats.head.map; }),
+      this.job({ t: 'hand', sex: o.sex, S: 1024, o: { tint: o.face.tint, age: o.face.age, ...o.skin } }).then((r) => put(this.mats.hand, r)),
       this.job({ t: 'skin', sex: o.sex, S: 1024, o: { tint: o.face.tint, ...o.skin } }).then((r) => put(this.mats.skin, r)),
-      this.job({ t: 'hair', S: 512 }).then((r) => {
-        // the painter gives strand brightness, a mask for a second colour and depth: mix them here
-        const d = r.data, c2 = new THREE.Color(o.hair[2] || o.hair[1]), c1 = new THREE.Color(o.hair[1]), k = [c2.r / Math.max(0.02, c1.r), c2.g / Math.max(0.02, c1.g), c2.b / Math.max(0.02, c1.b)];
-        for (let i = 0; i < d.length; i += 4) { const L = d[i], s = (d[i + 1] / 255) * (o.hair[2] ? 1 : 0); for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, L * (1 + (Math.pow(Math.min(k[j], 6), 0.4545) - 1) * s)); }
-        put(this.mats.hair, r);
-      }),
+      this.hairPic(),
     ]);
+  }
+  // the painter gives strand brightness and a mask for a second colour: mixed with the colours here
+  hairPic() {
+    const o = this.o; return this.job({ t: 'hair', S: 1024 }).then((r) => {
+      const d = r.data, c1 = new THREE.Color(o.hair[1]), c2 = new THREE.Color(o.hair[2] || o.hair[1]), srgb = (c) => { const h = c.getHex(); return [h >> 16, (h >> 8) & 255, h & 255].map((v) => v / 255); }, q1 = srgb(c1), q2 = srgb(c2), two = o.hair[2] ? 1 : 0;
+      for (let i = 0; i < d.length; i += 4) { const L = d[i] * 1.75, s = (d[i + 1] / 255) * two; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, L * lerp(q1[j], q2[j], s) + 7); }
+      const m = this.mats.hair; m.map = m.emissiveMap = tex(d, r.S, true); m.needsUpdate = true;
+    });
   }
   job(j) { this.jobs++; return paint(j, 2).finally(() => { this.jobs--; }); }
   // outfit: { slot: item }; keeps the pictures of the last few pieces
@@ -93,7 +123,7 @@ export class Figure {
   }
   rebuild() {
     for (const m of this.meshes) { this.g.remove(m); m.geometry.dispose(); }
-    this.meshes = [];
+    this.meshes = []; this.headM = null; useFace(this.o.face);
     const sex = this.o.sex, q = this.q, L = [];
     // cloth first; ties and jewellery then lie on what is worn
     const env = { body: this.body, sl: 9 }, put = (s, e) => { const it = this.wear[s]; if (!it) return null; const c = CUTS[it.sh], l = { slot: s, it, c, tier: c.tier || 0, m: buildCut(it.sh, sex, q, geoFlags(it.sh, it.f || '', it.g), e) }; L.push(l); return l; }, ON = { neck: 1, pend: 2, hip: 1, wrist: 1, ring: 1, ear: 1, face: 1 };
@@ -114,9 +144,10 @@ export class Figure {
     this.lift = lift;
     const long = L.some((l) => l.slot === 'top' && l.m.tuck), over = L.some((l) => l.tier > 0), hooded = L.find((l) => (l.c.col === 'hood' || l.c.col === 'hoodfur') && (l.tier > 0 || !over)), up = !!(hooded && this.o.hood && !this.wear.hat);
     this.hoodUp = up;
-    this.add(geometry(this.body, hide | bit('head'), -1, !!(this.wear.top || this.wear.outer)), this.mats.skin, 'skin');
-    this.add(geometry(this.body, hide, ZONE.head, true), this.mats.head, 'head');
-    if (!this.hairM) this.hairM = buildHair(this.o.hair[0], sex, q);
+    this.add(geometry(this.body, hide | bit('head') | bit('hand'), -1, !!(this.wear.top || this.wear.outer)), this.mats.skin, 'skin');
+    if (!(hide & bit('hand'))) this.add(geometry(this.body, 0, ZONE.hand), this.mats.hand, 'skin');
+    this.headM = this.add(geometry(this.body, 0, ZONE.head), this.mats.head, 'head');
+    const flat = !!this.wear.hat || up; if (!this.hairM || this.hairFlat !== flat) { this.hairM = buildHair(this.o.hair[0], sex, q, flat); this.hairFlat = flat; }
     this.add(geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0), this.mats.hair, 'head');
     const jobs = [];
     for (const l of L) {
@@ -129,7 +160,7 @@ export class Figure {
       this.add(geometry(l.m, mask, -1, (l.slot === 'bottom' && long) || (l.slot === 'top' && over)), mat, head ? 'head' : l.slot);
       if (up && l === hooded) this.add(geometry(buildHoodUp(sex, q)), mat, 'head');
     }
-    this.view(this.fp);
+    useFace(null); this.view(this.fp);
     return Promise.all(jobs);
   }
   matOf(it, jobs) {
@@ -161,8 +192,8 @@ export class Figure {
     for (const m of this.near) m.material = fp ? HIDDEN : m.userData.own;
     for (const m of this.meshes) if (m.userData.kind === 'head') { const w = m.material; if (!m.userData.own && fp) { m.userData.own = w; m.material = HIDDEN; m.customDepthMaterial = depthOf(w); } else if (m.userData.own && !fp) { m.material = m.userData.own; m.userData.own = null; } }
   }
-  // the eyes: open, or closed for the moment of a blink
-  blink(shut) { const t = shut ? this.shut : this.open, m = this.mats.head; if (t && this.open && m.map !== t) m.map = m.emissiveMap = t; }
+  // every finger joint after the pose has set the hands (wear/fingers.js); H: what single fingers do
+  hands(t, H) { fingers(this.B, t, this.life.seed, H); }
   set night(k) {
     if (Math.abs(this.glow - k) < 1e-4) return;
     this.glow = k;
@@ -171,3 +202,51 @@ export class Figure {
 }
 const HIDDEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
 const depthOf = () => undefined;
+
+// ---------------------------------------------------------------- the life of a face
+// Eyes that wander and jump the way eyes do, lids that fall quickly and rise slowly, a mouth that
+// follows the voice, and moods that come and go instead of switching.
+export const MOODS = {
+  '': {}, sad: { sad: 0.75, browIn: 0.25, blink: 0.12 }, cry: { sad: 1, browIn: 0.45, squint: 0.45, blink: 0.14, jaw: 0.05 }, smile: { smile: 0.72, squint: 0.42, browUp: 0.1 }, soft: { smile: 0.34, squint: 0.14 }, laugh: { smile: 1, squint: 0.65, jaw: 0.3, browUp: 0.2 },
+  angry: { browIn: 1, squint: 0.45, sad: 0.2 }, fear: { wide: 0.8, browUp: 0.7, sad: 0.4, jaw: 0.08 }, tired: { blink: 0.3, sad: 0.2 }, high: { wide: 0.45, browUp: 0.35, smile: 0.25 }, numb: { blink: 0.38, jaw: 0.04 },
+};
+const ease = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => (v < a ? a : v > b ? b : v);
+// Hair that hangs lags behind the head: every bundle is a small weight on a spring, in the world,
+// that the head drags along; it cannot swing into the head or further out than hair does.
+const HANG = [['hairF', null, 0.05, 260, 15, 0.16], ['hairL', null, 0.13, 95, 7.5, 0.34], ['hairR', null, 0.13, 95, 7.5, 0.34], ['hairB', null, 0.13, 85, 7, 0.36], ['hairL2', 'hairL', 0.15, 60, 5.2, 0.5], ['hairR2', 'hairR', 0.15, 60, 5.2, 0.5], ['hairB2', 'hairB', 0.15, 55, 5, 0.5]];
+const hv = new THREE.Vector3(), hw = new THREE.Vector3(), hq = new THREE.Quaternion(), hd = new THREE.Vector3(), hr = new THREE.Vector3(0, -1, 0);
+export class Swing {
+  constructor(fig) { this.L = HANG.map(([n, p, l, k, c, m]) => ({ b: fig.B[n], up: p, l, k, c, m, x: new THREE.Vector3(), v: new THREE.Vector3(), on: false, n })); this.fig = fig; }
+  update(dt, t) {
+    const n = Math.max(1, Math.min(4, Math.ceil(dt / 0.018))), h = Math.min(dt, 0.08) / n; this.fig.B.head.updateWorldMatrix(true, false);
+    for (const s of this.L) {
+      // where it would hang if the head kept still: straight down, half as the head is held
+      const P = s.b.parent; P.updateWorldMatrix(false, false); hv.copy(s.b.position).applyMatrix4(P.matrixWorld); P.getWorldQuaternion(hq); const sc = P.getWorldScale(hw).x || 1; if (sc < 0.01) { s.on = false; continue; }
+      hd.copy(hr).applyQuaternion(hq); const g = s.n === 'hairF' ? 0.1 : 0.55; hd.x *= 1 - g; hd.z *= 1 - g; hd.y = hd.y * (1 - g) - g; hd.normalize(); const X = hv.x + hd.x * s.l, Y = hv.y + hd.y * s.l, Z = hv.z + hd.z * s.l;
+      if (!s.on || s.x.distanceToSquared(hv) > 0.25) { s.on = true; s.x.set(X, Y, Z); s.v.set(0, 0, 0); }
+      const w = 0.35 * Math.sin(t * 1.3 + X * 0.8 + s.l * 20) + 0.2 * Math.sin(t * 2.9 + Z);
+      for (let i = 0; i < n; i++) { s.v.x += ((X - s.x.x) * s.k - s.v.x * s.c + w * 0.35) * h; s.v.y += ((Y - s.x.y) * s.k - s.v.y * s.c) * h; s.v.z += ((Z - s.x.z) * s.k - s.v.z * s.c + w * 0.25) * h; s.x.addScaledVector(s.v, h); }
+      // back into the head's own directions, kept inside its limits
+      hd.copy(s.x).sub(hv).applyQuaternion(hq.invert()); const L = hd.length() || 1; let a = Math.atan2(-hd.z, -hd.y), b = Math.atan2(hd.x, -hd.y); void L;
+      const side = s.n[4] === 'L' ? -1 : s.n[4] === 'R' ? 1 : 0; a = cl(a, s.n[4] === 'B' ? -s.m * 0.12 : -s.m, s.n[4] === 'F' ? s.m * 0.25 : s.m); b = side ? cl(b * side, -s.m * 0.12, s.m) * side : cl(b, -s.m, s.m);
+      s.b.rotation.set(a, 0, b); s.b.updateMatrix(); s.b.matrixWorld.multiplyMatrices(P.matrixWorld, s.b.matrix);
+    }
+  }
+}
+export class Life {
+  constructor(fig) { this.fig = fig; this.seed = Math.random() * 50; this.w = Object.fromEntries(MORPHS.map((m) => [m, 0])); this.mood = ''; this.mouth = 0; this.m = 0; this.open2 = 0; this.eyes = ''; this.look = [0, 0]; this.gaze = [0, 0]; this.aim = [0, 0]; this.jump = 0; this.bt = 1 + Math.random() * 3; this.bl = 9; this.pk = 0; }
+  // dt; t: running time; steady: the eyes rest on somebody
+  update(dt, t, steady = 0) {
+    const W = this.w, M = MOODS[this.mood] || MOODS[''], s = this.seed, f = this.fig.headM; this.m = ease(this.m, this.mouth || 0, Math.min(1, dt * 24)); const m = this.m, slow = Math.min(1, dt * 3.4), talk = Math.min(1, m * 1.6);
+    // lids: down in 70 ms, up in 160
+    this.bt -= dt; if (this.bt < 0) { this.bl = 0; this.bt = Math.random() < 0.16 ? 0.3 : 1.7 + Math.random() * 4.2; } this.bl += dt; const b = this.bl < 0.07 ? this.bl / 0.07 : this.bl < 0.11 ? 1 : cl(1 - (this.bl - 0.11) / 0.16, 0, 1), lid = this.eyes === 'shut' ? 1 : this.eyes === 'half' ? 0.55 : 0; this.lid = ease(this.lid || 0, lid, Math.min(1, dt * 5));
+    // glances: the eyes jump, rest, and jump again
+    this.jump -= dt; if (this.jump < 0) { const wide = steady ? 0.13 : 0.5; this.jump = 0.35 + Math.random() * (steady ? 1.6 : 2.6); this.aim[0] = (Math.random() - 0.5) * 2 * wide; this.aim[1] = (Math.random() - 0.55) * wide; if (!steady && Math.random() < 0.35) this.aim[0] = this.aim[1] = 0; if (!steady && Math.abs(this.aim[0]) > 0.36 && this.bl > 0.5 && Math.random() < 0.5) this.bl = 0; }
+    const jk = Math.min(1, dt * 26); for (let i = 0; i < 2; i++) this.gaze[i] = ease(this.gaze[i], cl(this.look[i] + this.aim[i], -1, 1), jk);
+    const wob = Math.sin(t * 0.7 + s) * 0.5 + Math.sin(t * 1.63 + s * 2.1) * 0.5, sy = Math.sin(t * 9.1 + s) * 0.5 + Math.sin(t * 13.7 + s * 3) * 0.5;
+    for (const k of MORPHS) { let v = M[k] || 0; if (k === 'browUp') v += 0.05 * wob + talk * (0.12 + 0.2 * Math.max(0, wob)); else if (k === 'smile') v += 0.03 * wob; else if (k === 'squint') v += 0.05 * Math.max(0, wob); if (k === 'blink' || k === 'jaw' || k === 'pucker' || k === 'lookX' || k === 'lookY') continue; W[k] = ease(W[k], v, slow); }
+    this.droop = ease(this.droop || 0, M.blink || 0, slow); W.blink = Math.max(b * (1 - m * 0.2), this.lid, this.droop + (this.gaze[1] < 0 ? -this.gaze[1] * 0.28 : 0));
+    this.jawM = ease(this.jawM || 0, M.jaw || 0, slow); W.jaw = cl(this.jawM + m * (0.52 + 0.16 * sy), 0, 1); this.pk = ease(this.pk, m > 0.05 ? cl(0.22 + 0.55 * sy, 0, 0.7) * talk : 0, Math.min(1, dt * 14)); W.pucker = this.pk; W.lookX = this.gaze[0]; W.lookY = this.gaze[1];
+    if (f && f.morphTargetInfluences) for (let i = 0; i < MORPHS.length; i++) f.morphTargetInfluences[i] = W[MORPHS[i]];
+  }
+}

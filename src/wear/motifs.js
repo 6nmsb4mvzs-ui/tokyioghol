@@ -142,6 +142,44 @@ export const MOTIF = {
     const n = 46, form = Math.floor(k.r() * 3);
     for (let ring = 0; ring < 2; ring++) for (let i = 0; i < n; i++) { const t = (i / n) * TAU; let x, y; if (form === 0) { x = 0.052 * 16 * Math.pow(Math.sin(t), 3); y = -0.052 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)); } else if (form === 1) { const q = 0.55 + 0.35 * Math.cos(5 * t); x = Math.sin(t) * q; y = -Math.cos(t) * q; } else { x = 0.95 * Math.sin(t); y = 0.42 * Math.sin(2 * t) - 0.1; } const s = ring ? 0.68 : 1; dot(c, k.b, x * s, y * s, 0.036); dot(c, k.l, x * s - 0.008, y * s - 0.01, 0.02); }
   },
+  // ---- lines and pictures for skin
+  moth(c, k) {
+    both(c, () => { fill(c, k.a, 'M.05 -.2C.2 -.62.6 -.86.98 -.82C1 -.5.9 -.2.62 -.02C.44 .08.2 .06.06 -.02Z'); fill(c, k.a, 'M.06 0C.3 .06.56 .1.66 .24C.7 .5.5 .74.3 .8C.24 .56.12 .3.06 .16Z');
+      fill(c, k.l, 'M.2 -.26C.34 -.5.6 -.66.84 -.7C.8 -.52.7 -.36.56 -.24C.44 -.16.3 -.18.2 -.26Z'); for (let i = 0; i < 6; i++) line(c, k.a, 0.022, `M${0.24 + i * 0.09} ${-0.26 - i * 0.03}L${0.32 + i * 0.1} ${-0.46 - i * 0.035}`);
+      dot(c, k.a, 0.5, -0.36, 0.1); dot(c, k.l, 0.5, -0.36, 0.055); dot(c, k.b, 0.5, -0.36, 0.03); fill(c, k.l, 'M.18 .14C.34 .16.48 .2.54 .3C.54 .46.44 .58.34 .64C.3 .46.24 .3.18 .14Z'); dot(c, k.a, 0.4, 0.34, 0.07); line(c, k.a, 0.026, 'M.04 -.42C.1 -.62.2 -.74.36 -.8');
+      for (let i = 0; i < 5; i++) line(c, k.a, 0.016, `M${0.09 + i * 0.05} ${-0.55 - i * 0.055}L${0.17 + i * 0.05} ${-0.52 - i * 0.05}`); });
+    fill(c, k.a, 'M0 -.46C.12 -.42.12 -.2.08 0C.1 .24.08 .5 0 .72C-.08 .5-.1 .24-.08 0C-.12 -.2-.12 -.42 0 -.46Z'); for (let i = 0; i < 5; i++) line(c, k.l, 0.022, `M-.06 ${0.08 + i * 0.1}L.06 ${0.08 + i * 0.1}`);
+  },
+  swallow(c, k) {
+    fill(c, k.a, 'M-.1 -.12C-.3 -.4-.6 -.72-.98 -.8C-.84 -.4-.6 -.06-.3 .12C-.42 .3-.6 .6-.66 .96C-.44 .74-.2 .5-.04 .36C.04 .52.1 .72.1 .94C.24 .7.26 .44.2 .22C.4 .14.6 .02.72 -.16C.8 -.2.9 -.2.98 -.2C.92 -.3.8 -.4.68 -.4C.76 -.6.8 -.8.78 -.98C.5 -.8.2 -.5.1 -.2Z');
+    fill(c, k.l, 'M.1 .02C.24 .08.46 0 .6 -.16C.5 -.2.3 -.16.1 .02Z'); dot(c, k.l, 0.72, -0.28, 0.028); for (let i = 0; i < 4; i++) line(c, k.l, 0.026, `M${-0.34 - i * 0.13} ${-0.2 - i * 0.12}L${-0.2 - i * 0.12} ${-0.36 - i * 0.09}`); if (k.b !== k.a) fill(c, k.b, 'M.3 .02C.44 .02.56 -.06.62 -.16C.52 -.14.4 -.08.3 .02Z');
+  },
+  flower(c, k) {
+    line(c, k.a, 0.04, 'M.02 -.42C.12 -.1-.1 .3.04 .98'); for (const [y, s] of [[0.1, 1], [0.34, -1], [0.62, 1]]) { fill(c, k.a, `M0 ${y + 0.12}C${0.2 * s} ${y - 0.02} ${0.44 * s} ${y - 0.08} ${0.6 * s} ${y - 0.2}C${0.56 * s} ${y + 0.04} ${0.3 * s} ${y + 0.16} 0 ${y + 0.12}Z`); line(c, k.l, 0.018, `M${0.05 * s} ${y + 0.1}L${0.46 * s} ${y - 0.08}`); }
+    for (let i = 0; i < 5; i++) { c.save(); c.translate(0.02, -0.58); c.rotate((i / 5) * TAU + 0.3); fill(c, k.b, 'M0 0C-.22 -.1-.24 -.34 0 -.42C.24 -.34.22 -.1 0 0Z'); line(c, k.a, 0.024, 'M0 0C-.22 -.1-.24 -.34 0 -.42C.24 -.34.22 -.1 0 0'); line(c, k.a, 0.014, 'M0 -.06L0 -.28'); c.restore(); } dot(c, k.a, 0.02, -0.58, 0.06);
+  },
+  moon(c, k) {
+    fill(c, k.a, 'M.3 -.86C-.3 -.86-.76 -.46-.76 .04C-.76 .54-.3 .9.26 .86C-.12 .7-.32 .4-.32 .02C-.32 -.38-.08 -.7.3 -.86Z'); for (let i = 0; i < 9; i++) dot(c, k.l, -0.52 + 0.1 * Math.sin(i * 2.4), -0.5 + i * 0.13, 0.03);
+    for (const [x, y, r] of [[0.36, -0.2, 0.2], [0.66, 0.3, 0.12], [0.2, 0.36, 0.1]]) { c.fillStyle = k.a; for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU; spike(c, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r, 0, r * 0.2); } }
+  },
+  thorns(c, k) {
+    line(c, k.a, 0.07, 'M-1 .1C-.7 -.24-.4 -.2-.1 .06C.2 .3.6 .26 1 -.1'); c.fillStyle = k.a; for (const [x, y, dx, dy] of [[-0.8, -0.06, -0.1, -0.34], [-0.52, -0.16, 0.08, 0.3], [-0.26, -0.06, 0.14, -0.32], [0.08, 0.17, -0.04, 0.32], [0.36, 0.22, 0.14, -0.34], [0.68, 0.14, 0.1, 0.3]]) spike(c, x, y, x + dx, y + dy, 0.03, 0.05);
+  },
+  waves(c, k) {
+    // a net of curling lines, darker towards the edges of each cloud
+    for (const [x, y, s] of [[-0.5, -0.5, 0.62], [0.46, -0.36, 0.58], [-0.36, 0.42, 0.6], [0.5, 0.52, 0.56]]) { c.globalAlpha *= 1; for (let i = 0; i < 4; i++) { const r = s * (1 - i * 0.22); c.strokeStyle = k.a; c.lineCap = 'round'; c.lineWidth = 0.085 - i * 0.012; c.beginPath(); c.arc(x, y, r, 2.4 + i * 0.35, 6.9 - i * 0.2); c.stroke(); } dot(c, k.a, x, y, s * 0.13); }
+  },
+  koi(c, k) {
+    const pt = (t) => [0.34 * Math.sin(t * 4.1 + 0.2), -0.76 + 1.5 * t], wd = (t) => 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.86)), 0.8);
+    for (const [col, g] of [[k.l, 0.06], [k.a, 0]]) { c.fillStyle = col; for (let i = 0; i <= 50; i++) { const t = i / 50, p = pt(t); c.beginPath(); c.ellipse(p[0], p[1], wd(t) + g, 0.06 + g, 0, 0, TAU); c.fill(); } }
+    for (let i = 5; i < 44; i++) for (let j = -2; j <= 2; j++) { const t = i / 50, p = pt(t), w = wd(t) * 0.36; if (i % 3 !== ((j + 4) % 2) * 1) continue; c.strokeStyle = k.b; c.lineWidth = 0.02; c.beginPath(); c.arc(p[0] + j * w, p[1], w * 0.6, 0.2, 2.9); c.stroke(); }
+    const e = pt(1), h = pt(0); c.fillStyle = k.a; spike(c, e[0], e[1] - 0.04, e[0] - 0.4, e[1] + 0.3, 0.12, 0.09); spike(c, e[0], e[1] - 0.04, e[0] + 0.3, e[1] + 0.34, -0.12, 0.09); for (const s of [1, -1]) { spike(c, h[0] + s * 0.18, h[1] + 0.36, h[0] + s * 0.66, h[1] + 0.52, s * 0.1, 0.09); dot(c, k.l, h[0] + s * 0.11, h[1] + 0.08, 0.05); dot(c, k.d, h[0] + s * 0.11, h[1] + 0.08, 0.026); line(c, k.a, 0.022, `M${h[0] + s * 0.06} ${h[1] - 0.04}C${h[0] + s * 0.2} ${h[1] - 0.14} ${h[0] + s * 0.3} ${h[1] - 0.1} ${h[0] + s * 0.34} ${h[1] - 0.02}`); }
+  },
+  // a line of handwriting that nobody else can read
+  script(c, k) {
+    c.strokeStyle = k.a; c.lineCap = c.lineJoin = 'round'; let x = -0.95; c.beginPath(); c.moveTo(x, 0.06); for (let i = 0; i < 9; i++) { const w = 0.12 + 0.09 * k.r(), h = i % 4 === 1 ? 0.42 : 0.16 + 0.1 * k.r(), d = i % 5 === 3 ? 0.36 : 0.06; c.bezierCurveTo(x + w * 0.6, 0.06 - h * 0.4, x + w * 1.2, 0.06 - h, x + w * 0.6, 0.06 - h); c.bezierCurveTo(x + w * 0.1, 0.06 - h, x + w * 0.2, d, x + w, 0.06); x += w; } c.lineTo(Math.min(0.98, x + 0.16), -0.02); c.lineWidth = 0.05; c.stroke(); line(c, k.a, 0.03, 'M-.7 .28C-.2 .2.3 .24.8 .16');
+  },
+  dots(c, k) { for (let i = 0; i < 5; i++) dot(c, k.a, 0, -0.8 + i * 0.4, 0.13 - 0.015 * Math.abs(i - 2)); },
   photo(c, k) {
     // a grainy halftone picture: a figure with long hair in front of lights
     c.save(); c.beginPath(); c.rect(-0.86, -0.95, 1.72, 1.9); c.clip(); c.fillStyle = k.b; c.fillRect(-1, -1, 2, 2);

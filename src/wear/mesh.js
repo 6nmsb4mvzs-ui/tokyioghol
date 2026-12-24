@@ -136,6 +136,9 @@ export class Mesher {
         idx[t + q] = j;
       }
     }
-    return { n: m, pos: new Float32Array(P), nor: new Float32Array(Nx), uv: new Float32Array(this.UV), si: new Uint8Array(this.SI), sw: new Float32Array(this.SW), ao: new Float32Array(this.A), part: new Uint8Array(this.PT), lo: new Float32Array(this.LO), idx };
+    // expressions of a face: how far every point moves (metres)
+    let morph = null;
+    if (this.MO) { morph = {}; for (const [i, e] of this.MO) for (const k in e) { const d = e[k]; if (!d || (!d[0] && !d[1] && !d[2])) continue; const a = morph[k] || (morph[k] = new Float32Array(m * 3)); a[i * 3] = d[0] / 1000; a[i * 3 + 1] = d[1] / 1000; a[i * 3 + 2] = d[2] / 1000; } }
+    return { n: m, morph, pos: new Float32Array(P), nor: new Float32Array(Nx), uv: new Float32Array(this.UV), si: new Uint8Array(this.SI), sw: new Float32Array(this.SW), ao: new Float32Array(this.A), part: new Uint8Array(this.PT), lo: new Float32Array(this.LO), idx };
   }
 }

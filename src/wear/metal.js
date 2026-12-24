@@ -11,7 +11,8 @@
 // three pendants (15 wide each) and a buckle.
 import { add, sub, scl, dot, cross, norm, mix } from './mesh.js';
 import { TAU, SHX, lerp, clamp01, sstep, byHeight } from './rig.js';
-import { ZONE, FZ, FR } from './surf.js';
+import { ZONE } from './surf.js';
+import { fingerAt } from './hands.js';
 import { headPoint, FEAT } from './body.js';
 
 const X = ZONE.extra, has = (f, w) => (' ' + f + ' ').includes(' ' + w + ' ');
@@ -196,4 +197,4 @@ export function strand(M, q, P, f, w, o = {}) {
   });
 }
 export const has2 = has;
-export { lay, wire, link, torus, ball, cone, rod, pyr, dome, charm, along, measure, MET, SEC, LEA, OUT, at as tileAt, byHeight, SHX, FZ, FR, headPoint, FEAT, sstep };
+export { lay, wire, link, torus, ball, cone, rod, pyr, dome, charm, along, measure, MET, SEC, LEA, OUT, at as tileAt, byHeight, SHX, fingerAt, headPoint, FEAT, sstep };

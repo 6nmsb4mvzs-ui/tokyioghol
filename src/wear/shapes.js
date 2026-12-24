@@ -7,10 +7,12 @@
 //   LEGS  one trouser leg x 0-.5, the other x .5-1; they meet at the middle of the front / inseam
 //   SKIRT all round, waist at the top; DRESS torso y 0-.36, skirt .36-.72, sleeve and collar below
 //   FULL  shoes and accessories: their own little layouts
+import { hand } from './hands.js';
 import { Mesher, cross, norm, add, scl, sub, mix } from './mesh.js';
 import { TAU, TORSO, ARM, LEG, clamp01, lerp, sstep, ringPt, torsoW, byHeight } from './rig.js';
-import { ZONE, ARM_CUT, LEG_CUT, torso, arm, legs, upper, sole, rows, skirtW, wob, crease, openA, footX, footW, interp, hand } from './surf.js';
+import { ZONE, ARM_CUT, LEG_CUT, torso, arm, legs, upper, sole, rows, skirtW, wob, crease, openA, footX, footW, interp } from './surf.js';
 import { headPoint, buildBody, FEAT } from './body.js';
+import { foldHeight, sleeveFolds, torsoFolds, legFolds, reliefTorso } from './folds.js';
 import { JEWELS, buildJewel, buildHardware, jewelFlags, setMaker, wrapOf } from './jewel.js';
 import { JT, tileAt, setTile } from './metal.js';
 
@@ -20,15 +22,16 @@ export const has = (f, w) => (' ' + f + ' ').includes(' ' + w + ' ');
 // ---------------------------------------------------------------- tops
 // hem, air at chest / waist / hem, sleeve end (0: none), air of the sleeve above / below,
 // cuff and hem band, collar, front, blouse (bulge above the band), len: front opening
-const T = (o) => ({ slot: 'top', tier: 0, hem: 0.88, ch: 0.02, wa: 0.026, he: 0.028, sl: 0, su: 0.018, sf: 0.018, band: 0, cuff: 0, col: '', blouse: 0, front: '', sex: 2, ...o });
+const near = (v, k) => 0.006 + Math.max(0, v - 0.006) * k;
+const T = (o) => { const c = { slot: 'top', tier: 0, hem: 0.88, ch: 0.02, wa: 0.026, he: 0.028, sl: 0, su: 0.018, sf: 0.018, band: 0, cuff: 0, col: '', blouse: 0, front: '', sex: 2, ...o }; if (c.ch > 0.012) { c.ch = near(c.ch, 0.76); c.wa = near(c.wa, 0.66); c.he = near(c.he, 0.72); } if (c.sl) { c.su = near(c.su, c.sl > 1.05 ? 0.8 : 0.66); c.sf = near(c.sf, c.sl > 1.05 ? 0.8 : 0.56); } c.blouse *= 0.7; return c; };
 export const TOPS = {
   tee: T({ rail: 'tee', sl: 1.135, su: 0.02, sf: 0.034, hem: 0.875 }),
   baby: T({ rail: 'tee', sl: 1.21, su: 0.008, sf: 0.011, hem: 1.015, ch: 0.006, wa: 0.008, he: 0.008, sex: 1 }),
   boxy: T({ rail: 'tee', sl: 1.085, su: 0.032, sf: 0.046, hem: 0.93, ch: 0.036, wa: 0.05, he: 0.054 }),
-  tank: T({ rail: 'tee', cut: 'tank', hem: 0.93, ch: 0.007, wa: 0.009, he: 0.01 }),
+  tank: T({ rail: 'tee', cut: 'tank', hem: 0.915, ch: 0.007, wa: 0.011, he: 0.0155 }),
   corset: T({ rail: 'tee', cut: 'corset', hem: 0.985, ch: 0.007, wa: 0.003, he: 0.008, sex: 1 }),
   ls: T({ rail: 'long', sl: 0.858, su: 0.02, sf: 0.02, hem: 0.875, cuff: 0.03 }),
-  lsfit: T({ rail: 'long', sl: 0.852, su: 0.007, sf: 0.007, hem: 0.965, ch: 0.006, wa: 0.008, he: 0.008, sex: 1 }),
+  lsfit: T({ rail: 'long', sl: 0.852, su: 0.007, sf: 0.007, hem: 0.965, ch: 0.006, wa: 0.009, he: 0.017, sex: 1 }),
   shirt: T({ rail: 'long', sl: 0.858, su: 0.02, sf: 0.017, hem: 0.835, ch: 0.026, wa: 0.034, he: 0.034, cuff: 0.055, col: 'shirt', front: 'buttons', tail: 0.04 }),
   shirtc: T({ rail: 'long', sl: 0.858, su: 0.016, sf: 0.014, hem: 1.0, ch: 0.016, wa: 0.02, he: 0.02, cuff: 0.05, col: 'shirt', front: 'buttons', sex: 1 }),
   shirtss: T({ rail: 'long', sl: 1.125, su: 0.026, sf: 0.04, hem: 0.88, ch: 0.028, wa: 0.038, he: 0.04, col: 'camp', front: 'buttons' }),
@@ -59,7 +62,7 @@ export const TOP_Y = 1.482;
 
 // ---------------------------------------------------------------- trousers, shorts
 // waist, hem; radius of the leg at thigh / knee / hem (0: as tight as the leg plus air), hip air
-const L = (o) => ({ slot: 'bottom', rail: 'jeans', waist: 1.005, hem: 0.045, hip: 0.012, th: 0, kn: 0.08, he: 0.085, air: 0.006, stack: 0.3, sex: 2, ...o });
+const L = (o) => { const c = { slot: 'bottom', rail: 'jeans', waist: 1.005, hem: 0.045, hip: 0.012, th: 0, kn: 0.08, he: 0.085, air: 0.006, stack: 0.3, sex: 2, ...o }; if (c.hem < 0.4) { if (c.kn > 0.07) c.kn = 0.07 + (c.kn - 0.07) * 0.72; if (c.he > 0.066) c.he = 0.066 + (c.he - 0.066) * 0.72; c.hip = near(c.hip, 0.7); c.air = near(c.air, 0.75); } return c; };
 export const LEGS = {
   jeans: L({ kn: 0.082, he: 0.086, stack: 0.5, hip: 0.012, air: 0.012 }),
   baggy: L({ waist: 0.985, kn: 0.1, he: 0.1, hip: 0.02, air: 0.021, stack: 1, hem: 0.032 }),
@@ -148,27 +151,13 @@ export const TILE = {
 export const S_Y = [1.436, 0.836];     // sleeve: heights at the top and the bottom of its region
 const at = (R, u, v) => [R[0] + R[2] * u, R[1] + R[3] * v];
 
-// folds: stacks of cloth over the shoe, creases round the knee and the elbow
-const stackFold = (o, q) => (sd, y, t) => {
-  if (y > 0.94) return 0;
-  let f = 0;
-  const lowK = o.stack * sstep(0.34, 0.08, y), a = t * TAU, up = sstep(0.8, 0.72, y);
-  if (q) f += lowK * 0.0125 * crease(y, a, 82, sd + 2) + up * (0.0045 * wob(y * 13, a * 1.4 + sd, 3) * (0.4 + o.stack) + (0.3 + 0.7 * o.stack) * 0.0075 * crease(y, a, 58, sd + 5) * Math.exp(-(((y - 0.45) / 0.1) ** 2)));
-  else f += lowK * 0.0065 * Math.sin(y * 62 + 1.6 * Math.sin(a + sd) + Math.sin(2 * a));
-  return f;
-};
-const sleeveFold = (c, q) => (y, a) => {
-  const loose = clamp01((c.sf - 0.008) / 0.022), end = c.sl || 0.85;
-  if (!loose || end > 1) return 0;
-  const ce = end + (c.cuff || 0), lo = sstep(1.06, 0.92, y) * sstep(ce - 0.004, ce + 0.02, y), el = Math.exp(-(((y - 1.1) / 0.075) ** 2));
-  return loose * (q ? 0.0085 * lo * crease(y, a, 96, 1) + 0.006 * el * crease(y, a, 78, 4) + 0.0025 * wob(y * 21, a * 1.5, 5) : 0.004 * lo * Math.sin(y * 70 + 1.5 * Math.sin(a)));
-};
-const torsoFold = (c, q) => (y, a) => {
-  if (!q) return c.puff ? c.puff * (Math.abs(Math.sin((y - c.hem) * 41)) - 0.4) : 0;
-  if (c.puff) return c.puff * (Math.pow(Math.abs(Math.sin((y - c.hem) * 41)), 0.6) - 0.5) + 0.002 * wob(a * 6, y * 30, 2);
-  const loose = clamp01((c.wa - 0.006) / 0.035);
-  return loose * sstep(1.38, 1.2, y) * (0.0045 * wob(a * 2.6, y * 11, 1) + 0.0035 * Math.sin(a * 5 + y * 9 + Math.sin(y * 17)) * sstep(1.25, 0.95, y) + (c.blouse ? 0.008 * crease(y, a * 1.5, 46, 2) * sstep(c.hem + 0.24, c.hem + 0.09, y) : 0));
-};
+// folds (folds.js); the people further away get a few broad ones
+const stackFold = (o, q) => { const F = [legFolds(o, -1), legFolds(o, 1)]; return q ? (sd, y, t) => (y > 0.94 ? 0 : foldHeight(F[sd < 0 ? 0 : 1], t * TAU, y, 0.085, 0.0084)) : (sd, y, t) => (y > 0.8 ? 0 : 0.8 * foldHeight(F[sd < 0 ? 0 : 1], t * TAU, y, 0.085, 0.0125)); };
+const sleeveFold = (c, q) => { const F = sleeveFolds(c); return (y, a) => foldHeight(F, a, y, 0.055, q ? 0.0078 : 0.0105); };
+const torsoFold = (c, q) => { const F = torsoFolds(c); return (y, a) => {
+  if (c.puff) return q ? c.puff * (Math.pow(Math.abs(Math.sin((y - c.hem) * 41)), 0.6) - 0.5) + 0.002 * wob(a * 6, y * 30, 2) : c.puff * (Math.abs(Math.sin((y - c.hem) * 41)) - 0.4);
+  return foldHeight(F, a, y, 0.15, q ? 0.0095 : 0.0165);
+}; };
 
 // ---------------------------------------------------------------- building
 // cut, sex, quality (0: people, 1: the player), details -> { mesh, hide: zones of the skin it
@@ -211,14 +200,14 @@ function buildTop(M, sex, q, c, r) {
   };
   const open = c.front === 'open';
   const gap = open ? (y) => lerp(c.gap * 0.75, c.gap * (c.band ? 0.8 : 1.35), sstep(1.36, hem, y)) + (c.col === 'lapel' ? 0.2 * sstep(1.12, 1.42, y) : 0.14 * sstep(1.32, 1.46, y)) : 0;
-  const f = torsoFold(c, q), n = Math.round((1.48 - hem) / (q ? 0.022 : c.puff ? 0.04 : 0.075));
+  const touch = lerp(1, 0.45, clamp01(c.ch / 0.04)), f = torsoFold(c, q), n = Math.round((1.48 - hem) / (q ? 0.016 : c.puff ? 0.04 : 0.075));
   const keep = [1.365, 1.2, 1.02, 0.785].concat(c.band ? [by, by + 0.012, by + 0.05] : [], [1.46, 1.446, 1.428, 1.402]);
-  const lo = (y) => (c.tier ? 0 : Math.max(0, (y > 1.32 ? lerp(c.ch, 0.004 + c.ch * 0.42, sstep(1.32, 1.46, y)) : Math.min(c.ch, c.wa)) - 0.006));
+  const lo = (y) => (c.tier ? 0 : Math.max(0, (y > 1.32 ? lerp(c.ch, 0.004 + c.ch * 0.42, sstep(1.32, 1.46, y))  : Math.min(Math.min(c.ch, c.wa) - 0.006, lerp(Math.max(0, Math.min(c.he, c.wa) - 0.0185), 1, sstep(1.0, 1.12, y))) + 0.006) - 0.006));
   const top = c.col === 'turtle' ? 1.478 : 1.472, drop = c.col === 'shirt' || c.col === 'camp' ? 0.03 : c.cut2 === 'vest' ? 0.02 : 0.02;
-  const nc = open ? (q ? 45 : 15) : q ? 44 : 14;
-  torso(M, sex, { top, hem, drop, ease, n, nc, open: gap, keep, uv: uvT, fold: (y, a) => (c.band && y < by ? (q ? 0.0008 * Math.sin(a * 60) : 0) : f(y, a)), lo, w: hem < 0.9 ? (p) => skirtW(p) : null, hemDrop: c.tail ? (a) => -c.tail * (0.5 + 0.5 * Math.cos(2 * a)) + c.tail * 0.3 : null });
+  const nc = open ? (q ? 65 : 15) : q ? 64 : 14;
+  torso(M, sex, { top, hem, drop, ease, n, nc, open: gap, keep, uv: uvT, fold: (y, a) => (c.band && y < by ? (q ? 0.0008 * Math.sin(a * 60) : 0) : f(y, a) * (open ? sstep(0, 0.4, Math.abs(a) - gap(y)) : 1) + touch * Math.max(0, reliefTorso(sex, y, a))), up: 0.003 + c.ch * 0.26, lo, w: hem < 0.9 ? (p) => skirtW(p) : null, hemDrop: c.tail ? (a) => -c.tail * (0.5 + 0.5 * Math.cos(2 * a)) + c.tail * 0.3 : null });
   // cloth turned in at the hem (seen from below and through an open front)
-  if (q) torso(M, sex, { top: hem + 0.03, hem: hem + 0.0005, drop: 0, ease: (y) => { const e = ease(hem + 0.001); return [Math.max(0, e[0] - 0.006), e[1] - 0.005 - 0.004 * ((y - hem) / 0.03), Math.max(0, e[2] - 0.006), Math.max(0, e[3] - 0.006)]; }, n: 1, nc, open: gap, keep: [], uv: (t) => uvT(t, hem + 0.012), fold: () => 0, zone: ZONE.trim, w: hem < 0.9 ? skirtW : null });
+  if (q) torso(M, sex, { top: hem + 0.03, hem: hem + 0.0005, drop: 0, ease: (y) => { const e = ease(hem + 0.001); return [Math.max(0, e[0] - 0.006), e[1] - 0.005 - 0.004 * ((y - hem) / 0.03), Math.max(0, e[2] - 0.006), Math.max(0, e[3] - 0.006)]; }, n: 1, nc, open: gap, keep: [], uv: (t) => uvT(t, hem + 0.012), fold: (y, a) => (c.band ? 0 : f(hem, a)) - 0.001, zone: ZONE.trim, lo, hemDrop: c.tail ? (a) => -c.tail * (0.5 + 0.5 * Math.cos(2 * a)) + c.tail * 0.3 : null, w: hem < 0.9 ? skirtW : null });
   const Y = ['yoke', 'chest', 'belly', 'pelvis'], cutY = [1.365, 1.2, 1.02, 0.785];
   const bare = c.cut2 === 'tank' || c.cut2 === 'corset';
   Y.forEach((z, i) => { if (hem <= cutY[i] + 0.002 && !(i === 0) && !(bare && i <= 1)) { if (!open) { r.hide |= 1 << ZONE[z]; if (c.tier) r.over |= 1 << ZONE[z]; } } });
@@ -226,11 +215,11 @@ function buildTop(M, sex, q, c, r) {
     const e = (y) => { let k = y > 1.15 ? c.su : lerp(c.sf, c.su, sstep(1.0, 1.16, y)); if (c.sl > 1.05) k = lerp(c.sf, c.su, sstep(c.sl, 1.36, y)); if (c.cuff && y < c.sl + c.cuff) k = Math.min(k, 0.008 + c.tier * 0.005 + (c.thick ? 0.003 : 0)); else if (c.blouse) k += c.blouse * 0.5 * Math.exp(-(((y - c.sl - c.cuff - 0.035) / 0.035) ** 2)); return k; };
     const sf = sleeveFold(c, q);
     for (const sd of [-1, 1]) {
-      const n1 = c.sl > 1.05 ? (q ? 9 : 2) : (q ? 26 : c.puff ? 9 : 6);
+      const n1 = c.sl > 1.05 ? (q ? 12 : 2) : (q ? 38 : c.puff ? 9 : 6);
       const ko = c.cuff ? [c.sl + c.cuff, c.sl + c.cuff + 0.012] : [];
       const F = (y, a) => (c.cuff && y < c.sl + c.cuff ? 0 : sf(y, a) + (c.puff ? c.puff * 0.8 * (Math.abs(Math.sin((y - c.sl) * 44)) - 0.5) : 0));
-      arm(M, sex, sd, { end: c.sl, ease: e, yoke: 0.004 + c.ch * 0.42 + 0.004, n: n1, nc: q ? 22 : 8, uv: uvS, fold: F, keep: ko, lo: (y) => (c.tier ? 0 : Math.max(0, lerp(Math.min(e(y), 0.004 + c.ch * 0.42) * 0.55, e(y), sstep(1.41, 1.3, y)) - 0.005)) });
-      if (q) arm(M, sex, sd, { top: c.sl + 0.022, end: c.sl + 0.0003, ease: (y) => e(c.sl + 0.001) - 0.0045, n: 1, nc: 22, uv: (t) => uvS(t, c.sl + 0.01), zone: ZONE.trim });
+      arm(M, sex, sd, { end: c.sl, ease: e, yoke: 0.003 + c.ch * 0.34, n: n1, nc: q ? 28 : 8, uv: uvS, fold: F, keep: ko, lo: (y) => (c.tier ? 0 : Math.max(0, lerp(Math.min(e(y), 0.004 + c.ch * 0.42) * 0.55, e(y), sstep(1.41, 1.3, y)) - 0.005)) });
+      if (q) arm(M, sex, sd, { top: c.sl + 0.022, end: c.sl + 0.0003, ease: (y) => e(c.sl + 0.001) - 0.0045, n: 1, nc: 28, uv: (t) => uvS(t, c.sl + 0.01), zone: ZONE.trim });
     }
     ['arm1', 'arm2', 'arm3', 'arm4'].forEach((z, i) => { if (c.sl <= ARM_CUT[i] + 0.012) { r.hide |= 1 << ZONE[z]; if (c.tier) r.over |= 1 << ZONE[z]; } });
     if (c.tier && c.sl < 1.05) r.over |= bits('trim');
@@ -355,15 +344,15 @@ function buildLegs(M, sex, q, c, r) {
     const o = Math.max(l[1] + (cuff ? 0.004 : c.air), R2), i = Math.max(l[2] + (cuff ? 0.004 : c.air * 0.55), Math.min(R2, 0.099)), f = Math.max(l[3] + (cuff ? 0.004 : c.air), R2 * 1.03), b = Math.max(l[4] + (cuff ? 0.004 : c.air), R2 * 1.05);
     return { o, i, f, b, x: 0 };
   };
-  const nl = c.hem > 0.6 ? (q ? 4 : 1) : Math.round((cr - c.hem) / (q ? 0.021 : 0.082));
+  const nl = c.hem > 0.6 ? (q ? 4 : 1) : Math.round((cr - c.hem) / (q ? 0.0155 : 0.082));
   // long wide hems break over the shoe and touch the ground behind
   const hemDrop = c.hem < 0.1 && !c.cuff && c.kn > 0.09 || c.id === 'flare' ? (sd, t) => 0.028 * Math.max(0, Math.sin(t * TAU)) - 0.006 : null;
-  legs(M, sex, { waist: c.waist, crotch: cr, hem: c.hem, leg, hip: (y) => Math.max(0.005, c.hip * sstep(1.02, 0.9, y) + 0.006), n: nl, nUp: q ? 11 : 4, nc: q ? 30 : 10, uv, fold: stackFold(c, q), hemDrop, lo: (y) => (c.hip + 0.004) * sstep(0.8, 0.88, y), keep: c.cuff ? [c.hem + 0.05, c.hem + 0.062] : [] });
+  legs(M, sex, { waist: c.waist, crotch: cr, hem: c.hem, leg, hip: (y) => Math.max(0.005, c.hip * sstep(1.02, 0.9, y) + 0.006), n: nl, nUp: q ? 14 : 4, nc: q ? 40 : 10, uv, fold: stackFold(c, q), hemDrop, lo: (y) => (c.hip + 0.004) * sstep(0.8, 0.88, y), keep: c.cuff ? [c.hem + 0.05, c.hem + 0.062] : [] });
   if (q) for (const sd of [-1, 1]) {
     // the hem's inside
     const l = [], y0 = c.hem + 0.0005; LEG[sex](y0, l); const g = leg(y0, l), fo = stackFold(c, q);
-    M.grid(1, 30, (i, j) => {
-      const t = j / 30, a = t * TAU, cc = -Math.cos(a), sn = Math.sin(a), y = y0 + i * 0.03, k = 1 - 0.05 * i, f = fo(sd, y0, t);
+    M.grid(1, 40, (i, j) => {
+      const t = j / 40, a = t * TAU, cc = -Math.cos(a), sn = Math.sin(a), y = y0 + i * 0.03, k = 1 - 0.05 * i, f = fo(sd, y0, t);
       let px = 0.1 + ((cc > 0 ? g.o : g.i) + f) * cc * k; px = Math.max(px, 0.0015);
       return { p: [sd * px, y + (hemDrop ? hemDrop(sd, t) : 0), l[5] + ((sn > 0 ? g.f : g.b) + f) * sn * k], uv: uv(sd, t, c.hem + 0.012), w: [['sh' + (sd < 0 ? 'L' : 'R'), 1]], part: ZONE.trim, ao: 0.6 };
     }, { refRow: () => [sd * 0.1, y0, 0] });
@@ -516,7 +505,7 @@ function buildAcc(M, sex, q, c, r, flags = '') {
     for (const f of [0, 1]) M.grid(n, n, (i, j) => { const u = j / n - 0.5, v = i / n - 0.5; return { p: [u * 0.066, y0 - 0.012 - v * 0.052 * wd, z - (f ? 0.007 : 0.012 * u * u * 4 * 0.4)], uv: [JT.c(3)[0] + (0.02 + 0.96 * (u + 0.5)) * JT.c(3)[2], JT.c(3)[1] + (0.02 + 0.96 * (v + 0.5)) * JT.c(3)[3]], w: torsoW([0, y0, 0]), part: ZONE.extra }; }, { dir: [0, 0, f ? -1 : 1] });
   } else if (id === 'gloves' || id === 'armw' || id === 'fless') {
     for (const sd of [-1, 1]) {
-      const gl = id !== 'armw'; if (gl) hand(M, sex, sd, q, (u, v) => uv(u * 0.5, v), 0.0022, id === 'fless');
+      const gl = id !== 'armw'; if (gl) hand(M, sex, sd, q ? 2 : 0, (u, v) => uv(u * 0.5, v), 0.0022, id === 'fless');
       const top = gl ? 0.9 : 1.09, end = gl ? 0.846 : 0.842, W = byHeight([[0.835, 'hand' + (sd < 0 ? 'L' : 'R')], [0.885, 'lo' + (sd < 0 ? 'L' : 'R')], [1.05, 'lo' + (sd < 0 ? 'L' : 'R')], [1.16, 'up' + (sd < 0 ? 'L' : 'R')]]);
       arm(M, sex, sd, { top, end, ease: () => (gl ? 0.005 : 0.0042), n: gl ? 2 : q ? 16 : 4, nc: q ? 22 : 8, keep: [], uv: (a, y) => uv(0.5 + 0.5 * a, (top - y) / (top - end)), zone: ZONE.arm4, fold: q && id === 'armw' ? (y, a) => 0.0016 * Math.sin(y * 110 + 1.4 * Math.sin(a)) : null, w: () => (y) => W(y) });
       if (id === 'armw') {

@@ -2,8 +2,12 @@
 // holds both builds (a man's and a woman's points share one list of triangles), so everybody
 // wearing the same cut is one draw call. Built in the painter's workers (jobs.js).
 import { Mesher, add, scl, sub, norm } from './mesh.js';
-import { TAU, lerp, sstep } from './rig.js';
-import { buildBody, headPoint, HEAD_V } from './body.js';
+import { TAU, lerp, sstep, CORE } from './rig.js';
+import { ZONE } from './surf.js';
+import { buildBody, headPoint, HEAD_V, SKIN_UV } from './body.js';
+import { buildHead, useFace } from './head.js';
+import { hand } from './hands.js';
+import { FACES } from './face.js';
 import { buildCut, buildHoodUp, CUTS } from './shapes.js';
 import { buildHair, HAIR } from './hair.js';
 
@@ -13,16 +17,24 @@ function underHood(m) {
   const I = [], P = m.pos;
   for (let t = 0; t < m.idx.length; t += 3) {
     let ok = true;
-    for (let k = 0; k < 3; k++) { const i = m.idx[t + k] * 3; if (P[i + 2] < (P[i + 1] > 1.655 ? -0.075 : 0.022)) ok = false; }
+    for (let k = 0; k < 3; k++) { const i = m.idx[t + k] * 3, y = P[i + 1]; if (P[i + 2] < (y > 1.655 ? -0.012 : 0.022)) ok = false; }
     if (ok) I.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]);
   }
   return I;
 }
 
-// j: { kind: 'body' | 'cut' | 'hood' | 'hair' | 'prop', id, flags }
+// one of the faces, for somebody close by: the head with that person's own bones, lids that close and
+// a jaw that opens, and hands with five fingers. The second set of points holds the way the lids go,
+// the second normals the way the jaw goes
+function buildFace(i) {
+  const f = FACES[i], M = new Mesher(); useFace(f); buildHead(M, f.sex, 1, (u, v) => [u, v], ZONE.head, true); useFace(null);
+  for (const sd of [-1, 1]) hand(M, f.sex, sd, 1, SKIN_UV.hand, 0, false, f.nail);
+  const m = M.finish(f.sex), N = new Float32Array(m.n * 3); return { ...m, move: [m.morph.blink || N, m.morph.jaw || N.slice()] };
+}
+// j: { kind: 'body' | 'cut' | 'hood' | 'hair' | 'prop' | 'face', id, flags, q: 1 close by }
 export function crowdMesh(j) {
-  const build = (sex) => (j.kind === 'body' ? buildBody(sex, 0, (u, v) => [u, v]) : j.kind === 'cut' ? buildCut(j.id, sex, 0, j.flags || '') : j.kind === 'hood' ? buildHoodUp(sex, 0) : j.kind === 'hair' ? buildHair(j.id, sex, 0) : buildProp(j.id, sex));
-  const only = j.kind === 'cut' ? CUTS[j.id].sex : j.kind === 'hair' ? HAIR[j.id].sex : 2;
+  const q = j.q ? 1 : 0, build = (sex) => (j.kind === 'body' ? buildBody(sex, q, (u, v) => [u, v], null, 0) : j.kind === 'cut' ? buildCut(j.id, sex, q, j.flags || '') : j.kind === 'hood' ? buildHoodUp(sex, q) : j.kind === 'hair' ? buildHair(j.id, sex, q ? 0.5 : 0, j.flags === 'hat' || j.flags === 'hood') : j.kind === 'face' ? buildFace(j.id) : buildProp(j.id, sex));
+  const only = j.sex !== undefined ? j.sex : j.kind === 'cut' ? CUTS[j.id].sex : j.kind === 'hair' ? HAIR[j.id].sex : j.kind === 'face' ? FACES[j.id].sex : 2;
   const a = build(only === 1 ? 1 : 0), b = only === 2 ? build(1) : a;
   if (b.n !== a.n || b.idx.length !== a.idx.length) throw new Error('two builds of ' + j.kind + ' ' + j.id + ' differ');
   const n = a.n, aux = new Float32Array(n * 4);
@@ -30,8 +42,8 @@ export function crowdMesh(j) {
   const idx = j.kind === 'hair' && j.flags === 'hood' ? underHood(only === 1 ? b : a) : a.idx;
   const two = a !== b;
   return {
-    n, pos: f32(a.pos), nor: f32(a.nor), pos2: two ? f32(b.pos) : f32(a.pos).slice(), nor2: two ? f32(b.nor) : f32(a.nor).slice(),
-    uv: f32(a.uv), si: new Uint8Array(a.si), sw: f32(a.sw), aux, idx: n < 65536 ? new Uint16Array(idx) : new Uint32Array(idx),
+    n, pos: f32(a.pos), nor: f32(a.nor), pos2: two ? f32(b.pos) : a.move ? f32(a.move[0]) : f32(a.pos).slice(), nor2: two ? f32(b.nor) : a.move ? f32(a.move[1]) : f32(a.nor).slice(),
+    uv: f32(a.uv), si: new Uint8Array(a.si).map((k) => CORE[k]), sw: f32(a.sw), aux, idx: n < 65536 ? new Uint16Array(idx) : new Uint32Array(idx),
     hide: [a.hide | 0, b.hide | 0], over: [a.over | 0, b.over | 0], lift: [a.lift || 0, b.lift || 0], long: [!!a.tuck, !!b.tuck],
   };
 }

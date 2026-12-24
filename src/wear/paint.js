@@ -7,6 +7,7 @@ import { CUTS, TILE, SHU, has } from './shapes.js';
 import { OUT, PICTURED, kindOf } from './metal.js';
 import { TAU, clamp01, lerp, sstep } from './rig.js';
 import { crease, wob } from './surf.js';
+import { foldHeight, sleeveFolds, torsoFolds, legFolds } from './folds.js';
 import { MOTIF, spike, poly, starPts } from './motifs.js';
 
 export const mk = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -683,15 +684,15 @@ function finish(x, F, o) {
         else w = mw * 0.1;
         if (w > 0) { R += (light[0] - R) * w; G += (light[1] - G) * w; B += (light[2] - B) * w; }
         // light on folds and on what is sewn on, then the weave
-        let L = 1 + dFy * 0.4 - Math.abs(dFx) * 0.09 + hF * 0.1 - dMy * 0.62 * sc - Math.abs(dMx) * 0.1 + mh * 0.05 + fo2(r, X, Y, c), hi = 0;
+        const sF = dFy / (1 + Math.abs(dFy) * (dFy > 0 ? 1.3 : 0.7)); let L = 1 + sF * 0.42 - Math.abs(dFx) * 0.09 + hF * 0.1 - dMy * 0.62 * sc - Math.abs(dMx) * 0.1 + mh * 0.05 + fo2(r, X, Y, c), hi = 0;
         if (nrm) { const nx = -dFx * 0.42 - dMx * 1.5, ny = dFy * 0.42 + dMy * 1.5; nrm[i] = 128 + 127 * Math.max(-1, Math.min(1, nx)); nrm[i + 1] = 128 + 127 * Math.max(-1, Math.min(1, ny)); }
         switch (fab) {
           case 'denim': { const slub = NT[(((py >> 3) * 5 + 3) & 255) << 8 | (px & 255)]; L += (((px + py) % 3) - 1) * 0.045 + (slub - 0.5) * 0.15 + (h1 - 0.5) * 0.1; break; }
           case 'knit': { const v = ((Y * (big ? 2.6 : 1.7)) % 1 + 1) % 1, u = ((X * (big ? 2.6 : 1.7)) % 1 + 1) % 1; L += 0.13 * (Math.abs(u - 0.5) * 2 - v > 0 ? -1 : 0.6) + (h1 - 0.5) * 0.1; break; }
           case 'cord': { const u = ((X * 1.9) % 1 + 1) % 1; L += u < 0.28 ? -0.3 : 0.1; L += (h1 - 0.5) * 0.08; break; }
-          case 'leather': hi = Math.max(0, hF - 0.25) * 0.5 + Math.max(0, dFy) * 0.35; L += (vn(X * 3.1, Y * 3.1) - 0.5) * 0.1 - 0.05; break;
-          case 'nylon': hi = Math.pow(Math.max(0, hF * 0.7 + dFy * 0.6), 2) * 0.55; L += (h1 - 0.5) * 0.03; break;
-          case 'satin': hi = Math.pow(Math.max(0, hF * 0.8 + 0.1), 2) * 0.42; L += dFy * 0.2; break;
+          case 'leather': hi = Math.max(0, hF - 0.25) * 0.3 + Math.max(0, sF) * 0.32; L += (vn(X * 3.1, Y * 3.1) - 0.5) * 0.1 - 0.05; break;
+          case 'nylon': hi = Math.min(0.3, Math.pow(Math.max(0, hF * 0.5 + sF * 0.6), 2) * 0.5); L += (h1 - 0.5) * 0.03; break;
+          case 'satin': hi = Math.pow(Math.max(0, hF * 0.8 + 0.1), 2) * 0.42; L += sF * 0.2; break;
           case 'velour': hi = Math.max(0, -hF) * 0.1; L += (fbm(X * 0.5, Y * 0.5) - 0.5) * 0.3 + (h1 - 0.5) * 0.08; break;
           case 'waffle': { const u = ((X * 1.25) % 1 + 1) % 1, v = ((Y * 1.25) % 1 + 1) % 1; L += u < 0.3 || v < 0.3 ? 0.06 : -0.13; break; }
           case 'fur': L += (vn(X * 3.4 + 2 * vn(X * 0.6, Y * 0.6), Y * 0.9) - 0.5) * 0.75 + (h1 - 0.5) * 0.15; break;
@@ -724,22 +725,18 @@ function foldAt(x, r, X, Y, out, seed) {
   if (r.k === 'j') { out[0] = Y > 25 && Y < 42 ? 0.3 * wob(X * 0.3, Y * 0.25, 2) : 0; out[1] = 0.2; return; }
   const c = x.c, y = (r.yT ?? 0) - Y / 100; let h = 0, w = 0.25;
   if (r.k === 't') {
-    const a = (X / 100 - 0.5) * TAU, sd = Math.abs(a), loose = clamp01((c.wa || 0.01) / 0.035);
-    // pulls from the armpits, soft drapes below, a roll above a band
-    const arm = Math.exp(-(((sd - 1.25) / 0.5) ** 2)) * sstep(1.02, 1.24, y) * sstep(1.42, 1.3, y);
-    h = arm * 0.8 * crease(y - sd * 0.09, a * 0.6, 52, 1 + (a > 0 ? 3 : 0)) + loose * sstep(1.32, 1.1, y) * (0.5 * wob(a * 2.6, y * 11, 1) + 0.4 * crease(y * 0.5 + a * 0.03, a * 2, 36, 7 + (seed % 3))) + (c.blouse ? 0.8 * crease(y, a * 1.5, 46, 2) * sstep(c.hem + 0.24, c.hem + 0.09, y) * sstep(c.hem + c.band - 0.004, c.hem + c.band + 0.02, y) : 0) + 0.18 * wob(a * 4 + seed, y * 16, 5);
+    const a = (X / 100 - 0.5) * TAU, loose = clamp01((c.wa || 0.01) / 0.035);
+    h = 150 * foldHeight(torsoFolds(c), a, y, 0.15) + (0.1 + 0.14 * loose) * wob(a * 4 + seed, y * 16, 5) + 0.12 * crease(y * 0.6 + a * 0.05, a * 1.5, 40, seed % 7);
     if (c.puff) h = Math.pow(Math.abs(Math.sin((y - c.hem) * 41)), 0.55) * 1.7 - 0.8 + 0.35 * wob(a * 9, y * 40, 2);
     w = 0.3 + 0.25 * sstep(1.3, 1.44, y) + 0.2 * Math.exp(-(((y - 1.25) / 0.09) ** 2));
   } else if (r.k === 's') {
-    const a = (X / 46 - 0.5) * TAU, loose = clamp01((c.sf || 0) / 0.022), end = (c.sl || 0.85) + (c.cuff || 0);
-    h = loose * (0.95 * sstep(1.06, 0.92, y) * sstep(end - 0.004, end + 0.02, y) * crease(y, a, 96, 1) + 0.85 * Math.exp(-(((y - 1.1) / 0.09) ** 2)) * crease(y, a, 78, 4) + 0.45 * sstep(1.14, 1.3, y) * crease(y, a * 0.8, 44, 6)) + 0.2 * wob(a * 3 + seed, y * 22, 2);
+    const a = (X / 46 - 0.5) * TAU, loose = clamp01((c.sf || 0) / 0.022);
+    h = 150 * foldHeight(sleeveFolds(c), a, y, 0.055) + (0.08 + 0.1 * loose) * wob(a * 3 + seed, y * 22, 2) + 0.1 * loose * crease(y, a, 70, seed % 5);
     if (c.puff) h = Math.pow(Math.abs(Math.sin((y - c.sl) * 44)), 0.55) * 1.6 - 0.8 + 0.35 * wob(a * 6, y * 40, 2);
     w = 0.25 + 0.3 * Math.exp(-(((y - 1.1) / 0.08) ** 2));
   } else if (r.k === 'l') {
     const t = r.sd < 0 ? 1 - X / 62 : X / 62, a = t * TAU, fr = Math.max(0, Math.sin(a)), bk = Math.max(0, -Math.sin(a)), s = c.stack;
-    h = 1.05 * s * sstep(0.34, 0.08, y) * crease(y, a, 82, r.sd + 2) + (0.35 + 0.6 * s) * Math.exp(-(((y - 0.45) / 0.1) ** 2)) * crease(y, a, 58, r.sd + 5) + 0.3 * wob(y * 13, a * 1.4 + r.sd, 3);
-    // whiskers fanning out from the crotch, creases under the seat
-    h += 0.8 * sstep(0.68, 0.8, y) * sstep(0.98, 0.9, y) * fr * crease(y + (t - 0.12) * 0.28, 0.4 * a, 64, 8 + r.sd) + 0.8 * Math.exp(-(((y - 0.77) / 0.05) ** 2)) * bk * crease(y - (t - 0.75) * 0.1, 0.3 * a, 70, 3 + r.sd);
+    h = 150 * foldHeight(legFolds(c, r.sd < 0 ? -1 : 1), a, y, 0.085) + 0.16 * wob(y * 13, a * 1.4 + r.sd, 3) + 0.12 * (0.5 + s) * crease(y * 0.7, a, 60, seed % 5 + r.sd);
     w = 0.12 + 0.95 * fr * fr * Math.exp(-(((y - 0.66) / 0.13) ** 2)) + 0.8 * fr * Math.exp(-(((y - 0.47) / 0.055) ** 2)) + 0.75 * bk * Math.exp(-(((y - 0.86) / 0.075) ** 2)) + 0.3 * Math.exp(-(((t - 0.5) / 0.03) ** 2)) + (x.f('fade') ? 0.6 * fr : 0);
   } else if (r.k === 'k') {
     const a = (X / r.W - 0.5) * TAU, n = c.folds || 6; if (c.folds < 14 || !c.folds) h = 0.9 * sstep(0.95, 0.75, y) * Math.sin(a * n + 0.6 * Math.sin(a * 2 + y * 6)) + 0.3 * wob(a * 4, y * 9, 4) + 0.3 * crease(y * 0.4, a * 2, 30, 3);

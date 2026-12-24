@@ -55,7 +55,8 @@ export function torso(M, sex, o) {
     if (o.hemDrop) y += o.hemDrop(a) * sstep(o.hem + 0.14, o.hem, y0);
     const [rx, rf, rb, cz] = rad(y0 > neck ? neck : y0 - dip * 0.7);
     const p = ringPt(0, y, cz, rx, rx, rf, rb, a, y0 > 1.44 ? lerp(TORSO_E, 2, sstep(1.44, 1.47, y0)) : TORSO_E);
-    if (o.fold) { const f = o.fold(y, a); const l = Math.hypot(p[0], p[2] - cz) || 1; p[0] += (p[0] / l) * f; p[2] += ((p[2] - cz) / l) * f; }
+    if (o.fold) { const f = o.fold(y0, a); const l = Math.hypot(p[0], p[2] - cz) || 1; p[0] += (p[0] / l) * f; p[2] += ((p[2] - cz) / l) * f; }
+    if (o.up) p[1] += o.up * sstep(0.045, 0.1, Math.abs(p[0])) * sstep(1.38, 1.425, y0);
     return { p, n: o.topN && !i ? norm([Math.sin(a) * 0.75, o.topN, Math.cos(a) * 0.75]) : null, uv: o.uv(a / TAU + 0.5, y, s), w: (o.w || skirtW)(p), part: o.zone ?? torZone(Math.min(y0, (R[i + 1] ?? y0) + 1e-5)), ao: 1 - 0.18 * sstep(0.09, 0.15, Math.abs(p[0])) * sstep(1.4, 1.32, y) * sstep(1.15, 1.28, y), lo: o.lo ? o.lo(y, p) : 0 };
   }, { refRow: (i) => [0, (R[i] + R[i + 1]) / 2, 0], skip: o.open ? (nc - 1) / 2 : -1 });
 }
@@ -72,7 +73,7 @@ export function skirtW(p) {
 // o: top, end, ease(y), n, nc, uv(t, y), fold(y, a), cuff: { y, r }
 export function arm(M, sex, sd, o) {
   const s = sd < 0 ? 'L' : 'R', T = ARM[sex], H = SHOULDER[sex], q = [], h = [], W = o.w ? o.w(s) : armW(s), nc = o.nc, full = o.top === undefined, top = full ? 1.262 : o.top;
-  const R = (full ? [1.432, 1.416, 1.39, 1.355, 1.31] : []).concat(rows(top, o.end, o.n, (o.keep || []).concat(ARM_CUT))), nr = R.length - 1;
+  const R = (full ? (nc > 16 ? [1.432, 1.425, 1.416, 1.404, 1.39, 1.373, 1.355, 1.333, 1.31, 1.286] : [1.432, 1.416, 1.39, 1.355, 1.31]) : []).concat(rows(top, o.end, o.n, (o.keep || []).concat(ARM_CUT))), nr = R.length - 1;
   const at = (y, a, e) => {
     const c = Math.cos(a), sn = Math.sin(a) * sd;       // sn: outwards
     T(y, q);
@@ -87,7 +88,7 @@ export function arm(M, sex, sd, o) {
     return mix(lo, up, sstep(1.2, 1.262, y));
   };
   return M.grid(nr, nc, (i, j) => {
-    const y = R[i], a = -Math.PI + (j / nc) * TAU, f = o.fold ? o.fold(y, a) : 0, p = at(y, a, o.ease(y) + f);
+    const y = R[i], a = -Math.PI + (j / nc) * TAU, f = o.fold ? o.fold(y, a, Math.sin(a) * sd) : 0, p = at(y, a, o.ease(y) + f);
     let w = W(p[1] > 1.3 && full ? Math.min(1.375, p[1]) : y);
     if (full && y > 1.3) {
       // the armhole stays with the body, the cap of the shoulder goes with girdle and arm
@@ -148,43 +149,6 @@ export function legs(M, sex, o) {
       return { p, uv: o.uv(sd, t, y), w, part: o.zone ?? (y > cr + 1e-6 ? ZONE.pelvis : legZone(Math.min(y, (R[i + 1] ?? y) + 1e-5))), ao: 1 - 0.32 * Math.exp(-((Math.min(t, 1 - t) / 0.12) ** 2)) * sstep(0.35, 0.75, y) * sstep(0.92, 0.82, y), lo: o.lo ? o.lo(y) : 0 };
     }, { refRow: (i) => [sd * 0.095, (R[i] + R[i + 1]) / 2, 0] });
   }
-}
-
-// ---------------------------------------------------------------- hands
-export const FZ = [0.0225, 0.0045, -0.0135, -0.0305], FL = [0.067, 0.074, 0.069, 0.055], FR = [0.0088, 0.009, 0.0086, 0.0076];
-// q 0: the three outer fingers in one piece; 1: every finger. uv(u, v): place inside the hand's tile.
-export function hand(M, sex, sd, q, uv, grow = 0, less = false) {
-  const s = sd < 0 ? 'L' : 'R', k = sex ? 0.9 : 1, X = sd * 0.165, H = 'hand' + s;
-  const palm = [[0.868, 0.0205, 0.0265, 0], [0.852, 0.0185, 0.0275, 0], [0.836, 0.0172, 0.033, -0.001], [0.815, 0.0165, 0.0385, -0.003], [0.796, 0.0148, 0.0395, -0.004], [0.783, 0.0118, 0.0385, -0.004]];
-  const PW = (y) => { const t = sstep(0.862, 0.846, y); return [['lo' + s, 1 - t], [H, t]]; };
-  const cols = q ? 16 : 8, P = q ? palm : palm.filter((_, i) => i !== 1 && i !== 4);
-  M.grid(P.length - 1, cols, (i, j) => {
-    const [y, rx, rz, cz] = P[i], a = -Math.PI + (j / cols) * TAU;
-    // the back of the hand is flatter than the palm side
-    const out = Math.sin(a) * sd > 0 ? 0.88 : 1.08;
-    return { p: ringPt(X, y, -0.01 + cz, rx * k * out + grow, rx * k * out + grow, rz * k + grow, rz * k + grow, a, 2.7), uv: uv(0.02 + 0.5 * (j / cols), 0.02 + ((0.868 - y) / 0.085) * 0.46), w: PW(y), part: ZONE.hand };
-  }, { refRow: () => [X, 0.82, -0.012], cap1: { uv: uv(0.27, 0.5), smooth: !!q } });
-  const fing = (z, rz, len, r, a1, a2, col) => {
-    const y0 = 0.79, y1 = 0.786 - 0.033, y2 = 0.786 - len, hx = X - sd * 0.0055;
-    const prof = less ? [[y0 + 0.004, 0.95, 0], [y0 - 0.012, 0.99, 0], [y1 + 0.007, 0.97, 0.002]] : q
-      ? [[y0 + 0.004, 0.86, 0], [y0 - 0.012, 0.98, 0], [y1 + 0.006, 0.93, 0.0022], [y1, 1.0, 0.003], [y1 - 0.007, 0.92, 0.0036], [lerp(y1, y2, 0.6), 0.84, 0.0055], [y2 + 0.007, 0.7, 0.007], [y2 + 0.002, 0.42, 0.0078]]
-      : [[y0 + 0.004, 0.95, 0], [y1, 0.97, 0.003], [y2 + 0.008, 0.72, 0.007]];
-    const n = q ? 8 : 5;
-    M.grid(prof.length - 1, n, (i, j) => {
-      const [y, f, cv] = prof[i], a = -Math.PI + (j / n) * TAU;
-      const t = sstep(y1 + 0.007, y1 - 0.007, y), t0 = sstep(0.793, 0.78, y);
-      return { p: ringPt(hx - sd * cv, y, z, r * f * k + grow, r * f * k + grow, rz * f * k + grow, rz * f * k + grow, a, 2.2), uv: uv(0.02 + 0.115 * col + 0.1 * (j / n), 0.54 + 0.44 * clamp01((0.794 - y) / 0.085)), w: [[H, 1 - t0], [a1 + s, t0 * (1 - t)], [a2 + s, t0 * t]], part: ZONE.hand };
-    }, { refRow: (i) => [hx, (prof[i][0] + prof[i + 1][0]) / 2, z], cap1: less ? null : { uv: uv(0.07 + 0.115 * col, 0.98), smooth: true, p: [hx - sd * 0.0078, y2, z] } });
-  };
-  const zk = (z) => -0.01 + (z + 0.004) * k;
-  if (q) for (let f = 0; f < 4; f++) fing(zk(FZ[f]), FR[f] * 1.02, FL[f] * (sex ? 0.95 : 1), FR[f] * 0.95, f ? 'f1' : 'i1', f ? 'f2' : 'i2', f);
-  else { fing(zk(FZ[0]), 0.0092, 0.066, 0.0088, 'i1', 'i2', 0); fing(zk(-0.0135), 0.0268, 0.07, 0.0088, 'f1', 'f2', 2); }
-  // the thumb: from the root of the hand forwards and down
-  const A = [X - sd * 0.003, 0.846, 0.008], B = [X - sd * 0.0085, 0.807, 0.031 * k], C = [X - sd * 0.015, 0.773, 0.0395 * k];
-  const path = less ? [[A, 0.0135, 0], [mix(A, B, 0.5), 0.0125, 0.3], [mix(A, B, 0.92), 0.0112, 0.85]] : q ? [[A, 0.0135, 0], [mix(A, B, 0.5), 0.0125, 0.3], [B, 0.0108, 1], [mix(B, C, 0.5), 0.0098, 2], [mix(B, C, 0.9), 0.0078, 2]] : [[A, 0.013, 0], [B, 0.0108, 1], [mix(B, C, 0.85), 0.0085, 2]];
-  const n = q ? 8 : 5;
-  M.tube(path.map(([c, r, w]) => ({ c, rx: r * k + grow, rz: r * 0.92 * k + grow, w: w < 1 ? [[H, 1 - w], ['t1' + s, w]] : w === 1 ? [['t1' + s, 0.5], ['t2' + s, 0.5]] : [['t2' + s, 1]] })), n,
-    { up: [0, 0, 1], uv: (u, v) => uv(0.56 + 0.12 * u, 0.54 + 0.44 * v), cap1: less ? null : { p: C, uv: uv(0.62, 0.98), smooth: true }, isl: 0 });
 }
 
 // ---------------------------------------------------------------- feet and shoes

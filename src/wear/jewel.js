@@ -6,7 +6,7 @@
 import { add, sub, scl, dot, cross, norm, mix } from './mesh.js';
 import { TAU, SHX, clamp01, lerp, sstep, byHeight } from './rig.js';
 import { ZONE } from './surf.js';
-import { Wrap, JT, tileAt, lay, strand, link, torus, ball, cone, rod, pyr, dome, charm, wire, MET, SEC, LEA, OUT, sizeOf, kindOf, FZ, FR, headPoint, FEAT } from './metal.js';
+import { Wrap, JT, tileAt, lay, strand, link, torus, ball, cone, rod, pyr, dome, charm, wire, MET, SEC, LEA, OUT, sizeOf, kindOf, fingerAt, headPoint, FEAT } from './metal.js';
 
 const has = (f, w) => (' ' + f + ' ').includes(' ' + w + ' '), X = ZONE.extra, bits = (...z) => z.reduce((m, k) => m | (1 << ZONE[k]), 0);
 const ARMS = bits('arm1', 'arm2', 'arm3', 'arm4', 'hand'), ALL = (1 << 20) - 1;
@@ -248,16 +248,16 @@ function buildBangle(M, sex, q, f, G, env) {
 
 // ---------------------------------------------------------------- rings on the fingers
 function buildRing(M, sex, q, f, G, env) {
-  const k = sex ? 0.9 : 1, F = sex ? 0.955 : 0.948, slim = (p, sd) => [sd * SHX + (p[0] - sd * 0.165) * F, p[1], -0.01 + (p[2] + 0.01) * F];
-  // finger f (0 the index), height y: middle, radii; the back of the finger looks away from the body
-  const at0 = (sd, i, y) => { const s = sideOf(sd), up = y > 0.7535, hx = sd * 0.165 - sd * (0.0055 + (up ? 0.0012 : 0.0042)), z = -0.01 + (FZ[i] + 0.004) * k; return { c: slim([hx, y, z], sd), r: FR[i] * k * F * (up ? 1.0 : 0.93) + (env.glove && env.arms ? 0.0022 : 0), w: [[(i ? (up ? 'f1' : 'f2') : up ? 'i1' : 'i2') + s, 1]], o: [sd, 0, 0], t: [0, 0, 1] }; };
+  const F = sex ? 0.955 : 0.948, slim = (p, sd) => [sd * SHX + (p[0] - sd * 0.165) * F, p[1], -0.01 + (p[2] + 0.01) * F];
+  // finger f (0 the index), d mm down from the wrist: middle, radius; the back of the finger looks away from the body
+  const at0 = (sd, i, d) => { const e = fingerAt(sex, sd, i, d); return { c: slim(e.c, sd), r: e.r * F * 0.96 + (env.glove && env.arms ? 0.0022 : 0), w: e.w, tip: e.tip, o: [sd, 0, 0], t: [0, 0, 1] }; };
   const set = has(f, 'set5') ? 5 : has(f, 'set4') ? 4 : has(f, 'set3') ? 3 : has(f, 'set2') ? 2 : 1, SP = [[-1, 2], [1, 1], [-1, 0], [1, 3], [-1, 3]], big = has(f, 'big') ? 1.25 : 1;
   if (has(f, 'nail')) { // claws over the finger tips of the left hand
-    for (let i = 0; i < 4; i++) { const e = at0(-1, i, 0.738), L = [0.067, 0.074, 0.069, 0.055][i], tip = 0.786 - L * (sex ? 0.95 : 1), n = q ? 6 : 2, nc = q ? 10 : 4; M.grid(n, nc, (r, j) => { const t = r / n, a = (j / nc) * TAU, y = lerp(tip + 0.022, tip - 0.016, t), rr = (FR[i] * k * F + 0.0008) * Math.pow(1 - t, 0.45), cx = e.c[0] + (0.0004 + 0.0075 * t * t); return { p: [cx + Math.cos(a) * rr, y, e.c[2] + Math.sin(a) * rr * 1.05], uv: MET(t, j / nc), w: [[(i ? 'f2' : 'i2') + 'L', 1]], part: X }; }, { refRow: (r) => [e.c[0] + 0.0004 + 0.0075 * ((r + 0.5) / n) ** 2, lerp(tip + 0.022, tip - 0.016, (r + 0.5) / n), e.c[2]] }); }
+    for (let i = 0; i < 4; i++) { const e = at0(-1, i, 175), tip = e.tip, n = q ? 6 : 2, nc = q ? 10 : 4; M.grid(n, nc, (r, j) => { const t = r / n, a = (j / nc) * TAU, y = lerp(tip + 0.022, tip - 0.016, t), rr = (e.r * 0.92 + 0.0008) * Math.pow(1 - t, 0.45), cx = e.c[0] + (0.0004 + 0.0075 * t * t); return { p: [cx + Math.cos(a) * rr, y, e.c[2] + Math.sin(a) * rr * 1.05], uv: MET(t, j / nc), w: e.w, part: X }; }, { refRow: (r) => [e.c[0] + 0.0004 + 0.0075 * ((r + 0.5) / n) ** 2, lerp(tip + 0.022, tip - 0.016, (r + 0.5) / n), e.c[2]] }); }
     return;
   }
   for (let m = 0; m < set; m++) {
-    const [sd, i] = SP[m], e = at0(sd, i, 0.7705), top = add(e.c, scl(e.o, e.r + 0.0012)), v = [0, 1, 0], w = e.w, kind = m === 0 || !(set > 1) ? f : has(f, 'spike') ? (m % 2 ? 'claw' : 'spike') : has(f, 'cathedral') ? ['cathedral', 'cross', 'band', 'spine', 'claw'][m] : ['skull', 'band', 'cross', 'claw', 'band'][(m + (has(f, 'stone') ? 1 : 0)) % 5];
+    const [sd, i] = SP[m], e = at0(sd, i, [115, 119, 113, 99][i]), top = add(e.c, scl(e.o, e.r + 0.0012)), v = [0, 1, 0], w = e.w, kind = m === 0 || !(set > 1) ? f : has(f, 'spike') ? (m % 2 ? 'claw' : 'spike') : has(f, 'cathedral') ? ['cathedral', 'cross', 'band', 'spine', 'claw'][m] : ['skull', 'band', 'cross', 'claw', 'band'][(m + (has(f, 'stone') ? 1 : 0)) % 5];
     if (!q) { M.grid(1, 5, (r, j) => { const a = (j / 5) * TAU, R = e.r + 0.0012; return { p: add(e.c, [Math.cos(a) * R, 0.0032 - r * 0.0064, Math.sin(a) * R * 1.04]), uv: MET(j / 5, 0.1 + 0.5 * r), w, part: X }; }, { ref: e.c }); continue; }
     const hb = has(kind, 'band') || has(kind, 'razor') || has(kind, 'skulls') ? 0.0033 * big : has(kind, 'ball') ? 0.0009 : 0.0017 * big, n = 16, sn = has(kind, 'snake'), tn = sn ? 2 : 1.7, sp = sn || has(kind, 'ball') ? 0.0065 : 0;
     // the hoop: a flat wire, open and wound for snakes

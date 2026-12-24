@@ -1,6 +1,6 @@
 // The painting jobs, run in the worker (or on the page where no worker can paint)
 import { paintGarment } from './paint.js';
-import { paintFace, paintSkin, paintHair, FACES } from './face.js';
+import { paintFace, paintSkin, paintHand, paintHair, FACES } from './face.js';
 import { crowdMesh } from './crowdmesh.js';
 // the smaller copies of a picture for the distance (alpha round 205 is metal, see paint.js). cut: alpha is a cut-out (its edges keep their
 // colour and thin parts are not eaten away); otherwise alpha is just a fourth value
@@ -24,6 +24,7 @@ export function runJob(j) {
   if (j.t === 'item') return paintGarment(j.it, j.S, { normal: j.normal, flat: j.flat });
   if (j.t === 'face') return paintFace(j.f, j.S);
   if (j.t === 'skin') return paintSkin(j.sex, j.S, j.o || {});
+  if (j.t === 'hand') return paintHand(j.sex, j.S, j.o || {});
   if (j.t === 'hair') return paintHair(j.S);
   // a sheet of small pictures side by side (n x n cells), for the people in the streets
   if (j.t === 'cells') {
