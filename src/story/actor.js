@@ -55,7 +55,8 @@ export class Actor {
   also(name, who) { if (who) { this.ext[name] = who; if (this.n.ext[name] === undefined) this.n.ext[name] = 0; } else delete this.ext[name]; return this; }
   // the blanket round the shoulders
   cover(m) { if (this.blanket) { this.blanket.removeFromParent(); this.blanket.geometry.dispose(); } this.blanket = m || null; if (m) this.byName.chest.add(m); }
-  clear() { this.showing = null; if (this.touching) this.touching.stop(); this.cover(null); this.ext = {}; this.n.kt.laugh = 0; this.n.kt.phone = 0; this.n.kt.call = 0; }
+  letgo() { if (this.grabs) for (const g of this.grabs) if (g) g.stop(); }
+  clear() { this.showing = null; if (this.touching) this.touching.stop(); this.letgo(); this.cover(null); this.ext = {}; this.n.kt.laugh = 0; this.n.kt.phone = 0; this.n.kt.call = 0; }
   get seated() { const P = POSES[this.pose]; return !!(P.kt && (P.kt.sit || P.kt.gnd)) || !!P.flat || this.pose === 'ledge' || this.pose === 'held' || this.pose === 'heldgone' || this.pose === 'kneel' || this.pose === 'kneelover'; }
   // the head, the chest: places the camera and the others look at
   head(o = _v) { const b = this.byName.head; b.updateWorldMatrix(true, false); return o.set(0, 0.09, 0.02).applyMatrix4(b.matrixWorld); }

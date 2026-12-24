@@ -3,7 +3,6 @@
 // are made up.
 const it = (id, sh, c, o = {}) => ({ id: 'st-' + id, b: '', n: '', sh, c, p: o.p || null, g: o.g || null, f: o.f || '', eu: 0, shop: null });
 const wear = (id, o) => Object.fromEntries(Object.entries(o).map(([slot, a]) => [slot, it(id + '-' + slot, ...a)]));
-const S = { pale: 'eccdbb', fair: 'e4bda4', warm: 'd9ab8c', tan: 'c99775', grey: 'ddbfae' };
 
 export const CAST = {
   kai: { name: 'Kai', col: '#e8e4da' },

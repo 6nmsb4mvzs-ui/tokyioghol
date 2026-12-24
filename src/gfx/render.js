@@ -54,6 +54,8 @@ export class Renderer {
     this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { if (this.second) this.twice(r, b, this.second); else one(r, w, b, dt, mask); }; }
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.34, 0.36, 1.0);
+    // (a pin-point glint on a car or a chain must not light up the whole picture)
+    { const h = this.bloom.materialHighPassFilter; h.fragmentShader = h.fragmentShader.replace('vec4 outputColor', 'texel.xyz *= min( 1.0, 6.0 / max( v, 1e-3 ) );\n\t\t\tvec4 outputColor'); }
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);

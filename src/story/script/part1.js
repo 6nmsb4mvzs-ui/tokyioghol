@@ -496,7 +496,7 @@ coin: Where's your money? Don't show me. Did I say show me? In your hand. Fold i
 @beat 1.2
 %push kai d=2
 @beat 1
-!coin laugh=1 touch=kai:shoulder:30
+!coin pose=stand laugh=1 touch=kai:shoulder:30
 %two
 coin: Smile. We were at school together. How's your mother?
 kai: She's... she's fine.

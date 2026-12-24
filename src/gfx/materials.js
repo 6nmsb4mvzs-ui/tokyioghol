@@ -738,6 +738,8 @@ export function makeGlowMaterial(detail = true) {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         if (uPBreath > 0.0005) mv.xyz += mat3(viewMatrix) * percBreath(gw);
         if (halo) {
+          // (right before the eyes there is no halo: it would be a fog over the whole picture)
+          vI *= smoothstep(1.2, 3.4, length(mv.xyz) / max(aGlow.w, 0.05));
           mv.xy += (uv * 2.0 - 1.0) * aGlow.w * uPHalo;
           mv.z += aGlow.w * 0.5;
         } else {

@@ -111,7 +111,7 @@ export class Touch {
     this.D = D; this.a = a; this.b = b; this.w = where; this.T = T; this.t = 0; this.C = v3(); if (a.touching) a.touching.stop(); a.touching = this; const e = D.items.get(a); this.i = e ? 1 - (e.i ?? 1) : 1; const sd = this.i ? 1 : -1;
     // the shoulder on the side of that hand
     const X = (n) => { b.byName[n].getWorldPosition(A); return (A.x - a.x) * cos(a.yaw) - (A.z - a.z) * sin(a.yaw); }; this.n = X('upL') * sd > X('upR') * sd ? 'upL' : 'upR'; this.flat = ['lying', 'curled', 'held', 'collapsed'].includes(b.pose);
-    a.act.task[this.i] = (P, L) => { if (this.out) return null; const o = this.place(this.C), s = sin(a.yaw), c = cos(a.yaw); Pass.prototype.local.call(this, a, o, T0); const S = L.toRoot(sd * 0.15, 0.1, 0, N), dx = T0.x - S[0], dz = T0.z - S[2], h = hypot(dx, dz) || 1, fx = dx / h, fz = dz / h; let f, u, lift;
+    a.act.task[this.i] = (P, L) => { if (this.out) return null; const o = this.place(this.C); Pass.prototype.local.call(this, a, o, T0); const S = L.toRoot(sd * 0.15, 0.1, 0, N), dx = T0.x - S[0], dz = T0.z - S[2], h = hypot(dx, dz) || 1, fx = dx / h, fz = dz / h; let f, u, lift;
       if (this.w === 'cheek') { f = [fx * 0.35, 0.86, fz * 0.35]; u = [sd * 0.92, -0.05, -0.3]; lift = 0.012; } else if (this.w === 'collar') { f = [-sd * 0.25, 0.62, 0.72]; u = [sd * 0.55, 0.35, -0.7]; lift = 0.02; } else if (this.w === 'back' || this.flat) { f = [fx * 0.82, -0.32, fz * 0.82]; u = [fx * 0.25, 0.95, fz * 0.25]; lift = 0.022; } else { f = [fx * 0.94, -0.12, fz * 0.94]; u = [fx * 0.12, 0.98, fz * 0.12]; lift = 0.022; }
       // the palm lies on the place: the wrist is a palm's length behind it
       const k = 0.072, p = [T0.x - f[0] * k + u[0] * lift, T0.y - f[1] * k + u[1] * lift, T0.z - f[2] * k + u[2] * lift], ex = p[0] - S[0], ey = p[1] - S[1], ez = p[2] - S[2], l = hypot(ex, ey, ez), m = l > 0.545 ? 0.545 / l : 1; this.far = max(0, l - 0.52);
@@ -126,6 +126,18 @@ export class Touch {
   }
   step(dt) { this.t += dt; const { a, b, t } = this; if (this.T && t > this.T || b.gone || a.leaving || b.leaving || a.v > 0.3 || b.v > 0.3 || a.ext.hug || a.ext.kiss) return this.stop(); a.act.bow = min(0.5, (this.far || 0) * 1.6) * ss(t / 0.9); if (t < 1.3) a.eyesOn = this.C; else if (this.eyes !== 1) { this.eyes = 1; a.eyesOn = null; } }
   stop() { if (this.out) return; this.out = 1; const { a } = this; a.act.task[this.i] = null; a.act.bow = 0; a.eyesOn = null; if (a.touching === this) a.touching = null; }
+}
+
+// a hand that holds on to a thing of the place (a point of the stage): flat against a pane, round a bar
+// that lies across, round a post; until it is let go
+const HOW = { flat: { f: [0, 0.96, 0.2], u: [0, 0.18, -0.98], k: 0.085, n: 0.022, g: 0.04 }, bar: { f: [0, 0.72, 0.7], u: [0, 0.62, -0.78], k: 0.075, n: 0.028, g: 0.92 }, post: { f: [-0.34, 0.12, 0.93], u: [0.92, 0.1, 0.3], k: 0.075, n: 0.026, g: 0.9 } };
+export class Grab {
+  constructor(D, a, i, p, how) {
+    this.a = a; this.i = i; this.t = 0; const H = HOW[how] || HOW.flat, sd = i ? 1 : -1, f = [H.f[0] * sd, H.f[1], H.f[2]], u = [H.u[0] * sd, H.u[1], H.u[2]]; a.grabs = a.grabs || [null, null]; if (a.grabs[i]) a.grabs[i].stop(); a.grabs[i] = this;
+    a.act.task[i] = (P, L) => { if (this.out) return null; Pass.prototype.local.call(this, a, p, T0); const S = L.toRoot(sd * 0.15, 0.1, 0, N), w = [T0.x - f[0] * H.k + u[0] * H.n - S[0], T0.y - f[1] * H.k + u[1] * H.n - S[1], T0.z - f[2] * H.k + u[2] * H.n - S[2]], l = hypot(w[0], w[1], w[2]), m = l > 0.55 ? 0.55 / l : 1; this.far = max(0, l - 0.52); set(P, [S[0] + w[0] * m, S[1] + w[1] * m, S[2] + w[2] * m], f, u, [sd * 0.8, -0.7, -0.1], H.g); return 'reach'; };
+  }
+  step(dt) { this.t += dt; const { a } = this; if (a.leaving || a.v > 0.3) this.stop(); }
+  stop() { if (this.out) return; this.out = 1; this.a.act.task[this.i] = null; if (this.a.grabs[this.i] === this) this.a.grabs[this.i] = null; }
 }
 
 // what one holds is put down somewhere, and stays there

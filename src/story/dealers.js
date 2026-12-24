@@ -93,7 +93,7 @@ export class Dealers {
   lying(e) { const P = this.g.player, d = hypot(e.W.x - P.pos.x, e.W.z - P.pos.z); if (d < 1.9 && !this.S.focus) this.S.focus = { label: 'Look inside', fn: () => this.g.hud.note('A book on pharmacology. Three pages are marked.') }; }
   go(gen) { this.run = this.S.co1(gen); this.run.tick(0); }
   near(e, d, dt, key) {
-    const S = this.S, P = this.g.player, a = e.a, still = P.speed < 0.35, say = (label, gen) => { if (!S.focus && !(e.wait > 0)) S.focus = { label, fn: () => this.go(gen()) }; };
+    const S = this.S, P = this.g.player, still = P.speed < 0.35, say = (label, gen) => { if (!S.focus && !(e.wait > 0)) S.focus = { label, fn: () => this.go(gen()) }; };
     if (e.left && !e.took) { const w = hypot(e.W.x - P.pos.x, e.W.z - P.pos.z); if (w < 1.7 && !S.focus) S.focus = { label: 'Pick up what he dropped', fn: () => { e.took = 1; for (const k of e.T.kits) if (k.prop) k.prop('pack', 0); this.take(pick(DEALERS.student.sells)); } }; return; }
     if (e.st === 9) return;
     if (key === 'door') { if (d < 6) this.face(e, true); if (d < 3) this.go(this.atDoor(e)); return; }

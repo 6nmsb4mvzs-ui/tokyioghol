@@ -27,7 +27,7 @@ export class Ride {
   }
   // ---- standing at the kerb: where the car of that name waits in the street
   park(id) {
-    const D = this.D, W = D.at(id), c = W.p.cars[0], a = D.w(W, c[2], c[3], 0, v3(0, 0, 0)), tr = this.tr; for (const [k, Q] of [...D.stages]) if (Q !== this.T && Q.id === id) for (const s of Q.spots.splice(0)) tr.removeSpot(s);
+    const D = this.D, W = D.at(id), c = W.p.cars[0], a = D.w(W, c[2], c[3], 0, v3(0, 0, 0)), tr = this.tr; for (const Q of [...D.stages.values()]) if (Q !== this.T && Q.id === id) for (const s of Q.spots.splice(0)) tr.removeSpot(s);
     for (const q of tr.spotsNear(a.x, a.z, 4.6, [])) tr.removeSpot(q);
     const s = { key: 'story:ride', x: a.x, z: a.z, yaw: W.yaw + c[4], kind: this.kind, seed: this.seed }; tr.addSpot(s); tr.spotPose(s); s.ride = this; this.spot = s; this.car = { m: s.m, mw: s.m, x: s.x, y: s.y, z: s.z, yaw: s.yaw, fx: sin(s.yaw), fz: cos(s.yaw), v: 0, accNow: 0, yawRate: 0, steer: 0, spin: s.spin, ind: 0, braking: false };
   }
@@ -94,10 +94,10 @@ export const RIDE_SHOTS = {
     const b = v3(0.02, h.y + 0.05, h.z - 0.82); return { pos: (t) => o.set(b.x, b.y, b.z + 0.05 * smooth(min(1, t / 9))), aim: () => g.set(0, h.y - 0.16, h.z + 1.6), fov: 52, hand: 0.8 };
   },
   // over one's shoulder at the other, from the back seat
-  over(D, T, s, n, L) { const a = D.A(s.who[0] || 'kai'), b = D.A(s.who[1] || (L[1] && L[1].id)) || a, p = a.head(v3(0, 0, 0)), q = b.head(v3(0, 0, 0)), sd = Math.sign(p.x) || 1, g = v3(0, 0, 0), c = v3(p.x + sd * 0.1, p.y + 0.07, p.z - 0.42); return { pos: () => c, aim: () => { b.head(g); g.y -= 0.06; g.z += 0.03; return g; }, fov: 36, follow: 5, hand: 0.7 }; },
+  over(D, T, s, n, L) { const a = D.A(s.who[0] || 'kai'), b = D.A(s.who[1] || (L[1] && L[1].id)) || a, p = a.head(v3(0, 0, 0)), sd = Math.sign(p.x) || 1, g = v3(0, 0, 0), c = v3(p.x + sd * 0.1, p.y + 0.07, p.z - 0.42); return { pos: () => c, aim: () => { b.head(g); g.y -= 0.06; g.z += 0.03; return g; }, fov: 36, follow: 5, hand: 0.7 }; },
   // from the street: the car goes by, or stands under the lamps
   wide(D, T, s, n, L) {
-    const R = T.ride, S = R.S, o = v3(0, 0, 0), g = v3(0, 0, 0), C = []; for (const [x, y, z] of [[2.6, 1.35, 5.4], [-2.9, 1.3, 5.6], [3.3, 1.5, 3.6], [-3.6, 1.6, 3.2], [1.2, 1.5, 6.6], [-1, 2.3, 7.4], [2.4, 1.7, -5.8], [-2.6, 1.7, -6], [0.6, 2.2, -7.2]]) C.push(v3(x, y, z));
+    const R = T.ride, o = v3(0, 0, 0), g = v3(0, 0, 0), C = []; for (const [x, y, z] of [[2.6, 1.35, 5.4], [-2.9, 1.3, 5.6], [3.3, 1.5, 3.6], [-3.6, 1.6, 3.2], [1.2, 1.5, 6.6], [-1, 2.3, 7.4], [2.4, 1.7, -5.8], [-2.6, 1.7, -6], [0.6, 2.2, -7.2]]) C.push(v3(x, y, z));
     const k = R.nw = (R.nw || 0) + 1, F = C.filter((c) => R.free(c)), c = F[(k * 2 - 2) % max(1, min(4, F.length))]; if (!c) return RIDE_SHOTS.two(D, T, s, n, L); return { pos: (t) => o.set(c.x, c.y, c.z - Math.sign(c.z) * 0.35 * smooth(min(1, t / 8))), aim: () => g.set(0, 0.85, c.z > 0 ? 0.3 : -0.2), fov: 40, hand: 1.2, out: 1 };
   },
   // what they have in their hands, from above the gear lever

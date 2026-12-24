@@ -493,14 +493,19 @@ tomoe: No. I know. [she goes on drying the same bowl] I'm only saying it so that
 %on window r=1.5 d=6
 @beat 2.4
 @prop gap 1
+!mio look=window
+!kai look=window
 @beat 4.4
+!mio look=kai
+!kai look=mio
 %close mio
 mio: Was that it?
 %close kai
 kai: I think so.
 %push mio
 mio: I didn't look properly. [presses her forehead against the glass] Do it again.
-%behind d=3
+!mio look=window
+%wide d=3
 @beat 1.6
 @end
 @black 1.2
@@ -543,15 +548,15 @@ aunt: The gutter's broken. The ladder's behind the house.
 @cut guest gen,mio form=three
 !gen pose=arms at=-0.55,1.75,2.7
 !mio pose=stand at=1.05,-1.75,0
-!kai pose=reach at=2.15,0.12,3.14,0,0.95
+!kai pose=stand at=2.15,0.12,3.14,0,0.95 grab0=2.35,2.12,-0.2:post grab1=1.98,2.6,-0.25:bar
 %far d=3.6
 @sfx gull
 @beat 2
-%on window r=1.5
+%from 1.3,1.66,0.95 to=1.05,1.38,-1.75 fov=36
 mio: Kai! The water's off! Did you turn the WATER off?
 %close mio d=4
 @beat 2.6
-%close kai d=4
+%from 0.75,2.75,1.55 to=2.12,2.45,-0.05 fov=34 d=4
 @beat 2.6
 %from 0.2,2.0,3.4 to=1.55,1.6,-0.4 fov=38 d=5
 @beat 3.6
@@ -651,16 +656,22 @@ kai: Every Friday.
 @there
 @cut coach yuna form=solo
 !yuna pose=sit at=0.05,-2.34,0.1,1.36 ride=1
-!kai pose=reach at=-0.35,0.9,3.05
+!kai pose=stand at=-0.3,-1.36,2.95 look=yuna
+!yuna look=kai
 %two d=3
 @beat 1.6
+!kai grab1=0.0,1.72,-1.87:flat
 %from 0.35,1.75,0.4 to=0.05,2.0,-2.3 fov=34 d=5
-@beat 3
+@beat 1.4
+!yuna grab0=0.0,1.78,-1.93:flat
+@beat 1.6
 %close kai d=3
 @beat 1.6
+!yuna grab0=none
+!kai grab1=none
 @prop drive 1
 @sfx engine
-%from 0.35,1.75,0.4 to=0.05,2.0,-2.3 fov=34 d=3
+%from 0.8,1.72,0.9 to=-0.05,1.86,-2.0 fov=36 d=3
 @beat 1.6
 %behind d=6
 @beat 4.4

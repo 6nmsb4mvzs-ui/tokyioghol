@@ -8,11 +8,11 @@ import { CAST, DRESS } from './cast.js';
 import { Actor } from './actor.js';
 import { POSES, FID, bowAt } from './poses.js';
 import { HELP } from '../world/npc/moves.js';
-import { makeSet, makeHeld, isFlat, lay, makeBlanket, inkMesh } from './props.js';
+import { makeSet, makeHeld, lay, makeBlanket, inkMesh } from './props.js';
 import { ROOMS, makeRoom } from './rooms.js';
 import './sets2.js';
 import { Ride, RIDE_SHOTS } from './ride.js';
-import { Pass, Palm, Push, Put, Show, Touch, POCKET } from './pass.js';
+import { Pass, Palm, Push, Put, Show, Touch, Grab, POCKET } from './pass.js';
 import { View } from './view.js';
 import { U } from '../gfx/materials.js';
 
@@ -49,7 +49,6 @@ const FORMS = {
 // at somebody's door: they in it, the player before it
 const DOORFACE = { 0: [0, -0.3, 0], kai: [0.08, 0.85, PI - 0.05] };
 const ring = (n) => { const o = { kai: [0, 0.8, PI] }; for (let i = 0; i < n; i++) { const a = n === 1 ? 0 : -1.25 + 2.5 * i / (n - 1), r = 0.9; o[i] = [r * sin(a), -r * cos(a) * 0.85 + 0.1, 0]; o[i][2] = atan2(-o[i][0], 0.55 - o[i][1]); } return o; };
-const LAP = new Set(['sit', 'bench', 'sitdown', 'knees', 'kneel', 'tailor', 'curb', 'bedside', 'car']), SMALL = new Set(['mandarin', 'pillbox', 'note', 'envelope', 'fatenv', 'bean', 'photo', 'tape', 'coins', 'spoon', 'ticket', 'locket', 'key', 'lighter', 'paperbag', 'bread']);
 const FLAT = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'slump2']);
 
 // the block somebody would walk into: boxes along the axes, in small pieces when it stands askew
@@ -199,7 +198,7 @@ export class Director {
     if (!this.on) { this.keepFov = g.camera.fov; this.vw = P.view = P.view || { yaw: P.yaw, pitch: P.pitch, dist: P.dist }; }
     P.aboard = g.traffic.aboard = T.ride || null;
     this.on = true; for (const q of this.stages.values()) this.solid(q, false); this.S = null; this.side = 0; P.script = { dx: 0, dz: 0, len: 0 }; P.shot = this; document.body.classList.add('cut'); this.snapNext = true; g.rnd.fadeLights(1); this.clearT = 0;
-    if (!W.studio && !W.v && !W.ride) this.seat(T); if (form === 'ledgelean') { const o = this.get(who[0]); K.take('ledge', { snap: true }); o.take('ledge', { snap: true }); K.also('hug', o); o.also('lean', K); K.snap(); o.snap(); }
+    if (!W.studio && !W.v && !W.ride) this.settle(T); if (form === 'ledgelean') { const o = this.get(who[0]); K.take('ledge', { snap: true }); o.take('ledge', { snap: true }); K.also('hug', o); o.also('lean', K); K.snap(); o.snap(); }
     if (form === 'side' || form === 'rail' || form === 'ledge' || form === 'ledgelean' || form === 'window') for (const a of this.cast()) a.away = true; else for (const a of this.cast()) a.away = false;
   }
   room(W) { const I = this.g.interiors; if (!W.v) return; if (W.v.k !== undefined) W.v = I.resolve(W.v.id) || W.v; if (!I.open.has(W.v)) I.ensure(W.v); }
@@ -220,19 +219,20 @@ export class Director {
     const T = this.stage; if (!T) return; const id = s.who; let a = this.actors.get(id); const fresh = !a || (id !== 'kai' && (a.gone || a.T !== T)); a = this.get(id); if (!a) return;
     if (!T.who.includes(id) && id !== 'kai') { T.who.push(id); T.marks[id] = this.mark(T, T.form, T.who, T.who.length - 1, id); } let m = T.marks[id];
     if (fresh && !s.exit) { this.put(a, T, m); a.show(true); a.clear(); a.take('stand', { snap: true }); }
-    if (s.at) { const [x, z, y, h, o] = String(s.at).split(',').map(Number), M = T.marks[id] = m = [x, z, isFinite(y) ? y : m[2], isFinite(h) ? h : undefined, isFinite(o) ? o : undefined], q = this.w(T.W, x, z, 0, _a); this.slide(a, q.x, q.z, T.W.yaw + M[2], 0.8); }
+    if (s.at) { const [x, z, y, h, o] = String(s.at).split(',').map(Number), M = T.marks[id] = m = [x, z, isFinite(y) ? y : m[2], isFinite(h) ? h : undefined, isFinite(o) ? o : undefined], q = this.w(T.W, x, z, 0, _a); this.slide(a, q.x, q.z, T.W.yaw + M[2], 0.8); if (isFinite(o)) a.baseY = a.y = T.W.y + o; }
     if (s.enter) { const from = this.way(a, 4.2); this.put(a, T, m); const y = a.yaw; a.x += sin(from.yaw) * from.d; a.z += cos(from.yaw) * from.d; const q = this.w(T.W, m[0], m[1], 0, _a); a.yaw = a.yawT = from.yaw + PI; a.go([[q.x, q.z]], 1.35, y); }
     if (s.exit && this.passing && (this.passing.a === a || this.passing.b === a)) this.passing.finish();
     if (s.exit && s.now) { a.clear(); a.show(false); return; }
     if (s.exit) { const to = this.way(a, 8); a.clear(); a.take('stand'); this.hold2(a, null); a.lookAt = null; a.leaving = true; a.go([[a.x + sin(to.yaw) * to.d, a.z + cos(to.yaw) * to.d]], 1.35, undefined, () => { a.show(false); a.leaving = false; }); return; }
     if (s.pose) {
-      if (a.touching) a.touching.stop(); if (s.pose !== 'ledge' && s.pose !== 'hold') this.part(a);
+      if (a.touching) a.touching.stop(); a.letgo(); if (s.pose !== 'ledge' && s.pose !== 'hold') this.part(a);
       const P = POSES[s.pose], y = m[3]; a.take(s.pose, { seat: P && P.kt && P.kt.sit ? (y !== undefined && y > 0.2 ? y : 0.45) : undefined }); const P1 = POSES[a.pose]; a.y = a.baseY + (y !== undefined && a.seated && !(P1.kt && P1.kt.sit) ? y : 0); a.fresh = true; if (s.pose === 'tie' && this.bares.has(a.id)) { this.shod = this.shod || new Set(); this.shod.add(a.id); this.shoes(T, [a.id]); }
       // whoever stands stands in front of the seat, not on it
       if (y > 0.2 && !a.path) { const q = this.w(T.W, m[0], m[1], 0, _a), Y = T.W.yaw + m[2], f = a.seated ? 0 : 0.52, X = q.x + sin(Y) * f, Z = q.z + cos(Y) * f; if (hypot(a.x - X, a.z - Z) > 0.1) { if (this.snapNext || !this.on) { a.x = X; a.z = Z; } else this.slide(a, X, Z, Y, 0.7); } }
       if (s.pose === 'hold') { const o = this.get(T.who[0]); if (o) { o.also('lean', null); a.also('hug', null); } }
     }
     const O = (k) => (typeof s[k] === 'string' ? this.get(s[k]) : null);
+    for (const i of [0, 1]) { const g = s['grab' + i]; if (g === 'none') { if (a.grabs && a.grabs[i]) a.grabs[i].stop(); } else if (g) { const [q, how] = String(g).split(':'), c = q.split(',').map(Number); new Grab(this, a, i, this.w(T.W, c[0], c[2], c[1], v3(0, 0, 0)), how); } }
     if (s.push) new Push(this, a, +s.push); if (s.put) { const q = String(s.put).split(',').map(Number); new Put(this, a, this.w(T.W, q[0], q[2], q[1], v3(0, 0, 0))); } if (s.hug === 'none') this.part(a); else if (s.touch) { const [nm, wh, tt] = String(s.touch).split(':'); this.touch(a, this.get(nm) || this.cast().find((b) => b !== a), wh || 'shoulder', tt === undefined ? 0 : +tt); } for (const k of ['hug', 'lean', 'hands', 'kiss']) if (s[k]) this.together(k, a, O(k) || this.cast().find((b) => b !== a));
     for (const k of ['read', 'eat', 'shake', 'hurt', 'wrap']) if (s[k] !== undefined) a.also(k, s[k] ? true : null);
     if (s.violin !== undefined) this.fiddle(a, s.violin);
@@ -278,7 +278,7 @@ export class Director {
     const T = this.stage, h = a.ext.hug || a.ext.kiss; if (!h) return; for (const b of [a, h === true ? null : h]) if (b) { delete b.ext.hug; delete b.ext.kiss; delete b.ext.hands; const m = T.marks[b.id]; if (m) { const q = this.w(T.W, m[0], m[1], 0, _a); this.slide(b, q.x, q.z, T.W.yaw + m[2], 0.8); } }
   }
   // what stands out of doors stands on the ground that is there (its stones, its kerb), not on the height the place was written down with
-  seat(T) {
+  settle(T) {
     for (const k of T.kits) { const L = k.lay; if (!L || L.y > 0.3) continue; const p = this.w(T.W, L.x, L.z, 0, _a), gy = this.g.collision.groundAt(p.x, p.z, T.W.y + 0.45); if (!isFinite(gy) || abs(gy - T.W.y) > 0.4) continue; const d = gy - T.W.y - L.d; if (abs(d) < 0.004) continue; L.d += d; k.g.position.y += d; k.g.updateMatrixWorld(true); for (const n of L.f) if (T.foc[n] && T.foc[n].isVector3) T.foc[n].y += d; for (const l of k.lights) if (l.q) l.q.y += d; }
   }
   pass(a, b, kind, o = {}) { if (!b || !kind) return; if (this.passing) this.passing.finish(); this.part(a); this.part(b); if (kind === 'palm') { new Palm(this, a, b, !!+(o.shut || 0)); return; } const p = new Pass(this, a, b, kind, { keep: o.keep === undefined ? undefined : !!+o.keep, open: o.open }); if (o.on) { p.word = String(o.on); p.wait = 1e9; } else p.wait = +(o.in || 0); }
@@ -323,8 +323,15 @@ export class Director {
   sees(c, p, skip, T) {
     const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, d = hypot(dx, dy, dz) || 1; let bad = 0;
     if (!T.W.studio && this.g.collision.cast(c.x, c.y, c.z, dx / d, dy / d, dz / d, max(0.01, d - 0.17), 0.03) < d - 0.2) bad += 3; else if (!T.W.studio && this.g.collision.pole(c.x, c.y, c.z, dx / d, dy / d, dz / d, d - 0.15)) bad += 1.8;
+    if (!T.W.studio && !T.ride && this.car(c, dx / d, dy / d, dz / d, d)) bad += 3;
     for (const a of this.cast()) { if (skip.includes(a) || a.gone) continue; for (const [q, r] of [[a.head(_c), 0.16], [a.chest(_d), 0.23]]) { const t = clamp(((q.x - c.x) * dx + (q.y - c.y) * dy + (q.z - c.z) * dz) / (d * d), 0, 1), e = hypot(c.x + dx * t - q.x, c.y + dy * t - q.y, c.z + dz * t - q.z); if (e < r && t < 0.97) bad += 1.6; if (t < 0.02 && hypot(q.x - c.x, q.y - c.y, q.z - c.z) < 0.34) bad += 2; } }
     return bad;
+  }
+  // a car of the traffic between the camera and them (or the camera in one)
+  car(c, dx, dy, dz, d) {
+    const X = this.g.traffic; if (!X) return false;
+    for (const L of [X.cars, X.nearSpots]) for (const q of L) { const ox = c.x - q.x, oz = c.z - q.z; if (!q.S || q.gone || q.y === undefined || abs(ox) + abs(oz) > d + 14 || (c.y > q.y + 2.6 && c.y + dy * d > q.y + 2.6)) continue; let t0 = 0, t1 = d; const fx = q.fx ?? sin(q.yaw), fz = q.fz ?? cos(q.yaw), A = [ox * fz - oz * fx, dx * fz - dz * fx, -q.S.hw - 0.25, q.S.hw + 0.25], B = [ox * fx + oz * fz, dx * fx + dz * fz, q.S.zMin - 0.25, q.S.zMax + 0.25], C = [c.y - q.y, dy, -0.3, (q.S.h || 1.5) + 0.1]; for (const [o, v, a, b] of [A, B, C]) { if (abs(v) < 1e-5) { if (o < a || o > b) { t0 = 1; t1 = 0; break; } } else { const u = (a - o) / v, w = (b - o) / v; t0 = max(t0, min(u, w)); t1 = min(t1, max(u, w)); } } if (t0 < t1) return true; }
+    return false;
   }
   // the stage's own things in the way
   props(c, p, T) { if (!T.meshes.length) return false; _a.subVectors(p, c); const d = _a.length(); _r.set(c, _a.multiplyScalar(1 / d)); _r.near = 0; _r.far = d - 0.14; return _r.intersectObjects(T.meshes, false).length > 0; }
@@ -335,7 +342,7 @@ export class Director {
   best(T, C, P, o = {}) {
     const col = this.g.collision, need = o.r || 0.2, L = [], tod = this.g.tod, sun = tod.sunDir, glare = !T.W.studio && !T.W.v && tod.elev > -1 && tod.elev < 26;
     for (const e of C) {
-      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; for (const [p, skip] of P) s -= this.sees(e.c, p, skip || [], T); if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
+      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; let hid = 0; for (const [p, skip] of P) { const b = this.sees(e.c, p, skip || [], T); s -= b; if (b > 1.5) hid++; } if (o.clear && hid) continue; if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
       // not straight into a low sun
       if (glare && P.length) { _a.subVectors(P[0][0], e.c).normalize(); const k = _a.dot(sun); if (k > 0.8) s -= 7 * (k - 0.8); } e.S = s; L.push(e);
     }
@@ -350,7 +357,7 @@ export class Director {
     // (the player's own figure has been put where the player is: back to its place in the scene)
     const me = this.actors.get('kai'); if (this.on && me && !me.gone) { me.root.position.set(me.x, me.y + me.up, me.z); me.root.rotation.set(0, me.yaw, 0); }
     for (const T of this.stages.values()) if (T.view) T.view.step(dt);
-    if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); }
+    if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
     for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
     for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) { T.key1.i = max(0.001, T.key1.k * nk); T.key2.i = max(0.001, T.key2.k * nk); } }
@@ -487,8 +494,9 @@ function group(D, T, L, R, Hs, fov, far, s) {
   if (s.who && s.who.length) L = s.who.map((i) => D.A(i)); const m = D.mid(L), W = T.W, C = [], solo = L.length < 2, y0 = solo && !far ? L[0].yaw : W.yaw, sp = max(...L.map((a) => hypot(a.x - m.x, a.z - m.z)));
   for (const r of R) for (const az of [18, -18, 35, -35, 0, 55, -55, 78, -78, 105, -105, 135, -135, 180]) for (const h of Hs) { const Y = y0 + az * RAD, q = r + sp * 0.6; C.push({ c: v3(m.x + sin(Y) * q, W.y + h, m.z + cos(Y) * q), r: q, s: -abs(r - R[0]) * (far ? 0.3 : 0.5) - abs(abs(az) - 24) * (far ? 0.006 : 0.011) - abs(h - Hs[0]) * 0.35 }); }
   // a small room: from its corners and from the middle of its walls
-  if (W.studio && T.size) { C.length = 0; const [w, d] = T.size, x = w / 2 - 0.16, z = d / 2 - 0.16; for (const h of [1.5, 1.15, 1.85]) for (const [u, v] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, 0.5], [-0.5, 0.5]]) { const c = D.w(W, clamp(u * x, m.x - W.x - 3.4, m.x - W.x + 3.4), clamp(v * z, m.z - W.z - 3.4, m.z - W.z + 3.4), h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 0.95 ? -3 : -abs(q - (far ? 3.2 : 2.5)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } } else if (W.studio === 'room') { C.length = 0; for (const h of [1.5, 1.1, 1.9]) for (const [x, z] of [[1.85, 1.55], [-1.85, 1.55], [1.85, -1.45], [-1.85, -0.6], [0, 1.6], [1.9, 0], [-1.9, 0.4], [0.9, 1.6], [-0.9, 1.6]]) { const c = D.w(W, x, z, h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 1.1 ? -3 : -abs(q - (far ? 3.2 : 2.6)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } }
-  const e = D.best(T, C, L.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false, min: far ? -3 : -3.5 }); if (!e) return null;
+  const see = (T.kits.find((k) => k.see) || {}).see; if (W.studio && see) { C.length = 0; const n0 = T.seeN = (T.seeN || 0) + 1; see.forEach(([x, h, z], i) => { const c = D.w(W, x, z, h, v3(0, 0, 0)); C.push({ c, r: hypot(c.x - m.x, c.z - m.z), s: -0.4 * ((i + n0) % see.length) }); }); } else if (W.studio && T.size) { C.length = 0; const [w, d] = T.size, x = w / 2 - 0.16, z = d / 2 - 0.16; for (const h of [1.5, 1.15, 1.85]) for (const [u, v] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, 0.5], [-0.5, 0.5]]) { const c = D.w(W, clamp(u * x, m.x - W.x - 3.4, m.x - W.x + 3.4), clamp(v * z, m.z - W.z - 3.4, m.z - W.z + 3.4), h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 0.95 ? -3 : -abs(q - (far ? 3.2 : 2.5)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } } else if (W.studio === 'room') { C.length = 0; for (const h of [1.5, 1.1, 1.9]) for (const [x, z] of [[1.85, 1.55], [-1.85, 1.55], [1.85, -1.45], [-1.85, -0.6], [0, 1.6], [1.9, 0], [-1.9, 0.4], [0.9, 1.6], [-0.9, 1.6]]) { const c = D.w(W, x, z, h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 1.1 ? -3 : -abs(q - (far ? 3.2 : 2.6)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } }
+  // (everybody is to be seen; only when there is no such place, whoever can be)
+  const HP = [...L.map((a) => [a.head(v3(0, 0, 0)), [a]]), ...(L.length < 3 ? L.map((a) => [a.chest(v3(0, 0, 0)), [a]]) : [])], OP = { axis: false, keep: false, min: far ? -3 : -3.5 }; const e = D.best(T, C, HP, { ...OP, clear: 1 }) || (far ? null : D.best(T, C, HP, OP)); if (!e) return null;
   const lo = m.y - W.y < 1, a = v3(m.x, m.y - (far ? 0.25 : lo ? 0.12 : 0.36), m.z), f = clamp(2 * atan2((sp + (far ? 2.0 : 1.0)) * 0.72, e.r) / RAD, far ? 28 : 34, 58); return { pos: creep(e.c, m, 0.07, 8), aim: () => a, fov: far ? f : max(f, fov * 0.85) };
 }
 // how many limbs lie between the camera and a point

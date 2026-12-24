@@ -469,9 +469,9 @@ function buildAcc(M, sex, q, c, r, flags = '') {
   const uv = (u, v) => [clamp01(u), clamp01(v)], T0 = TORSO[sex], t = [], id = c.id, dy = sex ? -0.004 : 0;
   if (id === 'cap') {
     // crown on the upper half of the tile, peak below
-    dome(M, q, sex, { back: 1.632 + dy, front: 1.678 + dy, top: 1.758 + dy, out: (s) => 0.0165 * (1 - s * 0.25) + 0.006 * Math.sin(s * 3), uv: (u, s) => uv(u, 0.62 * (1 - s) + 0.0) });
+    dome(M, q, sex, { back: 1.632 + dy, front: 1.678 + dy, top: 1.758 + dy, out: (s) => 0.0165 * (1 - s * 0.45) + 0.0035 * Math.sin(s * 3), uv: (u, s) => uv(u, 0.62 * (1 - s) + 0.0) });
     const n = q ? 6 : 2, m = q ? 18 : 8;
-    for (const f of q ? [0, 1] : [0]) M.grid(n, m, (i, j) => { const v = i / n, a = lerp(-1.05, 1.05, j / m), b = headPoint(sex, a, 1.672 + dy, 0.0165), L2 = 0.08 * Math.pow(Math.max(0, 1 - (a / 1.05) ** 2), 0.62); return { p: [b[0] * (1 + 0.06 * v), 1.676 + dy - 0.014 * v - 0.026 * Math.pow(Math.abs(a) / 1.05, 2) * (0.35 + 0.65 * v) - f * 0.004, b[2] + L2 * v], uv: uv(j / m, f ? 0.93 + 0.05 * v : 0.68 + 0.22 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
+    for (const f of q ? [0, 1] : [0]) M.grid(n, m, (i, j) => { const v = i / n, a = lerp(-1.05, 1.05, j / m), b = headPoint(sex, a, 1.672 + dy, i ? 0.0165 : 0.0145), L2 = 0.08 * Math.pow(Math.max(0, 1 - (a / 1.05) ** 2), 0.62); return { p: [b[0] * (1 + 0.06 * v), 1.676 + dy + (i ? 0 : 0.009) /* (it begins inside the crown) */ - 0.014 * v - 0.026 * Math.pow(Math.abs(a) / 1.05, 2) * (0.35 + 0.65 * v) - f * 0.004, b[2] + L2 * v], uv: uv(j / m, f ? 0.93 + 0.05 * v : 0.68 + 0.22 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
     if (q) M.grid(2, 6, (i, j) => { const a = (j / 6) * TAU, rr = i === 0 ? 0 : 0.006; return { p: [Math.cos(a) * rr, 1.7625 + dy - i * 0.0022, -0.014 + Math.sin(a) * rr], uv: uv(0.5, 0.01), w: HW, part: ZONE.extra }; }, { dir: [0, 1, 0] });
   } else if (id === 'beanie' || id === 'skull') {
     const b = id === 'beanie';
