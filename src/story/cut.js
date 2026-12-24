@@ -361,7 +361,7 @@ export class Director {
     for (let i = this.tw.length - 1; i >= 0; i--) { const w = this.tw[i]; w.t += dt; const k = smooth(min(1, w.t / w.T)); w.a.x = w.x0 + (w.x - w.x0) * k; w.a.z = w.z0 + (w.z - w.z0) * k; if (k >= 1) this.tw.splice(i, 1); }
     for (const T of this.stages.values()) for (const k of T.kits) { k.tick(t); if (k.live) for (const L of k.live) L.q.i = max(0.001, L.i * (L.k ?? 1)); if (k.glowP) k.glowP.q.i = max(0.001, k.glowP.i); }
     // (the player's own figure has been put where the player is: back to its place in the scene)
-    const me = this.actors.get('kai'); if (this.on && me && !me.gone) { me.root.position.set(me.x, me.y + me.up, me.z); me.root.rotation.set(0, me.yaw, 0); }
+    const me = this.actors.get('kai'); if (this.on && me && !me.gone && !me.kept) { me.root.position.set(me.x, me.y + me.up, me.z); me.root.rotation.set(0, me.yaw, 0); }
     for (const T of this.stages.values()) if (T.view) T.view.step(dt);
     if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
@@ -380,7 +380,7 @@ export class Director {
     if (this.on && this.S) { const R = this.stage.ride; if (R) { const P = g.player, c = R.car; P.pos.set(c.x, c.y + 0.02, c.z); P.vel.set(0, 0, 0); P.vy = 0; } this.lens(g.camera); }
   }
   // (a scene in a car is played in the frame of the car: ride.js)
-  home() { for (const T of this.stages.values()) if (T.ride) T.ride.home(); }
+  home() { for (const T of this.stages.values()) if (T.ride) T.ride.home(); if (this.on) { const me = this.actors.get('kai'); if (me && !me.gone) me.again(); } }
   // 1 when what a picture shows by day lies in the shade of a house (or under clouds)
   shade(S) {
     if (S.sh === undefined) { const R = this.stage && this.stage.ride, d = this.g.tod.sunDir, a = R ? R.out(this.aim, v3(0, 0, 0)) : this.aim, c = this.g.collision; S.sh = d.y < 0.05 ? 0.5 : c.cast(a.x, a.y + 0.1, a.z, d.x, d.y, d.z, 60, 0) < 60 ? 1 : this.g.weather.overcast * 0.6; } return S.sh;
@@ -456,7 +456,7 @@ const SHOTS = {
   ground(D, T, s, n, L) { const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), C = [], f = D.faceDir(a, v3(0, 0, 0)); for (let i = 0; i < 16; i++) for (const r of [1.15, 0.85, 1.5]) { const y = i * PI / 8; C.push({ c: v3(h.x + sin(y) * r, a.baseY + 0.13, h.z + cos(y) * r), s: 1.2 * (sin(y) * f.x + cos(y) * f.z) - abs(r - 1.15) }); } const e = D.best(T, C, [[h, [a]]], { r: 0.1, min: -9, axis: false }); if (!e) return null; const g = v3(0, 0, 0); return { pos: creep(e.c, h, 0.1, 6), aim: () => { a.head(g); g.y += 0.07; return g; }, fov: 40 }; },
   // on a pair of hands (or what is in them)
   hands(D, T, s, n, L) {
-    const H2 = D.passing, a = H2 ? H2.a : D.A(s.who[0] || (n === 4 || n === 6 ? 'mio' : 'kai')), b = H2 ? H2.b : s.who[1] ? D.A(s.who[1]) : null, p = a.hand(a.holdI ?? 1, v3(0, 0, 0)), q = v3(0, 0, 0); let gap = 0; if (H2) { p.copy(H2.place()); return near(D, T, p, 0.95, [a, b], 32, () => H2.look(q), undefined, H2.seen(v3(0, 0, 0))) || SHOTS.two(D, T, { who: [a.id, b.id] }, n, L); } if (n === 6 || n === 4) a.hand(0, p); if (b) { let bd = 9; for (const i of [0, 1]) for (const j of [0, 1]) { a.hand(i, _c); b.hand(j, _d); const d = _c.distanceTo(_d); if (d < bd) { bd = d; p.copy(_c).add(_d).multiplyScalar(0.5); } } gap = min(1.2, bd);
+    const H2 = D.passing, a = H2 ? H2.a : D.A(s.who[0] || (n === 4 || n === 6 ? 'mio' : 'kai')), b = H2 ? H2.b : s.who[1] ? D.A(s.who[1]) : null, p = a.hand(a.holdI ?? 1, v3(0, 0, 0)), q = v3(0, 0, 0); let gap = 0; if (H2) { p.copy(H2.place()); const p0 = p.clone(); /* (a little after it, not down into a lap) */ return near(D, T, p, 0.95, [a, b], 32, () => { H2.look(q); const d = q.distanceTo(p0); return d > 0.16 ? q.lerpVectors(p0, _a.copy(q), 0.16 / d) : q; }, undefined, H2.seen(v3(0, 0, 0))) || SHOTS.two(D, T, { who: [a.id, b.id] }, n, L); } if (n === 6 || n === 4) a.hand(0, p); if (b) { let bd = 9; for (const i of [0, 1]) for (const j of [0, 1]) { a.hand(i, _c); b.hand(j, _d); const d = _c.distanceTo(_d); if (d < bd) { bd = d; p.copy(_c).add(_d).multiplyScalar(0.5); } } gap = min(1.2, bd);
       // the arm is still on its way out when something is being handed over
       if (D.items.get(a) && D.items.get(a).give) { a.head(p); p.y -= 0.42; p.x += sin(a.yaw) * 0.38 + cos(a.yaw) * 0.14; p.z += cos(a.yaw) * 0.38 - sin(a.yaw) * 0.14; } }
     if (!b && shows(D, a)) { const w = (a.showing || new Show(D, a)).place(p); const S = near(D, T, p, 0.6, [a], 34, () => { const e = D.items.get(a); return e ? e.k.g.getWorldPosition(q) : p; }, undefined, w); if (S) return S; }

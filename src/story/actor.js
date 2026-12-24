@@ -11,6 +11,8 @@ import { clasp } from './props.js';
 import { U } from '../gfx/materials.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), { sin, cos, max, min, hypot, atan2, abs } = Math;
+// (these hang their heads, or lie)
+const DOWN = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'knees', 'slump', 'slump2', 'sleepchair', 'kneelover', 'pump']);
 const ONES = new Float32Array(NB * 3).fill(1);
 // what a mood changes in the paint (the rest is moved: Life in player/figure.js)
 const PAINT = { cry: { tears: 1, tired: 1 }, numb: { tired: 1 }, tired: { tired: 1 } };
@@ -93,14 +95,20 @@ export class Actor {
       n.shY = this.pose === 'ledge' ? 0.5 : this.seated ? 0.62 + (n.seat < 0.3 ? 0 : n.seat * 0.5) : 1.22 * o.sc / this.sc; n.hdY = this.pose === 'ledge' ? 0.12 : this.seated ? 0.3 + n.seat * 0.5 : 0.86; n.hugS = this.sc >= o.sc ? 1 : -1; n.hugH = clamp(o.sc / this.sc, 0.85, 1.1); n.touchY = (o.o.hY || (o.seated ? 0.75 : 1.36)) * o.sc / this.sc;
     }
     // the eyes: on somebody, or resting
-    let ly = 0, lp = 0; const L = this.eyesOn || this.lookAt; if (L) { const h = this.headP || (this.headP = new THREE.Vector3()); this.head(h); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); this.near = min(0.075, 0.03 / max(0.3, hypot(d, q.y - h.y))); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); /* (somebody close by is looked up to with the eyes, not with the chin) */ if (lp < 0 && d < 1.2) lp *= 0.3; if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
+    let ly = 0, lp = 0; const L = this.eyesOn || this.lookAt; if (L) { const h = this.headP || this.head(this.headP = new THREE.Vector3()); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); this.near = min(0.075, 0.03 / max(0.3, hypot(d, q.y - h.y))); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); /* (somebody close by is looked up to with the eyes, not with the chin) */ if (lp < 0 && d < 1.2) lp *= 0.3; if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
     ly += this.act.gz[0]; lp += this.act.gz[1]; if (this.nodT > 0) { this.nodT -= dt; lp += 0.3 * sin(min(1, 1 - this.nodT / 1.5) * Math.PI * 3) * (this.nodT / 1.5 + 0.25); }
-    const w = this.lookW = (this.lookW || 0) + ((L ? 1 : 0.2) - (this.lookW || 0)) * min(1, dt * 3), k = min(1, dt * 4.5); n.look[0] += (ly * w + 0.05 * sin(t * 0.43 + this.seed * 5) - n.look[0]) * k; n.look[1] += (lp * w * 0.8 + 0.025 * sin(t * 0.61 + this.seed * 3) - n.look[1]) * k;
+    const w = this.lookW = (this.lookW || 0) + ((L ? 1 : 0.2) - (this.lookW || 0)) * min(1, dt * 3), k = min(1, dt * 4.5); let lp0 = lp;
+    // (however far the back is bent: who looks at somebody lifts the head as far as it takes)
+    { const p = this.headDn || 0, up = this.lookAt && this.lookAt.head && !this.eyesOn && this.eyes !== 'shut' && !DOWN.has(this.pose) && !this.fid2, low = this.mood === 'sad' || this.mood === 'cry' || this.mood === 'numb' ? 0.2 : 0.05; this.lift = clamp((this.lift || 0) + (up ? (lp * w * 0.85 + low - p) * min(0.05, dt) * 2.6 : -(this.lift || 0) * min(1, dt * 1.6)), -0.62, 0.2); lp0 = lp; lp += this.lift / max(0.3, w * 0.8); }
+    n.look[0] += (ly * w + 0.05 * sin(t * 0.43 + this.seed * 5) - n.look[0]) * k; n.look[1] += (lp * w * 0.8 + 0.025 * sin(t * 0.61 + this.seed * 3) - n.look[1]) * k;
     // (the eyes are there first, the head follows)
-    this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp * w - n.look[1]) / 0.6, -1, 1) : 0;
+    this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp0 * w - n.look[1] + this.lift) / 0.6, -1, 1) : 0;
     if (this.pose === 'lying') this.lieing(dt, L); n.yaw = this.yaw; // speaking
     n.kt.talk = 0; this.act.tick(dt, t);
-    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || n.fing || this.grips()); if (!this.gone) this.fig.swing.update(dt, t);
+    posePerson(n, t, dt); this.write();
+    // (where the head is now, for the next look; Kai's body is also the player's, which stands up in between)
+    if (this.headP) { this.head(this.headP); const m = this.byName.head.matrixWorld.elements; this.headDn = -Math.asin(clamp(m[9] / (hypot(m[8], m[9], m[10]) || 1), -1, 1)); }
+    this.fig.hands(t, this.fingers || n.fing || this.grips()); if (!this.gone) this.fig.swing.update(dt, t);
     this.express(dt, t);
   }
   // on one's back: the head rolls over to whoever speaks and back to the ceiling, a knee comes up or
@@ -121,6 +129,13 @@ export class Actor {
     const B = this.bl; for (let b = 0; b < NB; b++) { const q = b * 4; if (B[b]) B[b].quaternion.set(Q[q], Q[q + 1], Q[q + 2], Q[q + 3]); }
     const h = B[BI.hips], R = REST[BI.hips]; h.position.set(R[0] + OFF[0], R[1] + OFF[1], R[2] + OFF[2]);
     const lift = this.fig.lift * this.sc * (this.seated ? 0 : 1); this.up += (lift - this.up) * 0.2; this.root.position.set(this.x, this.y + this.up, this.z); this.root.rotation.set(0, this.yaw, 0); this.root.updateMatrixWorld(true);
+    if (this.char) { const K = this.kept || (this.kept = new Float32Array(NB * 4 + 3)); K.set(Q.subarray(0, NB * 4)); K[NB * 4] = h.position.x; K[NB * 4 + 1] = h.position.y; K[NB * 4 + 2] = h.position.z; }
+  }
+  // Kai's body is also the player's and stands there as the player between two pictures: back into the
+  // pose of the scene, before anybody asks where Kai's head or hands are
+  again() {
+    const K = this.kept; if (!K || this.gone) return; const B = this.bl; for (let b = 0; b < NB; b++) if (B[b]) B[b].quaternion.set(K[b * 4], K[b * 4 + 1], K[b * 4 + 2], K[b * 4 + 3]); B[BI.hips].position.set(K[NB * 4], K[NB * 4 + 1], K[NB * 4 + 2]);
+    this.root.position.set(this.x, this.y + this.up, this.z); this.root.rotation.set(0, this.yaw, 0); this.root.updateMatrixWorld(true);
   }
   express(dt, t) {
     const n = this.n, F = this.fig, L = F.life; if (!F.open) return; if (!MOODS[this.mood]) this.mood = '';
