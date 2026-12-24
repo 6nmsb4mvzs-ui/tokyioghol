@@ -94,7 +94,7 @@ export class Director {
     this.dress = { ...(d || {}) };
     for (const [id, a] of [...this.actors]) {
       if (id === 'kai' || (a.dr || '') === (this.dress[id] || '')) continue; const o = this.looks(id), of = (n) => (n && DRESS[n] && DRESS[n][id]) || {}, A = of(a.dr), B = of(this.dress[id]);
-      if (!a.gone && !(A.hair || A.face || B.hair || B.face)) { a.fig.set(o.outfit); a.dr = this.dress[id] || ''; continue; }
+      if (!a.gone && !(A.hair || A.face || B.hair || B.face)) { a.ready = a.fig.set(o.outfit); a.dr = this.dress[id] || ''; continue; }
       const was = !a.gone, m = [a.x, a.y, a.z, a.yaw], T = a.T, by = a.baseY; this.hold2(a, null); a.dispose(); this.actors.delete(id); if (was) { const b = this.get(id); b.place(...m); b.baseY = by; b.T = T; b.show(true); }
     }
   }

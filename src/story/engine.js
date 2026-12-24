@@ -10,6 +10,7 @@ import { Screen } from './ui.js';
 import { Voices } from './voice.js';
 import { StorySound } from './sound.js';
 import { U } from '../gfx/materials.js';
+import { Friends } from './friends.js';
 import { Dealers } from './dealers.js';
 import { Habit } from './habit.js';
 import { Sitters } from './moth.js';
@@ -46,7 +47,7 @@ export class Story {
   static MISSIONS = MISSIONS;
   constructor(game) {
     this.g = game; this.D = new Director(game); this.ui = new Screen(); this.voice = new Voices(game); this.snd = new StorySound(game); this.co = null; this.side = null; this.t = 0; this.dt = 0; this.goal = null; this.focus = null; this.comp = []; this.carried = {}; this.phone = null; this.skipK = 0; this.skip = false; this.nextLine = false; this.active = false; this.holdHint = 0; this.trail = [];
-    game.storyT = 0; this.st = this.load(); this.cars = new Map(); this.fxK = {}; this.mo = null; this.moT = 0; this.dealers = new Dealers(this); this.habit = new Habit(this); game.player.noBoard = () => this.dealers.noBoard; game.player.eyeFor = () => this.habit.eye(game.player.facing); this.sitters = new Sitters(this); this.side2 = null;
+    game.storyT = 0; this.st = this.load(); this.cars = new Map(); this.fxK = {}; this.mo = null; this.moT = 0; this.dealers = new Dealers(this); this.friends = new Friends(this); this.habit = new Habit(this); game.player.noBoard = () => this.dealers.noBoard; game.player.eyeFor = () => this.habit.eye(game.player.facing); this.sitters = new Sitters(this); this.side2 = null;
     addEventListener('mousedown', (e) => { if (this.D.on && !this.ui.opts && e.button === 0 && !game.hud.open) this.nextLine = true; });
   }
   // ---------------------------------------------------------------- what is remembered
@@ -70,13 +71,13 @@ export class Story {
     if (this.carAt) this.putCar(this.carAt, near);
   }
   // free time: the city, until one goes on
-  idle() { this.kaiWears('own'); this.voice.drop(['x']); this.voice.load('x'); if (this.st.done.length && this.chap !== this.st.done.length) { this.chap = this.st.done.length; this.habit.chapter(); } this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) { this.voice.drop([this.st.m]); this.voice.load(this.st.m); } }
+  idle() { this.kaiWears('own'); this.voice.drop(['x', 'friends', this.st.m]); this.voice.load('x'); this.voice.load('friends'); if (this.st.done.length && this.chap !== this.st.done.length) { this.chap = this.st.done.length; this.habit.chapter(); } this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) this.voice.load(this.st.m); }
   get nextId() { return this.st.ended ? null : this.st.m; }
   get canGoOn() { return this.active && this.st.free && !this.st.ended && !this.D.on && !this.co; }
   // Moth's notebook, from the evening he shows it
   get hasList() { return this.st.done.includes('c15') || this.st.ended; }
   co1(gen) { return new Co(gen); }
-  goOn() { if (!this.canGoOn) return; this.dealers.clear(); this.sitters.clear(); this.side2 = null; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
+  goOn() { if (!this.canGoOn) return; this.friends.clear(); this.dealers.clear(); this.sitters.clear(); this.side2 = null; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
 
   *mission(id, from) {
     const M = MISSIONS[id], act = ACTS.findIndex((a) => a[0] === id); this.cur = id; this.voice.drop([id]); let heard = false; this.voice.load(id).then(() => { heard = true; }); if (from === 0) this.dressed(id);
@@ -158,7 +159,7 @@ export class Story {
     this.ui.black(true, 0.45); yield 0.5; this.back(T); yield; yield; this.ui.black(false, 0.6);
   }
   // does the camera stay with the scene, go black, or come back to the player
-  after(L, j) { for (; j < L.length; j++) { const t = L[j].t; if (t === 'cut' || t === 'hold') return 'cut'; if (['time', 'black', 'card', 'credits', 'announce'].includes(t)) return 'black'; if (['fx', 'sfx', 'music', 'set', 'beat', 'say', 'save', 'money', 'give', 'take', 'wear', 'if', 'dress', 'prop', 'there', 'join', 'leave', 'loop'].includes(t) && !(t === 'say' && !L[j].vo)) continue; return 'play'; } return 'play'; }
+  after(L, j, dark) { for (; j < L.length; j++) { const t = L[j].t; if (dark && t === 'hour') continue; if (t === 'cut' || t === 'hold') return 'cut'; if (['time', 'black', 'card', 'credits', 'announce'].includes(t)) return 'black'; if (['fx', 'sfx', 'music', 'set', 'beat', 'say', 'save', 'money', 'give', 'take', 'wear', 'if', 'dress', 'prop', 'there', 'join', 'leave', 'loop'].includes(t) && !(t === 'say' && !L[j].vo)) continue; return 'play'; } return 'play'; }
   *holdShot() { while (this.shotT < (this.shotD || 0) && !this.skip) { this.shotT += 0; yield; } }
   *do_shot(s) { if (s.pre) { s.pre = 0; return; } if (!this.D.on) return; yield* this.holdShot(); this.D.shoot(s); this.shotT = 0; this.shotD = s.d || 0; const nx = this.nextStep; if (!s.d && (!nx || nx.t === 'shot')) this.shotD = 1.8; if (nx && nx.t === 'say') yield* this.pause(0.28); }
   *do_act(s) { if (s.pre) return; if (s.exit && !this.skip) yield* this.pause(0.1); this.D.act(s); if (s.enter) yield* this.pause(0.6); if (this.nextStep && this.nextStep.t !== 'shot' && this.nextStep.t !== 'act' && (s.pose || s.hug || s.lean)) yield* this.pause(0.55); }
@@ -186,10 +187,10 @@ export class Story {
     const nx = this.after(this.L, this.Li + 1); if (nx === 'play') { yield 0.2; this.ui.black(false, 1); }
   }
   snowy() { const i = ALL.indexOf(this.cur); return i >= ALL.indexOf('c18') && i <= ALL.indexOf('c20'); }
-  *do_black(s) { if (!this.ui.isBlack) { this.ui.black(true, 1); } yield* this.pause(+(s.a[0] || 2)); if (this.D.on && this.D.stage) this.back(this.D.stage); if (this.after(this.L, this.Li + 1) === 'play') this.ui.black(false, 1); }
+  *do_black(s) { if (!this.ui.isBlack) { this.ui.black(true, 1); } yield* this.pause(+(s.a[0] || 2)); if (this.D.on && this.D.stage) this.back(this.D.stage); if (this.after(this.L, this.Li + 1, true) === 'play') { const n = this.L[this.Li + 1]; if (!n || n.t !== 'hour') this.ui.black(false, 1); } }
   *do_card(s) { if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.7; } this.ui.card(s.text); yield* this.pause(2.8); this.ui.card(); yield* this.pause(0.8); if (this.after(this.L, this.Li + 1) === 'play') this.ui.black(false, 0.9); }
   *do_announce(s) { this.snd.sfx('chime'); this.ui.sub('', '#fff', s.text); yield* this.pause(lenOf(s.text)); this.ui.sub(); }
-  *do_hour(s) { this.g.tod.hours = +s.a[0]; this.g.lightT = 0; this.g.envT = 99; }
+  *do_hour(s) { if (s.a[0][0] === '+') this.g.tod.skip(+s.a[0]); else this.g.tod.hours = +s.a[0]; this.g.lightT = 0; this.g.envT = 99; }
   *do_sfx(s) { if (!this.skip) this.snd.sfx(s.a[0]); }
   *do_loop(s) { this.snd.loop(s.a[0], s.a[1] !== 'off'); }
   *do_music(s) { this.snd.music(s.a[0]); }
@@ -211,6 +212,8 @@ export class Story {
   recarry() { const k = Object.keys(this.carried)[0]; if (k) this.carry(k, true); }
   *do_join(s) { for (const id of s.a.join(',').split(',')) this.join(id); }
   *do_leave(s) { for (const id of s.a.join(',').split(',')) this.leave(id); }
+  *do_with(s) { this.friends.along(s.a[0]); yield; }
+  *do_bye(s) { yield* this.friends.bye(s.a[0]); }
   *do_passenger(s) { this.rider = s.a[0] === 'off' ? null : s.a[0]; }
   *do_pace(s) { this.pace = +s.a[0]; }
   *do_there() {}
@@ -405,7 +408,7 @@ export class Story {
   // ---------------------------------------------------------------- people one may meet in free time
   openMoments() { const S = this.st, n = S.done.length, i = (m) => (m ? ALL.indexOf(m) : 99); return MOMENTS.filter((m) => !S.mo.includes(m.id) && n > i(m.after) && (S.ended ? false : n <= i(m.before))).map((m) => ({ m, place: PLACES[m.at], who: (m.steps.find((s) => s.t === 'cut') || { who: [] }).who[0] })); }
   inHours(m) { let h = this.g.tod.hours; const a = m.from ?? 0, b = m.to ?? 24; return (h >= a && h < b) || (h + 24 >= a && h + 24 < b); }
-  meet(id) { const e = this.openMoments().find((q) => q.m.id === id); if (!e || !this.canGoOn) return; this.dealers.clear(); this.sitters.clear(); this.co = new Co(this.toMoment(e)); }
+  meet(id) { const e = this.openMoments().find((q) => q.m.id === id); if (!e || !this.canGoOn) return; this.friends.clear(); this.dealers.clear(); this.sitters.clear(); this.co = new Co(this.toMoment(e)); }
   *toMoment(e) {
     const g = this.g, W = this.D.at(e.m.at); if (!this.inHours(e.m)) { this.ui.black(true, 0.6); yield 0.7; const a = e.m.from ?? 0; if (g.tod.hours > a % 24) g.tod.day++; g.tod.hours = (a % 24) + 0.4; g.weather.auto = true; g.weather.follow(g.tod, true); g.envT = 99; yield 0.7; this.ui.black(false, 0.9); } this.setGoal(e.m.at); this.ui.objective('Meet ' + (CAST[e.who] ? CAST[e.who].name : 'them')); const c = e.m.steps.find((s) => s.t === 'cut'); let T = null; this.voice.load('x');
     for (;;) { const P = g.player.pos, d = hypot(P.x - W.gx, P.z - W.gz); this.moveGoal(); if (!T && d < 75) { T = this.D.open(c.place, c.form, c.who); this.D.before(T, c.steps); } this.ui.dist(d > 14 ? d : null); if (this.here()) break; yield; }
@@ -418,7 +421,7 @@ export class Story {
     const I = g.input, inC = this.D.on; if (inC && !this.ui.opts && !this.holding) { const h = I.down('Space'); if ((I.pressed('KeyE') || I.pressed('Enter') || I.pressed('Space')) && !g.hud.open) this.nextLine = true; if (h) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1 && !this.skip) { this.skip = true; this.voice.stop(); this.ui.sub(); } } else this.skipK = max(0, this.skipK - dt * 3); if (I.justPressed.size) this.holdHint = 2.6; this.holdHint -= dt; this.ui.skip(!!this.inCut && (this.holdHint > 0 || h), this.skipK); } else if (this.ui.q('.crs').classList.contains('on')) { if (I.down('Space')) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1) this.skip = true; } else this.skipK = 0; } else { this.skipK = 0; this.ui.skip(false); if (!inC && I.pressed('Enter')) this.nextLine = true; }
     this.shotT = (this.shotT || 0) + dt; this.focus = null; if (this.useAt && this.goal && !inC && !g.hud.open) { const P = g.player.pos, u = this.useAt; if (u.label && hypot(P.x - u.x(), P.z - u.z()) < u.r && abs(P.y - u.y()) < 2.4) this.focus = { label: u.label, fn: u.fn }; }
     if (this.co) { this.co.tick(dt); if (this.co && this.co.done) this.co = null; }
-    if (this.side2 && !this.co) { this.side2.tick(dt); if (this.side2.done) this.side2 = null; } this.dealers.update(dt); this.sitters.update(dt); this.habit.update(dt);
+    if (this.side2 && !this.co) { this.side2.tick(dt); if (this.side2.done) this.side2 = null; } this.dealers.update(dt); this.sitters.update(dt); this.friends.update(dt); this.habit.update(dt);
     if (this.titleT !== undefined && this.titleOf && !this.ui.isBlack) { this.titleT -= dt; if (this.titleT < 0 && !this.titleOn) { this.titleOn = true; this.ui.title('', this.titleOf); } if (this.titleT < -3.4) { this.ui.title(); this.titleOn = false; this.titleT = undefined; } }
     this.follow(dt); this.D.update(dt, this.t); this.voice.update();
     // stages one has walked away from

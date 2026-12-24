@@ -113,6 +113,8 @@ export const CAST = {
   // two on their round
   cop1: { name: '', sex: 0, h: 0.95, hair: ['crop', '#1e1c1c'], gait: [0.5, 0.4, 0.4, 0.4, 0.3, 0.4, 0.5], face: { sex: 0, seed: 455, eye: 3, brow: [2.6, 0], tint: 'd8ac90' }, outfit: wear('cop1', { outer: ['pvest', ['26304a']], top: ['shirtc', ['8fa8c8']], bottom: ['slacks', ['26304a']], shoes: ['low', ['1c1c1e', '1c1c1e']], hat: ['cap', ['26304a']] }) },
   cop2: { name: '', sex: 1, h: 0.89, hair: ['pony', '#241c1c'], gait: [0.5, 0.4, 0.4, 0.4, 0.3, 0.4, 0.5], face: { sex: 1, seed: 466, eye: 1, brow: [2, 0], tint: 'e4bca2' }, outfit: wear('cop2', { outer: ['pvest', ['26304a']], top: ['shirtc', ['8fa8c8']], bottom: ['slacks', ['26304a']], shoes: ['low', ['1c1c1e', '1c1c1e']], hat: ['cap', ['26304a']] }) },
+  // the man with the bean buns
+  stall: { name: '', sex: 0, h: 0.9, hair: ['crop', '#8f8a84'], gait: [0.4, 0.4, 0.3, 0.5, 0.4, 0.4, 0.4], face: { sex: 0, seed: 389, shape: { fat: 0.25, jaw: 0.2, noseW: 0.25, tilt: -0.5 }, eye: 3, age: 1, stubble: 0.5, brow: [2.8, -0.5], tint: 'd0a080' }, outfit: wear('stall', { outer: ['vest', ['2b3c63']], top: ['ls', ['e8e4da']], bottom: ['slacks', ['3a3f4a']], shoes: ['clog', ['3a3a3c']], hat: ['bandana', ['f2efe6']] }) },
   x1: { name: '', sex: 1, h: 0.87, hair: ['long', '#2a2024'], face: { sex: 1, seed: 401, eye: 1, lash: 0.6, blush: 0.4, tint: 'eac4ae' }, outfit: wear('x1', { outer: ['bomber', ['2a2a30', 'b04a6a']], top: ['tee', ['e8e4dc']], bottom: ['baggy', ['3a3a44']], shoes: ['plats', ['1c1c20', 'e8e4dc']] }) },
   x2: { name: '', sex: 0, h: 0.94, hair: ['twoblock', '#c8b088', '#e8dcb8'], face: { sex: 0, seed: 412, eye: 0, brow: [2.2, 0.4], tint: 'dfb698' }, outfit: wear('x2', { outer: ['hoodie', ['a8483a', 'e8dcc4'], { f: 'wash' }], bottom: ['cargo', ['5a5a48']], shoes: ['skate', ['2a2a2c', 'e8e4dc']] }) },
   x3: { name: '', sex: 1, h: 0.86, hair: ['bob', '#7a8fb8', '#b8c8e4'], face: { sex: 1, seed: 423, eye: 2, lash: 0.5, blush: 0.5, tint: 'ebc6b0' }, outfit: wear('x3', { outer: ['cardi', ['e0c8d8'], { f: 'wool' }], top: ['tee', ['3a4a6a']], bottom: ['sweat', ['6a7088']], shoes: ['low', ['f0eee8', '7a8fb8']] }) },
@@ -155,6 +157,8 @@ export const DRESS = {
   hurt: { alex: { off: ['hat'], face: { bruise: 1, tired: 0.8 }, outfit: wear('alexh', { outer: ['jacket', ['4a4a44'], { f: 'wash' }] }) } },
   ward: { alex: { off: ['hat', 'outer', 'shoes'], face: { bruise: 1, tired: 0.8 }, outfit: wear('alexw', { top: ['tee', ['c8d8d8']] }) } },
   trip: { alex: { off: ['hat'], face: { bruise: 2, tired: 0.6 }, outfit: wear('alexs', { outer: ['hoodie', ['5a6a7a']], shoes: ['skate', ['c9c2b2', '3c5a48'], { f: 'suede' }] }) } },
+  // Alex again in the summer, brown from outside
+  home: { alex: { off: ['hat', 'outer'], face: { tired: 0.15, tint: 'dfb08c' }, outfit: wear('alexhome', { top: ['tee', ['e8e2d2', '3c5a48'], { g: [['racing', '3c5a48', 'chest']], f: 'wash' }] }) } },
   // Jun: without his coat in the rain; without shoes; with an apron, on a stool
   low: { jun: { off: ['shoes'], face: { tired: 1, stubble: 0.95, tint: 'c99a80' }, hair: ['shag', '#1a1718'], outfit: wear('junl', { outer: ['blazer', ['4a4a4c'], { f: 'wash' }] }) } },
   cook: { jun: { off: ['outer'], face: { tired: 0.3 }, outfit: wear('junc', { outer: ['vest', ['f0ece2']], top: ['shirt', ['f0eee8']], shoes: ['clog', ['3a3a3c']] }) } },

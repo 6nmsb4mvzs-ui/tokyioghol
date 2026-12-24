@@ -18,7 +18,7 @@ export const PLACES = {
   // ---- act 1
   wake: S(372.4, 0.29, -1315, 1.57, { name: 'Kita-Futō', lamp: ['#9fd0ff', 2.4] }),
   yanaka: S(114.2, 5.63, -1061, 1.57, { name: 'Small shrine, Yanaka', r: 9, set: [['slab', { w: 2.3 }], ['teas', {}, 0.6, -0.12, 0, 0.16], ['lamp', { x: 0.35, y: 2.45, z: -0.35, c: '#ffb070', i: 9, r: 6 }]] }),
-  yanakafood: S(153, 0.63, -967.7, 0, { name: 'Food stalls, Yanaka', r: 6 }),
+  yanakafood: S(43, 10.32, -1061.6, 4.71, { name: 'The bun stall, Yanaka', r: 8, set: [['yatai', {}, -0.1, -1.5]], marks: { side: { stall: [-0.15, -2.12, 0], 0: [0.42, 0.1, -1.0], kai: [-0.45, 0.2, 1.0] } } }),
   flat: { home: 1, name: 'Your flat, Kōenji', set: [['plant', {}, 0.5, -0.5]] },
   aquarium: S(-532.4, 3.16, -752, -1.57, { name: 'The Aquarium', r: 11, set: [['screen', {}, 0, -2.55], ['vent', {}, 0, -0.15], ['slab', {}, -1.9, -0.3], ['slab', {}, 1.9, -0.3]], marks: { ring: { 0: [-0.95, 0.35, 1.1], 1: [0.95, 0.5, -1.2], 2: [0.15, -0.1, 0.1, 0.22], kai: [0.2, 1.25, 2.9] }, standsit: { 0: [0, -0.1, 0, 0.22], 1: [0.25, 0.75, 3.0], kai: [-1.0, 0.75, 2.3], mio: [1.25, 1.0, -2.3] } } }),
   florist: { room: [-239.3, -683], x: -244.8, z: -678, yaw: 0, name: 'Night florist', set: [['buckets']], marks: { face: { 0: [0.15, -0.55, 0.1], kai: [-0.25, 0.75, 3.0] } } },
