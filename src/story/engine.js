@@ -367,8 +367,10 @@ export class Story {
   }
   // behind the curtain: everybody dressed, and the city round the place (or outside its window) built
   *there(T, who) {
-    const g = this.g, W = T.W, at = T.view ? T.view.at : W.studio && !T.ride ? null : T.ride ? { x: W.gx, z: W.gz } : { x: W.x, z: W.z }; let ok = false, t = 0, n = 0; Promise.all(who.map((w) => { const a = this.D.get(w); return a && a.ready; })).then(() => { ok = true; });
-    this.ahead = at; g.world.rush = !!at; while (t < 12 && (!ok || (at && (n++ < 2 || g.world.gap < 130) && t < 6))) { t += this.dt; yield; } this.ahead = null; g.world.rush = false;
+    const g = this.g, W = T.W, at = T.view ? T.view.at : W.studio && !T.ride ? null : T.ride ? { x: W.gx, y: W.gy, z: W.gz } : { x: W.x, y: W.y, z: W.z }; let ok = false, t = 0, n = 0; Promise.all(who.map((w) => { const a = this.D.get(w); return a && a.ready; })).then(() => { ok = true; });
+    this.ahead = at; this.aheadN = 0; g.world.rush = !!at; g.interiors.scanT = 0; while (t < 12 && (!ok || (at && (n++ < 2 || g.world.gap < 130 || g.interiors.due(9)) && t < 6))) { t += this.dt; yield; }
+    // (the street stays loaded until the camera stands in it: only then does it know what is in the way)
+    this.aheadN = 40; g.world.rush = false;
   }
   *curtain(place, form, who, shot) { const D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } const T = D.open(place, form, who); D.shoes(T, [...who, 'kai']); yield* this.there(T, who); D.begin(T, form, who); if (shot) { D.shoot({ k: shot, who: [] }); this.ui.black(false, 0.7); } yield; }
 
@@ -412,7 +414,7 @@ export class Story {
 
   // ---------------------------------------------------------------- every frame
   update(dt) {
-    this.dt = dt; this.t += dt; const g = this.g; g.storyT = this.t; this.D.home(); if (!this.active) { this.D.update(dt, this.t); return; }
+    this.dt = dt; this.t += dt; const g = this.g; g.storyT = this.t; if (this.aheadN && !--this.aheadN) this.ahead = null; this.D.home(); if (!this.active) { this.D.update(dt, this.t); return; }
     const I = g.input, inC = this.D.on; if (inC && !this.ui.opts && !this.holding) { const h = I.down('Space'); if ((I.pressed('KeyE') || I.pressed('Enter') || I.pressed('Space')) && !g.hud.open) this.nextLine = true; if (h) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1 && !this.skip) { this.skip = true; this.voice.stop(); this.ui.sub(); } } else this.skipK = max(0, this.skipK - dt * 3); if (I.justPressed.size) this.holdHint = 2.6; this.holdHint -= dt; this.ui.skip(!!this.inCut && (this.holdHint > 0 || h), this.skipK); } else if (this.ui.q('.crs').classList.contains('on')) { if (I.down('Space')) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1) this.skip = true; } else this.skipK = 0; } else { this.skipK = 0; this.ui.skip(false); if (!inC && I.pressed('Enter')) this.nextLine = true; }
     this.shotT = (this.shotT || 0) + dt; this.focus = null; if (this.useAt && this.goal && !inC && !g.hud.open) { const P = g.player.pos, u = this.useAt; if (u.label && hypot(P.x - u.x(), P.z - u.z()) < u.r && abs(P.y - u.y()) < 2.4) this.focus = { label: u.label, fn: u.fn }; }
     if (this.co) { this.co.tick(dt); if (this.co && this.co.done) this.co = null; }

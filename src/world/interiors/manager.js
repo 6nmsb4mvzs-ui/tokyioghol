@@ -319,9 +319,10 @@ export class Interiors {
     const p = player.pos;
     this._dt = dt;
     this.scanT -= dt;
-    if (this.scanT <= 0) { this.scanT = 0.25; this.scanDyn(p.x, p.y, p.z); this.scan(p.x, p.y, p.z); }
+    if (this.scanT <= 0) { this.scanT = 0.25; const A = this.g.story && this.g.story.ahead, q = A && A.y !== undefined ? A : p; this.scanDyn(q.x, q.y, q.z); this.scan(q.x, q.y, q.z); }
     // build the nearest unbuilt venue, one phase of it per frame
-    if (this.job) this.stepJob();
+    // (behind a curtain there is time for more)
+    if (this.job) { const t0 = performance.now(); do this.stepJob(); while (this.job && this.g.world.rush && performance.now() - t0 < 25); }
     else if (this.ride && !this.built.has(this.ride.dest.id)) { const v = this.ride.dest; this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 }; this.stepJob(); }
     else for (let k = 0; k < this.near.length && k < KEEP; k++) {
       const [d, v] = this.near[k];
@@ -347,6 +348,8 @@ export class Interiors {
     this.stats.open = this.open.size; this.stats.built = this.built.size;
   }
 
+  // is a room this close still to be built
+  due(r) { for (let k = 0; k < this.near.length && k < KEEP; k++) { const [d, v] = this.near[k]; if (d > r) return false; if (!this.built.has(v.id) && !(v.dyn && d > DYN_BUILD)) return true; } return false; }
   // venues around the player, nearest first
   scan(x, y, z) {
     const c = this.city, g = c.chunkGrid, out = [];

@@ -59,7 +59,7 @@ function shoe(k, M, l, w, x, side, z = 0) {
 export const SETS = {
   bench(k) { const W = mat('#8a6a48'), I = mat(IRON, { metalness: 0.6, roughness: 0.5 }); for (let i = 0; i < 4; i++) k.box(W, 1.5, 0.032, 0.085, 0, 0.44, -0.13 + i * 0.1); for (let i = 0; i < 3; i++) k.box(W, 1.5, 0.08, 0.028, 0, 0.6 + i * 0.105, -0.22 - i * 0.022, 0.01, 0, -0.2); for (const s of [-1, 1]) { k.box(I, 0.05, 0.42, 0.045, s * 0.62, 0.21, 0.14); k.box(I, 0.05, 0.42, 0.045, s * 0.62, 0.21, -0.16); k.box(I, 0.05, 0.05, 0.42, s * 0.62, 0.41, 0); k.box(I, 0.045, 0.44, 0.035, s * 0.62, 0.65, -0.25, 0.01, 0, -0.2); } },
   postbox(k) { const R = mat('#b8342a', { roughness: 0.45 }), D = mat('#7c201a'); k.box(mat('#8a8c8c', { roughness: 0.8 }), 0.42, 0.07, 0.36, 0, 0.035, 0, 0.012); k.cyl(R, 0.065, 0.065, 0.56, 0, 0.34, 0, 16); k.box(R, 0.44, 0.56, 0.36, 0, 0.9, 0, 0.04); k.box(R, 0.47, 0.05, 0.39, 0, 1.19, 0, 0.02); for (const x of [-0.105, 0.105]) { k.box(D, 0.17, 0.075, 0.03, x, 1.06, 0.175, 0.01); k.box(mat('#1a0c0a'), 0.145, 0.028, 0.006, x, 1.055, 0.19, 0); } k.box(mat('#efe9dc'), 0.3, 0.13, 0.006, 0, 0.88, 0.181, 0.004); for (let i = 0; i < 4; i++) k.box(mat('#6a6a6a'), 0.24, 0.006, 0.003, 0, 0.92 - i * 0.025, 0.1855, 0); },
-  slab(k) { k.box(mat(CONC, { roughness: 0.95 }), 1.7, 0.16, 0.36, 0, 0.08, -0.06, 0.015); },
+  slab(k) { k.box(mat(CONC, { roughness: 0.95 }), k.o.w || 1.7, 0.16, 0.36, 0, 0.08, -0.06, 0.015); },
   wall(k) { const C = mat('#97948c', { roughness: 0.95 }); k.box(C, 3.2, 0.7, 0.34, 0, 0.35, -0.1, 0.02); k.box(mat('#a8a59c', { roughness: 0.9 }), 3.26, 0.045, 0.42, 0, 0.7, -0.1, 0.012); },
   // Tomoe's table by the van: the pot on its burner, cups, a lamp on a pole, crates to sit on
   soup(k) {

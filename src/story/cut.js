@@ -233,7 +233,7 @@ export class Director {
     }
     const O = (k) => (typeof s[k] === 'string' ? this.get(s[k]) : null);
     for (const i of [0, 1]) { const g = s['grab' + i]; if (g === 'none') { if (a.grabs && a.grabs[i]) a.grabs[i].stop(); } else if (g) { const [q, how] = String(g).split(':'), c = q.split(',').map(Number); new Grab(this, a, i, this.w(T.W, c[0], c[2], c[1], v3(0, 0, 0)), how); } }
-    if (s.push) new Push(this, a, +s.push); if (s.put) { const q = String(s.put).split(',').map(Number); new Put(this, a, this.w(T.W, q[0], q[2], q[1], v3(0, 0, 0))); } if (s.hug === 'none') this.part(a); else if (s.touch) { const [nm, wh, tt] = String(s.touch).split(':'); this.touch(a, this.get(nm) || this.cast().find((b) => b !== a), wh || 'shoulder', tt === undefined ? 0 : +tt); } for (const k of ['hug', 'lean', 'hands', 'kiss']) if (s[k]) this.together(k, a, O(k) || this.cast().find((b) => b !== a));
+    if (s.push) new Push(this, a, +s.push); if (s.put) { const q = String(s.put).split(',').map(Number); new Put(this, a, this.w(T.W, q[0], q[2], q[1], v3(0, 0, 0))); } if (s.hug === 'none') this.part(a); else if (s.touch) { const [nm, wh, tt] = String(s.touch).split(':'); this.touch(a, this.get(nm) || this.cast().find((b) => b !== a), wh || 'shoulder', tt === undefined ? 0 : +tt); } for (const k of ['hug', 'lean', 'hands', 'kiss']) if (s[k] && s[k] !== 'none') this.together(k, a, O(k) || this.cast().find((b) => b !== a));
     for (const k of ['read', 'eat', 'shake', 'hurt', 'wrap']) if (s[k] !== undefined) a.also(k, s[k] ? true : null);
     if (s.violin !== undefined) this.fiddle(a, s.violin);
     // (on the train: moves off with it)
@@ -330,7 +330,7 @@ export class Director {
   // a car of the traffic between the camera and them (or the camera in one)
   car(c, dx, dy, dz, d) {
     const X = this.g.traffic; if (!X) return false;
-    for (const L of [X.cars, X.nearSpots]) for (const q of L) { const ox = c.x - q.x, oz = c.z - q.z; if (!q.S || q.gone || q.y === undefined || abs(ox) + abs(oz) > d + 14 || (c.y > q.y + 2.6 && c.y + dy * d > q.y + 2.6)) continue; let t0 = 0, t1 = d; const fx = q.fx ?? sin(q.yaw), fz = q.fz ?? cos(q.yaw), A = [ox * fz - oz * fx, dx * fz - dz * fx, -q.S.hw - 0.25, q.S.hw + 0.25], B = [ox * fx + oz * fz, dx * fx + dz * fz, q.S.zMin - 0.25, q.S.zMax + 0.25], C = [c.y - q.y, dy, -0.3, (q.S.h || 1.5) + 0.1]; for (const [o, v, a, b] of [A, B, C]) { if (abs(v) < 1e-5) { if (o < a || o > b) { t0 = 1; t1 = 0; break; } } else { const u = (a - o) / v, w = (b - o) / v; t0 = max(t0, min(u, w)); t1 = min(t1, max(u, w)); } } if (t0 < t1) return true; }
+    for (const L of [X.cars, this.kerb || []]) for (const q of L) { const ox = c.x - q.x, oz = c.z - q.z; if (!q.S || q.gone || q.y === undefined || abs(ox) + abs(oz) > d + 14 || (c.y > q.y + 2.6 && c.y + dy * d > q.y + 2.6)) continue; let t0 = 0, t1 = d; const fx = q.fx ?? sin(q.yaw), fz = q.fz ?? cos(q.yaw), A = [ox * fz - oz * fx, dx * fz - dz * fx, -q.S.hw - 0.25, q.S.hw + 0.25], B = [ox * fx + oz * fz, dx * fx + dz * fz, q.S.zMin - 0.25, q.S.zMax + 0.25], C = [c.y - q.y, dy, -0.3, (q.S.h || 1.5) + 0.1]; for (const [o, v, a, b] of [A, B, C]) { if (abs(v) < 1e-5) { if (o < a || o > b) { t0 = 1; t1 = 0; break; } } else { const u = (a - o) / v, w = (b - o) / v; t0 = max(t0, min(u, w)); t1 = min(t1, max(u, w)); } } if (t0 < t1) return true; }
     return false;
   }
   // the stage's own things in the way
@@ -341,6 +341,8 @@ export class Director {
   // the best of many: C = [{ c: camera, s: how much it is wanted }], P: [[point, skip actors]] to be seen
   best(T, C, P, o = {}) {
     const col = this.g.collision, need = o.r || 0.2, L = [], tod = this.g.tod, sun = tod.sunDir, glare = !T.W.studio && !T.W.v && tod.elev > -1 && tod.elev < 26;
+    // (the cars at the kerb, standing where they stand)
+    this.kerb = null; if (!T.W.studio && !T.ride) { const X = this.g.traffic; this.kerb = X.spotsNear(T.W.x, T.W.z, 18, []); for (const q of this.kerb) if (q.S && !q.gone) X.spotPose(q); }
     for (const e of C) {
       const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; let hid = 0; for (const [p, skip] of P) { const b = this.sees(e.c, p, skip || [], T); s -= b; if (b > 1.5) hid++; } if (o.clear && hid) continue; if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
       // not straight into a low sun

@@ -17,7 +17,7 @@ const PI = Math.PI;
 export const PLACES = {
   // ---- act 1
   wake: S(372.4, 0.29, -1315, 1.57, { name: 'Kita-Futō', lamp: ['#9fd0ff', 2.4] }),
-  yanaka: S(114.2, 5.63, -1061, 1.57, { name: 'Small shrine, Yanaka', r: 9, set: [['slab'], ['teas', {}, 0.62, 0.32]] }),
+  yanaka: S(114.2, 5.63, -1061, 1.57, { name: 'Small shrine, Yanaka', r: 9, set: [['slab', { w: 2.3 }], ['teas', {}, 0.6, -0.12, 0, 0.16]] }),
   yanakafood: S(153, 0.63, -967.7, 0, { name: 'Food stalls, Yanaka', r: 6 }),
   flat: { home: 1, name: 'Your flat, Kōenji', set: [['plant', {}, 0.5, -0.5]] },
   aquarium: S(-532.4, 3.16, -752, -1.57, { name: 'The Aquarium', r: 11, set: [['screen', {}, 0, -2.55], ['vent', {}, 0, -0.15], ['slab', {}, -1.9, -0.3], ['slab', {}, 1.9, -0.3]], marks: { ring: { 0: [-0.95, 0.35, 1.1], 1: [0.95, 0.5, -1.2], 2: [0.15, -0.1, 0.1, 0.22], kai: [0.2, 1.25, 2.9] }, standsit: { 0: [0, -0.1, 0, 0.22], 1: [0.25, 0.75, 3.0], kai: [-1.0, 0.75, 2.3], mio: [1.25, 1.0, -2.3] } } }),
