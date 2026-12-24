@@ -14,6 +14,8 @@ const HINTS = {
   foot: `${K('P')} phone · ${K('Tab')} bag · ${K('E')} use · ${K('M')} map · ${K('V')} camera`,
   board: `${K('W')} push · ${K('Space')} trick · ${K('Tab')} bag: board away`,
   drive: `${K('W')} ${K('S')} drive, brake · ${K('A')} ${K('D')} steer · ${K('Space')} handbrake · ${K('Q')} horn · ${K('L')} lights · ${K('C')} cruise · ${K('E')} get out`,
+  cycle: `${K('W')} ${K('S')} ride, brake · ${K('A')} ${K('D')} steer · ${K('Shift')} harder · ${K('Q')} bell · ${K('E')} get off`,
+  scoot: `${K('W')} ${K('S')} throttle, brake · ${K('A')} ${K('D')} steer · ${K('Q')} horn · ${K('E')} get off`,
   ride: `${K('E')} get off at a stop · ${K('Tab')} bag · ${K('M')} map`,
 };
 
@@ -57,7 +59,7 @@ export class HUD {
     const fps = g.fpsText || '';
     if (fps !== this.fpsTxt) { this.fpsTxt = fps; $('fps').textContent = fps; }
     // what E would do now (doors, seats, counters, machines, cars, trains)
-    const f = !this.open && g.started && !(g.checkout && g.checkout.active) ? g.story && g.story.cellar ? g.story.focus : (g.story && g.story.focus) || (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) || (g.talk && g.talk.focus) : null;
+    const f = !this.open && g.started && !(g.checkout && g.checkout.active) ? g.story && g.story.cellar ? g.story.focus : (g.story && g.story.focus) || (g.cycles && g.cycles.focus) || (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) || (g.talk && g.talk.focus) : null;
     const pl = f ? f.label : '';
     if (pl !== this.promptLabel) {
       this.promptLabel = pl;
@@ -77,7 +79,7 @@ export class HUD {
   drawHints(g) {
     let k = '';
     if (g.started && !this.open && !this.hintsOff && !(g.wheel && g.wheel.isOpen) && !(g.lift && g.lift.isOpen) && !(g.checkout && g.checkout.active)) {
-      k = g.traffic && g.traffic.drive ? 'drive' : g.transit && g.transit.ride ? 'ride' : g.player.anim.board.active ? 'board' : 'foot';
+      k = g.traffic && g.traffic.drive ? 'drive' : g.cycles && g.cycles.on ? g.cycles.on.moto ? 'scoot' : 'cycle' : g.transit && g.transit.ride ? 'ride' : g.player.anim.board.active ? 'board' : 'foot';
     }
     if (k === this.hintKey) return;
     this.hintKey = k;

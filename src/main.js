@@ -37,6 +37,7 @@ import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
 import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
+import { Cycles } from './world/cycles.js';
 import { Wildlife } from './world/wildlife/system.js';
 import { ParkAnimals } from './world/park/animals.js';
 import { Closet } from './world/npc/closet.js';
@@ -156,6 +157,7 @@ class Game {
     this.transit = new Transit(this);
     // road traffic, and the cars parked at the kerb the player can drive
     this.traffic = new Traffic(this);
+    this.cycles = new Cycles(this);
     // stray cats, dogs and city birds, living where they are found (nothing to do with them)
     this.wildlife = new Wildlife(this);
     // the people of the city: walking its pavements, browsing, sitting, crossing, in groups
@@ -183,6 +185,7 @@ class Game {
     this.envKey = null;
     // restore the last session
     const st = this.loadJSON('tokyo.state', null);
+    this.cycles.prepare(st && st.bikes);
     this.player.safeSpot = (x, z) => this.safeSpot(x, z);
     // saved inside a venue: back in the same room (checked against the venue's box)
     const sv = st && st.venue !== null && st.venue !== undefined ? this.interiors.resolve(st.venue) : null;
@@ -204,6 +207,7 @@ class Game {
     this.player.teleport(this.player.pos.x, this.player.pos.z);
     // the player's car where it was left (or with the player in it), the traffic round them
     if (st && st.car && !this.restoreIn) this.traffic.restore(st.car);
+    this.cycles.restore();
     this.traffic.prewarm();
     if (this.restoreIn) {
       // build and open the venue first so its floor and furniture are there to stand on
@@ -307,7 +311,7 @@ class Game {
     // inside a venue the height and the venue are kept too (a room on an upper floor)
     const venue = !at && I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
     const car = this.traffic ? this.traffic.save() : null;
-    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, snow: Math.round(this.weather.cover * 100) / 100, car })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, snow: Math.round(this.weather.cover * 100) / 100, car, bikes: this.cycles ? this.cycles.save() : undefined })); } catch (e) { /* ignore */ }
   }
 
   applyPreset(name) {
@@ -369,6 +373,7 @@ class Game {
     if (this.interiors && this.interiors.seated) this.interiors.standUp(this.player);
     if (this.transit) this.transit.leave();
     if (this.traffic) this.traffic.leave();
+    if (this.cycles) this.cycles.leave();
     // snap to the nearest street corner that is dry and clear
     let best = null, bd = Infinity;
     if (!exact) for (const n of this.city.nodes) {
@@ -409,12 +414,13 @@ class Game {
       // and the traffic
       TR.update(dt);
       TF.update(dt);
+      if (!warm) this.cycles.update(dt);
       // the selection wheels take their keys (and the mouse, while one is open) first
       if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.bagUse.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); }
       // no rain on the player indoors (a venue, a train, a bus, a car)
       const cel = this.collision.cellar = this.story.cellar || null;
       this.player.update(dt, this.camera, cel ? 0 : this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK))); this.collision.cellar = null;
-      if (TF.drive && !this.player.shot) TF.crash.shake(this.camera);
+      if ((TF.drive || this.cycles.on || this.cycles.fallen) && !this.player.shot) TF.crash.shake(this.camera);
       TR.after(dt);
       TF.after(dt);
       this.wildlife.update(dt); this.parkAnimals.update(dt);
@@ -433,6 +439,7 @@ class Game {
       // front; walking off a seat stands up
       if (this.input.pressed('KeyE') && !this.hud.open && !warm) {
         if (this.story.use()) { /* the story's */ }
+        else if (this.cycles.focus) { const t = this.cycles.use(); if (t) this.hud.note(t); }
         else if (TF.focus) { const t = TF.use(); if (t) this.hud.note(t); }
         else if (TR.focus) { const t = TR.use(); if (t) this.hud.note(t); }
         else if (!I.focus && this.street.focus) { const t = this.street.use(); if (t) this.hud.note(t); }

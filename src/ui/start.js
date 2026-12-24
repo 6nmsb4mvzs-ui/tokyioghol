@@ -30,7 +30,7 @@ export class StartScreen {
   }
   pick(i) { this.sel = i; this.items.forEach((q, k) => q.b.classList.toggle('on', k === i)); }
   go(fresh) {
-    if (!this.on || this.leaving) return; this.leaving = true; const g = this.g, S = g.story, first = fresh || (!S.begun && !S.st.free && !S.st.ended); if (fresh) { S.reset(); if (g.traffic.drive) g.traffic.leave(); if (g.interiors.seated) g.interiors.standUp(g.player); } g.audio.start(); g.audio.setVolume(g.settings.volume); g.input.requestLock(true);
+    if (!this.on || this.leaving) return; this.leaving = true; const g = this.g, S = g.story, first = fresh || (!S.begun && !S.st.free && !S.st.ended); if (fresh) { S.reset(); if (g.traffic.drive) g.traffic.leave(); if (g.cycles) g.cycles.reset(); if (g.interiors.seated) g.interiors.standUp(g.player); } g.audio.start(); g.audio.setVolume(g.settings.volume); g.input.requestLock(true);
     S.ui.black(true, first ? 1.6 : 0.7); setTimeout(() => { this.on = false; this.leaving = false; this.eye = null; g.player.shot = null; document.body.classList.remove('title'); g.begin(); S.start(); }, first ? 1700 : 800);
   }
   // the camera: a slow turn over the roofs

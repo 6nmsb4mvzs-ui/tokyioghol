@@ -196,9 +196,9 @@ export class Animator {
           const u = Math.sin(Math.PI * sstep(0, fo, this.emoteOut));
           Q.sx += 0.45 * u; Q.cx += 0.12 * u; Q.nx -= 0.2 * u;
         }
-        P.blend(Q, w);
+        P.blend(Q, w); this.rideW = this.emote === 'ride' && this.rider && this.rider.c ? w : 0;
       }
-    }
+    } else this.rideW = 0;
     // ====== umbrella, phone, cigarette; drinks, food, headphones (over a seat or a lean too)
     this.gear.pose(P, s);
     this.items.pose(P, s);
@@ -248,7 +248,7 @@ export class Animator {
       const lat = clamp(ax, -12, 12) + (air ? 0 : clamp(v * turnRate, -8, 8) * 0.3);
       this.tlV += (lat * 0.6 - this.tl * 150 - this.tlV * 12) * h;
       this.tl = clamp(this.tl + this.tlV * h, -0.08, 0.08);
-      const k = riding || this.emote === 'drive' ? 0.5 : 1;
+      const k = riding || this.emote === 'drive' ? 0.5 : this.rideW > 0 ? 0.25 : 1;
       P.sx += this.ts * 0.6 * k; P.cx += this.ts * 0.6 * k; P.nx -= this.ts * 0.3 * k;
       P.u0y -= this.ts * 0.15 * k; P.u1y -= this.ts * 0.15 * k;
       P.sz += this.tl * 0.5 * k; P.cz += this.tl * 0.5 * k; P.nz -= this.tl * 0.5 * k; P.ez -= this.tl * 0.3 * k;
@@ -269,7 +269,10 @@ export class Animator {
     // lean into turns, and with acceleration
     const leanT = air ? 0 : B.riding ? clamp(-turnRate * v * 0.032, -0.38, 0.38) : clamp(-turnRate * v * 0.022, -0.3, 0.3);
     if (B.riding) { P.ny += clamp(turnRate * 0.06, -0.15, 0.15); P.ey += clamp(turnRate * 0.08, -0.2, 0.2); }
-    this.lean = damp(this.lean, leanT, 6, dt);
+    // (on a bicycle: the lean is the bike's, and the hands go back to the grips wherever the
+    // shoulders went)
+    const rw = this.rideW || 0; if (rw > 0) { this.lean = this.rider.lean; if (rw < 1) Q.arm[0].copy(P.arm[0]), Q.arm[1].copy(P.arm[1]); this.rider.hands(P, rw); if (rw < 1) for (const i of [0, 1]) { Q.arm[i].blend(P.arm[i], rw); P.arm[i].copy(Q.arm[i]); } }
+    else this.lean = damp(this.lean, leanT, 6, dt);
     this.apply(P, s, dt, turnRate);
   }
 
@@ -671,6 +674,8 @@ export class Animator {
       P.foot(1, 0.13, lerp(ANKLE, fy, d), lerp(0, 0.2, d), 0, 0.12, 1 - d);
       P.k0 = P.k1 = 0.25;
       for (const i of [0, 1]) { armIKRoot(P, P.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.15, hipY + 0.06, 0.08, 1, 0, -0.5, 0, 0, -0.3, [-0.2, -1, 0.3]); P.arm[i].g = 0.3; }
+    } else if (name === 'ride') {
+      if (this.rider) this.rider.pose(P, t);
     } else if (name === 'drive') {
       // at the wheel: a low seat, the legs forward to the pedals, both hands on the rim at ten
       // to two, turning with it (driveAt: seat height, the wheel's centre from the feet point,
@@ -798,9 +803,9 @@ export class Animator {
     const L = c.fig.lift, on = this.board.active, sat = !!s.seat || !!s.car || this.emote === 'sit';
     this.soleK = damp(this.soleK || 0, on || sat ? 1 : 0, 9, dt);
     c.root.position.set(s.x, s.y + L * (1 - this.soleK) * SCALE, s.z);
-    const tilt = qE(_q1, 0, 0, this.lean);
+    const rd = this.rideW > 0, tilt = rd ? this.rider.tilt(_q1) : qE(_q1, 0, 0, this.lean);
     c.root.quaternion.setFromEuler(_e.set(0, s.facing, 0)).multiply(tilt);
-    const tiltI = this.board.active ? tilt.identity() : tilt.invert();
+    const tiltI = this.board.active || rd ? tilt.identity() : tilt.invert();
     // keep planted feet reachable: lower the hips when a contact foot is too far
     const qh = qE(this._qh, P.hrx, P.hry, P.hrz);
     const hip = this._hip.set(P.hx, HIP_Y + P.hy + (on ? L * this.soleK : 0), P.hz);
@@ -924,6 +929,7 @@ export const EMOTES = {
   rail: { loop: true, fadeIn: 0.6, fadeOut: 0.45 },
   chair: { loop: true, fadeIn: 0.6, fadeOut: 0.45 },
   drive: { loop: true, fadeIn: 0.35, fadeOut: 0.3 },
+  ride: { loop: true, fadeIn: 0.3, fadeOut: 0.35 },
   selfie: { loop: true, fadeOut: 0.75 },
   stretch: { loop: false, dur: 4.4 },
   squat: { loop: true, fadeIn: 0.8, fadeOut: 0.8 },

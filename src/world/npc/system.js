@@ -324,6 +324,7 @@ export class People {
       const sp = V === T.drive ? (V.u || 0) : 0;
       for (let k = 0; k < 4; k++) { const z = S.zMin + r + (S.zMax - S.zMin - 2 * r) * k / 3; add(V.x + fx * z, V.y || 0, V.z + fz * z, r, fx * sp, fz * sp, 'car'); }
     }
+    const Cy = this.g.cycles; if (Cy && pl) for (const V of Cy.on ? [...Cy.left, Cy.on] : Cy.left) { if (Math.abs(V.x - pl.pos.x) > 80 || Math.abs(V.z - pl.pos.z) > 80) continue; const fx = Math.sin(V.yaw), fz = Math.cos(V.yaw); for (const z of [-0.45, 0.45]) add(V.x + fx * z, V.y || 0, V.z + fz * z, 0.36, fx * V.u, fz * V.u, 'car'); }
     if (T && T.crash && pl) for (const B of T.crash.B) { const S = B.S, fx = Math.sin(B.yaw), fz = Math.cos(B.yaw), r = S.hw + 0.05; if (Math.abs(B.x - pl.pos.x) < 80 && Math.abs(B.z - pl.pos.z) < 80) for (let k = 0; k < 4; k++) { const z = S.zMin + r + (S.zMax - S.zMin - 2 * r) * k / 3; add(B.x + fx * z, B.y, B.z + fz * z, r, B.vx, B.vz, 'car'); } }
     this.nObst = n;
   }
@@ -949,7 +950,7 @@ export class People {
   // ------------------------------------------------------------------ dangers
   // the player's car coming at people, fast
   threats() {
-    const T = this.g.traffic, d = T && T.drive;
+    const T = this.g.traffic, d = (T && T.drive) || (this.g.cycles && this.g.cycles.on);
     this.car = null; this.fast.length = 0;
     // (the ones making off from a meet)
     if (T && T.meets) { const P = this.camPos(); for (const L of [T.meets.actors, T.cars]) for (const c of L) if ((c.rush || c.role === 'leave') && c.v > 2 && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 80) this.fast.push({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, v: c.v, hw: c.S.hw, len: 2.4 }); }
@@ -958,7 +959,7 @@ export class People {
     if (!d) { if (this.fast.length) this.car = this.fast[0]; return; }
     const sp = Math.abs(d.u || 0);
     if (sp < 0.6) { if (this.fast.length) this.car = this.fast[0]; return; }
-    this.car = { x: d.x, z: d.z, fx: Math.sin(d.yaw) * Math.sign(d.u), fz: Math.cos(d.yaw) * Math.sign(d.u), v: sp, hw: (d.S && d.S.hw) || 0.9, len: 2.4 };
+    this.car = { x: d.x, z: d.z, fx: Math.sin(d.yaw) * Math.sign(d.u), fz: Math.cos(d.yaw) * Math.sign(d.u), v: sp, hw: d.cycle ? -0.2 : (d.S && d.S.hw) || 0.9, len: 2.4 };
     this.fast.push(this.car);
   }
   danger(p) {
@@ -1019,7 +1020,7 @@ export class People {
   }
   playerAway() {
     const g = this.g;
-    return (g.traffic && g.traffic.drive) || (g.transit && g.transit.ride) || (g.collision && g.collision.only !== null);
+    return (g.traffic && g.traffic.drive) || (g.cycles && g.cycles.on) || (g.transit && g.transit.ride) || (g.collision && g.collision.only !== null);
   }
   // people standing on (x, z)?
   occupied(x, z, r, p) {

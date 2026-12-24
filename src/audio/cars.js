@@ -10,6 +10,7 @@
 // cabin (audio.js does that for the street bus; the car voices here muffle themselves), much
 // more in the cabin view than with the camera outside behind the car.
 
+import { CycleSound, cycleEvent } from './cycle.js';
 import { Music } from './music.js';
 
 const VOICES = 6;          // other cars heard at once
@@ -50,7 +51,7 @@ export class CarSound {
     this.voices = [];
     this.waves = new Map();
     for (let i = 0; i < VOICES; i++) this.voices.push(this.voice(false));
-    this.own = this.voice(true);
+    this.own = this.voice(true); this.cyc = new CycleSound(A);
     this.scanT = 0;
     // two sirens, for the nearest patrol cars with theirs on: a tone rising to 870 Hz and
     // sinking again to 435, as the patrol cars there have it
@@ -214,6 +215,7 @@ export class CarSound {
     this.ownCar(V, T, g, now, cab, wet, dt);
     // rain drumming on the roof, inside
     this.roofG.gain.setTargetAtTime(V ? (g.weather ? g.weather.rain : 0) * 0.09 * T.indoorK * (g.player.fp ? 1 : 0.4) : 0, now, 0.4);
+    this.cyc.update(g);
     for (const e of ev) this.event(e, g, L, V, shut);
   }
 
@@ -304,6 +306,7 @@ export class CarSound {
     const Tn = (f0, f1, dur, gn, type = 'sine', at = 0) => A.tone(f0, f1, dur, gn, type, at, pan);
     let life = 3;
     switch (e.type) {
+      case 'cyc': cycleEvent(e, B, Tn); break;
       case 'horn': {
         // a short double toot, or one long blast after a knock
         const v = 0.07, h = e.S ? hornOf(e.S) : 1, a = 415 * h, b = 520 * h;

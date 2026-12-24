@@ -102,7 +102,7 @@ export class Wheels {
   // ------------------------------------------------------------------ the slices
   list(gid) {
     const g = this.g, P = g.player, A = P.anim, Gr = A.gear, I = A.items, Bd = A.board;
-    const car = !!P.car, noCar = car ? 'Not while driving.' : '';
+    const car = !!P.car, noCar = car ? P.car.cycle ? 'Not while riding.' : 'Not while driving.' : '';
     const out = [];
     const add = (o) => out.push(o);
     if (gid === 'items') {

@@ -3,6 +3,7 @@
 import { L } from '../gfx/textures.js';
 import { F_GLASS, F_ALWAYS } from '../gfx/builder.js';
 import { lin } from './kit.js';
+import { scooterAt, ridden, parked } from './bike.js';
 
 const GLASS = '#1c242c';
 const TYRE = '#161616';
@@ -145,21 +146,12 @@ export function scooter(ctx, x, z, yaw, rng) {
   if (!ctx.room(x, z, 0.45)) return;
   const mb = ctx.mb;
   const col = rng.pick(['#f2f2f0', '#1a1a1c', '#c83030', '#2a5ab8', '#e8c8a0', '#8ab8c8', '#3a6a3a']);
-  mb.at(x, 0, z, yaw);
-  mb.mat(L.WHITE).hex(TYRE).xcyl(-0.05, 0.05, 0.22, 0.6, 0.22, 7).xcyl(-0.05, 0.05, 0.22, -0.55, 0.22, 7);
-  mb.mat(L.PAINT, 0, F_GLASS).hex(col);
-  mb.rbox(-0.18, 0.28, -0.75, 0.18, 0.62, -0.05, 0.1, 2, 0.06);       // rear body
-  mb.rbox(-0.15, 0.22, -0.1, 0.15, 0.32, 0.45, 0.06, 1, 0.02);          // floorboard
-  mb.rbox(-0.2, 0.3, 0.42, 0.2, 0.95, 0.62, 0.08, 2, 0.04);             // leg shield
-  mb.hex('#2a2a2a').rbox(-0.16, 0.62, -0.7, 0.16, 0.72, -0.1, 0.07, 2, 0.03); // seat
-  mb.mat(L.METAL).hex('#3a3c3e').pipe(0, 0.95, 0.55, 0, 1.08, 0.5, 0.025, 4);
-  mb.pipe(-0.32, 1.08, 0.5, 0.32, 1.08, 0.5, 0.018, 4);
-  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#e8ecf0').box(-0.07, 0.9, 0.56, 0.07, 1.04, 0.66);
-  if (rng.chance(0.5)) mb.mat(L.PAINT).hex('#2a2a2a').box(-0.2, 0.72, -0.78, 0.2, 1.0, -0.42); // top box
-  mb.reset();
+  rng.chance(0.5); const h = ((Math.imul(Math.round(x * 41), 73856093) ^ Math.imul(Math.round(z * 41), 19349663)) >>> 0) % 997 / 997;
+  if (ridden(mb, 'scoot', x, z)) return;
+  const i0 = mb.ni; if (!scooterAt(mb, x, z, yaw, col, h)) return;
   // nose to tail (its length runs along local z)
   const s = Math.sin(yaw), c = Math.cos(yaw);
-  ctx.seg(x - s * 0.55, z - c * 0.55, x + s * 0.42, z + c * 0.42, 0, 1.05, 0.25);
+  parked(mb, x, z, i0, ctx.seg(x - s * 0.62, z - c * 0.62, x + s * 0.48, z + c * 0.48, 0, 1.05, 0.25));
 }
 
 export const VEH_LIGHT = lin('#fff0c8');

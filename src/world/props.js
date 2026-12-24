@@ -4,7 +4,7 @@ import { F_ALWAYS, F_SWAY, F_GLASS } from '../gfx/builder.js';
 import { SIGNS } from '../gfx/signs.js';
 import { lin } from './kit.js';
 import { perch, perchAt } from './wildlife/spots.js';
-import { bicycle as drawBicycle } from './bike.js';
+import { bicycle as drawBicycle, ridden, parked } from './bike.js';
 import { openAir, squeeze } from './near.js';
 import { put } from './flora/plant.js';
 
@@ -25,7 +25,7 @@ function segL(mb, x, z, yaw, ax, az, bx, bz, r, y1, y0 = 0) {
   const C = mb.ctx;
   if (!C) return;
   const c = Math.cos(yaw), s = Math.sin(yaw);
-  C.seg(x + ax * c + az * s, z - ax * s + az * c, x + bx * c + bz * s, z - bx * s + bz * c, y0, y1, r);
+  return C.seg(x + ax * c + az * s, z - ax * s + az * c, x + bx * c + bz * s, z - bx * s + bz * c, y0, y1, r);
 }
 
 export function streetLamp(ctx, x, z, yaw, style, thr) {
@@ -218,8 +218,9 @@ export function chochin(ctx, x, y, z, thr, big = 1, kind = 'lantern', to = 0, ar
 // parked bicycles (bike.js); a parked bicycle is in the way along its whole length
 export function bicycle(mb, x, z, yaw, color) {
   if (mb.ctx && !mb.ctx.room(x, z, 0.4)) return false;
-  if (!drawBicycle(mb, x, z, yaw, color)) return false;
-  segL(mb, x, z, yaw, -0.72, 0, 0.72, 0, 0.21, 1.2);
+  if (ridden(mb, 'b', x, z)) return true;
+  const i0 = mb.ni; if (!drawBicycle(mb, x, z, yaw, color)) return false;
+  parked(mb, x, z, i0, segL(mb, x, z, yaw, -0.72, 0, 0.72, 0, 0.21, 1.2));
   return true;
 }
 

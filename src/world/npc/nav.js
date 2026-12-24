@@ -423,7 +423,7 @@ export class Nav {
       if (dx * dx + dz * dz > 60 * 60) continue;
       if (!test(c.x, c.z, c.fx * c.v, c.fz * c.v, c.S ? c.S.hw || 0.9 : 0.9)) return false;
     }
-    const d = T.drive;
+    const d = T.drive || (T.g && T.g.cycles && T.g.cycles.on);
     if (d) {
       const dx = d.x - mx, dz = d.z - mz;
       if (dx * dx + dz * dz < 60 * 60) {

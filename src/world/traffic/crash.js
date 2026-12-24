@@ -144,7 +144,7 @@ export class Crash {
     // a drop, or water
     const fw = B.vx * f0 + B.vz * f1 >= 0 ? S.zMax - 0.2 : S.zMin + 0.2, g = col.groundAt(B.x + f0 * fw, B.z + f1 * fw, B.y + 0.5); if (g < B.y - 1 || !isFinite(g)) { B.x = ox; B.z = oz; B.yaw = oy; B.vx *= -0.15; B.vz *= -0.15; B.r *= 0.2; return; }
     if (!n) return; if (best > 0.6) { B.x = ox; B.z = oz; B.yaw = oy; } else { B.x += cx / n; B.z += cz / n; } const vn = B.vx * nx + B.vz * nz; if (vn >= 0) return;
-    if (body) { const N = this.g.people; if (N && !body.sp && v > 1.5) { if (!N.knock(body, -nx, -nz, min(5, v), B)) N.bumped && N.bumped(body, { x: B.x, z: B.z, yaw: atan2(B.vx, B.vz), u: v, S }); } return; }
+    if (body) { const N = this.g.people; if (N && typeof body.sp !== 'string' && body.kt && v > 1.5) { if (!N.knock(body, -nx, -nz, min(5, v), B)) N.bumped && N.bumped(body, { x: B.x, z: B.z, yaw: atan2(B.vx, B.vz), u: v, S }); } return; }
     const px = hx - nx * R, pz = hz - nz * R, ca = pz * nx - px * nz, K = 1 / B.m + ca * ca / B.I, J = -1.14 * vn / K, tx = -nz, tz = nx, vt = B.vx * tx + B.vz * tz, Jt = clamp(-vt * B.m * 0.5, -0.3 * J, 0.3 * J), jx = nx * J + tx * Jt, jz = nz * J + tz * Jt; B.vx += jx / B.m; B.vz += jz / B.m; B.r += (pz * jx - px * jz) / B.I;
     if (vn < -1) { this.wall(B, B.x + px, B.z + pz, nx, nz, J / B.m, wide(hc, nx, nz, S)); this.noise(B.x + px, B.z + pz, -vn, B, B); }
   }

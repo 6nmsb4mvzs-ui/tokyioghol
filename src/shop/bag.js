@@ -12,7 +12,7 @@ export class Bag {
   // from the menu: take entry i out, or put it away again; a note, or null
   use(i) {
     const W = this.g.wardrobe, id = W.bag[i], P = this.g.player, A = P.anim, I = this.I; if (!id) return null;
-    if (P.car) return 'Not while driving.'; if (A.board.active || A.board.want) return 'Step off the board first.'; if (P.speed > 3.2) return 'Not while running.'; if (P.inWater > 0) return null;
+    if (P.car) return P.car.cycle ? 'Not while riding.' : 'Not while driving.'; if (A.board.active || A.board.want) return 'Step off the board first.'; if (P.speed > 3.2) return 'Not while running.'; if (P.inWater > 0) return null;
     if (this.cur && this.cur.id === id) { P.req.item = 'bag'; return null; }
     const F = foodOf(id), M = I.meal.on; if (M && M.place === 'table' && !M.done) return 'Finish what is on the table first.';
     if (F && P.where === 'transit' && F.it.by !== 'cup') return 'Eating on the train is frowned upon.'; if (!F && P.seat) return 'Stand up first.';

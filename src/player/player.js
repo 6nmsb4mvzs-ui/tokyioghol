@@ -18,7 +18,7 @@ const SHOULDER = 0.35;          // third-person camera offset to the right of th
 const WALK = 1.9, RUN = 6.2, SPRINT = 9.0;
 const CRUISE = 7.2, BOMB = 10.5;          // skateboard push targets
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const SEATED = new Set(['chair', 'sit', 'drive', 'lean', 'rail', 'squat']);
+const SEATED = new Set(['chair', 'sit', 'drive', 'ride', 'lean', 'rail', 'squat']);
 const _sh = new THREE.Vector2();
 
 const NOMOVE = { x: 0, y: 0, len: 0 };
@@ -481,7 +481,7 @@ export class Player {
 
   animate(dt, rain) {
     const c = this.char, A = this.anim;
-    const umb = this.umbrella === 'on' || (this.umbrella === 'auto' && rain > 0.15);
+    const umb = !(this.car && this.car.cycle) && (this.umbrella === 'on' || (this.umbrella === 'auto' && rain > 0.15));
     const steps = A.stepCount;
     const r = this.ride || {};
     // the body turned across the board's heading in a boardslide or a powerslide
@@ -537,11 +537,11 @@ export class Player {
       this.yaw += wrapA(V.yaw + (V.camB || 0) + Math.PI - this.yaw) * e;
       this.pitch += (-0.2 - this.pitch) * e * 0.6;
     }
-    const hy = V.y + S.h + 0.5;
+    const hy = V.y + S.h + (V.cycle ? 0.32 : 0.5);
     if (this.drvPivY === undefined || Math.abs(hy - this.drvPivY) > 3) this.drvPivY = hy;
     this.drvPivY += (hy - this.drvPivY) * (1 - Math.exp(-8 * dt));
     const px = V.x, py = this.drvPivY, pz = V.z;
-    const base = Math.max(4.8, (S.zMax - S.zMin) + 2.4) * clamp(this.dist / 4.2, 0.55, 2.6);
+    const base = (V.cycle ? 3.9 : Math.max(4.8, (S.zMax - S.zMin) + 2.4)) * clamp(this.dist / 4.2, 0.55, 2.6);
     this.drvDist = this.drvDist === undefined ? base : lerp(this.drvDist, base, 1 - Math.exp(-8 * dt));
     const cp = Math.cos(this.pitch);
     const dx = Math.sin(this.yaw) * cp, dy = -Math.sin(this.pitch), dz = Math.cos(this.yaw) * cp;

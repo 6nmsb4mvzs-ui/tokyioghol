@@ -568,7 +568,7 @@ export class Wildlife {
     T.length = 0;
     const P = g.player;
     if (P && P.pos) {
-      const car = g.traffic && g.traffic.drive;
+      const car = (g.traffic && g.traffic.drive) || (g.cycles && g.cycles.on);
       if (car) T.push({ x: car.x, y: car.y || P.pos.y, z: car.z, v: Math.abs(car.u || 0), r: 2.2, car: true });
       else if (!(g.transit && g.transit.ride)) T.push({ x: P.pos.x, y: P.pos.y, z: P.pos.z, v: P.vel ? Math.hypot(P.vel.x, P.vel.z) : 0, r: 0.4, me: true });
     }

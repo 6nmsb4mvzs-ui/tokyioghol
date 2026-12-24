@@ -1347,6 +1347,8 @@ export class Traffic {
     if (!P.car && !P.aboard && !(g.transit && g.transit.ride) && !(g.interiors && g.interiors.indoorK > 0.5)) {
       if (Math.abs(P.pos.y - this.T.s(P.pos.x, P.pos.z)) < 1.6) this.mover(P.pos.x, P.pos.z, 0.45, P.vel.x, P.vel.z, 'player', null);
     }
+    // (on a bicycle or a scooter: the traffic goes round it and waits for it)
+    const Cy = g.cycles; if (Cy) { if (Cy.on) { const b = Cy.on, s = Math.sin(b.yaw), q = Math.cos(b.yaw); for (const z of [-0.5, 0.5]) this.mover(b.x + s * z, b.z + q * z, 0.5, s * b.u, q * b.u, 'player', null); } for (const b of Cy.left) if (Math.abs(b.x - P.pos.x) + Math.abs(b.z - P.pos.z) < 90) { const s = Math.sin(b.yaw), q = Math.cos(b.yaw); for (const z of [-0.5, 0.5]) this.mover(b.x + s * z, b.z + q * z, 0.32, 0, 0, 'player', null); } }
     const V = this.drive;
     if (V) {
       const f = V.fwd(), l = V.left(), S = V.S, vx = f[0] * V.u + l[0] * V.w, vz = f[1] * V.u + l[1] * V.w;
@@ -1447,8 +1449,8 @@ export class Traffic {
       // into a person or an animal: a soft knock (now and then), and they get out of the way
       if (v > 0.4 && this.clock - (this.bumpAt || -9) > 0.6) { this.bumpAt = this.clock; this.sounds.push({ type: 'bump', x: veh.x, z: veh.z, v }); }
       const g = this.g;
-      if (body && body.sp) { if (g.wildlife && g.wildlife.bumped) g.wildlife.bumped(body, veh); }
-      else if (body && g.people && g.people.bumped) g.people.bumped(body, veh);
+      if (body && typeof body.sp === 'string') { if (g.wildlife && g.wildlife.bumped) g.wildlife.bumped(body, veh); }
+      else if (body && body.kt && g.people && g.people.bumped) g.people.bumped(body, veh);
     }
   }
 
@@ -1661,7 +1663,7 @@ export class Traffic {
       if (!this.seq) this.focus = { exit: true, label: Math.abs(this.drive.u) < 1.5 ? 'Get out' : '' };
       return;
     }
-    if (this.seq || P.seat || (g.transit && g.transit.ride) || (g.interiors && g.interiors.indoorK > 0.5)) return;
+    if (this.seq || P.seat || P.car || (g.transit && g.transit.ride) || (g.interiors && g.interiors.indoorK > 0.5)) return;
     if (P.anim.board && P.anim.board.riding) return;
     let best = null, bd = 1.7;
     const look = (o, x, z, yaw, S) => {
@@ -1828,6 +1830,7 @@ export class Traffic {
     const blink = (this.clock * 1.5) % 1 < 0.55;
     for (const I of this.insts) I.count = 0;
     this.gn = 0;
+    if (night && this.g.cycles) this.g.cycles.glow((...a) => this.glowQuad(...a));
     let nFull = 0, nLod = 0;
     for (const list of [this.cars, this.meets.actors]) for (const c of list) {
       const d = Math.hypot(c.x - cx, c.z - cz), pop = c.S.D.pop && c.lightsOn;

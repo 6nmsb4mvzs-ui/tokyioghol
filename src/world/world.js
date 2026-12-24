@@ -920,6 +920,7 @@ export class World {
     const rng = new RNG(ch.id * 7919 + 13);
     const ctx = new BuildCtx(mb, sb, gb, rng);
     ctx.signals = [];
+    ctx.rides = [];
     ctx.chunk = ch;
     ctx.flora = this.flora ? new Batch() : null;
     const city = ctx.city = this.city, T = city.terrain;
@@ -1002,7 +1003,7 @@ export class World {
     }
     this.group.add(group);
     const handle = this.collision.addChunk(ch.id, ctx.cols);
-    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, emitters: ctx.emitters, handle, wild, flora: ctx.flora };
+    const nc = { group, meshes, entries, lights: ctx.lights, signals: ctx.signals, emitters: ctx.emitters, handle, wild, flora: ctx.flora, rides: ctx.rides, solid: m1 };
     if (ctx.flora) this.flora.mount(ctx.flora);
     this.near.set(ch.id, nc);
     if (this.onLoad) this.onLoad(ch, nc);

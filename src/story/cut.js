@@ -204,7 +204,7 @@ export class Director {
   }
   begin(T, form, who) {
     const g = this.g, P = g.player; this.stage = T; if (g.rnd && g.rnd.calm) { g.rnd.calm.value = 1.1; g.rnd.bloom.strength = 0.15; } if (T.ride) T.ride.home(); if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
-    if (g.interiors.seated) g.interiors.standUp(P); if (g.street.standUp && P.seat && P.seat.street) g.street.standUp(); if (P.seat) P.seat = null; if (g.traffic.drive) g.traffic.leave();
+    if (g.interiors.seated) g.interiors.standUp(P); if (g.street.standUp && P.seat && P.seat.street) g.street.standUp(); if (P.seat) P.seat = null; if (g.traffic.drive) g.traffic.leave(); if (g.cycles && g.cycles.on) g.cycles.leave();
     const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a); if (!W.studio && !W.v) this.carAside(W);
     // the player's own place in the world: on the mark (a stage under the ground: by its door)
     if (P.sk && P.sk.on && P.anim.board) P.req.board = false;

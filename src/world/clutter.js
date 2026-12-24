@@ -132,7 +132,6 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           if (!ok(x, z, 0.7)) return;
           scooter(ctx, x, z, yawPar + Math.PI / 2 + (rng.chance(0.5) ? Math.PI : 0), rng);
           take(x, z, 0.7);
-          ctx.box(x - 0.35, 0, z - 0.35, x + 0.35, 1.0, z + 0.35);
         } else if (kind === 'ac' || kind === 'acwall') {
           // outdoor units against the wall, stacked up the floors on brackets for 'acwall'
           const wo = wallO(lot.b, a);
