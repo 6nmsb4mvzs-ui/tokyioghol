@@ -1,5 +1,22 @@
 # Tokyo Nights: development log
 
+## v0.32.0: the story takes place in the city
+
+### What changed
+
+- **No pictures behind the windows any more (`story/view.js`, `gfx/render.js`):** what is seen through a window of a room, a train or a car is the city itself, at that spot, at that hour, with its
+  traffic and its people. The city is drawn first, then the room, whose panes are holes in it.
+- **Car, train and bus scenes really drive (`story/ride.js`):** the car of a scene is a car of the traffic. It keeps its lane, stops at lights and at the kerb. Who drives has both hands on the wheel, turns it, looks
+  in the mirror, changes gear; the others move with every bend and every stop.
+- **Bodies (`world/npc/pose.js`, `story/acting.js`, `wear/idles.js`):** nobody sits like a doll. People breathe, shift their weight, talk with their hands, look away while they think, blink, touch
+  their hair, lean on things. Hands lie on legs, tables and rails instead of in them.
+- **Things in hands (`story/pass.js`, `grips.js`):** every object is held the way one holds it. When something changes hands, both reach for it, one can see what it is, and it ends up in a pocket.
+- **Touch:** hands on shoulders, hugs, holding hands and helping somebody up are placed on the other body.
+- **Heads (`wear/head.js`, `headdata.js`, `looks.js`, `tools/head`):** new head shapes for everybody, made from the free base mesh and targets of MakeHuman (CC0). Lids, lashes, lips and ears are modelled; eyes
+  rest on something and move on, they no longer stare into the camera. Hair falls in locks, has a parting and gives way when the head moves.
+- **The camera of the scenes (`story/cut.js`):** it waits until the street is there, looks past parked cars, poles and signs, and shows the hands when the hands matter.
+- **Light:** single glaring reflections no longer put a haze over the whole picture.
+
 ## v0.31.0: the story, the phone, voices, new people
 
 ### What changed

@@ -202,6 +202,7 @@ anywhere. Take a file out of the folder and the normal sign is back at the next 
 ## Credits
 
 - The spoken lines were made with ElevenLabs voices. Story, characters, music and sounds were made for this game.
+- The heads are based on the base mesh and targets of [MakeHuman](https://www.makehumancommunity.org) (CC0, public domain).
 - Names of shops, bars, cafés and restaurants by district come from OpenStreetMap:
   © OpenStreetMap contributors, available under the
   [Open Database License (ODbL)](https://www.openstreetmap.org/copyright).

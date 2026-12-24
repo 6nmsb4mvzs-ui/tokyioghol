@@ -78,7 +78,8 @@ export class Actor {
     const s = min(d, this.v * dt); this.x += dx / d * s; this.z += dz / d * s; if (this.ground) { const y = this.ground(this.x, this.z, this.y); this.y += (y - this.y) * min(1, dt * 14); }
   }
   update(dt, t) {
-    if (this.gone) return; const n = this.n; n.hatOn = !!this.fig.wear.hat; this.step(dt);
+    // (a hand that holds something does not go through the hair)
+    if (this.gone) return; const n = this.n; n.hatOn = !!this.fig.wear.hat; n.heldH = (this.holds ? 1 << (this.holdI ?? 1) : 0) | (this.holds2 ? 1 << (this.holdI2 ?? 0) : 0); this.step(dt);
     const dy = wrapA(this.yawT - this.yaw), r = (this.v > 0.1 ? 7 : 3.4) * dt; this.yaw = wrapA(this.yaw + clamp(dy * min(1, dt * 7), -r, r));
     const turning = this.v < 0.1 && abs(dy) > 0.25 && !this.seated;
     n.v = max(this.v, turning ? 0.35 : 0); n.kt.walk = n.v > 0.08 ? 1 : 0;

@@ -67,7 +67,7 @@ export class Ride {
   // the lamp in the roof; it is where the car is
   lights(L, nk) {
     const S = this.S, T = this.T, put = (l, x, y, z, i) => { _v.set(x, y, z); this.out(_v); l.x = _v.x; l.y = _v.y; l.z = _v.z; l.i = max(0.001, i); L.push(l); };
-    put(T.cab, 0, S.gh.yr - 0.13, S.gh.za2 - 0.22, (this.spot ? 0.2 : 0.15) * nk);
+    put(T.cab, 0, S.gh.yr - 0.13, S.gh.za2 - 0.22, (this.spot ? 0.34 : 0.24) * nk * (this.dim ?? 1));
   }
   close() { for (const a of this.D.actors.values()) { this.leave(a); a.wheel = a.gear = a.sill = a.sway = null; } this.g3.removeFromParent(); if (this.spot) { this.spot.ride = null; this.tr.removeSpot(this.spot); } else if (!this.car.out) { this.car.ride = null; this.car.keep = null; this.car.hold = false; if (this.car.rigR) { this.tr.putRig(this.car.rigR); this.car.rigR = null; } } }
 
@@ -102,8 +102,9 @@ export const RIDE_SHOTS = {
   },
   // what they have in their hands, from above the gear lever
   hands(D, T, s, n, L) {
-    const H2 = D.passing; if (H2) { const m = H2.place().clone(), h = H2.a.head(v3(0, 0, 0)), c = v3(-0.16 * Math.sign(H2.b.head(v3(0, 0, 0)).x), h.y + 0.03, T.ride.S.steerAt.z + 0.07), o = v3(0, 0, 0), g = v3(0, 0, 0); return { pos: (t) => o.copy(c).lerp(m, 0.06 * (1 - exp(-t / 4))), aim: () => { H2.look(g); g.y += 0.03; return g; }, fov: 46, follow: 4, hand: 0.8 }; }
-    const a = D.A(s.who[0] || 'kai'), it = D.items.get(a), p = v3(0, 0, 0), q = v3(0, 0, 0), g = v3(0, 0, 0), at = () => { if (it) { it.k.g.getWorldPosition(p); return p; } a.hand(0, p); a.hand(1, q); return p.add(q).multiplyScalar(0.5); }, w = at().clone(), sd = w.x < 0 ? 1 : -1, h = a.head(v3(0, 0, 0)), c = v3(clamp(w.x + sd * 0.3, -0.32, 0.32), h.y - 0.02, min(w.z + 0.34, T.ride.S.steerAt.z + 0.05));
+    // (the hands are close to the lamp: this picture is lit for them)
+    T.ride.dim = 0.3; const H2 = D.passing; if (H2) { const m = H2.place().clone(), h = H2.b.head(v3(0, 0, 0)), w = H2.seen(v3(0, 0, 0)), p = w ? w.p : m, c = v3(p.x - 0.36 * Math.sign(h.x), min(p.y + 0.44, h.y + 0.05), p.z + 0.05), o = v3(0, 0, 0), g = v3(0, 0, 0); return { pos: (t) => o.copy(c).lerp(m, 0.06 * (1 - exp(-t / 4))), aim: () => { H2.look(g); g.y += 0.03; if (H2.got) T.ride.dim = min(0.85, T.ride.dim + 0.02); return g; }, fov: 50, follow: 4, hand: 0.8 }; }
+    const a = D.A(s.who[0] || 'kai'), it = D.items.get(a), p = v3(0, 0, 0), q = v3(0, 0, 0), g = v3(0, 0, 0), at = () => { if (it) { it.k.g.getWorldPosition(p); return p; } a.hand(0, p); a.hand(1, q); return p.add(q).multiplyScalar(0.5); }, w = at().clone(), sd = w.x < 0 ? 1 : -1, h = a.head(v3(0, 0, 0)), c = h.x < 0 ? v3(w.x + 0.44, h.y - 0.06, w.z - 0.06) : v3(clamp(w.x + sd * 0.3, -0.32, 0.32), h.y - 0.02, min(w.z + 0.34, T.ride.S.steerAt.z + 0.05)); // (the driver's: beside the wheel, not through it)
     return { pos: (t) => q.copy(c).lerp(w, 0.05 * (1 - exp(-t / 5))), aim: () => g.copy(at()), fov: 40, follow: 4, hand: 0.8 };
   },
   // what somebody in it sees: the street coming towards them

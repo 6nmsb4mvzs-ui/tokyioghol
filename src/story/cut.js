@@ -313,7 +313,7 @@ export class Director {
     this.snapNext = false; for (let i = 0; i < 4; i++) for (const a of L) if (!a.gone && !a.path) a.update(0.12, this.t);
     // a car that waits beside the scene would stand before the lens: between two pictures it drives on
     if (!T.W.studio) { const V = this.g.traffic; for (let i = V.cars.length - 1; i >= 0; i--) { const c = V.cars[i]; if (c !== V.mine && c.v < 1.6 && hypot(c.x - T.W.x, c.z - T.W.z) < 11) V.removeCar(i); } }
-    const f = (T.ride && (RIDE_SHOTS[k] || RIDE_SHOTS.two)) || SHOTS[k] || SHOTS.wide; let S = null; try { S = f(this, T, s, n, L); } catch (e) { console.error('shot', s.k, e); } if (!S) S = (T.ride ? RIDE_SHOTS.two : SHOTS.wide)(this, T, s, n, L) || this.last(T, L);
+    if (T.ride) T.ride.dim = 1; const f = (T.ride && (RIDE_SHOTS[k] || RIDE_SHOTS.two)) || SHOTS[k] || SHOTS.wide; let S = null; try { S = f(this, T, s, n, L); } catch (e) { console.error('shot', s.k, e); } if (!S) S = (T.ride ? RIDE_SHOTS.two : SHOTS.wide)(this, T, s, n, L) || this.last(T, L);
     S.t = 0; S.k = s.k; S.d = s.d || 4; S.lamp = s.lamp; if (this.S && this.S.hide) this.S.hide.root.visible = true; if (S.hide) S.hide.root.visible = false; this.S = S; this.aim = null; this.film(0.0001);
   }
   // when nothing is free: from the front, wherever that is
@@ -339,12 +339,16 @@ export class Director {
   // 1 for a camera that stands behind a wall of the room
   outside(T, c) { if (!T.W.studio || !T.size) return 0; const q = this.loc(T.W, c); return abs(q[0]) > T.size[0] / 2 - 0.05 || abs(q[1]) > T.size[1] / 2 - 0.05 ? 1 : 0; }
   // the best of many: C = [{ c: camera, s: how much it is wanted }], P: [[point, skip actors]] to be seen
+  // a pole or a post across somebody's shoulders
+  posts(c, p, col) {
+    const x = p.x - c.x, z = p.z - c.z, r = hypot(x, z); if (r < 0.8) return 0; let n = 0; for (const e of [-0.26, 0.26]) { const X = x - z / r * e, Y = p.y - 0.4 - c.y, Z = z + x / r * e, d = hypot(X, Y, Z); if (col.pole(c.x, c.y, c.z, X / d, Y / d, Z / d, d - 0.1)) n++; } return n * 0.9;
+  }
   best(T, C, P, o = {}) {
     const col = this.g.collision, need = o.r || 0.2, L = [], tod = this.g.tod, sun = tod.sunDir, glare = !T.W.studio && !T.W.v && tod.elev > -1 && tod.elev < 26;
     // (the cars at the kerb, standing where they stand)
     this.kerb = null; if (!T.W.studio && !T.ride) { const X = this.g.traffic; this.kerb = X.spotsNear(T.W.x, T.W.z, 18, []); for (const q of this.kerb) if (q.S && !q.gone) X.spotPose(q); }
     for (const e of C) {
-      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; let hid = 0; for (const [p, skip] of P) { const b = this.sees(e.c, p, skip || [], T); s -= b; if (b > 1.5) hid++; } if (o.clear && hid) continue; if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
+      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; let hid = 0; for (const [p, skip] of P) { const b = this.sees(e.c, p, skip || [], T); s -= b; if (b > 1.5) hid++; else if (!T.W.studio) s -= this.posts(e.c, p, col); } if (o.clear && hid) continue; if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
       // not straight into a low sun
       if (glare && P.length) { _a.subVectors(P[0][0], e.c).normalize(); const k = _a.dot(sun); if (k > 0.8) s -= 7 * (k - 0.8); } e.S = s; L.push(e);
     }
@@ -362,7 +366,10 @@ export class Director {
     if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
     for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
-    for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) { T.key1.i = max(0.001, T.key1.k * nk); T.key2.i = max(0.001, T.key2.k * nk); } }
+    for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) {
+      // (nobody gets burnt who is close to one of the two lamps)
+      let k1 = 1, k2 = 1; if (this.on) for (const a of this.actors.values()) if (!a.gone && a.T === T) { const h = a.head(_a), q = (L) => { const d2 = ((h.x - L.x) ** 2 + (h.y - L.y) ** 2 + (h.z - L.z) ** 2) / 4.4; return max(0.18, min(1, d2)); }; k1 = min(k1, q(T.key1)); k2 = min(k2, q(T.key2)); }
+      T.kk = T.kk || [k1, k2]; T.kk[0] += (k1 - T.kk[0]) * min(1, dt * 3); T.kk[1] += (k2 - T.kk[1]) * min(1, dt * 3); T.key1.i = max(0.001, T.key1.k * nk * T.kk[0]); T.key2.i = max(0.001, T.key2.k * nk * T.kk[1]); } }
     if (this.on) {
       const c = g.player.char; if (c.umb) c.umb.visible = false; if (c.board && this.stage) c.board.visible = false; g.player.speed = 0;
       // nobody walks through the picture

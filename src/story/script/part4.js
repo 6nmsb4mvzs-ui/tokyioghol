@@ -300,7 +300,7 @@ mother: It said "read". Underneath. I always waited until it said that. [she str
 %two d=3
 @beat 1.6
 %on table r=1.4 d=2.6
-%on jacket r=1.1 d=3.6
+%from 0.02,1.42,0.82 to=1.17,1.2,0.02 fov=38 d=3.6
 @beat 1.6
 %close kai d=3
 @beat 1.6

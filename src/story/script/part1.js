@@ -742,8 +742,8 @@ mio: No. That's good. That's what it looks like. [lets go of him] I walk home. Y
 @time 5.5 autumn cloudy
 @loop market
 @cut warm2 mio form=side
-!mio pose=lean item=soupcan
-!kai pose=lean item=soupcan
+!mio pose=lean item=can
+!kai pose=lean item=can
 %far d=3.4
 @beat 1
 %two
@@ -820,9 +820,10 @@ fumi: You did not. You tell me nothing. [to Kai] He tells me nothing. Sit. Do yo
 %wide d=2.4
 %close fumi
 fumi: Peter, pass your friend the rice.
-%hands alex d=2
 %close alex d=1.6
-@beat 0.8
+@beat 0.9
+!alex pass=kai item=rice
+%hands alex kai d=2.8
 %two alex fumi
 alex: There you go, mate.
 fumi: Did you lock the truck?
@@ -875,9 +876,11 @@ alex: Because there's nobody else.
 @beat 1.2
 %two
 alex: Do you want to hear something? It's not finished. It's never finished.
+!alex item=phone
 @music song
-%behind d=5
-@beat 3
+%hands alex d=2.6
+%behind d=4
+@beat 2
 %close kai d=4
 @beat 3
 %close alex d=4

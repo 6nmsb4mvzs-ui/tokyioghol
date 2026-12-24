@@ -33,7 +33,7 @@ export class Pass {
   // what the camera looks at: the place where the hands meet, then what has been handed over
   look(o) { const k = this.got ? ss((this.t - this.T.over) / 0.7) : 0; return o.lerpVectors(this.M, this.item, k); }
   // where it is looked at afterwards, and from which side one sees it there: from the front, the inside and above
-  seen(p) { const b = this.b, sd = this.j ? 1 : -1, s = sin(b.yaw), c = cos(b.yaw); b.chest(p); p.x += (s * 0.27 + c * sd * 0.075) * b.sc; p.z += (c * 0.27 - s * sd * 0.075) * b.sc; p.y -= 0.165 * b.sc; const d = v3().set(s * 0.45 - c * sd * 0.6, 0.55, c * 0.45 + s * sd * 0.6).normalize(); return { p, d }; }
+  seen(p) { const b = this.b, sd = this.j ? 1 : -1, s = sin(b.yaw), c = cos(b.yaw); b.chest(p); p.x += (s * 0.27 + c * sd * 0.075) * b.sc; p.z += (c * 0.27 - s * sd * 0.075) * b.sc; p.y -= 0.165 * b.sc; const d = v3().set(s * 0.28 - c * sd * 0.62, 0.7, c * 0.28 + s * sd * 0.62).normalize(); return { p, d }; }
   local(w, p, o) { return o.copy(p).applyMatrix4(M.copy(w.root.matrixWorld).invert()); }
   // the hand of the one who gives
   give(P, L) {
