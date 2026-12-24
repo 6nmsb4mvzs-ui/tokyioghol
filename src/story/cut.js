@@ -241,7 +241,7 @@ export class Director {
   // somebody who is still on the way with the player takes the place only when the scene begins
   walksAlong(id) { const S = this.g.story; return !!S && S.comp.some((c) => c.id === id); }
   before(T, steps) { const st = this.stage; this.stage = T; for (const s of steps) { if (s.t === 'shot' || s.t === 'say') break; if (s.t === 'act' && s.who !== 'kai' && !s.enter && !s.exit && !this.walksAlong(s.who)) { this.act({ ...s, hug: undefined, lean: undefined }); const a = this.get(s.who); if (a) { a.snap(); a.fresh = false; } } } this.stage = st; }
-  target(n) { if (CAST[n]) return this.get(n); const f = this.stage && this.stage.foc[n]; return f || null; }
+  target(n) { if (CAST[n]) return this.get(n); const f = this.stage && this.stage.foc[n]; return f && f.isVector3 ? f : null; }
   // two of them touch: where they have to be for it
   together(k, a, b) {
     if (!b) return; const beside = a.seated || b.seated || a.pose === 'ledge' || this.stage.form === 'side' && (k === 'lean' || k === 'hands');
