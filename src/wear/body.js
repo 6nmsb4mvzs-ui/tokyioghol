@@ -1,7 +1,7 @@
 // The two default bodies, a man and a woman, in a plain underlayer: head, neck, torso, arms with
 // hands, hips, legs and feet. Everything that people wear is a separate layer on top.
 import { Mesher, mix } from './mesh.js';
-import { TAU, clamp01, sstep } from './rig.js';
+import { TAU, clamp01, sstep, useYoung } from './rig.js';
 import { buildHead, useFace } from './head.js';
 export { FEAT, headPoint, headU, headV, HEAD_V, NECK } from './head.js';
 import { ZONE, torso, arm, legs, upper, rows } from './surf.js';
@@ -22,7 +22,7 @@ export const SKIN_UV = {
 // f: whose face (its shape, eyes and lips); d: detail of the head, 0 .. 2
 export function buildBody(sex, q, headUV, f = null, d = q ? 2 : 0) {
   const M = new Mesher(), U = SKIN_UV;
-  useFace(f); buildHead(M, sex, d, headUV, ZONE, d === 2, U.neck); useFace(null);
+  useFace(f); buildHead(M, sex, d, headUV, ZONE, d === 2, U.neck); useFace(null); useYoung(f && f.child);
   torso(M, sex, { top: 1.478, hem: 0.98, drop: 0.012, topN: 0.62, lo: (y, p) => 0.009 * sstep(1.477, 1.462, y) + 0.015 * sstep(0.085, 0.12, Math.abs(p[0])) * sstep(1.29, 1.35, y), ease: () => 0, fold: q ? (y, a) => reliefTorso(sex, y, a) : null, n: q ? 44 : 9, nc: q ? 56 : 14, keep: [1.365, 1.2, 1.02, 0.785, 1.462, 1.446, 1.425, 1.4], uv: U.torso });
   for (const sd of [-1, 1]) {
     arm(M, sex, sd, { end: 0.862, lo: (y) => 0.009 * sstep(1.26, 1.32, y), ease: () => 0, fold: q ? (y, a, out) => reliefArm(sex, y, a, out) : null, n: q ? 32 : 6, nc: q ? 24 : 8, uv: U.arm });
@@ -35,6 +35,6 @@ export function buildBody(sex, q, headUV, f = null, d = q ? 2 : 0) {
     W: [[-0.066, 0.02], [-0.05, 0.031], [-0.02, 0.033], [0.03, 0.035], [0.08, 0.041], [0.12, 0.045], [0.15, 0.041], [0.17, 0.031], [0.18, 0.02]],
     TOP: [[-0.066, 0.06], [-0.045, 0.092], [-0.01, 0.1], [0.03, 0.092], [0.07, 0.069], [0.11, 0.049], [0.15, 0.036], [0.18, 0.026]],
   });
-  return M.finish(sex);
+  useYoung(0); return M.finish(sex);
 }
 export { mix, rows };

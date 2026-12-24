@@ -12,7 +12,7 @@ import { U } from '../gfx/materials.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), { sin, cos, max, min, hypot, atan2, abs } = Math;
 // (these hang their heads, or lie)
-const DOWN = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'knees', 'slump', 'slump2', 'sleepchair', 'kneelover', 'pump']);
+const DOWN = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'knees', 'slump', 'slump2', 'sleepchair', 'kneelover', 'lace', 'pump']);
 const ONES = new Float32Array(NB * 3).fill(1);
 // what a mood changes in the paint (the rest is moved: Life in player/figure.js)
 const PAINT = { cry: { tears: 1, tired: 1 }, numb: { tired: 1 }, tired: { tired: 1 } };
@@ -59,7 +59,7 @@ export class Actor {
   cover(m) { if (this.blanket) { this.blanket.removeFromParent(); this.blanket.geometry.dispose(); } this.blanket = m || null; if (m) this.byName.chest.add(m); }
   letgo() { if (this.grabs) for (const g of this.grabs) if (g) g.stop(); }
   clear() { this.showing = null; if (this.touching) this.touching.stop(); this.letgo(); this.cover(null); this.ext = {}; this.n.kt.laugh = 0; this.n.kt.phone = 0; this.n.kt.call = 0; }
-  get seated() { const P = POSES[this.pose]; return !!(P.kt && (P.kt.sit || P.kt.gnd)) || !!P.flat || this.pose === 'ledge' || this.pose === 'held' || this.pose === 'heldgone' || this.pose === 'kneel' || this.pose === 'kneelover'; }
+  get seated() { const P = POSES[this.pose]; return !!(P.kt && (P.kt.sit || P.kt.gnd)) || !!P.flat || this.pose === 'ledge' || this.pose === 'held' || this.pose === 'heldgone' || this.pose === 'kneel' || this.pose === 'kneelover' || this.pose === 'lace'; }
   // the head, the chest: places the camera and the others look at
   head(o = _v) { const b = this.byName.head; b.updateWorldMatrix(true, false); return o.set(0, 0.09, 0.02).applyMatrix4(b.matrixWorld); }
   chest(o = _v) { const b = this.byName.chest; b.updateWorldMatrix(true, false); return o.set(0, 0.08, 0).applyMatrix4(b.matrixWorld); }

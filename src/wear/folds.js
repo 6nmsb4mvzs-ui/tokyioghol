@@ -3,7 +3,7 @@
 // the waistband, behind the knee, above the shoe. The surfaces are pushed out along them and the
 // painter draws the same folds, finer, into the picture.
 // And how a body lies under its skin: collar bones, chest, blades, spine, the muscles of the limbs.
-import { TAU, clamp01, lerp, sstep } from './rig.js';
+import { TAU, clamp01, lerp, sstep, young } from './rig.js';
 
 const { sin, cos, abs, exp, PI, hypot, floor, min, max } = Math;
 const rn = (n) => { const s = sin(n * 73.13 + 5.1) * 43758.5453; return s - floor(s); };
@@ -78,7 +78,7 @@ export function reliefTorso(sex, y, a) {
   // collar bones from the notch at the throat outwards, the hollow above them
   const cy = 1.402 + 0.016 * sin(min(1.3, A) * 1.2); h += 0.0042 * G(y - cy, 0.0075) * sstep(0.1, 0.24, A) * sstep(1.45, 1.1, A) - 0.0042 * G(y - cy - 0.018, 0.011) * sstep(0.2, 0.4, A) * sstep(1.25, 0.9, A) - 0.005 * G(y - 1.418, 0.012) * G(A, 0.15);
   if (sex) {
-    h += 0.0165 * G2(y - 1.272, 0.034, 0.06) * G(A - 0.56, 0.36) - 0.006 * G2(y - 1.28, 0.04, 0.05) * G(A, 0.2) - 0.004 * G(y - 1.222, 0.02) * G(A - 0.55, 0.45);
+    if (!young()) h += 0.0165 * G2(y - 1.272, 0.034, 0.06) * G(A - 0.56, 0.36) - 0.006 * G2(y - 1.28, 0.04, 0.05) * G(A, 0.2) - 0.004 * G(y - 1.222, 0.02) * G(A - 0.55, 0.45);
     h += 0.0025 * G(y - 1.02, 0.05) * G(A, 0.5) - 0.0025 * G(A, 0.1) * sstep(1.2, 1.14, y) * sstep(1.04, 1.08, y);
   } else {
     h += 0.0085 * G2(y - 1.292, 0.03, 0.062) * G(A - 0.56, 0.42) - 0.0048 * G(A, 0.1) * sstep(1.2, 1.25, y) * sstep(1.4, 1.36, y) - 0.0034 * G(y - 1.244, 0.013) * G(A - 0.62, 0.42);

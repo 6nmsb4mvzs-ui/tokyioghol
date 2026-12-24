@@ -187,7 +187,7 @@ mio~: I'm frightened that you won't like me. I don't know what I'm like yet.
 @time 4.7 summer clear d=0
 @go warm2 | A break. Behind the drinks machine
 @cut warm2 jun form=side
-!kai pose=lean at=0.6,0.05,0.1 item=soupcan
+!kai pose=lean at=0.42,0.3,0.1 item=soupcan
 !jun pose=pockets at=-1.9,1.9,2.2
 %far d=3.4
 @beat 1.6
@@ -203,7 +203,7 @@ kai: Soup.
 !jun laugh=1
 %close jun d=2.4
 @beat 1.2
-!jun pose=lean at=-0.35,0.05,0.2
+!jun pose=lean at=-0.34,0.3,0.2
 !kai pass=jun item=soupcan in=0.7
 %two d=4
 @beat 1.4
@@ -342,7 +342,7 @@ hina: If you fall asleep I'll throw something at you.
 @beat 6
 !kai cry=1
 @beat 5
-%on notes r=0.6 d=3.4
+%on notes r=0.62 az=-14 d=3.4
 @beat 2.4
 %two d=7
 @beat 6
@@ -779,7 +779,7 @@ ara: His father sent it back to me. He said it ought to stay here, somebody migh
 %close ara
 ara: There are forty one places. Then I saw that there's one more. On the last page. He must have written it that night.
 @sfx paper
-%still page r=0.5 fov=36 d=9
+%on page r=0.5 az=-84 fov=34 d=9
 @beat 5
 !kai pose=desk
 %hands kai d=8

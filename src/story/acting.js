@@ -127,7 +127,7 @@ export const PLAY = {
 PLAY.standsit = PLAY.sit; PLAY.knees2 = PLAY.knees;
 const NONE = { k: 0, h: [0, 0] };
 // the poses that leave the hand with something in it to itself; how long the hands take for the parts of a hand-over (pass.js)
-const HANDY = new Set(['hip', 'arms', 'lean', 'leanwall', 'rail', 'bedside', 'slump', 'ledge', 'sitdown', 'tailor', 'kneel', 'crouch', 'knees']), TASKT = { push: 0.6, pocket: 0.55, reach: 0.8, meet: 0.62, see: 0.6, away: 0.7 };
+const HANDY = new Set(['hip', 'arms', 'lean', 'leanwall', 'rail', 'bedside', 'slump', 'ledge', 'sitdown', 'tailor', 'kneel', 'lace', 'crouch', 'knees']), TASKT = { push: 0.6, pocket: 0.55, reach: 0.8, meet: 0.62, see: 0.6, away: 0.7 };
 
 export class Acting {
   constructor(a) {

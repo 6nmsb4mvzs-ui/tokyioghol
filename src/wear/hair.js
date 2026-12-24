@@ -163,15 +163,15 @@ export function buildHair(style, sex, q, flat) {
   // ---- hair that falls: roots spread evenly, the lowest first
   const roots = [], nAll = 900, few = (n) => round(n * dn);
   for (let i = 0; i < nAll; i++) { const y = lerp(-0.45, 0.995, (i + 0.5) / nAll), a = ((i * 2.399963) % TAU) - PI; roots.push([a, Math.asin(y)]); }
-  const inside = roots.filter(([a, e]) => { const D = dirOf(a, e), y = C0[1] + D[1] * 0.095; return y > LINE(a) + 0.002 && !(shave && y < shave - 0.004) && !(o.thin && y > 1.69 && D[2] > 0.1 && abs(D[0]) < 0.6); });
+  const inside = roots.filter(([a, e], i) => { const D = dirOf(a, e), y = C0[1] + D[1] * 0.095; return y > LINE(a) + 0.002 && !(shave && y < shave - 0.004) && !(o.thin && y > 1.69 && D[2] > 0.1 && abs(D[0]) < 0.6 && h(i * 1.7) > 0.42); });
   const lens = (a, e) => { const A = abs(a), y = C0[1] + sin(e) * 0.095, top = sstep(1.665, 1.7, y), fr = sstep(1.05, 0.6, A) * sstep(1.735, 1.715, y), bk = sstep(1.9, 2.4, A), np = sstep(1.63, 1.6, y) * bk, L = o.len; return lerp(lerp(lerp(L[2], L[3], bk), L[4], np), lerp(L[0], L[1], fr), max(top, fr * 0.9)); };
   if (o.n && !tied) {
     const n = few(o.n), pickd = inside.map((r, i) => [h(i * 1.17 + 3), r]).sort((x, y) => x[0] - y[0]).slice(0, n).map((x) => x[1]).sort((x, y) => x[1] - y[1]);
     pickd.forEach(([a, e], i) => { if (o.len[2] > 0.16 && e < -0.12 && abs(a) > 0.9 && abs(a) < 1.9) return; if (o.bang && abs(a) < o.bang + 0.1 && e < 1.0) return grow(a, e, i * 1.73 + 11, { len: 0.17, bang: 1, lay: 0.15 + 0.5 * h(i), light: 0.86, wide: 0.7, kind: o.blunt ? 5 : 0, mess: 0.05, lift: 0.4 }); const l = lens(a, e); grow(a, e, i * 1.73 + 11, { len: l }); });
     // the front line, so that the forehead does not begin like the edge of a cap
-    const nf = few(o.bang ? 0 : 46); for (let i = 0; i < nf; i++) { const a = lerp(-1.0, 1.0, (i + 0.5) / nf) + 0.05 * (h(i + 3) - 0.5); grow(a, lowE(a) + 0.012 + 0.1 * h(i * 2.3), 500 + i * 1.9, { len: lens(a, 0.7) * lerp(0.8, 1, h(i + 0.3)), wide: 0.6, kind: 1 + (i % 3), lay: 0.8, light: 0.94 }); }
+    const nf = few(o.bang ? 0 : 46); const low = (a) => o.shave && LINE(a) < o.shave - 0.01; for (let i = 0; i < nf; i++) { const a = lerp(-1.0, 1.0, (i + 0.5) / nf) + 0.05 * (h(i + 3) - 0.5); if (low(a)) continue; grow(a, lowE(a) + 0.012 + 0.1 * h(i * 2.3), 500 + i * 1.9, { len: lens(a, 0.7) * lerp(0.8, 1, h(i + 0.3)), wide: 0.6, kind: 1 + (i % 3), lay: 0.8, light: 0.94 }); }
     // and the finest hairs along its edge
-    const nb = q === 1 && !o.bang ? 90 : 0; for (let i = 0; i < nb; i++) { const a = lerp(-1.5, 1.5, (i + h(i * 1.3)) / nb); grow(a, lowE(a) - 0.012 + 0.05 * h(i * 2.9), 1500 + i * 1.7, { len: min(0.05, lens(a, 0.7)) * lerp(0.35, 1, h(i + 0.7)), wide: 0.5, kind: i % 3 ? 3 : 4, lay: 0.1, light: 0.95, mess: 0.5, lift: 0.12 }); }
+    const nb = q === 1 && !o.bang ? 90 : 0; for (let i = 0; i < nb; i++) { const a = lerp(-1.5, 1.5, (i + h(i * 1.3)) / nb); if (low(a)) continue; grow(a, lowE(a) - 0.012 + 0.05 * h(i * 2.9), 1500 + i * 1.7, { len: min(0.05, lens(a, 0.7)) * lerp(0.35, 1, h(i + 0.7)), wide: 0.5, kind: i % 3 ? 3 : 4, lay: 0.1, light: 0.95, mess: 0.5, lift: 0.12 }); }
     // the parting is covered by the hair that starts right beside it
     if (o.part !== undefined && !o.thin) { const np = few(34); for (let i = 0; i < np; i++) { const sd = i % 2 ? 1 : -1, z = lerp(0.066, -0.05, (i + 0.5) / np), D = norm([(o.part + sd * 0.0035), 0.088, z]), a = atan2(D[0], D[2]), e = Math.asin(D[1]); if (o.bang && z > 0.03) continue; grow(a, e, 700 + i * 2.3, { len: lens(a, e), lay: 1.05, light: 1, wide: 0.9 }); } }
     // single strands that go their own way
@@ -179,6 +179,8 @@ export function buildHair(style, sex, q, flat) {
   }
   // a cut fringe: rows of locks from above the forehead straight down
   if (o.bang) { const nb = few(o.thinBang ? 38 : 60); for (let i = 0; i < nb; i++) { const row = i % 3, a = lerp(-o.bang, o.bang, (i + 0.5) / nb) * (row ? 0.98 : 1) + 0.03 * (h(i + 3) - 0.5); grow(a, lowE(a) + [0.04, 0.2, 0.38][row] * (0.8 + 0.4 * h(i * 1.9)), 300 + i * 2.1, { len: 0.16, bang: 1, lay: [0.25, 0.6, 1][row], light: [0.8, 0.92, 1][row], wide: o.blunt ? 0.85 : 0.72, kind: o.blunt ? 5 : [0, 1, 3][row], cutBy: o.blunt ? 0 : 0.012 * (h(i * 3.7) - 0.6), mess: 0.06, lift: 0.5 }); } }
+  // tied back with a fringe: it thins out over the temples, and gets longer, instead of ending like a curtain
+  if (o.bang && tied && q) { const nb = few(q === 1 ? 26 : 8); for (let i = 0; i < nb; i++) { const sd = i % 2 ? 1 : -1, u = ((i >> 1) + 0.6 * h(i * 1.7 + 5)) / (nb / 2), a = sd * (o.bang - 0.06 + 0.42 * u), row = (i >> 1) % 2; grow(a, lowE(a) + (row ? 0.17 : 0.05) * (0.8 + 0.4 * h(i * 1.3)), 2300 + i * 1.7, { len: lerp(0.13, max(0.1, 1.68 - (o.frame || 1.6)), u) * (0.85 + 0.25 * h(i * 2.9)), dn: 1, lay: row ? 0.9 : 0.5, light: row ? 0.96 : 0.84, wide: 0.78 - 0.3 * u, kind: [0, 1, 3][i % 3], mess: 0.07, lift: 0.4 }); } }
   // beside the fringe the hair falls straight down over the temples
   if (o.bang && !tied) { const nb = few(44); for (let i = 0; i < nb; i++) { const sd = i % 2 ? 1 : -1, row = (i >> 1) % 3, a = sd * lerp(o.bang - 0.12, 1.3, h(i * 1.7 + 2)); grow(a, lowE(a) + [0.03, 0.18, 0.36][row], 400 + i * 2.7, { len: lens(sd * 1.1, 0.2), dn: 1, lay: [0.3, 0.7, 1.05][row], light: [0.8, 0.92, 1][row], cutBy: o.blunt ? 0 : -0.01 * h(i), mess: 0.04, lift: 0.3 }); } }
   // ---- hair that is tied: from the hairline to the band

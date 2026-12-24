@@ -130,6 +130,24 @@ export class Touch {
   stop() { if (this.out) return; this.out = 1; const { a } = this; a.act.task[this.i] = null; a.act.bow = 0; a.eyesOn = null; if (a.touching === this) a.touching = null; }
 }
 
+// somebody's shoes are tied for them: both hands at the laces, first the left shoe, then the right
+export class Lace {
+  constructor(D, a, b) {
+    this.a = a; this.b = b; this.t = 0; this.C = [v3(), v3()]; if (a.touching) a.touching.stop(); a.touching = this; quiet(a); this.far = [0, 0];
+    for (const i of [0, 1]) a.act.task[i] = (P, L) => {
+      if (this.out) return null; const sd = i ? 1 : -1, o = this.C[i], t = this.t; this.at(o); Pass.prototype.local.call(this, a, o, T0); const on = ss((t - 0.9) / 0.4) * (1 - this.move), u = t * 2.1, loop = ss(sin(t * 0.9) * 2);
+      // the fingers cross over each other, then pull the bow tight
+      T0.x += sd * (0.016 + 0.03 * loop + 0.012 * on * sin(u + i * 1.3)); T0.y += 0.012 + 0.012 * on * sin(u * 1.3 + i * 2) + 0.03 * loop * on + 0.07 * this.move; T0.z += 0.01 * on * sin(u * 0.8 + i * 3);
+      const S = L.toRoot(sd * 0.15, 0.1, 0, N), f = [-sd * 0.3, -0.72, 0.62], k = 0.108, w = [T0.x - f[0] * k - S[0], T0.y - f[1] * k - S[1], T0.z - f[2] * k - S[2]], l = hypot(w[0], w[1], w[2]), m = l > 0.545 ? 0.545 / l : 1; this.far[i] = max(0, l - 0.5);
+      set(P, [S[0] + w[0] * m, S[1] + w[1] * m, S[2] + w[2] * m], f, [sd * 0.82, 0.12, 0.42], [sd * 0.85, -0.4, -0.2], 0.36 + 0.12 * sin(u + i)); return 'reach';
+    };
+  }
+  // the laces of the shoe it is at
+  at(o) { const T = 5.6, t = this.t, k = ss((t - T) / 0.8), q = (n, p) => { const f = this.b.byName[n]; f.updateWorldMatrix(true, false); return p.set(0, -0.008, 0.088).applyMatrix4(f.matrixWorld); }; this.move = 4 * k * (1 - k); q('ftL', o); return o.lerp(q('ftR', A), k); }
+  step(dt) { this.t += dt; const { a, b } = this; if (b.gone || a.leaving || b.leaving || a.v > 0.3 || a.pose !== 'lace') return this.stop(); a.act.bow = min(0.3, max(this.far[0], this.far[1]) * 1.4) * ss(this.t / 0.9); a.eyesOn = this.C[1]; }
+  stop() { if (this.out) return; this.out = 1; const { a } = this; a.act.task[0] = a.act.task[1] = null; a.act.bow = 0; a.eyesOn = null; if (a.touching === this) a.touching = null; }
+}
+
 // a hand that holds on to a thing of the place (a point of the stage): flat against a pane, round a bar
 // that lies across, round a post; until it is let go
 const HOW = { flat: { f: [0, 0.96, 0.2], u: [0, 0.18, -0.98], k: 0.085, n: 0.022, g: 0.04 }, bar: { f: [0, 0.72, 0.7], u: [0, 0.62, -0.78], k: 0.075, n: 0.028, g: 0.92 }, post: { f: [-0.34, 0.12, 0.93], u: [0.92, 0.1, 0.3], k: 0.075, n: 0.026, g: 0.9 } };

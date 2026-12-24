@@ -571,8 +571,8 @@ alex: I'd have forgiven you. That's what does my head in. That day, at the templ
 kai: And now?
 %close alex
 alex: [very tired] It hurts when I breathe, mate. Ask me something easier.
-!kai pose=hold at=0.15,0.45,3.14
-!alex pose=held
+!kai pose=hold at=-0.1,-0.42,0
+!alex pose=held at=0.1,0,1.57
 %two d=4
 @beat 2.4
 %behind d=5
@@ -1017,8 +1017,8 @@ kai: I've tried. I got to the third day. I was only going to get some bread.
 tomoe: I know you can't. I didn't ask you whether you can. [she looks at the cigarette] My Daichi rang me, that evening. He said, Mum, I can't do this.
 %push tomoe
 tomoe: And I'd just done eleven hours. And I said, yes you can, darling. You're strong. [pause] That's the last thing I said to him. A compliment.
-!tomoe item=none pose=arms
-%shoes d=2.4
+!tomoe item=none pose=arms stub=1
+%shoes tomoe d=2.4
 @beat 1
 %close tomoe
 tomoe: So I won't tell you you're strong. I've got a car, and a full tank.
@@ -1048,8 +1048,8 @@ mio: They'll split us up.
 kai: Yes.
 %push mio
 mio: And if afterwards we don't... if there's nothing left?
-!kai pose=tie at=-0.25,0.42,-2.85
-%shoes d=5
+!kai pose=lace at=-0.24,0.47,-2.82 lace=mio
+%shoes mio d=5
 @beat 3.6
 %close mio d=3
 @beat 1.6

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Kit, mat, lit, pic, plane, glow, steam, label, bunch, register } from './props.js';
 import { surf, sheet, tbox, heap, paperCup, rnd, shade } from './rooms.js';
 import { deep } from './deep.js';
+import { violin, bow } from './violin.js';
 
 const { sin, cos, PI, floor, max, min, abs, hypot } = Math, H = PI / 2;
 const part = (k, f) => { const q = new Kit(); q.o = k.o; f(q); q.done(); k.g.add(q.g); return q; };
@@ -168,9 +169,7 @@ function kettleR(k, x, y, z, s = 1) { const E = mat('#a9b0ae', { metalness: 0.5,
 
 // ---------------------------------------------------------------- in the hand (see props.js)
 const HELD2 = {
-  violin(k) { // lying along +z from the chin, the strings up
-    const V = mat('#a8501f', { roughness: 0.22 }), D = mat('#1f1612', { roughness: 0.4 }), sh = new THREE.Shape(); const P = [[0, 0.075], [0.02, 0.084], [0.06, 0.086], [0.1, 0.075], [0.13, 0.056], [0.17, 0.053], [0.2, 0.062], [0.24, 0.075], [0.29, 0.075], [0.33, 0.056], [0.352, 0.02]]; sh.moveTo(-0.0001, -0.004); for (const [y, x] of P) sh.lineTo(x, y); for (const [y, x] of P.slice().reverse()) sh.lineTo(-x, y); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2 }); g.rotateX(H); k.add(g, V, 0, 0.018, 0); k.box(D, 0.026, 0.008, 0.27, 0, 0.034, 0.36, 0.003); k.box(V, 0.02, 0.022, 0.16, 0, 0.018, 0.42, 0.006); k.ball(V, 0.018, 0, 0.015, 0.52, 1, 10); for (const s of [-1, 1]) for (const z of [0.475, 0.5]) k.box(D, 0.03, 0.007, 0.008, s * 0.02, 0.017, z, 0.002); k.box(mat('#e0c090'), 0.04, 0.03, 0.004, 0, 0.038, 0.13, 0.001); k.box(D, 0.03, 0.007, 0.11, 0, 0.032, 0.05, 0.002); for (let i = 0; i < 4; i++) k.box(mat('#d8d8d4', { metalness: 0.8, roughness: 0.3 }), 0.0009, 0.0009, 0.44, -0.0085 + i * 0.0057, 0.0475, 0.26, 0); for (const s of [-1, 1]) k.box(D, 0.005, 0.002, 0.055, s * 0.034, 0.0238, 0.145, 0, s * 0.12); },
-  bow(k) { k.cyl(mat('#6a3418', { roughness: 0.4 }), 0.0032, 0.0042, 0.7, 0, 0, 0.3, 8, H); k.box(mat('#efe8d8'), 0.008, 0.0012, 0.62, 0, -0.017, 0.31, 0); k.box(BLK(), 0.011, 0.02, 0.03, 0, -0.009, 0.0, 0.003); k.box(mat('#6a3418'), 0.006, 0.02, 0.012, 0, -0.008, 0.64, 0.002); },
+  violin, bow,
   mandarin(k) { k.ball(mat('#e8862a', { roughness: 0.55 }), 0.033, 0, 0, 0, 0.86, 16); k.cyl(mat('#4a6a34'), 0.005, 0.004, 0.004, 0, 0.0285, 0, 8); },
   envelope(k) { k.box(mat('#efe9da', { roughness: 0.9 }), 0.16, 0.085, 0.006, 0, 0, 0, 0.002); k.box(mat('#dcd4c0'), 0.1, 0.001, 0.0066, 0, 0.012, 0, 0); }, fatenv(k) { k.box(mat('#d8b98a', { roughness: 0.9 }), 0.17, 0.095, 0.026, 0, 0, 0, 0.009); k.box(mat('#d86aa0'), 0.013, 0.098, 0.029, 0.01, 0, 0, 0.003); },
   icecream(k) { k.add(new THREE.ConeGeometry(0.026, 0.1, 16), mat('#d8a45a', { roughness: 0.9 }), 0, -0.02, 0, PI); k.ball(mat('#f6ead2', { roughness: 0.5 }), 0.032, 0, 0.042, 0, 0.95, 14); k.ball(mat('#f0b8c4', { roughness: 0.5 }), 0.027, 0.004, 0.08, 0, 0.95, 14); },

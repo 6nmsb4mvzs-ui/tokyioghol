@@ -190,7 +190,7 @@ export const SETS = {
   crate(k) { if (k.o.gone) return; const G = mat('#6a6e72', { roughness: 0.6 }); k.box(G, 0.34, 0.2, 0.24, 0, 0.34, 0, 0.01); k.box(mat('#2a2c30'), 0.345, 0.02, 0.245, 0, 0.38, 0, 0.002); k.box(mat('#8a6a48', { roughness: 0.95 }), 0.8, 0.24, 0.6, 0, 0.12, 0, 0.01); k.light(0, 2.4, 0.8, '#ffd8a0', 2.4, 6); },
   // a drinks machine: the warm light on the street
   vending(k) {
-    const R = mat('#b8322c', { roughness: 0.35 }), E = mat('#8f2622', { roughness: 0.4 }), D = mat('#1a1a1c', { roughness: 0.5 }), I = mat('#c8ccd0', { metalness: 0.7, roughness: 0.3 });
+    const R = mat(k.o.c || '#b8322c', { roughness: 0.35 }), E = mat(k.o.e || '#8f2622', { roughness: 0.4 }), D = mat('#1a1a1c', { roughness: 0.5 }), I = mat('#c8ccd0', { metalness: 0.7, roughness: 0.3 });
     k.box(R, 1.0, 1.83, 0.62, 0, 0.915, 0, 0.03);
     // the case: a lit back, three shelves, a frame and a pane before them
     k.add(plane(0.9, 0.98), VENDBACK(), 0, 1.25, 0.313); for (const e of [-1, 1]) k.box(E, 0.045, 1.05, 0.1, e * 0.472, 1.25, 0.35, 0.012); for (const e of [-1, 1]) k.box(E, 0.99, 0.05, 0.1, 0, 1.25 + e * 0.515, 0.35, 0.012); k.box(lit('#fff4e4', 1.5), 0.84, 0.014, 0.02, 0, 1.728, 0.345, 0.004);
@@ -202,7 +202,7 @@ export const SETS = {
     // where the coins go in, where the drink comes out
     k.box(D, 0.56, 0.17, 0.02, -0.12, 0.3, 0.312, 0.01); k.box(mat('#3a3c40', { roughness: 0.3, transparent: true, opacity: 0.85 }), 0.5, 0.12, 0.012, -0.12, 0.3, 0.324, 0.006); k.box(I, 0.13, 0.24, 0.018, 0.36, 0.55, 0.313, 0.006); k.box(D, 0.006, 0.034, 0.004, 0.345, 0.62, 0.324, 0); k.box(D, 0.06, 0.012, 0.004, 0.36, 0.54, 0.324, 0); k.box(lit('#ff5a3a', 1.1), 0.05, 0.016, 0.004, 0.375, 0.578, 0.324, 0); k.box(D, 0.05, 0.05, 0.006, 0.36, 0.475, 0.322, 0.004);
     k.add(plane(0.94, 0.07), VENDHEAD(), 0, 1.797, 0.3115);
-    k.light(0, 1.25, 0.62, '#fff0d8', 0.3, 2.4); k.light(0, 2.35, 1.75, '#fff0d8', 2.2, 6.5); k.foc.machine = [0, 1.1, 0.3];
+    k.light(0, 1.25, 0.62, '#fff0d8', 0.3, 2.4); if (!k.o.in) k.light(0, 2.35, 1.75, '#fff0d8', 2.2, 6.5); k.foc.machine = [0, 1.1, 0.3];
   },
   // a warm grille low in the wall
   grille(k) { const I = mat('#5a5c5e', { metalness: 0.6, roughness: 0.5 }); k.box(mat('#2a2622'), 1.5, 0.8, 0.05, 0, 0.6, 0, 0.01); for (let i = 0; i < 9; i++) k.box(I, 1.44, 0.035, 0.05, 0, 0.27 + i * 0.083, 0.035, 0.005, 0, 0.5); k.box(I, 1.6, 0.05, 0.08, 0, 1.02, 0.02); k.box(I, 1.6, 0.05, 0.08, 0, 0.2, 0.02); steam(k, -0.4, 0.75, 0.15, { h: 1.3, w: 0.26, a: 0.13, n: 6 }); steam(k, 0.4, 0.75, 0.15, { h: 1.3, w: 0.26, a: 0.13, n: 6 }); k.light(0, 0.7, 0.5, '#ff9a50', 2.4, 4); k.foc.machine = [0, 0.65, 0.05]; },

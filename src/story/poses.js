@@ -59,6 +59,8 @@ export const POSES = {
   // kneeling upright, over somebody on the ground
   // counting: both arms straight, up and down
   pump: { f(w, n, t) { const c = n.still ? 0 : 0.5 - 0.5 * cos(t * 11.4), q = 0.035 * c; straight(w); hips(w, 0, hipAt(0.44), -0.02); bend(0, 0.62 + 0.05 * c, 0, 0, w); bend(1, 0.14, 0, 0, w); bend(4, 0.12, 0, 0, w); foot(0, w, -0.14, 0.07, -0.38, 1.5, 0, 0); foot(1, w, 0.14, 0.07, -0.36, 1.5, 0, 0); reach(0, w, -0.01, 0.24 - q, 0.4, 0.2, -0.1, -0.9, 0, -0.3, 0, 0.1); reach(1, w, 0.01, 0.262 - q, 0.41, 0.2, -0.1, -0.9, 0, -0.3, 0, 0.1); } },
+  // down on the heels in front of somebody's feet
+  lace: { f(w, n, t) { straight(w); hips(w, 0, hipAt(0.3), -0.02); bend(0, 0.66, 0, 0, w); bend(1, 0.42 + 0.012 * sin(t * 1.3), 0, 0, w); bend(2, 0.16, 0, 0, w); bend(4, -0.12, 0, 0, w); foot(0, w, -0.09, 0.07, -0.27, 1.5, 0, 0); foot(1, w, 0.1, 0.07, -0.24, 1.5, 0, 0); arms(w, 0.05, -0.1, 0.42, 1, -0.3, -0.5, -0.5, 0.1, 0, 0.3); } },
   kneelover: { f(w, n, t) { straight(w); hips(w, 0, hipAt(0.42), 0.0); bend(0, 0.42, 0, 0, w); bend(1, 0.3, 0, 0, w); bend(4, -0.1, 0, 0, w); foot(0, w, -0.12, 0.07, -0.36, 1.5, 0, 0); foot(1, w, 0.12, 0.07, -0.34, 1.5, 0, 0); reach(0, w, 0.06, 0.34, 0.5, 0.8, -0.3, -0.3, 0, -0.3, 0, 0.15); reach(1, w, 0.08, 0.3, 0.54, 0.8, -0.3, -0.3, 0, -0.3, 0, 0.15); } },
   crouch: { f(w, n, t, s) { MOVES.squat(w, n, t, s); } },
   // face down on the asphalt, the head turned, one arm out
@@ -80,12 +82,6 @@ POSES.standsit = POSES.sit; POSES.knees2 = POSES.knees;
 
 // layers on top of a pose: what is done to somebody else (P: where they are in one's own frame:
 // { x, z, d, side: +1 at the right }), or how one feels
-export const FID = {
-  at: [-0.07, 0.2, 0.1], rot: [0.1, -0.6, 0.16], k: 0.9, up: 0.066,
-  L: [0.095, 0.095, 0.32], eL: [0.2, -1, 0.1], hL: [1.4, 0, -0.2, 0.45], R: [0.0, 0.02, -0.08], eR: [1, -0.35, 0.1], hR: [0, 0.35, 0, 0.5], nk: [0.1, -0.25, 0.1], hd: [0.12, -0.3, 0.14],
-};
-// how far the bow is drawn: long strokes, a short one now and then
-export const bowAt = (t) => { const u = t * 0.62 + 0.16 * sin(t * 0.37), q = u - Math.floor(u), k = q < 0.5 ? q * 2 : 2 - q * 2; return 0.09 + 0.31 * k * k * (3 - 2 * k); };
 export const EXTRA = {
   // both arms round somebody one stands in front of; sitting side by side: an arm round the shoulders
   hug(w, n, t) {
@@ -108,12 +104,8 @@ export const EXTRA = {
   wrap(w) { arm(0, w, -0.12, -0.02, 0.17, 1, -0.5, 0.1, -0.2, 0, -0.2, 0.35); arm(1, w, -0.13, -0.07, 0.16, 1, -0.5, 0.1, -0.2, 0, -0.2, 0.35); bend(1, 0.1, 0, 0, w); bend(4, 0.1, 0, 0, w); },
   read(w) { arm(0, w, 0.05, -0.06, 0.3, 1, -0.8, -0.2, 0.7, 0.1, 0, 0.3); arm(1, w, 0.05, -0.06, 0.3, 1, -0.8, -0.2, 0.7, 0.1, 0, 0.3); bend(4, 0.26, 0, 0, w); bend(3, 0.08, 0, 0, w); },
   eat(w, n, t, s) { MOVES.snack(w, n, t, s); },
-  // the violin: the left hand round the neck, the right one on the bow (n.bow: where its frog is, from
-  // the chest bone); the head comes down to the wood
-  fiddle(w, n, t) {
-    const B = n.bow; if (!B) return; const f = FID.L, r = FID.R, v = 0.004 * sin(t * 31); arm(0, w, f[0] + v, f[1], f[2], ...FID.eL, ...FID.hL); arm(1, w, B[0] + r[0], B[1] + r[1], B[2] + r[2], ...FID.eR, ...FID.hR);
-    bend(1, 0.03, -0.04 * sin(t * 0.8), 0.02 * sin(t * 0.55), w); bend(3, ...FID.nk, w); bend(4, ...FID.hd, w);
-  },
+  // the violin under the jaw (fiddle.js): the head comes down to the wood, the trunk goes with the tune
+  fiddle(w, n, t) { bend(1, 0.03, 0.05 * sin(t * 0.8), 0.022 * sin(t * 0.55), w); bend(3, 0.14, 0.26, -0.12, w); bend(4, 0.16 + 0.02 * sin(t * 0.7), 0.3, -0.2, w); },
   hands0(w) { arms(w, 0.045, -0.3, 0.17, 1, 0.1, -0.5, 0.1, 0.15, -0.25, 0.45); },
   // the same with the knees pulled up: over them
   handsk(w) { for (const i of [0, 1]) reach(i, w, 0.045, 0.55, 0.37, 1, -0.2, -0.4, 0.1, 0.15, -0.25, 0.45); },

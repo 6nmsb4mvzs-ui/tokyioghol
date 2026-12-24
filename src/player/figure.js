@@ -2,7 +2,7 @@
 // and one mesh per piece of clothing. Changing clothes swaps a mesh and its picture; parts of the
 // skin (or of a shirt under a jacket) that are covered are left out, so nothing pokes through.
 import * as THREE from 'three';
-import { BONE_DEF, EXTRA_DEF } from '../wear/rig.js';
+import { BONE_DEF, EXTRA_DEF, useYoung } from '../wear/rig.js';
 import { buildBody, buildCut, buildHoodUp, buildHair, CUTS, SLOTS, geoFlags, drawn, ZONE } from '../wear/index.js';
 import { paint } from '../wear/painter.js';
 import { MORPHS, useFace, headOf } from '../wear/head.js';
@@ -149,7 +149,7 @@ export class Figure {
   }
   rebuild() {
     for (const m of this.meshes) { this.g.remove(m); m.geometry.dispose(); }
-    this.meshes = []; this.headM = null; useFace(this.o.face);
+    this.meshes = []; this.headM = null; useFace(this.o.face); useYoung(this.o.face.child);
     const sex = this.o.sex, q = this.q, L = [];
     // cloth first; ties and jewellery then lie on what is worn
     const env = { body: this.body, sl: 9 }, put = (s, e) => { const it = this.wear[s]; if (!it) return null; const c = CUTS[it.sh], l = { slot: s, it, c, tier: c.tier || 0, m: buildCut(it.sh, sex, q, geoFlags(it.sh, it.f || '', it.g), e) }; L.push(l); return l; }, ON = { neck: 1, pend: 2, hip: 1, wrist: 1, ring: 1, ear: 1, face: 1 };
@@ -192,7 +192,7 @@ export class Figure {
     const back = (m, v) => { (m.userData.back || (m.userData.back = { value: 0 })).value = v; }, out = L.some((l) => l.tier > 0);
     for (const l of L) { const e = this.pics.get(l.it.id); if (e) back(e.m, l.slot === 'top' && out ? 0.009 : l.slot === 'bottom' && (long || out) ? 0.004 : 0); }
     back(this.mats.skin, out ? 0.013 : this.wear.top ? 0.006 : 0);
-    useFace(null); this.view(this.fp);
+    useFace(null); useYoung(0); this.view(this.fp);
     return Promise.all(jobs);
   }
   matOf(it, jobs) {

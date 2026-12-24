@@ -7,13 +7,14 @@ import * as THREE from 'three';
 import { PLACES, STAGE_OF } from './places.js';
 import { CAST, DRESS } from './cast.js';
 import { Actor } from './actor.js';
-import { POSES, FID, bowAt } from './poses.js';
+import { POSES } from './poses.js';
+import { Fiddle } from './fiddle.js';
 import { HELP } from '../world/npc/moves.js';
 import { makeSet, makeHeld, lay, makeBlanket, inkMesh } from './props.js';
 import { ROOMS, makeRoom } from './rooms.js';
 import './sets2.js';
 import { Ride, RIDE_SHOTS } from './ride.js';
-import { Pass, Palm, Push, Put, Show, Touch, Grab, POCKET } from './pass.js';
+import { Pass, Palm, Push, Put, Show, Touch, Lace, Grab, POCKET } from './pass.js';
 import { View } from './view.js';
 import { U } from '../gfx/materials.js';
 
@@ -65,7 +66,7 @@ function bigOf(k) {
 }
 
 export class Director {
-  constructor(game) { this.tune = { POSES, HELP, FID };
+  constructor(game) { this.tune = { POSES, HELP };
     this.g = game; this.actors = new Map(); this.stages = new Map(); this.on = false; this.stage = null; this.S = null; this.tw = []; this.lights = []; this.seat = {}; this.items = new Map(); this.inkN = undefined;
     this.pos = v3(0, 0, 0); this.q = new THREE.Quaternion(); this.fov = 40; this.t = 0; this.clearT = 0; this.walkers = []; this.dress = {}; this.bares = new Set();
     this.fill = { x: 0, y: 0, z: 0, r: 1, g: 0.86, b: 0.72, i: 0.001, range: 4.2, pri: 0.004 };
@@ -182,11 +183,18 @@ export class Director {
   }
   // free ground for a car, a little way off a place
   room4car(px, pz, py) {
-    const col = this.g.collision; for (const need of [2.6, 1.7, 1.15]) for (let r = 13; r < 60; r += 3) for (let a = 0; a < 6.28; a += 0.35) { const x = px + sin(a) * r, z = pz + cos(a) * r, y = col.groundAt(x, z, py + 2); if (!(abs(y - py) < 1.2) || col.inRiver(x, z)) continue; if (need > 2) { if (col.clearance(x, y + 0.8, z, 3) > need) return { x, z, yaw: a + H }; continue; } for (let k = 0; k < 8; k++) { const w = k * PI / 8, s = sin(w), c = cos(w); let ok = true; for (const q of [-1.7, 0, 1.7]) if (abs(col.groundAt(x + s * q, z + c * q, py + 2) - y) > 0.25 || col.clearance(x + s * q, y + 0.8, z + c * q, 2) < need) { ok = false; break; } if (ok) return { x, z, yaw: w }; } } return null;
+    const col = this.g.collision;
+    // (clearance also counts the ground: measured at the height of the need)
+    const fits = (x, z, y, w, need) => { const s = sin(w), c = cos(w); for (const q of [0, -2, 2, -1, 1]) { const X = x + s * q, Z = z + c * q; if (abs(col.groundAt(X, Z, y + 1) - y) > 0.35 || col.inRiver(X, Z) || col.clearance(X, y + need + 0.12, Z, need + 0.05) < need) return false; } return true; };
+    for (const need of [1.35, 1.0]) for (let r = 12; r < 66; r += 3) for (let a = 0; a < 6.28; a += 0.3) {
+      const x = px + sin(a) * r, z = pz + cos(a) * r, dy = 1 + max(0, r - 10) * 0.16, y = col.groundAt(x, z, py + 1 + dy); if (!(abs(y - py) < dy) || col.inRiver(x, z)) continue;
+      for (let k = 0; k < 8; k++) { const w = k * PI / 8; if (fits(x, z, y, w, need)) return { x, z, yaw: w }; }
+    }
+    return null;
   }
   // the player's own car, stopped right where the scene is: to the next free space by the kerb
   carAside(W) {
-    const T = this.g.traffic, M = T.mine, col = this.g.collision; for (const s of T.spotsNear(W.x, W.z, 8.5, []).filter((s) => String(s.key).startsWith('story:'))) { const q = this.room4car(W.x, W.z, W.y); if (!q) continue; T.removeSpot(s); const n = { key: s.key, x: q.x, z: q.z, yaw: q.yaw, kind: s.kind, seed: s.seed }; T.addSpot(n); const id = s.key.slice(6), m = this.g.story && this.g.story.cars; if (m && m.get(id) === s) m.set(id, n); T.spotGen++; }
+    const T = this.g.traffic, M = T.mine, col = this.g.collision; const own = this.g.story && this.g.story.cars; if (own) for (const [id, s] of [...own]) { if (s.gone || hypot(s.x - W.x, s.z - W.z) > 8.5) continue; const q = this.room4car(W.x, W.z, W.y); if (!q) continue; T.removeSpot(s); const n = { key: s.key, x: q.x, z: q.z, yaw: q.yaw, kind: s.kind, seed: s.seed }; T.addSpot(n); own.set(id, n); T.spotGen++; }
     if (!M || hypot(M.x - W.x, M.z - W.z) > 8.5) return; let q = null, bd = 1e9;
     for (const s of T.spotsNear(W.x, W.z, 80, [])) { const d = hypot(s.x - W.x, s.z - W.z); if (s.meet || String(s.key).startsWith('story:') || d < 10.5 || d > bd) continue; bd = d; q = s; }
     if (q) { T.spotPose(q); q = { x: q.x, z: q.z, yaw: q.yaw, s: q }; T.removeSpot(q.s); }
@@ -194,7 +202,7 @@ export class Director {
     if (!q) return; M.x = q.x; M.z = q.z; M.yaw = q.yaw; M.u = M.w = M.r = 0; M.lights = false; const A = M.S.wheel, b = col.baseHeight(q.x, q.z) + 1.5, yf = col.groundAt(q.x + sin(q.yaw) * A.zf, q.z + cos(q.yaw) * A.zf, b), yr = col.groundAt(q.x + sin(q.yaw) * A.zr, q.z + cos(q.yaw) * A.zr, b); M.y = yr - (yf - yr) * A.zr / (A.zf - A.zr); M.pitch = M.pitchG = -atan2(yf - yr, A.zf - A.zr); M.roll = M.rollG = 0; M.place(); T.spotGen++;
   }
   begin(T, form, who) {
-    const g = this.g, P = g.player; this.stage = T; if (g.rnd && g.rnd.calm) g.rnd.calm.value = 1.5; if (T.ride) T.ride.home(); if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
+    const g = this.g, P = g.player; this.stage = T; if (g.rnd && g.rnd.calm) g.rnd.calm.value = 1.1; if (T.ride) T.ride.home(); if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
     if (g.interiors.seated) g.interiors.standUp(P); if (g.street.standUp && P.seat && P.seat.street) g.street.standUp(); if (P.seat) P.seat = null; if (g.traffic.drive) g.traffic.leave();
     const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a); if (!W.studio && !W.v) this.carAside(W);
     // the player's own place in the world: on the mark (a stage under the ground: by its door)
@@ -251,6 +259,8 @@ export class Director {
     if (s.wrap !== undefined) { if (!s.wrap || !a.blanket) a.cover(s.wrap ? makeBlanket(+s.wrap === 2 ? '#2b2c33' : undefined) : null); if (+s.wrap === 2) a.also('wrap', null); }
     if (s.cry !== undefined) { a.mood = s.cry ? 'cry' : ''; a.also('cry', s.cry ? true : null); a.crying = !!s.cry; }
     if (s.laugh) { a.n.kt.laugh = 1; a.mood = 'smile'; a.laughT = 2.6; }
+    if (s.stub) this.stub(a, T);
+    if (s.lace) new Lace(this, a, this.get(s.lace));
     if (s.nod) a.nodT = 1.5;
     if (s.look) a.keepLook = this.target(s.look); if (s.item && !s.pass) this.hold2(a, s.item === 'none' ? null : s.item); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
     if (s.pass) this.pass(a, this.get(s.pass), s.item || (this.items.get(a) || {}).kind, s);
@@ -263,7 +273,7 @@ export class Director {
   before(T, steps) { const st = this.stage; this.stage = T; for (const s of steps) { if (s.t === 'shot' || s.t === 'say') break; if (s.t === 'act' && !s.pass && s.who !== 'kai' && !s.enter && !s.exit && !this.walksAlong(s.who)) { this.act({ ...s, hug: undefined, lean: undefined }); const a = this.get(s.who); if (a) { a.snap(); a.fresh = false; } } } this.stage = st; }
   target(n) { if (CAST[n]) return this.get(n); const f = this.stage && this.stage.foc[n]; return f && f.isVector3 ? f : null; }
   // a hand on somebody (pass.js): two who stand come within an arm's length for it
-  touch(a, b, where, T) { if (!b) return; if (a.ext.hug || a.ext.kiss || b.ext.hug) this.part(a); const low = (q) => q.seated || POSES[q.pose] && FLAT.has(q.pose) || ['kneel', 'kneelover', 'knees', 'crouch', 'slump', 'ledge', 'bedside', 'lean', 'leanwall'].includes(q.pose); if (!low(a)) { const d = hypot(a.x - b.x, a.z - b.z), w = where === 'cheek' || where === 'collar' ? 0.46 : 0.54; if (!low(b)) this.pair(a, b, w, 1); else if (d > 0.62) { const k = (d - 0.56) / d; this.slide(a, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, atan2(b.x - a.x, b.z - a.z), 0.7); } } new Touch(this, a, b, where, T || (low(b) || low(a) ? 0 : 3.4)); }
+  touch(a, b, where, T) { if (!b) return; if (a.ext.hug || a.ext.kiss || b.ext.hug) this.part(a); const low = (q) => q.seated || POSES[q.pose] && FLAT.has(q.pose) || ['kneel', 'kneelover', 'lace', 'knees', 'crouch', 'slump', 'ledge', 'bedside', 'lean', 'leanwall'].includes(q.pose); if (!low(a)) { const d = hypot(a.x - b.x, a.z - b.z), w = where === 'cheek' || where === 'collar' ? 0.46 : 0.54; if (!low(b)) this.pair(a, b, w, 1); else if (d > 0.62) { const k = (d - 0.56) / d; this.slide(a, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, atan2(b.x - a.x, b.z - a.z), 0.7); } } new Touch(this, a, b, where, T || (low(b) || low(a) ? 0 : 3.4)); }
   // two of them touch: where they have to be for it
   together(k, a, b) {
     if (!b) return; const beside = a.seated || b.seated || a.pose === 'ledge' || this.stage.form === 'side' && (k === 'lean' || k === 'hands');
@@ -294,11 +304,7 @@ export class Director {
   // the number on the back of the left hand: it reads from the wrist to the fingers, thumb up
   ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.handL; m.matrix.makeBasis(_a.set(0, -1, 0), _b.set(0, 0, 1), _c.set(-1, 0, 0)).setPosition(...INK); m.matrix.decompose(m.position, m.quaternion, m.scale); b.add(m); }
   // the violin under the chin, the bow in the hand
-  fiddle(a, on) {
-    if (a.fid2) { a.fid2.g.removeFromParent(); a.bow.g.removeFromParent(); a.fid2 = a.bow = null; a.also('fiddle', null); } if (!on) return; this.hold2(a, null); const k = a.fid2 = makeHeld('violin'), b = a.bow = makeHeld('bow'); k.g.position.set(...FID.at); k.g.rotation.set(...FID.rot); k.g.scale.setScalar(FID.k); a.byName.chest.add(k.g, b.g); a.also('fiddle', a); a.n.bow = [0, 0, 0]; k.g.updateMatrix(); this.bowing(a);
-  }
-  // the bow lies on the strings and goes to and fro; the hand follows it (poses.js: fiddle)
-  bowing(a) { const m = a.fid2.g.matrix, B = a.n.bow, d = bowAt(this.t || 0); _a.set(d, FID.up, 0.2).applyMatrix4(m); B[0] = _a.x; B[1] = _a.y; B[2] = _a.z; a.bow.g.position.copy(_a); a.bow.g.quaternion.copy(a.fid2.g.quaternion).multiply(_q.setFromAxisAngle(_c.set(0, 1, 0), -H)); }
+  fiddle(a, on) { if (a.fid2) { a.fid2.stop(); a.fid2 = null; } if (!on) return; this.hold2(a, null); a.fid2 = new Fiddle(a, () => this.t || 0); }
   // people who only pass
   walker(o = {}) {
     const T = this.stage; if (!T) return; const id = o.who || 'salary', a = this.get(id); if (!a) return; const L = o.L || 4.5, z = o.z ?? 0.35; const p = this.w(T.W, -L, z, 0, _a); a.place(p.x, T.W.y, p.z, T.W.yaw + H); a.baseY = T.W.y; a.T = null; a.clear(); a.take('stand', { snap: true }); a.show(true); a.lookAt = null; const q = this.w(T.W, L, z, 0, _b); a.go([[q.x, q.z]], o.v || 1.4, undefined, () => { a.show(false); this.walkers = this.walkers.filter((w) => w !== a); }); a.wShot = this.nShot; this.walkers.push(a);
@@ -402,9 +408,9 @@ export class Director {
     for (const T of this.stages.values()) if (T.view) T.view.step(dt);
     if (this.on) for (const a of this.cast()) this.toward(a, dt);
     if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
-    for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
+    for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.stubT > 0) { a.stubT -= dt; const k = smooth(clamp(min(a.stubT, 3 - a.stubT) * 2, 0, 1)); a.byName.ftR.rotateY(0.3 * k * sin(t * 6.5)); a.byName.ftR.rotateX(-0.1 * k); } if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
     this.blankets(dt);
-    for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
+    for (const a of this.actors.values()) if (a.fid2) a.fid2.step(); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
     // a lamp of the set that hangs close to somebody's head gives less, so that no face is burnt out
     if (this.on && this.stage) { const T = this.stage, N = []; for (const a of this.actors.values()) if (!a.gone && a.T === T) N.push(a.headP || a.head(a.headP = v3(0, 0, 0))); for (const k of T.kits) for (const L of k.lights) if (L.q) { let n = 1; for (const h of N) n = min(n, 3.6 * ((h.x - L.q.x) ** 2 + (h.y - L.q.y) ** 2 + (h.z - L.q.z) ** 2) / max(0.01, L.i)); n = max(0.12, n); L.near = L.near === undefined ? n : L.near + (n - L.near) * min(1, dt * 3); if (!k.live || !k.live.includes(L)) if (!(k.glowP === L)) L.q.i = max(0.001, L.i * L.near); } }
     for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) {
@@ -424,7 +430,12 @@ export class Director {
   home() { for (const T of this.stages.values()) if (T.ride) T.ride.home(); if (this.on) { const me = this.actors.get('kai'); if (me && !me.gone) me.again(); } }
   // 1 when what a picture shows by day lies in the shade of a house (or under clouds)
   shade(S) {
-    if (S.sh === undefined) { const R = this.stage && this.stage.ride, d = this.g.tod.sunDir, a = R ? R.out(this.aim, v3(0, 0, 0)) : this.aim, c = this.g.collision; S.sh = d.y < 0.05 ? 0.5 : c.cast(a.x, a.y + 0.1, a.z, d.x, d.y, d.z, 60, 0) < 60 ? 1 : this.g.weather.overcast * 0.6; } return S.sh;
+    if (S.sh === undefined) { const R = this.stage && this.stage.ride, d = this.g.tod.sunDir, a = R ? R.out(this.aim, v3(0, 0, 0)) : this.aim, c = this.g.collision; _b.subVectors(this.pos, this.aim).normalize(); /* (or has the low sun behind it) */ const back = clamp(-(_b.x * d.x + _b.z * d.z) * 1.6, 0, 1) * clamp((0.6 - d.y) * 3, 0, 1); S.bk = back; S.sh = d.y < 0.05 ? 0.5 + 0.3 * back : c.cast(a.x, a.y + 0.1, a.z, d.x, d.y, d.z, 60, 0) < 60 ? 1 : max(this.g.weather.overcast * 0.6, back * 0.9); } return S.sh;
+  }
+  // a cigarette is put out under the shoe
+  stub(a, T) {
+    a.stubT = 3; const K = T.last; if (!K) return; const G = new THREE.Group(), c = (r, l, z, m) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 8), new THREE.MeshStandardMaterial({ color: m, roughness: 0.9 })); o.rotation.x = H; o.position.z = z; G.add(o); };
+    c(0.0042, 0.022, 0, '#e9e5dc'); c(0.0043, 0.02, -0.021, '#c78a4c'); c(0.004, 0.006, 0.014, '#4a4643'); a.byName.ftR.getWorldPosition(_a); G.position.set(_a.x + sin(a.yaw) * 0.2 * a.sc + cos(a.yaw) * 0.035, a.baseY + 0.006, _a.z + cos(a.yaw) * 0.2 * a.sc - sin(a.yaw) * 0.035); G.rotation.y = a.yaw + 1.1; K.g.attach(G);
   }
   // the lamps of the open stages, for the renderer (in a car: only its own)
   activeLights() { const L = [], R = this.on && this.stage && this.stage.ride; for (const T of this.stages.values()) { if (R && T !== this.stage) continue; for (const l of T.lights) if (l.i > 0.01) L.push(l); if (T.ride) T.ride.lights(L, U.uNight.value); } if (this.on && this.fill.i > 0.01) { if (R) { R.out(_a.copy(this.fill)); L.push(Object.assign(this.fill2 || (this.fill2 = {}), this.fill, { x: _a.x, y: _a.y, z: _a.z })); } else L.push(this.fill); } return L; }
@@ -438,7 +449,7 @@ export class Director {
     const h = S.still ? 0 : (S.hand || 1), T = this.t; this.pos.x += 0.0035 * h * sin(T * 0.83 + 1); this.pos.y += 0.004 * h * sin(T * 0.61); this.pos.z += 0.0035 * h * sin(T * 0.72 + 2);
     _b.copy(this.aim); _b.x += 0.004 * h * sin(T * 0.47); _b.y += 0.005 * h * sin(T * 0.93 + 0.7); _m.lookAt(this.pos, _b, S.up || UP); this.q.setFromRotationMatrix(_m); this.fov = S.fovAt ? S.fovAt(t) : S.fov;
     // a little light from where the camera is, so that a face at night can be read
-    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.lamp !== undefined ? +S.lamp : S.dark ? 0.2 * nk + 0.001 : (W && W.p && W.p.fill) || (room ? 1.25 : 1.6 + 0.7 * nk + (1 - nk) * 2.8 * this.shade(S)) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42; if (W && W.ride && !S.out) { const R = this.stage.ride.S, m = min(D * 0.8, 0.62) / D; F.x = this.aim.x + (this.pos.x - this.aim.x) * m; F.z = min(this.aim.z + (this.pos.z - this.aim.z) * m, R.steerAt.z - 0.12); /* (by night: what comes in from the street through one's own side window) */ const sx = Math.sign(this.aim.x || 1), out = nk > 0.4 && abs(this.aim.x) > 0.15 && D < 2.2 ? 1 : 0; if (out) { F.x = this.aim.x + sx * 0.62; F.z = this.aim.z + 0.42; } else F.x += Math.sign(this.pos.x - this.aim.x || 1) * 0.22; F.y = min(this.aim.y + (out ? 0.12 : 0.3), R.gh.yr - 0.13); F.range = 2.4; F.i *= out ? 0.3 : 0.2; F.r = out ? 0.86 : 1; F.g = 0.93; F.b = 0.98; } else { F.r = 1; F.g = 0.9; F.b = 0.8; }
+    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.lamp !== undefined ? +S.lamp : S.dark ? 0.2 * nk + 0.001 : (W && W.p && W.p.fill) || (room ? 1.25 : 1.6 + 0.7 * nk + (1 - nk) * 2.8 * this.shade(S) * (1 + 1.1 * S.bk)) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42; if (W && W.ride && !S.out) { const R = this.stage.ride.S, m = min(D * 0.8, 0.62) / D; F.x = this.aim.x + (this.pos.x - this.aim.x) * m; F.z = min(this.aim.z + (this.pos.z - this.aim.z) * m, R.steerAt.z - 0.12); /* (by night: what comes in from the street through one's own side window) */ const sx = Math.sign(this.aim.x || 1), out = nk > 0.4 && abs(this.aim.x) > 0.15 && D < 2.2 ? 1 : 0; if (out) { F.x = this.aim.x + sx * 0.62; F.z = this.aim.z + 0.42; } else F.x += Math.sign(this.pos.x - this.aim.x || 1) * 0.22; F.y = min(this.aim.y + (out ? 0.12 : 0.3), R.gh.yr - 0.13); F.range = 2.4; F.i *= out ? 0.3 : 0.2; F.r = out ? 0.86 : 1; F.g = 0.93; F.b = 0.98; } else { F.r = 1; F.g = 0.9; F.b = 0.8; }
   }
 }
 const INK = [-0.0158, -0.045, -0.002];
@@ -455,8 +466,10 @@ const SHOTS = {
     // (the face goes to whoever is talked to, not to where it happens to be in this moment; and the
     // camera stays out of the line of the eyes: nobody looks into it)
     if (!flat && !a.away && a.eyes !== 'shut') { const b = a.keepLook || a.lookAt || L.find((q) => q !== a), q = b && (b.head ? b.head(v3(0, 0, 0)) : b); if (q && hypot(q.x - h.x, q.z - h.z) > 0.25) { gy = atan2(q.x - h.x, q.z - h.z); /* (who looks down at somebody is seen from below, under the hair) */ e0 = clamp(2 + (atan2(q.y - h.y, hypot(q.x - h.x, q.z - h.z)) / RAD) * 0.6, -25, 6); y0 = a.yaw + clamp(wrapA(gy - a.yaw), -1.15, 1.15); } }
+    // (whoever plays the violin is seen from the side of the bow, or the neck of it hides the face)
+    const R0 = a.fid2 ? 1.2 : 0.98; if (a.fid2) { gy = null; y0 = a.yaw - 0.5; }
     if (flat) { /* (into the face, not over the crown of the head) */ const u = new THREE.Vector3(0, 1, 0).applyQuaternion(a.byName.head.getWorldQuaternion(_q)); for (let i = 0; i < 16; i++) for (const el of [12, 28, 48, 66]) for (const r of [0.95, 0.75, 1.2]) { const y = i * PI / 8, d = v3(sin(y) * cos(el * RAD), sin(el * RAD), cos(y) * cos(el * RAD)), k = d.dot(f); if (k < 0.1) continue; C.push({ c: h.clone().addScaledVector(d, r), s: 1.4 * min(k, 0.85) - 2.2 * max(0, d.dot(u) - 0.05) - abs(r - 0.95) * 0.5 - abs(el - 28) * 0.006 }); } } else
-      for (const az of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) for (const r of [0.98, 0.8, 1.2, 0.66]) for (const el of [2, 10, -7, 20, -16, -25]) { const y = y0 + az * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(el * RAD), h.y - 0.02 + sin(el * RAD) * r, h.z + cos(y) * r * cos(el * RAD)), s: -abs(abs(az) - 27) * 0.013 - abs(r - 0.98) * 0.9 - abs(el - e0) * 0.013 - (gy === null ? 0 : max(0, 20 - abs(wrapA(y - gy)) / RAD) * 0.07) }); }
+      for (const az of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) for (const r of [0.98, 0.8, 1.2, 0.66]) for (const el of [2, 10, -7, 20, -16, -25]) { const y = y0 + az * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(el * RAD), h.y - 0.02 + sin(el * RAD) * r, h.z + cos(y) * r * cos(el * RAD)), s: -abs(abs(az) - 27) * 0.013 - abs(r - R0) * 0.9 - abs(el - e0) * 0.013 - (gy === null ? 0 : max(0, 20 - abs(wrapA(y - gy)) / RAD) * 0.07) }); }
     // (in somebody's arms: over the other one's shoulder, or from the side)
     const hg = (a.ext.hug && a.ext.hug.head && a.ext.hug) || L.find((q) => q.ext.hug === a); if (hg && !flat) { C.length = 0; const Y = atan2(hg.x - a.x, hg.z - a.z); for (const az of [28, -28, 42, -42, 60, -60, 80, -80, 100, -100, 125, -125]) for (const r of [1, 1.2, 0.85]) for (const el of [14, 26, 4]) { const y = Y + az * RAD, c = el * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(c), h.y + sin(c) * r, h.z + cos(y) * r * cos(c)), s: 1.6 * min(0.75, sin(y) * f.x + cos(y) * f.z) - abs(r - 1) * 0.6 - abs(el - 14) * 0.008 }); } }
     const l = D.loc(T.W, h), e = D.best(T, C, [[h, [a]]], { z0: l[1], x0: l[0] }); if (!e) return null; D.side = Math.sign(D.loc(T.W, e.c)[0] - l[0]) || D.side;
@@ -534,7 +547,12 @@ const SHOTS = {
   still(D, T, s, n, L) { const S = SHOTS.on(D, T, s, n, L); const p = S.pos(0).clone(); return { ...S, pos: () => p, still: 1 }; },
   // from a point of the stage to another: %from x,y,z to=x,y,z
   from(D, T, s, n, L) { const q = (t) => { const [x, y, z] = String(t).split(',').map(Number); return D.w(T.W, x, z, y, v3(0, 0, 0)); }, p = q(s.who[0]), a = q(s.to || '0,1.2,0'), e = s.end ? q(s.end) : null, o = v3(0, 0, 0), d = s.d || 6; return { pos: e ? (t) => o.lerpVectors(p, e, smooth(min(1, t / d))) : creep(p, a, s.creep ?? 0.05, 7), aim: () => a, fov: s.fov || 38, still: s.still }; },
-  shoes(D, T, s, n, L) { if (T.foc.shoes) return foc(D, T, T.foc.shoes, 0.9, 36, L); const a = L[1] || L[0], F = ['ftL', 'ftR'].map((n) => a.byName[n].getWorldPosition(v3(0, 0, 0))), p = F[0].add(F[1]).multiplyScalar(0.5); p.y = max(p.y, a.baseY + 0.16); return near(D, T, p, 1.0, [], 36, () => p, a.yaw) || SHOTS.low(D, T, { who: [a.id] }, n, L); },
+  shoes(D, T, s, n, L) {
+    if (T.foc.shoes && !s.who.length) return foc(D, T, T.foc.shoes, 0.9, 36, L); const a = s.who[0] ? D.A(s.who[0]) : L[1] || L[0], F = ['ftL', 'ftR'].map((n) => a.byName[n].getWorldPosition(v3(0, 0, 0))), p = F[0].add(F[1]).multiplyScalar(0.5), lace = D.cast().some((q) => q.touching instanceof Lace), stub = a.stubT > 0; p.x += sin(a.yaw) * 0.08; p.z += cos(a.yaw) * 0.08; p.y = min(p.y, a.baseY + (stub ? 0.05 : lace ? 0.1 : 0.12));
+    // (tied for somebody: from beside the two, not over the arm of the one who does it)
+    if (lace) { const q = D.cast().find((o) => o.touching instanceof Lace).touching.C[0], P = v3(q.x, a.baseY + 0.1, q.z), X = [-1.25, 1.25].map((w) => near(D, T, P, 0.8, [], 34, () => P, a.yaw + w)).filter(Boolean), e = X.find((o) => !o.hidden) || X[0]; if (e) return e; }
+    return near(D, T, p, stub ? 0.62 : lace ? 0.85 : 1.0, [a], 36, () => p, undefined) || SHOTS.low(D, T, { who: [a.id] }, n, L);
+  },
   // the harbour lamps, far out
   lamps(D, T, s, n, L) { const m = D.mid(L), y = T.W.yaw, p = v3(m.x + sin(y) * 0.5 - cos(y) * 0.7 * (n - 2), m.y + 0.25, m.z + cos(y) * 0.5 + sin(y) * 0.7 * (n - 2)), a = v3(m.x + sin(y) * 40, T.W.y - 5 + 1.5 * n, m.z + cos(y) * 40); if (n > 1) { const b = SHOTS.behind(D, T, { who: [], d: s.d }, 1, L); if (b) return { ...b, fov: n === 3 ? 34 : 40 }; } const o = v3(0, 0, 0); return { pos: (t) => o.copy(p).addScaledVector(_a.set(sin(y), 0, cos(y)), 0.1 * t), aim: () => a, fov: 30, still: 1 }; },
   // along the faces of a row

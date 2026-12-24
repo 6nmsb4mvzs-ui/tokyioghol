@@ -101,6 +101,9 @@ export const TORSO = [table([
   [1.0, 0.148, 0.094, 0.103, -0.001], [0.95, 0.161, 0.099, 0.118, -0.003], [0.905, 0.169, 0.1, 0.124, -0.004], [0.86, 0.173, 0.092, 0.119, -0.004],
   [0.815, 0.175, 0.069, 0.094, -0.004], [0.78, 0.175, 0.044, 0.056, -0.004],
 ])];
+// a body that has not grown up yet: a flat chest, a straighter waist (set while a figure is built)
+let YOUNG = 0; export const useYoung = (v) => { YOUNG = v ? 1 : 0; }, young = () => YOUNG;
+{ const grown = TORSO[1], g = (x, s) => Math.exp(-((x / s) ** 2)); TORSO[1] = (y, q) => { const r = grown(y, q); if (YOUNG) { q[2] -= 0.011 * g(y - 1.275, 0.07); q[1] += 0.004 * g(y - 1.1, 0.06); } return r; }; }
 export const TORSO_E = 2.35;
 // arm: y, lateral radius, front/back radius, outward shift, centre z (from the arm's bone line)
 export const ARM = [table([
