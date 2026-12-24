@@ -12,7 +12,7 @@ export const CAST = {
     face: { sex: 0, seed: 21, shape: { jaw: 0.25, chin: 0.3, nose: 0.12, hump: 0.55, noseW: 0.12, long: 0.3, brow: 0.2, eyeD: 0.05, tilt: -0.3 }, eye: 0, size: 1.04, iris: [86, 118, 96], brow: [2.6, 0.6], browCol: '6a4a2c', freckles: 0.8, tint: 'ecc6ae', full: 0.95, tired: 0.3 },
     outfit: wear('alex', { outer: ['bomber', ['3c5a48', 'd8b04a'], { f: 'satin nylon' }], top: ['tee', ['e6dfce', 'b0402e'], { g: [['racing', 'b0402e', 'chest']], f: 'wash' }], bottom: ['baggy', ['56616e'], { f: 'denim wash' }], shoes: ['skate', ['c9c2b2', '3c5a48'], { f: 'suede' }], hat: ['beanie', ['c86a3a'], { f: 'rib' }] }) },
   // twenty, sells flowers at night
-  mio: { name: 'Mio', col: '#e7c879', sex: 1, h: 0.875, hair: ['bob', '#1b161a'], gait: [0.3, 0.4, 0.3, 0.3, 0.5, 0.3, 0.2], bio: 'flowers, nights',
+  mio: { name: 'Mio', col: '#e7c879', sex: 1, h: 0.875, hair: ['bob', '#2a2024'], gait: [0.3, 0.4, 0.3, 0.3, 0.5, 0.3, 0.2], bio: 'flowers, nights',
     face: { sex: 1, seed: 33, shape: { cheek: 0.2, hollow: -0.45, jaw: -0.3, point: 0.3, nose: -0.16, noseW: -0.15, tip: 0.35, eyeD: 0.1, fat: 0.12, long: -0.25, tilt: 0.15 }, eye: 2, size: 1.03, lash: 0.42, iris: [92, 58, 38], brow: [1.8, 0], mole: [16, -26], blush: 0.3, lip: [[190, 98, 96], 0.5], tint: 'ecccb8', tired: 0.4 },
     outfit: wear('mio', { outer: ['cardi', ['3f5a46'], { f: 'wool' }], top: ['knit', ['eadfc8'], { f: 'wool rib' }], bottom: ['slacks', ['6a5140'], { f: 'cord' }], shoes: ['boot', ['4a3326'], { f: 'leather' }], neck: ['scarf', ['d79a34'], { f: 'wool' }] }) },
   // twenty three, very loud, very kind

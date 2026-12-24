@@ -201,7 +201,7 @@ alex>: its friday. come to the square. people want to see if ur real
 !kai pose=stand
 %far d=4
 @announce Please go home. It is late. Your families are waiting for you. Thank you for your understanding.
-%two yuna alex
+%over kai yuna
 yuna: Is that the dead one?
 alex: Yuna.
 %close yuna
@@ -219,7 +219,7 @@ yuna: That's the saddest thing I've ever heard, and he just says it.
 moth: It isn't sad. It's thirty degrees.
 %close kai d=1.6
 !kai laugh=1
-!woman enter at=0.2,2.1,3.0 item=leaflets
+!woman enter at=-0.4,1.3,1.75 item=leaflets
 %wide
 woman: How old are you?
 kai: Nineteen.

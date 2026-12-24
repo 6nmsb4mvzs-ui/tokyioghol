@@ -436,7 +436,7 @@ const SHOTS = {
   still(D, T, s, n, L) { const S = SHOTS.on(D, T, s, n, L); const p = S.pos(0).clone(); return { ...S, pos: () => p, still: 1 }; },
   // from a point of the stage to another: %from x,y,z to=x,y,z
   from(D, T, s, n, L) { const q = (t) => { const [x, y, z] = String(t).split(',').map(Number); return D.w(T.W, x, z, y, v3(0, 0, 0)); }, p = q(s.who[0]), a = q(s.to || '0,1.2,0'), e = s.end ? q(s.end) : null, o = v3(0, 0, 0), d = s.d || 6; return { pos: e ? (t) => o.lerpVectors(p, e, smooth(min(1, t / d))) : creep(p, a, s.creep ?? 0.05, 7), aim: () => a, fov: s.fov || 38, still: s.still }; },
-  shoes(D, T, s, n, L) { if (T.foc.shoes) return foc(D, T, T.foc.shoes, 0.9, 36, L); const a = L[1] || L[0], p = v3(a.x, a.baseY + 0.1, a.z); return near(D, T, p, 1.0, [a], 36, () => p); },
+  shoes(D, T, s, n, L) { if (T.foc.shoes) return foc(D, T, T.foc.shoes, 0.9, 36, L); const a = L[1] || L[0], F = ['footL', 'footR'].map((n) => a.byName[n].getWorldPosition(v3(0, 0, 0))), p = F[0].add(F[1]).multiplyScalar(0.5); p.y = max(p.y, a.baseY + 0.16); return near(D, T, p, 1.0, [], 36, () => p, a.yaw) || SHOTS.low(D, T, { who: [a.id] }, n, L); },
   // the harbour lamps, far out
   lamps(D, T, s, n, L) { const m = D.mid(L), y = T.W.yaw, p = v3(m.x + sin(y) * 0.5 - cos(y) * 0.7 * (n - 2), m.y + 0.25, m.z + cos(y) * 0.5 + sin(y) * 0.7 * (n - 2)), a = v3(m.x + sin(y) * 40, T.W.y - 5 + 1.5 * n, m.z + cos(y) * 40); if (n > 1) { const b = SHOTS.behind(D, T, { who: [], d: s.d }, 1, L); if (b) return { ...b, fov: n === 3 ? 34 : 40 }; } const o = v3(0, 0, 0); return { pos: (t) => o.copy(p).addScaledVector(_a.set(sin(y), 0, cos(y)), 0.1 * t), aim: () => a, fov: 30, still: 1 }; },
   // along the faces of a row

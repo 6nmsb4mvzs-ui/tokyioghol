@@ -116,7 +116,7 @@ gran: He's got four teeth. Do you want to see? He bites, mind.
 !kai pose=stand
 %far d=5
 @beat 2.4
-%detail d=3
+%on tin r=0.9 d=3
 @beat 1.6
 %close kai d=3.4
 @beat 1.8
