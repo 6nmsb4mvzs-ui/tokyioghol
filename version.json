@@ -1,15 +1,13 @@
 {
-  "version": "0.31.0",
-  "build": 41,
+  "version": "0.32.0",
+  "build": 42,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-24",
   "notes": [
-    "A story with 30 missions, voices for every character and its own scenes",
-    "A phone with messages, map and weather (P)",
-    "A start screen; the game goes on where you left it",
-    "New faces, hands, hair, bodies and movement for everybody",
-    "People on the street talk to each other and to you",
-    "New optional places and meetings all over the city"
+    "The story takes place in the city itself: windows, streets and cars are the real ones",
+    "People in scenes move, sit, hold and hand over things like people do",
+    "New faces and softer hair for everybody",
+    "Blankets, clothes, bags and many small things modelled anew"
   ]
 }

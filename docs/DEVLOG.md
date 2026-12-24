@@ -21,7 +21,8 @@
 - **Blankets (`story/drape.js`):** a blanket is a cloth that takes the shape of whoever lies under it, frame by frame, hangs over the edge of the mattress and is turned back at the top.
 - **Small things:** no shoes in a flat, coats without gaps at the seams, a bathroom mirror that shows the bathroom, phones whose screens show what the scene is about, money and bags one can see change hands.
   The story's cars are never parked in the picture.
-- **Light:** single glaring reflections and big neon signs close by no longer put a haze over the whole picture.
+- **Light:** single glaring reflections and big neon signs close by no longer put a haze over the whole picture. What lingers in the eye after a drug does not carry over a cut.
+- **Subtitles** break into lines of the same length.
 
 ## v0.31.0: the story, the phone, voices, new people
 
