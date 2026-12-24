@@ -690,7 +690,7 @@ jun: I'm not going to what? He was thirty four. He always said thank you. [start
 @end
 @black 1
 @cut kflat form=bed s=autumn cal=Friday:1
-!kai pose=lying at=-1.12,-0.9,3.14
+!kai pose=lying at=-1.12,-0.9,1.57,0.15
 %still cal d=1.8
 @prop cal Sunday:3
 @sfx click
@@ -804,8 +804,8 @@ alex>: nan wants to feed you. its not a question
 alex>: {loc fumi}
 @go fumi | Fumi's house, Shimokitazawa
 @cut fumi alex,fumi form=table
-!fumi pose=knees
-!alex pose=knees
+!fumi pose=kneel
+!alex pose=tailor
 !kai pose=stand
 %wide d=2.4
 %close fumi
@@ -814,7 +814,7 @@ fumi: Shoes! Shoes off, and wash your hands, both of you. Who's this? He's got n
 alex: This is Kai, Nan. I told you about Kai.
 %close fumi
 fumi: You did not. You tell me nothing. [to Kai] He tells me nothing. Sit. Do you like stew? It doesn't matter, it's stew.
-!kai pose=knees
+!kai pose=kneel
 %wide d=2.4
 %close fumi
 fumi: Peter, pass your friend the rice.

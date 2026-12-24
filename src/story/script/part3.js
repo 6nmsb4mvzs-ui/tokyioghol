@@ -19,8 +19,8 @@ kai: I know. [a long pause] When she sat down next to me I was glad. For one sec
 @time 8.4 winter snow
 @cut kflat mio form=bed s=winter h=8.4 kettle=floor cal=Friday:8
 @prop cover 1
-!kai pose=lying at=-1.12,-0.86,3.14
-!mio pose=lying at=-1.12,-1.36,3.14
+!kai pose=lying at=-1.12,-0.86,1.57,0.15
+!mio pose=lying at=-1.12,-1.36,1.57,0.15
 %on kettle r=0.8 d=3
 %top d=4.4
 @beat 2
@@ -83,6 +83,7 @@ mio: Then take that. It must be worth something.
 %wide d=2
 @end
 @time 14.6 winter snow
+@dress mio nocoat
 @go thrift | Sell her coat at the second-hand shop, Harajuku
 @cut thrift girl form=face coat=0
 !girl pose=stand at=1.62,0.1,0
@@ -393,7 +394,7 @@ kai: He turned the shoes round, so that he'd... so that they'd be ready.
 @fx sick 0.15
 @time 15.2 winter clear d=1
 @cut kflat mio form=bed s=cure boxes=3 h=15.2 beam=1
-!kai pose=lying at=-1.12,-0.86,3.14 eyes=shut
+!kai pose=lying at=-1.12,-0.86,1.57,0.15 eyes=shut
 !mio pose=tailor at=-0.25,-0.75,-0.6
 %still boxes r=1.0 d=2.8
 !kai eyes=off
@@ -499,7 +500,7 @@ mio: [she turns off the gas] And please don't.
 @fx sick 0.2
 @cut kflat mio form=bed s=winter cal=Sunday:14 dark=1
 !mio pose=curled at=-1.12,-1.3,3.14 eyes=shut
-!kai pose=lying at=-1.12,-0.86,3.14
+!kai pose=lying at=-1.12,-0.86,1.57,0.15
 @prop cover 1
 @prop phone 2
 @sfx phonebuzz

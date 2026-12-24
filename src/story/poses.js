@@ -76,6 +76,12 @@ POSES.standsit = POSES.sit; POSES.knees2 = POSES.knees;
 
 // layers on top of a pose: what is done to somebody else (P: where they are in one's own frame:
 // { x, z, d, side: +1 at the right }), or how one feels
+export const FID = {
+  at: [-0.07, 0.2, 0.1], rot: [0.1, -0.6, 0.16], k: 0.9, up: 0.066,
+  L: [0.095, 0.095, 0.32], eL: [0.2, -1, 0.1], hL: [1.4, 0, -0.2, 0.45], R: [0.0, 0.02, -0.08], eR: [1, -0.35, 0.1], hR: [0, 0.35, 0, 0.5], nk: [0.1, -0.25, 0.1], hd: [0.12, -0.3, 0.14],
+};
+// how far the bow is drawn: long strokes, a short one now and then
+export const bowAt = (t) => { const u = t * 0.62 + 0.16 * sin(t * 0.37), q = u - Math.floor(u), k = q < 0.5 ? q * 2 : 2 - q * 2; return 0.09 + 0.31 * k * k * (3 - 2 * k); };
 export const EXTRA = {
   // both arms round somebody one stands in front of; sitting side by side: an arm round the shoulders
   hug(w, n, t) {
@@ -98,6 +104,12 @@ export const EXTRA = {
   wrap(w) { arm(0, w, -0.12, -0.02, 0.17, 1, -0.5, 0.1, -0.2, 0, -0.2, 0.35); arm(1, w, -0.13, -0.07, 0.16, 1, -0.5, 0.1, -0.2, 0, -0.2, 0.35); bend(1, 0.1, 0, 0, w); bend(4, 0.1, 0, 0, w); },
   read(w) { arm(0, w, 0.05, -0.06, 0.3, 1, -0.8, -0.2, 0.7, 0.1, 0, 0.3); arm(1, w, 0.05, -0.06, 0.3, 1, -0.8, -0.2, 0.7, 0.1, 0, 0.3); bend(4, 0.26, 0, 0, w); bend(3, 0.08, 0, 0, w); },
   eat(w, n, t, s) { MOVES.snack(w, n, t, s); },
+  // the violin: the left hand round the neck, the right one on the bow (n.bow: where its frog is, from
+  // the chest bone); the head comes down to the wood
+  fiddle(w, n, t) {
+    const B = n.bow; if (!B) return; const f = FID.L, r = FID.R, v = 0.004 * sin(t * 31); arm(0, w, f[0] + v, f[1], f[2], ...FID.eL, ...FID.hL); arm(1, w, B[0] + r[0], B[1] + r[1], B[2] + r[2], ...FID.eR, ...FID.hR);
+    bend(1, 0.03, -0.04 * sin(t * 0.8), 0.02 * sin(t * 0.55), w); bend(3, ...FID.nk, w); bend(4, ...FID.hd, w);
+  },
   hands0(w) { arms(w, 0.045, -0.3, 0.17, 1, 0.1, -0.5, 0.1, 0.15, -0.25, 0.45); },
   carry(w) { arms(w, 0.09, -0.1, 0.25, 1, -0.6, -0.4, 0.5, 0.05, 0, 0.35); },
 };

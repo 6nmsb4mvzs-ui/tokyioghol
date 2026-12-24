@@ -1,15 +1,15 @@
 {
-  "version": "0.30.0",
-  "build": 40,
+  "version": "0.31.0",
+  "build": 41,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-23",
+  "released": "2026-12-24",
   "notes": [
-    "The parks are new: lawns, woods, gardens, lakes, streams, bridges and cafés",
-    "People picnic, barbecue, play ball, do yoga and make music there",
-    "Chess at the park tables against whoever sits alone",
-    "Squirrels, geese, turtles and butterflies",
-    "Seasons: blossom, autumn leaves and snow",
-    "48 small neighbourhood parks rebuilt"
+    "A story with 30 missions, voices for every character and its own scenes",
+    "A phone with messages, map and weather (P)",
+    "A start screen; the game goes on where you left it",
+    "New faces, hands, hair, bodies and movement for everybody",
+    "People on the street talk to each other and to you",
+    "New optional places and meetings all over the city"
   ]
 }

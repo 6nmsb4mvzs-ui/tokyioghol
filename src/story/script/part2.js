@@ -19,7 +19,7 @@ kai: Am I? [pause] That's the bit where I always stop. When I tell it to myself.
 @time 14.85 autumn clear
 @fx sick 0.12
 @cut kflat form=bed s=autumn shut=1 cal=Tuesday:26
-!kai pose=lying at=-1.12,-0.9,3.14
+!kai pose=lying at=-1.12,-0.9,1.57,0.15
 %top d=3.4
 @beat 1.6
 @sfx phonebuzz
@@ -313,7 +313,7 @@ mio: Do you ever think that everybody else got told something? On some day when 
 kai: Told what?
 %push mio
 mio: How you do it. Saturdays.
-%on mirror r=1.4 d=2.6
+%close
 @end
 @join mio
 @set coat
@@ -573,7 +573,7 @@ kai: Night.
 @beat 0.8
 @aroundend
 @cut kflat form=bed s=winter cal=Monday:16 dark=1
-!kai pose=lying at=-1.12,-0.9,3.14
+!kai pose=lying at=-1.12,-0.9,1.57,0.15
 %close kai d=3.4
 @beat 2.2
 !kai pose=sitdown
@@ -585,7 +585,7 @@ kai: Night.
 @black 1
 @prop phone 1
 @cut kflat form=solo s=winter cal=Monday:16 dark=1
-!kai pose=lying at=-1.12,-0.9,3.14 eyes=shut
+!kai pose=lying at=-1.12,-0.9,1.57,0.15 eyes=shut
 @prop phone 1
 %still phone r=0.95 fov=36 d=30
 @beat 3
@@ -616,7 +616,7 @@ kai: Night.
 == c14 | Noon
 @time 12.68 winter clear
 @cut kflat form=bed s=winter cal=Monday:16 beam=1
-!kai pose=lying at=-1.12,-0.9,3.14 eyes=shut
+!kai pose=lying at=-1.12,-0.9,1.57,0.15 eyes=shut
 %close kai d=3
 @beat 1.6
 !kai eyes=off

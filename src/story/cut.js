@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { PLACES, STAGE_OF } from './places.js';
 import { CAST, DRESS } from './cast.js';
 import { Actor } from './actor.js';
-import { POSES } from './poses.js';
+import { POSES, FID, bowAt } from './poses.js';
 import { HELP } from '../world/npc/moves.js';
 import { makeSet, makeHeld, makeBlanket, inkMesh } from './props.js';
 import { ROOMS, makeRoom } from './rooms.js';
@@ -58,7 +58,7 @@ function bigOf(k) {
 }
 
 export class Director {
-  constructor(game) { this.tune = { POSES, HELP };
+  constructor(game) { this.tune = { POSES, HELP, FID };
     this.g = game; this.actors = new Map(); this.stages = new Map(); this.on = false; this.stage = null; this.S = null; this.tw = []; this.lights = []; this.seat = {}; this.items = new Map(); this.inkN = undefined;
     this.pos = v3(0, 0, 0); this.q = new THREE.Quaternion(); this.fov = 40; this.t = 0; this.clearT = 0; this.walkers = []; this.dress = {};
     this.fill = { x: 0, y: 0, z: 0, r: 1, g: 0.86, b: 0.72, i: 0.001, range: 4.2, pri: 0.004 };
@@ -92,7 +92,7 @@ export class Director {
   at(id) {
     const p = STAGE_OF(id); if (!p) throw new Error('no place ' + id); if (p.W) return p.W; const I = this.g.interiors, col = this.g.collision; let W;
     if (p.home) { const h = this.g.city.home, v = I.resolve(h.v.id), e = h.entrance.approach; W = { v, x: (v.box.x0 + v.box.x1) / 2, y: v.box.y0, z: (v.box.z0 + v.box.z1) / 2, yaw: 0, gx: e.x, gz: e.z, gy: e.y, auto: 1 }; }
-    else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: e.y - 14 - (p.deep || 0), z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y }; }
+    else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: min(e.y - 14, -9) - (p.deep || 0), /* (well below the level of the sea) */ z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.room) { const v = this.venue(p.room), e = v.approach; W = { v, x: p.x, y: v.box.y0, z: p.z, yaw: p.yaw, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.door) { const v = this.venue(p.door), e = v.approach, o = p.out || 0.15, y = e.yaw + PI, sd = p.side || 0; W = { x: e.x + sin(y) * o + cos(y) * sd, z: e.z + cos(y) * o - sin(y) * sd, y: e.y || 0, yaw: y, dv: v, door: 1 }; const gy = col.groundAt(W.x, W.z, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) W.y = gy; }
     else { W = { x: p.x, y: p.y, z: p.z, yaw: p.yaw }; if (p.ground) W.y = col.groundAt(p.x, p.z, 200); }
@@ -168,7 +168,7 @@ export class Director {
     if (!q) return; M.x = q.x; M.z = q.z; M.yaw = q.yaw; M.u = M.w = M.r = 0; M.lights = false; const A = M.S.wheel, b = col.baseHeight(q.x, q.z) + 1.5, yf = col.groundAt(q.x + sin(q.yaw) * A.zf, q.z + cos(q.yaw) * A.zf, b), yr = col.groundAt(q.x + sin(q.yaw) * A.zr, q.z + cos(q.yaw) * A.zr, b); M.y = yr - (yf - yr) * A.zr / (A.zf - A.zr); M.pitch = M.pitchG = -atan2(yf - yr, A.zf - A.zr); M.roll = M.rollG = 0; M.place(); T.spotGen++;
   }
   begin(T, form, who) {
-    const g = this.g, P = g.player; this.stage = T; if (form) { const keep = T.form === form && T.who.join() === who.join(); if (!keep) this.people(T, form, who); }
+    const g = this.g, P = g.player; this.stage = T; if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
     if (g.interiors.seated) g.interiors.standUp(P); if (g.street.standUp && P.seat && P.seat.street) g.street.standUp(); if (P.seat) P.seat = null; if (g.traffic.drive) g.traffic.leave();
     const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a); if (!W.studio && !W.v) this.carAside(W);
     // the player's own place in the world: on the mark (a stage under the ground: by its door)
@@ -228,7 +228,9 @@ export class Director {
     if (s.eat) this.hold2(a, T.p.id === 'fumi' ? 'cup' : 'soupcan');
   }
   // how people are found when one walks up to them: what the scene says before its first picture
-  before(T, steps) { const st = this.stage; this.stage = T; for (const s of steps) { if (s.t === 'shot' || s.t === 'say') break; if (s.t === 'act' && s.who !== 'kai' && !s.enter && !s.exit) { this.act({ ...s, hug: undefined, lean: undefined }); const a = this.get(s.who); if (a) { a.snap(); a.fresh = false; } } } this.stage = st; }
+  // somebody who is still on the way with the player takes the place only when the scene begins
+  walksAlong(id) { const S = this.g.story; return !!S && S.comp.some((c) => c.id === id); }
+  before(T, steps) { const st = this.stage; this.stage = T; for (const s of steps) { if (s.t === 'shot' || s.t === 'say') break; if (s.t === 'act' && s.who !== 'kai' && !s.enter && !s.exit && !this.walksAlong(s.who)) { this.act({ ...s, hug: undefined, lean: undefined }); const a = this.get(s.who); if (a) { a.snap(); a.fresh = false; } } } this.stage = st; }
   target(n) { if (CAST[n]) return this.get(n); const f = this.stage && this.stage.foc[n]; return f || null; }
   // two of them touch: where they have to be for it
   together(k, a, b) {
@@ -250,7 +252,11 @@ export class Director {
   // the number on the back of the left hand: it reads from the wrist to the fingers, thumb up
   ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.handL; m.matrix.makeBasis(_a.set(0, -1, 0), _b.set(0, 0, 1), _c.set(-1, 0, 0)).setPosition(...INK); m.matrix.decompose(m.position, m.quaternion, m.scale); b.add(m); }
   // the violin under the chin, the bow in the hand
-  fiddle(a, on) { if (a.fid2) { a.fid2.g.removeFromParent(); a.fid2 = null; } if (!on) return; const k = a.fid2 = makeHeld('violin'); k.g.position.set(-0.075, 0.2, 0.085); k.g.rotation.set(0.1, -0.72, 0.16); a.byName.chest.add(k.g); this.hold2(a, 'bow'); }
+  fiddle(a, on) {
+    if (a.fid2) { a.fid2.g.removeFromParent(); a.bow.g.removeFromParent(); a.fid2 = a.bow = null; a.also('fiddle', null); } if (!on) return; this.hold2(a, null); const k = a.fid2 = makeHeld('violin'), b = a.bow = makeHeld('bow'); k.g.position.set(...FID.at); k.g.rotation.set(...FID.rot); k.g.scale.setScalar(FID.k); a.byName.chest.add(k.g, b.g); a.also('fiddle', a); a.n.bow = [0, 0, 0]; k.g.updateMatrix(); this.bowing(a);
+  }
+  // the bow lies on the strings and goes to and fro; the hand follows it (poses.js: fiddle)
+  bowing(a) { const m = a.fid2.g.matrix, B = a.n.bow, d = bowAt(this.t || 0); _a.set(d, FID.up, 0.2).applyMatrix4(m); B[0] = _a.x; B[1] = _a.y; B[2] = _a.z; a.bow.g.position.copy(_a); a.bow.g.quaternion.copy(a.fid2.g.quaternion).multiply(_q.setFromAxisAngle(_c.set(0, 1, 0), -H)); }
   // people who only pass
   walker(o = {}) {
     const T = this.stage; if (!T) return; const id = o.who || 'salary', a = this.get(id); if (!a) return; const L = o.L || 4.5, z = o.z ?? 0.35; const p = this.w(T.W, -L, z, 0, _a); a.place(p.x, T.W.y, p.z, T.W.yaw + H); a.baseY = T.W.y; a.T = null; a.clear(); a.take('stand', { snap: true }); a.show(true); a.lookAt = null; const q = this.w(T.W, L, z, 0, _b); a.go([[q.x, q.z]], o.v || 1.4, undefined, () => { a.show(false); this.walkers = this.walkers.filter((w) => w !== a); }); a.wShot = this.nShot; this.walkers.push(a);
@@ -305,6 +311,7 @@ export class Director {
     for (let i = this.tw.length - 1; i >= 0; i--) { const w = this.tw[i]; w.t += dt; const k = smooth(min(1, w.t / w.T)); w.a.x = w.x0 + (w.x - w.x0) * k; w.a.z = w.z0 + (w.z - w.z0) * k; if (k >= 1) this.tw.splice(i, 1); }
     for (const T of this.stages.values()) for (const k of T.kits) { k.tick(t); if (k.live) for (const L of k.live) L.q.i = max(0.001, L.i * (L.k ?? 1)); if (k.glowP) k.glowP.q.i = max(0.001, k.glowP.i); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
+    for (const a of this.actors.values()) if (a.fid2) this.bowing(a);
     for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) { T.key1.i = max(0.001, T.key1.k * nk); T.key2.i = max(0.001, T.key2.k * nk); } }
     if (this.on) {
       const c = g.player.char; if (c.umb) c.umb.visible = false; if (c.board && this.stage) c.board.visible = false; g.player.speed = 0;
@@ -334,6 +341,7 @@ const light = (x, y, z, c, i, range) => { _col.set(c); return { x, y, z, r: _col
 // ---------------------------------------------------------------- the kinds of pictures
 // from p towards the subject by k over about s seconds
 const creep = (p, to, k, s) => { const o = v3(0, 0, 0); return (t) => o.lerpVectors(p, to, k * (1 - exp(-t / s))); };
+const lies = (a) => a.pose === 'lying' || a.pose === 'curled';
 const SHOTS = {
   // a face
   close(D, T, s, n, L) {
@@ -349,6 +357,8 @@ const SHOTS = {
   two(D, T, s, n, L) {
     let W = s.who.length > 1 ? s.who.map((i) => D.A(i)) : L.slice(0, 2); if (W.length < 2) return SHOTS.wide(D, T, s, n, L); const [a, b] = W, p = a.head(v3(0, 0, 0)), q = b.head(v3(0, 0, 0)), m = p.clone().add(q).multiplyScalar(0.5), sep = hypot(p.x - q.x, p.z - q.z), y = atan2(q.x - p.x, q.z - p.z), dy = abs(p.y - q.y), C = [], fr = max(1.15, (sep + 0.75) * 0.95, dy + 0.75);
     for (const sd of [1, -1]) for (const th of [90, 72, 108, 55, 125, 40, 140]) for (const k of [1, 0.85, 1.18, 0.72, 0.6]) for (const el of [0.02, 0.22, -0.18, 0.5]) { const Y = y + sd * th * RAD, r = fr / (2 * Math.tan(17 * RAD)) * 0.78 * k; C.push({ c: v3(m.x + sin(Y) * r, m.y + el, m.z + cos(Y) * r), k, s: -abs(th - 82) * 0.012 - abs(k - 1) * 1.1 - abs(el) * 0.7 + 0.35 * (cos(Y - a.yaw) + cos(Y - b.yaw)) }); }
+    // two who lie next to each other are seen from above, never past their feet
+    const low = lies(a) && lies(b); if (low) { C.length = 0; for (let i = 0; i < 16; i++) for (const el of [50, 36, 64]) for (const k of [1, 0.85, 1.2]) { const Y = i * PI / 8, r = 1.75 * k; C.push({ c: v3(m.x + sin(Y) * cos(el * RAD) * r, m.y + sin(el * RAD) * r, m.z + cos(Y) * cos(el * RAD) * r), k, s: -abs(el - 50) * 0.008 - abs(k - 1) - 0.6 * max(0, cos(Y - a.yaw)) + 0.15 * abs(sin(Y - a.yaw)) }); } }
     const l = D.loc(T.W, m), e = D.best(T, C, [[p, [a]], [q, [b]]], { z0: l[1], x0: l[0], keep: false }); if (!e) return null; const c = e.c, aim = v3(0, 0, 0), g = v3(0, 0, 0), tan = v3(c.z - m.z, 0, m.x - c.x).normalize().multiplyScalar(0.12), o = v3(0, 0, 0), fov = max(clamp(34 / Math.sqrt(e.k), 32, 48), min(56, 2 * Math.atan((dy * 0.6 + 0.34) / max(0.5, c.distanceTo(m) - 0.12)) / RAD));
     return { pos: (t) => o.copy(c).addScaledVector(tan, smooth(min(1, t / 9)) - 0.5), aim: () => { a.head(aim); b.head(g); aim.add(g).multiplyScalar(0.5); aim.y -= 0.16 + dy * 0.1; return aim; }, fov };
   },
@@ -366,7 +376,7 @@ const SHOTS = {
   behind(D, T, s, n, L) {
     const form = T.form, W = T.W, K = L[0], y = ['face', 'solo', 'counter', 'ring', 'van', 'booth', 'row'].includes(form) || s.who.length === 1 || !L.some((a) => cos(a.yaw - W.yaw) > 0.2) ? D.A(s.who[0] || 'kai').yaw : W.yaw, G = ['face', 'counter', 'booth'].includes(form) ? [K] : L.filter((a) => cos(a.yaw - y) > 0.2), m = D.mid(G.length ? G : L), C = [];
     for (const r of [2.5, 2.1, 1.7, 3.0, 1.3, 1.0]) for (const az of [0, 12, -12, 25, -25, 38, -38]) for (const h of [0.12, 0.35, -0.12, 0.6, -0.4]) { const Y = y + PI + az * RAD; C.push({ c: v3(m.x + sin(Y) * r, m.y + h, m.z + cos(Y) * r), s: -abs(r - 2.4) * 0.45 - abs(az) * 0.012 - abs(h - 0.12) * 0.9, h, r }); }
-    const e = D.best(T, C, G.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false }) || D.best(T, C, [[m, L]], { axis: false, keep: false, min: -3 }); if (!e) return null; if (!T.W.studio && form !== 'window') { const w = D.g.collision.cast(m.x, m.y - 0.1, m.z, sin(y), 0, cos(y), 2, 0.05); if (isFinite(w) && w < 1.8) return SHOTS.wide(D, T, s, n, L); } const ah = form === 'hold' ? 1.5 : 5, a = v3(m.x + sin(y) * ah, m.y - 0.1 - e.h * 1.4 * ah / 5, m.z + cos(y) * ah), to = v3(m.x, e.c.y, m.z);
+    const e = D.best(T, C, G.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false }) || D.best(T, C, [[m, L]], { axis: false, keep: false }); if (!e) return SHOTS.wide(D, T, s, n, L); if (!T.W.studio && form !== 'window') { const w = D.g.collision.cast(m.x, m.y - 0.1, m.z, sin(y), 0, cos(y), 2, 0.05); if (isFinite(w) && w < 1.8) return SHOTS.wide(D, T, s, n, L); } const ah = form === 'hold' ? 1.5 : 5, a = v3(m.x + sin(y) * ah, m.y - 0.1 - e.h * 1.4 * ah / 5, m.z + cos(y) * ah), to = v3(m.x, e.c.y, m.z);
     return { pos: creep(e.c, to, 0.14, 7), aim: () => a, fov: e.r < 1.5 ? 50 : 40, still: 0 };
   },
   // from above, turning slowly
@@ -427,9 +437,20 @@ function group(D, T, L, R, Hs, fov, far, s) {
   const e = D.best(T, C, L.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false, min: far ? -3 : -3.5 }); if (!e) return null;
   const lo = m.y - W.y < 1, a = v3(m.x, m.y - (far ? 0.25 : lo ? 0.12 : 0.36), m.z), f = clamp(2 * atan2((sp + (far ? 2.0 : 1.0)) * 0.72, e.r) / RAD, far ? 28 : 34, 58); return { pos: creep(e.c, m, 0.07, 8), aim: () => a, fov: far ? f : max(f, fov * 0.85) };
 }
+// how many limbs lie between the camera and a point
+const veiled = (c, p, B) => {
+  const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, d = hypot(dx, dy, dz) || 1, m = Math.ceil(d / 0.05); let n = 0;
+  for (const [x, y, z, X, Y, Z, r] of B) {
+    const ex = X - x, ey = Y - y, ez = Z - z, l = ex * ex + ey * ey + ez * ez + 1e-6;
+    for (let i = 0; i <= m; i++) { const t = i / m, qx = c.x + dx * t, qy = c.y + dy * t, qz = c.z + dz * t; if (d * (1 - t) < 0.1) break; const u = clamp(((qx - x) * ex + (qy - y) * ey + (qz - z) * ez) / l, 0, 1), k = hypot(x + ex * u - qx, y + ey * u - qy, z + ez * u - qz); if (k < r || (i === 0 && k < r + 0.09)) { n++; break; } }
+  }
+  return n;
+};
 // something small from near by: from the side its people do not stand on
 function near(D, T, p, r, own, fov, at, block) {
   const C = [], W = T.W, a = own[0]; for (let i = 0; i < 16; i++) for (const el of [38, 22, 58, 8, 75]) for (const k of [1, 1.25, 0.8, 1.6]) { const y = i * PI / 8, R = r * k; C.push({ c: v3(p.x + sin(y) * cos(el * RAD) * R, p.y + sin(el * RAD) * R, p.z + cos(y) * cos(el * RAD) * R), s: (a ? 0.7 * cos(y - a.yaw) : 0.5 * cos(y - W.yaw)) - abs(el - 34) * 0.012 - abs(k - 1) * 0.8 }); }
+  // knees, arms and heads in front of it
+  const B = D.cast().filter((q) => !q.gone).flatMap((q) => q.limbs()); if (B.length) for (const c of C) { c.s -= 1.7 * min(3, veiled(c.c, p, B)); }
   const e = D.best(T, C, [[p, []]], { r: 0.13, min: -4, keep: false }); void block; if (!e) return null; const g = v3(0, 0, 0); return { pos: creep(e.c, p, 0.1, 6), aim: () => g.copy(at()), fov, follow: 4 };
 }
 function foc(D, T, f, r, fov, L) { if (!f) return SHOTS.wide(D, T, { who: [] }, 1, L); return near(D, T, f, r, [], fov, () => f, L); }

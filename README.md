@@ -24,8 +24,8 @@ you go where you like, for as long as you like.
 
 **The story.** Kai is nineteen and wakes up on a wet street in Kita-Futō without knowing how he got there. Then his phone
 buzzes: somebody called Alex wants to know where he is. From there it goes through one year in the city, in 30 missions
-and 12 smaller meetings: a friend who makes music above his grandmother's kitchen, a girl who counts the days on her wrist, a van that hands out soup, people who
-lend money and people who sell sleep. It is about friendship, first love and what drugs do to people, and it does not end well.
+and some smaller meetings: a friend who makes music above his grandmother's kitchen, a girl in a green coat, a boy who writes down where it is
+warm at night, people who lend money and people who sell sleep. It is about friendship, love and what drugs do to people, and it does not end well.
 The scenes are shown with their own cameras and spoken aloud; all of it is subtitled. Missions begin from the phone when
 you want them to; in between the city is open. The game saves by itself, and the start screen takes you back to where you were.
 It deals with addiction and death. Nothing in it is made to look good, and nothing tells how it is done.

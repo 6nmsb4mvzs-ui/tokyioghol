@@ -141,6 +141,8 @@ export const DRESS = {
   coat2: { mio: { all: 1, face: { tired: 0, freckles: 0.7, blush: 0.55, shape: { cheek: 0.2, hollow: -0.6, jaw: -0.25, point: 0.22, nose: -0.16, noseW: -0.15, tip: 0.35, eyeD: 0.1, fat: 0.28, long: -0.28, tilt: 0.2 } }, outfit: wear('mioc', { outer: ['coat', ['2f7a4c'], { f: 'wool' }], top: ['tee', ['f2ead6']], bottom: ['jeans', ['7a92ae'], { f: 'denim wash' }], shoes: ['low', ['f0eee6', 'd79a34']] }) } },
   // the winter without it
   worn: { mio: { off: ['outer', 'neck'], face: { tired: 1, blush: 0.05, tint: 'e2c4b4' }, outfit: wear('miow', { top: ['knit', ['b9ae9c'], { f: 'wool rib wash' }] }) } },
+  // without the coat she has sold
+  nocoat: { mio: { off: ['outer'], face: { tired: 1, blush: 0.25, tint: 'e2c4b4' }, outfit: wear('miow', { top: ['knit', ['b9ae9c'], { f: 'wool rib wash' }] }) } },
   bed: { mio: { off: ['outer', 'neck', 'shoes'], face: { tired: 1, blush: 0.05, tint: 'e2c4b4' }, outfit: wear('miow', { top: ['knit', ['b9ae9c'], { f: 'wool rib wash' }] }) }, yuna: { off: ['outer', 'shoes', 'pend'], face: BARE, hair: ['long', '#d98fae', '#5a4238'], outfit: wear('yunag', { top: ['tee', ['e8d4dc']], bottom: ['wsweat', ['8a8694']] }) } },
   leaving: { mio: { off: ['neck'], face: { tired: 1, blush: 0.1, tint: 'e4c6b4' }, outfit: wear('miol', { outer: ['parka', ['5a5f70', 'b8ab92'], { f: 'wash' }], top: ['knit', ['b9ae9c'], { f: 'wool rib wash' }] }) } },
   // well again: round, brown, freckled; the raincoat that is much too small, and June

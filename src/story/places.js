@@ -97,7 +97,7 @@ export const PLACES = {
   tomoe2: { like: 'van', r: 8 }, vent2: { like: 'aquarium', r: 6, marks: { solo: { kai: [0, -0.1, 0, 0.22] } } },
   market2: S(897.8, 0.86, 56, 4.71, { name: 'The fish market, Tsukiji', r: 7 }),
   roofdoor: { door: [1289.3, 520], name: "Mio's building, by the harbour", r: 5 },
-  roof: S(1302.8, 14.19, 541, 1.57, { name: 'The roof', view: 1, set: [['channel', { y: 14.4, train: 1 }], ['lamp', { x: -2.6, y: 2.7, z: -3.2, c: '#ffc890', i: 7, r: 11 }], ['lamp', { x: 1.3, y: 2.0, z: 1.8, c: '#9fb4e8', i: 2.6, r: 7 }]], marks: { ledge: { 0: [-0.24, 0, 0], kai: [0.3, 0, 0] }, ledgelean: { 0: [-0.19, 0, 0], kai: [0.2, 0, 0] }, hold: { kai: [0, -1.25, 0], 0: [0.18, -0.86, 1.57] } } }),
+  roof: S(1302.8, 14.19, 541, 1.57, { name: 'The roof', view: 1, fill: 3.6, set: [['channel', { y: 14.4, train: 1 }], ['lamp', { x: -2.6, y: 2.7, z: -3.2, c: '#ffc890', i: 7, r: 11 }], ['lamp', { x: 1.3, y: 2.0, z: 1.8, c: '#9fb4e8', i: 2.6, r: 7 }]], marks: { ledge: { 0: [-0.24, 0, 0], kai: [0.3, 0, 0] }, ledgelean: { 0: [-0.19, 0, 0], kai: [0.2, 0, 0] }, hold: { kai: [0, -1.25, 0], 0: [0.18, -0.86, 1.57] } } }),
   // ---- the rooms under the ground, and what the new chapters need
   police: { studio: 'police', by: [-773, -427.2], name: 'Police station', marks: { tablechairs: { kai: [-0.92, 0, 1.57, 0.44], 0: [0.92, 0, -1.57, 0.44] } } },
   kflat: { studio: 'kflat', by: [-1156.2, -1027.7], name: 'Your flat, Kōenji', r: 5, marks: { face: { kai: [0.3, 0.5, -0.9], 0: [-0.75, 0.75, 1.2] }, side: { kai: [-1.05, -0.35, 0.3, 0.15], 0: [-0.4, -0.35, -0.3, 0.15] } } },

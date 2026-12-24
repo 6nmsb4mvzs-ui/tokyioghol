@@ -1,29 +1,38 @@
 # Tokyo Nights: development log
 
-## v0.31.0: the story, the phone, voices
+## v0.31.0: the story, the phone, voices, new people
 
 ### What changed
 
-- **A story (`src/story`):** one year in the city, in 4 parts, 30 missions and 12 optional meetings. The screenplay is plain text (`story/script/act1.js` to
-  `act4.js`, `between.js`, `moments.js`) in a small language of its own: who is where, what is said, which picture, what to do next. `parse.js` turns it into
-  steps, `engine.js` plays them: walk, drive, race, ride, carry, use, paint, look at the phone, choose an answer, wait for a day.
-  The state is saved after every step, so a mission goes on where it was left.
-- **Characters (`cast.js`, `actor.js`, `poses.js`):** 26 people with a face, hair, clothes, voice and manner of their own. They use the body
-  and the clothes of everybody else in the city and add poses for the scenes: leaning, holding, crying, sleeping on a shoulder, sitting on a ledge.
-  Mouths follow the loudness of the recording. Tears, dark rings, ink on the hand and wet hair are drawn onto the skin.
-- **Scenes (`cut.js`, `places.js`, `props.js`):** 81 places, most of them real ones on the map, 97 scenes with over 600 pictures, each with marks for the people, furniture, props
-  and light. A picture is named by what it is meant to show (over a shoulder, two people, hands, what somebody sees, from behind, from far away), and the camera finds a
-  free position for it, keeps the sides of a conversation and does not stand in walls. Every scene can be skipped.
-- **Effects (`feel.js`, `sound.js`):** waking up, fear, being high, being in love and grief change the picture and the sound. The score is made in the game.
-- **How it is told:** like the film of a novel. Kai tells the story looking back, over the pictures; the people in it talk about ordinary things and mean others.
-  Subtitles show two rows at a time and turn the page with the voice, at the end of a sentence or a clause.
+- **A story (`src/story`):** one year in the city, in 4 parts and 30 missions, with short optional meetings in between. The screenplay is plain text
+  (`docs/script`), its direction lies in `story/script/part1.js` to `part4.js` in a small language of its own: who is where, what is said, which picture, what to do
+  next. `parse.js` turns it into steps, `engine.js` plays them: walk, drive, race, ride, carry, use, paint, look around, look at the phone, choose an answer, wait
+  for a day. The state is saved after every step, so a mission goes on where it was left.
+- **How it is told:** no narrator. What happens to the people is seen beside the life in the city: work at night, a kitchen, a bus, a waiting room. It is about addiction, the love
+  between two people who both use, and the friends who are lost to it.
+- **Characters (`cast.js`, `actor.js`, `poses.js`):** 30 people with a face, hair, clothes, voice and manner of their own. They use the body and the clothes of
+  everybody else in the city and add poses for the scenes: leaning, holding, crying, sleeping on a shoulder, hands on a table, playing the violin.
+  Mouths follow the loudness of the recording.
+- **Scenes (`cut.js`, `places.js`, `rooms.js`, `props.js`):** over 130 scenes with more than 1,100 pictures, most at real spots on the map, some in rooms built for them. A picture is named by
+  what it is meant to show (over a shoulder, two people, hands, what somebody sees, from behind, from far away); the camera finds a free position for it, keeps
+  the sides of a conversation, does not stand in walls and does not film past somebody's knees. Every scene can be skipped.
+- **People who sell (`dealers.js`):** five of them, in the story and in the free city, each at a place and at hours of their own. One cheats, one gives credit, one
+  runs, one does not know what she has. Nothing marks them. They never stand in a shop that has a real name.
+- **What it does to him (`habit.js`):** between the fifth and the twenty-fifth mission mornings get loud, hands shake, and quiet lasts a little shorter every time. Leaving it alone costs
+  bad days and then gets better.
+- **A list of warm places (`moth.js`):** 41 walls, vents and doorways, on the phone's map from the middle of the story on. At night somebody sits at some of them.
+- **New bodies, faces and hands for everybody (`wear`, `world/npc`):** new heads with real proportions, eyes, brows and lips, skin that has colour and takes light, tattoos on some,
+  hands with five jointed fingers and nails, slimmer bodies and clothes cut to them. Hair is made of strands and locks that sit on the skull and swing.
+- **Movement:** walking, running, stopping, turning, sitting down and getting up from weight and joints, for the player and the whole crowd. Standing around, the player looks at the hands,
+  scratches the arm, rolls the shoulders, shifts the weight.
+- **Effects (`feel.js`, `sound.js`):** waking up, being high, being sick, being in love and grief change the picture and the sound. The score is made in the game.
 - **The phone (`ui/phone.js`):** it sits at the bottom left and comes to the middle of the screen with **P**, held in the hand. Messages, Map and Weather. Messages arrive with a
   sound and a small notice; places in them open in the map. The missions begin there.
 - **The start screen (`ui/start.js`):** the city from above the roofs with Continue, New game, Settings and Controls. Continue puts the player back where they were:
   place, hour, weather, money and point in the story.
-- **Voices (`story/voice.js`, `game/voice`):** 1,181 spoken lines, about 75 minutes, by 26 voices made with ElevenLabs. One file per mission, fetched when it begins
+- **Voices (`story/voice.js`, `game/voice`):** 862 spoken lines, 45 minutes, made with ElevenLabs, a different voice for every character. One file per mission, fetched when it begins
   and dropped after it. Without them the subtitles run on their own time.
-- **The street speaks (`story/street.js`, `script/street.js`):** another 240 or so lines by nine voices. People talk to each other and into their phones, complain when they are bumped into or
+- **The street speaks (`story/street.js`, `script/street.js`):** another 220 or so lines. People talk to each other and into their phones, complain when they are bumped into or
   nearly run over, greet at the till, and answer when spoken to (**E**).
 
 ## v0.30.0: parks

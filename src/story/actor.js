@@ -16,6 +16,7 @@ const _v = new THREE.Vector3();
 // the small things somebody does while they stand or sit there in a scene
 const CALM = [['neck', 1.6], ['hair', 1.4], ['nose', 0.8], ['sigh', 1.6], ['sleeve', 1.4], ['scratch', 1], ['thumb', 1.6], ['roll', 0.6]];
 
+const LIMBS = [['head', 'head', 0.125, 0.09], ['hips', 'chest', 0.165], ['chest', 'neck', 0.15], ...['L', 'R'].flatMap((d) => [['th' + d, 'sh' + d, 0.09], ['sh' + d, 'ft' + d, 0.075], ['up' + d, 'lo' + d, 0.065], ['lo' + d, 'hand' + d, 0.045]])];
 export class Actor {
   // o: cast entry { id, sex, face, skin, hair, outfit, h: height factor, gait } or { char } for the player
   constructor(game, o) {
@@ -56,6 +57,11 @@ export class Actor {
   // the head, the chest: places the camera and the others look at
   head(o = _v) { const b = this.byName.head; b.updateWorldMatrix(true, false); return o.set(0, 0.09, 0.02).applyMatrix4(b.matrixWorld); }
   chest(o = _v) { const b = this.byName.chest; b.updateWorldMatrix(true, false); return o.set(0, 0.08, 0).applyMatrix4(b.matrixWorld); }
+  // the body as rods, to see what hides what: [from, to, how thick]
+  limbs() {
+    const L = []; for (const [n, m, r, u] of LIMBS) { const p = this.byName[n], q = this.byName[m]; p.updateWorldMatrix(true, false); q.updateWorldMatrix(true, false); const e = p.matrixWorld.elements, f = q.matrixWorld.elements; L.push([e[12], e[13] + (u || 0), e[14], f[12], f[13] + (u || 0), f[14], r]); }
+    return L;
+  }
   hand(i, o = _v) { const b = this.byName[i ? 'handR' : 'handL']; b.updateWorldMatrix(true, false); return o.set(0, -0.07, 0.01).applyMatrix4(b.matrixWorld); }
   // walk along points [x, z] to the last one; speed; then face yaw
   go(path, speed = 1.25, yaw, fn) { this.path = path.slice(); this.vT = speed; this.endYaw = yaw; this.fnThere = fn; }
