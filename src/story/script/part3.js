@@ -262,10 +262,10 @@ mio>: its really bad
 %on cooker r=0.58 d=3.4
 @beat 2
 !kai item=fatenv
+@prop money 0
 %hands kai d=3
 @beat 1.4
 !kai item=none
-@prop money 0
 @prop lid 0
 @sfx lid
 %still cooker r=0.8 d=3

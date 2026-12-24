@@ -408,6 +408,14 @@ export class Collision {
   }
 
   // free space around a point (up to maxR): distance to the nearest solid the camera minds
+  // is a pole, a post or a trunk (what cast leaves out) in the way
+  pole(ox, oy, oz, dx, dy, dz, L) {
+    const ex = ox + dx * L, ez = oz + dz * L;
+    for (const c of this.query(Math.min(ox, ex) - 0.5, Math.min(oz, ez) - 0.5, Math.max(ox, ex) + 0.5, Math.max(oz, ez) + 0.5)) {
+      if (c.body || c.y1 - c.y0 < 0.9 || !camSkip(c)) continue; const t = shapeHit(c, ox, oy, oz, dx, dy, dz, 0.03); if (t >= 0 && t < L) return true;
+    }
+    return false;
+  }
   clearance(x, y, z, maxR) {
     let best = Math.min(maxR, Math.max(0, y - this.baseHeight(x, z)));
     const cut = this.slabCut(x, z);

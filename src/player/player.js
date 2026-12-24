@@ -125,6 +125,7 @@ export class Player {
   }
 
   teleport(x, z) {
+    if (!isFinite(x) || !isFinite(z)) return;
     this.pos.set(x, 0, z);
     this.pos.y = this.col.groundAt(x, z, 200) ;
     if (this.pos.y > 30) this.pos.y = this.col.groundAt(x, z, 1);
