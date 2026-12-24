@@ -75,12 +75,10 @@ mio: There was. I had it on Sunday. I put it away for us, so that we'd have one.
 kai: You dreamt it. Mio. We looked yesterday.
 %close mio d=4
 @beat 2.6
-!mio pose=give item=coat
+!mio pass=kai item=coat on=take
 %two
 mio: Then take that. It must be worth something.
-!mio pose=tailor
-!kai pose=tailor item=coat
-%wide d=2
+%wide d=2.6
 @end
 @time 14.6 winter snow
 @dress mio nocoat
@@ -89,17 +87,15 @@ mio: Then take that. It must be worth something.
 !girl pose=stand at=1.62,0.1,0
 !kai pose=stand at=1.5,1.42,3.14 item=coat
 %wide d=2.4
-%two d=2
+!kai pass=girl item=coat
+%two d=2.4
 @beat 1
-!girl item=coat
-!kai item=none
 %close girl d=2.4
 @beat 1
-!girl pose=give item=note
-%hands girl kai d=2.2
+!girl pass=kai item=note
+%hands girl kai d=2.6
 @sfx paper
 @beat 0.8
-!girl pose=give item=paperbag
 %close girl d=2
 @beat 0.8
 @prop coat 1
@@ -131,10 +127,9 @@ smile: You two look cold. That's a shame. That's a real shame.
 kai: Have you got any?
 %close smile
 smile: Have I got any. How direct. What have you got?
-!kai pose=give item=note
-%hands kai d=2.4
+!kai pass=smile item=note
+%hands kai smile d=2.8
 @beat 0.8
-!kai pose=stand
 %push smile
 smile: That was before Christmas, my friend. Prices are like people. They go up when they're wanted. [looks past him, at Mio] She can sit in the car for a bit. It's warm in there. I only want somebody to talk to. It gets lonely, this job.
 %close mio d=1.8
@@ -165,7 +160,7 @@ mio: I'd have got in.
 kai: I know.
 %push mio
 mio: No. Listen. I wasn't even scared. I was already working out how long it would take. [she looks at her hands] I don't know who that was, just now.
-!kai pose=give item=scarf
+!kai pass=mio item=scarf
 %two d=3.4
 @beat 1.6
 !kai item=none hug=mio
@@ -290,8 +285,8 @@ yuna: Oh, no. Then go, go on. [hugs him, with everything she's got] You're a goo
 @beat 0.8
 %close kai d=3
 @beat 1.6
-!yuna pose=give item=bean
-%hands yuna kai d=2.4
+!yuna pass=kai item=bean
+%hands yuna kai d=3.2
 @end
 @fx sick 0.2
 @go flat | Go home
@@ -358,7 +353,7 @@ mio: Don't make me laugh. My skin hurts when I laugh.
 @spot -0.02,-1.35 | Hold her hair
 @cut kflat mio form=side
 !mio pose=knees at=-0.35,-1.05,1.2
-!kai pose=kneel at=-0.75,-0.5,1.9 touch=mio
+!kai pose=kneel at=-0.75,-0.5,1.9 touch=mio:back
 %behind d=4
 @beat 2.6
 @end
@@ -447,7 +442,7 @@ kai: Only bread.
 !kai exit now=1
 %far d=3.6
 @beat 1.6
-!auntie pose=reach
+!auntie put=0.72,0.755,-0.06
 %two auntie d=3.4
 @beat 2
 @end
@@ -671,14 +666,16 @@ fumi: You always were a good boy. You can't help it, you've got it from me. [lea
 @beat 1.6
 %close fumi
 fumi: I can see it. You've had that face since Tuesday. I won't make a scene.
-!fumi pose=give
 @sfx drawer
 @prop tin 1
 %on tin r=0.8 d=1.6
 @beat 0.8
 @sfx lid
 @prop tin 2
+!fumi push=0.4
 %on tin r=0.8 d=3.6
+@beat 0.7
+@prop tin 3
 fumi: [she gets the biscuit tin down from the shelf, opens it, and pushes everything that's in it across the table to him] There. For the journey.
 %close kai d=4
 @beat 2.6
@@ -980,8 +977,8 @@ kai: Nineteen.
 !kai pose=curb item=mandarin
 %hands kai d=2.4
 @beat 0.8
-!kai pose=give item=mandarin
-%two d=2.6
+!kai pass=nene item=mandarin
+%two d=3
 @beat 1
 ? Come on, I know someone with soup
 !kai pose=stand

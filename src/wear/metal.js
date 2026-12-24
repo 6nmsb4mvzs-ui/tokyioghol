@@ -159,23 +159,23 @@ export const sizeOf = (f) => (has(f, 'heavy') ? 1.5 : has(f, 'fine') ? 0.6 : 1);
 function measure(P) { const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(...sub(P[i].p, P[i - 1].p))); return S; }
 function along(P, S, s) { let i = 1; while (i < S.length - 1 && S[i] < s) i++; const t = clamp01((s - S[i - 1]) / Math.max(1e-6, S[i] - S[i - 1])), a = P[i - 1], b = P[i]; return { p: mix(a.p, b.p, t), n: norm(mix(a.n, b.n, t)), t: norm(sub(P[Math.min(P.length - 1, i + (t > 0.5 ? 1 : 0))].p, P[Math.max(0, i - 1 - (t < 0.5 ? 1 : 0))].p)) }; }
 export function strand(M, q, P, f, w, o = {}) {
-  const S = measure(P), len = S[S.length - 1], kind = o.kind || kindOf(f), z = (o.size || sizeOf(f)), F = (s) => { const e = along(P, S, s); e.n = norm(sub(e.n, scl(e.t, dot(e.n, e.t)))); e.b = cross(e.n, e.t); e.w = w(e.p, s / len); return e; };
+  const S = measure(P), len = S[S.length - 1], /* the number of links; the same for both bodies when it is given */ nom = o.nom || len, kind = o.kind || kindOf(f), z = (o.size || sizeOf(f)), F = (s) => { const e = along(P, S, s); e.n = norm(sub(e.n, scl(e.t, dot(e.n, e.t)))); e.b = cross(e.n, e.t); e.w = w(e.p, s / len); return e; };
   if (!q) {
     // a ribbon with the links painted, one stretch of picture per piece
-    const m = Math.max(2, o.seg || Math.round(len / 0.06)), h = 0.0052 * Math.max(0.75, z);
+    const m = Math.max(2, o.seg || Math.round(nom / 0.06)), h = 0.0052 * Math.max(0.75, z);
     for (let i = 0; i < m; i++) { const isl = ++M.nI; M.grid(1, 1, (j, k) => { const e = F(((i + j) / m) * len); return { p: add(e.p, scl(e.b, (k * 2 - 1) * h)), uv: at(JT.l, j, k), w: e.w, part: X }; }, { dir: F(((i + 0.5) / m) * len).n, isl }); }
     return;
   }
-  const each = (pitch, fn) => { const n = Math.max(1, Math.round(len / pitch)), st = len / n; for (let i = 0; i < n; i++) fn(F((i + 0.5) * st), i, st, n); };
+  const each = (pitch, fn) => { const n = Math.max(1, Math.round(nom / pitch)), st = len / n; for (let i = 0; i < n; i++) fn(F((i + 0.5) * st), i, st, n); };
   const twist = (e, a) => { const c = Math.cos(a), s = Math.sin(a); return add(scl(e.b, c), scl(e.n, s)); };
   if (kind === 'box' || (z < 0.8 && (kind === 'rope' || kind === 'curb'))) {
-    const r = 0.0021 * Math.max(0.5, z), n = Math.max(2, Math.round(len / 0.011)); let u = 0;
+    const r = 0.0021 * Math.max(0.5, z), n = Math.max(2, Math.round(nom / 0.011)); let u = 0;
     for (let i = 0; i < n; i++) { const isl = i ? M.nI : ++M.nI; void isl; }
     M.grid(n, 5, (i, j) => { const e = F((i / n) * len), a = (j / 5) * TAU; u = i % 2; return { p: add(e.p, add(scl(e.b, Math.cos(a) * r), scl(e.n, Math.sin(a) * r))), uv: at(JT.f, 0.02 + 0.47 * u, j / 5), w: e.w, part: X }; }, { refRow: (i) => F(((i + 0.5) / n) * len).p });
     return;
   }
   if (kind === 'rope' || kind === 'braid') {
-    const r = (kind === 'rope' ? 0.0032 : 0.0036) * z, n = Math.round(len / 0.0042);
+    const r = (kind === 'rope' ? 0.0032 : 0.0036) * z, n = Math.round(nom / 0.0042);
     M.grid(n, 8, (i, j) => { const e = F((i / n) * len), a = (j / 8) * TAU, k = r * (1 + 0.3 * Math.cos(2 * a + i * 0.95)); return { p: add(e.p, add(scl(e.b, Math.cos(a) * k), scl(e.n, Math.sin(a) * k))), uv: kind === 'rope' ? MET(j / 8, 0.12 + 0.24 * (0.5 + 0.5 * Math.cos(2 * a + i * 0.95)) + 0.2 * (j / 8)) : LEA(i / n, j / 8), w: e.w, part: X }; }, { refRow: (i) => F(((i + 0.5) / n) * len).p });
     return;
   }

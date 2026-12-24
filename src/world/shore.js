@@ -1125,7 +1125,7 @@ function bayBridge(city, ctx) {
     mb.cable(pts, 0.32, 6);
     for (let k = 1; k < N; k++) {
       const x = t0 + ((t1 - t0) * k) / N, u = (k / N) * 2 - 1;
-      mb.beam(x, CURB + 1, zl, x, 8 + (H - 8) * u * u, zl, 0.06, 0.06);
+      mb.beam(x, CURB + 1, zl, x, 8 + (H - 8) * u * u, zl, 0.17, 0.17);
     }
   }
   mb.reset();

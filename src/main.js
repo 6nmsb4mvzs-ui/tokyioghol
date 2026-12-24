@@ -49,6 +49,9 @@ import { Perception } from './gfx/perception.js';
 
 const $ = (id) => document.getElementById(id);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+// by lamplight people are not lit by the blue of the evening outside: same brightness, another colour
+const _lamp = new THREE.Color();
+function lampHue(h, k) { for (const c of [h.color, h.groundColor]) { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.lerp(_lamp.setRGB(1.13 * l, 0.98 * l, 0.83 * l), 0.85 * k); } }
 const PRESETS = {
   low:    { scale: 0.6, shadows: false, reflections: false, bloom: true, lights: 4, draw: 170 },
   medium: { scale: 0.75, shadows: true, reflections: true, bloom: true, lights: 6, draw: 210 },
@@ -457,22 +460,24 @@ class Game {
       TR.dryBox(this.weather);
       TF.dryBox(this.weather);
       // nor in the rooms of the story that lie under the ground
-      if (this.story.under && this.weather.rainMat) { const u = this.weather.rainMat.uniforms; u.uDryMin.value.setScalar(-1e9); u.uDryMax.value.setScalar(1e9); }
+      if (this.story.under && !this.story.view && this.weather.rainMat) { const u = this.weather.rainMat.uniforms; u.uDryMin.value.setScalar(-1e9); u.uDryMax.value.setScalar(1e9); }
       this.signalTime += dt;
     }
     // free camera for screenshots / debugging: game.debugCam = { x, y, z, yaw, pitch }
     if (this.debugCam) { const c = this.debugCam; this.camera.position.set(c.x, c.y, c.z); this.camera.rotation.set(c.pitch, c.yaw, 0, 'YXZ'); }
+    // in a room of the story with a window in the picture: the city is seen from where the room belongs
+    const own = !warm && this.story && this.story.under, look = own && this.story.view, eye = look && look.best(this.camera) ? look : null; if (eye) { (this._cam0 = this._cam0 || new THREE.PerspectiveCamera()).copy(this.camera, false); eye.into(this.camera); }
     const vd = this._vd || (this._vd = new THREE.Vector3());
     this.camera.getWorldDirection(vd); vd.y = 0; vd.normalize();
     this.world.viewDir = vd;
-    this.world.update(this.camera.position.x, this.camera.position.z, warm ? 1e9 : 4);
+    { const c = look ? look.at : (this.story && this.story.ahead) || this.camera.position; this.world.update(c.x, c.z, warm ? 1e9 : 4); }
     this.lighting.update(this.tod, this.weather, this.sky, this.scene, this.player.pos, this.rnd.r);
     // out in a park no shop window or sign lights the ground: what the city throws up into the sky does
     const inPark = this.city.parkAt && this.city.parkAt(this.camera.position.x, this.camera.position.z) ? 1 : 0; this.parkK = warm || this.parkK === undefined ? inPark : this.parkK + (inPark - this.parkK) * Math.min(1, dt * 0.8);
     if (this.parkK > 0.01 && this.tod.night > 0) { const k = this.parkK * this.tod.night, h = this.lighting.hemi; h.intensity *= 1 + 2.6 * k; h.color.lerp(this._glowSky || (this._glowSky = new THREE.Color(0.25, 0.265, 0.33)), 0.6 * k); h.groundColor.lerp(this._glowSky, 0.35 * k); }
-    // in a room the lamps light people, not the blue of the evening outside: same brightness, another colour
-    const ik = Math.max(this.interiors ? this.interiors.indoorK : 0, this.story && this.story.under ? 1 : 0);
-    if (ik > 0.01) { const h = this.lighting.hemi, W = this._lampHue || (this._lampHue = new THREE.Color()); for (const c of [h.color, h.groundColor]) { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.lerp(W.setRGB(1.13 * l, 0.98 * l, 0.83 * l), 0.85 * ik); } }
+    // in a room
+    const ik = this.interiors ? this.interiors.indoorK : 0;
+    if (ik > 0.01) lampHue(this.lighting.hemi, ik);
     // lightning flash
     if (this.weather.flash > 0) { this.lighting.hemi.intensity += this.weather.flash * 3; U.uNight.value *= 1 - this.weather.flash * 0.5; }
     const wm = this.water.mat.uniforms;
@@ -484,7 +489,7 @@ class Game {
     if (this.lightT <= 0 || warm) {
       this.lightT = 0.15;
       const ind = this.interiors.activeLights(), trl = this.transit.activeLights(), tfl = this.traffic.activeLights(), stl = this.story.lights();
-      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length || tfl.length || stl.length ? ind.concat(trl, tfl, stl) : ind);
+      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length || tfl.length || stl.length ? ind.concat(trl, tfl, own ? [] : stl) : ind);
     }
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
@@ -526,14 +531,20 @@ class Game {
     this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
     this.flora.season(this.tod);
     this.flora.update(this.camera, this.player.pos, this.world.vis.fogCut);
-    this.rnd.renderReflection(this.world);
-    this.rnd.render(dt);
+    // (the room itself: its own lamps, no sun, no rain, no sky)
+    if (own) { const c = this._cam1 || (this._cam1 = new THREE.PerspectiveCamera()); c.copy(this.camera, false); if (eye) eye.back(c); c.layers.disable(LAYER_VIEW); this.rnd.second = { cam: c, plane: eye ? eye.plane : null, lights: this.story.lights(), begin: () => { this.roomLight(true); if (eye) { eye.dark(); eye.veil.visible = true; } }, end: () => { this.roomLight(false); if (eye) eye.veil.visible = false; } }; } else this.rnd.second = null;
+    if (!own || eye) this.rnd.renderReflection(this.world);
+    this.rnd.render(dt); if (eye) { this.camera.copy(this._cam0, false); this.camera.updateMatrixWorld(); }
     this.perc.end();
     this.hud.update(dt);
     if (this.audio) this.audio.update(dt, this);
     void S;
   }
 
+  // the light for the rooms of the story, and back
+  roomLight(on) {
+    const L = this.lighting, h = L.hemi, S = this._out || (this._out = { a: new THREE.Color(), b: new THREE.Color(), hid: [] }); if (on) { S.a.copy(h.color); S.b.copy(h.groundColor); S.sun = L.sun.intensity; L.sun.intensity = 0; lampHue(h, 1); S.hid.length = 0; for (const m of [this.sky.mesh, this.weather.rainMesh, this.weather.petals, this.weather.flakes, this.weather.dropMesh]) if (m && m.visible) { m.visible = false; S.hid.push(m); } } else { h.color.copy(S.a); h.groundColor.copy(S.b); L.sun.intensity = S.sun; for (const m of S.hid) m.visible = true; }
+  }
   loop(t) {
     requestAnimationFrame((tt) => this.loop(tt));
     const dt = Math.min(0.05, Math.max(0.001, (t - this.last) / 1000));

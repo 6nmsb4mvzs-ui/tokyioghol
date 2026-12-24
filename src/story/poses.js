@@ -9,6 +9,8 @@ const { sin, cos, max, PI } = Math, ANKLE = 0.08;
 const SEAT = 0.1, hipAt = (h) => h - 0.95 * MK.legK;
 
 // a pose: kt weights of the common pose (sit, gnd ..), f the layer, o: how it sits on its place
+// somebody who lies there: how far the head is turned to the side, which knee is up (story/actor.js, lieing)
+const LIE0 = { turn: 0, tilt: 0, knee: 0, arm: 0, roll: 0 };
 export const POSES = {
   stand: {}, enter: {}, face: {},
   hip: { f(w) { arm(0, w, 0.2, -0.2, 0.05, 1, 0, -0.55, -0.5, 0.5, -0.5, 0.35); bend(0, 0, 0, -0.05, w); bend(1, 0, 0, 0.05, w); } },
@@ -30,7 +32,9 @@ export const POSES = {
   cup: { f(w, n, t, s) { MOVES.cup(w, n, t, s); } },
   // a receiver at the ear; a shoe that has to be tied
   call: { f(w, n, t, s) { arm(1, w, 0.09, 0.27, 0.1, 1, -0.9, 0.1, 0.35, -0.15, 0.1, 0.55); arm(0, w, 0.185, -0.235, 0.075, 1, -0.1, -0.75, 0.1, 0.35, 0.05, 0.35, 1); bend(4, 0.1 + 0.02 * sin(t * 0.6 + s), 0, 0.08, w); } },
-  tie: { f(w, n, t, s) { MOVES.squat(w, n, t, s); arms(w, 0.05, -0.42, 0.26, 1, 0, -0.5, -0.1, 0.2, 0, 0.5); bend(4, 0.35, 0, 0, w); } },
+  // tying a shoe: squatting, one foot in front, or sitting, bent down to it (acting.js, lace: the hands)
+  tie: { f(w, n, t, s) { MOVES.squat(w, n, t, s); foot(1, w, 0.1, 0.075, 0.2, 0, 0.1); bend(1, 0.62, 0, 0, w); bend(2, 0.22, 0, 0, w); bend(4, 0.2, 0.1, 0, w); } },
+  tiesit: { kt: { sit: 1 }, seat: 1, f(w) { foot(1, w, 0.05, 0.19, 0.31, 0.75, 0); bend(0, 0.42, 0, 0, w); bend(1, 0.92, -0.1, 0, w); bend(2, 0.62, -0.1, 0, w); bend(3, -0.25, 0, 0, w); bend(4, -0.1, 0.05, 0, w); } },
   till: { kt: { till: 1 } }, bow: { f(w) { bend(0, 0.36, 0, 0, w); bend(1, 0.3, 0, 0, w); bend(4, 0.18, 0, 0, w); MK.oz -= 0.09 * w; arms(w, 0.12, -0.33, 0.2, 1, 0, -0.5, -0.1, 0.1, 0, 0.12); } },
   dance: { kt: { dance: 1 } },
   // stirring a pot, cutting stems: the hands busy at the height of a table
@@ -60,7 +64,7 @@ export const POSES = {
   // face down on the asphalt, the head turned, one arm out
   collapsed: { flat: 1, f(w, n, t) { const b = 0.006 * sin(t * 1.5); straight(w); hips(w, 0, hipAt(0.125), 0); bend(0, 1.5, 0, 0, w); bend(1, 0.06 + b, 0, 0, w); bend(3, 0.05, 0.42, 0, w); bend(4, -0.06, 0.86, 0.05, w); foot(0, w, -0.13, 0.11, -0.84, 1.42, -0.25, 0); foot(1, w, 0.36, 0.1, -0.52, 1.35, 1.9, 0); arm(0, w, 0.31, 0.3, 0.03, 1, -0.4, 0.1, -0.2, 0, 0, 0.12); arm(1, w, 0.3, -0.12, 0.05, 1, 0.3, -0.1, -0.4, 0, 0, 0.2); n.shut = max(n.shut || 0, w); } },
   // on the back; on the side with the knees drawn up
-  lying: { flat: 1, f(w, n, t, s) { const b = 0.012 * sin(t * 1.5 + s); straight(w); hips(w, 0, hipAt(0.12), 0); bend(0, -1.5, 0, 0, w); bend(1, 0.03 - b, 0, 0, w); bend(3, 0.16, 0, 0, w); bend(4, 0.16, 0.1, 0, w); foot(0, w, -0.12, 0.11, 0.83, -1.25, -0.3, 0); foot(1, w, 0.13, 0.2, 0.62, -0.5, 0.25, 0); arm(0, w, -0.02, -0.2 + b, 0.15, 1, -0.2, -0.2, 0, 0.1, 0, 0.2); arm(1, w, 0.21, -0.3, 0.02, 1, 0, -0.3, -0.3, 0, 0, 0.2); } },
+  lying: { flat: 1, f(w, n, t, s) { const b = 0.012 * sin(t * 1.5 + s), q = n.lie || LIE0, K = q.knee, A = q.arm, mv = 0.006 * sin(t * 0.7 + s * 3); straight(w); hips(w, 0, hipAt(0.12), 0); bend(0, -1.5, 0, 0, w); bend(1, 0.03 - b, q.turn * 0.1, 0, w); bend(3, 0.16, q.turn * 0.42, 0, w); bend(4, 0.16, 0.04 + q.turn * 0.55, q.tilt, w); foot(0, w, -0.12, 0.11, 0.83, -1.25, -0.3 + 0.12 * q.roll, 0); foot(1, w, 0.13 + 0.015 * q.roll, 0.2 - 0.09 * K, 0.62 + 0.2 * K, -0.5 - 0.72 * K, 0.25, 0); arm(0, w, -0.02 + mv, -0.2 + b + 0.1 * A, 0.15, 1, -0.2, -0.2, 0, 0.1, 0, 0.2 + 0.1 * A); arm(1, w, 0.21, -0.3 + 0.03 * q.roll, 0.02, 1, 0, -0.3, -0.3, 0, 0, 0.2); } },
   curled: { flat: 1, f(w, n, t) { const b = 0.01 * sin(t * 1.4) * (n.still ? 0 : 1); straight(w); hips(w, 0, hipAt(0.17), -0.1); bend(0, 0, 0, 1.46, w); bend(1, 0.42 + b, 0, 0.02, w); bend(2, 0.3, 0, -0.04, w); bend(3, 0.12, 0, -0.1, w); bend(4, 0.26, 0, -0.14, w); foot(0, w, 0.36, 0.1, 0.13, 0.5, 1.5, 0); foot(1, w, 0.3, 0.27, 0.2, 0.4, 1.5, 0); arm(0, w, 0.03, 0.02, 0.27, 1, -0.3, -0.2, 0, 0, 0, 0.3); arm(1, w, 0.0, -0.06, 0.3, 1, -0.5, -0.1, 0, 0, 0, 0.35); n.shut = max(n.shut || 0, w); } },
   // on an edge, the legs hanging down
   ledge: { f(w, n, t, s) { straight(w); hips(w, 0, hipAt(SEAT), -0.05); const q = 0.05 * sin(t * 0.9 + s), r = 0.05 * sin(t * 0.9 + s + 1.9); bend(0, -0.08, 0, 0, w); bend(1, 0.2 + 0.01 * sin(t * 1.4), 0, 0, w); bend(2, 0.1, 0, 0, w); bend(4, -0.12, 0, 0, w); foot(0, w, -0.09, -0.27, 0.37 + q, 0.4, -0.05, 0); foot(1, w, 0.09, -0.27, 0.37 + r, 0.4, 0.05, 0); MK.free = w; reach(0, w, 0.24, 0.045, -0.02, 0.8, 0, -1, -0.6, -1.0, 0, 0.08); reach(1, w, 0.24, 0.045, 0.0, 0.8, 0, -1, -0.6, -1.0, 0, 0.08); } },

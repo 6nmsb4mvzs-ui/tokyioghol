@@ -23,7 +23,7 @@ export class Ride {
     if (p.park) this.park(p.park); else this.drive(p.drive);
     const x = abs(S.drvX), h = S.seatH, z = S.hipZ + HIP; T.p = { ...p, marks: { car: { 0: [-x, z, 0, h, S.floor], kai: [x, z, 0, h, S.floor], 1: [-0.34, z - 0.86, 0, h, S.floor], 2: [0.34, z - 0.86, 0, h, S.floor] }, ...(p.marks || {}) } };
     T.foc.radio = v3(0, S.steerAt.y - 0.1, S.steerAt.z + 0.06); T.foc.road = v3(0, S.steerAt.y + 0.2, S.zMax + 14); T.foc.window = v3(S.hw + 6, 1.4, 1.5); T.foc.mirror = v3(0, S.gh.yr - 0.12, S.gh.za + 0.12);
-    T.cab = { x: 0, y: 0, z: 0, r: 1, g: 0.8, b: 0.58, i: 0.001, range: 2.6, pri: 0.03 }; T.dashL = { x: 0, y: 0, z: 0, r: 0.45, g: 0.85, b: 1, i: 0.001, range: 1.5, pri: 0.03 }; this.sync(0);
+    T.cab = { x: 0, y: 0, z: 0, r: 1, g: 0.8, b: 0.58, i: 0.001, range: 2.6, pri: 0.03 }; this.sync(0);
   }
   // ---- standing at the kerb: where the car of that name waits in the street
   park(id) {
@@ -64,10 +64,10 @@ export class Ride {
   // a point of the car in the world
   out(p, o = p) { return o.copy(p).applyMatrix4(this.m || this.car.m); }
   lens(cam) { cam.position.applyMatrix4(this.m || this.car.m); _q.setFromRotationMatrix(_m.extractRotation(this.m || this.car.m)); cam.quaternion.premultiply(_q); }
-  // the lamp over the mirror and the light of the clocks; they are where the car is
+  // the lamp in the roof; it is where the car is
   lights(L, nk) {
     const S = this.S, T = this.T, put = (l, x, y, z, i) => { _v.set(x, y, z); this.out(_v); l.x = _v.x; l.y = _v.y; l.z = _v.z; l.i = max(0.001, i); L.push(l); };
-    put(T.cab, 0, S.gh.yr - 0.14, S.gh.za + 0.02, (this.spot ? 0.62 : 0.4) * nk); put(T.dashL, 0, S.steerAt.y + 0.06, S.steerAt.z - 0.02, 0.4 * nk * (0.35 + 0.65 * this.engK));
+    put(T.cab, 0, S.gh.yr - 0.13, S.gh.za2 - 0.22, (this.spot ? 0.2 : 0.15) * nk);
   }
   close() { for (const a of this.D.actors.values()) { this.leave(a); a.wheel = a.gear = a.sill = a.sway = null; } this.g3.removeFromParent(); if (this.spot) { this.spot.ride = null; this.tr.removeSpot(this.spot); } else if (!this.car.out) { this.car.ride = null; this.car.keep = null; this.car.hold = false; if (this.car.rigR) { this.tr.putRig(this.car.rigR); this.car.rigR = null; } } }
 
@@ -81,9 +81,9 @@ export class Ride {
 export const RIDE_SHOTS = {
   close(D, T, s, n, L) {
     const R = T.ride, S = R.S, a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), sd = h.x < 0 ? 1 : -1, k = (R.nc = (R.nc || 0) + 1) % 3, g = v3(0, 0, 0), o = v3(0, 0, 0), C = [];
-    // from the middle of the dashboard; through the side window opposite; past the other one, from the back
-    const dash = [v3(sd * 0.1, h.y + 0.02, S.steerAt.z + 0.14), 36], glass = [v3(h.x * 0.55, h.y + 0.03, max(S.steerAt.z + 0.62, h.z + 1.35)), 21], side = [v3(sd * (S.hw + 0.28), h.y + 0.05, h.z + 0.62), 24];
-    for (const q of k === 1 ? [dash, glass] : k === 2 ? [side, dash] : [glass, dash]) if (q === dash || R.free(q[0], 0.15)) { C.push(q); break; } const [c, fov] = C[0] || dash, off = c.clone().sub(h);
+    // from the dashboard, under the mirror; from between the seats; through the windscreen
+    const dash = [v3(sd * 0.13, h.y - 0.1, S.steerAt.z + 0.13), 36], low = [v3(sd * 0.02, h.y - 0.05, max(S.gh.za2 - 0.14, h.z + 0.3) + 0.1), 46], glass = [v3(h.x * 0.62, h.y + 0.02, max(S.steerAt.z + 0.62, h.z + 1.35)), 21];
+    for (const q of k === 1 ? [dash, glass] : k === 2 ? [glass, dash] : [low, dash]) if (q !== glass || R.free(q[0], 0.15)) { C.push(q); break; } const [c, fov] = C[0] || dash, off = c.clone().sub(h);
     return { pos: (t) => { a.head(g); g.y = h.y + (g.y - h.y) * 0.4; g.x = h.x + (g.x - h.x) * 0.4; g.z = h.z + (g.z - h.z) * 0.4; return o.copy(g).addScaledVector(off, 1 - 0.05 * (1 - exp(-t / 5))); }, aim: () => { a.head(g); g.y -= 0.05; g.x += sd * 0.02; return g; }, fov, follow: 5, hand: 0.7 };
   },
   push(D, T, s, n, L) { const S = RIDE_SHOTS.close(D, T, s, n, L), f = S.fov, d = max(3.5, (s.d || 5)); return { ...S, fov: f * 1.12, fovAt: (t) => f * (1.12 - 0.27 * smooth(min(1, t / (d * 1.4)))) }; },
@@ -102,6 +102,7 @@ export const RIDE_SHOTS = {
   },
   // what they have in their hands, from above the gear lever
   hands(D, T, s, n, L) {
+    const H2 = D.passing; if (H2) { const m = H2.place().clone(), h = H2.a.head(v3(0, 0, 0)), c = v3(-0.16 * Math.sign(H2.b.head(v3(0, 0, 0)).x), h.y + 0.03, T.ride.S.steerAt.z + 0.07), o = v3(0, 0, 0), g = v3(0, 0, 0); return { pos: (t) => o.copy(c).lerp(m, 0.06 * (1 - exp(-t / 4))), aim: () => { H2.look(g); g.y += 0.03; return g; }, fov: 46, follow: 4, hand: 0.8 }; }
     const a = D.A(s.who[0] || 'kai'), it = D.items.get(a), p = v3(0, 0, 0), q = v3(0, 0, 0), g = v3(0, 0, 0), at = () => { if (it) { it.k.g.getWorldPosition(p); return p; } a.hand(0, p); a.hand(1, q); return p.add(q).multiplyScalar(0.5); }, w = at().clone(), sd = w.x < 0 ? 1 : -1, h = a.head(v3(0, 0, 0)), c = v3(clamp(w.x + sd * 0.3, -0.32, 0.32), h.y - 0.02, min(w.z + 0.34, T.ride.S.steerAt.z + 0.05));
     return { pos: (t) => q.copy(c).lerp(w, 0.05 * (1 - exp(-t / 5))), aim: () => g.copy(at()), fov: 40, follow: 4, hand: 0.8 };
   },

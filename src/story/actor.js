@@ -44,6 +44,7 @@ export class Actor {
   // take up a pose; at: { seat: height of the seat, h: height of what they lie on }
   take(pose, o = {}) {
     if (!POSES[pose]) { console.warn('no pose', pose); pose = 'stand'; }
+    if (pose === 'tie' && POSES[this.pose] && POSES[this.pose].seat) { pose = 'tiesit'; o = { seat: this.n.seat, ...o }; }
     const P = POSES[pose], T = this.n.kt; this.pose = pose; for (const k in T) if (k !== 'talk' && k !== 'laugh' && k !== 'walk' && k !== 'phone' && k !== 'call') T[k] = 0; if (P.kt) Object.assign(T, P.kt);
     if (P.seat) this.n.seat = P.seat === 1 ? (o.seat ?? this.seatH ?? 0.45) : P.seat; if (P.gv !== undefined) this.n.gv = P.gv; this.n.t0 = this.g.storyT || 0;
     if (P.f && this.n.lay[pose] === undefined) this.n.lay[pose] = 0;
@@ -54,7 +55,7 @@ export class Actor {
   also(name, who) { if (who) { this.ext[name] = who; if (this.n.ext[name] === undefined) this.n.ext[name] = 0; } else delete this.ext[name]; return this; }
   // the blanket round the shoulders
   cover(m) { if (this.blanket) { this.blanket.removeFromParent(); this.blanket.geometry.dispose(); } this.blanket = m || null; if (m) this.byName.chest.add(m); }
-  clear() { this.cover(null); this.ext = {}; this.n.kt.laugh = 0; this.n.kt.phone = 0; this.n.kt.call = 0; }
+  clear() { this.showing = null; if (this.touching) this.touching.stop(); this.cover(null); this.ext = {}; this.n.kt.laugh = 0; this.n.kt.phone = 0; this.n.kt.call = 0; }
   get seated() { const P = POSES[this.pose]; return !!(P.kt && (P.kt.sit || P.kt.gnd)) || !!P.flat || this.pose === 'ledge' || this.pose === 'held' || this.pose === 'heldgone' || this.pose === 'kneel' || this.pose === 'kneelover'; }
   // the head, the chest: places the camera and the others look at
   head(o = _v) { const b = this.byName.head; b.updateWorldMatrix(true, false); return o.set(0, 0.09, 0.02).applyMatrix4(b.matrixWorld); }
@@ -90,15 +91,29 @@ export class Actor {
       n.shY = this.pose === 'ledge' ? 0.5 : this.seated ? 0.62 + (n.seat < 0.3 ? 0 : n.seat * 0.5) : 1.22 * o.sc / this.sc; n.hdY = this.pose === 'ledge' ? 0.12 : this.seated ? 0.3 + n.seat * 0.5 : 0.86; n.hugS = this.sc >= o.sc ? 1 : -1; n.hugH = clamp(o.sc / this.sc, 0.85, 1.1); n.touchY = (o.o.hY || (o.seated ? 0.75 : 1.36)) * o.sc / this.sc;
     }
     // the eyes: on somebody, or resting
-    let ly = 0, lp = 0; const L = this.lookAt; if (L) { const h = this.headP || (this.headP = new THREE.Vector3()); this.head(h); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); this.near = min(0.075, 0.03 / max(0.3, hypot(d, q.y - h.y))); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); /* (somebody close by is looked up to with the eyes, not with the chin) */ if (lp < 0 && d < 1.2) lp *= 0.3; if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
+    let ly = 0, lp = 0; const L = this.eyesOn || this.lookAt; if (L) { const h = this.headP || (this.headP = new THREE.Vector3()); this.head(h); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); this.near = min(0.075, 0.03 / max(0.3, hypot(d, q.y - h.y))); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); /* (somebody close by is looked up to with the eyes, not with the chin) */ if (lp < 0 && d < 1.2) lp *= 0.3; if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
     ly += this.act.gz[0]; lp += this.act.gz[1]; if (this.nodT > 0) { this.nodT -= dt; lp += 0.3 * sin(min(1, 1 - this.nodT / 1.5) * Math.PI * 3) * (this.nodT / 1.5 + 0.25); }
     const w = this.lookW = (this.lookW || 0) + ((L ? 1 : 0.2) - (this.lookW || 0)) * min(1, dt * 3), k = min(1, dt * 4.5); n.look[0] += (ly * w + 0.05 * sin(t * 0.43 + this.seed * 5) - n.look[0]) * k; n.look[1] += (lp * w * 0.8 + 0.025 * sin(t * 0.61 + this.seed * 3) - n.look[1]) * k;
     // (the eyes are there first, the head follows)
     this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp * w - n.look[1]) / 0.6, -1, 1) : 0;
-    n.yaw = this.yaw; // speaking
+    if (this.pose === 'lying') this.lieing(dt, L); n.yaw = this.yaw; // speaking
     n.kt.talk = 0; this.act.tick(dt, t);
-    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || n.fing || (this.holds ? clasp(this.holds, 0.92) : null) || (this.act.fg[0] || this.act.fg[1] ? this.act.fg : null)); if (!this.gone) this.fig.swing.update(dt, t);
+    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || n.fing || this.grips()); if (!this.gone) this.fig.swing.update(dt, t);
     this.express(dt, t);
+  }
+  // on one's back: the head rolls over to whoever speaks and back to the ceiling, a knee comes up or
+  // goes down, a hand shifts
+  lieing(dt, L) {
+    const n = this.n, q = n.lie || (n.lie = { turn: 0, tilt: 0, knee: Math.random(), arm: 0, roll: 0, v: 0, T: 0, k: 0, a: 0, r: 0, up: 0, U: 3 }); let to = 0;
+    if ((q.T -= dt) < 0) { q.T = 5 + 7 * Math.random(); const u = Math.random(); if (u < 0.45) q.k = q.k > 0.5 ? 0.1 * Math.random() : 0.8 + 0.2 * Math.random(); if (u > 0.3) q.a = Math.random(); q.r = Math.random() * 2 - 1; }
+    // (now and then the eyes go up to the ceiling for a while)
+    if ((q.U -= dt) < 0) { q.up = q.up ? 0 : 1; q.U = q.up ? 1.6 + 2.6 * Math.random() : 3 + 5 * Math.random(); } if (L && !(q.up && !this.talking) && this.eyes !== 'shut') { const h = this.headP, p = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = p.x - h.x, dz = p.z - h.z; to = clamp(atan2(dx * cos(this.yaw) - dz * sin(this.yaw), max(0.02, p.y - h.y)), -1.12, 1.12); }
+    const h = min(dt, 0.05), w = 3.4; q.v = (q.v + w * w * h * (to - q.turn)) / (1 + 2 * w * h + w * w * h * h); q.turn += q.v * h; const s = (a, b, r) => a + (b - a) * min(1, dt * r); q.knee = s(q.knee, q.k, 1.5); q.arm = s(q.arm, q.a, 1.8); q.roll = s(q.roll, q.r, 1.1); q.tilt = 0.05 * q.roll;
+  }
+  // the fingers of both hands: round what they hold, else what the acting wants of them
+  grips() {
+    const F = this.act.fg, h = this.holds, h2 = this.holds2; if (!h && !h2) return F[0] || F[1] ? F : null; const O = this.gr || (this.gr = [null, null]); O[0] = F[0]; O[1] = F[1];
+    if (h) { const c = clasp(h, 1, this.holdI ?? 1); if (c && c[0] && c[1]) return c; if (c) O[this.holdI ?? 1] = c[this.holdI ?? 1]; } if (h2) { const c = clasp(h2, 1, this.holdI2); if (c) O[this.holdI2] = c[this.holdI2]; } return O;
   }
   write() {
     const B = this.bl; for (let b = 0; b < NB; b++) { const q = b * 4; if (B[b]) B[b].quaternion.set(Q[q], Q[q + 1], Q[q + 2], Q[q + 3]); }

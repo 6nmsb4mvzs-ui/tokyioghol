@@ -185,7 +185,7 @@ export class Flora {
     const B = book(); this.scene = scene; this.group = new THREE.Group(); this.group.name = 'flora'; scene.add(this.group);
     FU.uLeaf.value = leafTexture(); const far = farTexture(B.shots); FU.uFar.value = far; FU.uFarN.value.set(FAR.cols, far.userData.rows);
     this.pal = new Float32Array(NPAL * 32); const t = new THREE.DataTexture(this.pal, 8, NPAL, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; FU.uPal.value = t;
-    this.mats = floraMaterials(); this.batches = new Set(); this.q = 1; this.dirty = true; this.day = null; this.last = null;
+    this.mats = floraMaterials(); this.batches = new Set(); this.q = 1; this.dirty = true; this.day = null; this.last = null; /* a day of the year a scene holds on to */ this.fix = null;
     this.stats = { plants: 0, near: 0, mid: 0, far: 0, shadow: 0, ms: 0 };
     // per shape and level a mesh for the view and one for the shadows
     this.view = []; this.shad = []; this.keep = [];
@@ -204,7 +204,7 @@ export class Flora {
   drop(b) { if (this.batches.delete(b)) this.dirty = true; }
   // the season (day of the game's calendar, counted on through the day)
   season(tod) {
-    const y = (yearDay(tod.day) + tod.hours / 24) % 365, k = Math.round(y * 4) / 4;
+    const y = this.fix ?? (yearDay(tod.day) + tod.hours / 24) % 365, k = Math.round(y * 4) / 4;
     if (k === this.day) return;
     this.day = k; paletteData(k, this.pal); FU.uPal.value.needsUpdate = true; this.ground = groundOf(k); this.dirty = true;
     U.uEarth.value.set(this.ground.dry, this.ground.fall, this.ground.fresh, this.ground.litter);

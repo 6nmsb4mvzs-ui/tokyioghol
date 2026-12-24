@@ -4,6 +4,7 @@
 // away to think and back again. Hands that rest lie on something: the own thighs, a table, a
 // steering wheel, and stay there when the body moves (pins: world/npc/pose.js).
 import { armAt } from '../world/npc/pose.js';
+import { HOLD } from './grips.js';
 
 const { sin, cos, min, max, abs, sqrt, PI, random } = Math;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, rr = (a, b) => a + (b - a) * random(), sgn = () => (random() < 0.5 ? -1 : 1);
@@ -72,6 +73,8 @@ const HOMES = {
   thigh(i, P, L, A) { const j = A.j[i], s = 0.56 + 0.12 * j[0], p = onThigh(L, i, s, 0.12 + 0.2 * j[1], 0.026), sd = i ? 1 : -1; mix3(F, _d, _n, 1, -0.2, -0.22 - 0.3 * j[2]); mix3(UU, _d, _n, 0.12, 1, 0.12); put(P, p[0], p[1], p[2], F, UU, [sd * 0.62, -0.35, -0.55], 0.2 + 0.1 * j[1]); },
   // both hands in the lap, one over the other
   lap(i, P, L, A) { const top = i === A.top, sd = i ? 1 : -1, a = onThigh(L, i, 0.42, 0, 0), y0 = a[1], z0 = a[2], b = L.legs[1 - i]; void b; put(P, sd * 0.075, y0 + (top ? 0.05 : 0.024), z0 + (top ? 0.012 : -0.005), [-sd * 0.92, -0.08, 0.36], [sd * 0.1, 1, 0.3], [sd * 0.75, -0.3, -0.5], top ? 0.24 : 0.32); },
+  // both hands at the laces of the right shoe: loops, and pulled tight
+  lace(i, P, L, A) { const a = L.legs[1].a, sd = i ? 1 : -1, u = (A.t * 0.55) % 1, pull = 0.03 * sin(PI * min(1, max(0, (u - 0.62) / 0.3))) ** 2, w = 0.007 * sin(A.t * 7.3 + i * 2.1) * (u < 0.6 ? 1 : 0.2); put(P, a[0] + sd * (0.052 + pull) + w, a[1] + 0.088 + pull * 0.5 + 0.006 * sin(A.t * 6.1 + i * 1.7), a[2] + 0.075 + w, [-sd * 0.46, -0.62, 0.62], [sd * 0.72, 0.36, 0.55], [sd * 0.9, 0.2, -0.4], 0.52); },
   // the forearms on the thighs, the hands together between the knees
   clasp(i, P, L, A) { const top = i === A.top, sd = i ? 1 : -1, k0 = L.legs[0].k, k1 = L.legs[1].k, y = (k0[1] + k1[1]) / 2, z = (k0[2] + k1[2]) / 2, x = (k0[0] + k1[0]) / 2; put(P, x + sd * 0.062, y + 0.066 + (top ? 0.012 : 0), z - 0.005 + (top ? 0.018 : -0.008), [-sd * 0.62, -0.42, 0.62], [sd * 0.55, 0.62, 0.5], [sd * 0.85, -0.35, -0.3], top ? 0.42 : 0.5); },
   // the forearm on the thigh, the hand hanging loose over the inside of the knee
@@ -93,6 +96,20 @@ const HOMES = {
   gear(i, P, L, A) { const q = A.a.gear, sd = i ? 1 : -1; put(P, q.x - sd * 0.0, q.y + 0.045, q.z - 0.065, [0, -0.45, 0.85], [sd * 0.15, 0.85, 0.45], [sd * 0.6, -0.5, -0.6], 0.5); },
   sill(i, P, L, A) { const q = A.a.sill, sd = i ? 1 : -1, j = A.j[i]; put(P, q.x, q.y + 0.03, q.z + 0.05 * j[0], [-sd * 0.15, -0.16, 1], [sd * 0.35, 0.95, 0.05], [sd * 0.75, -0.5, -0.5], 0.26); },
 };
+// ---- a hand with something in it. From the chest: in front of one, the thumb up (a cup, flowers) or
+// the palm towards the eyes (a letter); down at the side, clear of the leg, with what hangs from it;
+// seated the wrist rests on the thigh
+Object.assign(HOMES, {
+  hup(i, P, L, A) { const sd = i ? 1 : -1, j = A.j[i], c = Math.cos(A.x[2] * 0.4), s = Math.sin(A.x[2] * 0.4), x = sd * (0.115 + 0.012 * j[0]), z = 0.265 + 0.015 * j[1]; L.toRoot(x * c + z * s, -0.185 + 0.012 * j[2], -x * s + z * c, _a); put(P, _a[0], _a[1], _a[2], [-sd * 0.42, 0.06, 0.9], [sd * 0.9, 0.08, 0.42], [sd * 0.65, -0.8, -0.35], 0.4); },
+  hread(i, P, L, A) { const sd = i ? 1 : -1, j = A.j[i]; L.toRoot(sd * (0.095 + 0.01 * j[0]), -0.165 + 0.012 * j[2], 0.265 + 0.012 * j[1], _a); put(P, _a[0], _a[1], _a[2], [-sd * 0.72, 0.16, 0.62], [sd * 0.6, -0.3, 0.74], [sd * 0.75, -0.65, -0.3], 0.3); },
+  hside(i, P, L, A) { const sd = i ? 1 : -1, g = L.legs[i], j = A.j[i], q = g.s || 0; void q; put(P, g.h[0] + sd * (0.125 + 0.008 * j[0]), g.h[1] - 0.085, g.h[2] + 0.02 + 0.02 * j[1], [sd * 0.03, -1, 0.08], [sd, 0.05, 0.2], [sd * 0.5, 0, -0.9], 0.6); },
+  sup(i, P, L, A) { const sd = i ? 1 : -1, j = A.j[i], p = onThigh(L, i, 0.66 + 0.05 * j[0], -0.12, 0.034); put(P, p[0], p[1], p[2], [-sd * 0.5, 0.05, 0.86], [sd * 0.86, 0.12, 0.5], [sd * 0.72, -0.4, -0.55], 0.35); },
+  sread(i, P, L, A) { const sd = i ? 1 : -1, j = A.j[i], p = onThigh(L, i, 0.6 + 0.05 * j[0], -0.3, 0.05); put(P, p[0] - sd * 0.02, p[1] + 0.02, p[2], [-sd * 0.7, 0.32, 0.62], [sd * 0.52, -0.42, 0.72], [sd * 0.75, -0.45, -0.5], 0.3); },
+  // a bag stands on the lap, the hand on its fold
+  slap(i, P, L, A) { const sd = i ? 1 : -1, p = onThigh(L, i, 0.52, -0.3, 0.2); void A; put(P, p[0] - sd * 0.045, p[1], p[2] - 0.05, [-sd * 0.55, -0.5, 0.66], [sd * 0.55, 0.62, 0.55], [sd * 0.8, -0.4, -0.4], 0.55); },
+});
+const SMALL = new Set(['foil', 'key', 'coins', 'pillbox', 'pills', 'bean', 'egg', 'riceball', 'tape', 'cap', 'seal', 'spoon', 'pencil', 'pen', 'brush', 'wetcloth', 'scarf', 'tissues']);
+const way = (kind) => { const h = HOLD[kind]; return !h ? '' : h.hang ? 'side' : h.k !== 'p' || SMALL.has(kind) ? 'up' : 'read'; };
 const PAIR = { lap: 1, clasp: 1, front: 1, tclasp: 1 };
 
 // ---------------------------------------------------------------- ways to sit and stand
@@ -103,18 +120,20 @@ const STAND = { hang: [3, 0, ['', ''], 0, 0], front: [0.9, 0.02, ['front', 'fron
 // how much of all this a pose allows: k the trunk, h the hands that are free to speak, set: the ways to sit
 export const PLAY = {
   stand: { k: 1, h: [1, 1], set: STAND }, enter: { k: 1, h: [1, 1], set: STAND }, face: { k: 1, h: [1, 1], set: STAND }, hip: { k: 0.8, h: [0, 1] }, arms: { k: 0.8, h: [0, 0.6] }, pockets: { k: 0.8, h: [0.25, 0.7] }, lean: { k: 0.45, h: [0.3, 0.8] }, leanwall: { k: 0.45, h: [0.4, 0.9] },
-  rail: { k: 0.35, h: [0, 0.8] }, smoke: { k: 0.7, h: [0.25, 0] }, cup: { k: 0.7, h: [0.7, 0] }, call: { k: 0.7, h: [0.6, 0] }, till: { k: 0.4, h: [0, 0] }, work: { k: 0.4, h: [0, 0] }, paint: { k: 0.6, h: [0, 0] }, arcade: { k: 0.5, h: [0, 0] }, number: { k: 0.4, h: [0, 0] }, give: { k: 0.6, h: [0.5, 0] }, reach: { k: 0.4, h: [0, 0] }, peace: { k: 0.5, h: [0, 0] }, tie: { k: 0.2, h: [0, 0] }, bow: { k: 0, h: [0, 0] },
+  rail: { k: 0.35, h: [0, 0.8] }, smoke: { k: 0.7, h: [0.25, 0] }, cup: { k: 0.7, h: [0.7, 0] }, call: { k: 0.7, h: [0.6, 0] }, till: { k: 0.4, h: [0, 0] }, work: { k: 0.4, h: [0, 0] }, paint: { k: 0.6, h: [0, 0] }, arcade: { k: 0.5, h: [0, 0] }, number: { k: 0.4, h: [0, 0] }, give: { k: 0.6, h: [0.5, 0] }, reach: { k: 0.4, h: [0, 0] }, peace: { k: 0.5, h: [0, 0] }, tie: { k: 0.2, h: [0, 0] }, tiesit: { k: 0.2, h: [0, 0] }, bow: { k: 0, h: [0, 0] },
   sit: { k: 1, h: [1, 1], set: SEAT }, bench: { k: 1, h: [1, 1], set: SEAT }, desk: { k: 1, h: [1, 1], set: TABLE }, bedside: { k: 0.5, h: [0.5, 0.7] }, slump: { k: 0.35, h: [0, 0.4] }, curb: { k: 0.8, h: [0.8, 1], set: SEAT }, ledge: { k: 0.5, h: [0.5, 0.9] }, car: { k: 0.8, h: [0, 1], car: 1 },
   sitdown: { k: 0.5, h: [0, 0.7] }, tailor: { k: 0.8, h: [0.8, 0.9] }, kneel: { k: 0.6, h: [0.6, 0.7] }, kneelover: { k: 0.35, h: [0, 0] }, crouch: { k: 0.5, h: [0, 0.7] }, knees: { k: 0.35, h: [0, 0] }, hold: { k: 0.4, h: [0, 0] }, held: { k: 0.2, h: [0, 0] },
 };
 PLAY.standsit = PLAY.sit; PLAY.knees2 = PLAY.knees;
 const NONE = { k: 0, h: [0, 0] };
+// the poses that leave the hand with something in it to itself; how long the hands take for the parts of a hand-over (pass.js)
+const HANDY = new Set(['hip', 'arms', 'lean', 'leanwall', 'rail', 'bedside', 'slump', 'ledge', 'sitdown', 'tailor', 'kneel', 'crouch', 'knees']), TASKT = { push: 0.6, pocket: 0.55, reach: 0.8, meet: 0.62, see: 0.6, away: 0.7 };
 
 export class Acting {
   constructor(a) {
     this.a = a; const [r, m, n] = TEMPER[a.id] || ANY; this.rate = r; this.amp = m; this.nerve = n; this.t = 0; this.top = random() < 0.6 ? 1 : 0; this.j = [0, 1].map(() => [rr(-1, 1), rr(-1, 1), rr(-1, 1)]); this.grip = [0.3, 0.25];
     this.H = [0, 1].map(() => ({ key: null, t0: 0, T: 0.01, r: new Float64Array(14), v: new Float64Array(14), out: new Float64Array(14), vel: new Float64Array(14), g: null, q: [], T0: mkPin(), T1: mkPin(), B: mkPin(), jit: 0 }));
-    this.way = null; this.wayT = 0; this.x = new Float64Array(16); this.vx = new Float64Array(16); this.lean = this.side = this.twist = 0; this.hy = this.hp = this.hz = 0; this.nods = []; this.gz = [0, 0]; this.gzT = 0; this.gzOff = 0; this.feet = [[0, 0], [0, 0]]; this.ft = [[0, 0, 0], [0, 0, 0]]; this.env = this.slow = 0; this.sayT = -1; this.sayD = 0; this.shr = 0; this.k = 0; this.base = new Float32Array(15); this.bump = [0, 0]; this.fg = [null, null];
+    this.task = [null, null]; this.bow = 0; this.way = null; this.wayT = 0; this.x = new Float64Array(16); this.vx = new Float64Array(16); this.lean = this.side = this.twist = 0; this.hy = this.hp = this.hz = 0; this.nods = []; this.gz = [0, 0]; this.gzT = 0; this.gzOff = 0; this.feet = [[0, 0], [0, 0]]; this.ft = [[0, 0, 0], [0, 0, 0]]; this.env = this.slow = 0; this.sayT = -1; this.sayD = 0; this.shr = 0; this.k = 0; this.base = new Float32Array(15); this.bump = [0, 0]; this.fg = [null, null];
     const n0 = a.n; n0.pins = [mkPin(), mkPin()]; n0.pinFn = (nn, L, t, dt) => this.pins(nn, L, t, dt); n0.act = this;
   }
   get play() { return PLAY[this.a.pose] || NONE; }
@@ -147,10 +166,10 @@ export class Acting {
     this.way = k; this.lean = S[k][1] + rr(-0.03, 0.04); const flip = random() < 0.5 ? 1 : 0; this.flip = flip; const fz = S[k][3], fx = S[k][4]; if (P.set !== STAND) for (let i = 0; i < 2; i++) this.ft[i] = [this.t + i * 0.18 + rr(0, 0.2), fx + rr(-0.01, 0.015), fz + rr(-0.05, 0.05)];
   }
   homeOf(i) {
-    const P = this.play, a = this.a; if (a.holdHome && a.holdHome[i]) return a.holdHome[i]; if (P.car) { if (a.wheel) return i === 1 && this.shift > 0 && a.gear ? 'gear' : 'wheel'; return a.sill && i === a.sill.i ? 'sill' : 'thigh'; }
+    const P = this.play, a = this.a; if (a.pose === 'tie' || a.pose === 'tiesit') return 'lace'; if (a.holdHome && a.holdHome[i]) return a.holdHome[i]; if (a.holds && i === (a.holdI ?? 1)) { const w = way(a.holds), s = P.set === SEAT || P.car; return !w ? '' : s ? (w === 'side' ? 'slap' : 's' + w) : P.set === TABLE ? 'h' + (w === 'side' ? 'up' : w) : 'h' + w; } if (P.car) { if (a.wheel) return i === 1 && this.shift > 0 && a.gear ? 'gear' : 'wheel'; return a.sill && i === a.sill.i ? 'sill' : 'thigh'; }
     if (!P.set || !this.way) return ''; const h = P.set[this.way][2], q = h[this.flip ? 1 - i : i]; return q === 'lap1' ? 'thigh' : PAIR[q] || q === '' ? h[0] === h[1] ? h[0] : q : q;
   }
-  free(i) { const n = this.a.n, P = this.play; return (P.h[i] || 0) * (i === 1 && this.a.holds ? 0 : 1) * (this.a.fid2 ? 0 : 1) * ((n.extB || 0) > 0.05 ? 0 : 1); }
+  free(i) { const n = this.a.n, P = this.play; return (P.h[i] || 0) * ((i === (this.a.holdI ?? 1) && this.a.holds) || this.task[i] ? 0 : 1) * (this.a.fid2 ? 0 : 1) * ((n.extB || 0) > 0.05 ? 0 : 1); }
 
   // ---- before the pose: what the trunk, the head and the eyes do
   tick(dt, t) {
@@ -169,7 +188,7 @@ export class Acting {
     // nods
     let nod = 0; for (let i = this.nods.length - 1; i >= 0; i--) { const q = this.nods[i]; q[0] -= dt; if (q[0] < 0) { const u = -q[0], D = 0.42 * q[2]; if (u > D) this.nods.splice(i, 1); else nod += q[1] * sin(u / 0.42 * PI) ** 2 * (u > 0.42 ? 0.6 : 1); } }
     // the trunk follows the eyes, a little late
-    const ly = n.look[0], tw = this.twist + clamp((abs(ly) - 0.18) * 0.34, 0, 0.26) * Math.sign(ly), lean = this.lean + (a.talking ? 0.035 : 0) + (seat ? 0 : 0), sway = seat ? 0.012 : 0.008;
+    const ly = n.look[0], tw = this.twist + clamp((abs(ly) - 0.18) * 0.34, 0, 0.26) * Math.sign(ly), lean = this.lean + (a.talking ? 0.035 : 0) + this.bow * 1.6, sway = seat ? 0.012 : 0.008;
     const X = this.x, V = this.vx, to = (i, v, w) => { const h = min(dt, 0.05), k = w * w * h; V[i] = (V[i] + k * (v - X[i])) / (1 + 2 * 0.95 * w * h + k * h); return (X[i] += V[i] * h); }, s0 = a.seed;
     const L = to(0, lean, 3.1), S = to(1, this.side, 2.6), T = to(2, tw, 3.4), hy = to(3, this.hy, 5), hp = to(4, this.hp + 0.14 * beat, 9), hz = to(5, this.hz, 4), be = to(6, beat, 8), sh = to(7, this.shr, 7), k = this.k;
     // (what a car or a train does to those inside: n.sway [side, forward])
@@ -200,8 +219,8 @@ export class Acting {
       while (H.q.length && t >= H.q[0].at) { const q = H.q.shift(); H.g = q.g; H.next = q.T; }
       if (H.g && (n.extB > 0.3 || !PLAY[this.a.pose])) { H.g = null; H.q.length = 0; }
       // things somebody does with that hand in between (scratching ..), or with what they hold: the pose's own arm
-      const idle = n.gsW ? n.gsW[i] : 0, busy = idle > 0.02 || (n.extB || 0) > 0.05 || (i === 1 && this.a.holds && !this.holdRest()) || this.a.fid2; let home = busy ? '' : this.homeOf(i); if (this.a.v > 0.15) home = '';
-      if (home) HOMES[home](i, T, L, this); else copy(T, B);
+      const idle = n.gsW ? n.gsW[i] : 0, tk = this.task[i], held = this.a.holds && i === (this.a.holdI ?? 1), busy = !tk && (idle > 0.02 || (n.extB || 0) > 0.05 || (held && !this.play.set && !this.play.car && !HANDY.has(this.a.pose)) || this.a.fid2); let home = busy || tk ? '' : this.homeOf(i); if (this.a.v > 0.15 && !(held && !home.startsWith('s'))) home = '';
+      let tn = ''; if (tk) { tn = tk(T, L); if (!tn) { home = this.homeOf(i); if (home) HOMES[home](i, T, L, this); else copy(T, B); } } else if (home) HOMES[home](i, T, L, this); else copy(T, B);
       if (H.g) {
         const g = G[H.g.k], st = H.g.st, A = H.g.amp, q = H.T1, yw = clamp(n.look[0] - this.x[2], -0.7, 0.7) * 0.5, c = cos(yw), s = sin(yw), rot = (x, y, z, o, v) => { const X = x * c + z * s, Z = -x * s + z * c; return v ? L.toRoot(X, y, Z, o) : L.dir(X, y, Z, o); }, b = this.env * 0.03 * st;
         const x = (lerp(g.a[0], g.b[0], st) + H.g.jx) * sd, y = lerp(g.a[1], g.b[1], st) + H.g.jy - b, z = lerp(g.a[2], g.b[2], st); rot(x, y, z, _a, 1); q.x = _a[0]; q.y = _a[1]; q.z = _a[2]; const f0 = g.fa || g.f, fx = lerp(f0[0], g.f[0], st), fy = lerp(f0[1], g.f[1], st) - b * 5, fz = lerp(f0[2], g.f[2], st); rot(fx * sd, fy, fz, q.f); rot(g.u[0] * sd, g.u[1], g.u[2], q.u); rot(POLE[0] * sd, POLE[1], POLE[2], q.e); norm(q.f); norm(q.u); norm(q.e);
@@ -209,9 +228,9 @@ export class Acting {
       }
       norm(T.e);
       // from where the hand was to where it goes: what is left of the way dies away smoothly
-      const O = H.out, key = H.g ? 'g' + H.g.k + H.g.st : home + (busy ? '!' : ''), Y = this.arr || (this.arr = new Float64Array(14)); Y[0] = T.x; Y[1] = T.y; Y[2] = T.z; for (let j = 0; j < 3; j++) { Y[3 + j] = T.f[j]; Y[6 + j] = T.u[j]; Y[9 + j] = T.e[j]; } Y[12] = T.g; Y[13] = T.w;
+      const O = H.out, key = H.g ? 'g' + H.g.k + H.g.st : tn ? 't' + tn : home + (busy ? '!' : ''), Y = this.arr || (this.arr = new Float64Array(14)); Y[0] = T.x; Y[1] = T.y; Y[2] = T.z; for (let j = 0; j < 3; j++) { Y[3 + j] = T.f[j]; Y[6 + j] = T.u[j]; Y[9 + j] = T.e[j]; } Y[12] = T.g; Y[13] = T.w;
       if (H.key === null || this.a.cut || dt > 0.3) { H.r.fill(0); H.v.fill(0); H.t0 = t - 9; H.T = 0.01; H.key = key; if (!H.g) H.q.length = 0; }
-      else if (key !== H.key || this.jv[i] !== H.jv) { const T1 = H.next || (busy && idle > 0.02 ? 0.45 : rr(0.7, 0.95)); H.next = 0; for (let j = 0; j < 14; j++) { H.r[j] = O[j] - Y[j]; H.v[j] = clamp(H.vel[j], -6, 6) * T1; } H.t0 = t - h; H.T = T1; H.key = key; H.up = !H.g && home && home !== 'wheel' ? 0.045 : 0.012; }
+      else if (key !== H.key || this.jv[i] !== H.jv) { const T1 = H.next || (tn ? TASKT[tn] || 0.7 : busy && idle > 0.02 ? 0.45 : rr(0.7, 0.95)); H.next = 0; for (let j = 0; j < 14; j++) { H.r[j] = O[j] - Y[j]; H.v[j] = clamp(H.vel[j], -6, 6) * T1; } H.t0 = t - h; H.T = T1; H.key = key; H.up = !H.g && home && home !== 'wheel' ? 0.045 : 0.012; }
       H.jv = this.jv[i];
       const u = clamp((t - H.t0) / H.T, 0, 1), u2 = u * u, u3 = u2 * u, r0 = 1 - u3 * (10 - 15 * u + 6 * u2), r1 = u - u3 * (6 - 8 * u + 3 * u2); let l2 = 0;
       for (let j = 0; j < 14; j++) { const r = H.r[j] * r0 + H.v[j] * r1, o = Y[j] + r; H.vel[j] = u < 1 ? (r - (H.pr ? H.pr[j] : r)) / h : 0; (H.pr || (H.pr = new Float64Array(14)))[j] = r; O[j] = o; if (j < 3) l2 += H.r[j] * H.r[j]; }
@@ -221,7 +240,6 @@ export class Acting {
       this.guard(P, L, i);
     }
   }
-  holdRest() { return false; }
   get jv() { return this._jv || (this._jv = [0, 0]); }
   // no hand in the own thighs: out of them along the shortest way
   guard(P, L, i) {

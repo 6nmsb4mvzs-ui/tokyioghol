@@ -55,11 +55,9 @@ auntie: For you, the same as yesterday. You were here yesterday, weren't you?
 kai: No.
 %close auntie
 auntie: And the day before. I remember it, because you said that was the last time, and I said, that's right, love, you look after yourself. [puts a mandarin in his hand, and something under it] Take that too. That's vitamin C.
-!auntie pose=give item=mandarin
-%hands auntie kai d=2.4
+!auntie pass=kai item=mandarin
+%hands auntie kai d=3
 @beat 0.6
-!auntie pose=sit
-!kai item=mandarin
 %two
 kai: Doesn't it bother you?
 auntie: What, dear?
@@ -151,7 +149,7 @@ kai: Yes. Yes, of course I do.
 !hina pose=stand at=0.35,0.62,-2.5
 %hands hina d=2.4
 @beat 1.2
-!hina item=scarf pose=give
+!hina pass=kai item=scarf lay=1
 %two d=4.4
 @beat 3
 @set scarf
@@ -260,9 +258,9 @@ jun: [as if it were a stupid question] It's Wednesday.
 @beat 1
 !jun look=radio
 %close jun
+!jun pass=kai item=envelope on=Put
 jun: Too much oil. [quietly] My mum thinks I'm in logistics. And I am. When you think about it. [green] Put it in the inside pocket. Not the jacket. People leave jackets.
-%hands jun d=1.8
-!jun item=paperbag
+%hands jun d=3
 %two d=2
 @beat 1
 @loop rainroof off
@@ -326,7 +324,7 @@ mio: How you do it. Saturdays.
 @sfx shutter
 %selfie d=1.5
 @beat 0.9
-!mio touch=kai laugh=1
+!mio touch=kai:shoulder laugh=1
 @sfx shutter
 %selfie d=1.5
 @beat 0.9
@@ -462,6 +460,7 @@ kai: How many have you got?
 !moth item=notebook
 %hands moth d=2.2
 %close moth
+!moth pass=kai item=notebook on=You
 moth: Forty one. [hands him the notebook] You can have a look. It's in order of how warm they are.
 !kai item=notebook read=1
 %detail kai d=3
@@ -511,15 +510,15 @@ kai: Moth. Wait.
 %push kai d=3
 @beat 1.8
 ?end
-!kai item=paperbag
-%hands kai d=2.6
+!kai pass=moth item=foil
+%hands kai d=3.4
 @beat 0.8
 %two
 moth: How much is it?
 kai: Nothing. Forget it.
 %close moth
 moth: No, please. My father says you shouldn't take things for nothing.
-!moth pose=give item=coins
+!moth pass=kai item=coins
 %hands moth kai d=3.4
 @sfx coins
 @beat 1.6
@@ -918,11 +917,11 @@ kai: No. Mio, no. Please. Not you. You've got eighty one.
 %close mio
 mio: And in ten minutes you'll be asleep, and I'll be sitting next to you with eighty one. What am I meant to do with it? It doesn't hold me. It's a number.
 ? Close your hand
-!mio pose=give
+!mio pass=kai item=palm shut=1
 %hands mio kai d=6
 @beat 4.4
 ? Say nothing
-!mio pose=give
+!mio pass=kai item=palm
 %hands mio kai d=3
 @beat 1.6
 ?end

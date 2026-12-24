@@ -388,8 +388,8 @@ function paintLegs(x) {
   if (x.f('repaint')) [L, Rr].forEach((r, n) => {
     sh.on(sh.C, r, (g) => {
       const stain = (X, Y, rx, ry, col, a) => { for (let i = 0; i < 9; i++) { const q = 0.55 + 0.6 * R(), dx = (R() - 0.5) * rx * 0.9, dy = (R() - 0.5) * ry * 0.9, G = g.createRadialGradient(0, 0, 0, 0, 0, 1); G.addColorStop(0, css(col, a)); G.addColorStop(0.6, css(col, a * 0.55)); G.addColorStop(1, css(col, 0)); g.save(); g.translate(X + dx, Y + dy); g.scale(rx * q, ry * q); g.fillStyle = G; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); } };
-      const rust = [134, 48, 30], blue = [38, 66, 122], teal = [54, 92, 104];
-if (n) { stain(16, 46, 13, 15, rust, 0.5); stain(24, 84, 17, 13, rust, 0.5); stain(8, 72, 12, 13, blue, 0.4); } else { stain(46, 70, 15, 20, rust, 0.55); stain(50, 36, 11, 14, blue, 0.4); stain(30, 90, 13, 11, teal, 0.4); stain(16, 60, 12, 16, rust, 0.4); }
+      const rust = [148, 96, 56], blue = [38, 66, 122], teal = [54, 92, 104];
+if (n) { stain(16, 46, 13, 15, rust, 0.42); stain(24, 84, 17, 13, rust, 0.4); stain(8, 72, 12, 13, blue, 0.4); } else { stain(46, 70, 15, 20, rust, 0.55); stain(50, 36, 11, 14, blue, 0.4); stain(30, 90, 13, 11, teal, 0.4); stain(16, 60, 12, 16, rust, 0.4); }
     });
     const pc = [[96, 100, 78], [46, 52, 70], [150, 84, 60], [38, 38, 42]];
     const sq = n ? [[13, 52, 11, 12, 0], [30, 25, 9, 8, 1]] : [[34, 60, 12, 11, 1], [42, 33, 8, 10, 2]];

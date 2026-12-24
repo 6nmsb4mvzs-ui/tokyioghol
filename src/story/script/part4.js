@@ -203,9 +203,9 @@ kai: Soup.
 !jun laugh=1
 %close jun d=2.4
 @beat 1.2
-!jun pose=lean at=-0.35,0.05,0.2 item=soupcan
-!kai item=none
-%two d=2.6
+!jun pose=lean at=-0.35,0.05,0.2
+!kai pass=jun item=soupcan in=0.7
+%two d=4
 @beat 1.4
 jun: Who does something like that to a fish?
 %two
@@ -293,7 +293,7 @@ mother: I made rice with chestnuts. They aren't in season. I froze some, in the 
 kai: I read them. Every one.
 %close mother
 mother: It said "read". Underneath. I always waited until it said that. [she straightens his collar, there's nothing wrong with it] Then I knew that you'd got a hand.
-!mother touch=kai
+!mother touch=kai:collar
 %two d=2.4
 @beat 1
 !kai hug=mother
@@ -309,10 +309,10 @@ mother: It said "read". Underneath. I always waited until it said that. [she str
 @time 20.1 summer clear d=0
 @cut hroom hina form=face
 !hina pose=arms
-!kai pose=give item=scarf
-%two d=2.4
 @wear noscarf
-!kai item=none pose=stand
+!kai pose=stand item=scarf
+!kai pass=hina item=scarf
+%two d=3.4
 %close hina
 hina: You could have died.
 %close kai
@@ -455,7 +455,7 @@ nene: Shit. I'm second in maths. [to Mio] Are you her? He walked behind me throu
 !mio laugh=1
 %close mio
 mio: That sounds like him.
-!tomoe at=-1.35,0.55,2.0 touch=mio
+!tomoe at=-1.35,0.55,2.0 touch=mio:back
 %two tomoe mio d=5
 @beat 3.4
 @end
@@ -493,7 +493,7 @@ tomoe: No. I know. [she goes on drying the same bowl] I'm only saying it so that
 %on window r=1.5 d=6
 @beat 2.4
 @prop gap 1
-@beat 2.6
+@beat 4.4
 %close mio
 mio: Was that it?
 %close kai
@@ -626,11 +626,10 @@ kai: Tuesday.
 @prop open 1
 @cut yunadoor yuna form=face
 !yuna pose=stand at=-0.05,-0.2,0.1
-!kai pose=give item=envelope at=0.15,1.0,3.05
-%two d=2.4
-!kai pose=stand item=none
-!yuna item=envelope
-%hands yuna d=2.6
+!kai pose=stand item=envelope at=0.15,1.0,3.05
+!kai pass=yuna item=envelope keep=1
+%two d=2.6
+%hands yuna d=2
 %close yuna
 yuna: Tonight, at eleven. The same coach. The same bloody bakery, they kept it open for me. [she looks at him] You're coming to the coach station. You're going to carry all seven of them, and you're going to stand there and wave until you can't see me any more. You owe me that one.
 %close kai
@@ -687,10 +686,9 @@ kai: I'm walking.
 !kai pose=stand at=-0.45,1.15,2.75
 %two
 auntie: Oh, love! Don't you look well! [she's really pleased] Did you stop?
-!auntie pose=give item=mandarin
-%close auntie
+!auntie pass=kai item=mandarin on=Take
+%two auntie kai
 auntie: They all stop, in the summer. Take a mandarin. No, just a mandarin. I'm not a monster.
-!kai item=mandarin
 %hands kai d=2.6
 @beat 1
 @end
@@ -705,7 +703,7 @@ kurose: You've come to ask what's still owing. [he takes a ruler, and draws a li
 kai: Why?
 %push kurose
 kurose: Because it isn't worth the petrol. I don't run after people, Kai. I water my plants. Some night you'll be happy, or your train will be late, and you'll remember where I am. I've got time. It's the only thing in this trade that doesn't cost anything.
-!kurose pose=give item=note
+!kurose pass=kai item=note
 %hands kurose kai d=3
 @beat 1.4
 %close kai
@@ -734,8 +732,8 @@ kai: That one. How much is it?
 girl: That's been here since January. [turns the collar round] It's thirty degrees outside.
 %close kai
 kai: It's for shouting at a ferry.
-!girl item=note
-%hands girl d=2.4
+!kai pass=girl item=note
+%hands kai girl d=3
 %close girl
 girl: Do you want me to wrap it up?
 !girl item=coat pose=work
@@ -789,12 +787,11 @@ kai: No. [he breathes in] It was Monday. We were going to take the first train.
 @sfx gull
 @there
 @cut scales x4 form=face
-!x4 pose=give item=mackerel
+!x4 pose=stand item=mackerel
 !kai pose=stand
-%two d=2.4
+!x4 pass=kai item=mackerel
+%two d=2.8
 @beat 1
-!kai item=mackerel
-!x4 item=none
 !x4 laugh=1
 %close kai d=2.4
 !kai laugh=1

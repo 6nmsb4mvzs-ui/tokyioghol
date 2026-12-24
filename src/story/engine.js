@@ -126,7 +126,10 @@ export class Story {
     const K = this.g.player.pos, pos = () => { if (a) { a.head(_v); return [_v.x, _v.y, _v.z]; } return [K.x, K.y + 1.5, K.z]; };
     const near = s.vo || s.phone || !a || (D.on && true), V = this.voice.play(s.key, { at: near ? null : pos, phone: s.phone && s.who !== 'kai' }), dur = V ? V.dur : lenOf(s.text);
     const P = pages(s.text), show = (i) => this.ui.sub(s.vo ? '' : c.name, c.col, P[i], s.vo); let pg = 0, pe = P[0].length; const pt = () => dur * pe / P.join('').length; show(0); if (loud && a) D.speak(s.who, true, { text: s.text, dur, mood: moodOf(s.raw), quiet: /whisper|quiet|soft|low/.test(s.raw) }); if (loud && !a && s.who === 'kai' && !D.on) this.selfTalk = true;
+    // something is handed over in the middle of the line: the picture goes to the hands while the voice goes on
+    const H = this.nextStep, G = D.on && D.passing && D.passing.word && D.passing.word !== 'end' && H && H.t === 'shot' && H.k === 'hands' ? D.passing : null;
     let t = 0; const n = s.text.length; while (t < dur + 0.12) {
+      if (G && !H.pre && G.t > 0.2) { D.shoot(H); H.pre = 1; this.shotT = 0; this.shotD = H.d || 0; }
       if (this.skip) break; if (this.nextLine && t > 0.25) { this.nextLine = false; if (V || pg >= P.length - 1) break; t = pt(); } t += this.dt; if (pg < P.length - 1 && t >= pt()) { pg++; pe += P[pg].length; show(pg); } if (loud && a) a.mouth = V ? this.voice.level() : t < dur - 0.4 ? clamp(0.5 + 0.55 * sin(t * 13 + n) * sin(t * 5.1) + 0.2 * sin(t * 31), 0, 1) : 0; yield;
     }
     this.voice.stop(); if (loud && a) D.speak(s.who, false); this.selfTalk = false; this.ui.sub();
@@ -144,9 +147,8 @@ export class Story {
     const D = this.D, T0 = D.stage, key = s.place, on = D.on && !this.ui.isBlack && T0 && T0.id === key;
     if (!on) { if (!this.ui.isBlack) { this.ui.black(true, 0.45); yield 0.5; } this.ui.objective(''); this.setGoal(null); }
     if (this.phone && this.phone.isOpen) this.phone.close(); this.g.hud.show && this.g.hud.open && this.g.hud.open !== 'pause' && this.g.hud.show(null);
-    for (const [k, T] of [...D.stages]) if (k !== key && !(D.on && T === T0)) D.close(k); if (s.o) this.roomO = { id: key, o: s.o }; const T = D.open(key, s.form, s.who, key, s.o || (this.roomO && this.roomO.id === key ? this.roomO.o : null)); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
-    // everybody has to be dressed before the curtain
-    let t = 0; const all = Promise.all(s.who.map((w) => { const a = D.get(w); return a && a.ready; })); let ok = false; all.then(() => { ok = true; }); while (!ok && t < 12) { t += this.dt; yield; }
+    for (const [k, T] of [...D.stages]) if (k !== key && !(D.on && T === T0)) D.close(k); if (s.o) this.roomO = { id: key, o: s.o }; const T = D.open(key, s.form, s.who, key, s.o || (this.roomO && this.roomO.id === key ? this.roomO.o : null)); D.shoes(T, s.who); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
+    yield* this.there(T, [...new Set([...s.who, ...s.steps.filter((q) => q.t === 'act' && q.who !== 'kai' && CAST[q.who]).map((q) => q.who)])]);
     D.begin(T, s.form, s.who); if (T0 && T0 !== T && D.stages.get(T0.key) === T0) D.close(T0.key); this.inCut = s; this.lastShot = -1; this.minT = 0; this.skipped = false; const first = s.steps.findIndex((q) => q.t === 'shot'), said = s.steps.findIndex((q) => q.t === 'say' || q.t === 'beat');
     for (const q of s.steps) if (q.t === 'say') this.voice.prep(q.key);
     if (first < 0 || (said >= 0 && said < first)) { for (const q of s.steps) { if (q.t !== 'act') break; D.act(q); q.pre = 1; } D.shoot({ k: s.steps.length > 3 ? 'two' : 'wide', who: [] }); this.shotT = 0; this.shotD = 1; }
@@ -158,13 +160,13 @@ export class Story {
   // does the camera stay with the scene, go black, or come back to the player
   after(L, j) { for (; j < L.length; j++) { const t = L[j].t; if (t === 'cut' || t === 'hold') return 'cut'; if (['time', 'black', 'card', 'credits', 'announce'].includes(t)) return 'black'; if (['fx', 'sfx', 'music', 'set', 'beat', 'say', 'save', 'money', 'give', 'take', 'wear', 'if', 'dress', 'prop', 'there', 'join', 'leave', 'loop'].includes(t) && !(t === 'say' && !L[j].vo)) continue; return 'play'; } return 'play'; }
   *holdShot() { while (this.shotT < (this.shotD || 0) && !this.skip) { this.shotT += 0; yield; } }
-  *do_shot(s) { if (!this.D.on) return; yield* this.holdShot(); this.D.shoot(s); this.shotT = 0; this.shotD = s.d || 0; const nx = this.nextStep; if (!s.d && (!nx || nx.t === 'shot')) this.shotD = 1.8; if (nx && nx.t === 'say') yield* this.pause(0.28); }
+  *do_shot(s) { if (s.pre) { s.pre = 0; return; } if (!this.D.on) return; yield* this.holdShot(); this.D.shoot(s); this.shotT = 0; this.shotD = s.d || 0; const nx = this.nextStep; if (!s.d && (!nx || nx.t === 'shot')) this.shotD = 1.8; if (nx && nx.t === 'say') yield* this.pause(0.28); }
   *do_act(s) { if (s.pre) return; if (s.exit && !this.skip) yield* this.pause(0.1); this.D.act(s); if (s.enter) yield* this.pause(0.6); if (this.nextStep && this.nextStep.t !== 'shot' && this.nextStep.t !== 'act' && (s.pose || s.hug || s.lean)) yield* this.pause(0.55); }
   *do_walker() { this.D.walker(); }
   *do_prop(s) { this.D.prop(s.a[0], s.a[1] === undefined ? 1 : isNaN(+s.a[1]) ? s.a[1] : +s.a[1], this.room && this.room.T); }
   // control goes back to the player, where the scene has left them
   back(T) {
-    const D = this.D, g = this.g, P = g.player, W = T.W, K = D.actors.get('kai'); const x = K ? K.x : W.x, z = K ? K.z : W.z; D.end(); let px = x, pz = z, py = W.y, yaw = W.yaw;
+    const D = this.D, g = this.g, P = g.player, W = T.W, K = D.actors.get('kai'); const x = K ? K.x : W.x, z = K ? K.z : W.z; D.end(); if (!(this.room && this.room.T === T)) D.shoes(null); let px = x, pz = z, py = W.y, yaw = W.yaw;
     if (this.room && this.room.T === T) this.stand(this.room, x, z); else if (W.studio) this.D.street(W); else if (T.p.view || T.p.view === 1) { P.teleport(W.gx, W.gz, W.gy); } else {
       const col = g.collision, ok = (a, b) => col.penetration({ x: a, z: b }, W.y, 1.7, 0.3, 0.5) < 0.02 && abs(col.groundAt(a, b, W.y + 0.6) - W.y) < 0.6; if (!ok(px, pz)) { let best = null, bd = 1e9; for (let r = 0.3; r < 3.2; r += 0.3) for (let i = 0; i < 16; i++) { const a = i * PI / 8, X = x + sin(a) * r, Z = z + cos(a) * r; if (r < bd && ok(X, Z)) { bd = r; best = [X, Z]; } } if (best) [px, pz] = best; }
       const gy = col.groundAt(px, pz, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) py = gy; P.pos.set(px, py, pz); P.vel.set(0, 0, 0); P.vy = 0;
@@ -196,7 +198,7 @@ export class Story {
   // something somebody has given one, put on
   *do_wear(s) { const W = this.g.wardrobe, id = 'gift-' + s.a[0]; if (/^(own|socks|black)$/.test(s.a[0])) { this.kaiWears(s.a[0]); return; } if (Object.values(W.worn).includes(id)) return; if (!W.has(id)) W.owned.push(id); else W.hang(id); if (W.equip(id)) this.g.player.wear(W.outfit()); }
   // what Kai has on for a while instead of the player's own things: nothing on his feet; what one wears to a funeral
-  kaiWears(v) { const o = { ...this.g.wardrobe.outfit() }; if (v === 'own') { if (!this.kaiW) return; this.kaiW = null; } else this.kaiW = v; if (v === 'socks') delete o.shoes; if (v === 'black') Object.assign(o, KAI.black); this.g.player.wear(o); }
+  kaiWears(v) { const o = { ...this.g.wardrobe.outfit() }; if (v === 'day') this.kaiW = null; else if (v === 'own') { if (!this.kaiW) return; this.kaiW = null; } else this.kaiW = v; if (v === 'socks') delete o.shoes; if (v === 'black') Object.assign(o, KAI.black); if (this.D.bares.has('kai')) delete o.shoes; this.g.player.wear(o); }
   // one more place on the map, without a name
   *do_mark(s) { const W = this.D.at(s.a[0]); this.g.hud.map.goals = [{ x: W.gx, z: W.gz, name: s.text }]; }
   // the lips move, and there is nothing to be heard or read
@@ -294,6 +296,8 @@ export class Story {
   // ---- a room of the story (under the ground, see rooms.js) one can walk about in
   get cellar() { return this.room && !this.D.on ? this.room.cel : null; }
   get under() { const D = this.D; return !!this.room || (D.on && D.stage && !!D.stage.W.studio && !D.stage.W.ride); }
+  // the view from the room one is in (view.js)
+  get view() { if (!this.under) return null; const T = this.D.on && this.D.stage ? this.D.stage : this.room && this.room.T; return (T && T.view) || null; }
   mkRoom(T) {
     const W = T.W, [w, d] = T.size, y = W.y, cols = [], box = (x0, x1, z0, z1, y1) => cols.push({ t: 0, x0: W.x + x0, x1: W.x + x1, z0: W.z + z0, z1: W.z + z1, y0: y - 0.1, y1: y + y1 }), m = 0.5;
     box(-w / 2 - m, -w / 2, -d / 2 - m, d / 2 + m, 3); box(w / 2, w / 2 + m, -d / 2 - m, d / 2 + m, 3); box(-w / 2 - m, w / 2 + m, -d / 2 - m, -d / 2, 3); box(-w / 2 - m, w / 2 + m, d / 2, d / 2 + m, 3); for (const b of T.solid) box(...b); cols.push({ t: 0, x0: W.x - w / 2, x1: W.x + w / 2, z0: W.z - d / 2, z1: W.z + d / 2, y0: y + (T.high || 2.45), y1: y + 3 });
@@ -302,10 +306,10 @@ export class Story {
   stand(R, x, z, yaw) { const P = this.g.player, W = R.T.W, [w, d] = R.T.size; let X = clamp(x, W.x - w / 2 + 0.3, W.x + w / 2 - 0.3), Z = clamp(z, W.z - d / 2 + 0.3, W.z + d / 2 - 0.3); const inb = (a, b) => R.T.solid.some((q) => q[4] > 0.35 && a > W.x + q[0] - 0.24 && a < W.x + q[1] + 0.24 && b > W.z + q[2] - 0.24 && b < W.z + q[3] + 0.24); if (inb(X, Z)) { let bd = 1e9, b = null; for (let r = 0.15; r < 2.5; r += 0.15) for (let i = 0; i < 16; i++) { const a = X + sin(i * PI / 8) * r, c = Z + cos(i * PI / 8) * r; if (r < bd && abs(a - W.x) < w / 2 - 0.3 && abs(c - W.z) < d / 2 - 0.3 && !inb(a, c)) { bd = r; b = [a, c]; } } if (b) [X, Z] = b; } P.pos.set(X, W.y, Z); P.vel.set(0, 0, 0); P.vy = 0; P.grounded = true; if (yaw !== undefined) { P.facing = yaw; P.yaw = yaw + PI; } P.camDist = 0.4; }
   *enter(place, form, who, o) {
     const D = this.D; if (this.room && this.room.T.id === place && D.stages.get(place) === this.room.T && !D.on) { D.people(this.room.T, form, who); return this.room.T; }
-    const on = D.on && D.stage && D.stage.id === place; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } if (D.on && D.stage && !on) this.back(D.stage); const T = D.open(place, form, who, place, o); let ok = false, t = 0; Promise.all(who.map((w) => D.get(w).ready)).then(() => { ok = true; }); while (!ok && t < 10) { t += this.dt; yield; }
+    const on = D.on && D.stage && D.stage.id === place; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } if (D.on && D.stage && !on) this.back(D.stage); const T = D.open(place, form, who, place, o); D.shoes(T, [...who, 'kai']); yield* this.there(T, who);
     const R = this.mkRoom(T); this.room = R; if (on) this.back(T); else { const q = T.door || [0, 0]; if (D.on) D.end(); this.g.world.loadAround(T.W.gx, T.W.gz); D.people(T, form, who); this.stand(R, T.W.x + q[0], T.W.z + q[1], atan2(-q[0], -q[1])); } this.g.lightT = 0; yield; yield; this.ui.black(false, 0.8); return T;
   }
-  outOf() { const R = this.room; if (!R) return; this.room = null; if (!this.D.on) this.D.street(R.T.W); }
+  outOf() { const R = this.room; if (!R) return; this.room = null; if (!this.D.on) { this.D.street(R.T.W); this.D.shoes(null); } }
   *do_around(s, L, i) {
     const D = this.D, g = this.g, st = !!PLACES[s.place].studio, key = 'ar:' + this.cur + ':' + i, F = this.st.flags, all = s.at, used = (k) => (F[key] || 0) & (1 << k), free = all.filter((q) => !q.final && !q.again).length, need = s.n ? min(s.n, free) : free; let T = null;
     if (!st) { yield* this.light(); if (!(this.g.interiors.inside && this.g.interiors.inside === D.at(s.place).v) && hypot(g.player.pos.x - D.at(s.place).x, g.player.pos.z - D.at(s.place).z) > 7) yield* this.way({ t: 'go', place: s.place, text: s.text }, L, i, { next: { place: s.place, form: s.form, who: s.who, steps: [] } }); T = D.open(s.place, s.form, s.who, s.place, s.o); }
@@ -361,7 +365,12 @@ export class Story {
     const lines = []; let j = i + 1; while (L[j] && (L[j].t === 'say' || L[j].t === 'beat')) lines.push(L[j++]); const D = this.D; if (!D.on) { const nx = L.slice(i).find((q) => q.t === 'cut'); if (nx) { yield* this.curtain(nx.place, nx.form, nx.who, 'behind'); } } else { const W = s.a[0] === 'call' ? 'close' : ['two', 'behind', 'close', 'close'][(+s.a[1] || 1) - 1] || 'two'; D.shoot({ k: W, who: W === 'close' ? ['kai'] : [] }); }
     yield* this.keep(s.text, 3.2, lines); this.jump = lines.length;
   }
-  *curtain(place, form, who, shot) { const D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } const T = D.open(place, form, who); let ok = false, t = 0; Promise.all(who.map((w) => D.get(w).ready)).then(() => { ok = true; }); while (!ok && t < 10) { t += this.dt; yield; } D.begin(T, form, who); if (shot) { D.shoot({ k: shot, who: [] }); this.ui.black(false, 0.7); } yield; }
+  // behind the curtain: everybody dressed, and the city round the place (or outside its window) built
+  *there(T, who) {
+    const g = this.g, W = T.W, at = T.view ? T.view.at : W.studio && !T.ride ? null : T.ride ? { x: W.gx, z: W.gz } : { x: W.x, z: W.z }; let ok = false, t = 0, n = 0; Promise.all(who.map((w) => { const a = this.D.get(w); return a && a.ready; })).then(() => { ok = true; });
+    this.ahead = at; g.world.rush = !!at; while (t < 12 && (!ok || (at && (n++ < 2 || g.world.gap < 130) && t < 6))) { t += this.dt; yield; } this.ahead = null; g.world.rush = false;
+  }
+  *curtain(place, form, who, shot) { const D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } const T = D.open(place, form, who); D.shoes(T, [...who, 'kai']); yield* this.there(T, who); D.begin(T, form, who); if (shot) { D.shoot({ k: shot, who: [] }); this.ui.black(false, 0.7); } yield; }
 
   // ---------------------------------------------------------------- the end
   // black, the song to its end, the names, one quiet line; then a morning in the city

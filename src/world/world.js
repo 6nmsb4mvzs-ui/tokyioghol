@@ -818,6 +818,8 @@ export class World {
     cand.sort((a, b) => a[0] - b[0]);
     // the player has caught up with the streamer: spend more time this frame
     if (cand.length && cand[0][0] < 50) budgetMs = Math.max(budgetMs, 10);
+    // (behind a curtain there is time for more; gap: how far away the nearest hole is)
+    this.gap = cand.length ? cand[0][0] : 1e9; if (this.rush) budgetMs = Math.max(budgetMs, 40);
     const t0 = performance.now();
     let left = cand.length;
     let k = 0;

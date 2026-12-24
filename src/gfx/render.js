@@ -13,6 +13,13 @@ import { GRADE_UNIFORMS, GRADE_VERT, GRADE_FRAG, TrailPass } from './perception.
 // the colour grade, which is also the perception pass (see perception.js)
 const GradeShader = { uniforms: GRADE_UNIFORMS(), vertexShader: GRADE_VERT, fragmentShader: GRADE_FRAG };
 
+// the near plane of a camera moved into a plane of the world (Lengyel): nothing on this side of it is drawn
+const _cc = new THREE.Color(), _pl = new THREE.Plane(), _cl = new THREE.Vector4(), _qq = new THREE.Vector4();
+function oblique(cam, plane) {
+  _pl.copy(plane).applyMatrix4(cam.matrixWorldInverse); _cl.set(_pl.normal.x, _pl.normal.y, _pl.normal.z, _pl.constant); const e = cam.projectionMatrix.elements;
+  _qq.set((Math.sign(_cl.x) + e[8]) / e[0], (Math.sign(_cl.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); _cl.multiplyScalar(2 / _cl.dot(_qq)); e[2] = _cl.x; e[6] = _cl.y; e[10] = _cl.z + 1; e[14] = _cl.w; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+}
+
 export class Renderer {
   constructor(canvas) {
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -44,7 +51,7 @@ export class Renderer {
     const size = this.r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.r, rt);
-    this.renderPass = new RenderPass(scene, camera);
+    this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { if (this.second) this.twice(r, b, this.second); else one(r, w, b, dt, mask); }; }
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.34, 0.36, 1.0);
     this.composer.addPass(this.bloom);
@@ -216,6 +223,17 @@ export class Renderer {
     U.uRefl.value = this.reflRT.texture;
     U.uReflOn.value = wet ? 1 : 0; U.uReflP.value = lake ? lake.f : 0;
     void world;
+  }
+
+  // a room of the story: first what is seen through its window (nothing on this side of the wall:
+  // the near plane lies in it), then the room itself in its own light (story/view.js)
+  twice(r, rt, V) {
+    const ac = r.autoClear, sm = r.shadowMap.autoUpdate, cam = this.camera; r.autoClear = false; r.setRenderTarget(rt);
+    if (V.plane) { const P = (this._pm || (this._pm = [new THREE.Matrix4(), new THREE.Matrix4()])); P[0].copy(cam.projectionMatrix); P[1].copy(cam.projectionMatrixInverse); if (!V.plane.open) oblique(cam, V.plane); r.clear(); r.render(this.scene, cam); cam.projectionMatrix.copy(P[0]); cam.projectionMatrixInverse.copy(P[1]); r.clearDepth(); } else { r.getClearColor(_cc); const a = r.getClearAlpha(); r.setClearColor(0x000000, 1); r.clear(); r.setClearColor(_cc, a); }
+    // the lamps of the room take the places of those of the street
+    const n = this.quality.lights, p = V.cam.position, K = V.lights.filter((L) => !L.off && L.i > 0.002).map((L) => [((L.x - p.x) ** 2 + (L.z - p.z) ** 2) / (L.i * L.range) * (L.pri || 1), L]).sort((a, b) => a[0] - b[0]), was = this._was || (this._was = this.lights.map(() => ({ p: new THREE.Vector3(), c: new THREE.Color() }))), night = this.lightNight || 0;
+    this.lights.forEach((l, i) => { const q = was[i], L = i < n && K[i] ? K[i][1] : null; q.p.copy(l.position); q.c.copy(l.color); q.i = l.intensity; q.d = l.distance; q.k = l.decay; if (!L) { l.intensity = 0; return; } l.position.set(L.x, L.y - 0.15, L.z); l.color.setRGB(L.r, L.g, L.b); l.intensity = L.i * (L.k || 1) * this.lightScale * (L.indoor ? 1 : L.always ? 0.55 * Math.max(0.35, night) : 0.42 + 0.58 * night); l.distance = L.range * 1.5; l.decay = L.indoor ? INDOOR_DECAY : 2; });
+    V.begin(); r.shadowMap.autoUpdate = false; r.render(this.scene, V.cam); V.end(); r.shadowMap.autoUpdate = sm; r.autoClear = ac; this.lights.forEach((l, i) => { const q = was[i]; l.position.copy(q.p); l.color.copy(q.c); l.intensity = q.i; l.distance = q.d; l.decay = q.k; });
   }
 
   render(dt) {

@@ -73,6 +73,7 @@ alex>: {loc yanaka}
 alex: Oh my God. Come here. [holds him, much too tight] You're freezing. You're absolutely freezing.
 %over alex kai
 kai: What happened?
+!alex hug=none
 %close alex
 alex: You had a good night, that's what happened.
 %close kai
@@ -227,7 +228,7 @@ woman: Then go home, love.
 %close yuna
 yuna: Which one?
 %close woman d=2
-!woman item=tissues pose=give
+!woman pass=kai item=tissues
 %hands woman kai d=2
 !woman exit
 %two kai yuna
@@ -238,9 +239,8 @@ moth: There's a difference. If you sleep outside, that means you've lost somethi
 kai: Since when?
 %push moth
 moth: Since March.
-%hands alex d=0.5
 !alex item=foil
-%hands alex d=3.2
+%hands alex d=3.4
 @beat 1.6
 %close alex
 alex: I'm not giving you one. I'm just saying it's Friday.
@@ -255,7 +255,7 @@ alex: [flinches] Cheers.
 %hands alex d=1.6
 ? Take one
 @set tookfirst
-!alex pose=give item=foil
+!alex pass=kai item=foil
 %hands alex kai d=2.4
 @beat 1
 ? Not tonight
@@ -368,8 +368,8 @@ mio: I didn't ask.
 kai: No.
 %close mio
 mio: I used to say that. Weekends. Then my weekend had a Thursday in it.
-!mio pose=give item=bouquet
-%hands mio kai d=2.2
+!mio pass=kai item=bouquet
+%hands mio kai d=2.6
 %push mio
 mio: You seem nice. So I'll say it nicely. I can't have anyone in here who's on it. It's not about you. You sit there being all soft, and then you go home, and I stand here for two hours and think about nothing else.
 %close kai
@@ -390,8 +390,8 @@ mio: Then you'd be somebody I don't know.
 !yuna pose=arms
 !kai pose=stand item=bouquet
 %wide d=3
-!yuna item=bouquet
-%two d=2
+!kai pass=yuna item=bouquet
+%two d=3
 !yuna exit
 %far d=2.6
 @beat 0.8
@@ -496,7 +496,7 @@ coin: Where's your money? Don't show me. Did I say show me? In your hand. Fold i
 @beat 1.2
 %push kai d=2
 @beat 1
-!coin laugh=1 touch=kai
+!coin laugh=1 touch=kai:shoulder:30
 %two
 coin: Smile. We were at school together. How's your mother?
 kai: She's... she's fine.
@@ -574,8 +574,10 @@ jun>: ring. hand it over. go
 %over kai salary
 salary: You're late.
 kai: Sorry.
+!kai pass=salary item=envelope
+%hands kai salary d=3
+%close salary d=1.2
 !salary item=note
-%hands salary d=1.8
 %close salary
 salary: My wife's back at nine. [counts the notes, his hands aren't steady] What do you tell them at home? About what you do?
 %close kai
@@ -609,9 +611,9 @@ akari: No. Of course not. [she doesn't take the envelope yet] It's only... you'r
 @beat 0.8
 kai: It's Kai.
 %close akari
+!kai pass=akari item=envelope on=Mind
 akari: Kai. That's nice. [takes it] Mind the step on the way out, Kai. The bulb's gone. I keep meaning to.
-!akari item=envelope
-%hands akari d=1.4
+%hands akari d=1.6
 !akari exit
 %wide d=2.6
 @sfx door
@@ -675,9 +677,9 @@ jun: [quietly] Shit. [pause] There's a phone box by the bridge. Ring them, say t
 %two
 kai: You're not going to...
 %close jun
+!jun pass=kai item=foil on=end
 jun: I'm not going to what? He was thirty four. He always said thank you. [starts the engine] Here. That's for today.
-!jun item=foil
-%hands jun d=2.6
+%hands jun d=3.4
 @beat 1
 @end
 @use phonebox | Ring them from the phone box by the bridge
@@ -719,7 +721,7 @@ kai: It's been three days.
 %close mio
 mio: Come here. In the light.
 !kai at=-0.15,0.95,2.9 pose=stand
-!mio touch=kai
+!mio touch=kai:cheek
 %two d=2.6
 @beat 1
 %close kai d=2.4
