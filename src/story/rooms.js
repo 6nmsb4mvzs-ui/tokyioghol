@@ -144,7 +144,7 @@ export const ROOMS = {
     // the recorder with its red light, a cup, a folder
     k.box(mat('#1c1e22', { roughness: 0.45 }), 0.075, 0.026, 0.15, 0.03, 0.731, 0.2, 0.008, 0.25); k.box(mat('#6f8a8c', { roughness: 0.2 }), 0.045, 0.003, 0.035, 0.035, 0.7455, 0.225, 0.001, 0.25); k.ball(lit('#ff3a2a', 3), 0.0042, 0.018, 0.746, 0.165, 1, 8); paperCup(k, -0.2, 0.7175, -0.16, n === 1 || n === 3); if (n > 3) paperCup(k, -0.12, 0.7175, -0.24, 0);
     k.box(mat('#c9a86a', { roughness: 0.9 }), 0.24, 0.008, 0.32, 0.36, 0.722, -0.12, 0.002, 0.1); k.box(mat('#f4f1e8'), 0.21, 0.004, 0.297, 0.37, 0.728, -0.11, 0.001, 0.16); if (n === 5) lastPage(k, -0.3, 0.7175, 0.05, -H + 0.12);
-    tube(k, 0, 2.46, 0, 1.2, H, 1.5); k.light(0, 2.15, 0.1, n > 3 ? '#ffe2b8' : '#eaf2f4', n > 3 ? 3.2 : 4.2, 6); k.light(-1.2, 1.8, 0.9, '#b8ccd8', 0.9, 4); k.foc.recorder = [0.03, 0.74, 0.2]; k.foc.detail = n === 5 ? [-0.3, 0.735, 0.05] : [-0.18, 0.76, -0.14]; k.foc.cup = [-0.2, 0.76, -0.16];
+    tube(k, 0, 2.46, 0, 1.2, H, 1.5); k.light(0, 2.15, 0.1, n > 3 ? '#ffe2b8' : '#eaf2f4', n > 3 ? 3.2 : 4.2, 6); k.light(-1.2, 1.8, 0.9, '#b8ccd8', 0.9, 4); k.light(0, 1.3, 0.75, '#ffe6c8', 0.55, 2.8); k.foc.recorder = [0.03, 0.74, 0.2]; k.foc.detail = n === 5 ? [-0.3, 0.735, 0.05] : [-0.18, 0.76, -0.14]; k.foc.cup = [-0.2, 0.76, -0.16];
   },
   // the flat in Koenji. o: s 'autumn' | 'winter' | 'cure' | 'clean', shut: the curtains, boxes: how many are crossed
   kflat(k) {

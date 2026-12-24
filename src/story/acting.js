@@ -3,6 +3,7 @@
 // that carries it), the trunk leans in and back, people settle differently in their seat, nod, look
 // away to think and back again. Hands that rest lie on something: the own thighs, a table, a
 // steering wheel, and stay there when the body moves (pins: world/npc/pose.js).
+import * as THREE from 'three';
 import { armAt } from '../world/npc/pose.js';
 import { HOLD } from './grips.js';
 
@@ -57,7 +58,7 @@ function gestureFor(s, quiet) {
 }
 
 // ---------------------------------------------------------------- where hands rest
-const _a = [0, 0, 0], _d = [0, 0, 0], _n = [0, 0, 0], _o = [0, 0, 0], _p = [0, 0, 0];
+const _pv = new THREE.Vector3(), _pw = new THREE.Vector3(), _a = [0, 0, 0], _d = [0, 0, 0], _n = [0, 0, 0], _o = [0, 0, 0], _p = [0, 0, 0];
 const CLOTH = 0.016, topR = (s) => lerp(0.09, 0.062, clamp(s, 0, 1));
 // a place on top of a thigh: s along it, a round it (+ outward), h over the cloth; d along the
 // thigh, n away from it, o outward
@@ -71,6 +72,8 @@ const F = [0, 0, 0], UU = [0, 0, 0];
 const HOMES = {
   // the hand on the own thigh, the fingers towards the knee and a little inward
   thigh(i, P, L, A) { const j = A.j[i], s = 0.56 + 0.12 * j[0], p = onThigh(L, i, s, 0.12 + 0.2 * j[1], 0.026), sd = i ? 1 : -1; mix3(F, _d, _n, 1, -0.2, -0.22 - 0.3 * j[2]); mix3(UU, _d, _n, 0.12, 1, 0.12); put(P, p[0], p[1], p[2], F, UU, [sd * 0.62, -0.35, -0.55], 0.2 + 0.1 * j[1]); },
+  // empty hands: their backs on the thighs, open, the fingers a little bent
+  palms(i, P, L, A) { const j = A.j[i], sd = i ? 1 : -1, p = onThigh(L, i, 0.52 + 0.03 * j[0], -0.12, 0.024); mix3(F, _d, _n, 1, 0.02, -0.5 - 0.12 * j[2]); mix3(UU, _d, _n, 0.02, -1, 0.1); put(P, p[0], p[1], p[2], F, UU, [sd * 0.8, -0.25, -0.5], 0.3 + 0.05 * sin(A.t * 0.7 + i * 2)); },
   // both hands in the lap, one over the other
   lap(i, P, L, A) { const top = i === A.top, sd = i ? 1 : -1, a = onThigh(L, i, 0.42, 0, 0), y0 = a[1], z0 = a[2], b = L.legs[1 - i]; void b; put(P, sd * 0.075, y0 + (top ? 0.05 : 0.024), z0 + (top ? 0.012 : -0.005), [-sd * 0.92, -0.08, 0.36], [sd * 0.1, 1, 0.3], [sd * 0.75, -0.3, -0.5], top ? 0.24 : 0.32); },
   // both hands at the laces of the right shoe: loops, and pulled tight
@@ -167,13 +170,13 @@ export class Acting {
   }
   homeOf(i) {
     const P = this.play, a = this.a; if (a.pose === 'tie' || a.pose === 'tiesit') return 'lace'; if (a.holdHome && a.holdHome[i]) return a.holdHome[i]; if (a.holds && i === (a.holdI ?? 1)) { const w = way(a.holds), s = P.set === SEAT || P.car; return !w ? '' : s ? (w === 'side' ? 'slap' : 's' + w) : P.set === TABLE ? 'h' + (w === 'side' ? 'up' : w) : 'h' + w; } if (P.car) { if (a.wheel) return i === 1 && this.shift > 0 && a.gear ? 'gear' : 'wheel'; return a.sill && i === a.sill.i ? 'sill' : 'thigh'; }
-    if (!P.set || !this.way) return ''; const h = P.set[this.way][2], q = h[this.flip ? 1 - i : i]; return q === 'lap1' ? 'thigh' : PAIR[q] || q === '' ? h[0] === h[1] ? h[0] : q : q;
+    if (a.palms && P.set === SEAT) return 'palms'; if (!P.set || !this.way) return ''; const h = P.set[this.way][2], q = h[this.flip ? 1 - i : i]; return q === 'lap1' ? 'thigh' : PAIR[q] || q === '' ? h[0] === h[1] ? h[0] : q : q;
   }
   free(i) { const n = this.a.n, P = this.play; return (P.h[i] || 0) * ((i === (this.a.holdI ?? 1) && this.a.holds) || this.task[i] ? 0 : 1) * (this.a.fid2 ? 0 : 1) * ((n.extB || 0) > 0.05 ? 0 : 1); }
 
   // ---- before the pose: what the trunk, the head and the eyes do
   tick(dt, t) {
-    const a = this.a, n = a.n, P = this.play; this.t = t; const seat = P.set === SEAT || P.set === TABLE;
+    const a = this.a, n = a.n, P = this.play; this.t = t; const seat = P.set === SEAT || P.set === TABLE; if (a.palms && P.set === SEAT) { const e = a.palms === true ? (a.palms = new THREE.Vector3()) : a.palms; a.hand(0, _pv); e.copy(a.hand(1, _pw)).add(_pv).multiplyScalar(0.5); a.eyesOn = e; }
     if (this.pose !== a.pose) { this.pose = a.pose; this.way = null; this.wayT = 0; } if ((this.wayT -= dt) <= 0) this.change();
     const mv = a.v > 0.1 || n.kt.walk ? 1 : 0; this.k += ((mv ? 0.35 : 1) * P.k * (1 - 0.65 * min(1, n.extB || 0)) - this.k) * min(1, dt * 2.5);
     // speaking: the loudness, quick and slow

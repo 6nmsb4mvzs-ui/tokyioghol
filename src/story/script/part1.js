@@ -519,8 +519,8 @@ kai: When did you...
 !kai pose=stand at=0.2,0.62,3.14
 %on locker r=0.75 d=3
 @beat 1.4
-%hands kai d=2.4
 !kai item=foil
+%hands kai d=2.4
 @beat 1
 @end
 kai>alex: theres one missing

@@ -106,7 +106,6 @@ export const EXTRA = {
   eat(w, n, t, s) { MOVES.snack(w, n, t, s); },
   // the violin under the jaw (fiddle.js): the head comes down to the wood, the trunk goes with the tune
   fiddle(w, n, t) { bend(1, 0.03, 0.05 * sin(t * 0.8), 0.022 * sin(t * 0.55), w); bend(3, 0.14, 0.26, -0.12, w); bend(4, 0.16 + 0.02 * sin(t * 0.7), 0.3, -0.2, w); },
-  hands0(w) { arms(w, 0.045, -0.3, 0.17, 1, 0.1, -0.5, 0.1, 0.15, -0.25, 0.45); },
   // the same with the knees pulled up: over them
   handsk(w) { for (const i of [0, 1]) reach(i, w, 0.045, 0.55, 0.37, 1, -0.2, -0.4, 0.1, 0.15, -0.25, 0.45); },
   carry(w) { arms(w, 0.09, -0.1, 0.25, 1, -0.6, -0.4, 0.5, 0.05, 0, 0.35); },

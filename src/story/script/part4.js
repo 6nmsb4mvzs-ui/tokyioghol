@@ -779,7 +779,7 @@ ara: His father sent it back to me. He said it ought to stay here, somebody migh
 %close ara
 ara: There are forty one places. Then I saw that there's one more. On the last page. He must have written it that night.
 @sfx paper
-%on page r=0.5 az=-84 fov=34 d=9
+%on page r=0.44 az=-84 el=58 fov=32 d=9
 @beat 5
 !kai pose=desk
 %hands kai d=8
