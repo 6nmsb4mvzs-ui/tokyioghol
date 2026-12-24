@@ -1,5 +1,24 @@
 # Tokyo Nights: development log
 
+## v0.33.0: crashes, bicycles, friends
+
+### What changed
+
+- **Cars collide (`world/traffic/crash.js`):** a car that is hit leaves its lane or its place at the kerb and becomes a loose body: pushed, turned round, sliding on its tyres until it stands. Two cars share the
+  blow by their weight. That goes for traffic, parked cars, the player's car and the cars of a meet, and now and then it happens without the player.
+- **Damage (`damage.js`):** the sheet metal gives way where it was hit, on every level of detail. Lamps and panes break, bumpers fall off, bits lie on the road. A damaged engine is down on power, misses
+  and smokes, bent wheels pull to one side, and at some point it does not go any more. The damage is saved with the car.
+- **What the others do:** drivers brake, switch the hazard lights on, get out, look at the damage, say something and make a call; then they drive on or wait by the wreck while the rest finds a way round. Alarms go
+  off, passers-by turn their heads. A person who is hit staggers aside or falls, clear of the car, and gets up again.
+- **Repair (`repair.js`):** a workshop beats out everything or only makes the car run again; where it broke down, the breakdown service does the latter. It costs money and hours, and what comes in the evening is
+  ready in the morning. Workshops are on the map (services).
+- **Bicycles and scooters (`world/cycles.js`, `player/saddle.js`):** all the bicycles and scooters that stand about the city can be ridden. Legs or a small engine work against the air, the slope and the tyres; they lean into a bend as far
+  as the speed asks, and hitting something hard ends on the road. The wheels touch the ground with their lowest point, feet follow the pedals and stand on the road at a stop. No tricks.
+- **Friends (`story/friends.js`, `story/script/friends.js`):** between the missions and after the story one can write to the people one knows. Chats have answers to choose from. Some end with a place on the map where somebody waits for
+  a few hours: a bench, a bun stall, a drinks machine at the harbour. There they talk, with voices (231 new lines, everybody with the voice they have in the story). Some come along afterwards, on foot or in the car, and
+  say what comes to their mind. Who is stood up says so, and one can apologise. Some write first.
+- **Light of the scenes:** scenes out in the daylight have a soft light on the faces; before, they were too dark there.
+
 ## v0.32.0: the story takes place in the city
 
 ### What changed

@@ -33,6 +33,9 @@ It deals with addiction and death. Nothing in it is made to look good, and nothi
 **The phone.** It peeks out at the bottom left. **P** takes it out: messages with everybody you know, a map with the places they
 send you, and the weather.
 
+**Friends.** Between the missions, and when the story is over, you can write to the people you have met. Pick what to say; some of them
+send you a place and wait for you there. Sit down with them, talk, and take a walk or a drive together. Not everybody answers.
+
 **People.** They talk: to each other, into their phones, to you when you run into them or stop them with **E**.
 
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
@@ -45,6 +48,11 @@ are those of the real car, so a GT-R leaves a Kei car standing. Which cars you m
 district and the hour. Walk up to any of them and press **E** to get in. Tuned rear-wheel drive
 cars drift: turn in, pull the handbrake with **Space** and stay on the throttle. All cars with their
 figures are in [docs/CARS.md](docs/CARS.md).
+
+**Crashes.** Cars push each other out of the way, spin, get dents and lose lamps, glass and bumpers, and a badly hit car drives
+accordingly or not at all. The other drivers get out and have a word to say. Stop at a car workshop (on the map under services) to have yours repaired; it costs money and time.
+
+**Bicycles and scooters.** Those standing about the city can be ridden: walk up and press **E**. Where you leave one, it stays.
 
 **Car meets.** Tuned cars gather at changing places all over the city, most of all at night: parked in rows
 or in a circle, with coloured light under the sills, drifting, doing burnouts, sprinting or racing round the
@@ -132,6 +140,7 @@ the game window uses its own separate profile.
 | Skip ordering or paying | E |
 | Drive: accelerate / brake, then reverse; steer | W / S, A / D (or RT / LT and the left stick) |
 | Handbrake / horn / headlights / cruise control | Space / Q / L / C |
+| Bicycle, scooter: ride / brake / steer / bell or horn | W / S / A D / Q |
 | Map: search, layers, place details, travel, waypoint | M |
 | Show / hide the key hints | H |
 | Pause and settings | Esc |
