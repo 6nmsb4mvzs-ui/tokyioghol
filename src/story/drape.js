@@ -4,6 +4,7 @@ import * as THREE from 'three';
 const { sin, cos, min, max, sqrt, hypot, atan2 } = Math;
 const NU = 38, NV = 44, HEM = 4, RAMP = 1.5, STEP = [1, -1, NU + 1, -(NU + 1)];
 // what of a body lifts it: from bone to bone, half as wide, half as high (and the feet)
+const UPPER = [['chest', 'neck', 0.21, 0.165], ...['L', 'R'].flatMap((d) => [['up' + d, 'lo' + d, 0.1, 0.085], ['lo' + d, 'hand' + d, 0.075, 0.06]])]; // (under a blanket up to the chin)
 const RODS = [['hips', 'chest', 0.205, 0.15], ['hips', 'hips', 0.2, 0.15], ...['L', 'R'].flatMap((d) => [['th' + d, 'sh' + d, 0.14, 0.125], ['sh' + d, 'sh' + d, 0.16, 0.16], ['sh' + d, 'ft' + d, 0.135, 0.125]])];
 const A = new THREE.Vector3(), B = new THREE.Vector3();
 export class Drape {
@@ -16,7 +17,7 @@ export class Drape {
   }
   dispose() { this.mesh.removeFromParent(); this.g.dispose(); }
   rods(L) {
-    const O = []; for (const a of L) for (const [n, m, w, h] of RODS) { const p = a.byName[n], q = a.byName[m]; if (!p || !q) continue; p.updateWorldMatrix(true, false); q.updateWorldMatrix(true, false); A.setFromMatrixPosition(p.matrixWorld); B.setFromMatrixPosition(q.matrixWorld); O.push([A.x, A.y, A.z, B.x, B.y, B.z, w * a.sc, h * a.sc]); if (m[0] === 'f') { A.set(0, -0.05, 0.15).applyMatrix4(q.matrixWorld); O.push([B.x, B.y, B.z, A.x, A.y, A.z, 0.09 * a.sc, 0.085 * a.sc]); } }
+    const O = []; for (const a of L) for (const [n, m, w, h] of a.pose === 'curled' ? RODS.concat(UPPER) : RODS) { const p = a.byName[n], q = a.byName[m]; if (!p || !q) continue; p.updateWorldMatrix(true, false); q.updateWorldMatrix(true, false); A.setFromMatrixPosition(p.matrixWorld); B.setFromMatrixPosition(q.matrixWorld); O.push([A.x, A.y, A.z, B.x, B.y, B.z, w * a.sc, h * a.sc]); if (m[0] === 'f') { A.set(0, -0.05, 0.15).applyMatrix4(q.matrixWorld); O.push([B.x, B.y, B.z, A.x, A.y, A.z, 0.09 * a.sc, 0.085 * a.sc]); } }
     return O;
   }
   step(L, dt) {
@@ -26,7 +27,7 @@ export class Drape {
     let yaw = atan2(dx, dz); const f0 = this.f; if (f0) { let d = yaw - f0.yaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; yaw = f0.yaw + d * min(1, dt * 2); } const s = sin(yaw), c = cos(yaw);
     let u0 = 9, u1 = -9, v0 = 9, v1 = 0, y0 = 99; for (const a of L) { a.byName.chest.getWorldPosition(A); v0 = min(v0, (A.x - ox) * s + (A.z - oz) * c); }
     for (const r of Q) { for (const k of [0, 3]) { const x = r[k] - ox, z = r[k + 2] - oz, u = x * c - z * s, v = x * s + z * c; u0 = min(u0, u); u1 = max(u1, u); v1 = max(v1, v); y0 = min(y0, r[k + 1] - r[7] * 0.8); } }
-    const w = { yaw, ox, oz, u0: u0 - 0.36, u1: u1 + 0.36, v0: v0 - 0.02, v1: v1 + 0.24, y: y0 }, f = (this.f = this.f || { ...w }), q = min(1, dt * 2.2); for (const k in w) f[k] += (w[k] - f[k]) * (k === 'yaw' ? 1 : q);
+    const w = { yaw, ox, oz, u0: u0 - 0.36, u1: u1 + 0.36, v0: v0 - (L.some((a) => a.pose === 'curled') ? 0.17 : 0.02), v1: v1 + 0.24, y: y0 }, f = (this.f = this.f || { ...w }), q = min(1, dt * 2.2); for (const k in w) f[k] += (w[k] - f[k]) * (k === 'yaw' ? 1 : q);
     const { H, R, P, K, uv } = this, bed = this.bed, N = NU + 1; let M = null; if (bed) { bed.at.updateWorldMatrix(true, false); M = (this.M = this.M || new THREE.Matrix4()).copy(bed.at.matrixWorld).invert(); }
     const base = bed ? bed.at.matrixWorld.elements[13] + bed.y : f.y, S = Math.sin(f.yaw), C = Math.cos(f.yaw), du = (f.u1 - f.u0) / NU, dv = (f.v1 - f.v0) / (NV - HEM);
     for (let j = HEM; j <= NV; j++) for (let i = 0; i <= NU; i++) {

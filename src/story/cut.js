@@ -203,7 +203,7 @@ export class Director {
     if (!q) return; M.x = q.x; M.z = q.z; M.yaw = q.yaw; M.u = M.w = M.r = 0; M.lights = false; const A = M.S.wheel, b = col.baseHeight(q.x, q.z) + 1.5, yf = col.groundAt(q.x + sin(q.yaw) * A.zf, q.z + cos(q.yaw) * A.zf, b), yr = col.groundAt(q.x + sin(q.yaw) * A.zr, q.z + cos(q.yaw) * A.zr, b); M.y = yr - (yf - yr) * A.zr / (A.zf - A.zr); M.pitch = M.pitchG = -atan2(yf - yr, A.zf - A.zr); M.roll = M.rollG = 0; M.place(); T.spotGen++;
   }
   begin(T, form, who) {
-    const g = this.g, P = g.player; this.stage = T; if (g.rnd && g.rnd.calm) g.rnd.calm.value = 1.1; if (T.ride) T.ride.home(); if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
+    const g = this.g, P = g.player; this.stage = T; if (g.rnd && g.rnd.calm) { g.rnd.calm.value = 1.1; g.rnd.bloom.strength = 0.15; } if (T.ride) T.ride.home(); if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
     if (g.interiors.seated) g.interiors.standUp(P); if (g.street.standUp && P.seat && P.seat.street) g.street.standUp(); if (P.seat) P.seat = null; if (g.traffic.drive) g.traffic.leave();
     const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a); if (!W.studio && !W.v) this.carAside(W);
     // the player's own place in the world: on the mark (a stage under the ground: by its door)
@@ -221,7 +221,7 @@ export class Director {
   }
   room(W) { const I = this.g.interiors; if (!W.v) return; if (W.v.k !== undefined) W.v = I.resolve(W.v.id) || W.v; if (!I.open.has(W.v)) I.ensure(W.v); }
   end() {
-    const g = this.g, P = g.player; if (!this.on) return; if (this.passing) this.passing.finish(); this.on = false; if (g.rnd && g.rnd.calm) g.rnd.calm.value = 0; P.aboard = g.traffic.aboard = null; for (const q of this.stages.values()) if (q.ride) { q.ride.leave(this.actors.get('kai')); q.ride.go = 1; q.ride.eng = 1; } for (const q of this.stages.values()) this.solid(q, true); this.S = null; P.script = null; if (P.shot === this) P.shot = null; if (P.view === this.vw) P.view = null; this.vw = null; document.body.classList.remove('cut'); g.camera.up.set(0, 1, 0); g.camera.fov = this.keepFov || g.settings.fov; g.camera.updateProjectionMatrix(); this.tw.length = 0; this.fill.i = 0.001;
+    const g = this.g, P = g.player; if (!this.on) return; if (this.passing) this.passing.finish(); this.on = false; if (g.rnd && g.rnd.calm) { g.rnd.calm.value = 0; g.rnd.bloom.strength = 0.34; } P.aboard = g.traffic.aboard = null; for (const q of this.stages.values()) if (q.ride) { q.ride.leave(this.actors.get('kai')); q.ride.go = 1; q.ride.eng = 1; } for (const q of this.stages.values()) this.solid(q, true); this.S = null; P.script = null; if (P.shot === this) P.shot = null; if (P.view === this.vw) P.view = null; this.vw = null; document.body.classList.remove('cut'); g.camera.up.set(0, 1, 0); g.camera.fov = this.keepFov || g.settings.fov; g.camera.updateProjectionMatrix(); this.tw.length = 0; this.fill.i = 0.001;
     this.pack(false); const K = this.actors.get('kai'); if (K) { K.clear(); this.hold2(K, null); K.fig.mats.head.map = K.fig.mats.head.emissiveMap = K.fig.open; } for (const w of this.walkers) w.show(false); this.walkers.length = 0; g.player.char.root.visible = true;
   }
   back() { return false; }
@@ -281,7 +281,7 @@ export class Director {
     if (k === 'hands') { a.also('hands', b); b.also('hands', a); if (beside && !a.seated) this.pair(a, b, 0.46, 0); return; }
     if (k === 'lean') { a.also('lean', b); if (!a.seated) this.pair(a, b, 0.4, 0); return; }
     if (beside) { a.also(k === 'kiss' ? 'kiss' : 'hug', b); b.also(k === 'kiss' ? 'kiss' : 'lean', a); return; }
-    a.also(k, b); b.also(k, a); a.keepLook = b.keepLook = null; if (k === 'kiss') { a.also('hands', b); b.also('hands', a); } this.pair(a, b, k === 'hug' ? 0.27 : 0.36, 1, k === 'hug' ? 0.19 : 0);
+    a.also(k, b); b.also(k, a); a.keepLook = b.keepLook = null; if (k === 'kiss') { a.also('hands', b); b.also('hands', a); } this.pair(a, b, k === 'hug' ? 0.27 : 0.36, 1, k === 'hug' ? 0.1 : 0);
   }
   pair(a, b, d, facing, lat = 0) { const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, y = atan2(b.x - a.x, b.z - a.z); for (const [q, s] of [[a, -1], [b, 1]]) this.slide(q, mx + sin(y) * s * d / 2 + cos(y) * s * lat / 2, mz + cos(y) * s * d / 2 - sin(y) * s * lat / 2, facing ? (s < 0 ? y : y + PI) : q.yaw, 0.7); }
   slide(a, x, z, yaw, T) { this.tw = this.tw.filter((w) => w.a !== a); this.tw.push({ a, x0: a.x, z0: a.z, x, z, t: 0, T }); a.yawT = yaw; }
@@ -322,7 +322,7 @@ export class Director {
   // ---------------------------------------------------------------- pictures
   A(id) { return this.actors.get(id) || this.get(id); }
   // what is asked of the camera at one picture: { k, who, d, look }
-  shoot(s) { this.nShot = (this.nShot || 0) + 1;
+  shoot(s) { this.nShot = (this.nShot || 0) + 1; if (this.g.perc) this.g.perc.histFresh = true; // (what lingers in the eye does not cross a cut)
     const T = this.stage; if (!T) return; const m = /^([a-z]+)(\d*)$/.exec(s.k), k = m[1], n = m[2] ? +m[2] : 1;
     // nothing of the last picture lingers in the next one; somebody who only walks through is gone after two
     if (this.g.perc) this.g.perc.histFresh = true; for (const w of [...this.walkers]) if (this.nShot - (w.wShot || 0) >= 2) { w.show(false); w.path = null; this.walkers = this.walkers.filter((q) => q !== w); }
@@ -375,7 +375,8 @@ export class Director {
       // not straight into a low sun
       if (glare && P.length) { _a.subVectors(P[0][0], e.c).normalize(); const k = _a.dot(sun); if (k > 0.8) s -= 7 * (k - 0.8); } e.S = s; L.push(e);
     }
-    L.sort((a, b) => b.S - a.S); for (const e of L.slice(0, 14)) { if (e.S < (o.min ?? -2)) break; let ok = true; for (const [p] of P) if (this.props(e.c, p, T)) { ok = false; break; } if (ok && !this.inside(e.c, T)) return e; } return null;
+    L.sort((a, b) => b.S - a.S); for (const all of o.body ? [1, 0] : [0]) for (const e of L.slice(0, all ? 40 : 14)) { // (all: nobody stands behind a rack up to the chin, if there is a place without that)
+      if (e.S < (o.min ?? -2)) break; let ok = true; for (const [p] of P) if (this.props(e.c, p, T) || (all && this.props(e.c, _b.copy(p).setY(p.y - 0.42), T))) { ok = false; break; } if (ok && !this.inside(e.c, T)) return e; } return null;
   }
   // the limbs of everybody but these, and the things in all hands
   rods(skip) { const B = []; for (const a of this.cast()) { if (a.gone) continue; if (!skip.includes(a)) B.push(...a.limbs()); const e = this.items.get(a); if (e && e.k && e.k.g && a.holds) { e.k.g.getWorldPosition(_a); B.push([_a.x, _a.y, _a.z, _a.x, _a.y, _a.z, 0.1]); } } return B; }
@@ -486,7 +487,7 @@ const SHOTS = {
     for (const sd of [1, -1]) for (const th of [90, 72, 108, 55, 125, 40, 140]) for (const k of [1, 0.85, 1.18, 0.72, 0.6]) for (const el of [0.02, 0.22, -0.18, 0.5]) { const Y = y + sd * th * RAD, r = fr / (2 * Math.tan(17 * RAD)) * 0.78 * k; C.push({ c: v3(m.x + sin(Y) * r, m.y + el, m.z + cos(Y) * r), k, s: -abs(th - 82) * 0.012 - abs(k - 1) * 1.1 - abs(el) * 0.7 + 0.35 * (cos(Y - a.yaw) + cos(Y - b.yaw)) }); }
     // two who lie next to each other are seen from above, never past their feet
     const low = lies(a) && lies(b); if (low) { C.length = 0; for (let i = 0; i < 16; i++) for (const el of [50, 36, 64]) for (const k of [1, 0.85, 1.2]) { const Y = i * PI / 8, r = 1.75 * k; C.push({ c: v3(m.x + sin(Y) * cos(el * RAD) * r, m.y + sin(el * RAD) * r, m.z + cos(Y) * cos(el * RAD) * r), k, s: -abs(el - 50) * 0.008 - abs(k - 1) - 0.6 * max(0, cos(Y - a.yaw)) + 0.15 * abs(sin(Y - a.yaw)) }); } }
-    const l = D.loc(T.W, m), e = D.best(T, C, [[p, [a]], [q, [b]]], { z0: l[1], x0: l[0], keep: false }); if (!e) return null; const c = e.c, aim = v3(0, 0, 0), g = v3(0, 0, 0), tan = v3(c.z - m.z, 0, m.x - c.x).normalize().multiplyScalar(0.12), o = v3(0, 0, 0), fov = max(clamp(34 / Math.sqrt(e.k), 32, 48), min(62, 2 * Math.atan((dy * 0.6 + 0.34) * (1 + 0.27 * min(1, dy / 0.5)) / max(0.5, c.distanceTo(m) - 0.12)) / RAD));
+    const l = D.loc(T.W, m), e = D.best(T, C, [[p, [a]], [q, [b]]], { z0: l[1], x0: l[0], keep: false, body: !low && !a.seated && !b.seated }); if (!e) return null; const c = e.c, aim = v3(0, 0, 0), g = v3(0, 0, 0), tan = v3(c.z - m.z, 0, m.x - c.x).normalize().multiplyScalar(0.12), o = v3(0, 0, 0), fov = max(clamp(34 / Math.sqrt(e.k), 32, 48), min(62, 2 * Math.atan((dy * 0.6 + 0.34) * (1 + 0.27 * min(1, dy / 0.5)) / max(0.5, c.distanceTo(m) - 0.12)) / RAD));
     return { pos: (t) => o.copy(c).addScaledVector(tan, smooth(min(1, t / 9)) - 0.5), aim: () => { a.head(aim); b.head(g); aim.add(g).multiplyScalar(0.5); aim.y -= 0.16 + dy * 0.1; return aim; }, fov };
   },
   // over one's shoulder at the other

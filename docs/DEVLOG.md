@@ -11,7 +11,10 @@
 - **Bodies (`world/npc/pose.js`, `story/acting.js`, `wear/idles.js`):** nobody sits like a doll. People breathe, shift their weight, talk with their hands, look away while they think, blink, touch
   their hair, lean on things. Hands lie on legs, tables and rails instead of in them.
 - **Things in hands (`story/pass.js`, `grips.js`):** every object is held the way one holds it. When something changes hands, both reach for it, one can see what it is, and it ends up in a pocket.
-- **Touch:** hands on shoulders, hugs, holding hands and helping somebody up are placed on the other body.
+- **Touch:** hands on shoulders, hugs, holding hands and helping somebody up are placed on the other body. Two who hug stand cheek by cheek with their hands on the other one's back; who lies in
+  somebody's arms is held at the shoulder and the head.
+- **Doing things:** an instrument is played with bow and fingers, shoelaces are tied, soup is stirred in the pot, a public telephone has a receiver with a cord that is held at the ear and hung up again.
+- **Things in rooms (`story/cloth.js`, `story/handset.js`):** hanging clothes, envelopes, wallets, a washbasin and shopping bags are modelled instead of being boxes.
 - **Heads (`wear/head.js`, `headdata.js`, `looks.js`, `tools/head`):** new head shapes for everybody, made from the free base mesh and targets of MakeHuman (CC0). Lids, lashes, lips and ears are modelled; eyes
   rest on something and move on, they no longer stare into the camera. Hair falls in locks, has a parting and gives way when the head moves.
 - **The camera of the scenes (`story/cut.js`):** it waits until the street is there, looks past parked cars, poles and signs, and shows the hands when the hands matter.

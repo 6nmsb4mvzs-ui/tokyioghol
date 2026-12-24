@@ -574,7 +574,8 @@ export class Items {
     _m2.copy(c.neck.matrixWorld).invert().multiply(_m);
     _m2.decompose(ph.position, ph.quaternion, ph.scale);
     // in first person they would sit on the lens
-    ph.visible = !(s.fp && this.hp.w > 0.3);
+    // (round the neck only over what leaves the neck free: through a jacket or a scarf they would show)
+    const wr = (c.fig && c.fig.wear) || {}; ph.visible = this.hp.w > 0.05 ? !(s.fp && this.hp.w > 0.3) && !s.scene : !s.scene && !wr.outer && !wr.neck;
   }
 }
 

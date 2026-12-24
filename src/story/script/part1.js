@@ -71,7 +71,7 @@ alex>: {loc yanaka}
 !alex hug=kai
 %close alex
 alex: Oh my God. Come here. [holds him, much too tight] You're freezing. You're absolutely freezing.
-%over alex kai
+%close kai
 kai: What happened?
 !alex hug=none
 %close alex
@@ -922,7 +922,7 @@ mio: That's the same.
 kai: No. The height doesn't want anything from you.
 %push mio d=2.4
 @beat 0.8
-%lamps d=2
+%from -0.4,1.45,0.7 to=-19,-4.6,262 fov=8 d=9
 mio: See the station down there? The little one. There's a train at twelve minutes past five. The first one. All the lights are on, and there's nobody in it. I see it every morning when I come home. It goes to the sea.
 %two
 kai: Have you ever been on it?

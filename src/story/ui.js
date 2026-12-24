@@ -8,7 +8,7 @@ const CSS = `
   body.cut #st .bar { height: max(7vh, calc((100vh - 100vw / 2.25) / 2)); }
   body.cut #hud > *:not(#toast), body.cut #phone, body.cut #wheel, body.cut #lift, body.cut #liftdial { opacity: 0 !important; transition: opacity 0.3s; pointer-events: none !important; }
   #st .blk { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity var(--ft, 0.6s) linear; } #st .blk.on { opacity: 1; }
-  #st .sub { position: absolute; left: 50%; bottom: calc(max(7vh, (100vh - 100vw / 2.25) / 2) + 3.2vh); transform: translateX(-50%); width: min(860px, 74vw); text-align: center; font-size: clamp(16px, 2.15vh, 25px); line-height: 1.4; font-weight: 500; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 2px 10px rgba(0,0,0,.85); opacity: 0; transition: opacity 0.18s; }
+  #st .sub { position: absolute; left: 50%; bottom: calc(max(7vh, (100vh - 100vw / 2.25) / 2) + 3.2vh); transform: translateX(-50%); width: min(860px, 74vw); text-align: center; text-wrap: balance; font-size: clamp(16px, 2.15vh, 25px); line-height: 1.4; font-weight: 500; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 2px 10px rgba(0,0,0,.85); opacity: 0; transition: opacity 0.18s; }
   body:not(.cut) #st .sub { bottom: 9.5vh; width: min(720px, 56vw); } body.ph #st .sub { bottom: 5vh; }
   #st .sub.on { opacity: 1; } #st .sub b { font-weight: 700; margin-right: 0.5em; } #st .sub.vo { font-style: italic; color: #eee7d8; } #st .sub.vo b { display: none; }
   #st .ttl { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; opacity: 0; transition: opacity 1s; width: 90vw; } #st .ttl.on { opacity: 1; }

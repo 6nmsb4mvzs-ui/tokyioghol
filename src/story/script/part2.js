@@ -295,7 +295,7 @@ mio>: we are going to be normal today. all day. i made a list
 mio: Say something.
 %close kai
 kai: It's very... green.
-%two
+%from -0.72,1.6,1.75 to=0.1,1.22,-0.6 fov=40
 mio: It's a coat for a person who lives by the sea and shouts at the ferry.
 kai: Do you shout?
 !mio pose=pockets
@@ -307,7 +307,7 @@ mio: I've never had a ferry. [she puts her keys in the inside pocket, and they c
 @beat 1.6
 %close mio
 mio: Do you ever think that everybody else got told something? On some day when we were ill?
-%two
+%from -0.72,1.6,1.75 to=0.1,1.22,-0.6 fov=40
 kai: Told what?
 %push mio
 mio: How you do it. Saturdays.

@@ -293,7 +293,7 @@ yuna: Oh, no. Then go, go on. [hugs him, with everything she's got] You're a goo
 @time 23.2 winter rain
 @black 1
 @cut kflat mio form=bed s=winter kettle=floor cal=Friday:29 dark=1
-!mio pose=curled at=-1.12,-1.4,0 eyes=shut
+!mio pose=curled at=-1.42,-1.5,0 eyes=shut
 !kai pose=slump at=0.75,0.95,-2.4
 @prop cover 1
 %far d=3
@@ -306,7 +306,7 @@ yuna: [voice message] It's me. I'm not going to shout. I've counted it three tim
 yuna: [voice message] [breath] And then I thought of your face. And I don't even... Look. Just put it through the letterbox.
 %on phone r=0.62 d=7
 yuna: [voice message] You don't have to say anything. I won't ask.
-%close mio d=5
+%from -1.62,0.62,-0.38 to=-1.76,0.22,-1.34 fov=33 d=5
 yuna: [voice message] The coach goes at eleven. [pause] Kai? Baby? Just through the letterbox.
 %close kai d=5
 @sfx beep
@@ -494,7 +494,7 @@ mio: [she turns off the gas] And please don't.
 @time 23.6 winter rain
 @fx sick 0.2
 @cut kflat mio form=bed s=winter cal=Sunday:14 dark=1
-!mio pose=curled at=-1.12,-1.4,0 eyes=shut
+!mio pose=curled at=-1.42,-1.5,0 eyes=shut
 !kai pose=lying at=-1.12,-0.74,1.57,0.15
 @prop cover 1
 @prop phone 2
