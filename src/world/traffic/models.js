@@ -306,9 +306,9 @@ export function wheelY(S, a) {
   if (W[k] === undefined) { const c = a ? W.cr : W.cf, w = a ? W.wr : W.w; W[k] = c ? Math.max(...TYRE.map(([x, r]) => x * w * Math.sin(c) + r * W.r * Math.cos(c))) : W.r; }
   return W[k];
 }
-export function wheelMatrix(mm, S, a, sd, steer, spin, inner = 0) {
+export function wheelMatrix(mm, S, a, sd, steer, spin, inner = 0, toe = 0) {
   const W = S.wheel, w = a ? W.wr : W.w, c = a ? W.cr : W.cf;
-  _q.setFromAxisAngle(Y, a ? 0 : steer);
+  _q.setFromAxisAngle(Y, (a ? 0 : steer) + toe);   // (toe: knocked askew)
   if (c) _q.multiply(_qa.setFromAxisAngle(Z, sd * c));
   if (sd < 0) _q.multiply(_qa.setFromAxisAngle(Y, Math.PI));
   if (spin) _q.multiply(_qa.setFromAxisAngle(X, spin * sd));

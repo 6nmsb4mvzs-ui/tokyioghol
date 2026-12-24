@@ -319,6 +319,16 @@ export class CarSound {
         if (v > 0.5) for (let i = 0; i < 5; i++) B(5200 + Math.random() * 2500, 6, 0.08, 0.05 * v, 'bandpass', 0.06 + i * 0.05 + Math.random() * 0.04);
         break;
       }
+      case 'part': {
+        // a bumper on the road: hollow plastic, twice, and a scrape
+        const v = clamp((e.v || 3) / 9, 0.3, 1); for (const [t, k] of [[0.3, 1], [0.52, 0.6], [0.68, 0.3]]) { B(420, 1.6, 0.07, 0.22 * v * k, 'bandpass', t); B(1300, 1.1, 0.05, 0.1 * v * k, 'bandpass', t + 0.005); } B(2100, 0.6, 0.5, 0.035 * v, 'bandpass', 0.7);
+        break;
+      }
+      case 'glass': {
+        const v = clamp((e.v || 3) / 9, 0.35, 1); B(4200, 0.5, 0.16, 0.16 * v, 'highpass', 0.02); for (let i = 0; i < 14; i++) Tn(2600 + Math.random() * 4200, 2400 + Math.random() * 3000, 0.05 + Math.random() * 0.07, 0.018 * v, 'sine', 0.06 + Math.random() * 0.75);
+        break;
+      }
+      case 'alarm': { const h = e.S ? hornOf(e.S) : 1, a = 440 * h; Tn(a, a, 0.36, 0.05, 'square'); Tn(a * 1.26, a * 1.26, 0.36, 0.04, 'square'); break; }
       case 'bump': {
         // a body against the bumper: a dull knock
         const v = clamp(e.v / 4, 0.2, 1);
@@ -334,6 +344,7 @@ export class CarSound {
       case 'engineStart':
         // an electric car only says that it is ready
         if (e.S && e.S.ev) { Tn(784, 784, 0.16, 0.05); Tn(1175, 1175, 0.4, 0.05, 'sine', 0.13); break; }
+        if (e.dead) { for (let i = 0; i < 15; i++) Tn(150 - i * 4, 158 - i * 4, 0.1, 0.055, 'sawtooth', i * 0.12); break; }
         // the starter turning it over, then the engine catching and settling to idle
         for (let i = 0; i < 6; i++) Tn(150 + i * 6, 160 + i * 6, 0.1, 0.06, 'sawtooth', i * 0.1);
         B(90, 0.8, 0.5, 0.35, 'lowpass', 0.62); Tn(60, 34, 0.7, 0.12, 'sawtooth', 0.62);

@@ -28,6 +28,8 @@ export class Collision {
     this.only = null;
     // (the driving camera looks past the cars round it)
     this.skipVeh = false;
+    // (cars meet cars in traffic/crash.js, box against box)
+    this.skipCars = false; this.hitCol = null;
     // Bodies: people and animals near the player, as upright cylinders (t2 capsules with both
     // ends at one point, a .body back to their owner). They move every frame, so they are not
     // in the grid: each system keeps its own list (registered once) and refreshes it in place.
@@ -117,6 +119,7 @@ export class Collision {
         if (c.x1 < x0 || c.x0 > x1 || c.z1 < z0 || c.z0 > z1) continue;
         if (this.only !== null && c.veh !== this.only) continue;
         if (this.skipVeh && c.veh) continue;
+        if (this.skipCars && c.car) continue;
         out.push(c);
       }
     }
@@ -275,7 +278,7 @@ export class Collision {
           const q = segClosest(p.x, p.z, c.ax, c.az, c.bx, c.bz);
           const dx = p.x - q[0], dz = p.z - q[1];
           const d = Math.hypot(dx, dz), R = r + c.r;
-          if (d < R && d > 1e-6) { p.x = q[0] + (dx / d) * R; p.z = q[1] + (dz / d) * R; any = true; if (c.body) this.hitBody = c.body; }
+          if (d < R && d > 1e-6) { p.x = q[0] + (dx / d) * R; p.z = q[1] + (dz / d) * R; any = true; this.hitCol = c; if (c.body) this.hitBody = c.body; }
           continue;
         }
         if (cut && c.m === 9) continue;
@@ -297,7 +300,7 @@ export class Collision {
           const m = Math.min(l, rr, n, s);
           if (m === l) p.x = c.x0 - r; else if (m === rr) p.x = c.x1 + r; else if (m === n) p.z = c.z0 - r; else p.z = c.z1 + r;
         }
-        any = true;
+        any = true; this.hitCol = c;
       }
       if (this.banks) {
         const k = this.bank(p.x, p.z, feet, r, step);

@@ -414,6 +414,7 @@ class Game {
       // no rain on the player indoors (a venue, a train, a bus, a car)
       const cel = this.collision.cellar = this.story.cellar || null;
       this.player.update(dt, this.camera, cel ? 0 : this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK))); this.collision.cellar = null;
+      if (TF.drive && !this.player.shot) TF.crash.shake(this.camera);
       TR.after(dt);
       TF.after(dt);
       this.wildlife.update(dt); this.parkAnimals.update(dt);

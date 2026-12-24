@@ -24,6 +24,7 @@ import { carPick } from './models.js';
 import { meetCar, patrolCar } from './mix.js';
 import { neonOf, neonNow } from './neon.js';
 import { LOTS, KERBS } from './sites.js';
+import { Crash } from './crash.js';
 import { RANK, drivable, other, laneOffsets, turnOf, Heap } from './lanes.js';
 
 const LIVE_R = 250, SLEEP_R = 330;       // set up within this of the player, put away beyond
@@ -306,7 +307,7 @@ export class Meets {
     const a = this.actors[i], T = this.T;
     this.actors[i] = this.actors[this.actors.length - 1]; this.actors.pop();
     if (a.gate !== undefined && a.gate >= 0 && a.meet.taken) a.meet.taken[a.gate]--;
-    T.dropBody(a);
+    T.dropBody(a); T.crash.forget(a);
     if (a.colsIn) { T.col._remove(a.cols[0]); a.colsIn = false; }
     a.out = true;
   }
@@ -317,6 +318,7 @@ export class Meets {
     if (a.path) {
       a.path.at(a.s + W.zf, PA); a.path.at(a.s + W.zr, PB);
       a.x = (PA.x + PB.x) / 2; a.z = (PA.z + PB.z) / 2;
+      if (a.off) { if (!Crash.ease(a.off, dt, a.v, PA, PB)) a.off = null; a.x = (PA.x + PB.x) / 2; a.z = (PA.z + PB.z) / 2; }
       way = Math.atan2(PA.x - PB.x, PA.z - PB.z); sx = wrapA(Math.atan2(PA.dx, PA.dz) - way);
     }
     const yaw = way + a.beta;
@@ -784,7 +786,7 @@ export class Meets {
         }
       }
     }
-    for (const a of this.actors.slice()) if (!a.out) this.step(a, dt);
+    for (const a of this.actors.slice()) if (!a.out && !a.loose) this.step(a, dt);
     this.police(dt, px, pz);
     // the ones who got away calm down after a while
     for (const c of T.cars) { const R = c.rush; if (R && !c.beacon && !R.race && (R.t += dt) > R.max) c.rush = null; }

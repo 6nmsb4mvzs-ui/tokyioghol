@@ -7,13 +7,26 @@ export function carPaint(m) {
   const ob = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     ob(s, r);
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position;').replace('void main() {', 'varying vec3 vLoc;\nvoid main() {');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      .replace('void main() {', `varying vec3 vLoc;
+        float vno(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h12(i), h12(i + vec2(1.0, 0.0)), f.x), mix(h12(i + vec2(0.0, 1.0)), h12(i + 1.0), f.x), f.y); }
+        void main() {`)
+      // scraped (damage.js: how much, in the last number of the body's data): streaks through the
+      // paint down to the primer and the metal, black rubbed off on it
+      .replace('#include <lights_physical_fragment>', `float scr = 0.0;
+        if (vData.y <= 0.0 && vData.w > 0.01) {
+          float al = vLoc.x + vLoc.z, n = vno(vec2(al * 1.7, vLoc.y * 46.0)) * 0.55 + vno(vec2(al * 7.0, vLoc.y * 120.0)) * 0.2 + vno(vec2(al * 5.0, vLoc.y * 6.0)) * 0.35, am = clamp(vData.w, 0.0, 1.0);
+          scr = smoothstep(1.02 - am * 0.5, 1.1 - am * 0.5, n);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.035), vec3(0.3, 0.3, 0.31), step(0.45, vno(vec2(al * 3.0, vLoc.y * 60.0 + 7.0)))), scr * 0.85);
+          diffuseColor.rgb *= 1.0 - 0.25 * am * vno(vec2(al * 2.0, vLoc.y * 3.0));
+        }
+        #include <lights_physical_fragment>
         bool lac = (int(vData.z + 0.5) & 8) != 0;
         if (lac) {
           float dk = 1.0 - smoothstep(0.012, 0.06, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
           material.specularColor = vec3(mix(0.065, 0.12, dk));
-          material.roughness = min(material.roughness, 0.05 + min(geometryRoughness, 0.25));
+          material.roughness = min(material.roughness, 0.05 + min(geometryRoughness, 0.25)) + scr * 0.4;
         }`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         // the glow of the city at night: from all sides, a little more from above

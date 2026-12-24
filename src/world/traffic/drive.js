@@ -17,6 +17,7 @@
 // may spin it a little.
 import * as THREE from 'three';
 import { carPick, torque } from './models.js';
+import { wide } from './crash.js';
 
 const G = 9.81;
 const STEPS = 1 / 120;
@@ -51,7 +52,7 @@ export class Vehicle {
     this.m = new THREE.Matrix4(); this.mw = new THREE.Matrix4();
     this.pitchG = 0; this.rollG = 0; this.air = false;
     this.rig = null;
-    this.cols = null; this.colsIn = false;
+    this.cols = null; this.colsIn = false; this.dmg = null; this.loose = null; this.tm = 0;
     this.mass = S.mass;
     this.Iz = S.mass * ((S.wheel.zf ** 2 + S.wheel.zr ** 2) * 0.5 + 0.4);
     this.place();
@@ -161,7 +162,10 @@ export class Vehicle {
     const dir = this.reverse ? -1 : 1;
     if (this.engine && this.shiftT <= 0) Fx = dir * T * S.Tpk * torque(S, k) * boost * gr * 0.86 / W.r;
     if (this.reverse && u < -8) Fx = Math.max(0, Fx);
-    if (u > S.vmax) Fx = Math.min(Fx, 0);
+    // after a crash: down on power, missing now and then, the wheels no longer true
+    const D = this.dmg, e = D ? D.e : 0;
+    if (e > 0) { this.tm += h; Fx *= 1 - 0.55 * e; if (e > 0.55 && Math.sin(this.tm * 23) + Math.sin(this.tm * 37.3) > 1.75 - e) Fx *= 0.1; if (e >= 1) this.engine = false; }
+    if (u > S.vmax * (1 - 0.4 * e)) Fx = Math.min(Fx, 0);
     // the weight on each axle (it shifts back when pulling away, forward when braking)
     const Fz = m * G, dz = clamp(this.axS || 0, -9, 9) * m * S.hg / L;
     const Fzf = Math.max(Fz * 0.12, Fz * S.wF - dz), Fzr = Math.max(Fz * 0.12, Fz * (1 - S.wF) + dz);
@@ -187,10 +191,10 @@ export class Vehicle {
     const bk = m > 2600 && !S.D.modern ? 0.8 : m > 1900 ? 0.9 : 1;
     const brakeF = this.brake * mu * Fz * 0.95 * bk + this.hand * mu * Fzr * 0.6;
     // rolling and air resistance
-    const resist = brakeF + 0.012 * Fz + 0.6 * S.CdA * u * u;
+    const resist = brakeF + (0.012 + (D ? 0.14 * (Math.abs(D.toe[0]) + Math.abs(D.toe[1]) + Math.abs(D.toe[2]) + Math.abs(D.toe[3])) : 0)) * Fz + 0.6 * S.CdA * u * u;
     // tyre side forces: the slip of each axle's velocity off its wheels' heading (rolling
     // either way), a soft limit at the grip the drive leaves over
-    const delta = this.steer, cd = Math.cos(delta), sdl = Math.sin(delta);
+    const delta = this.steer + (D ? D.pull * Math.min(1, au / 5) : 0), cd = Math.cos(delta), sdl = Math.sin(delta);
     const wf = w + a * r, wr = w - b * r;
     const fPar = u * cd + wf * sdl, fPerp = -u * sdl + wf * cd;
     const af = Math.atan2(fPerp, Math.max(Math.abs(fPar), 2.2));
@@ -245,6 +249,7 @@ export class Vehicle {
     this.z += (f[1] * u + l[1] * w) * h;
     this.yaw = wrapA(this.yaw + r * h);
     this.collide(col, ox, oz, oyaw, h);
+    this.sys.crash.touch(this);
   }
 
   // keep the body out of the world: three circles along it
@@ -256,7 +261,7 @@ export class Vehicle {
     const f = this.fwd();
     const p = this._p || (this._p = { x: 0, z: 0 });
     // (people and animals round the car are solid too: it stops against them)
-    col.withBodies = true; col.hitBody = null;
+    col.withBodies = true; col.hitBody = null; col.skipCars = true; let hc = null;
     for (const lz of [z0, (z0 + z1) / 2, z1]) {
       const px = this.x + f[0] * lz, pz = this.z + f[1] * lz;
       p.x = px; p.z = pz;
@@ -264,10 +269,10 @@ export class Vehicle {
       const dx = p.x - px, dz = p.z - pz, d = Math.hypot(dx, dz);
       if (d > 1e-4) {
         cx += dx; cz += dz; nHit++;
-        if (d > best) { best = d; bnx = dx / d; bnz = dz / d; hx = px - this.x; hz = pz - this.z; }
+        if (d > best) { best = d; bnx = dx / d; bnz = dz / d; hx = px - this.x; hz = pz - this.z; hc = col.hitCol; }
       }
     }
-    col.withBodies = false;
+    col.withBodies = false; col.skipCars = false;
     const body = col.hitBody;
     col.hitBody = null;
     // water (its banks are walls) and retaining walls (the pad above is no step up)
@@ -307,7 +312,9 @@ export class Vehicle {
       this.u = vx * f2[0] + vz * f2[1];
       this.w = vx * l2[0] + vz * l2[1];
       if (body) this.sys.event('bump', this, -vn, body);
-      else if (-vn > 1.2) this.impact(-vn);
+      else if (-vn > 1.2) {
+        this.impact(-vn); const C = this.sys.crash, o = C.own1(this); C.wall(o, this.x + hx - bnx * R, this.z + hz - bnz * R, bnx, bnz, -vn, wide(hc, bnx, bnz, S));
+      }
     }
   }
   impact(v) {
@@ -358,7 +365,7 @@ export class Vehicle {
 
   // ---------------------------------------------------------------- collider (parked)
   colliders() {
-    const S = this.S, out = this.cols || (this.cols = [{ t: 2, m: 0, veh: this, ax: 0, az: 0, bx: 0, bz: 0, r: 0, y0: 0, y1: 0, x0: 0, x1: 0, z0: 0, z1: 0 }]);
+    const S = this.S, out = this.cols || (this.cols = [{ t: 2, m: 0, veh: this, car: 1, ax: 0, az: 0, bx: 0, bz: 0, r: 0, y0: 0, y1: 0, x0: 0, x1: 0, z0: 0, z1: 0 }]);
     const q = out[0], f = this.fwd(), R = S.hw;
     const za = S.zMin + R, zb = S.zMax - R;
     q.ax = this.x + f[0] * za; q.az = this.z + f[1] * za; q.bx = this.x + f[0] * zb; q.bz = this.z + f[1] * zb;

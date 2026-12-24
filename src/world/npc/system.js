@@ -324,6 +324,7 @@ export class People {
       const sp = V === T.drive ? (V.u || 0) : 0;
       for (let k = 0; k < 4; k++) { const z = S.zMin + r + (S.zMax - S.zMin - 2 * r) * k / 3; add(V.x + fx * z, V.y || 0, V.z + fz * z, r, fx * sp, fz * sp, 'car'); }
     }
+    if (T && T.crash && pl) for (const B of T.crash.B) { const S = B.S, fx = Math.sin(B.yaw), fz = Math.cos(B.yaw), r = S.hw + 0.05; if (Math.abs(B.x - pl.pos.x) < 80 && Math.abs(B.z - pl.pos.z) < 80) for (let k = 0; k < 4; k++) { const z = S.zMin + r + (S.zMax - S.zMin - 2 * r) * k / 3; add(B.x + fx * z, B.y, B.z + fz * z, r, B.vx, B.vz, 'car'); } }
     this.nObst = n;
   }
 
@@ -952,6 +953,8 @@ export class People {
     this.car = null; this.fast.length = 0;
     // (the ones making off from a meet)
     if (T && T.meets) { const P = this.camPos(); for (const L of [T.meets.actors, T.cars]) for (const c of L) if ((c.rush || c.role === 'leave') && c.v > 2 && Math.abs(c.x - P.x) + Math.abs(c.z - P.z) < 80) this.fast.push({ x: c.x, z: c.z, fx: c.fx, fz: c.fz, v: c.v, hw: c.S.hw, len: 2.4 }); }
+    // (.. and the ones knocked about by a crash)
+    if (T && T.crash) for (const B of T.crash.B) { const v = Math.hypot(B.vx, B.vz); if (v > 1.5) this.fast.push({ x: B.x, z: B.z, fx: B.vx / v, fz: B.vz / v, v, hw: B.S.hw + 0.8, len: 2.4 }); }
     if (!d) { if (this.fast.length) this.car = this.fast[0]; return; }
     const sp = Math.abs(d.u || 0);
     if (sp < 0.6) { if (this.fast.length) this.car = this.fast[0]; return; }
