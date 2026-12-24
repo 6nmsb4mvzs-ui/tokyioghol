@@ -2,6 +2,7 @@
 // posters, stickers, graffiti, manhole covers, litter and leaves.
 import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
+import { onceUploaded } from './textures.js';
 import { GOTHIC, MINCHO, LATIN, hText, vText, roundRect } from './signs.js';
 import { AD_LINES, BRANDS, NEON_WORDS, EN_WORDS, TENANTS } from '../world/data.js';
 
@@ -456,5 +457,5 @@ export function buildDecalAtlas(renderer) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.needsUpdate = true;
-  return tex;
+  return onceUploaded(tex);
 }

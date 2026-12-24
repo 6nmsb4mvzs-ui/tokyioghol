@@ -11,6 +11,7 @@ import { RAIL_LINES, SUBWAYS } from '../world/geo.js';
 import { drawGlyphs, GLYPH_ROWS } from './glyphs.js';
 import { drawEmblems, EMBLEM_ROWS } from './emblems.js';
 import { loadOwnSigns } from './ownsigns.js';
+import { onceUploaded } from './textures.js';
 import { THEMES } from '../world/interiors/themes.js';
 import { drawParkSigns } from './parksigns.js';
 import { stationNeighbours } from '../world/transit/boards.js';
@@ -688,5 +689,5 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.needsUpdate = true;
   onProgress && onProgress(1);
-  return { texture: tex, canvas };
+  return { texture: onceUploaded(tex) };
 }

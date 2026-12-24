@@ -10,7 +10,7 @@ import { FIELD } from './world/geo.js';
 import { Collision } from './world/collision.js';
 import { Flora } from './world/flora/flora.js';
 import { World } from './world/world.js';
-import { LAYER_VIEW, LAYER_SHADOW } from './world/visibility.js';
+import { LAYER_VIEW } from './world/visibility.js';
 import { buildWater } from './gfx/water.js';
 import { buildScreens } from './gfx/screens.js';
 import { Sky, TimeOfDay, Lighting } from './gfx/sky.js';
@@ -84,6 +84,9 @@ class Game {
     this.rnd = new Renderer(canvas);
     const r = this.rnd.r;
     if (!r.capabilities.isWebGL2) throw new Error('WebGL 2 is required');
+    // the graphics card was reset (sleep, a driver update): what it held is gone for good, so
+    // the game saves and starts afresh, back at the same place
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); try { this.saveState(); } catch { /* nothing to save yet */ } setTimeout(() => location.reload(), 600); });
     // the clothes, faces and bodies of the people: made in workers while the city is built
     this.closet = new Closet(r, { cap: 200, ...({ ultra: { size: 512, share: 1.1 }, high: { size: 512, share: 0.85 }, medium: { size: 256, share: 0.85 }, low: { size: 256, share: 0.6 } }[this.settings.preset] || { size: 512, share: 0.85 }) });
     this.closet.start();
@@ -117,6 +120,7 @@ class Game {
     await this.progress(0.36, 'Raising buildings…');
     this.collision = new Collision(this.city);
     this.world = new World(this.city, this.scene, this.collision, this.atlas, this.decals);
+    this.world.renderer = this.rnd.r;
     this.flora = this.world.flora = new Flora(this.scene);
     await this.world.buildStatic(P(0.36, 0.86, 'Raising buildings…'));
     await this.progress(0.87, 'Filling the river…');
@@ -126,8 +130,7 @@ class Game {
     this.tod = new TimeOfDay();
     this.lighting = new Lighting(this.scene);
     // the sun's shadow map draws layer 0 plus the meshes the visibility system marks as casters
-    this.lighting.sun.shadow.camera.layers.set(0);
-    this.lighting.sun.shadow.camera.layers.enable(LAYER_SHADOW);
+    this.lighting.shadows.quality(this.settings.preset);
     this.weather = new Weather(this.scene);
     this.input = new Input(canvas);
     // what the player owns and wears (its own save)
@@ -287,12 +290,12 @@ class Game {
     const rt = this.warmRT || (this.warmRT = new THREE.WebGLRenderTarget(4, 4));
     cam.layers.set(31);
     try {
-      r.shadowMap.needsUpdate = true;
+      r.shadowMap.needsUpdate = this.lighting.shadows.far.shadow.needsUpdate = true;
       r.setRenderTarget(rt);
       r.render(this.scene, cam);
     } finally {
       for (let i = 0; i < saved.length; i += 3) { saved[i].layers.mask = saved[i + 1]; saved[i].frustumCulled = saved[i + 2]; }
-      r.shadowMap.needsUpdate = true;   // redraw the real shadow map next frame
+      r.shadowMap.needsUpdate = this.lighting.shadows.far.shadow.needsUpdate = true;   // redraw the real shadow map next frame
     }
   }
 
@@ -324,8 +327,9 @@ class Game {
     const S = this.settings, q = this.rnd.quality;
     const scaleChanged = q.scale !== S.scale;
     q.scale = S.scale; q.shadows = S.shadows; q.reflections = S.reflections; q.bloom = S.bloom; q.lights = Math.round(S.lights);
+    q.ao = S.preset === 'high' || S.preset === 'ultra';
     q.reflScale = S.preset === 'ultra' ? 0.6 : S.preset === 'high' ? 0.5 : 0.35;
-    this.lighting.shadowsEnabled = S.shadows;
+    this.lighting.shadowsEnabled = S.shadows; this.lighting.shadows.quality(S.preset);
     if (scaleChanged) this.rnd.resize();
     this.camera.fov = S.fov; this.camera.updateProjectionMatrix();
     if (this.player) this.player.fovSet = S.fov;
@@ -343,7 +347,7 @@ class Game {
     if (this.ready) {
       // a new light count or shadow setting needs new shader variants: build them now, in
       // the settings menu, rather than as a hitch during play
-      this.lighting.sun.castShadow = S.shadows;
+      this.lighting.shadows.enable(S.shadows);
       this.rnd.r.shadowMap.enabled = S.shadows;
       this.rnd.fadeLights(0);
       this.warmShaders();
@@ -479,7 +483,7 @@ class Game {
     this.camera.getWorldDirection(vd); vd.y = 0; vd.normalize();
     this.world.viewDir = vd;
     { const c = look ? look.at : (this.story && this.story.ahead) || this.camera.position; this.world.update(c.x, c.z, warm ? 1e9 : 4); }
-    this.lighting.update(this.tod, this.weather, this.sky, this.scene, this.player.pos, this.rnd.r);
+    this.lighting.update(this.tod, this.weather, this.sky, this.scene, this.player.pos, this.rnd.r, this.camera);
     // out in a park no shop window or sign lights the ground: what the city throws up into the sky does
     const inPark = this.city.parkAt && this.city.parkAt(this.camera.position.x, this.camera.position.z) ? 1 : 0; this.parkK = warm || this.parkK === undefined ? inPark : this.parkK + (inPark - this.parkK) * Math.min(1, dt * 0.8);
     if (this.parkK > 0.01 && this.tod.night > 0) { const k = this.parkK * this.tod.night, h = this.lighting.hemi; h.intensity *= 1 + 2.6 * k; h.color.lerp(this._glowSky || (this._glowSky = new THREE.Color(0.25, 0.265, 0.33)), 0.6 * k); h.groundColor.lerp(this._glowSky, 0.35 * k); }
@@ -501,6 +505,8 @@ class Game {
     }
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
+    // what the eye and the air make of the picture (gfx/occlusion.js)
+    { const A = this.rnd.pic.air, T = this.tod, up = T.sunDir.y, ov = this.weather.overcast; A.day = (1 - T.night * 0.55) * (1 - (this.interiors.indoorK || 0) * 0.8); A.sun.copy(T.sunDir); A.glow.copy(T.pal.glow).multiplyScalar(0.55 * (1 - T.night) * (1 - ov)); A.haze = up > -0.1 && ov < 0.95 ? 0.0011 + 0.0016 * Math.max(0, 1 - Math.abs(up) * 2.2) : 0; }
     // environment map for glossy surfaces, refreshed when the sky has visibly changed
     this.envT += dt; this.envCheck = (this.envCheck || 0) + dt;
     // a jump in the time of day or the weather (menu, debug keys) is picked up at once
@@ -536,9 +542,10 @@ class Game {
     const fxa = this.audio && this.audio.fx;
     this.perc.level = fxa ? fxa.level : 0;
     this.perc.begin(dt, this.subs.stack.out, this.subs.stack.visual, fxa ? fxa.react : false);
-    this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density);
+    { const sm = this.rnd.r.shadowMap; this.world.vis.update(this.camera, this.player.pos, this.scene.fog.density, sm.enabled && (sm.autoUpdate || sm.needsUpdate) ? this.lighting.shadows : null, this.rnd.mirrors(this.world)); }
+    this.interiors.cull(this.camera, this.world.vis.frustum);
     this.flora.season(this.tod);
-    this.flora.update(this.camera, this.player.pos, this.world.vis.fogCut);
+    this.flora.update(this.camera, this.world.vis.fogCut, this.lighting.shadows);
     // (the room itself: its own lamps, no sun, no rain, no sky)
     if (own) { const c = this._cam1 || (this._cam1 = new THREE.PerspectiveCamera()); c.copy(this.camera, false); if (eye) eye.back(c); c.layers.disable(LAYER_VIEW); this.rnd.second = { cam: c, plane: eye ? eye.plane : null, lights: this.story.lights(), begin: () => { this.roomLight(true); if (eye) { eye.dark(); eye.veil.visible = true; } }, end: () => { this.roomLight(false); if (eye) eye.veil.visible = false; } }; } else this.rnd.second = null;
     if (!own || eye) this.rnd.renderReflection(this.world);

@@ -1028,15 +1028,24 @@ export class MeshBuilder {
     return this;
   }
 
-  toGeometry() {
+  // small: for what is only drawn and never worked on again. The directions of the surfaces take a
+  // byte for each axis (half a degree) instead of four, the triangles two bytes a point.
+  toGeometry(small = false) {
     const g = new THREE.BufferGeometry();
     const n = this.n;
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.nrm.slice(0, n * 3), 3));
+    if (small) {
+      const a = this.nrm, b = new Int8Array(n * 4);
+      for (let i = 0, j = 0, k = 0; i < n; i++, j += 3, k += 4) {
+        const l = 127 / (Math.sqrt(a[j] * a[j] + a[j + 1] * a[j + 1] + a[j + 2] * a[j + 2]) || 1);
+        b[k] = Math.round(a[j] * l); b[k + 1] = Math.round(a[j + 1] * l); b[k + 2] = Math.round(a[j + 2] * l);
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(b, 4, true));
+    } else g.setAttribute('normal', new THREE.BufferAttribute(this.nrm.slice(0, n * 3), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, n * 2), 2));
     g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, n * 4), 4, true));
     g.setAttribute('aData', new THREE.BufferAttribute(this.dat.slice(0, n * 4), 4));
-    g.setIndex(new THREE.BufferAttribute(this.idx.slice(0, this.ni), 1));
+    g.setIndex(new THREE.BufferAttribute(small && n < 65536 ? new Uint16Array(this.idx.subarray(0, this.ni)) : this.idx.slice(0, this.ni), 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
@@ -1045,6 +1054,30 @@ export class MeshBuilder {
 }
 // boxes starting this high above their builder's ground get an underside by default (null: never)
 MeshBuilder.autoBottom = 0.3;
+
+// The triangles of a street's furniture and fittings by how thick they are, the thickest first:
+// seen from some way off, or in the shadow map, the thinnest (rounded edges, screws, labels,
+// wires ...) are a fraction of a pixel, and drawing stops before them. `keep`: runs of the index
+// that must stay together (they count as thick; their new places are written back). Returns how
+// many points belong to the thick ones, to these and the slim ones, and to all.
+const THIN = 0.018, SLIM = 0.05, SHORT = 0.1;
+export function sortBySize(g, keep = null) {
+  const I = g.index.array, P = g.attributes.position.array, nt = I.length / 3, cls = new Uint8Array(nt), n = [0, 0, 0];
+  for (let t = 0, o = 0; t < nt; t++, o += 3) {
+    const a = I[o] * 3, b = I[o + 1] * 3, c = I[o + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], wx = ux - vx, wy = uy - vy, wz = uz - vz;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const l2 = Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, wx * wx + wy * wy + wz * wz), h2 = (x * x + y * y + z * z) / (l2 || 1);
+    cls[t] = h2 < THIN * THIN || l2 < SHORT * SHORT ? 2 : h2 < SLIM * SLIM ? 1 : 0;
+  }
+  if (keep) for (const r of keep) cls.fill(0, r.i0 / 3, r.i1 / 3);
+  for (let t = 0; t < nt; t++) n[cls[t]]++;
+  if (keep) for (const r of keep) { let q = 0; for (let t = 0, e = r.i0 / 3; t < e; t++) if (!cls[t]) q++; r.i1 = q * 3 + r.i1 - r.i0; r.i0 = q * 3; }
+  const out = new I.constructor(I.length), at = [0, n[0] * 3, (n[0] + n[1]) * 3];
+  for (let t = 0, o = 0; t < nt; t++, o += 3) { const k = cls[t], w = at[k]; at[k] = w + 3; out[w] = I[o]; out[w + 1] = I[o + 1]; out[w + 2] = I[o + 2]; }
+  g.index.array = out;
+  return [n[0] * 3, (n[0] + n[1]) * 3, nt * 3];
+}
 
 // Split an indexed geometry into square cells (by triangle centroid in x/z) so each part can be
 // culled on its own. Returns [{ key, i, j, geometry }]; attributes keep their types.

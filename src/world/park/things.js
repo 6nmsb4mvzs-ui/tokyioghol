@@ -2,6 +2,7 @@
 // guitars and boxes to drum on, a speaker, boards, rackets, cameras. One instanced mesh of the
 // city material per kind; parts painted with .alpha(0.9) take the colour of the instance.
 import * as THREE from 'three';
+import { LAYER_SHADOW_FAR } from '../../gfx/shadows.js';
 import { MeshBuilder } from '../../gfx/builder.js';
 import { L } from '../../gfx/textures.js';
 import { makeCityMaterial } from '../../gfx/materials.js';
@@ -84,7 +85,7 @@ export class Things {
     const mat = material();
     for (const k of KINDS) {
       const [n, sh, f] = T[k], mb = new MeshBuilder(2048); f(mb); const I = new THREE.InstancedMesh(mb.toGeometry(), mat, n); I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); I.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      I.frustumCulled = false; I.matrixAutoUpdate = false; I.count = 0; I.visible = false; I.castShadow = !!sh; I.receiveShadow = true; I.max = n; I.k = 0; this.I[k] = I; this.group.add(I);
+      I.frustumCulled = false; I.matrixAutoUpdate = false; I.count = 0; I.visible = false; I.castShadow = !!sh; if (sh) I.layers.enable(LAYER_SHADOW_FAR); I.receiveShadow = true; I.max = n; I.k = 0; this.I[k] = I; this.group.add(I);
     }
     scene.add(this.group);
   }

@@ -1,6 +1,7 @@
 // Sky dome (gradient, sun, moon, stars, clouds, distant mountain), the time-of-day
 // model and the lighting it drives.
 import * as THREE from 'three';
+import { SunShadows } from './shadows.js';
 import { U } from './materials.js';
 import { clamp, smoothstep, lerp } from '../core/rng.js';
 import { sunHours } from '../world/climate.js';
@@ -202,34 +203,27 @@ export class Lighting {
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
     scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const sc = this.sun.shadow.camera;
-    sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 10; sc.far = 900;
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.6;
     scene.add(this.sun);
     scene.add(this.sun.target);
+    this.shadows = new SunShadows(scene, this.sun);
     this.fogColor = new THREE.Color();
   }
-  update(tod, weather, sky, scene, focus, renderer) {
+  update(tod, weather, sky, scene, focus, renderer, camera) {
     const p = tod.pal;
     const ov = weather.overcast;
     const day = 1 - tod.night;
     // sun or moon as the key light
     const useMoon = tod.sunDir.y < 0.02;
     const dir = useMoon ? tod.moonDir : tod.sunDir;
-    const D = 600;
-    this.sun.position.set(focus.x + dir.x * D, focus.y + Math.max(0.08, dir.y) * D, focus.z + dir.z * D);
-    this.sun.target.position.copy(focus);
-    // snap to texels to avoid shimmering
     const sunI = useMoon ? 0.22 * smoothstep(0.0, 0.25, tod.moonDir.y) * (1 - ov * 0.85) : 3.2 * smoothstep(-0.02, 0.12, tod.sunDir.y) * (1 - ov * 0.75);
     this.sun.intensity = sunI;
     if (useMoon) this.sun.color.set('#9fb4ff').convertSRGBToLinear(); else this.sun.color.copy(p.sun);
     // castShadow is part of the shader program key: keep it fixed and only stop refreshing
-    // the shadow map while the key light is too weak to cast a visible shadow
-    this.sun.castShadow = this.shadowsEnabled !== false;
-    if (renderer) renderer.shadowMap.autoUpdate = sunI > 0.05 || !this.shadowMapReady;
+    // the shadow maps while the key light is too weak to cast a visible shadow
+    const cast = this.shadowsEnabled !== false, on = sunI > 0.05 || !this.shadowMapReady;
+    if (this.sun.castShadow !== cast) this.shadows.enable(cast);
+    if (renderer) renderer.shadowMap.autoUpdate = on;
+    this.shadows.update(dir, focus, camera, on && cast);
     this.shadowMapReady = true;
     // ambient
     const K = this._c || (this._c = { grey: new THREE.Color(0.32, 0.34, 0.38), rain: new THREE.Color(), night: new THREE.Color('#2a2236').convertSRGBToLinear(), zen: new THREE.Color() });

@@ -3,11 +3,12 @@
 //
 // The city is divided into cells (one per 80 m chunk, plus cells for the landmark parks, the
 // railway, the outer city and the far-LOD groups). Each managed mesh is an entry of a cell and
-// carries three layer bits that are recomputed every frame:
+// carries four layer bits that are recomputed every frame:
 //   view    (LAYER_VIEW)    in the view frustum, inside its distance range, not occluded
-//   shadow  (LAYER_SHADOW)  close enough to the player to cast into the shadow map
+//   shadow  (LAYER_SHADOW, LAYER_SHADOW_FAR)  stands where it throws a shadow into the sun's
+//                           near or far shadow map (gfx/shadows.js)
 //   reflect (LAYER_REFLECT) flagged reflective and visible
-// The main camera renders layers 0 + view, the sun's shadow camera layers 0 + shadow and the
+// The main camera renders layers 0 + view, the sun's shadow cameras layers 0 + shadow and the
 // reflection camera the reflect layer, so a building behind the camera still casts its shadow
 // in front of it, and nothing ever needs a shader change.
 //
@@ -26,34 +27,36 @@
 // next to) a volume; an occluder box that contains the camera is ignored, so the walls of the
 // building the player is in never hide the rest of the city.
 import * as THREE from 'three';
+import { LAYER_SHADOW, LAYER_SHADOW_FAR, casts } from '../gfx/shadows.js';
 
 export const LAYER_REFLECT = 1;
 export const LAYER_VIEW = 2;
-export const LAYER_SHADOW = 3;
-const BV = 1 << LAYER_VIEW, BS = 1 << LAYER_SHADOW, BR = 1 << LAYER_REFLECT;
+const BV = 1 << LAYER_VIEW, BS = 1 << LAYER_SHADOW, BF = 1 << LAYER_SHADOW_FAR, BR = 1 << LAYER_REFLECT;
 
 // distance ranges (metres) per graphics preset
 const RANGES = {
-// (the sun's shadow map covers +-110 m around the player: shadow ranges reach past its corners
-// so no shadow ever appears or disappears inside it)
-  low:    { hq: 360, fine: 200, marks: 300, shadow: 180, fineShadow: 150, detailShadow: 160, closeShadow: 160, refl: 300, occ: 200 },
-  medium: { hq: 440, fine: 260, marks: 360, shadow: 190, fineShadow: 160, detailShadow: 165, closeShadow: 165, refl: 380, occ: 230 },
-  high:   { hq: 520, fine: 330, marks: 430, shadow: 200, fineShadow: 160, detailShadow: 170, closeShadow: 170, refl: 450, occ: 260 },
-  ultra:  { hq: 700, fine: 450, marks: 540, shadow: 240, fineShadow: 170, detailShadow: 180, closeShadow: 180, refl: 600, occ: 300 },
+// (shadows: how far from the player fine things still throw one into the coarse far map)
+  low:    { thin: 45, slim: 130, hq: 360, fine: 200, marks: 300, shadow: 1e9, fineShadow: 90, detailShadow: 80, closeShadow: 60, refl: 300, occ: 200 },
+  medium: { thin: 60, slim: 180, hq: 440, fine: 260, marks: 360, shadow: 1e9, fineShadow: 90, detailShadow: 80, closeShadow: 60, refl: 380, occ: 230 },
+  high:   { thin: 75, slim: 260, hq: 520, fine: 330, marks: 430, shadow: 1e9, fineShadow: 90, detailShadow: 105, closeShadow: 60, refl: 450, occ: 260 },
+  ultra:  { thin: 100, slim: 400, hq: 700, fine: 450, marks: 540, shadow: 1e9, fineShadow: 90, detailShadow: 170, closeShadow: 60, refl: 600, occ: 300 },
 };
+// thin, slim: beyond these the thinnest parts of the near streets are far less than a pixel
 const HYST = 40;        // LOD switch hysteresis
 const NO_OCC = 30;      // never occlusion-cull within this distance
+const EMPTY = new THREE.Box3();
 
 export class Visibility {
   constructor() {
-    this.cells = [];
+    this.cells = []; this.boxes = new Float32Array(6 * 4096); this.live = []; this._idle = []; this.frame = 0;
     this.cellById = new Map();
     this.groups = [];
     this.interiors = [];
+    this.batches = [];      // the large buffers of batches.js
     this.frustum = new THREE.Frustum();
     this.pm = new THREE.Matrix4();
     this.occ = new OcclusionBuffer(160, 90);
-    this.R = { ...RANGES.high };
+    this.setQuality('high', 240);
     this.enabled = true;
     this.occlusion = true;
     this.fogCut = Infinity;
@@ -71,12 +74,20 @@ export class Visibility {
   cell(id, group = null) {
     let c = this.cellById.get(id);
     if (!c) {
-      c = { id, box: new THREE.Box3(), base: new THREE.Box3(), entries: [], occ: null, group, d: 0, fd: 0, view: false, occluded: false };
+      c = { id, box: new THREE.Box3(), base: new THREE.Box3(), entries: [], occ: null, group, d: 0, fd: 0, sn: false, sf: false, view: false, occluded: false, k: this.cells.length, f: 0 };
       this.cellById.set(id, c);
       this.cells.push(c);
+      if (c.k * 6 >= this.boxes.length) { const B = new Float32Array(this.boxes.length * 2); B.set(this.boxes); this.boxes = B; }
+      this.place(c);
       if (group) group.cells.push(c);
     }
     return c;
+  }
+  // the cells' boxes once more, side by side: every frame looks at all of them, and gathering
+  // them from thousands of objects all over the memory takes longer than the sums themselves
+  place(c) {
+    const B = this.boxes, o = c.k * 6, b = c.entries.length ? c.box : EMPTY;
+    B[o] = b.min.x; B[o + 1] = b.min.y; B[o + 2] = b.min.z; B[o + 3] = b.max.x; B[o + 4] = b.max.y; B[o + 5] = b.max.z;
   }
   group(box) {
     const g = { box: box.clone(), hq: true, cells: [] };
@@ -84,26 +95,28 @@ export class Visibility {
     return g;
   }
 
-  // opts: { maxD, shadowD, reflect, tier: 'hq' | 'lod', flat, pad, base }
+  // opts: { maxD, shadowD, reflect, tier: 'hq' | 'lod', flat, pad, base, cuts }
   add(cellId, mesh, opts = {}) {
     if (!mesh) return null;
     const c = typeof cellId === 'object' ? cellId : this.cell(cellId);
-    const g = mesh.geometry;
-    if (!g.boundingBox) g.computeBoundingBox();
-    const box = g.boundingBox.clone();
+    // (a piece of one of the large buffers, batches.js, or a mesh of its own)
+    const slot = mesh.batch ? mesh : null, g = mesh.geometry;
+    if (!slot && !g.boundingBox) g.computeBoundingBox();
+    const box = (slot ? slot.box : g.boundingBox).clone();
     if (opts.pad) box.expandByScalar(opts.pad);
     const e = {
-      mesh, box, cell: c,
+      mesh: slot ? null : mesh, slot, box, cell: c,
       maxD: opts.maxD ?? Infinity, shadowD: mesh.castShadow ? (opts.shadowD ?? 0) : 0,
       reflect: !!opts.reflect, tier: opts.tier || null, flat: !!opts.flat, interior: opts.interior || null,
-      range: opts.range || null,
+      cuts: opts.cuts || null, nView: 0, nShadow: 0,
     };
-    mesh.castShadow = !!e.shadowD;
-    mesh.layers.mask = 0;
-    mesh.visible = false;
+    // (triangles sorted by size, builder.js sortBySize: how many of them are worth drawing)
+    if (e.cuts) { const D = g.drawRange; mesh.onBeforeRender = () => { D.count = e.nView; }; mesh.onBeforeShadow = (r, o, cam, sun) => { D.count = sun.isFar ? e.cuts[0] : e.nShadow; }; }
+    if (!slot) { mesh.castShadow = !!e.shadowD; mesh.layers.mask = 0; mesh.visible = false; }
     c.entries.push(e);
     c.box.union(box);
     if (opts.base !== false) c.base.union(box);
+    this.place(c);
     return e;
   }
   remove(e) {
@@ -113,6 +126,7 @@ export class Visibility {
     if (i >= 0) c.entries.splice(i, 1);
     c.box.copy(c.base);
     for (const o of c.entries) c.box.union(o.box);
+    this.place(c);
   }
   // building shells of a cell used as occluders: Float32Array of boxes (x0,y0,z0,x1,y1,z1)
   setOccluders(cellId, boxes) { this.cell(cellId).occ = boxes; }
@@ -123,57 +137,66 @@ export class Visibility {
   }
 
   // ---------------------------------------------------------------- per frame
-  update(camera, focus, fogDensity) {
+  // sun: the shadow maps drawn this frame (gfx/shadows.js; null: none is); mirror: whether the wet
+  // streets or a lake mirror anything
+  update(camera, focus, fogDensity, sun = null, mirror = true) {
     const t0 = performance.now();
     const R = this.R, st = this.stats;
-    const cp = camera.position;
+    const cp = camera.position, px = cp.x, py = cp.y, pz = cp.z, fx = focus.x, fz = focus.z;
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);
+    const F = planes(this.frustum, this._fp || (this._fp = new Float64Array(24)));
+    const SH = sun && sun.near.on ? sun.near.a : null, FH = sun && sun.wide.on ? sun.wide.a : null;
     // beyond this the exp2 fog is opaque (99.99 %)
     this.fogCut = fogDensity > 0 ? Math.max(600, 3.0 / fogDensity) : Infinity;
-    st.inView = st.occluded = st.flatOccluded = st.lod = st.hq = 0;
-    st.cells = 0;
-    for (const c of this.cells) if (c.entries.length) st.cells++;
+    st.inView = st.occluded = st.flatOccluded = st.lod = st.hq = st.cells = 0;
     // LOD groups: switch by horizontal distance, with hysteresis
     for (const g of this.groups) {
-      const d = xzDist(g.box, cp.x, cp.z);
+      const d = xzDist(g.box, px, pz);
       if (g.hq && d > R.hq + HYST) g.hq = false;
       else if (!g.hq && d < R.hq) g.hq = true;
       if (g.hq) st.hq++; else st.lod++;
     }
+    for (const b of this.batches) b.clear();
+    // which cells matter at all this frame: in the picture, throwing a shadow into it, or
+    // close enough to be mirrored. All the others are done with here.
+    const was = this.live, live = this.live = this._idle; live.length = 0; this._idle = was;
+    const refl = mirror ? R.refl : -1, B = this.boxes, frame = ++this.frame, all = !this.enabled, cut = this.fogCut;
+    for (let k = 0, o = 0, n = this.cells.length; k < n; k++, o += 6) {
+      const x0 = B[o], y0 = B[o + 1], z0 = B[o + 2], x1 = B[o + 3], y1 = B[o + 4], z1 = B[o + 5];
+      const ax = Math.max(x0 - px, 0, px - x1), ay = Math.max(y0 - py, 0, py - y1), az = Math.max(z0 - pz, 0, pz - z1);
+      const d = Math.sqrt(ax * ax + ay * ay + az * az), view = all || (d < cut && inside(F, x0, y0, z0, x1, y1, z1));
+      const sn = SH !== null && casts(SH, x0, y0, z0, x1, y1, z1), sf = FH !== null && casts(FH, x0, y0, z0, x1, y1, z1);
+      if (view || sn || sf || d < refl) {
+        const c = this.cells[k]; c.d = d; c.view = view; c.occluded = false; c.sn = sn; c.sf = sf; c.f = frame; live.push(c);
+        if (sn || sf) { const bx = Math.max(x0 - fx, 0, fx - x1), bz = Math.max(z0 - fz, 0, fz - z1); c.fd = Math.sqrt(bx * bx + bz * bz); }
+      }
+    }
+    st.cells = live.length;
+    for (const c of was) if (c.f !== frame) { c.view = false; for (const e of c.entries) if (e.mesh) { e.mesh.layers.mask = 0; e.mesh.visible = false; } }
     // occlusion buffer from nearby building shells
     const occOn = this.enabled && this.occlusion;
     if (occOn) {
+      const t1 = performance.now();
       this.occ.begin(camera);
       let n = 0;
-      for (const c of this.cells) {
-        if (!c.occ || !c.entries.length) continue;
-        const d = boxDist(c.box, cp.x, cp.y, cp.z);
-        if (d > R.occ || !this.frustum.intersectsBox(c.box)) continue;
-        n += this.occ.drawBoxes(c.occ);
-      }
+      for (const c of live) if (c.occ && c.view && c.d <= R.occ) n += this.occ.drawBoxes(c.occ);
       // the walls of the room the camera is in (interiors), when there is one
       if (this.extraOcc) n += this.occ.drawBoxes(this.extraOcc);
       this.occ.finish();
       st.occluders = n;
-      st.rasterMs = performance.now() - t0;
+      st.rasterMs = performance.now() - t1;
     }
-    for (const c of this.cells) {
-      if (!c.entries.length) continue;
-      const d = boxDist(c.box, cp.x, cp.y, cp.z);
-      c.d = d;
-      c.fd = xzDist(c.box, focus.x, focus.z);
-      let view = this.enabled ? d < this.fogCut && this.frustum.intersectsBox(c.box) : true;
-      let occluded = false;
-      if (view && occOn && d > NO_OCC && this.occ.occluded(c.box)) { occluded = true; view = false; st.occluded++; }
-      if (view) st.inView++;
-      c.view = view; c.occluded = occluded;
-      for (const e of c.entries) this.updateEntry(e, c, view, occOn, cp);
+    for (const c of live) {
+      if (c.view && occOn && c.d > NO_OCC && this.occ.occluded(c.box)) { c.occluded = true; c.view = false; st.occluded++; }
+      if (c.view) st.inView++;
+      for (const e of c.entries) this.updateEntry(e, c, c.view, occOn, cp, refl);
     }
+    for (const b of this.batches) b.ready(BV, BS, BF, BR);
     st.ms = performance.now() - t0;
   }
 
-  updateEntry(e, c, cellView, occOn, cp) {
+  updateEntry(e, c, cellView, occOn, cp, reflD) {
     const R = this.R;
     const d = c.d;
     let exists = d <= rangeOf(e, R);
@@ -184,13 +207,28 @@ export class Visibility {
       const ed = boxDist(e.box, cp.x, cp.y, cp.z);
       if (ed > NO_OCC && this.occ.occluded(e.box)) { view = false; this.stats.flatOccluded++; }
     }
-    const shadow = exists && !!e.shadowD && c.fd < shadowRangeOf(e, R);
-    const refl = e.reflect && exists && d < R.refl;
-    const mask = (view ? BV : 0) | (shadow ? BS : 0) | (refl ? BR : 0);
+    const thr = exists && !!e.shadowD, shadow = thr && c.sn, far = thr && c.sf && c.fd < shadowRangeOf(e, R);
+    const refl = e.reflect && exists && d < reflD;
+    const S = e.slot;
+    if (S) {
+      if (view) { S.d = d; S.batch.view.p.push(S); }
+      if (shadow) S.batch.shadow.p.push(S);
+      if (far) S.batch.far.p.push(S);
+      if (refl) S.batch.mirror.p.push(S);
+      return;
+    }
+    if (e.cuts) { e.nView = e.cuts[d > R.thin ? d > R.slim ? 0 : 1 : 2]; e.nShadow = e.cuts[c.fd > 12 ? 1 : 2]; }
+    const mask = (view ? BV : 0) | (shadow ? BS : 0) | (far ? BF : 0) | (refl ? BR : 0);
     const m = e.mesh;
     m.layers.mask = mask;
     m.visible = mask !== 0;
   }
+}
+
+function planes(f, o) { for (let i = 0; i < 6; i++) { const p = f.planes[i]; o[i * 4] = p.normal.x; o[i * 4 + 1] = p.normal.y; o[i * 4 + 2] = p.normal.z; o[i * 4 + 3] = p.constant; } return o; }
+function inside(F, x0, y0, z0, x1, y1, z1) {
+  for (let i = 0; i < 24; i += 4) { const a = F[i], b = F[i + 1], c = F[i + 2]; if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + F[i + 3] < 0) return false; }
+  return true;
 }
 
 // named ranges: entries store either a number or a key into the preset table

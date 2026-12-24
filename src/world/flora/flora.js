@@ -12,7 +12,8 @@ import { L } from '../../gfx/textures.js';
 import { GRID, FAR, leafTexture, farTexture, C } from './atlas.js';
 import { SPECIES, PLANTS, growTree, farTree, K } from './grow.js';
 import { PAL, NPAL, paletteData, groundOf } from './season.js';
-import { LAYER_VIEW, LAYER_SHADOW, LAYER_REFLECT } from '../visibility.js';
+import { LAYER_VIEW, LAYER_REFLECT } from '../visibility.js';
+import { LAYER_SHADOW, LAYER_SHADOW_FAR, castsRound } from '../../gfx/shadows.js';
 import { yearDay } from '../climate.js';
 
 export const FU = {
@@ -126,7 +127,7 @@ function patch(shader, depth) {
     .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); if ( pointLight.decay > 2.001 ) directLight.color = vec3( 0.0 );')
       // where one spray of leaves passes through another its shadow would end in a ruled line:
       // every painted leaf stands a little nearer to the sun or further off, so it ends leaf by leaf
-      .replace('vDirectionalShadowCoord[ i ] )', 'vDirectionalShadowCoord[ i ] + vec4( 0.0, 0.0, ( lt4.g - 0.5 ) * 0.0016, 0.0 ) )'));
+      .replace('sunShade( 0.0 )', 'sunShade( ( 0.5 - lt4.g ) * 1.4 )'));
 }
 void INDOOR_DECAY;
 
@@ -189,14 +190,14 @@ export class Flora {
     this.stats = { plants: 0, near: 0, mid: 0, far: 0, shadow: 0, ms: 0 };
     // per shape and level a mesh for the view and one for the shadows
     this.view = []; this.shad = []; this.keep = [];
-    B.shapes.forEach((s, i) => { const G = s.lods.map(toGeometry); this.view.push(G.map((g, l) => this.mesh(g, s, i, l, false))); this.shad.push(s.tree ? [null, this.mesh(G[1], s, i, 1, true), this.mesh(G[2], s, i, 2, true)] : [null, this.mesh(G[1], s, i, 1, true)]); });
+    B.shapes.forEach((s, i) => { const G = s.lods.map(toGeometry); this.view.push(G.map((g, l) => this.mesh(g, s, i, l, false))); this.shad.push(s.tree ? [null, this.mesh(G[1], s, i, 1, LAYER_SHADOW), this.mesh(G[2], s, i, 2, LAYER_SHADOW_FAR)] : [null, this.mesh(G[1], s, i, 1, true)]); });
     this.V = new THREE.Vector3();
   }
   mesh(g, s, i, l, shadow) {
     const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const n in g.attributes) q.setAttribute(n, g.attributes[n]);
     q.instanceCount = 0; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     const m = new THREE.Mesh(q, this.mats.m); m.name = 'flora:' + s.name + i + '/' + l; m.frustumCulled = false; m.matrixAutoUpdate = false; m.raycast = () => {}; m.customDepthMaterial = this.mats.d;
-    m.castShadow = shadow; m.receiveShadow = !shadow && !(s.tree && l === 2); m.visible = false; m.layers.set(shadow ? LAYER_SHADOW : LAYER_VIEW); if (!shadow && l > 0 && s.tree) m.layers.enable(LAYER_REFLECT);
+    m.castShadow = !!shadow; m.receiveShadow = !shadow && !(s.tree && l === 2); m.visible = false; m.layers.set(shadow || LAYER_VIEW); if (!shadow && l > 0 && s.tree) m.layers.enable(LAYER_REFLECT);
     this.group.add(m); return { m, g: q, cap: 0, n: 0, a: null, b: null };
   }
   setQuality(preset) { this.q = NEAR[preset] || 1; this.dirty = true; }
@@ -219,22 +220,23 @@ export class Flora {
     const o = e.n++ * 4, A = e.a.array, B = e.b.array;
     A[o] = p[i]; A[o + 1] = p[i + 1]; A[o + 2] = p[i + 2]; A[o + 3] = p[i + 3]; B[o] = p[i + 4]; B[o + 1] = p[i + 5]; B[o + 2] = p[i + 6]; B[o + 3] = 0;
   }
-  update(camera, focus, fogCut = 1e9) {
-    const c = camera.position, d = camera.getWorldDirection(this.V), L0 = this.last;
-    if (!this.dirty && L0 && Math.abs(L0.fov - camera.fov) < 1.5 && (L0.x - c.x) ** 2 + (L0.y - c.y) ** 2 + (L0.z - c.z) ** 2 < 2.2 && L0.dx * d.x + L0.dy * d.y + L0.dz * d.z > 0.9975) return;
-    this.last = { x: c.x, y: c.y, z: c.z, dx: d.x, dy: d.y, dz: d.z, fov: camera.fov }; this.dirty = false;
+  // sun: the blocks of space its two shadow maps look at (gfx/shadows.js)
+  update(camera, fogCut, sun) {
+    const c = camera.position, d = camera.getWorldDirection(this.V), L0 = this.last, N = sun.near.a, W = sun.wide.a;
+    if (!this.dirty && L0 && Math.abs(L0.fov - camera.fov) < 1.5 && (L0.x - c.x) ** 2 + (L0.y - c.y) ** 2 + (L0.z - c.z) ** 2 < 2.2 && L0.sx * W[8] + L0.sy * W[9] + L0.sz * W[10] > 0.9999 && L0.dx * d.x + L0.dy * d.y + L0.dz * d.z > 0.9975) return;
+    this.last = { x: c.x, y: c.y, z: c.z, dx: d.x, dy: d.y, dz: d.z, fov: camera.fov, sx: W[8], sy: W[9], sz: W[10] }; this.dirty = false;
     const t0 = performance.now(), S = book().shapes, q = this.q, st = this.stats; st.near = st.mid = st.far = st.shadow = 0;
     for (const v of this.view) for (const e of v) e.n = 0;
     for (const v of this.shad) for (const e of v) if (e) e.n = 0;
     // the view as a cone round its axis (a little wider: the lists stay good while the head turns)
     const fv = camera.fov * Math.PI / 360, ha = Math.atan(Math.hypot(Math.tan(fv), Math.tan(fv) * camera.aspect)) + 0.09, sinA = Math.sin(ha), cosA = Math.cos(ha);
-    const near2 = (34 * q) ** 2, mid = 120 * q, sh = 118, fx = focus.x, fz = focus.z;
+    const near2 = (34 * q) ** 2, mid = 120 * q;
     for (const b of this.batches) {
       const X = b.x - c.x, Y = b.y - c.y, Z = b.z - c.z, D2 = X * X + Y * Y + Z * Z, D = Math.sqrt(D2);
       const along = X * d.x + Y * d.y + Z * d.z, perp = Math.sqrt(Math.max(0, D2 - along * along));
       const seen = D < b.r + 6 || (ha > 1.45 ? along > -b.r : perp * cosA - along * sinA < b.r + 4 && along > -b.r) && D - b.r < fogCut;
-      const cast = Math.hypot(b.x - fx, b.z - fz) - b.r < sh;
-      if (!seen && !cast) continue;
+      const cast = castsRound(N, b.x, b.y, b.z, b.r + 6), wide = castsRound(W, b.x, b.y, b.z, b.r + 6);
+      if (!seen && !cast && !wide) continue;
       for (const [id, p] of b.m) {
         const s = S[id], v = this.view[id], w = this.shad[id], md = s.d * q;
         if (!s.tree && D - b.r > md) continue;
@@ -244,7 +246,8 @@ export class Flora {
           if (s.tree) {
             const k = p[i + 7] / 9, kk = k * k;
             if (seen) { if (e2 < near2 * kk) { this.push(v[0], p, i); st.near++; } else if (e2 < mid * mid * kk) { this.push(v[1], p, i); st.mid++; } else { this.push(v[2], p, i); st.far++; } }
-            if (cast) { const a = p[i] - fx, g = p[i + 2] - fz, f2 = a * a + g * g; if (f2 < sh * sh) { this.push(w[f2 < 46 * 46 ? 1 : 2], p, i); st.shadow++; } }
+            const H = p[i + 7]; if (cast && castsRound(N, p[i], p[i + 1] + H * 0.5, p[i + 2], H * 0.6 + 5)) { this.push(w[1], p, i); st.shadow++; }
+            if (wide && castsRound(W, p[i], p[i + 1] + H * 0.5, p[i + 2], H * 0.6)) { this.push(w[2], p, i); st.shadow++; }
           } else {
             if (e2 > md * md) continue;
             if (seen) { if (e2 < md * md * 0.11) { this.push(v[0], p, i); st.near++; } else { this.push(v[1], p, i); st.mid++; } }

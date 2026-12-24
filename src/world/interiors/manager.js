@@ -459,6 +459,25 @@ export class Interiors {
     this.open.add(v);
     v.rt.used = performance.now();
   }
+  // Open rooms on a street are only seen through their front: from behind it, or outside the
+  // picture, they need not be drawn. (Rooms with windows to other sides, and those off a hall
+  // or on another floor, are left alone.)
+  cull(cam, frustum) {
+    const p = cam.position;
+    for (const v of this.open) {
+      const B = this.built.get(v.id); if (!B) continue;
+      let on = true;
+      if (v !== this.inside && !(this.ride && (v === this.ride.from || v === this.ride.dest))) {
+        const b = v.box, R = B.bounds || (B.bounds = new THREE.Box3(new THREE.Vector3(b.x0 - 1.5, b.y0 - 1, b.z0 - 1.5), new THREE.Vector3(b.x1 + 1.5, b.y1 + 1, b.z1 + 1.5)));
+        on = frustum.intersectsBox(R);
+        if (on && v.plug && !v.indoor && !v.floor) {
+          if (B.front === undefined) B.front = !(v.wins || []).some((w) => !w.shut && w.w !== 'f');
+          if (B.front && v.F.local(p.x, p.z)[1] < -0.6 && !(p.x > R.min.x && p.x < R.max.x && p.z > R.min.z && p.z < R.max.z)) on = false;
+        }
+      }
+      B.group.visible = on;
+    }
+  }
   // the hall's copy of a room's door, shown while the room itself is not there
   standIn(v, on) {
     const h = v.hallV && this.built.get(v.hallV.id), G = h && h.stand && h.stand.get(v.id);

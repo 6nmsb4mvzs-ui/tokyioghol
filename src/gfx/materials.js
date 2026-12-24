@@ -1,5 +1,6 @@
 // Shared materials: the whole city renders with a handful of programs that all
 // read the same global uniforms (time of day, wetness, reflections ...).
+import './shadows.js';
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 import { skinLight, hairLight } from './skinlight.js';

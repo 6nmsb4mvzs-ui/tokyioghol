@@ -198,6 +198,8 @@ export class ParkMap {
     for (const s of this.streams) for (const p of s.pts) shore(p[0] - s.w, p[1] - s.w, p[0] + s.w, p[1] + s.w, (x, z) => (Math.hypot(x - p[0], z - p[1]) < s.w * 0.5 + 0.9 ? 1 - smoothstep(0.1, 0.3, this.y(x, z) - p[2]) : 0));
     return { a, b, w: this.tx, h: this.tz };
   }
+  // (what only the building of the park needed)
+  release() { this.hill = this.keep = this.pin = this.wear = this.gravel = this.moss = null; }
   heights16() { return { data: this.h, w: this.nx + 1, h: this.nz + 1 }; }
   // the mesh, tile by tile: f({ pos, nor, uv, idx }) for every 64 m
   tiles(f, T = 16) {

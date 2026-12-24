@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { U, INDOOR_DECAY } from './materials.js';
 import { LAYER_REFLECT } from '../world/world.js';
+import { ScenePicture } from './occlusion.js';
 import { GRADE_UNIFORMS, GRADE_VERT, GRADE_FRAG, TrailPass } from './perception.js';
 
 // the colour grade, which is also the perception pass (see perception.js)
@@ -29,14 +30,14 @@ export class Renderer {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.localClippingEnabled = false;
     this.r = r;
-    this.quality = { scale: 1, reflections: true, shadows: true, bloom: true, lights: 10, reflScale: 0.5 };
+    this.quality = { scale: 1, reflections: true, shadows: true, bloom: true, ao: true, lights: 10, reflScale: 0.5 };
     // reflections keep only what is above the street surface
     this.reflPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.18);
     this.reflCam = new THREE.PerspectiveCamera();
-    this.reflCam.layers.set(LAYER_REFLECT);
+    this.reflCam.layers.set(LAYER_REFLECT); this.reflCam.isMirror = true;
     this.reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 0 });
     this.reflRT.texture.generateMipmaps = false;
     this.dummyRefl = new THREE.DataTexture(new Uint8Array([10, 12, 18, 255]), 1, 1);
@@ -49,9 +50,9 @@ export class Renderer {
   init(scene, camera) {
     this.scene = scene; this.camera = camera;
     const size = this.r.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(this.r, rt);
-    this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { if (this.second) this.twice(r, b, this.second); else one(r, w, b, dt, mask); }; }
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.composer = new EffectComposer(this.r, rt); this.pic = new ScenePicture(size.x, size.y);
+    this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { const P = this.pic.rt, S = this.second; if (S) this.twice(r, P, S); else one(r, w, P, dt, mask); this.pic.finish(r, S ? S.cam : camera, b, dt, !!S); }; }
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.34, 0.36, 1.0);
     // (a pin-point glint on a car or a chain must not light up the whole picture; in a scene, calm: nor a sign close by)
@@ -83,6 +84,7 @@ export class Renderer {
       this.composer.setPixelRatio(1);
       this.composer.setSize(size.x, size.y);
       this.bloom.setSize(size.x / 2, size.y / 2);
+      this.pic.setSize(size.x, size.y);
     }
     this.reflRT.setSize(Math.max(16, Math.floor(size.x * this.quality.reflScale)), Math.max(16, Math.floor(size.y * this.quality.reflScale)));
     if (this.camera) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
@@ -173,17 +175,22 @@ export class Renderer {
     if (best >= 70) return null; o.f = Math.min(1, (70 - best) / 25); return o;
   }
 
-  renderReflection(world) {
-    // dry streets reflect nothing: skip the whole pass
-    // (also off below street level: the oblique clip needs the camera above the plane)
-    const cam = this.camera, rc = this.reflCam;
+  // whether anything is mirrored this frame: dry streets reflect nothing, and then the whole pass is
+  // skipped (also below street level: the oblique clip needs the camera above the plane)
+  mirrors(world) {
+    const cam = this.camera, M = this._mir || (this._mir = {});
     // the mirror plane is the street surface under the camera (the city is not flat: on a
     // slope the reflections are approximate, which wet asphalt hides well)
     const T = world && world.city && world.city.terrain;
     let y0 = T ? Math.round(T.s(cam.position.x, cam.position.z) * 4) / 4 : 0;
     // by a park's lake the mirror lies on the water, in any weather
     const lake = this.quality.reflections ? this.lakeNear(world, cam) : null, wet = U.uWet.value >= 0.03; if (lake) y0 = lake.y - 0.18;
-    if (!this.quality.reflections || (!wet && !lake) || cam.position.y < y0 + 0.4) { U.uReflOn.value = 0; U.uReflP.value = 0; return; }
+    M.y0 = y0; M.lake = lake; M.wet = wet; return (M.on = this.quality.reflections && (wet || !!lake) && cam.position.y >= y0 + 0.4);
+  }
+
+  renderReflection() {
+    const cam = this.camera, rc = this.reflCam, { y0, lake, wet, on } = this._mir;
+    if (!on) { U.uReflOn.value = 0; U.uReflP.value = 0; return; }
     rc.copy(cam, false);
     rc.layers.set(LAYER_REFLECT);
     this.reflPlane.constant = -(y0 + 0.18);
@@ -224,7 +231,6 @@ export class Renderer {
     r.shadowMap.autoUpdate = sm;
     U.uRefl.value = this.reflRT.texture;
     U.uReflOn.value = wet ? 1 : 0; U.uReflP.value = lake ? lake.f : 0;
-    void world;
   }
 
   // a room of the story: first what is seen through its window (nothing on this side of the wall:
@@ -240,7 +246,7 @@ export class Renderer {
 
   render(dt) {
     this.grade.uniforms.uTime.value += dt;
-    this.bloom.enabled = this.quality.bloom;
+    this.bloom.enabled = this.quality.bloom; this.pic.on = this.quality.ao;
     this.r.shadowMap.enabled = this.quality.shadows;
     this.composer.render(dt);
   }

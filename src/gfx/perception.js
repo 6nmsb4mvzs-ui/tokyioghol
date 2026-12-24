@@ -26,7 +26,7 @@ export const GRADE_UNIFORMS = () => ({
   tDiffuse: { value: null },
   uTime: { value: 0 },
   uVignette: { value: 0.32 },
-  uGrain: { value: 0.035 },
+  uGrain: { value: 0.024 },
   uSat: { value: 1.08 },
   uCA: { value: 0.0012 },
   uTint: { value: new THREE.Vector3(1, 1, 1) },

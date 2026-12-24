@@ -36,6 +36,7 @@
 // dynamic buffer, and models are built a few milliseconds a frame as they are needed (and
 // given up again when they have not been seen for a while).
 import * as THREE from 'three';
+import { LAYER_SHADOW_FAR } from '../../gfx/shadows.js';
 import { makeCityMaterial, makeInteriorMaterial, makeSignMaterial, makeGlowMaterial, U } from '../../gfx/materials.js';
 import { vehicleMat } from '../transit/system.js';
 import { carPaint, carCabin, cabinLight } from './paint.js';
@@ -389,7 +390,7 @@ export class Traffic {
     const geo = this.level(M, b.q, d);
     if (!geo) { this.dropBody(b); return; }
     let m = b.body;
-    if (!m) { m = b.body = this.pool.pop() || this.mesh(geo, this.mats.ext, this.group, { recv: true, reflect: true }); m.visible = true; }
+    if (!m) { m = b.body = this.pool.pop() || this.mesh(geo, this.mats.ext, this.group, { recv: true, reflect: true }); m.visible = true; m.layers.enable(LAYER_SHADOW_FAR); }
     const skin = this.crash.body(b, geo, b.q); if (m.geometry !== skin) m.geometry = skin;
     m.matrix.copy(b.m); m.matrixWorldNeedsUpdate = true;
     m.castShadow = d < SHADOW_R; m.receiveShadow = b.q < 2;

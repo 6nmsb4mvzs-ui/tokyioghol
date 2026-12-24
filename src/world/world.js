@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RNG, hashF, hashInt, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
-import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ROADCUT, F_WALKCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset, splitGeometry } from '../gfx/builder.js';
+import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ROADCUT, F_WALKCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset, splitGeometry, sortBySize } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
 import { makeCityMaterial, makeSignMaterial, makeGlowMaterial, makeGrimeMaterial, makeDecalMaterial, U } from '../gfx/materials.js';
 import { WORLD, DTYPES } from './data.js';
@@ -37,6 +37,7 @@ import { WILD, perch, perchWire } from './wildlife/spots.js';
 import { openAir, wireHits } from './near.js';
 import { Batch, Field } from './flora/flora.js';
 import { groundMeshes } from './park/ground.js';
+import { Batches, releaseAfterUpload } from './batches.js';
 
 const MEET = new Set(['port', 'harbor', 'industrial', 'seaside', 'suburb']);
 
@@ -138,7 +139,10 @@ export class World {
     this.crossings = [];
     this.nearRadius = 230;
     this.group = new THREE.Group();
+    // (nothing in here ever moves: the renderer need not look through it for moved parts)
+    this.group.matrixAutoUpdate = false; this.group.updateMatrixWorld = () => {};
     scene.add(this.group);
+    this.batches = new Batches(this.group); this.vis.batches = this.batches.list;
     World.plan(city);
   }
 
@@ -210,6 +214,8 @@ export class World {
     const P = this.group;
     const total = ngx * ngz;
     let done = 0;
+    const bat = this.batches, PART = 4, RECV = { recv: true }, BOTH = { cast: true, recv: true }, NONE = {};
+    const put = (b, mat, part, o) => (b.empty ? null : bat.add(b.toGeometry(true), mat, part, o));
     for (let gj = 0; gj < ngz; gj++) {
       for (let gi = 0; gi < ngx; gi++) {
         const chunks = [];
@@ -221,17 +227,17 @@ export class World {
           for (let x = ch.x0; x <= ch.x1; x += 20) for (let z = ch.z0; z <= ch.z1; z += 20) { const h = T.s(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
           gbox.expandByPoint(new THREE.Vector3(ch.x0, lo, ch.z0)); gbox.expandByPoint(new THREE.Vector3(ch.x1, hi, ch.z1));
         }
-        const grp = vis.group(gbox);
+        const grp = vis.group(gbox), part = (gi / PART | 0) + ',' + (gj / PART | 0);
         lod.clear();
         for (const ch of chunks) {
           for (const k in B) B[k].clear();
           this.chunkStatic(ch, B);
           const cell = vis.cell(ch.id, grp);
-          vis.add(cell, this.addMesh(B.ground, this.mat, false, true, P), { flat: true });
-          vis.add(cell, this.addMesh(B.marks, this.matMarks, false, true, P), { flat: true, maxD: 'marks' });
-          vis.add(cell, this.addMesh(B.shell, this.mat, true, true, P), { tier: 'hq', shadowD: 'shadow' });
-          vis.add(cell, this.addMesh(B.fine, this.mat, true, true, P), { tier: 'hq', maxD: 'fine', shadowD: 'fineShadow' });
-          vis.add(cell, this.addMesh(B.sign, this.signMat, false, false, P), { reflect: true });
+          vis.add(cell, put(B.ground, this.mat, part, RECV), { flat: true });
+          vis.add(cell, put(B.marks, this.matMarks, part, RECV), { flat: true, maxD: 'marks' });
+          vis.add(cell, put(B.shell, this.mat, part, BOTH), { tier: 'hq', shadowD: 'shadow' });
+          vis.add(cell, put(B.fine, this.mat, part, BOTH), { tier: 'hq', maxD: 'fine', shadowD: 'fineShadow' });
+          vis.add(cell, put(B.sign, this.signMat, part, NONE), { reflect: true });
           const occ = [];
           for (const lot of ch.lots) {
             if (!lot.b) continue;
@@ -244,11 +250,14 @@ export class World {
           lod.setLift(null);
           if (occ.length) vis.setOccluders(ch.id, new Float32Array(occ));
         }
-        if (!lod.empty) vis.add(vis.cell('lod' + gi + ',' + gj, grp), this.addMesh(lod, this.mat, false, false, P), { tier: 'lod' });
+        if (!lod.empty) vis.add(vis.cell('lod' + gi + ',' + gj, grp), put(lod, this.mat, part, RECV), { tier: 'lod' });
         done++;
         onProgress && onProgress(done / total);
         if (done % 12 === 0) await new Promise((r) => setTimeout(r, 0));
       }
+      // (a row of parts is complete: onto the graphics card with it, so that the working memory
+      // never holds the whole city)
+      if (gj % PART === PART - 1 || gj === ngz - 1) bat.close(this.renderer);
     }
     // specials, rail, river, outer city, bay
     {
@@ -274,20 +283,16 @@ export class World {
       WILD.rec = null;
       this.staticWild = binWild(wild, city);
       const CS = 160;
-      const cells = (b, fn, cs = CS) => { if (b.empty) return; const geo = b.toGeometry(); for (const p of splitGeometry(geo, cs)) fn(p); geo.dispose(); };
-      for (const K of city.parks || []) { const G = groundMeshes(K); for (const [k, geo] of G.tiles) vis.add('pk' + K.kind + k, this.addMesh(geo, G.mat, false, true, P), {}); }
-      cells(mb, (p) => vis.add('s' + p.key, this.addMesh(p.geometry, this.mat, true, true, P), { shadowD: 'shadow' }));
+      const cells = (b, fn, cs = CS) => { if (b.empty) return; const geo = b.toGeometry(true); for (const p of splitGeometry(geo, cs)) fn(p, (p.i * cs / 640 | 0) + ',' + (p.j * cs / 640 | 0)); geo.dispose(); };
+      for (const K of city.parks || []) { const G = groundMeshes(K); K.map.release(); for (const [k, geo] of G.tiles) vis.add('pk' + K.kind + k, bat.add(geo, G.mat, 'park', RECV), {}); }
+      cells(mb, (p, part) => vis.add('s' + p.key, bat.add(p.geometry, this.mat, part, BOTH), { shadowD: 'shadow' }));
       // the mainland across the water: big, simple and far away, in coarse cells
       const land = new MeshBuilder(65536);
       buildMainland(land);
-      cells(land, (p) => vis.add('m' + p.key, this.addMesh(p.geometry, this.mat, true, true, P), { shadowD: 'shadow' }), 640);
-      cells(sb, (p) => vis.add('s' + p.key, this.addMesh(p.geometry, this.signMat, false, false, P), { reflect: true }));
-      cells(gb, (p) => {
-        const m = new THREE.Mesh(p.geometry, this.glowMatS);
-        m.frustumCulled = false; m.renderOrder = 2; m.matrixAutoUpdate = false;
-        P.add(m);
-        vis.add('s' + p.key, m, { pad: 3 });
-      });
+      cells(land, (p) => vis.add('m' + p.key, bat.add(p.geometry, this.mat, 'land', BOTH), { shadowD: 'shadow' }), 640);
+      cells(sb, (p, part) => vis.add('s' + p.key, bat.add(p.geometry, this.signMat, part, NONE), { reflect: true }));
+      cells(gb, (p) => vis.add('s' + p.key, bat.add(p.geometry, this.glowMatS, 'glow', { order: 2 }), { pad: 3 }));
+      bat.close(this.renderer);
       if (ctx.flora) this.flora.mount(ctx.flora);
       for (const c of ctx.cols) this.collision.addStatic(c);
       this.staticLights = ctx.lights;
@@ -341,7 +346,8 @@ export class World {
   // mb: a MeshBuilder or a finished geometry
   addMesh(mb, mat, cast, recv, parent, reflect = false) {
     if (!mb || mb.empty) return null;
-    const m = new THREE.Mesh(mb.isBufferGeometry ? mb : mb.toGeometry(), mat);
+    const m = new THREE.Mesh(mb.isBufferGeometry ? mb : mb.toGeometry(true), mat);
+    m.frustumCulled = false;       // (the visibility system decides)
     m.castShadow = cast;
     m.receiveShadow = recv;
     m.matrixAutoUpdate = false;
@@ -888,14 +894,16 @@ export class World {
   *loadCloseJob(ch) {
     const d = { mb: new MeshBuilder(16384), gm: new MeshBuilder(4096), dm: new MeshBuilder(2048) };
     yield* dressChunkJob(ch, d, this.city);
-    const g1 = d.mb.empty ? null : d.mb.toGeometry();
+    const g1 = d.mb.empty ? null : releaseAfterUpload(d.mb.toGeometry(true));
     yield;
-    const g2 = d.gm.empty ? null : d.gm.toGeometry(), g3 = d.dm.empty ? null : d.dm.toGeometry();
+    const cuts = g1 && sortBySize(g1);
+    yield;
+    const g2 = d.gm.empty ? null : releaseAfterUpload(d.gm.toGeometry(true)), g3 = d.dm.empty ? null : releaseAfterUpload(d.dm.toGeometry(true));
     yield;
     const group = new THREE.Group();
     const meshes = [], entries = [];
     const vis = this.vis, cell = vis.cell(ch.id);
-    const m1 = this.addMesh(g1, this.matC, true, false, group); if (m1) { meshes.push(m1); entries.push(vis.add(cell, m1, { shadowD: 'closeShadow', base: false })); }
+    const m1 = this.addMesh(g1, this.matC, true, false, group); if (m1) { meshes.push(m1); entries.push(vis.add(cell, m1, { shadowD: 'closeShadow', base: false, cuts })); }
     const m2 = this.addMesh(g2, this.grimeMat, false, false, group); if (m2) { m2.renderOrder = 1; meshes.push(m2); entries.push(vis.add(cell, m2, { base: false })); }
     const m3 = this.addMesh(g3, this.decalMat, false, true, group); if (m3) { meshes.push(m3); entries.push(vis.add(cell, m3, { base: false })); }
     this.group.add(group);
@@ -980,17 +988,20 @@ export class World {
     buildRailDetail(city, ctx, ch);
     ctx.setLift(null);
     yield;
-    const g1 = mb.empty ? null : mb.toGeometry();
+    // (a bicycle somebody rides off on is taken out of the street's triangles: these stay at hand)
+    const g1 = mb.empty ? null : releaseAfterUpload(mb.toGeometry(true), ctx.rides.length > 0);
     yield;
-    const g2 = sb.empty ? null : sb.toGeometry();
-    const g3 = gb.empty ? null : gb.toGeometry();
+    const cuts = g1 && sortBySize(g1, ctx.rides);
+    yield;
+    const g2 = sb.empty ? null : releaseAfterUpload(sb.toGeometry(true));
+    const g3 = gb.empty ? null : releaseAfterUpload(gb.toGeometry());
     yield;
     ch.spots = ctx.spots;
     const group = new THREE.Group();
     const meshes = [];
     const vis = this.vis, cell = vis.cell(ch.id);
     const entries = [];
-    const m1 = this.addMesh(g1, this.matD, true, true, group); if (m1) { meshes.push(m1); entries.push(vis.add(cell, m1, { shadowD: 'detailShadow', base: false })); }
+    const m1 = this.addMesh(g1, this.matD, true, true, group); if (m1) { meshes.push(m1); entries.push(vis.add(cell, m1, { shadowD: 'detailShadow', base: false, cuts })); }
     const m2 = this.addMesh(g2, this.signMatD, false, false, group); if (m2) { meshes.push(m2); entries.push(vis.add(cell, m2, { reflect: true, base: false })); }
     if (g3) {
       const gm = new THREE.Mesh(g3, this.glowMat);

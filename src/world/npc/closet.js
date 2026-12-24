@@ -4,6 +4,7 @@
 // picture is there the piece shows its plain colour. Every few seconds something nobody wears any
 // more makes way for something else that suits the neighbourhood.
 import * as THREE from 'three';
+import { LAYER_SHADOW_FAR } from '../../gfx/shadows.js';
 import { ITEMS, CUTS, SLOTS, geoFlags, ZONE } from '../../wear/index.js';
 import { FACES } from '../../wear/face.js';
 import { HAIR } from '../../wear/hair.js';
@@ -160,7 +161,7 @@ export class Closet {
       const m = new THREE.Mesh(g, kind === 'hair' ? this.hairMat : this.mat);
       m.name = 'npc:' + key; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.raycast = () => {};
       m.castShadow = !['glasses', 'belt', 'webcol', 'phone', 'mask'].includes(id) && !jewel(id); m.receiveShadow = true; m.customDepthMaterial = this.dep;
-      m.layers.enable(LAYER_REFLECT);
+      m.layers.enable(LAYER_REFLECT); if (!q && m.castShadow && (kind === 'body' || kind === 'cut')) m.layers.enable(LAYER_SHADOW_FAR);
       e.m = m; e.a = g.attributes.iA; e.b = g.attributes.iB; this.group.add(m); this.list.push(e);
     });
     return e;

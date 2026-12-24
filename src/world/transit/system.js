@@ -8,6 +8,7 @@
 // city outside cannot reach in, wherever the car goes); with the doors open the platform or
 // the kerb is right there to walk on to.
 import * as THREE from 'three';
+import { LAYER_SHADOW_FAR } from '../../gfx/shadows.js';
 import { makeCityMaterial, makeInteriorMaterial } from '../../gfx/materials.js';
 import { signalState } from '../signals.js';
 import { STOCK } from './network.js';
@@ -518,7 +519,7 @@ export class Transit {
         if (!geo) return null;
         const m = new THREE.Mesh(geo, mat);
         m.matrixAutoUpdate = false;
-        m.castShadow = !!o.cast; m.receiveShadow = !!o.recv;
+        m.castShadow = !!o.cast; m.receiveShadow = !!o.recv; if (o.cast) m.layers.enable(LAYER_SHADOW_FAR);
         if (o.order) m.renderOrder = o.order;
         s.group.add(m); s.meshes.push(m);
         return m;

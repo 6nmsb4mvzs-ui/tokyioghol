@@ -1567,6 +1567,13 @@ def('F_BLOCKS', { bays: 4, floors: 4 }, HOUSE.blocks);
 def('F_PAINTED', { bays: 3, floors: 4 }, HOUSE.painted);
 def('ROOF_TILE_PALE', { tile: 3 }, HOUSE.roofTile);
 
+// The large sheets are painted once and never touched again: when the graphics card has its copy,
+// the one in working memory (over 300 MB in all) is let go.
+export function onceUploaded(t) {
+  t.onUpdate = () => { t.onUpdate = null; const m = t.image; if (m.getContext) { m.width = m.height = 1; } else m.data = null; };
+  return t;
+}
+
 // ---------------------------------------------------------------- build
 export async function buildTextureArrays(renderer, onProgress) {
   const n = defs.length;
@@ -1604,5 +1611,6 @@ export async function buildTextureArrays(renderer, onProgress) {
   emissiveTex.minFilter = THREE.LinearMipmapLinearFilter;
   emissiveTex.magFilter = THREE.LinearFilter;
   emissiveTex.needsUpdate = true;
+  onceUploaded(albedoTex); onceUploaded(emissiveTex);
   return { albedo: albedoTex, emissive: emissiveTex, count: n, names: defs.map((d) => d.name) };
 }
