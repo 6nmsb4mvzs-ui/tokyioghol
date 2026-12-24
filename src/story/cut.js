@@ -16,6 +16,7 @@ import './sets2.js';
 import { Ride, RIDE_SHOTS } from './ride.js';
 import { Pass, Palm, Push, Put, Show, Touch, Lace, Grab, POCKET } from './pass.js';
 import { View } from './view.js';
+import { Cord } from './handset.js';
 import { U } from '../gfx/materials.js';
 
 const { sin, cos, PI, max, min, abs, hypot, atan2, exp } = Math, RAD = PI / 180;
@@ -67,7 +68,7 @@ function bigOf(k) {
 
 export class Director {
   constructor(game) { this.tune = { POSES, HELP };
-    this.g = game; this.actors = new Map(); this.stages = new Map(); this.on = false; this.stage = null; this.S = null; this.tw = []; this.lights = []; this.seat = {}; this.items = new Map(); this.inkN = undefined;
+    this.g = game; this.actors = new Map(); this.stages = new Map(); this.on = false; this.stage = null; this.S = null; this.tw = []; this.lights = []; this.seat = {}; this.items = new Map(); this.cords = []; this.inkN = undefined;
     this.pos = v3(0, 0, 0); this.q = new THREE.Quaternion(); this.fov = 40; this.t = 0; this.clearT = 0; this.walkers = []; this.dress = {}; this.bares = new Set();
     this.fill = { x: 0, y: 0, z: 0, r: 1, g: 0.86, b: 0.72, i: 0.001, range: 4.2, pri: 0.004 };
   }
@@ -246,7 +247,7 @@ export class Director {
       const P = POSES[s.pose], y = m[3]; a.take(s.pose, { seat: P && P.kt && P.kt.sit ? (y !== undefined && y > 0.2 ? y : 0.45) : undefined }); const P1 = POSES[a.pose]; a.y = a.baseY + (y !== undefined && a.seated && !(P1.kt && P1.kt.sit) ? y : 0); a.fresh = true; if (s.pose === 'tie' && this.bares.has(a.id)) { this.shod = this.shod || new Set(); this.shod.add(a.id); this.shoes(T, [a.id]); }
       // whoever stands stands in front of the seat, not on it
       if (y > 0.2 && !a.path) { const q = this.w(T.W, m[0], m[1], 0, _a), Y = T.W.yaw + m[2], f = a.seated ? 0 : 0.52, X = q.x + sin(Y) * f, Z = q.z + cos(Y) * f; if (hypot(a.x - X, a.z - Z) > 0.1) { if (this.snapNext || !this.on) { a.x = X; a.z = Z; } else this.slide(a, X, Z, Y, 0.7); } }
-      if (s.pose === 'hold') { const o = this.get(T.who[0]); if (o) { o.also('lean', null); a.also('hug', null); } }
+      if (s.pose === 'hold') { const o = this.get(T.who[0]); if (o) { a.cradle = o; o.also('lean', null); a.also('hug', null); } }
     }
     const O = (k) => (typeof s[k] === 'string' ? this.get(s[k]) : null);
     for (const i of [0, 1]) { const g = s['grab' + i]; if (g === 'none') { if (a.grabs && a.grabs[i]) a.grabs[i].stop(); } else if (g) { const [q, how] = String(g).split(':'), c = q.split(',').map(Number); new Grab(this, a, i, this.w(T.W, c[0], c[2], c[1], v3(0, 0, 0)), how); } }
@@ -256,13 +257,13 @@ export class Director {
     // (on the train: moves off with it)
     if (s.ride !== undefined) for (const k of T.kits) if (k.riders) { k.riders = k.riders.filter((q) => q !== a); if (s.ride) k.riders.push(a); else a.shift = 0; }
     if (s.carry !== undefined) a.also('carry', s.carry ? true : null); if (s.hands0 !== undefined || (s.pose && a.palms)) { if (a.palms) a.eyesOn = null; a.palms = +s.hands0 ? true : null; } if (s.turn !== undefined) a.yawT = T.W.yaw + s.turn; if (s.mood !== undefined) a.mood = a.hisMood = s.mood === 'off' ? '' : s.mood || ''; if (s.eyes !== undefined) a.eyes = s.eyes || '';
-    if (s.wrap !== undefined) { if (!s.wrap || !a.blanket) a.cover(s.wrap ? makeBlanket(+s.wrap === 2 ? '#2b2c33' : undefined) : null); if (+s.wrap === 2) a.also('wrap', null); }
+    if (s.wrap !== undefined) { if (!s.wrap || !a.blanket) a.cover(s.wrap ? makeBlanket(+s.wrap === 2 ? '#2b2c33' : undefined) : null); if (+s.wrap === 2 || a.pose === 'doze') a.also('wrap', null); }
     if (s.cry !== undefined) { a.mood = s.cry ? 'cry' : ''; a.also('cry', s.cry ? true : null); a.crying = !!s.cry; }
     if (s.laugh) { a.n.kt.laugh = 1; a.mood = 'smile'; a.laughT = 2.6; }
     if (s.stub) this.stub(a, T);
     if (s.lace) new Lace(this, a, this.get(s.lace));
     if (s.nod) a.nodT = 1.5;
-    if (s.look) a.keepLook = this.target(s.look); if (s.item && !s.pass) this.hold2(a, s.item === 'none' ? null : s.item); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
+    if (s.look) a.keepLook = this.target(s.look); if (s.item && !s.pass) this.hold2(a, s.item === 'none' ? null : s.item, s.item === 'ladle' ? this.potSide(a, T) : 1); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
     if (s.pass) this.pass(a, this.get(s.pass), s.item || (this.items.get(a) || {}).kind, s);
     if (s.pose === 'give' && this.items.get(a)) this.items.get(a).give = true; if (s.read && !s.item) this.hold2(a, 'notebook');
     if (s.eat) this.hold2(a, T.p.id === 'fumi' ? 'cup' : 'soupcan');
@@ -287,9 +288,11 @@ export class Director {
   // a free way off the stage (or onto it)
   way(a, L) { const T = this.stage, W = T.W; let b = null, bs = -1e9; for (let i = 0; i < 12; i++) { const y = W.yaw + PI / 2 + i * PI / 6, d = W.studio ? 1.6 : min(this.free(a.x, a.baseY + 1, a.z, y, L, 0.25), this.free(a.x, a.baseY + 0.4, a.z, y, L, 0.2)) - 0.3; let s = d + 1.1 * abs(sin(y - W.yaw)) - (cos(y - W.yaw) > 0.7 ? 1.2 : 0); for (const o of this.cast()) if (o !== a) { const dx = o.x - a.x, dz = o.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && t < d && abs(dx * cos(y) - dz * sin(y)) < 0.55) s -= 9; } const c = this.g.camera.position; if (this.S) { const dx = c.x - a.x, dz = c.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && abs(dx * cos(y) - dz * sin(y)) < 0.6) s -= 2.5; } if (s > bs) { bs = s; b = { yaw: y, d: max(0.8, d) }; } } return b; }
   // something in the right hand
+  // the hand on whose side the pot stands
+  potSide(a, T) { const p = T.foc.pot; return p && (p.x - a.x) * cos(a.yaw) - (p.z - a.z) * sin(a.yaw) < 0.03 ? 0 : 1; }
   hold2(a, kind, hand = 1) {
     const e = this.items.get(a); if (e) { if (e.kind === kind) return e; e.k.g.removeFromParent(); this.items.delete(a); a.holds = null; a.holdI = undefined; } if (!kind) return null; let k; try { k = makeHeld(kind); } catch (er) { console.warn('nothing to hold called', kind); return null; }
-    a.byName[hand ? 'handR' : 'handL'].add(k.g); const r = { kind, k, i: hand }; this.items.set(a, r); a.holds = kind; a.holdI = hand; return r;
+    a.byName[hand ? 'handR' : 'handL'].add(k.g); const r = { kind, k, i: hand }; this.items.set(a, r); a.holds = kind; a.holdI = hand; if (kind === 'receiver') { const T = a.T || this.stage, q = T && T.kits.find((x) => x.cordAt); if (q) this.cords.push(Object.assign(new Cord(q, r), { a })); } a.stir = (this.stage && this.stage.foc.pot) || null; return r;
   }
   // from hand to hand (pass.js); on: the word it is held out with
   // two who hold each other let go, and each steps back to where they stood
@@ -326,7 +329,7 @@ export class Director {
     // the cut hides that everybody has already taken up their new place
     const L = this.cast(); for (const w of this.tw) { w.a.x = w.x; w.a.z = w.z; w.a.yaw = w.a.yawT; } this.tw.length = 0; for (const a of L) { if (a.fresh || this.snapNext) { this.toward(a, 0, true); a.yaw = a.path ? a.yaw : a.yawT; a.snap(); a.fresh = false; } }
     // who fills the picture keeps the big gestures for later: no arm before the face
-    const on = k === 'close' || k === 'push' ? this.A(s.who[0] || 'kai') : k === 'over' ? this.A(s.who[1] || (L[1] && L[1].id)) : null; for (const a of L) { a.n.close = a === on ? 1 : 0; if (a === on && a.n.gs && a.n.gs.on) a.n.gs.t = a.n.gs.T; }
+    const on = k === 'close' || k === 'push' ? this.A(s.who[0] || 'kai') : k === 'over' ? this.A(s.who[1] || (L[1] && L[1].id)) : null; for (const a of L) { a.n.close = on ? 1 : 0; if (on && a.n.gs && a.n.gs.on) a.n.gs.t = a.n.gs.T; }
     this.snapNext = false; for (let i = 0; i < 4; i++) for (const a of L) if (!a.gone && !a.path) a.update(0.12, this.t);
     // a car that waits beside the scene would stand before the lens: between two pictures it drives on
     if (!T.W.studio) { const V = this.g.traffic; for (let i = V.cars.length - 1; i >= 0; i--) { const c = V.cars[i]; if (c !== V.mine && c.v < 1.6 && hypot(c.x - T.W.x, c.z - T.W.z) < 11) V.removeCar(i); } }
@@ -410,7 +413,7 @@ export class Director {
     if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.stubT > 0) { a.stubT -= dt; const k = smooth(clamp(min(a.stubT, 3 - a.stubT) * 2, 0, 1)); a.byName.ftR.rotateY(0.3 * k * sin(t * 6.5)); a.byName.ftR.rotateX(-0.1 * k); } if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
     this.blankets(dt);
-    for (const a of this.actors.values()) if (a.fid2) a.fid2.step(); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
+    for (const a of this.actors.values()) if (a.fid2) a.fid2.step(); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1); for (const c of [...this.cords]) if (this.items.get(c.a) !== c.held || c.a.gone) { c.stop(); this.cords.splice(this.cords.indexOf(c), 1); } else c.step();
     // a lamp of the set that hangs close to somebody's head gives less, so that no face is burnt out
     if (this.on && this.stage) { const T = this.stage, N = []; for (const a of this.actors.values()) if (!a.gone && a.T === T) N.push(a.headP || a.head(a.headP = v3(0, 0, 0))); for (const k of T.kits) for (const L of k.lights) if (L.q) { let n = 1; for (const h of N) n = min(n, 3.6 * ((h.x - L.q.x) ** 2 + (h.y - L.q.y) ** 2 + (h.z - L.q.z) ** 2) / max(0.01, L.i)); n = max(0.12, n); L.near = L.near === undefined ? n : L.near + (n - L.near) * min(1, dt * 3); if (!k.live || !k.live.includes(L)) if (!(k.glowP === L)) L.q.i = max(0.001, L.i * L.near); } }
     for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) {
@@ -467,7 +470,7 @@ const SHOTS = {
     // camera stays out of the line of the eyes: nobody looks into it)
     if (!flat && !a.away && a.eyes !== 'shut') { const b = a.keepLook || a.lookAt || L.find((q) => q !== a), q = b && (b.head ? b.head(v3(0, 0, 0)) : b); if (q && hypot(q.x - h.x, q.z - h.z) > 0.25) { gy = atan2(q.x - h.x, q.z - h.z); /* (who looks down at somebody is seen from below, under the hair) */ e0 = clamp(2 + (atan2(q.y - h.y, hypot(q.x - h.x, q.z - h.z)) / RAD) * 0.6, -25, 6); y0 = a.yaw + clamp(wrapA(gy - a.yaw), -1.15, 1.15); } }
     // (whoever plays the violin is seen from the side of the bow, or the neck of it hides the face)
-    const R0 = a.fid2 ? 1.2 : 0.98; if (a.fid2) { gy = null; e0 = 15; y0 = a.yaw - 0.5; }
+    const R0 = a.fid2 ? 1.2 : 0.98; if (a.fid2) { gy = null; e0 = 9; y0 = a.yaw - 0.5; }
     if (flat) { /* (into the face, not over the crown of the head) */ const u = new THREE.Vector3(0, 1, 0).applyQuaternion(a.byName.head.getWorldQuaternion(_q)); for (let i = 0; i < 16; i++) for (const el of [12, 28, 48, 66]) for (const r of [0.95, 0.75, 1.2]) { const y = i * PI / 8, d = v3(sin(y) * cos(el * RAD), sin(el * RAD), cos(y) * cos(el * RAD)), k = d.dot(f); if (k < 0.1) continue; C.push({ c: h.clone().addScaledVector(d, r), s: 1.4 * min(k, 0.85) - 2.2 * max(0, d.dot(u) - 0.05) - abs(r - 0.95) * 0.5 - abs(el - 28) * 0.006 }); } } else
       for (const az of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) for (const r of [0.98, 0.8, 1.2, 0.66]) for (const el of [2, 10, -7, 20, -16, -25]) { const y = y0 + az * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(el * RAD), h.y - 0.02 + sin(el * RAD) * r, h.z + cos(y) * r * cos(el * RAD)), s: -abs(abs(az) - 27) * 0.013 - abs(r - R0) * 0.9 - abs(el - e0) * (a.fid2 ? 0.05 : 0.013) - (gy === null ? 0 : max(0, 20 - abs(wrapA(y - gy)) / RAD) * 0.07) }); }
     // (in somebody's arms: over the other one's shoulder, or from the side)

@@ -12,7 +12,7 @@ import { U } from '../gfx/materials.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), { sin, cos, max, min, hypot, atan2, abs } = Math;
 // (these hang their heads, or lie)
-const DOWN = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'knees', 'slump', 'slump2', 'sleepchair', 'kneelover', 'lace', 'pump']);
+const DOWN = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'knees', 'slump', 'slump2', 'sleepchair', 'kneelover', 'doze', 'lace', 'pump']);
 const ONES = new Float32Array(NB * 3).fill(1);
 // what a mood changes in the paint (the rest is moved: Life in player/figure.js)
 const PAINT = { cry: { tears: 1, tired: 1 }, numb: { tired: 1 }, tired: { tired: 1 } };

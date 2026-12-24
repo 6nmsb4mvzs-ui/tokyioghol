@@ -440,8 +440,8 @@ mio: No. It's twenty six degrees. [puts her hand down on the bench, next to his,
 @leave mio
 @time 18.9 summer clear d=0
 @cut van nene,jun,mio,tomoe form=van
-!jun pose=sit at=-0.55,-1.0,0.2,0.62 item=ladle
-!nene pose=work at=0.35,-0.95,0.0 item=ladle
+!jun pose=sit at=-0.5,-0.84,0.1,0.62 item=ladle
+!nene pose=stand at=0.35,-0.95,0.0 item=cup
 !mio pose=stand at=-0.75,1.15,2.6
 !tomoe pose=stand at=2.1,-0.4,-0.9
 !kai pose=stand at=0.15,1.1,3.05
@@ -840,7 +840,7 @@ mio: Come and sit down. You can see it already. Down there. They've just put the
 %from 0.2,1.5,-0.6 to=-14,-6,262 fov=22 d=4
 @beat 2
 !kai pose=hold at=0,-1.25,0
-!mio pose=held at=0.18,-0.86,1.57
+!mio pose=held at=0.32,-0.99,1.57
 %behind d=8
 @beat 5
 %two
@@ -981,7 +981,7 @@ disp: Kai, lay her down flat for me. On her back. I'll tell you what you have to
 @time 5.0 summer clear d=0
 @cut roof mio form=hold
 !kai pose=hold at=0,-1.25,0
-!mio pose=heldgone at=0.18,-0.86,1.57
+!mio pose=heldgone at=0.32,-0.99,1.57
 %behind d=600
 @beat 5
 @sfx siren

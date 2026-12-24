@@ -578,7 +578,7 @@ kai: Night.
 !kai pose=sitdown
 %wide d=3
 @beat 1.6
-%on jacket2 r=0.9 d=2.6 lamp=2.6
+%on jacket2 r=1.62 az=158 el=6 fov=34 d=2.6 lamp=1.1
 @beat 1
 @end
 @black 1
@@ -660,7 +660,7 @@ clerk2: He'd paid until twelve. [he keeps wiping the same bit of the counter] I 
 @prop curtain 1
 !ara pose=stand at=-0.75,1.05,0.9
 !kai pose=stand at=0.35,1.35,3.0
-%on sleeve r=0.9 d=4.4
+%on sleeve r=1.3 fov=36 d=4.4
 @beat 2.4
 %two
 ara: Did you know him?
@@ -875,7 +875,7 @@ mio: How long, Kai?
 @beat 1.8
 %close kai
 kai: It never stopped.
-!mio pose=bench at=0.05,-0.42,0.6,0.5
+!mio pose=bench at=-0.17,-0.4,1.0,0.52
 %two d=3
 @beat 1.6
 %close mio

@@ -684,7 +684,7 @@ jun: I'm not going to what? He was thirty four. He always said thank you. [start
 @end
 @use phonebox | Ring them from the phone box by the bridge
 @cut phonebox form=solo
-!kai pose=call at=0,-0.35,3.14
+!kai pose=call at=0,-0.35,3.14 item=receiver
 %far d=3
 @beat 1.6
 %behind d=3

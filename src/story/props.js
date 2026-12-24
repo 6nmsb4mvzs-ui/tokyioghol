@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { seatThing, closing } from './grips.js';
 import { pane } from './view.js';
+import { surf, garment } from './cloth.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -126,7 +127,7 @@ export const SETS = {
     k.cyl(mat('#c8402e'), 0.03, 0.033, 0.1, -0.72, 0.49, 0.18, 12); k.light(-0.5, 0.95, -0.1, '#a8c8ff', 1.6, 3.4);
     // the curtain in front, drawn or pushed aside; a white shirt on its hanger; a form, exactly straight on the keyboard
     { const g = new THREE.PlaneGeometry(1.55, 1.42, 90, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, 0.022 * Math.sin(p.getX(i) * 34) * (1 + 0.25 * Math.sin(p.getX(i) * 9))); g.computeVertexNormals(); const c = new THREE.Mesh(g, mat('#5a6e84', { roughness: 0.95, side: THREE.DoubleSide })); c.castShadow = c.receiveShadow = true; const q = new THREE.Group(); q.add(c); c.position.x = 0.775; q.position.set(-0.96, 0.82, 0.44); k.g.add(q); k.cyl(mat('#8a8e92', { metalness: 0.7, roughness: 0.3 }), 0.009, 0.009, 1.98, 0, 1.55, 0.44, 8, 0, PI / 2);
-      const s = new THREE.Group(), kk = new Kit(), sh = mat('#f6f5f0', { roughness: 0.85 }); kk.box(sh, 0.34, 0.56, 0.05, 0, -0.36, 0, 0.022); for (const e of [-1, 1]) { kk.box(sh, 0.1, 0.5, 0.045, e * 0.2, -0.35, 0, 0.02, 0, 0, e * 0.1); kk.box(mat('#e8e7e0', { roughness: 0.85 }), 0.055, 0.03, 0.03, e * 0.045, -0.085, 0.022, 0.006, 0, 0, e * 0.5); } for (let i = 0; i < 6; i++) kk.cyl(mat('#dcdcd6'), 0.005, 0.005, 0.004, 0, -0.14 - i * 0.075, 0.027, 8, PI / 2); kk.box(mat('#3a3a3c'), 0.36, 0.012, 0.012, 0, -0.07, 0, 0.004); kk.cyl(mat('#8a8e92', { metalness: 0.7 }), 0.003, 0.003, 0.08, 0, -0.03, 0, 6); kk.done(); s.add(kk.g); s.position.set(0.86, 1.56, 0.4); s.rotation.y = -0.5; k.g.add(s); k.foc.sleeve = [0.8, 1.2, 0.42];
+      const s = new THREE.Group(), kk = new Kit(), sh = surf('cloth', '#f4f2ec'); garment(kk, sh, 0, -0.075, 0, 0, { len: 0.76, w: 0.2, btn: '#e4e2da', seed: 23, slv: 0.56, collar: true }); for (const e of [-1, 1]) kk.box(mat('#3a3a3c'), 0.17, 0.012, 0.012, e * 0.083, -0.092, 0, 0.004, 0, 0, -e * 0.24); kk.cyl(mat('#8a8e92', { metalness: 0.7 }), 0.003, 0.003, 0.1, 0, -0.035, 0, 6); kk.done(); s.add(kk.g); s.position.set(0.86, 1.56, 0.4); s.rotation.y = -0.5; k.g.add(s); k.foc.sleeve = [0.86, 1.2, 0.42];
       k.box(mat('#f8f6f0'), 0.09, 0.002, 0.13, -0.84, 0.457, -0.14, 0); let a = 0.17, to = k.o.gone ? 1 : 0.17; q.scale.x = a; k.prop = (n, v) => { if (n === 'curtain') { to = +v ? 1 : 0.17; if (+v === 2) a = to; } }; k.ticks.push((t) => { a += (to - a) * 0.07; q.scale.x = a; s.rotation.z = 0.03 * Math.sin(t * 0.9); s.rotation.y = -0.5 + 0.06 * Math.sin(t * 0.6); }); } k.light(0.6, 2.1, 1.2, '#ffd8b0', 1.6, 5);
   },
   counter(k) { const W = mat('#8a6e4e'), T = mat('#d8d0c0'); k.box(W, 1.7, 0.96, 0.46, 0, 0.48, 0, 0.02); k.box(T, 1.78, 0.045, 0.54, 0, 0.98, 0, 0.012); k.box(mat('#1a1c20'), 0.4, 0.27, 0.03, 0.5, 1.19, -0.08, 0.01, 0.25); k.box(mat('#1a1c20'), 0.14, 0.03, 0.14, 0.5, 1.015, -0.1); k.box(mat('#2a5a6a'), 0.24, 0.05, 0.17, -0.52, 1.025, 0.05); k.cyl(mat('#e0563c'), 0.035, 0.03, 0.11, -0.2, 1.055, -0.05, 12); k.light(0, 2.1, 0.8, '#ffe0c0', 2.4, 6); },

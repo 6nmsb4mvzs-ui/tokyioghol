@@ -5,7 +5,8 @@
 // steering wheel, and stay there when the body moves (pins: world/npc/pose.js).
 import * as THREE from 'three';
 import { armAt } from '../world/npc/pose.js';
-import { HOLD } from './grips.js';
+import { HOLD, gripOf } from './grips.js';
+import { HALF, CUP } from './handset.js';
 
 const { sin, cos, min, max, abs, sqrt, PI, random } = Math;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, rr = (a, b) => a + (b - a) * random(), sgn = () => (random() < 0.5 ? -1 : 1);
@@ -69,10 +70,32 @@ function onThigh(L, i, s, a, h) {
 }
 const mix3 = (o, d, n, a, b, c) => { for (let k = 0; k < 3; k++) o[k] = d[k] * a + n[k] * b + _o[k] * c; return norm(o); };
 const F = [0, 0, 0], UU = [0, 0, 0];
+const _cm = new THREE.Matrix4(), [_c0, _c1, _c2, _c3, _c4, _c5, _c6] = [0, 0, 0, 0, 0, 0, 0].map(() => new THREE.Vector3());
 const HOMES = {
   // the hand on the own thigh, the fingers towards the knee and a little inward
   thigh(i, P, L, A) { const j = A.j[i], s = 0.56 + 0.12 * j[0], p = onThigh(L, i, s, 0.12 + 0.2 * j[1], 0.026), sd = i ? 1 : -1; mix3(F, _d, _n, 1, -0.2, -0.22 - 0.3 * j[2]); mix3(UU, _d, _n, 0.12, 1, 0.12); put(P, p[0], p[1], p[2], F, UU, [sd * 0.62, -0.35, -0.55], 0.2 + 0.1 * j[1]); },
   // empty hands: their backs on the thighs, open, the fingers a little bent
+  // the receiver at the ear: where the fist has to be for it
+  ear(i, P, L, A) {
+    const a = A.a, sd = i ? 1 : -1, M = _cm.copy(a.root.matrixWorld).invert().multiply(a.byName.head.matrixWorld), G = gripOf('receiver', i).p;
+    const E = _c0.set(sd * 0.088, 0.092, -0.004).applyMatrix4(M), h = _c1.set(sd * 0.05, 0.02, 0.112).applyMatrix4(M).sub(E).normalize().negate(), o = _c2.set(sd, 0, 0).transformDirection(M).addScaledVector(h, -_c2.dot(h)).normalize();
+    // (from the mouth to the ear lies the thumb, the palm to the cheek)
+    const f = _c3.crossVectors(o, h).multiplyScalar(sd), C = _c4.copy(E).addScaledVector(h, -HALF).addScaledVector(o, CUP), W = _c5.copy(C).addScaledVector(o, -sd * G.x).addScaledVector(f, G.y).addScaledVector(h, -G.z);
+    put(P, W.x, W.y, W.z, [f.x, f.y, f.z], [o.x, o.y, o.z], [sd * 0.55, -0.85, 0.12], 0.6);
+  },
+  // the ladle hangs from the fist into the pot and goes round in it
+  stir(i, P, L, A) {
+    const a = A.a, sd = i ? 1 : -1, p = _c0.copy(a.stir).applyMatrix4(_cm.copy(a.root.matrixWorld).invert()), c = A.t * 1.7, k = 0.75 + 0.25 * sin(A.t * 0.31), f = [-sd * 0.25, -0.18, 0.95], u = [sd * 0.97, 0.1, 0.25];
+    put(P, p.x + 0.06 * k * Math.cos(c) - f[0] * 0.075 + u[0] * 0.02, p.y + 0.125 + 0.006 * sin(c * 2), p.z - 0.055 + 0.05 * k * sin(c) - f[2] * 0.075, f, u, [sd * 0.75, -0.55, -0.3], 0.6);
+  },
+  // somebody lies over the lap: one hand round the far shoulder from below, the other at the side of the head
+  cradle(i, P, L, A) {
+    const a = A.a, o = a.cradle, B = o.byName, M = _cm.copy(a.root.matrixWorld).invert(), at = (b, v) => v.setFromMatrixPosition(b.matrixWorld).applyMatrix4(M);
+    const N = _c0.set(0, 0, 1).transformDirection(B.chest.matrixWorld).transformDirection(M), l = at(B.upL, _c1), r = at(B.upR, _c2), far = l.z > r.z ? l : r, O = _c3.copy(far).sub(far === l ? r : l).normalize();
+    const h = at(B.head, _c4), up = _c5.set(0, 1, 0).transformDirection(B.head.matrixWorld).transformDirection(M), low = (h.x < at(B.hips, _c6).x) === (i === 0), b = 0.006 * sin(A.t * 0.8);
+    if (low) put(P, far.x - N.x * 0.075 + O.x * 0.06, far.y - N.y * 0.075 + O.y * 0.06, far.z - N.z * 0.075 + O.z * 0.06, [N.x * 0.9 + O.x * 0.12 - up.x * 0.25, N.y * 0.9 + O.y * 0.12 - up.y * 0.25, N.z * 0.9 + O.z * 0.12 - up.z * 0.25], [O.x, O.y, O.z], [i ? 0.7 : -0.7, -0.7, -0.2], 0.28);
+    else { const q = 0.012 * sin(A.t * 0.55), k = 0.03 + q, f = B.head.matrixWorld; _c6.set(0, 0, 1).transformDirection(f).transformDirection(M); put(P, h.x + up.x * k + O.x * 0.112 - _c6.x * 0.03, h.y + up.y * k + O.y * 0.112 - _c6.y * 0.03 + b, h.z + up.z * k + O.z * 0.112 - _c6.z * 0.03, [up.x - _c6.x * 0.35, up.y - _c6.y * 0.35, up.z - _c6.z * 0.35], [O.x, O.y, O.z], [i ? 0.8 : -0.8, 0.55, 0], 0.2); }
+  },
   palms(i, P, L, A) { const j = A.j[i], sd = i ? 1 : -1, p = onThigh(L, i, 0.52 + 0.03 * j[0], -0.12, 0.024); mix3(F, _d, _n, 1, 0.02, -0.5 - 0.12 * j[2]); mix3(UU, _d, _n, 0.02, -1, 0.1); put(P, p[0], p[1], p[2], F, UU, [sd * 0.8, -0.25, -0.5], 0.3 + 0.05 * sin(A.t * 0.7 + i * 2)); },
   // both hands in the lap, one over the other
   lap(i, P, L, A) { const top = i === A.top, sd = i ? 1 : -1, a = onThigh(L, i, 0.42, 0, 0), y0 = a[1], z0 = a[2], b = L.legs[1 - i]; void b; put(P, sd * 0.075, y0 + (top ? 0.05 : 0.024), z0 + (top ? 0.012 : -0.005), [-sd * 0.92, -0.08, 0.36], [sd * 0.1, 1, 0.3], [sd * 0.75, -0.3, -0.5], top ? 0.24 : 0.32); },
@@ -125,7 +148,7 @@ export const PLAY = {
   stand: { k: 1, h: [1, 1], set: STAND }, enter: { k: 1, h: [1, 1], set: STAND }, face: { k: 1, h: [1, 1], set: STAND }, hip: { k: 0.8, h: [0, 1] }, arms: { k: 0.8, h: [0, 0.6] }, pockets: { k: 0.8, h: [0.25, 0.7] }, lean: { k: 0.45, h: [0.3, 0.8] }, leanwall: { k: 0.45, h: [0.4, 0.9] },
   rail: { k: 0.35, h: [0, 0.8] }, smoke: { k: 0.7, h: [0.25, 0] }, cup: { k: 0.7, h: [0.7, 0] }, call: { k: 0.7, h: [0.6, 0] }, till: { k: 0.4, h: [0, 0] }, work: { k: 0.4, h: [0, 0] }, paint: { k: 0.6, h: [0, 0] }, arcade: { k: 0.5, h: [0, 0] }, number: { k: 0.4, h: [0, 0] }, give: { k: 0.6, h: [0.5, 0] }, reach: { k: 0.4, h: [0, 0] }, peace: { k: 0.5, h: [0, 0] }, tie: { k: 0.2, h: [0, 0] }, tiesit: { k: 0.2, h: [0, 0] }, bow: { k: 0, h: [0, 0] },
   sit: { k: 1, h: [1, 1], set: SEAT }, bench: { k: 1, h: [1, 1], set: SEAT }, desk: { k: 1, h: [1, 1], set: TABLE }, bedside: { k: 0.5, h: [0.5, 0.7] }, slump: { k: 0.35, h: [0, 0.4] }, curb: { k: 0.8, h: [0.8, 1], set: SEAT }, ledge: { k: 0.5, h: [0.5, 0.9] }, car: { k: 0.8, h: [0, 1], car: 1 },
-  sitdown: { k: 0.5, h: [0, 0.7] }, tailor: { k: 0.8, h: [0.8, 0.9] }, kneel: { k: 0.6, h: [0.6, 0.7] }, kneelover: { k: 0.35, h: [0, 0] }, crouch: { k: 0.5, h: [0, 0.7] }, knees: { k: 0.35, h: [0, 0] }, hold: { k: 0.4, h: [0, 0] }, held: { k: 0.2, h: [0, 0] },
+  sitdown: { k: 0.5, h: [0, 0.7] }, tailor: { k: 0.8, h: [0.8, 0.9] }, kneel: { k: 0.6, h: [0.6, 0.7] }, kneelover: { k: 0.35, h: [0, 0] }, doze: { k: 0.2, h: [0, 0] }, crouch: { k: 0.5, h: [0, 0.7] }, knees: { k: 0.35, h: [0, 0] }, hold: { k: 0.2, h: [0, 0] }, held: { k: 0.2, h: [0, 0] },
 };
 PLAY.standsit = PLAY.sit; PLAY.knees2 = PLAY.knees;
 const NONE = { k: 0, h: [0, 0] };
@@ -168,15 +191,16 @@ export class Acting {
     const S = P.set, o = this.way, L = Object.entries(S).filter(([k]) => k !== o && !(a.low && k === 'back')).map(([k, v]) => [k, v[0] * (a.mood === 'sad' || a.mood === 'cry' || a.mood === 'tired' ? (v[1] > 0.1 ? 1.8 : 0.6) : 1)]); const k = a.way && S[a.way] ? a.way : pick(L); if (PAIR[S[k][2][0]] && random() < 0.4) this.top = 1 - this.top;
     this.way = k; this.lean = S[k][1] + rr(-0.03, 0.04); const flip = random() < 0.5 ? 1 : 0; this.flip = flip; const fz = S[k][3], fx = S[k][4]; if (P.set !== STAND) for (let i = 0; i < 2; i++) this.ft[i] = [this.t + i * 0.18 + rr(0, 0.2), fx + rr(-0.01, 0.015), fz + rr(-0.05, 0.05)];
   }
+  stirs(i) { const a = this.a, p = a.stir; return !!p && a.holds === 'ladle' && i === (a.holdI ?? 1) && Math.hypot(p.x - a.x, p.z - a.z) < 0.95; }
   homeOf(i) {
-    const P = this.play, a = this.a; if (a.pose === 'tie' || a.pose === 'tiesit') return 'lace'; if (a.holdHome && a.holdHome[i]) return a.holdHome[i]; if (a.holds && i === (a.holdI ?? 1)) { const w = way(a.holds), s = P.set === SEAT || P.car; return !w ? '' : s ? (w === 'side' ? 'slap' : 's' + w) : P.set === TABLE ? 'h' + (w === 'side' ? 'up' : w) : 'h' + w; } if (P.car) { if (a.wheel) return i === 1 && this.shift > 0 && a.gear ? 'gear' : 'wheel'; return a.sill && i === a.sill.i ? 'sill' : 'thigh'; }
+    const P = this.play, a = this.a; if (a.pose === 'hold' && a.cradle) return 'cradle'; if (this.stirs(i)) return 'stir'; if (a.holds === 'receiver' && i === (a.holdI ?? 1)) return 'ear'; if (a.pose === 'tie' || a.pose === 'tiesit') return 'lace'; if (a.holdHome && a.holdHome[i]) return a.holdHome[i]; if (a.holds && i === (a.holdI ?? 1)) { const w = way(a.holds), s = P.set === SEAT || P.car; return !w ? '' : s ? (w === 'side' ? 'slap' : 's' + w) : P.set === TABLE ? 'h' + (w === 'side' ? 'up' : w) : 'h' + w; } if (P.car) { if (a.wheel) return i === 1 && this.shift > 0 && a.gear ? 'gear' : 'wheel'; return a.sill && i === a.sill.i ? 'sill' : 'thigh'; }
     if (a.palms && P.set === SEAT) return 'palms'; if (!P.set || !this.way) return ''; const h = P.set[this.way][2], q = h[this.flip ? 1 - i : i]; return q === 'lap1' ? 'thigh' : PAIR[q] || q === '' ? h[0] === h[1] ? h[0] : q : q;
   }
   free(i) { const n = this.a.n, P = this.play; return (P.h[i] || 0) * ((i === (this.a.holdI ?? 1) && this.a.holds) || this.task[i] ? 0 : 1) * (this.a.fid2 ? 0 : 1) * ((n.extB || 0) > 0.05 ? 0 : 1); }
 
   // ---- before the pose: what the trunk, the head and the eyes do
   tick(dt, t) {
-    const a = this.a, n = a.n, P = this.play; this.t = t; const seat = P.set === SEAT || P.set === TABLE; if (a.palms && P.set === SEAT) { const e = a.palms === true ? (a.palms = new THREE.Vector3()) : a.palms; a.hand(0, _pv); e.copy(a.hand(1, _pw)).add(_pv).multiplyScalar(0.5); a.eyesOn = e; }
+    const a = this.a, n = a.n, P = this.play; this.t = t; n.stir = this.stirs(a.holdI ?? 1) ? 1 + (a.holdI ?? 1) : 0; const seat = P.set === SEAT || P.set === TABLE; if (a.palms && P.set === SEAT) { const e = a.palms === true ? (a.palms = new THREE.Vector3()) : a.palms; a.hand(0, _pv); e.copy(a.hand(1, _pw)).add(_pv).multiplyScalar(0.5); a.eyesOn = e; }
     if (this.pose !== a.pose) { this.pose = a.pose; this.way = null; this.wayT = 0; } if ((this.wayT -= dt) <= 0) this.change();
     const mv = a.v > 0.1 || n.kt.walk ? 1 : 0; this.k += ((mv ? 0.35 : 1) * P.k * (1 - 0.65 * min(1, n.extB || 0)) - this.k) * min(1, dt * 2.5);
     // speaking: the loudness, quick and slow
@@ -222,7 +246,7 @@ export class Acting {
       while (H.q.length && t >= H.q[0].at) { const q = H.q.shift(); H.g = q.g; H.next = q.T; }
       if (H.g && (n.extB > 0.3 || !PLAY[this.a.pose])) { H.g = null; H.q.length = 0; }
       // things somebody does with that hand in between (scratching ..), or with what they hold: the pose's own arm
-      const idle = n.gsW ? n.gsW[i] : 0, tk = this.task[i], held = this.a.holds && i === (this.a.holdI ?? 1), busy = !tk && (idle > 0.02 || (n.extB || 0) > 0.05 || (held && !this.play.set && !this.play.car && !HANDY.has(this.a.pose)) || this.a.fid2); let home = busy || tk ? '' : this.homeOf(i); if (this.a.v > 0.15 && !(held && !home.startsWith('s'))) home = '';
+      const idle = n.gsW ? n.gsW[i] : 0, tk = this.task[i], held = this.a.holds && i === (this.a.holdI ?? 1), busy = !tk && (idle > 0.02 || (n.extB || 0) > 0.05 || (held && !this.play.set && !this.play.car && !HANDY.has(this.a.pose) && !this.a.n.stir && this.a.holds !== 'receiver') || this.a.fid2); let home = busy || tk ? '' : this.homeOf(i); if (this.a.v > 0.15 && !(held && !home.startsWith('s'))) home = '';
       let tn = ''; if (tk) { tn = tk(T, L); if (!tn) { home = this.homeOf(i); if (home) HOMES[home](i, T, L, this); else copy(T, B); } } else if (home) HOMES[home](i, T, L, this); else copy(T, B);
       if (H.g) {
         const g = G[H.g.k], st = H.g.st, A = H.g.amp, q = H.T1, yw = clamp(n.look[0] - this.x[2], -0.7, 0.7) * 0.5, c = cos(yw), s = sin(yw), rot = (x, y, z, o, v) => { const X = x * c + z * s, Z = -x * s + z * c; return v ? L.toRoot(X, y, Z, o) : L.dir(X, y, Z, o); }, b = this.env * 0.03 * st;

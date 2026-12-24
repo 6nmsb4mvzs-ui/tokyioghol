@@ -293,7 +293,7 @@ yuna: Oh, no. Then go, go on. [hugs him, with everything she's got] You're a goo
 @time 23.2 winter rain
 @black 1
 @cut kflat mio form=bed s=winter kettle=floor cal=Friday:29 dark=1
-!mio pose=curled at=-1.12,-1.3,3.14 eyes=shut
+!mio pose=curled at=-1.12,-1.4,0 eyes=shut
 !kai pose=slump at=0.75,0.95,-2.4
 @prop cover 1
 %far d=3
@@ -494,8 +494,8 @@ mio: [she turns off the gas] And please don't.
 @time 23.6 winter rain
 @fx sick 0.2
 @cut kflat mio form=bed s=winter cal=Sunday:14 dark=1
-!mio pose=curled at=-1.12,-1.3,3.14 eyes=shut
-!kai pose=lying at=-1.12,-0.86,1.57,0.15
+!mio pose=curled at=-1.12,-1.4,0 eyes=shut
+!kai pose=lying at=-1.12,-0.74,1.57,0.15
 @prop cover 1
 @prop phone 2
 @sfx phonebuzz
@@ -572,7 +572,7 @@ kai: And now?
 %close alex
 alex: [very tired] It hurts when I breathe, mate. Ask me something easier.
 !kai pose=hold at=-0.1,-0.42,0
-!alex pose=held at=0.1,0,1.57
+!alex pose=held at=0.22,-0.16,1.57
 %two d=4
 @beat 2.4
 %behind d=5
@@ -710,7 +710,7 @@ fumi: What would I do without you.
 @black 1.6
 @time 5.2 winter rain d=0
 @cut fumi fumi form=table
-!fumi pose=slump eyes=shut wrap=1
+!fumi pose=doze at=0,-0.5,0 eyes=shut wrap=1
 !kai pose=stand at=0.6,0.95,-2.5 item=cup
 %wide d=4
 @beat 2
@@ -864,10 +864,10 @@ father: They've changed the timetable. I have to change trains now. [pause] It i
 kai: I need some money.
 %close father
 father: Yes. [he nods slowly] I thought that might be it.
-!father item=wallet read=1
+!father item=wallet
 %hands father d=4
 @beat 2.6
-!father read=0 item=none
+!father item=none
 %close father
 father: Every night at half past eleven I look at the railway's page. Whether there's been an accident with a person. Then I look which line. Then I go to bed. I've been doing that for sixteen months.
 %close kai
@@ -1080,7 +1080,7 @@ kai: Arisawa.
 @hold e 2 | You know the number by heart
 @cut nightdoor mio form=solo
 !mio pose=arms at=1.1,0.8,-2.4
-!kai pose=call at=-1.3,0.12,3.05
+!kai pose=call at=-1.3,-0.02,3.05 item=receiver
 %close kai d=2
 father: [on the phone] Yes?
 kai: It's me.
