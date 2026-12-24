@@ -4,8 +4,8 @@ export default String.raw`
 @time 9 winter snow
 @black 1.6
 @cut police ara form=tablechairs n=3
-!kai pose=sit
-!ara pose=sit
+!kai pose=desk
+!ara pose=desk
 %on recorder r=0.62 d=2.4
 %over kai ara
 ara: You didn't have to tell me that. That's got nothing to do with the case.
@@ -443,7 +443,7 @@ kai: Only bread.
 @end
 @cut pinball auntie form=side
 !auntie pose=sit item=mandarin at=0.1,0,0.1,0.42
-!kai exit
+!kai exit now=1
 %far d=3.6
 @beat 1.6
 !auntie pose=reach
@@ -451,7 +451,7 @@ kai: Only bread.
 @beat 2
 @end
 @cut breadwall form=solo
-!kai exit
+!kai exit now=1
 %still bread r=1.25 d=11
 @beat 4
 @sfx child
@@ -818,7 +818,7 @@ alex: He's just going, Nan.
 @time 19.6 spring clear
 @go seijo | Go to Seijō
 @cut seijowin mother,father,hina form=dinner
-!kai exit
+!kai exit now=1
 %window d=5
 @beat 3.4
 %on jacket r=1.0 d=3.4
@@ -900,7 +900,7 @@ father: I'll leave the light on. That's not... It's only so that you can see the
 @beat 1.4
 @end
 @cut seijowin mother,father,hina form=dinner
-!kai exit
+!kai exit now=1
 %window d=8
 @beat 6
 @end

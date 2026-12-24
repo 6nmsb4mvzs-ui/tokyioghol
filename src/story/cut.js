@@ -189,6 +189,7 @@ export class Director {
     if (fresh && !s.exit) { this.put(a, T, m); a.show(true); a.clear(); a.take('stand', { snap: true }); }
     if (s.at) { const [x, z, y, h, o] = String(s.at).split(',').map(Number), M = T.marks[id] = m = [x, z, isFinite(y) ? y : m[2], isFinite(h) ? h : undefined, isFinite(o) ? o : undefined], q = this.w(T.W, x, z, 0, _a); this.slide(a, q.x, q.z, T.W.yaw + M[2], 0.8); }
     if (s.enter) { const from = this.way(a, 4.2); this.put(a, T, m); const y = a.yaw; a.x += sin(from.yaw) * from.d; a.z += cos(from.yaw) * from.d; const q = this.w(T.W, m[0], m[1], 0, _a); a.yaw = a.yawT = from.yaw + PI; a.go([[q.x, q.z]], 1.35, y); }
+    if (s.exit && s.now) { a.clear(); a.show(false); return; }
     if (s.exit) { const to = this.way(a, 8); a.clear(); a.take('stand'); this.hold2(a, null); a.lookAt = null; a.leaving = true; a.go([[a.x + sin(to.yaw) * to.d, a.z + cos(to.yaw) * to.d]], 1.35, undefined, () => { a.show(false); a.leaving = false; }); return; }
     if (s.pose) {
       const hugged = a.ext.hug || a.ext.kiss; if (hugged && s.pose !== 'ledge' && s.pose !== 'hold') { for (const b of [a, hugged === true ? null : hugged]) if (b) { delete b.ext.hug; delete b.ext.kiss; delete b.ext.hands; const bm = T.marks[b.id]; if (bm) { const q = this.w(T.W, bm[0], bm[1], 0, _a); this.slide(b, q.x, q.z, T.W.yaw + bm[2], 0.8); } } }

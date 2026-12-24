@@ -4,8 +4,8 @@ export default String.raw`
 @time 15 autumn cloudy
 @black 1.6
 @cut police ara form=tablechairs n=2
-!kai pose=sit hands0=1
-!ara pose=sit
+!kai pose=desk hands0=1
+!ara pose=desk
 %on cup r=0.7 d=2.4
 %hands kai d=2.4
 @sfx click
@@ -943,7 +943,7 @@ mio: You aren't. [quietly] I'm just so tired of being the one who's cold.
 @end
 @black 1
 @cut kflat form=solo s=winter leeks=1 dark=1 cal=Thursday:19
-!kai exit
+!kai exit now=1
 %still leeks r=0.9 d=7
 @beat 5
 @end

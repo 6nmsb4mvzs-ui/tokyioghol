@@ -4,8 +4,8 @@ export default String.raw`
 @time 18.4 spring clear
 @black 1.6
 @cut police ara form=tablechairs n=4
-!kai pose=sit
-!ara pose=sit
+!kai pose=desk
+!ara pose=desk
 %over kai ara
 ara: Nobody was looking for you. You know that? The boy's file was closed in January. You could have walked past this building for the rest of your life.
 %close kai
@@ -16,7 +16,7 @@ kai: Yes.
 ara: He's got good lawyers.
 kai: He's got a school exercise book. It's under the till. He's proud of it.
 !ara item=pen
-%hands ara d=4
+%on detail r=0.62 d=3
 @beat 2.4
 @end
 @black 1.4
@@ -28,7 +28,7 @@ kai: He's got a school exercise book. It's under the till. He's proud of it.
 !kai pose=car
 %two d=7
 @beat 5
-%on radio r=0.6 d=3
+%from 0.02,1.2,-0.05 to=0,0.8,0.82 fov=42 d=3
 @beat 1.6
 %close father
 father: You have to pinch out the side shoots.
@@ -135,7 +135,7 @@ father: I thought you could see that. [pause] That was everything I didn't point
 @black 1
 @time 23.4 spring clear d=26
 @cut wardsea mio form=solo painting=1 night=1
-!kai exit
+!kai exit now=1
 !mio pose=bench at=-0.95,0.4,1.4,0.47
 %on painting r=1.1 d=4
 mio~: Dear Kai. They've put me by the sea after all. It's a painting of the sea, it's in the corridor, and it's terrible.
@@ -148,7 +148,7 @@ mio~: Day nine. I hate everybody. There's a woman here who knits for a dog that'
 kai~: Dear Mio. Day fourteen. I ate a whole egg. I've got nothing to say, and I wanted to tell you that.
 @end
 @cut wardsea mio form=solo painting=1 night=1
-!kai exit
+!kai exit now=1
 !mio pose=stand at=0.35,0.9,1.57 look=painting
 %behind mio
 mio~: Day thirty. Dr Hayashi says that we shouldn't be together afterwards. She says two people who are drowning.
@@ -163,7 +163,7 @@ kai~: Day forty one. I dreamt that I'd taken something, and I was so ashamed tha
 kai~: And then I hadn't. I've never been so happy in my life. I lay there and listened to all of them snoring.
 @end
 @cut wardsea mio form=solo painting=1 night=1
-!kai exit
+!kai exit now=1
 !mio pose=stand at=-0.75,-0.35,-1.57 look=window
 %behind mio
 mio~: Day fifty five. That's one more than I ever told you on the roof.
@@ -714,7 +714,7 @@ kai: His name was Takumi Endo.
 kurose: Whose?
 %close kai
 kai: It's not in your book. I only wanted you to have heard it.
-!kai exit
+!kai exit now=1
 %far d=3.4
 @beat 1.8
 @end
@@ -752,8 +752,8 @@ girl: Do you want me to wrap it up?
 @time 21.4 summer clear
 @black 1.6
 @cut police ara form=tablechairs n=5
-!kai pose=sit
-!ara pose=sit
+!kai pose=desk
+!ara pose=desk
 %on recorder r=0.62 d=3
 %on cup r=0.6 d=2
 %two
@@ -762,7 +762,7 @@ kai: What does it say?
 %close ara
 ara: The time. The temperature.
 !ara item=notebook
-%hands ara d=2.4
+%on detail r=0.62 d=3
 %close ara
 ara: His father sent it back to me. He said it ought to stay here, somebody might need it. I've looked at it more often than I should have.
 !ara item=none
@@ -772,7 +772,7 @@ ara: There are forty one places. Then I saw that there's one more. On the last p
 @sfx paper
 %still page r=0.5 fov=36 d=9
 @beat 5
-!kai pose=sit hands0=1
+!kai pose=desk hands0=1
 %hands kai d=8
 @beat 5.6
 %close ara
@@ -952,19 +952,19 @@ disp: Kai, lay her down flat for me. On her back. I'll tell you what you have to
 @end
 @time 5.3 summer clear d=0
 @cut seijo father form=solo
-!kai exit
+!kai exit now=1
 !father pose=stand at=0.3,-0.4,0.1 item=cardboard
 %far d=5
 @beat 3.4
 @end
 @cut hroom hina form=solo
-!kai exit
+!kai exit now=1
 !hina pose=work
 %on case r=0.9 d=5
 @beat 3.4
 @end
 @cut kflat form=solo s=autumn kettle=1 h=6.2 shut=0
-!kai exit
+!kai exit now=1
 @prop boil 1
 @sfx whistle1
 %still kettle r=0.8 d=6

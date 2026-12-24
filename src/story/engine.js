@@ -46,7 +46,7 @@ export class Story {
   static MISSIONS = MISSIONS;
   constructor(game) {
     this.g = game; this.D = new Director(game); this.ui = new Screen(); this.voice = new Voices(game); this.snd = new StorySound(game); this.co = null; this.side = null; this.t = 0; this.dt = 0; this.goal = null; this.focus = null; this.comp = []; this.carried = {}; this.phone = null; this.skipK = 0; this.skip = false; this.nextLine = false; this.active = false; this.holdHint = 0; this.trail = [];
-    game.storyT = 0; this.st = this.load(); this.cars = new Map(); this.fxK = {}; this.mo = null; this.moT = 0; this.dealers = new Dealers(this); this.habit = new Habit(this); this.sitters = new Sitters(this); this.side2 = null;
+    game.storyT = 0; this.st = this.load(); this.cars = new Map(); this.fxK = {}; this.mo = null; this.moT = 0; this.dealers = new Dealers(this); this.habit = new Habit(this); game.player.noBoard = () => this.dealers.noBoard; game.player.eyeFor = () => this.habit.eye(game.player.facing); this.sitters = new Sitters(this); this.side2 = null;
     addEventListener('mousedown', (e) => { if (this.D.on && !this.ui.opts && e.button === 0 && !game.hud.open) this.nextLine = true; });
   }
   // ---------------------------------------------------------------- what is remembered
@@ -70,7 +70,7 @@ export class Story {
     if (this.carAt) this.putCar(this.carAt, near);
   }
   // free time: the city, until one goes on
-  idle() { this.kaiWears('own'); if (this.st.done.length && this.chap !== this.st.done.length) { this.chap = this.st.done.length; this.habit.chapter(); } this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) { this.voice.drop([this.st.m]); this.voice.load(this.st.m); } }
+  idle() { this.kaiWears('own'); this.voice.drop(['x']); this.voice.load('x'); if (this.st.done.length && this.chap !== this.st.done.length) { this.chap = this.st.done.length; this.habit.chapter(); } this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) { this.voice.drop([this.st.m]); this.voice.load(this.st.m); } }
   get nextId() { return this.st.ended ? null : this.st.m; }
   get canGoOn() { return this.active && this.st.free && !this.st.ended && !this.D.on && !this.co; }
   // Moth's notebook, from the evening he shows it
