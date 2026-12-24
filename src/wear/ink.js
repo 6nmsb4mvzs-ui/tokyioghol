@@ -35,7 +35,7 @@ export const INK = {
 };
 // on the back of the hands: [motif, side (0 back), across, down (mm), size (mm), turn] (HU in hands.js)
 export const HAND_INK = {
-  kai: [['spider', 0, 2, 52, 13, 0], ['cross', 0, -20, 116, 4.5, 0], ['star', 0, 21, 118, 3.6, 0.2], ['dots', 0, 1, 122, 4.5, 0]],
+  kai: [['cross', 0, -20, 116, 4.5, 0], ['star', 0, 21, 118, 3.6, 0.2], ['dots', 0, 1, 122, 4.5, 0]],
   moth: [['moon', 0, 0, 52, 11, 0.3]], jun: [['skull', 0, 2, 54, 15, 0], ['dice', 0, 20, 116, 4, 0.2], ['cross', 0, 1, 120, 4.5, 0], ['star', 0, -20, 114, 4, 0]],
   yuna: [['heart', 0, 20, 116, 3.6, 0]], alex: [['smile', 0, 24, 30, 5.5, 0.2]], coin: [['dice', 0, 0, 52, 11, 0.3]], smile: [['smile', 0, 0, 52, 12, 0]],
 };

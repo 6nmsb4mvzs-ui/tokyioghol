@@ -254,6 +254,21 @@ export function makeBlanket(col) {
   if (!BLK) { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#7c5647'; x.fillRect(0, 0, 256, 256); for (const [p, w, k] of [[20, 44, 'rgba(52,44,48,.5)'], [86, 8, 'rgba(226,206,170,.5)'], [128, 44, 'rgba(120,62,52,.55)'], [200, 6, 'rgba(226,206,170,.4)'], [216, 22, 'rgba(52,44,48,.35)']]) { x.fillStyle = k; x.fillRect(p, 0, w, 256); x.fillRect(0, p, 256, w); } for (let i = 0; i < 5200; i++) { x.fillStyle = i % 2 ? 'rgba(255,240,220,.07)' : 'rgba(20,10,10,.09)'; x.fillRect(random() * 256, random() * 256, 1 + random() * 5, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; BLK = new THREE.MeshStandardMaterial({ map: t, roughness: 1, side: THREE.DoubleSide }); }
   const m = new THREE.Mesh(g, col ? new THREE.MeshStandardMaterial({ color: col, roughness: 0.95, side: THREE.DoubleSide }) : BLK); m.castShadow = m.receiveShadow = true; return m;
 }
+// how the fingers of the right hand lie round it: the curl of each, from the first finger to the little one, and of the thumb
+const FIST = [0.72, 0.8, 0.86, 0.92, 0.75], ROUND = [0.42, 0.46, 0.52, 0.58, 0.45], FLAT = [0.13, 0.17, 0.22, 0.3, 0.6], PINCH = [0.5, 0.56, 0.78, 0.9, 0.6];
+const hold = (names, c) => names.split(' ').map((n) => [n, c]);
+export const CLASP = Object.fromEntries([...hold('kettle redkettle soupcan paperbag ladle bouquet roses tulip rosemary scarf coat teatowel brush tinyjacket balloon icecream wetcloth mackerel', FIST), ...hold('mandarin can cup egg coins bean tape chime', ROUND), ...hold('notebook envelope fatenv note letter phone foil leaflets exbook photo photos pillbox wallet tissues tickets cassette puzzle', FLAT), ...hold('pencil spoon cig', PINCH)]);
+export const isFlat = (kind) => CLASP[kind] === FLAT;
+// something flat stands up in a hand held in front of the body, and lies along the palm of one that hangs down
+const _g = new THREE.Vector3();
+export function lay(e) {
+  const p = GRIP[e.kind], g = e.k.g, h = g.parent; if (!p || !h) return; _g.set(0, -1, 0).transformDirection(h.matrixWorld); const u = Math.min(1, Math.max(0, (-_g.y - 0.55) / 0.35)), k = u * u * (3 - 2 * u);
+  g.rotation.x = p[3] + (0.1 - p[3]) * k; g.position.z = p[2] + 0.004 * k;
+}
+const HAND = { k: 1, f: [0, 1, 2, 3].map(() => [0, 0, 0, 0]), t: [-0.1, 0, 0, 0] }, PAIR = [null, HAND];
+export function clasp(kind, k) {
+  const c = CLASP[kind]; if (!c) return null; HAND.k = k; for (let f = 0; f < 4; f++) { const q = HAND.f[f]; q[0] = c[f] * 1.05 + 0.04; q[1] = c[f] * 1.35 + 0.08; q[2] = c[f] * 0.8 + 0.05; q[3] = 0; } HAND.t[1] = c[4] * 0.5; HAND.t[2] = c[4] * 0.7; return PAIR;
+}
 export function makeHeld(kind) { const k = new Kit(); k.o = {}; HELD[kind](k); k.done(); const p = GRIP[kind] || [0, -0.09, 0.02, 1.3, 0, 0]; k.g.position.set(p[0], p[1], p[2]); k.g.rotation.set(p[3], p[4], p[5]); k.tick = (t) => { for (const f of k.ticks) f(t); }; return k; }
 // a number written on the inside of the wrist (or the place where it was)
 export function inkMesh(n) { const m = pic(128, 64, (x) => { x.clearRect(0, 0, 128, 64); if (n === null) { x.fillStyle = 'rgba(196,70,62,.55)'; for (let i = 0; i < 26; i++) { x.beginPath(); x.ellipse(24 + random() * 80, 14 + random() * 36, 13, 7, random() * 3, 0, 7); x.fill(); } } else { x.fillStyle = '#1c2a5a'; x.font = '600 46px cursive'; x.textAlign = 'center'; x.fillText(String(n), 64, 48); } }, { a: 1, r: 0.6 }); m.alphaTest = 0.02; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; return new THREE.Mesh(plane(0.06, 0.03), m); }

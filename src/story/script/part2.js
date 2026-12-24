@@ -321,7 +321,7 @@ mio: How you do it. Saturdays.
 @leave mio
 @dress mio coat
 @cut booth2 mio form=side
-!mio pose=stand
+!mio pose=stand item=none
 !kai pose=stand
 @sfx shutter
 %selfie d=1.5
@@ -579,7 +579,7 @@ kai: Night.
 !kai pose=sitdown
 %wide d=3
 @beat 1.6
-%on jacket2 r=0.9 d=2.6
+%on jacket2 r=0.9 d=2.6 lamp=2.6
 @beat 1
 @end
 @black 1

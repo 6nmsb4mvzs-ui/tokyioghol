@@ -72,7 +72,7 @@ export const PLACES = {
   corridor: { studio: 'corridor', deep: 12, by: [-275.3, 1262.2], name: '', marks: { solo: { kai: [0, 2.2, 3.14], moth: [0, -4.4, 0] } } },
   // ---- act 3
   warm1: S(899.6, 1.44, -963, -1.57, { name: 'Behind the bread factory, Kiba', set: [['grille', {}, 0, -0.6]] }),
-  warm2: S(872, 0.91, 38.5, 1.57, { name: 'The drinks machine, fish market', set: [['vending', {}, 0, -0.35]], marks: { side: { 0: [-0.55, 0.35, 2.4], kai: [0.6, 0.4, -2.4] } } }),
+  warm2: S(872, 0.91, 38.5, 1.57, { name: 'The drinks machine, fish market', set: [['vending', {}, 0, -0.35]], marks: { side: { 0: [-0.36, 0.3, 0.32], kai: [0.36, 0.3, -0.32] } } }),
   warm3: S(120.4, 4, -1043, 1.57, { name: 'The long wall, Yanaka', marks: { side: { kai: [-0.36, 0, 0.12], 0: [0.36, 0, -0.1] } } }),
   warm4: S(719.8, 0.14, -1000.5, 1.57, { name: 'Behind the bath house, Asakusa', set: [['slab', {}, 0, -0.1], ['bathdoor', {}, 1.35, -0.62]], marks: { three: { 0: [1.35, 0.1, -0.7], 1: [-0.36, 0, 0.3], kai: [0.32, 0, 0.35] } } }),
   seijo: { door: [-1300.5, 966.5], out: 5.2, name: 'Your parents’ house, Seijō', r: 9, set: [['house', {}, 0, -5.1], ['gate', {}, 0, -1.0]], marks: { solo: { kai: [0, 0, 3.14] } } },

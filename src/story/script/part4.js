@@ -137,7 +137,7 @@ father: I thought you could see that. [pause] That was everything I didn't point
 @cut wardsea mio form=solo painting=1 night=1
 !kai exit now=1
 !mio pose=bench at=-0.95,0.4,1.4,0.47
-%on painting r=1.1 d=4
+%on painting r=1.3 az=-90 d=4
 mio~: Dear Kai. They've put me by the sea after all. It's a painting of the sea, it's in the corridor, and it's terrible.
 %close mio
 mio~: Day nine. I hate everybody. There's a woman here who knits for a dog that's dead.
@@ -149,8 +149,8 @@ kai~: Dear Mio. Day fourteen. I ate a whole egg. I've got nothing to say, and I 
 @end
 @cut wardsea mio form=solo painting=1 night=1
 !kai exit now=1
-!mio pose=stand at=0.35,0.9,1.57 look=painting
-%behind mio
+!mio pose=stand at=0.3,1.75,1.57 look=painting
+%far mio d=3
 mio~: Day thirty. Dr Hayashi says that we shouldn't be together afterwards. She says two people who are drowning.
 %close mio
 mio~: I said, what about two people who can swim? She wrote something down.
@@ -164,7 +164,7 @@ kai~: And then I hadn't. I've never been so happy in my life. I lay there and li
 @end
 @cut wardsea mio form=solo painting=1 night=1
 !kai exit now=1
-!mio pose=stand at=-0.75,-0.35,-1.57 look=window
+!mio pose=stand at=-0.55,-0.3,-1.57 look=window
 %behind mio
 mio~: Day fifty five. That's one more than I ever told you on the roof.
 %close mio

@@ -165,7 +165,7 @@ export class Story {
   // control goes back to the player, where the scene has left them
   back(T) {
     const D = this.D, g = this.g, P = g.player, W = T.W, K = D.actors.get('kai'); const x = K ? K.x : W.x, z = K ? K.z : W.z; D.end(); let px = x, pz = z, py = W.y, yaw = W.yaw;
-    if (this.room && this.room.T === T) this.stand(this.room, x, z); else if (W.studio || T.p.view || T.p.view === 1) { P.teleport(W.gx, W.gz); } else {
+    if (this.room && this.room.T === T) this.stand(this.room, x, z); else if (W.studio) this.D.street(W); else if (T.p.view || T.p.view === 1) { P.teleport(W.gx, W.gz, W.gy); } else {
       const col = g.collision, ok = (a, b) => col.penetration({ x: a, z: b }, W.y, 1.7, 0.3, 0.5) < 0.02 && abs(col.groundAt(a, b, W.y + 0.6) - W.y) < 0.6; if (!ok(px, pz)) { let best = null, bd = 1e9; for (let r = 0.3; r < 3.2; r += 0.3) for (let i = 0; i < 16; i++) { const a = i * PI / 8, X = x + sin(a) * r, Z = z + cos(a) * r; if (r < bd && ok(X, Z)) { bd = r; best = [X, Z]; } } if (best) [px, pz] = best; }
       const gy = col.groundAt(px, pz, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) py = gy; P.pos.set(px, py, pz); P.vel.set(0, 0, 0); P.vy = 0;
     }
@@ -270,7 +270,7 @@ export class Story {
   putCar(id, near) {
     const g = this.g, T = g.traffic, p = near ? { ...PLACES[id], near } : PLACES[id], key = 'story:' + id; if (T.drive || (T.mine && T.mine.spotKey === key)) return T.mine || null; const old = this.cars.get(id); if (old && !old.gone) return old;
     // the nearest parking spot by the kerb becomes its place
-    let b = null, bd = 1e9; for (const r of [60, 140, 260]) { for (const q of T.spotsNear(p.near[0], p.near[1], r, [])) { if (q.meet || String(q.key).startsWith('story:')) continue; const d = hypot(q.x - p.near[0], q.z - p.near[1]); if (d < bd) { bd = d; b = q; } } if (b) break; } let x = p.near[0], z = p.near[1], yaw = 0; if (b) { T.spotPose(b); x = b.x; z = b.z; yaw = b.yaw; T.removeSpot(b); }
+    let b = null, bd = 1e9; for (const r of [60, 140, 260]) { for (const q of T.spotsNear(p.near[0], p.near[1], r, [])) { if (q.meet || String(q.key).startsWith('story:')) continue; const d = hypot(q.x - p.near[0], q.z - p.near[1]); if (d < bd && !(near && d < 10)) { bd = d; b = q; } } if (b) break; } let x = p.near[0], z = p.near[1], yaw = 0; if (b) { T.spotPose(b); x = b.x; z = b.z; yaw = b.yaw; T.removeSpot(b); }
     const s = { key, x, z, yaw, kind: p.kind, seed: p.seed || 7 }; T.addSpot(s); this.cars.set(id, s); return s;
   }
   dropCar(s) { this.g.traffic.removeSpot(s); for (const [k, v] of this.cars) if (v === s) this.cars.delete(k); }
@@ -305,7 +305,7 @@ export class Story {
     const on = D.on && D.stage && D.stage.id === place; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } if (D.on && D.stage && !on) this.back(D.stage); const T = D.open(place, form, who, place, o); let ok = false, t = 0; Promise.all(who.map((w) => D.get(w).ready)).then(() => { ok = true; }); while (!ok && t < 10) { t += this.dt; yield; }
     const R = this.mkRoom(T); this.room = R; if (on) this.back(T); else { const q = T.door || [0, 0]; if (D.on) D.end(); this.g.world.loadAround(T.W.gx, T.W.gz); D.people(T, form, who); this.stand(R, T.W.x + q[0], T.W.z + q[1], atan2(-q[0], -q[1])); } this.g.lightT = 0; yield; yield; this.ui.black(false, 0.8); return T;
   }
-  outOf() { const R = this.room; if (!R) return; this.room = null; if (!this.D.on) this.g.player.teleport(R.T.W.gx, R.T.W.gz); }
+  outOf() { const R = this.room; if (!R) return; this.room = null; if (!this.D.on) this.D.street(R.T.W); }
   *do_around(s, L, i) {
     const D = this.D, g = this.g, st = !!PLACES[s.place].studio, key = 'ar:' + this.cur + ':' + i, F = this.st.flags, all = s.at, used = (k) => (F[key] || 0) & (1 << k), free = all.filter((q) => !q.final && !q.again).length, need = s.n ? min(s.n, free) : free; let T = null;
     if (!st) { yield* this.light(); if (!(this.g.interiors.inside && this.g.interiors.inside === D.at(s.place).v) && hypot(g.player.pos.x - D.at(s.place).x, g.player.pos.z - D.at(s.place).z) > 7) yield* this.way({ t: 'go', place: s.place, text: s.text }, L, i, { next: { place: s.place, form: s.form, who: s.who, steps: [] } }); T = D.open(s.place, s.form, s.who, s.place, s.o); }
@@ -315,7 +315,7 @@ export class Story {
       const n = all.filter((q, k) => !q.final && !q.again && used(k)).length, end = all.some((q) => q.final); if (n >= need && !end) break; this.ui.objective(n >= need && end ? all.find((q) => q.final).label : s.text);
       const open = all.map((q, k) => ({ q, k })).filter(({ q, k }) => (q.final ? n >= need : q.again || !used(k))), at = ({ q }) => { const f = T.foc[q.where]; if (f) return f; const [x, z] = q.where.split(',').map(Number); return D.w(T.W, x, z, 1, new THREE.Vector3()); }; for (const e of open) e.p = at(e); this.dots(open.map((e) => e.p)); let hit = null; this.spots = open;
       while (!hit) { const P = g.player.pos, fx = sin(g.player.yaw + PI), fz = cos(g.player.yaw + PI); let b = null, bs = 1e9; if (!g.hud.open) for (const e of open) { const dx = e.p.x - P.x, dz = e.p.z - P.z, d = hypot(dx, dz), r = e.q.r || (st ? 1.25 : 1.9); if (d > r) continue; const c = d - 0.5 * (dx * fx + dz * fz) / max(0.2, d); if (c < bs) { bs = c; b = e; } } if (b) this.focus = { label: b.q.label, fn: () => { hit = b; } }; yield; }
-      this.spots = null; this.dots([]); this.focus = null; this.ui.objective(''); { const P = g.player; P.facing = atan2(hit.p.x - P.pos.x, hit.p.z - P.pos.z); if (hit.q.steps.some((q) => q.t !== 'cut')) P.act && P.act('reach'); } if (!hit.q.again) { F[key] = (F[key] || 0) | (1 << hit.k); this.save(); } this.snd.sfx('tick'); const L0 = this.L, i0 = this.Li; yield* this.steps(hit.q.steps); this.L = L0; this.Li = i0; if (hit.q.final) break;
+      this.spots = null; this.dots([]); this.focus = null; this.ui.objective(''); { const P = g.player; P.facing = atan2(hit.p.x - P.pos.x, hit.p.z - P.pos.z); if (hit.q.steps.some((q) => q.t !== 'cut')) P.act('reach', hit.p.y); } if (!hit.q.again) { F[key] = (F[key] || 0) | (1 << hit.k); this.save(); } this.snd.sfx('tick'); const L0 = this.L, i0 = this.Li; yield* this.steps(hit.q.steps); this.L = L0; this.Li = i0; if (hit.q.final) break;
     }
     this.dots([]); this.focus = null; this.ui.objective(''); delete F[key]; if (!st) return; const nx = this.after(L, i + 1); if (D.on) { this.room = null; return; } if (nx === 'cut' && L.slice(i + 1).find((q) => q.t === 'cut' || q.t === 'hold').place === s.place) { this.room = null; return; } this.ui.black(true, 0.6); yield 0.65; this.outOf(); D.close(s.place); if (nx === 'play') { yield; yield; this.ui.black(false, 0.8); }
   }
@@ -324,7 +324,7 @@ export class Story {
   // ---- a locker by its number
   *do_locker(s) {
     const D = this.D, g = this.g, n = String(s.a[1] || ''); yield* this.light(); const T = D.stages.get(s.a[0]) || D.open(s.a[0], 'solo', []), k = T.kits.find((q) => q.doors); this.setGoal(s.a[0], { r: 5 }); this.ui.objective(s.text); let done = false; const at = k.doors.map((d) => ({ n: d.n, p: new THREE.Vector3(...d.p).applyMatrix4(k.g.matrixWorld) })); this.spots = at.filter((d) => d.n === n);
-    while (!done) { this.moveGoal(); const P = g.player, fx = sin(P.yaw + PI), fz = cos(P.yaw + PI); let b = null, bs = 1e9; for (const d of at) { const dx = d.p.x - P.pos.x, dz = d.p.z - P.pos.z, r = hypot(dx, dz); if (r > 1.5) continue; const off = abs(dx * fz - dz * fx) + abs(d.p.y - P.pos.y - 1.35 - Math.tan(P.pitch) * 1.2) * 0.8; if (off < bs) { bs = off; b = d; } } if (b && !g.hud.open) this.focus = { label: 'Locker ' + b.n, fn: () => { P.act && P.act('reach'); if (b.n === n) done = true; else { this.snd.sfx('locked', [b.p.x, b.p.y, b.p.z]); this.ui.sub('', '#ddd', 'Locked.'); this.lockT = 1.1; } } }; if (this.lockT > 0 && (this.lockT -= this.dt) <= 0) this.ui.sub(); const d = hypot(P.pos.x - this.goal.x, P.pos.z - this.goal.z); this.ui.dist(d > 14 ? d : null); yield; }
+    while (!done) { this.moveGoal(); const P = g.player, fx = sin(P.yaw + PI), fz = cos(P.yaw + PI); let b = null, bs = 1e9; for (const d of at) { const dx = d.p.x - P.pos.x, dz = d.p.z - P.pos.z, r = hypot(dx, dz); if (r > 1.5) continue; const off = abs(dx * fz - dz * fx) + abs(d.p.y - P.pos.y - 1.35 - Math.tan(P.pitch) * 1.2) * 0.8; if (off < bs) { bs = off; b = d; } } if (b && !g.hud.open) this.focus = { label: 'Locker ' + b.n, fn: () => { P.act('reach', b.p.y); if (b.n === n) done = true; else { this.snd.sfx('locked', [b.p.x, b.p.y, b.p.z]); this.ui.sub('', '#ddd', 'Locked.'); this.lockT = 1.1; } } }; if (this.lockT > 0 && (this.lockT -= this.dt) <= 0) this.ui.sub(); const d = hypot(P.pos.x - this.goal.x, P.pos.z - this.goal.z); this.ui.dist(d > 14 ? d : null); yield; }
     this.spots = null; this.focus = null; this.ui.sub(); this.ui.objective(''); this.setGoal(null); if (k.open) k.open(n); this.snd.sfx('drawer'); yield 0.6;
   }
   // ---- things to be carried from one place to another, n times
@@ -333,7 +333,7 @@ export class Story {
     let k = F[key] || 0, has = false; pile(A, 'pile', n - k); pile(B, 'pile', k); const say = () => { if (talk && !talk.done) { const keep = this.nextStep; talk.tick(this.dt); this.nextStep = keep; } };
     while (k < n || (talk && !talk.done)) {
       if (k >= n) { this.useAt = null; this.focus = null; this.setGoal(null); this.ui.objective(''); say(); yield; continue; } let done = false; this.setGoal(has ? s.to : s.place, { r: 2 }); this.ui.objective(s.text + '  ' + k + '/' + n); this.useAt = { label: has ? 'Put it down' : 'Pick up a box', x: () => this.goal.x, z: () => this.goal.z, y: () => this.goal.y, r: 2.1, fn: () => { done = true; } };
-      while (!done) { this.moveGoal(); say(); yield; } g.player.act && g.player.act('reach'); this.snd.sfx('thud'); if (has) { k++; F[key] = k; this.carry(item, false); pile(B, 'pile', k); } else { this.carry(item, true); pile(A, 'pile', n - k - 1); } has = !has; this.useAt = null; this.focus = null; yield 0.45;
+      while (!done) { this.moveGoal(); say(); yield; } g.player.act('reach', g.player.pos.y + 0.75); this.snd.sfx('thud'); if (has) { k++; F[key] = k; this.carry(item, false); pile(B, 'pile', k); } else { this.carry(item, true); pile(A, 'pile', n - k - 1); } has = !has; this.useAt = null; this.focus = null; yield 0.45;
     }
     delete F[key]; this.useAt = null; this.focus = null; this.ui.objective(''); this.setGoal(null);
   }
@@ -341,7 +341,7 @@ export class Story {
   *do_paint(s) {
     const D = this.D, g = this.g; yield* this.light(); let T = D.stages.get(s.place) || D.open(s.place, 'side', []); const kit = T.kits.find((k) => k.marks), n = s.n || 5; if (kit) kit.marks.forEach((m) => { m.visible = false; }); this.ui.objective(s.text); const talk = new Co(this.steps(s.steps || [])); let k = 0; this.D.hold2(D.kai(), 'brush'); let left = 0; const pos = (i) => { const m = kit && kit.marks[i]; if (m) { m.getWorldPosition(_v); return [_v.x, _v.z]; } const p = D.w(T.W, -1.6 + 0.8 * i, -1.2, 0, _v); return [p.x, p.z]; };
     while (k < n || !talk.done) {
-      const keep = this.nextStep; if (k > 0 || talk.g) talk.tick(this.dt); this.nextStep = keep; if (k < n && !this.useAt) { const q = pos(k), i = k; this.setGoal({ x: q[0], y: g.player.pos.y, z: q[1], gx: q[0], gz: q[1] }, { name: '', any: 1, r: 1 }); this.useAt = { label: 'Paint a marker', x: () => q[0], z: () => q[1], y: () => g.player.pos.y, r: 2.4, fn: () => { left = 1.4; this.useAt = { label: '', x: () => 1e9, z: () => 1e9, y: () => 0, r: 0 }; this.snd.sfx('spray', [q[0], T.W.y + 1.2, q[1]]); const m = kit && kit.marks[i]; if (m) { m.visible = true; } g.player.act && g.player.act('reach'); } }; }
+      const keep = this.nextStep; if (k > 0 || talk.g) talk.tick(this.dt); this.nextStep = keep; if (k < n && !this.useAt) { const q = pos(k), i = k; this.setGoal({ x: q[0], y: g.player.pos.y, z: q[1], gx: q[0], gz: q[1] }, { name: '', any: 1, r: 1 }); this.useAt = { label: 'Paint a marker', x: () => q[0], z: () => q[1], y: () => g.player.pos.y, r: 2.4, fn: () => { left = 1.4; this.useAt = { label: '', x: () => 1e9, z: () => 1e9, y: () => 0, r: 0 }; this.snd.sfx('spray', [q[0], T.W.y + 1.2, q[1]]); const m = kit && kit.marks[i]; if (m) { m.visible = true; } g.player.act('reach', g.player.pos.y + 0.75); } }; }
       if (left > 0) { left -= this.dt; if (left <= 0) { k++; this.useAt = null; this.focus = null; } } this.ui.dist(null, k + '/' + n); yield;
     }
     this.useAt = null; this.focus = null; this.D.hold2(D.kai(), null); this.ui.objective(''); this.setGoal(null);
@@ -369,7 +369,7 @@ export class Story {
     const g = this.g, D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 1); yield 1.2; } if (D.on && D.stage) this.back(D.stage); D.closeAll(); this.fx('off', 0); this.voice.stop(); this.snd.music('alexsong', { vol: 1.1 });
     const N = ['kai', 'mio', 'moth', 'alex', 'yuna', 'jun', 'nene', 'hina', 'tomoe', 'fumi', 'akari', 'mother', 'father', 'aunt', 'endo', 'mori', 'ara', 'kurose'].filter((k) => CAST[k]).map((k) => '<p>' + CAST[k].name + '</p>').join(''); let end = false;
     this.ui.credits('<h1>Tokyo Nights</h1><h2>&nbsp;</h2>' + N + '<h2>&nbsp;</h2><p>findahelpline.com lists free and private help in most countries.</p><h2>&nbsp;</h2>', 44, () => { end = true; }); this.skip = false; let t = 0; while (!end) { t += this.dt; if (t > 3 && this.skip) break; yield; } this.skip = false; this.ui.credits(null); this.snd.music('off');
-    g.tod.day += 1; g.tod.hours = 6.4; g.weather.set('clear', true); const H = g.city.home && g.city.home.entrance.approach; if (H) g.player.teleport(H.x, H.z); yield 1.5; this.ui.black(false, 3);
+    g.tod.day += 1; g.tod.hours = 6.4; g.weather.set('clear', true); const H = g.city.home && g.city.home.entrance.approach; if (H) g.player.teleport(H.x, H.z, H.y); yield 1.5; this.ui.black(false, 3);
   }
   // ---------------------------------------------------------------- people who go with one
   join(id) { if (this.comp.some((c) => c.id === id)) return; const a = this.D.get(id); if (!a) return; for (const T of this.D.stages.values()) T.who = T.who.filter((w) => w !== id); a.T = null; const c = { id, a, side: this.comp.length % 2 ? -1 : 1, k: this.comp.length }; this.comp.push(c); a.clear(); a.take('stand'); if (a.gone) this.beside(c, true); a.show(!this.D.on); a.ground = (x, z, y) => { const g = this.g.collision.groundAt(x, z, y + 0.7); return isFinite(g) && abs(g - y) < 1.2 ? g : y; }; }
@@ -425,7 +425,11 @@ export class Story {
   get noTravel() { return !!this.co && (this.busy || !!this.room || this.driving || this.holding); }
   // E: true when the story takes the key
   use() { if (this.D.on || this.ui.opts || this.holding) return true; if (this.focus && this.focus.fn) { this.focus.fn(); this.focus = null; return true; } return !!this.room; }
-  lights() { return this.D.activeLights(); }
+  lights() {
+    const L = this.D.activeLights(); if (this.D.on || !this.room) return L;
+    // walking about in a dark room: enough to see where things stand
+    const G = (this.glow ||= { r: 0.8, g: 0.86, b: 1, i: 0.8, range: 6.5, pri: 0.004 }), P = this.g.player.pos; G.x = P.x; G.y = P.y + 1.75; G.z = P.z; L.push(G); return L;
+  }
   titleFor(id) { return MISSIONS[id] ? MISSIONS[id].title : ''; }
   contact(id) { return CONTACTS[id] || (CAST[id] ? { name: CAST[id].name, col: CAST[id].col } : { name: id, col: '#888' }); }
 }

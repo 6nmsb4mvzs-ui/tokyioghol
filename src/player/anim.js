@@ -549,6 +549,11 @@ export class Animator {
       P.sx += V[0]; P.sy += V[1]; P.sz += V[2]; P.cx += V[3]; P.cy += V[4]; P.cz += V[5]; P.nx += V[6]; P.ny += V[7]; P.nz += V[8]; P.ex += V[9]; P.ey += V[10]; P.ez += V[11];
       P.u0y += I.sh[0]; P.u1y += I.sh[1]; P.u0z += I.sh[2]; P.u1z += I.sh[3];
       if (I.fing[0] || I.fing[1]) this.P.fingers = I.fing; L.shutI = I.shut; L.jawI = I.jaw; L.look[0] = I.gx; L.look[1] = I.gy;
+    } else if (name === 'reach') {
+      // the right hand goes to a thing in front of him: down to a box, up to a switch
+      const y = this.action.y, low = 1 - sstep(0.35, 1.0, y);
+      P.sx += 0.1 + 0.62 * low; P.cx += 0.06 + 0.24 * low; P.cy += 0.14; P.nx += 0.16 - 0.1 * low; P.ex += 0.1;
+      armIKRoot(P, P.arm[1], 1, 0.12, Math.max(0.42, y), 0.46, 0.5, -0.8, -0.35, 0.1, 0, 0);
     } else if (name === 'phone') {
       // check messages: phone out of the front pocket, head down, the thumb scrolling, back in
       const G = this.gear, tm = G.phoneTiming(t, t > dur - 0.8 ? t - (dur - 0.8) : -1);

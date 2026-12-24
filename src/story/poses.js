@@ -111,6 +111,8 @@ export const EXTRA = {
     bend(1, 0.03, -0.04 * sin(t * 0.8), 0.02 * sin(t * 0.55), w); bend(3, ...FID.nk, w); bend(4, ...FID.hd, w);
   },
   hands0(w) { arms(w, 0.045, -0.3, 0.17, 1, 0.1, -0.5, 0.1, 0.15, -0.25, 0.45); },
+  // the same with the knees pulled up: over them
+  handsk(w) { for (const i of [0, 1]) reach(i, w, 0.045, 0.55, 0.37, 1, -0.2, -0.4, 0.1, 0.15, -0.25, 0.45); },
   carry(w) { arms(w, 0.09, -0.1, 0.25, 1, -0.6, -0.4, 0.5, 0.05, 0, 0.35); },
 };
 // all of them, run by moves.js as one: n.lay = { name: weight }, n.ext = { name: weight }

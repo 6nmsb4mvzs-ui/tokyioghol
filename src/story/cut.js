@@ -8,7 +8,7 @@ import { CAST, DRESS } from './cast.js';
 import { Actor } from './actor.js';
 import { POSES, FID, bowAt } from './poses.js';
 import { HELP } from '../world/npc/moves.js';
-import { makeSet, makeHeld, makeBlanket, inkMesh } from './props.js';
+import { makeSet, makeHeld, isFlat, lay, makeBlanket, inkMesh } from './props.js';
 import { ROOMS, makeRoom } from './rooms.js';
 import './sets2.js';
 import { U } from '../gfx/materials.js';
@@ -93,7 +93,7 @@ export class Director {
   at(id) {
     const p = STAGE_OF(id); if (!p) throw new Error('no place ' + id); if (p.W) return p.W; const I = this.g.interiors, col = this.g.collision; let W;
     if (p.home) { const h = this.g.city.home, v = I.resolve(h.v.id), e = h.entrance.approach; W = { v, x: (v.box.x0 + v.box.x1) / 2, y: v.box.y0, z: (v.box.z0 + v.box.z1) / 2, yaw: 0, gx: e.x, gz: e.z, gy: e.y, auto: 1 }; }
-    else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: min(e.y - 14, -9) - (p.deep || 0), /* (well below the level of the sea) */ z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y }; }
+    else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: min(e.y - 14, -9) - (p.deep || 0), /* (well below the level of the sea) */ z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y || 0, out: e.yaw + PI }; }
     else if (p.room) { const v = this.venue(p.room), e = v.approach; W = { v, x: p.x, y: v.box.y0, z: p.z, yaw: p.yaw, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.door) { const v = this.venue(p.door), e = v.approach, o = p.out || 0.15, y = e.yaw + PI, sd = p.side || 0; W = { x: e.x + sin(y) * o + cos(y) * sd, z: e.z + cos(y) * o - sin(y) * sd, y: e.y || 0, yaw: y, dv: v, door: 1 }; const gy = col.groundAt(W.x, W.z, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) W.y = gy; }
     else { W = { x: p.x, y: p.y, z: p.z, yaw: p.yaw }; if (p.ground) W.y = col.groundAt(p.x, p.z, 200); }
@@ -119,6 +119,8 @@ export class Director {
     const h = this.g.tod.hours, sig = STAGE_OF(id).studio ? JSON.stringify(opt || {}) + (h > 6 && h < 17.4 ? 'd' : h > 4.4 && h < 19 ? 'e' : 'n') : ''; let T = this.stages.get(key); if (T && sig !== T.sig) { this.close(key); T = null; } if (T) { T.t0 = this.g.storyT || 0; return T; } const W = this.at(id), p = W.p, g = this.g;
     if (W.v) { g.interiors.ensure(W.v); if (W.auto) this.autospot(W); else { let y = 1e9; const y0 = W.v.box.y0; for (const [x, z] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) { const gy = g.collision.groundAt(W.x + x, W.z + z, y0 + 1.0); if (isFinite(gy) && abs(gy - y0) < 0.8) y = min(y, gy); } if (y < 1e8) W.y = y; } }
     T = { key, id, W, p, form, sig, solid: [], t0: g.storyT || 0, who: who.slice(), kits: [], foc: {}, lights: [], meshes: [], spots: [] };
+    // nobody has parked where the scene is
+    if (!W.v && !W.studio) for (const q of g.traffic.spotsNear(W.x, W.z, 9, [])) { const [x, z] = this.loc(W, q); if (abs(x) < 5 && z > -3 && z < 6.5 && !String(q.key).startsWith('story:')) g.traffic.removeSpot(q); }
     const add = (kind, o, x = 0, z = 0, yaw = 0, y = 0) => {
       const k = ROOMS[kind] ? makeRoom(kind, { h, ...(o || {}) }) : makeSet(kind, { ...(o || {}), ...(kind === 'room' ? { h } : {}) }); this.w(W, x, z, y, k.g.position); k.g.rotation.y = W.yaw + yaw; g.scene.add(k.g); k.g.updateMatrixWorld(true); T.kits.push(k);
       for (const n in k.foc) if (n !== 'lamps') T.foc[n] = v3(...k.foc[n]).applyMatrix4(k.g.matrixWorld); else T.foc.lamps = k.foc.lamps; T.last = k;
@@ -160,6 +162,11 @@ export class Director {
   closeAll() { for (const k of [...this.stages.keys()]) this.close(k); }
 
   // ---------------------------------------------------------------- a scene begins and ends
+  // back on the street, in front of the house that a room belongs to, looking along it
+  street(W) {
+    const P = this.g.player, y = W.out || 0, C = this.g.collision; let d = 1.7; for (; d > 0.3; d -= 0.35) { const x = W.gx + sin(y) * d, z = W.gz + cos(y) * d, gy = C.groundAt(x, z, W.gy + 0.8); if (abs(gy - W.gy) < 0.6 && C.penetration({ x, z }, gy, 1.64, 0.34, 0.5) < 0.01) break; }
+    P.teleport(W.gx + sin(y) * d, W.gz + cos(y) * d, W.gy); P.facing = y + H; P.yaw = y + H + PI;
+  }
   // the player's own car, stopped right where the scene is: to the next free space by the kerb
   carAside(W) {
     const T = this.g.traffic, M = T.mine, col = this.g.collision; if (!M || hypot(M.x - W.x, M.z - W.z) > 8.5) return; let q = null, bd = 1e9;
@@ -174,7 +181,7 @@ export class Director {
     const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a); if (!W.studio && !W.v) this.carAside(W);
     // the player's own place in the world: on the mark (a stage under the ground: by its door)
     if (P.sk && P.sk.on && P.anim.board) P.req.board = false;
-    if (W.studio) P.teleport(W.gx, W.gz); else { P.pos.set(p.x, W.y, p.z); P.vel.set(0, 0, 0); P.vy = 0; } P.facing = W.yaw + m[2];
+    if (W.studio) this.street(W); else { P.pos.set(p.x, W.y, p.z); P.vel.set(0, 0, 0); P.vy = 0; } P.facing = W.yaw + m[2];
     const far = hypot(p.x - (this.seen ? this.seen.x : 1e9), p.z - (this.seen ? this.seen.z : 1e9)); if (far > 60) { g.world.loadAround(p.x, p.z); this.seen = { x: p.x, z: p.z }; }
     // (a room one was far away from has been put away again in the meantime)
     this.room(W);
@@ -226,7 +233,7 @@ export class Director {
     if (s.nod) a.nodT = 1.5;
     if (s.look) a.keepLook = this.target(s.look); if (s.item) this.hold2(a, s.item === 'none' ? null : s.item); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
     // who sits holds a small thing in both hands, above the lap; it would vanish between the knees
-    if (s.item || s.pose) { const q = this.items.get(a), lap = !!q && LAP.has(a.pose) && SMALL.has(q.kind); if (lap !== !!a.lap) { a.lap = lap; a.also('hands0', lap ? true : null); } }
+    if (s.item || s.pose) { const q = this.items.get(a), lap = !!q && LAP.has(a.pose) && (SMALL.has(q.kind) || (a.pose === 'curb' && q.kind === 'cup')); const lp = lap ? (a.pose === 'curb' ? 'handsk' : 'hands0') : null; if (lp !== (a.lap || null)) { if (a.lap) a.also(a.lap, null); a.lap = lp; if (lp) a.also(lp, true); } }
     if (s.pose === 'give' && this.items.get(a)) this.items.get(a).give = true; if (s.read && !s.item) this.hold2(a, 'notebook');
     if (s.eat) this.hold2(a, T.p.id === 'fumi' ? 'cup' : 'soupcan');
   }
@@ -249,8 +256,8 @@ export class Director {
   way(a, L) { const T = this.stage, W = T.W; let b = null, bs = -1e9; for (let i = 0; i < 12; i++) { const y = W.yaw + PI / 2 + i * PI / 6, d = W.studio ? 1.6 : min(this.free(a.x, a.baseY + 1, a.z, y, L, 0.25), this.free(a.x, a.baseY + 0.4, a.z, y, L, 0.2)) - 0.3; let s = d + 1.1 * abs(sin(y - W.yaw)) - (cos(y - W.yaw) > 0.7 ? 1.2 : 0); for (const o of this.cast()) if (o !== a) { const dx = o.x - a.x, dz = o.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && t < d && abs(dx * cos(y) - dz * sin(y)) < 0.55) s -= 9; } const c = this.g.camera.position; if (this.S) { const dx = c.x - a.x, dz = c.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && abs(dx * cos(y) - dz * sin(y)) < 0.6) s -= 2.5; } if (s > bs) { bs = s; b = { yaw: y, d: max(0.8, d) }; } } return b; }
   // something in the right hand
   hold2(a, kind, hand = 1) {
-    const e = this.items.get(a); if (e) { if (e.kind === kind) return e; e.k.g.removeFromParent(); this.items.delete(a); } if (!kind) return null; let k; try { k = makeHeld(kind); } catch (er) { console.warn('nothing to hold called', kind); return null; }
-    a.byName[hand ? 'handR' : 'handL'].add(k.g); const r = { kind, k }; this.items.set(a, r); return r;
+    const e = this.items.get(a); if (e) { if (e.kind === kind) return e; e.k.g.removeFromParent(); this.items.delete(a); a.holds = null; } if (!kind) return null; let k; try { k = makeHeld(kind); } catch (er) { console.warn('nothing to hold called', kind); return null; }
+    a.byName[hand ? 'handR' : 'handL'].add(k.g); const r = { kind, k }; this.items.set(a, r); if (hand) a.holds = kind; return r;
   }
   // the number on the back of the left hand: it reads from the wrist to the fingers, thumb up
   ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.handL; m.matrix.makeBasis(_a.set(0, -1, 0), _b.set(0, 0, 1), _c.set(-1, 0, 0)).setPosition(...INK); m.matrix.decompose(m.position, m.quaternion, m.scale); b.add(m); }
@@ -284,7 +291,7 @@ export class Director {
     // a car that waits beside the scene would stand before the lens: between two pictures it drives on
     if (!T.W.studio) { const V = this.g.traffic; for (let i = V.cars.length - 1; i >= 0; i--) { const c = V.cars[i]; if (c !== V.mine && c.v < 1.6 && hypot(c.x - T.W.x, c.z - T.W.z) < 11) V.removeCar(i); } }
     const f = SHOTS[k] || SHOTS.wide; let S = null; try { S = f(this, T, s, n, L); } catch (e) { console.error('shot', s.k, e); } if (!S) S = SHOTS.wide(this, T, s, n, L) || this.last(T, L);
-    S.t = 0; S.k = s.k; S.d = s.d || 4; if (this.S && this.S.hide) this.S.hide.root.visible = true; if (S.hide) S.hide.root.visible = false; this.S = S; this.aim = null; this.film(0.0001);
+    S.t = 0; S.k = s.k; S.d = s.d || 4; S.lamp = s.lamp; if (this.S && this.S.hide) this.S.hide.root.visible = true; if (S.hide) S.hide.root.visible = false; this.S = S; this.aim = null; this.film(0.0001);
   }
   // when nothing is free: from the front, wherever that is
   last(T, L) { const c = this.mid(L); const a = this.w(T.W, 1.2, T.W.studio ? 1.6 : 2.4, 0, v3(0, 0, 0)); a.y = c.y + 0.1; return { pos: () => a, aim: () => c, fov: 48 }; }
@@ -299,6 +306,8 @@ export class Director {
   // the stage's own things in the way
   props(c, p, T) { if (!T.meshes.length) return false; _a.subVectors(p, c); const d = _a.length(); _r.set(c, _a.multiplyScalar(1 / d)); _r.near = 0; _r.far = d - 0.14; return _r.intersectObjects(T.meshes, false).length > 0; }
   inside(c, T) { if (!T.meshes.length) return false; for (const y of [0, 1.57, 3.14, 4.71]) { _r.set(c, _a.set(sin(y + 0.1), 0.02, cos(y + 0.1))); _r.near = 0; _r.far = 0.13; if (_r.intersectObjects(T.meshes, false).length) return true; } return false; }
+  // 1 for a camera that stands behind a wall of the room
+  outside(T, c) { if (!T.W.studio || !T.size) return 0; const q = this.loc(T.W, c); return abs(q[0]) > T.size[0] / 2 - 0.05 || abs(q[1]) > T.size[1] / 2 - 0.05 ? 1 : 0; }
   // the best of many: C = [{ c: camera, s: how much it is wanted }], P: [[point, skip actors]] to be seen
   best(T, C, P, o = {}) {
     const col = this.g.collision, need = o.r || 0.2, L = [], tod = this.g.tod, sun = tod.sunDir, glare = !T.W.studio && !T.W.v && tod.elev > -1 && tod.elev < 26;
@@ -316,7 +325,7 @@ export class Director {
     for (let i = this.tw.length - 1; i >= 0; i--) { const w = this.tw[i]; w.t += dt; const k = smooth(min(1, w.t / w.T)); w.a.x = w.x0 + (w.x - w.x0) * k; w.a.z = w.z0 + (w.z - w.z0) * k; if (k >= 1) this.tw.splice(i, 1); }
     for (const T of this.stages.values()) for (const k of T.kits) { k.tick(t); if (k.live) for (const L of k.live) L.q.i = max(0.001, L.i * (L.k ?? 1)); if (k.glowP) k.glowP.q.i = max(0.001, k.glowP.i); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
-    for (const a of this.actors.values()) if (a.fid2) this.bowing(a);
+    for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (isFlat(e.kind)) lay(e);
     for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) { T.key1.i = max(0.001, T.key1.k * nk); T.key2.i = max(0.001, T.key2.k * nk); } }
     if (this.on) {
       const c = g.player.char; if (c.umb) c.umb.visible = false; if (c.board && this.stage) c.board.visible = false; g.player.speed = 0;
@@ -324,6 +333,10 @@ export class Director {
       if ((this.clearT -= dt) <= 0) { this.clearT = 0.3; this.room(this.stage.W); const W = this.stage.W, R = this.stage.p.crowd || 4.6; for (const p of [...g.people.people]) if (!p.gone && abs(p.y - W.y) < 2.4 && hypot(p.x - W.x, p.z - W.z) < R) g.people.remove(p); }
       if (this.S) { this.film(dt); this.lens(g.camera); }
     }
+  }
+  // 1 when what a picture shows by day lies in the shade of a house (or under clouds)
+  shade(S) {
+    if (S.sh === undefined) { const d = this.g.tod.sunDir, a = this.aim, c = this.g.collision; S.sh = d.y < 0.05 ? 0.5 : c.cast(a.x, a.y + 0.1, a.z, d.x, d.y, d.z, 60, 0) < 60 ? 1 : this.g.weather.overcast * 0.6; } return S.sh;
   }
   // the lamps of the open stages, for the renderer
   activeLights() { const L = []; for (const T of this.stages.values()) for (const l of T.lights) if (l.i > 0.01) L.push(l); if (this.on && this.fill.i > 0.01) L.push(this.fill); return L; }
@@ -337,7 +350,7 @@ export class Director {
     const h = S.still ? 0 : (S.hand || 1), T = this.t; this.pos.x += 0.0035 * h * sin(T * 0.83 + 1); this.pos.y += 0.004 * h * sin(T * 0.61); this.pos.z += 0.0035 * h * sin(T * 0.72 + 2);
     _b.copy(this.aim); _b.x += 0.004 * h * sin(T * 0.47); _b.y += 0.005 * h * sin(T * 0.93 + 0.7); _m.lookAt(this.pos, _b, S.up || UP); this.q.setFromRotationMatrix(_m); this.fov = S.fovAt ? S.fovAt(t) : S.fov;
     // a little light from where the camera is, so that a face at night can be read
-    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.dark ? 0.2 * nk + 0.001 : (W && W.p && W.p.fill) || (room ? 0.8 : 1.6 + 0.7 * nk) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
+    const nk = U.uNight.value, F = this.fill, W = this.stage && this.stage.W, room = W && (W.v || W.studio), D = max(0.3, this.pos.distanceTo(this.aim)), q = min(D * 0.8, 1.7) / D; F.i = S.lamp !== undefined ? +S.lamp : S.dark ? 0.2 * nk + 0.001 : (W && W.p && W.p.fill) || (room ? 0.8 : 1.6 + 0.7 * nk + (1 - nk) * 2.8 * this.shade(S)) + 0.001; F.range = 5; _a.set(1, 0, 0).applyQuaternion(this.q); F.x = this.aim.x + (this.pos.x - this.aim.x) * q + _a.x * 0.6; F.z = this.aim.z + (this.pos.z - this.aim.z) * q + _a.z * 0.6; F.y = this.aim.y + (this.pos.y - this.aim.y) * q + 0.42;
   }
 }
 const INK = [-0.0158, -0.045, -0.002];
@@ -381,6 +394,7 @@ const SHOTS = {
   behind(D, T, s, n, L) {
     const form = T.form, W = T.W, K = L[0], y = ['face', 'solo', 'counter', 'ring', 'van', 'booth', 'row'].includes(form) || s.who.length === 1 || !L.some((a) => cos(a.yaw - W.yaw) > 0.2) ? D.A(s.who[0] || 'kai').yaw : W.yaw, G = ['face', 'counter', 'booth'].includes(form) ? [K] : L.filter((a) => cos(a.yaw - y) > 0.2), m = D.mid(G.length ? G : L), C = [];
     for (const r of [2.5, 2.1, 1.7, 3.0, 1.3, 1.0]) for (const az of [0, 12, -12, 25, -25, 38, -38]) for (const h of [0.12, 0.35, -0.12, 0.6, -0.4]) { const Y = y + PI + az * RAD; C.push({ c: v3(m.x + sin(Y) * r, m.y + h, m.z + cos(Y) * r), s: -abs(r - 2.4) * 0.45 - abs(az) * 0.012 - abs(h - 0.12) * 0.9, h, r }); }
+    for (const c of C) c.s -= 1.2 * D.outside(T, c.c);
     const e = D.best(T, C, G.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false }) || D.best(T, C, [[m, L]], { axis: false, keep: false }); if (!e) return SHOTS.wide(D, T, s, n, L); if (!T.W.studio && form !== 'window') { const w = D.g.collision.cast(m.x, m.y - 0.1, m.z, sin(y), 0, cos(y), 2, 0.05); if (isFinite(w) && w < 1.8) return SHOTS.wide(D, T, s, n, L); } const ah = form === 'hold' ? 1.5 : 5, a = v3(m.x + sin(y) * ah, m.y - 0.1 - e.h * 1.4 * ah / 5, m.z + cos(y) * ah), to = v3(m.x, e.c.y, m.z);
     return { pos: creep(e.c, to, 0.14, 7), aim: () => a, fov: e.r < 1.5 ? 50 : 40, still: 0 };
   },
@@ -418,7 +432,7 @@ const SHOTS = {
   selfie(D, T, s, n, L) { const W = L.slice(0, 2), m = D.mid(W), y = T.W.yaw, C = []; for (const r of [0.85, 0.7, 1.0, 1.15]) for (const az of [0, 14, -14, 28, -28]) C.push({ c: v3(m.x + sin(y + az * RAD) * r, m.y + 0.14, m.z + cos(y + az * RAD) * r), s: -abs(r - 0.85) - abs(az) * 0.01 }); const e = D.best(T, C, W.map((a) => [a.head(v3(0, 0, 0)), [a]]), { r: 0.12, min: -6 }); if (!e) return null; m.y -= 0.05; for (const a of W) a.keepLook = null; const c = e.c; return { pos: () => { for (const a of W) a.lookAt = c; return c; }, aim: () => m, fov: 52, hand: 2.5 }; },
   screen: (D, T, s, n, L) => (T.foc.from ? { pos: creep(T.foc.from, T.foc.screen, 0.12, 6), aim: () => T.foc.screen, fov: 34, still: 1 } : foc(D, T, T.foc.screen, 0.75, 34, L)), machine: (D, T, s, n, L) => foc(D, T, T.foc.machine, 0.95, 38, L), clock: (D, T, s, n, L) => foc(D, T, T.foc.clock, 0.62, 32, L),
   // a thing of the room by its name: %on tap r=0.7; %still .. does not breathe
-  on(D, T, s, n, L) { const f = T.foc[s.who[0]], S = f && near(D, T, f, s.r || 0.8, [], s.fov || 34, () => f, L); return S || SHOTS.wide(D, T, { who: [] }, 1, L); },
+  on(D, T, s, n, L) { const f = T.foc[s.who[0]], S = f && near(D, T, f, s.r || 0.8, [], s.fov || 34, () => f, s.az === undefined ? undefined : T.W.yaw + s.az * RAD); return S || SHOTS.wide(D, T, { who: [] }, 1, L); },
   still(D, T, s, n, L) { const S = SHOTS.on(D, T, s, n, L); const p = S.pos(0).clone(); return { ...S, pos: () => p, still: 1 }; },
   // from a point of the stage to another: %from x,y,z to=x,y,z
   from(D, T, s, n, L) { const q = (t) => { const [x, y, z] = String(t).split(',').map(Number); return D.w(T.W, x, z, y, v3(0, 0, 0)); }, p = q(s.who[0]), a = q(s.to || '0,1.2,0'), e = s.end ? q(s.end) : null, o = v3(0, 0, 0), d = s.d || 6; return { pos: e ? (t) => o.lerpVectors(p, e, smooth(min(1, t / d))) : creep(p, a, s.creep ?? 0.05, 7), aim: () => a, fov: s.fov || 38, still: s.still }; },
@@ -453,11 +467,15 @@ const veiled = (c, p, B) => {
   return n;
 };
 // something small from near by: from the side its people do not stand on
-function near(D, T, p, r, own, fov, at, block) {
-  const C = [], W = T.W, a = own[0]; for (let i = 0; i < 16; i++) for (const el of [38, 22, 58, 8, 75]) for (const k of [1, 1.25, 0.8, 1.6]) { const y = i * PI / 8, R = r * k; C.push({ c: v3(p.x + sin(y) * cos(el * RAD) * R, p.y + sin(el * RAD) * R, p.z + cos(y) * cos(el * RAD) * R), s: (a ? 0.7 * cos(y - a.yaw) : 0.5 * cos(y - W.yaw)) - abs(el - 34) * 0.012 - abs(k - 1) * 0.8 }); }
+// front: the side it is to be seen from (a picture on a wall)
+function near(D, T, p, r, own, fov, at, front) {
+  if (typeof front !== 'number') front = undefined;
+  const C = [], W = T.W, a = own[0]; for (let i = 0; i < 16; i++) for (const el of [38, 22, 58, 8, 75]) for (const k of [1, 1.25, 0.8, 1.6]) { const y = i * PI / 8, R = r * k; C.push({ c: v3(p.x + sin(y) * cos(el * RAD) * R, p.y + sin(el * RAD) * R, p.z + cos(y) * cos(el * RAD) * R), s: (front !== undefined ? 2.4 * cos(y - front) : a ? 0.7 * cos(y - a.yaw) : 0.5 * cos(y - W.yaw)) - abs(el - (front === undefined ? 34 : 8)) * 0.012 - abs(k - 1) * 0.8 }); }
   // knees, arms and heads in front of it
   const B = D.cast().filter((q) => !q.gone).flatMap((q) => q.limbs()); if (B.length) for (const c of C) { c.v = veiled(c.c, p, B); c.s -= 1.7 * min(3, c.v); }
-  const e = D.best(T, C, [[p, []]], { r: 0.13, min: -4, keep: false }); void block; if (!e) return null; const g = v3(0, 0, 0); return { hidden: e.v > 0, pos: creep(e.c, p, 0.1, 6), aim: () => g.copy(at()), fov, follow: 4 };
+  // (in a room: from inside it, not through the back of the wall that a picture hangs on)
+  for (const c of C) c.s -= 2.2 * D.outside(T, c.c);
+  const e = D.best(T, C, [[p, []]], { r: 0.13, min: -4, keep: false }); if (!e) return null; const g = v3(0, 0, 0); return { hidden: e.v > 0, pos: creep(e.c, p, 0.1, 6), aim: () => g.copy(at()), fov, follow: 4 };
 }
 function foc(D, T, f, r, fov, L) { if (!f) return SHOTS.wide(D, T, { who: [] }, 1, L); return near(D, T, f, r, [], fov, () => f, L); }
 export { FORMS, SHOTS, PLACES };

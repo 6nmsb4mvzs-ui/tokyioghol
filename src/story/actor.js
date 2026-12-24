@@ -6,6 +6,7 @@ import { Figure, makeBones, tex, MOODS } from '../player/figure.js';
 import { posePerson, gaitOf, NB, BI, Q, OFF } from '../world/npc/pose.js';
 import { BONES, REST } from '../wear/rig.js';
 import { POSES, EXTRA } from './poses.js';
+import { clasp } from './props.js';
 import { U } from '../gfx/materials.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), { sin, cos, max, min, hypot, atan2, abs } = Math;
@@ -95,7 +96,7 @@ export class Actor {
     this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp * w - n.look[1]) / 0.6, -1, 1) : 0;
     n.yaw = this.yaw; // speaking
     n.kt.talk = this.talking ? (this.quiet ? 0.25 : 0.75) : 0;
-    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || n.fing || null); if (!this.gone) this.fig.swing.update(dt, t);
+    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || n.fing || (this.holds ? clasp(this.holds, 0.92) : null)); if (!this.gone) this.fig.swing.update(dt, t);
     this.express(dt, t);
   }
   write() {

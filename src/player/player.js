@@ -124,11 +124,18 @@ export class Player {
     if (turn) { this.yaw += turn; this.facing += turn; }
   }
 
-  teleport(x, z) {
+  // one short motion in a scene that one plays oneself: act('reach', height of the thing)
+  act(name, y = this.pos.y + 1) {
+    const A = this.anim; if (this.script || this.seat || A.items.held || A.items.busy || A.items.meal.on || A.board.active) return;
+    A.emote = null; A.action = { name, dur: 1.15, side: 1, y: Math.min(1.6, Math.max(0.3, y - this.pos.y)) }; A.actionT = 0;
+  }
+
+  // (near: the height of the ground there, where it is known: not onto an awning or a roof)
+  teleport(x, z, near) {
     if (!isFinite(x) || !isFinite(z)) return;
     this.pos.set(x, 0, z);
-    this.pos.y = this.col.groundAt(x, z, 200) ;
-    if (this.pos.y > 30) this.pos.y = this.col.groundAt(x, z, 1);
+    this.pos.y = this.col.groundAt(x, z, near === undefined ? 200 : near + 0.8);
+    if (near === undefined && this.pos.y > 30) this.pos.y = this.col.groundAt(x, z, 1);
     this.vy = 0; this.vel.set(0, 0, 0);
   }
 
