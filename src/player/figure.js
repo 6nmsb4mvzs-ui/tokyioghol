@@ -32,13 +32,13 @@ function part(m, z) {
 }
 // under: what a coat with sleeves covers at the sides down to this height is left out: when an arm
 // moves, the seam of the sleeve opens a little, and nothing light must stand behind it
-export function geometry(m, mask = 0, only = -1, tuck = false, under = 0) {
+export function geometry(m, mask = 0, only = -1, tuck = false, under = 0, nape = 1.428) {
   if (only >= 0) m = part(m, only);
   const g = new THREE.BufferGeometry(), P = tuck ? Float32Array.from(m.pos) : m.pos, C = new Float32Array(m.n * 3), I = [];
   if (tuck) for (let k = 0; k < m.n; k++) if (m.lo[k] && m.lo[k] < 5) for (let x = 0; x < 3; x++) P[k * 3 + x] -= m.nor[k * 3 + x] * m.lo[k];
   for (let k = 0; k < m.n; k++) { C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = m.ao[k]; if (m.strands) C[k * 3 + 1] = m.lo[k]; }
   for (let t = 0; t < m.idx.length; t += 3) { const z = m.part[m.idx[t]]; if (((mask >> z) & 1) || (only >= 0 ? z !== only : false)) continue;
-    if (under) { let in1 = true; for (let k = 0; k < 3 && in1; k++) { const i = m.idx[t + k] * 3; in1 = Math.abs(m.pos[i]) > 0.098 && m.pos[i + 1] > under && m.pos[i + 1] < 1.45; } if (in1) continue; }
+    if (under) { let in1 = true; for (let k = 0; k < 3 && in1; k++) { const i = m.idx[t + k] * 3; in1 = (Math.abs(m.pos[i]) > 0.098 && m.pos[i + 1] > under && m.pos[i + 1] < 1.45) || (m.pos[i + 2] < -0.045 && m.pos[i + 1] > under && m.pos[i + 1] < nape); } if (in1) continue; }
     I.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
@@ -177,6 +177,8 @@ export class Figure {
     this.add(geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0), this.mats.hair, 'head');
     if (q === 1) { const m = this.add(this.meshes[this.meshes.length - 1].geometry, this.mats.soft, 'head'); m.castShadow = false; m.renderOrder = 1; }
     const jobs = [], coat = L.find((l) => l.slot === 'outer' && l.tier > 0 && l.m.over & bit('arm1'));
+    // (the collar of a coat lies over the one of the shirt)
+    let nape = 1.428; if (coat) { const P = coat.m.pos, Z = coat.m.part, X = ZONE.extra; for (let k = 0; k < Z.length; k++) if (Z[k] === X && P[k * 3 + 2] < -0.105 && P[k * 3 + 1] > 1.44 && P[k * 3 + 1] < 1.5) { nape = 1.48; break; } }
     for (const l of L) {
       if (l.slot === 'belt' && long && l.c.kind !== 'jewel') continue;
       let mask = 0;
@@ -184,7 +186,7 @@ export class Figure {
       if (up && l === hooded) mask |= bit('extra');
       if (l.slot === 'top' && l !== hooded && over && (l.c.col === 'hood')) mask |= bit('extra');
       const mat = this.matOf(l.it, jobs), head = ['hat', 'glasses', 'ear', 'face'].includes(l.slot) || (l.slot === 'neck' && (l.c.kind === 'jewel' ? l.c.id !== 'bolo' : l.c.id !== 'tie' && l.c.id !== 'scarf'));
-      this.add(geometry(l.m, mask, -1, (l.slot === 'bottom' && long) || (l.slot === 'top' && over), l.slot === 'top' && l.c.kind !== 'dress' && coat ? Math.max(1.1, coat.c.hem + 0.08) : 0), mat, head ? 'head' : l.slot);
+      this.add(geometry(l.m, mask, -1, (l.slot === 'bottom' && long) || (l.slot === 'top' && over), l.slot === 'top' && l.c.kind !== 'dress' && coat ? Math.max(1.1, coat.c.hem + 0.08) : 0, nape), mat, head ? 'head' : l.slot);
       if (up && l === hooded) this.add(geometry(buildHoodUp(sex, q)), mat, 'head');
     }
     const back = (m, v) => { (m.userData.back || (m.userData.back = { value: 0 })).value = v; }, out = L.some((l) => l.tier > 0);

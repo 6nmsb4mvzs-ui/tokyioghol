@@ -2,6 +2,7 @@
 // Every picture is looked for when it is needed, from where the people really are at that
 // moment: several places for the camera are tried, and the one from which the faces can be seen,
 // clear of walls, furniture and other people, on the side the scene is played to, is taken.
+import { Drape } from './drape.js';
 import * as THREE from 'three';
 import { PLACES, STAGE_OF } from './places.js';
 import { CAST, DRESS } from './cast.js';
@@ -51,6 +52,7 @@ const FORMS = {
 // at somebody's door: they in it, the player before it
 const DOORFACE = { 0: [0, -0.3, 0], kai: [0.08, 0.85, PI - 0.05] };
 const ring = (n) => { const o = { kai: [0, 0.8, PI] }; for (let i = 0; i < n; i++) { const a = n === 1 ? 0 : -1.25 + 2.5 * i / (n - 1), r = 0.9; o[i] = [r * sin(a), -r * cos(a) * 0.85 + 0.1, 0]; o[i][2] = atan2(-o[i][0], 0.55 - o[i][1]); } return o; };
+const LIES = new Set(['lying', 'curled', 'collapsed']);
 const FLAT = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'slump2']);
 
 // the block somebody would walk into: boxes along the axes, in small pieces when it stands askew
@@ -375,6 +377,14 @@ export class Director {
     if (a.yawT !== a.yawS) { a.yawB = a.yawT; a.tb = 0; a.tbT = 0.4; } const o = a.keepLook || a.lookAt || (now ? this.cast().find((q) => q !== a && !q.gone && q.T === a.T) : null); let w = 0; if (o && o.head && o.x !== undefined) { const dx = o.x - a.x, dz = o.z - a.z, rel = wrapA(atan2(dx, dz) - a.yawB); if (hypot(dx, dz) < 3.2 && abs(rel) > 0.4 && abs(rel) < 2.5) w = clamp(rel - Math.sign(rel) * 0.28, -0.75, 0.75); } else if (!now) w = a.tb;
     a.tbT -= dt; if (now ? w !== a.tb : abs(w - a.tb) > 0.26 && a.tbT <= 0) { a.tb = w * (now ? 0.9 : 0.8 + 0.2 * Math.random()); a.tbT = 2.6 + 4 * Math.random(); } a.yawT = a.yawS = wrapA(a.yawB + a.tb);
   }
+  // blankets over those who lie: a cloth that takes their shape; round somebody's shoulders it is a piece of its own
+  blankets(dt) {
+    const W = new Map(), lies = (a) => !a.gone && a.T && !a.leaving && LIES.has(a.pose), D = (this.drapes = this.drapes || new Map());
+    for (const a of this.actors.values()) if (a.blanket) { const l = lies(a); a.blanket.visible = !l; if (l) W.set(a, [[a], a.blanket.material, 2, null]); }
+    for (const T of this.stages.values()) for (const k of T.kits) if (k.cover) { const L = k.coverOn ? [...this.actors.values()].filter((a) => a.T === T && lies(a) && !a.blanket) : []; k.cover.visible = !!k.coverOn && !L.length; if (L.length) W.set(k, [L, k.coverM, 0.69, k.bed]); }
+    for (const [k, d] of D) if (!W.has(k) || d.mesh.material !== W.get(k)[1]) { d.dispose(); D.delete(k); }
+    for (const [k, [L, m, uv, bed]] of W) { let d = D.get(k); if (!d) D.set(k, d = new Drape(L[0].root.parent, m, uv, bed)); d.step(L, dt); }
+  }
   // ---------------------------------------------------------------- every frame
   update(dt, t) {
     this.t = t; const g = this.g; this.home(); if (this.on) { this.pack(true); this.quietT = (this.quietT || 0) + dt; if (this.quietT > 2.6) { for (const a of this.cast()) if (!a.talking) a.lookAt = a.keepLook || (a.away ? null : a.lookAt); } }
@@ -386,6 +396,7 @@ export class Director {
     if (this.on) for (const a of this.cast()) this.toward(a, dt);
     if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
+    this.blankets(dt);
     for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
     // a lamp of the set that hangs close to somebody's head gives less, so that no face is burnt out
     if (this.on && this.stage) { const T = this.stage, N = []; for (const a of this.actors.values()) if (!a.gone && a.T === T) N.push(a.headP || a.head(a.headP = v3(0, 0, 0))); for (const k of T.kits) for (const L of k.lights) if (L.q) { let n = 1; for (const h of N) n = min(n, 3.6 * ((h.x - L.q.x) ** 2 + (h.y - L.q.y) ** 2 + (h.z - L.q.z) ** 2) / max(0.01, L.i)); n = max(0.12, n); L.near = L.near === undefined ? n : L.near + (n - L.near) * min(1, dt * 3); if (!k.live || !k.live.includes(L)) if (!(k.glowP === L)) L.q.i = max(0.001, L.i * L.near); } }

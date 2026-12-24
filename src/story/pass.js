@@ -104,11 +104,13 @@ export class Show {
   step(dt) { this.t += dt; const e = this.D.items.get(this.a); if (!this.S) this.S = this.D.S; if (e) { e.k.g.getWorldPosition(this.item || (this.item = v3())); this.a.eyesOn = this.t < 2.6 ? this.item : null; } if (!e || this.D.S !== this.S || this.D.passing) { this.out = 1; this.a.act.task[this.i] = null; this.a.eyesOn = null; this.a.showing = null; } }
 }
 
+// (whatever one was doing with one's own hair or sleeve comes to its end)
+export const quiet = (a) => { const g = a.n.gs; if (g && g.on) g.t = max(g.t, g.T - 0.5); };
 // a hand that is laid on somebody: on the shoulder, the cheek, the collar, the back, the forehead. It
 // finds the place on the other one's body and goes along with it. T: how long (0: until one moves on)
 export class Touch {
   constructor(D, a, b, where, T) {
-    this.D = D; this.a = a; this.b = b; this.w = where; this.T = T; this.t = 0; this.C = v3(); if (a.touching) a.touching.stop(); a.touching = this; const e = D.items.get(a); this.i = e ? 1 - (e.i ?? 1) : 1; const sd = this.i ? 1 : -1;
+    this.D = D; this.a = a; this.b = b; this.w = where; this.T = T; this.t = 0; this.C = v3(); if (a.touching) a.touching.stop(); a.touching = this; quiet(a); const e = D.items.get(a); this.i = e ? 1 - (e.i ?? 1) : 1; const sd = this.i ? 1 : -1;
     // the shoulder on the side of that hand
     const X = (n) => { b.byName[n].getWorldPosition(A); return (A.x - a.x) * cos(a.yaw) - (A.z - a.z) * sin(a.yaw); }; this.n = X('upL') * sd > X('upR') * sd ? 'upL' : 'upR'; this.flat = ['lying', 'curled', 'held', 'collapsed'].includes(b.pose);
     a.act.task[this.i] = (P, L) => { if (this.out) return null; const o = this.place(this.C); Pass.prototype.local.call(this, a, o, T0); const S = L.toRoot(sd * 0.15, 0.1, 0, N), dx = T0.x - S[0], dz = T0.z - S[2], h = hypot(dx, dz) || 1, fx = dx / h, fz = dz / h; let f, u, lift;

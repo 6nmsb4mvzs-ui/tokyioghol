@@ -54,7 +54,7 @@ export class Actor {
   }
   snap() { const n = this.n; for (const k in n.lay) if (k !== this.pose) delete n.lay[k]; if (POSES[this.pose].f) n.lay[this.pose] = 1; for (const k in n.kt) n.k[k] = n.kt[k]; for (const k in this.ext) n.ext[k] = 1; for (const k in n.ext) if (!this.ext[k]) delete n.ext[k]; }
   // what they do besides (hug, lean ..): name -> the other one, or true
-  also(name, who) { if (who) { this.ext[name] = who; if (this.n.ext[name] === undefined) this.n.ext[name] = 0; } else delete this.ext[name]; return this; }
+  also(name, who) { if (who) { const g = this.n.gs; if (g && g.on && (name === 'hug' || name === 'kiss')) g.t = Math.max(g.t, g.T - 0.4); this.ext[name] = who; if (this.n.ext[name] === undefined) this.n.ext[name] = 0; } else delete this.ext[name]; return this; }
   // the blanket round the shoulders
   cover(m) { if (this.blanket) { this.blanket.removeFromParent(); this.blanket.geometry.dispose(); } this.blanket = m || null; if (m) this.byName.chest.add(m); }
   letgo() { if (this.grabs) for (const g of this.grabs) if (g) g.stop(); }
@@ -104,6 +104,7 @@ export class Actor {
     // (the eyes are there first, the head follows)
     this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp0 * w - n.look[1] + this.lift) / 0.6, -1, 1) : 0;
     if (this.pose === 'lying') this.lieing(dt, L); n.yaw = this.yaw; // speaking
+    n.nofid = this.touching || this.ext.hug || this.ext.kiss || this.leaving ? 1 : 0;
     n.kt.talk = 0; this.act.tick(dt, t);
     posePerson(n, t, dt); this.write();
     // (where the head is now, for the next look; Kai's body is also the player's, which stands up in between)
