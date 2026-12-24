@@ -81,7 +81,7 @@ export class Friends {
   }
   hello() { const q = this.R.meet; if (!q || !this.ok) return; const S = this.S; S.dealers.clear(); S.sitters.clear(); this.R.meet = null; this.mine = true; S.voice.load('friends'); S.co = S.co1(this.scene(q)); }
   *scene(q) {
-    const S = this.S, g = this.g, W = g.weather, m = FRIENDS[q.id], e = this.here; S.cur = null; delete this.R.miss[q.who]; let dry = false;
+    const S = this.S, g = this.g, W = g.weather, m = FRIENDS[q.id], e = this.here; S.cur = null; for (const x of (e && e.L) || []) if (!x.gone) x.root.visible = true; delete this.R.miss[q.who]; let dry = false;
     if (cutOf(m)) { if (/rain|storm|drizzle|snow/.test(W.state)) { S.ui.black(true, 0.5); yield 0.55; dry = true; W.auto = false; W.set('cloudy', true); g.envT = 99; } this.here = null; yield* S.steps(m.steps); } else { this.face(e.a, true); yield* this.say('w' + q.who + '_hi'); this.here = null; this.along(q.who); }
     if (dry) W.auto = true; S.leaveBlack(); this.mine = false; S.idle();
   }

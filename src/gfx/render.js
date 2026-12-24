@@ -153,7 +153,7 @@ export class Renderer {
       pl.position.set(L.x, L.y - 0.15, L.z);
       pl.color.setRGB(L.r, L.g, L.b);
       // machines and shop fronts sit right against walls: keep them gentle
-      const dim = L.indoor ? (L.off ? 0 : 1) : L.always ? 0.55 * Math.max(0.35, night) : night;
+      const dim = L.indoor ? (L.off ? 0 : 1) : L.day ? Math.max(L.day, night) : L.always ? 0.55 * Math.max(0.35, night) : night;
       const f = u.f * u.f * (3 - 2 * u.f);
       pl.intensity = L.i * (L.k || 1) * this.lightScale * dim * f;
       pl.distance = L.range * 1.5;
