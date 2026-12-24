@@ -15,7 +15,10 @@
 - **Heads (`wear/head.js`, `headdata.js`, `looks.js`, `tools/head`):** new head shapes for everybody, made from the free base mesh and targets of MakeHuman (CC0). Lids, lashes, lips and ears are modelled; eyes
   rest on something and move on, they no longer stare into the camera. Hair falls in locks, has a parting and gives way when the head moves.
 - **The camera of the scenes (`story/cut.js`):** it waits until the street is there, looks past parked cars, poles and signs, and shows the hands when the hands matter.
-- **Light:** single glaring reflections no longer put a haze over the whole picture.
+- **Blankets (`story/drape.js`):** a blanket is a cloth that takes the shape of whoever lies under it, frame by frame, hangs over the edge of the mattress and is turned back at the top.
+- **Small things:** no shoes in a flat, coats without gaps at the seams, a bathroom mirror that shows the bathroom, phones whose screens show what the scene is about, money and bags one can see change hands.
+  The story's cars are never parked in the picture.
+- **Light:** single glaring reflections and big neon signs close by no longer put a haze over the whole picture.
 
 ## v0.31.0: the story, the phone, voices, new people
 

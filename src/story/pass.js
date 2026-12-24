@@ -98,9 +98,9 @@ export class Push {
 export class Show {
   constructor(D, a) {
     this.D = D; this.a = a; this.t = 0; const e = D.items.get(a); this.i = e ? e.i ?? 1 : 1; this.o = [0, 0, 0]; a.showing = this;
-    a.act.task[this.i] = (P, L) => { if (this.out) return null; const sd = this.i ? 1 : -1, o = this.o, g = L.legs[this.i]; L.toRoot(sd * 0.075, -0.165, 0.27, o); if (g && a.seated) { const y = Math.max(g.k[1], g.h[1]) + 0.1; if (y > o[1]) { o[1] = min(y, o[1] + 0.2); o[2] -= 0.02; } this.up = o[1]; } set(P, o, [-sd * 0.62, 0.12, 0.72], [sd * 0.62, -0.55, 0.38], [sd * 0.8, -0.55, -0.3], 0.35); return 'see'; };
+    a.act.task[this.i] = (P, L) => { if (this.out) return null; const sd = this.i ? 1 : -1, o = this.o, g = L.legs[this.i]; L.toRoot(sd * 0.075, -0.165, 0.27, o); const y = g ? max(L.legs[0].k[1], L.legs[1].k[1], g.h[1]) + (a.seated ? 0.1 : 0.06) : -9; if (y > o[1]) { o[1] = min(y, o[1] + 0.26); o[2] -= 0.02; } this.up = o[1]; set(P, o, [-sd * 0.62, 0.12, 0.72], [sd * 0.62, -0.55, 0.38], [sd * 0.8, -0.55, -0.3], 0.35); return 'see'; };
   }
-  place(p) { const a = this.a, sd = this.i ? 1 : -1, s = sin(a.yaw), c = cos(a.yaw); a.chest(p); p.x += (s * 0.31 + c * sd * 0.05) * a.sc; p.z += (c * 0.31 - s * sd * 0.05) * a.sc; p.y -= 0.13 * a.sc; const d = v3().set(s * 0.5 - c * sd * 0.55, 0.6, c * 0.5 + s * sd * 0.55).normalize(); return { p, d }; }
+  place(p) { const a = this.a, sd = this.i ? 1 : -1, s = sin(a.yaw), c = cos(a.yaw); a.chest(p); p.x += (s * 0.31 + c * sd * 0.05) * a.sc; p.z += (c * 0.31 - s * sd * 0.05) * a.sc; p.y -= 0.13 * a.sc; for (const n of ['shL', 'shR']) p.y = min(max(p.y, a.byName[n].getWorldPosition(v3()).y + 0.11), p.y + 0.24); const d = v3().set(s * 0.5 - c * sd * 0.55, 0.6, c * 0.5 + s * sd * 0.55).normalize(); return { p, d }; }
   step(dt) { this.t += dt; const e = this.D.items.get(this.a); if (!this.S) this.S = this.D.S; if (e) { e.k.g.getWorldPosition(this.item || (this.item = v3())); this.a.eyesOn = this.t < 2.6 ? this.item : null; } if (!e || this.D.S !== this.S || this.D.passing) { this.out = 1; this.a.act.task[this.i] = null; this.a.eyesOn = null; this.a.showing = null; } }
 }
 

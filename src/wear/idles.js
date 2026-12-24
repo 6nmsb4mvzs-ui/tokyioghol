@@ -47,7 +47,7 @@ const DO = {
   // through the hair, from the forehead back
   hair(t, T, s) {
     const w = hill(0, 0.65, T - 0.7, T, t), u = ss(0.65, T - 0.75, t), d = s ? 1 : -1;
-    arm(s, w, lerp(0.095, 0.1, u), lerp(0.4, 0.355, u) + 0.055 * sin(u * PI), lerp(0.155, -0.05, u), 1, -0.15 + 0.6 * u, 0.12, 0.35, lerp(-0.1, -0.7, u), 0.1, 0.3);
+    arm(s, w, lerp(0.115, 0.1, u), lerp(0.425, 0.355, u) + 0.05 * sin(u * PI), lerp(0.15, -0.05, u), lerp(0.7, 1, u), lerp(-0.8, 0.3, u), lerp(0.45, 0.12, u), 0.35, lerp(-0.1, -0.7, u), 0.1, 0.3);
     fing(s, w, () => 0.22, 0.9, 0.1); ang(2, lerp(0.1, -0.02, u) * w); ang(3, lerp(0.14, -0.1, u) * w, -0.05 * d * w, 0.1 * d * w); IDLE.sh[s] += 0.022 * w;
   },
   // the nose, with the back of the hand

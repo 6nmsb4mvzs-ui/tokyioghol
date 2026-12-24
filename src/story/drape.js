@@ -31,8 +31,13 @@ export class Drape {
     const base = bed ? bed.at.matrixWorld.elements[13] + bed.y : f.y, S = Math.sin(f.yaw), C = Math.cos(f.yaw), du = (f.u1 - f.u0) / NU, dv = (f.v1 - f.v0) / (NV - HEM);
     for (let j = HEM; j <= NV; j++) for (let i = 0; i <= NU; i++) {
       const n = j * N + i, u = f.u0 + du * i, v = f.v0 + dv * (j - HEM), x = f.ox + u * C + v * S, z = f.oz - u * S + v * C; let h = base + 0.012;
-      if (bed) { A.set(x, 0, z).applyMatrix4(M); const e = max(bed.x0 - A.x, A.x - bed.x1, bed.z0 - A.z, A.z - bed.z1); if (e > 0) h = max(base - (bed.y - bed.y0) + 0.012, base + 0.012 - e * 2.6); }
-      for (const r of Q) { const ex = r[3] - r[0], ez = r[5] - r[2], l = ex * ex + ez * ez, t = l > 1e-6 ? max(0, min(1, ((x - r[0]) * ex + (z - r[2]) * ez) / l)) : 0, d = hypot(x - r[0] - ex * t, z - r[2] - ez * t) / r[6]; if (d < 1) h = max(h, r[1] + (r[4] - r[1]) * t + r[7] * sqrt(1 - d * d)); }
+      if (bed) { A.set(x, 0, z).applyMatrix4(M); const e = max(bed.x0 - A.x, A.x - bed.x1, bed.z0 - A.z, A.z - bed.z1); if (e > 0.05) h = max(base - (bed.y - bed.y0) + 0.012, base + 0.012 - (e - 0.05) * 2.6); }
+      // (the highest point of a limb above this place; one that rises lifts it further along, where it is higher)
+      for (const r of Q) {
+        const ex = r[3] - r[0], ey = r[4] - r[1], ez = r[5] - r[2], l = hypot(ex, ez), W = r[6], px = x - r[0], pz = z - r[2]; let q2, p = 0, t = 0;
+        if (l < 1e-3) q2 = (px * px + pz * pz) / (W * W); else { p = (px * ex + pz * ez) / l; const q = (px * ez - pz * ex) / (l * W); q2 = q * q; if (q2 >= 1) continue; const m = ey / l * W / r[7]; t = max(0, min(1, (p + W * sqrt(1 - q2) * m / sqrt(1 + m * m)) / l)); const e = (p - t * l) / W; q2 += e * e; }
+        if (q2 < 1) h = max(h, r[1] + ey * t + r[7] * sqrt(1 - q2));
+      }
       R[n] = h; K[n] = h;
     }
     // cloth does not fall straight down beside a leg: it hangs across, and sags a little in between

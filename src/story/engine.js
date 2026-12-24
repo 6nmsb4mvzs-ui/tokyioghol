@@ -66,7 +66,7 @@ export class Story {
   }
   // what earlier steps of the mission have left behind (people with one, things, a car)
   rebuild() {
-    let near = null; const M = MISSIONS[this.st.m]; for (let j = 0; j < this.st.i && j < M.steps.length; j++) { const s = M.steps[j]; if (s.t === 'join') for (const id of s.a.join(',').split(',')) this.join(id); else if (s.t === 'leave') for (const id of s.a.join(',').split(',')) this.leave(id); else if (s.t === 'wear' && /^(own|socks|black)$/.test(s.a[0])) this.kaiWears(s.a[0]); else if (s.t === 'give') this.carry(s.a[0], true); else if (s.t === 'take') this.carry(s.a[0], false); else if (s.t === 'car') { this.carAt = s.a[0]; near = null; } else if (s.t === 'drive' || s.t === 'race') { const W = this.D.at(s.place || s.a[0]); near = [W.gx, W.gz]; } else if (s.t === 'fx') this.fx(s.a[0], +(s.a[1] || 0)); else if (s.t === 'passenger') this.rider = s.a[0]; else if (s.t === 'pace') this.pace = +s.a[0]; else if (s.t === 'dress') this.wearing(s.a[0], s.a[1]); }
+    let near = null; const M = MISSIONS[this.st.m]; for (let j = 0; j < this.st.i && j < M.steps.length; j++) { const s = M.steps[j]; if (s.t === 'join') for (const id of s.a.join(',').split(',')) this.join(id); else if (s.t === 'leave') for (const id of s.a.join(',').split(',')) this.leave(id); else if (s.t === 'wear' && /^(own|socks|black)$/.test(s.a[0])) this.kaiWears(s.a[0]); else if (s.t === 'give') this.carry(s.a[0], true); else if (s.t === 'take') this.carry(s.a[0], false); else if (s.t === 'car') { this.carAt = s.a[0]; near = null; } else if (s.t === 'drive' || s.t === 'race') { const W = this.D.at(s.place || s.a[0]); near = [W.gx, W.gz, W.gy]; } else if (s.t === 'fx') this.fx(s.a[0], +(s.a[1] || 0)); else if (s.t === 'passenger') this.rider = s.a[0]; else if (s.t === 'pace') this.pace = +s.a[0]; else if (s.t === 'dress') this.wearing(s.a[0], s.a[1]); }
     if (this.carAt) this.putCar(this.carAt, near);
   }
   // free time: the city, until one goes on
@@ -238,7 +238,7 @@ export class Story {
   *way(s, L, i, o = {}) {
     yield* this.light(); const D = this.D, g = this.g, next = o.next || this.stageAhead(s.place, L, i);
     // the car still stands where the last way ended
-    if ((s.t === 'race' || s.t === 'drive') && !g.traffic.drive) { const M = g.traffic.mine, P = g.player.pos, wet = M && M.y < P.y - 1.2 && g.city.waterAt(M.x, M.z); let c = M && !wet && hypot(M.x - P.x, M.z - P.z) < 160 ? M : this.carAt && this.cars.get(this.carAt); if (!c && this.lastCar) { if (M && M.spotKey) M.spotKey = 'lost'; const id = this.lastCar; this.cars.delete(id); c = this.putCar(id, [P.x, P.z]); } if (c) yield* this.getIn(c); }
+    if ((s.t === 'race' || s.t === 'drive') && !g.traffic.drive) { const M = g.traffic.mine, P = g.player.pos, wet = M && M.y < P.y - 1.2 && g.collision.inRiver(M.x, M.z); let c = M && !wet && hypot(M.x - P.x, M.z - P.z) < 160 ? M : this.carAt && this.cars.get(this.carAt); if (!c && this.lastCar) { if (M && M.spotKey) M.spotKey = 'lost'; const id = this.lastCar; this.cars.delete(id); c = this.putCar(id, [P.x, P.z]); } if (c) yield* this.getIn(c); }
     this.setGoal(s.place, { r: o.r, any: o.any }); this.ui.objective(s.text); this.driving = s.t === 'race' || s.t === 'drive'; let T = null, talk = s.steps && s.steps.length ? new Co(this.steps(s.steps)) : null, t = 0, slow = 0; const race = s.t === 'race' ? s.n || 300 : 0;
     for (;;) {
       this.moveGoal(); const P = g.player.pos, G = this.goal, d = hypot(P.x - G.x, P.z - G.z); t += this.dt;
@@ -272,7 +272,7 @@ export class Story {
   putCar(id, near) {
     const g = this.g, T = g.traffic, p = near ? { ...PLACES[id], near } : PLACES[id], key = 'story:' + id; if (T.drive || (T.mine && T.mine.spotKey === key)) return T.mine || null; const old = this.cars.get(id); if (old && !old.gone) return old;
     // the nearest parking spot by the kerb becomes its place
-    let b = null, bd = 1e9; for (const r of [60, 140, 260]) { for (const q of T.spotsNear(p.near[0], p.near[1], r, [])) { if (q.meet || String(q.key).startsWith('story:')) continue; const d = hypot(q.x - p.near[0], q.z - p.near[1]); if (d < bd && !(near && d < 10)) { bd = d; b = q; } } if (b) break; } let x = p.near[0], z = p.near[1], yaw = 0; if (b) { T.spotPose(b); x = b.x; z = b.z; yaw = b.yaw; T.removeSpot(b); }
+    let b = null, bd = 1e9; for (const r of [60, 140, 260]) { for (const q of T.spotsNear(p.near[0], p.near[1], r, [])) { if (q.meet || String(q.key).startsWith('story:')) continue; const d = hypot(q.x - p.near[0], q.z - p.near[1]); if (d < bd && !(near && d < 10)) { bd = d; b = q; } } if (b) break; } let x = p.near[0], z = p.near[1], yaw = 0; if (b) { T.spotPose(b); x = b.x; z = b.z; yaw = b.yaw; T.removeSpot(b); } else { const y = near && near.length > 2 ? near[2] : g.collision.groundAt(x, z, 60), q = this.D.room4car(x, z, isFinite(y) ? y : 0); if (q) { x = q.x; z = q.z; yaw = q.yaw; } }
     const s = { key, x, z, yaw, kind: p.kind, seed: p.seed || 7 }; T.addSpot(s); this.cars.set(id, s); return s;
   }
   dropCar(s) { this.g.traffic.removeSpot(s); for (const [k, v] of this.cars) if (v === s) this.cars.delete(k); }
