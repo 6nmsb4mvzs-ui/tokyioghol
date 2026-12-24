@@ -359,13 +359,15 @@ export class Director {
   update(dt, t) {
     this.t = t; const g = this.g; this.home(); if (this.on) { this.pack(true); this.quietT = (this.quietT || 0) + dt; if (this.quietT > 2.6) { for (const a of this.cast()) if (!a.talking) a.lookAt = a.keepLook || (a.away ? null : a.lookAt); } }
     for (let i = this.tw.length - 1; i >= 0; i--) { const w = this.tw[i]; w.t += dt; const k = smooth(min(1, w.t / w.T)); w.a.x = w.x0 + (w.x - w.x0) * k; w.a.z = w.z0 + (w.z - w.z0) * k; if (k >= 1) this.tw.splice(i, 1); }
-    for (const T of this.stages.values()) for (const k of T.kits) { k.tick(t); if (k.live) for (const L of k.live) L.q.i = max(0.001, L.i * (L.k ?? 1)); if (k.glowP) k.glowP.q.i = max(0.001, k.glowP.i); }
+    for (const T of this.stages.values()) for (const k of T.kits) { k.tick(t); if (k.live) for (const L of k.live) L.q.i = max(0.001, L.i * (L.k ?? 1) * (L.near ?? 1)); if (k.glowP) k.glowP.q.i = max(0.001, k.glowP.i); }
     // (the player's own figure has been put where the player is: back to its place in the scene)
     const me = this.actors.get('kai'); if (this.on && me && !me.gone && !me.kept) { me.root.position.set(me.x, me.y + me.up, me.z); me.root.rotation.set(0, me.yaw, 0); }
     for (const T of this.stages.values()) if (T.view) T.view.step(dt);
     if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
     for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
+    // a lamp of the set that hangs close to somebody's head gives less, so that no face is burnt out
+    if (this.on && this.stage) { const T = this.stage, N = []; for (const a of this.actors.values()) if (!a.gone && a.T === T) N.push(a.headP || a.head(a.headP = v3(0, 0, 0))); for (const k of T.kits) for (const L of k.lights) if (L.q) { let n = 1; for (const h of N) n = min(n, 3.6 * ((h.x - L.q.x) ** 2 + (h.y - L.q.y) ** 2 + (h.z - L.q.z) ** 2) / max(0.01, L.i)); n = max(0.12, n); L.near = L.near === undefined ? n : L.near + (n - L.near) * min(1, dt * 3); if (!k.live || !k.live.includes(L)) if (!(k.glowP === L)) L.q.i = max(0.001, L.i * L.near); } }
     for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) {
       // (nobody gets burnt who is close to one of the two lamps)
       let k1 = 1, k2 = 1; if (this.on) for (const a of this.actors.values()) if (!a.gone && a.T === T) { const h = a.head(_a), q = (L) => { const d2 = ((h.x - L.x) ** 2 + (h.y - L.y) ** 2 + (h.z - L.z) ** 2) / 4.4; return max(0.18, min(1, d2)); }; k1 = min(k1, q(T.key1)); k2 = min(k2, q(T.key2)); }
@@ -410,9 +412,12 @@ const lies = (a) => a.pose === 'lying' || a.pose === 'curled';
 const SHOTS = {
   // a face
   close(D, T, s, n, L) {
-    const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), f = D.faceDir(a, v3(0, 0, 0)), flat = FLAT.has(a.pose) || a.pose === 'lying', C = []; const y0 = atan2(f.x, f.z);
+    const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), f = D.faceDir(a, v3(0, 0, 0)), flat = FLAT.has(a.pose) || a.pose === 'lying', C = []; let y0 = atan2(f.x, f.z), gy = null;
+    // (the face goes to whoever is talked to, not to where it happens to be in this moment; and the
+    // camera stays out of the line of the eyes: nobody looks into it)
+    if (!flat && !a.away && a.eyes !== 'shut') { const b = a.keepLook || a.lookAt || L.find((q) => q !== a), q = b && (b.head ? b.head(v3(0, 0, 0)) : b); if (q && hypot(q.x - h.x, q.z - h.z) > 0.25) { gy = atan2(q.x - h.x, q.z - h.z); y0 = a.yaw + clamp(wrapA(gy - a.yaw), -1.15, 1.15); } }
     if (flat) { for (let i = 0; i < 16; i++) for (const el of [12, 28, 48, 66]) for (const r of [0.95, 0.75, 1.2]) { const y = i * PI / 8, d = v3(sin(y) * cos(el * RAD), sin(el * RAD), cos(y) * cos(el * RAD)), k = d.dot(f); if (k < 0.1) continue; C.push({ c: h.clone().addScaledVector(d, r), s: 1.4 * min(k, 0.85) - abs(r - 0.95) * 0.5 - abs(el - 28) * 0.006 }); } } else
-      for (const az of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) for (const r of [0.98, 0.8, 1.2, 0.66]) for (const el of [2, 10, -7, 20]) { const y = y0 + az * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(el * RAD), h.y - 0.02 + sin(el * RAD) * r, h.z + cos(y) * r * cos(el * RAD)), s: -abs(abs(az) - 24) * 0.013 - abs(r - 0.98) * 0.9 - abs(el - 2) * 0.012 }); }
+      for (const az of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) for (const r of [0.98, 0.8, 1.2, 0.66]) for (const el of [2, 10, -7, 20]) { const y = y0 + az * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(el * RAD), h.y - 0.02 + sin(el * RAD) * r, h.z + cos(y) * r * cos(el * RAD)), s: -abs(abs(az) - 27) * 0.013 - abs(r - 0.98) * 0.9 - abs(el - 2) * 0.012 - (gy === null ? 0 : max(0, 20 - abs(wrapA(y - gy)) / RAD) * 0.07) }); }
     const l = D.loc(T.W, h), e = D.best(T, C, [[h, [a]]], { z0: l[1], x0: l[0] }); if (!e) return null; D.side = Math.sign(D.loc(T.W, e.c)[0] - l[0]) || D.side;
     const o = v3(0, 0, 0), g = v3(0, 0, 0), lead = v3(sin(y0), 0, cos(y0)).multiplyScalar(flat ? 0 : 0.055), pos = e.c, off = pos.clone().sub(h);
     return { pos: (t) => { a.head(g); g.y = h.y + (g.y - h.y) * 0.5; return o.copy(g).addScaledVector(off, 1 - 0.07 * (1 - exp(-t / 5))); }, aim: () => { a.head(g); g.add(lead); g.y -= flat ? 0.02 : 0.055; return g; }, fov: 31, follow: 5 };

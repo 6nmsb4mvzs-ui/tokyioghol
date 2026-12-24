@@ -6,7 +6,7 @@
 import { L } from '../../gfx/textures.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
 
-const PI = Math.PI, FAB = L.I_FABRIC;
+const PI = Math.PI, FAB = L.I_FABRIC, { min } = Math, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ring = (n, r, fn) => { for (let k = 0; k < n; k++) { const t = (k / n) * PI * 2 + PI / n; fn(Math.cos(t) * r, Math.sin(t) * r, t, k); } };
 export const shade = (hex, k) => {
   const n = parseInt(hex.slice(1), 16), f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
@@ -668,11 +668,19 @@ export function tv(ib, x, z, a, y, w = 0.9, key = 'tv', foot = 0) {
   ib.m(L.PAINT, 0, F_GLASS).hex('#121214');
   mb.pad(-w / 2, y, 0, w / 2, y + h, 0.035, 0.008, { k: 1 });
   ib.m(L.PAINT).hex('#1a1a1c'); mb.pad(-w * 0.3, y + h * 0.15, -0.005, w * 0.3, y + h * 0.7, 0.02, 0.008, { k: 1 });
-  const t = ib.tb(key), cols = ['#4a7ac8', '#e8c070', '#5aa860', '#c85a4a', '#8a5ac8'], z1 = 0.0365;
-  // a programme on the screen: sky, ground, a presenter and a caption bar
-  const q = (c, x0, y0, x1, y1, e = 1) => { t.mat(L.WHITE, e, F_ALWAYS, 0).hex(c); t.quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1); };
-  const X = (f) => -w / 2 + 0.012 + (w - 0.024) * f, Y = (f) => y + 0.012 + (h - 0.024) * f, c = ib.rng.pick(cols), c2 = ib.rng.pick(cols);
-  q(c, X(0), Y(0.42), X(1), Y(1), 0.9); q(shade(c2, 0.6), X(0), Y(0.16), X(1), Y(0.42), 0.8); q('#f4f0e4', X(0), Y(0), X(1), Y(0.16), 0.95); q(c2, X(0.02), Y(0.03), X(0.2), Y(0.13), 1);
+  const t = ib.tb(key); let zz = 0.0365;
+  // a programme on the screen, in flat shapes one behind the other (0..1 across, 0..1 up)
+  const X = (f) => -w / 2 + 0.012 + (w - 0.024) * f, Y = (f) => y + 0.012 + (h - 0.024) * f, asp = (w - 0.024) / (h - 0.024);
+  const poly = (c, P, e = 0.85) => { let A = 0; for (let k = 0; k < P.length; k++) { const [x1, y1] = P[k], [x2, y2] = P[(k + 1) % P.length]; A += x1 * y2 - x2 * y1; } if (A < 0) P = P.slice().reverse(); t.mat(L.WHITE, e, F_ALWAYS, 0).hex(c); const n = P.length, V = (k) => [X(P[k][0]), Y(P[k][1]), zz]; for (let k = 1; k < n - 1; k += 2) t.quad(...V(0), ...V(k), ...V(k + 1), ...V(min(k + 2, n - 1))); zz += 0.0005; };
+  const box = (c, x0, y0, x1, y1, e) => poly(c, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], e);
+  const disc = (c, x0, y0, r, e, k = 1, a0 = 0, a1 = PI * 2) => poly(c, Array.from({ length: 15 }, (_, i) => { const q = a0 + (a1 - a0) * i / 14; return [clamp(x0 + Math.cos(q) * r / asp, 0, 1), clamp(y0 + Math.sin(q) * r * k, 0, 1)]; }), e);
+  const person = (x0, coat, skin, hair, k = 1) => { disc(hair, x0, 0.62, 0.135 * k, 0.6, 1.12); poly(coat, [[x0 - 0.13 * k, 0.16], [x0 + 0.13 * k, 0.16], [x0 + 0.12 * k, 0.38], [x0 + 0.05 * k, 0.45], [x0 - 0.05 * k, 0.45], [x0 - 0.12 * k, 0.38]]); poly('#f4f0ea', [[x0, 0.24], [x0 + 0.03 * k, 0.45], [x0 - 0.03 * k, 0.45]]); disc(skin, x0, 0.565, 0.1 * k, 0.8, 1.2); poly(hair, [[x0 - 0.062 * k, 0.6], [x0 - 0.02 * k, 0.645], [x0 + 0.062 * k, 0.63], [x0 + 0.05 * k, 0.71], [x0 - 0.045 * k, 0.72]], 0.6); };
+  const strip = (c, c2) => { box(c, 0, 0.03, 1, 0.17); box(c2, 0.03, 0.05, 0.17, 0.15); box('#2a2a30', 0.21, 0.115, 0.7, 0.14); box('#6a6a72', 0.21, 0.065, 0.56, 0.085); }, u = ib.rng.pick([0, 1, 2, 3]);
+  // (the news with two at a desk, the weather, a lake with mountains, a cookery programme)
+  if (u === 0) { box('#1c3a6a', 0, 0, 1, 1, 0.7); box('#3a6aa8', 0.56, 0.5, 0.96, 0.92); poly('#7ab0d8', [[0.56, 0.5], [0.96, 0.5], [0.96, 0.62], [0.8, 0.74], [0.7, 0.64], [0.56, 0.7]]); person(0.24, '#2a2c38', '#e8b894', '#1c1614'); person(0.5, '#a83a4a', '#f0c8a8', '#3a261c'); poly('#d8d4cc', [[0, 0], [1, 0], [1, 0.2], [0, 0.26]]); strip('#f0ece4', '#c8283a'); }
+  else if (u === 1) { box('#6aa8d8', 0, 0, 1, 1); poly('#5a9a5a', [[0.36, 0.2], [0.52, 0.24], [0.62, 0.44], [0.8, 0.6], [0.9, 0.86], [0.78, 0.9], [0.66, 0.68], [0.48, 0.52], [0.38, 0.36]]); for (const [a1, b1] of [[0.44, 0.36], [0.68, 0.62], [0.84, 0.8]]) { disc('#f8c23a', a1, b1, 0.07, 1); } disc('#f4f4f4', 0.72, 0.58, 0.05, 0.95, 0.8); person(0.17, '#e8e0d0', '#f0c8a8', '#2a1c16', 1.05); strip('#f0ece4', '#2a6ab0'); }
+  else if (u === 2) { box('#f0b08a', 0, 0.4, 1, 1); disc('#fff0c8', 0.7, 0.66, 0.1, 1); poly('#7a6a94', [[0.26, 0.4], [0, 0.4], [0.26, 0.78], [0.42, 0.56], [0.62, 0.4]], 0.7); poly('#f4eef0', [[0.2, 0.692], [0.26, 0.78], [0.32, 0.698], [0.27, 0.715]], 0.8); poly('#54507a', [[0.8, 0.4], [0.3, 0.4], [0.58, 0.62], [0.8, 0.5], [1, 0.58], [1, 0.4]], 0.6); box('#5a7aa0', 0, 0, 1, 0.4, 0.75); poly('#f0c8a0', [[0.6, 0.1], [0.8, 0.1], [0.73, 0.4], [0.67, 0.4]], 0.7); poly('#26304a', [[0.2, 0.17], [0.38, 0.17], [0.42, 0.22], [0.16, 0.22]], 0.5); poly('#26304a', [[0.27, 0.22], [0.3, 0.22], [0.3, 0.36], [0.28, 0.36]], 0.5); }
+  else { box('#e8d8b8', 0, 0, 1, 1, 0.8); box('#b86a3a', 0, 0.72, 1, 0.78, 0.7); for (let k = 0; k < 4; k++) disc(['#c8503a', '#e8c04a', '#5a8a5a', '#d88a4a'][k], 0.58 + k * 0.11, 0.84, 0.05, 0.8); person(0.27, '#f4f4f0', '#e8b894', '#2a1c16', 1.1); box('#9a6a42', 0, 0, 1, 0.27, 0.7); disc('#30404a', 0.7, 0.36, 0.19, 0.6, 0.75, PI, PI * 2); poly('#e8a040', [[0.605, 0.36], [0.795, 0.36], [0.75, 0.42], [0.65, 0.42]]); disc('#6a9a4a', 0.68, 0.4, 0.03, 0.8); strip('#f0ece4', '#d8722a'); }
   p.item(0, y + h / 2, 0.6, { label: 'Television', act: 'toggle', key, r: 1.3, on: 'It mutters a late-night variety show.', off: 'The screen goes dark.' });
   p.end();
 }
