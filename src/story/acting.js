@@ -125,7 +125,8 @@ const HOMES = {
     const f = [-ox * 0.42, -ny * 0.9 - oy * 0.42 + 0.1, -nz * 0.9 - oz * 0.42], u = [ox * 0.9, ny * 0.35 + oy * 0.9, nz * 0.35 + oz * 0.9]; norm(f); norm(u);
     put(P, px - f[0] * 0.078 + u[0] * 0.026, py - f[1] * 0.078 + u[1] * 0.026, pz - f[2] * 0.078 + u[2] * 0.026, f, u, [sd * 0.75, -0.75, -0.1], 0.72);
   },
-  // on the gear lever; on the arm rest or the sill of the door beside one (A.a.gear, A.a.sill)
+  // on the gear lever; on the arm rest or the sill of the door beside one (A.a.gear, A.a.sill). Once
+  // something has been handed over (low) that hand lies on the leg
   gear(i, P, L, A) { const q = A.a.gear, sd = i ? 1 : -1; put(P, q.x - sd * 0.0, q.y + 0.045, q.z - 0.065, [0, -0.45, 0.85], [sd * 0.15, 0.85, 0.45], [sd * 0.6, -0.5, -0.6], 0.5); },
   sill(i, P, L, A) { const q = A.a.sill, sd = i ? 1 : -1, j = A.j[i]; put(P, q.x, q.y + 0.03, q.z + 0.05 * j[0], [-sd * 0.15, -0.16, 1], [sd * 0.35, 0.95, 0.05], [sd * 0.75, -0.5, -0.5], 0.26); },
 };
@@ -201,7 +202,7 @@ export class Acting {
   stirs(i) { const a = this.a, p = a.stir; return !!p && a.holds === 'ladle' && i === (a.holdI ?? 1) && Math.hypot(p.x - a.x, p.z - a.z) < 0.95; }
   embraces() { const a = this.a, o = a.ext.hug; return !!o && !!o.byName && !!a.n.P && !a.n.beside && !a.seated && !o.seated && o.ext.hug === a; }
   homeOf(i) {
-    const P = this.play, a = this.a; if (a.pose === 'hold' && a.cradle) return 'cradle'; if (this.embraces()) return 'embrace'; if (this.stirs(i)) return 'stir'; if (a.holds === 'receiver' && i === (a.holdI ?? 1)) return 'ear'; if (a.pose === 'tie' || a.pose === 'tiesit') return 'lace'; if (a.holdHome && a.holdHome[i]) return a.holdHome[i]; if (a.holds && i === (a.holdI ?? 1)) { const w = way(a.holds), s = P.set === SEAT || P.car; return !w ? '' : s ? (w === 'side' ? 'slap' : 's' + w) : P.set === TABLE ? 'h' + (w === 'side' ? 'up' : w) : 'h' + w; } if (P.car) { if (a.wheel) return i === 1 && this.shift > 0 && a.gear ? 'gear' : 'wheel'; return a.sill && i === a.sill.i ? 'sill' : 'thigh'; }
+    const P = this.play, a = this.a; if (a.pose === 'hold' && a.cradle) return 'cradle'; if (this.embraces()) return 'embrace'; if (this.stirs(i)) return 'stir'; if (a.holds === 'receiver' && i === (a.holdI ?? 1)) return 'ear'; if (a.pose === 'tie' || a.pose === 'tiesit') return 'lace'; if (a.holdHome && a.holdHome[i]) return a.holdHome[i]; if (a.holds && i === (a.holdI ?? 1)) { const w = way(a.holds), s = P.set === SEAT || P.car; return !w ? '' : s ? (w === 'side' ? 'slap' : 's' + w) : P.set === TABLE ? 'h' + (w === 'side' ? 'up' : w) : 'h' + w; } if (P.car) { if (a.wheel) return i === 1 && this.shift > 0 && a.gear ? 'gear' : 'wheel'; if (this.task[1 - i]) this.low = 1; return a.sill && i === a.sill.i && !this.low ? 'sill' : 'thigh'; }
     if (a.palms && P.set === SEAT) return 'palms'; if (!P.set || !this.way) return ''; const h = P.set[this.way][2], q = h[this.flip ? 1 - i : i]; return q === 'lap1' ? 'thigh' : PAIR[q] || q === '' ? h[0] === h[1] ? h[0] : q : q;
   }
   free(i) { const n = this.a.n, P = this.play; return (P.h[i] || 0) * ((i === (this.a.holdI ?? 1) && this.a.holds) || this.task[i] ? 0 : 1) * (this.a.fid2 ? 0 : 1) * ((n.extB || 0) > 0.05 ? 0 : 1); }
@@ -209,7 +210,7 @@ export class Acting {
   // ---- before the pose: what the trunk, the head and the eyes do
   tick(dt, t) {
     const a = this.a, n = a.n, P = this.play; this.t = t; n.stir = this.stirs(a.holdI ?? 1) ? 1 + (a.holdI ?? 1) : 0; const seat = P.set === SEAT || P.set === TABLE; if (a.palms && P.set === SEAT) { const e = a.palms === true ? (a.palms = new THREE.Vector3()) : a.palms; a.hand(0, _pv); e.copy(a.hand(1, _pw)).add(_pv).multiplyScalar(0.5); a.eyesOn = e; }
-    if (this.pose !== a.pose) { this.pose = a.pose; this.way = null; this.wayT = 0; } if ((this.wayT -= dt) <= 0) this.change();
+    if (this.pose !== a.pose) { this.pose = a.pose; this.way = null; this.wayT = 0; this.low = 0; } if ((this.wayT -= dt) <= 0) this.change();
     const mv = a.v > 0.1 || n.kt.walk ? 1 : 0; this.k += ((mv ? 0.35 : 1) * P.k * (1 - 0.65 * min(1, n.extB || 0)) - this.k) * min(1, dt * 2.5);
     // speaking: the loudness, quick and slow
     const E = a.talking ? a.mouth || 0 : 0; this.env += (E - this.env) * min(1, dt * 14); this.slow += (E - this.slow) * min(1, dt * 1.6); const beat = clamp(this.env - this.slow, -0.4, 0.6);
