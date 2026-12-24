@@ -61,6 +61,11 @@ export function tex(data, S, srgb) {
 }
 const GREY = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 68, 70, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })();
 const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
+// at night the picture glows faintly, and the street round it draws a soft edge: dark clothes stay readable
+const NIGHT_EDGE = `#ifdef USE_EMISSIVEMAP
+  float nEdge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+  totalEmissiveRadiance = totalEmissiveRadiance.r * (diffuseColor.rgb + vec3(0.085, 0.078, 0.115) * (0.35 + 2.0 * nEdge * nEdge));
+#endif`;
 // one kind of material for everything on the body, so the city compiles one program: cloth is
 // cut out by alpha and darker on its inside; the picture glows faintly at night. Where a picture
 // with metal in it (metalness 1) has an alpha round 0.8, it shines like polished metal.
@@ -72,7 +77,7 @@ export function clothMaterial(o = {}) {
     s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin;'), 'uSkin')
       .replace('#include <color_fragment>', '#ifdef USE_COLOR\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.55, 1.05, 1.2)), uSkin);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.5;')
       .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(roughnessFactor, 0.3, mK);')
-      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n totalEmissiveRadiance *= diffuseColor.rgb;\n#endif');
+      .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
   m.customProgramCacheKey = () => 'cloth';
   return m;
@@ -85,7 +90,7 @@ export function hairMaterial() {
     s.fragmentShader = hairLight(s.fragmentShader, '1.0')
       .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.rgb *= vColor.r;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); hairT = strandDir(normal); hairC = diffuseColor.rgb;')
-      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\n totalEmissiveRadiance *= diffuseColor.rgb;\n#endif');
+      .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
   m.customProgramCacheKey = () => 'hair';
   return m;

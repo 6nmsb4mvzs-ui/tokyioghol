@@ -966,7 +966,9 @@ export function makeCrowdMaterial(hair = false) {
         if (!cIn && uWet > 0.0) { float w = smoothstep(0.05, 0.6, uWet) * (0.35 + 0.65 * clamp(vWNrmI.y, 0.0, 1.0)); if (cK == 0 || cK == 2) diffuseColor.rgb *= 1.0 - 0.28 * w; cRough = mix(cRough, 0.5, w * 0.6); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cMetal * 0.6;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * (cGlow + (cIn ? 0.0 : 0.1 * uNight));')
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = diffuseColor.rgb * cGlow;
+        // at night a lit street throws light back from all sides: without it dark clothes are a hole in the picture
+        if (!cIn && uNight > 0.0) { float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += uNight * (diffuseColor.rgb * 0.17 + vec3(0.0085, 0.0078, 0.0115) * (0.5 + 2.4 * edge * edge)); }`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
         'getDirectionalLightInfo( directionalLight, directLight ); if ( cIn ) directLight.color = vec3( 0.0 );').replace(PL_INFO, PL_INFO + ' if ( ( pointLight.decay > 2.001 ) != cIn ) directLight.color = vec3( 0.0 );'))
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>

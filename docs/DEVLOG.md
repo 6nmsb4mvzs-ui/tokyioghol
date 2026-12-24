@@ -35,6 +35,19 @@
 - **The street speaks (`story/street.js`, `script/street.js`):** another 220 or so lines. People talk to each other and into their phones, complain when they are bumped into or
   nearly run over, greet at the till, and answer when spoken to (**E**).
 
+### Checks
+
+- All 30 missions played from their first to their last step by a test player in the running game, with its rides, choices and searches, and the
+  pictures of the scenes looked at. The optional meetings, the five sellers, the visitor who comes for his money and the credits as well.
+- Found and fixed that way, among others: standing on a roof after a ride, cameras behind the wall of a room, people in front of a black background who could not be made
+  out, hands and small things filmed past what they were about, rooms too dark to walk in at night, a visitor who did not come back, people in dark clothes
+  who disappeared at night (the street now throws some light back at them).
+- All 862 recordings are there. They were cut apart and matched to the text with a speech recogniser.
+- The first minutes once more with nothing but keys and mouse: start screen, waking up, the messages, the place on the map, closing the game, going on at the same spot.
+- The 26 older test suites run through, among them all 17,512 street-level shops and venues without a fault.
+- Speed at the same four places as 0.30.0: draw calls and triangles the same within 3 %, time for the game's logic the same in the same weather, memory in use 0 to 6 % higher.
+- Measured on a machine without a graphics card, so the frame rate on a real one is not known. The sounds and voices could not be listened to.
+
 ## v0.30.0: parks
 
 ### What changed
