@@ -570,7 +570,7 @@ export class Player {
   // (a scene may have the camera: shop/camera.js)
   updateCamera(dt, camera) {
     const S = this.shot;
-    if (S && S.hold(dt, camera)) { const n = 0.1; if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } this.char.root.visible = true; return; }
+    if (S && S.hold(dt, camera)) { const n = 0.1; if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } this.char.root.visible = !S.alone && !(S.S && S.S.hide && S.S.hide.char); return; }
     this.followCamera(dt, camera);
     if (S) S.back(dt, camera);
   }

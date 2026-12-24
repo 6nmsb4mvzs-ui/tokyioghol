@@ -772,7 +772,7 @@ ara: There are forty one places. Then I saw that there's one more. On the last p
 @sfx paper
 %still page r=0.5 fov=36 d=9
 @beat 5
-!kai pose=desk hands0=1
+!kai pose=desk
 %hands kai d=8
 @beat 5.6
 %close ara
@@ -832,7 +832,7 @@ mio: Come and sit down. You can see it already. Down there. They've just put the
 %from 0.2,1.5,-0.6 to=-14,-6,262 fov=22 d=4
 @beat 2
 !kai pose=hold at=0,-1.25,0
-!mio pose=held at=0.18,-0.95,1.57
+!mio pose=held at=0.18,-0.86,1.57
 %behind d=8
 @beat 5
 %two
@@ -973,7 +973,7 @@ disp: Kai, lay her down flat for me. On her back. I'll tell you what you have to
 @time 5.0 summer clear d=0
 @cut roof mio form=hold
 !kai pose=hold at=0,-1.25,0
-!mio pose=heldgone at=0.18,-0.95,1.57
+!mio pose=heldgone at=0.18,-0.86,1.57
 %behind d=600
 @beat 5
 @sfx siren

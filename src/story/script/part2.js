@@ -4,7 +4,7 @@ export default String.raw`
 @time 15 autumn cloudy
 @black 1.6
 @cut police ara form=tablechairs n=2
-!kai pose=desk hands0=1
+!kai pose=desk
 !ara pose=desk
 %on cup r=0.7 d=2.4
 %hands kai d=2.4

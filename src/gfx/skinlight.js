@@ -28,7 +28,10 @@ export function hairLight(s, k) {
     float hu = vMapUv.x * 460.0, hn = (fract(sin(floor(hu) * 12.99) * 437.58) - 0.5) * clamp(1.3 - 1.6 * fwidth(hu), 0.0, 1.0);
     float a1 = dot(normalize(hairT + n1 * (0.10 + 0.34 * hn)), hH), a2 = dot(normalize(hairT - n1 * (0.12 + 0.4 * hn)), hH);
     float vis = smoothstep(-0.15, 0.7, dot(geometryNormal, directLight.direction));
-    reflectedLight.directSpecular += directLight.color * vis * (0.04 * pow(sqrt(max(0.0, 1.0 - a1 * a1)), 150.0) + (hairC * 0.55 + 0.012) * pow(sqrt(max(0.0, 1.0 - a2 * a2)), 26.0));
+    // a lamp right beside a head must not bleach it: the shine levels off, and black hair keeps less of it
+    vec3 hl = directLight.color / (1.0 + 0.4 * max(directLight.color.r, max(directLight.color.g, directLight.color.b)));
+    float hb = smoothstep(0.0, 0.16, dot(hairC, vec3(0.3, 0.55, 0.15)));
+    reflectedLight.directSpecular += hl * vis * (mix(0.02, 0.045, hb) * pow(sqrt(max(0.0, 1.0 - a1 * a1)), 150.0) + (hairC * 0.6 + mix(0.004, 0.012, hb)) * pow(sqrt(max(0.0, 1.0 - a2 * a2)), 26.0));
     irradiance = saturate((dot(geometryNormal, directLight.direction) + 0.25) / 1.25) * directLight.color;
   } else { ${SP} }`));
 }

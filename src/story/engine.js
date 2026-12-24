@@ -367,7 +367,7 @@ export class Story {
   // black, the song to its end, the names, one quiet line; then a morning in the city
   *do_credits() {
     const g = this.g, D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 1); yield 1.2; } if (D.on && D.stage) this.back(D.stage); D.closeAll(); this.fx('off', 0); this.voice.stop(); this.snd.music('alexsong', { vol: 1.1 });
-    const N = ['kai', 'mio', 'alex', 'yuna', 'moth', 'jun', 'nene', 'hina', 'fumi', 'gen', 'tomoe', 'mum', 'dad', 'ara', 'endo'].filter((k) => CAST[k]).map((k) => '<p>' + CAST[k].name + '</p>').join(''); let end = false;
+    const N = ['kai', 'mio', 'moth', 'alex', 'yuna', 'jun', 'nene', 'hina', 'tomoe', 'fumi', 'akari', 'mother', 'father', 'aunt', 'endo', 'mori', 'ara', 'kurose'].filter((k) => CAST[k]).map((k) => '<p>' + CAST[k].name + '</p>').join(''); let end = false;
     this.ui.credits('<h1>Tokyo Nights</h1><h2>&nbsp;</h2>' + N + '<h2>&nbsp;</h2><p>findahelpline.com lists free and private help in most countries.</p><h2>&nbsp;</h2>', 44, () => { end = true; }); this.skip = false; let t = 0; while (!end) { t += this.dt; if (t > 3 && this.skip) break; yield; } this.skip = false; this.ui.credits(null); this.snd.music('off');
     g.tod.day += 1; g.tod.hours = 6.4; g.weather.set('clear', true); const H = g.city.home && g.city.home.entrance.approach; if (H) g.player.teleport(H.x, H.z); yield 1.5; this.ui.black(false, 3);
   }

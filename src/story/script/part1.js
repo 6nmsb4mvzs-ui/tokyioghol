@@ -6,10 +6,10 @@ export default String.raw`
 @black 2
 @sfx click
 @cut police ara form=tablechairs n=1
-!kai pose=sit hands0=1
-!ara pose=sit item=cup
+!kai pose=desk
+!ara pose=desk item=cup
 %on recorder r=0.62 fov=30 d=3
-%hands ara d=2.6
+%on detail r=0.62 d=3
 %hands kai d=2.6
 ara: You can still have the lawyer in here.
 kai: No.

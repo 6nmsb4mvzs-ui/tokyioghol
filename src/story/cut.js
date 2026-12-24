@@ -7,6 +7,7 @@ import { PLACES, STAGE_OF } from './places.js';
 import { CAST, DRESS } from './cast.js';
 import { Actor } from './actor.js';
 import { POSES } from './poses.js';
+import { HELP } from '../world/npc/moves.js';
 import { makeSet, makeHeld, makeBlanket, inkMesh } from './props.js';
 import { ROOMS, makeRoom } from './rooms.js';
 import './sets2.js';
@@ -47,8 +48,17 @@ const DOORFACE = { 0: [0, -0.3, 0], kai: [0.08, 0.85, PI - 0.05] };
 const ring = (n) => { const o = { kai: [0, 0.8, PI] }; for (let i = 0; i < n; i++) { const a = n === 1 ? 0 : -1.25 + 2.5 * i / (n - 1), r = 0.9; o[i] = [r * sin(a), -r * cos(a) * 0.85 + 0.1, 0]; o[i][2] = atan2(-o[i][0], 0.55 - o[i][1]); } return o; };
 const FLAT = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'slump2']);
 
+// the block somebody would walk into: boxes along the axes, in small pieces when it stands askew
+const BIG = { coach: [-5.2, 5.2, -4.35, -1.85, 3.2], lorry: [-1.2, 1.2, -3.4, -1.0, 3.05], guest: [-2.7, 2.7, -2.85, -1.06, 3], lockers: 1, vending: 1, photobooth: 1, bench: 1, postbox: 1, washer: 1 };
+function bigOf(k) {
+  let b = BIG[k.kind]; if (!b) return []; const M = k.g.matrixWorld; if (b === 1) { const I = M.clone().invert(), B = new THREE.Box3(), q = new THREE.Box3(); k.g.traverse((m) => { if (!m.isMesh || (m.material && m.material.transparent)) return; m.geometry.computeBoundingBox(); B.union(q.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld).applyMatrix4(I)); }); if (B.isEmpty()) return []; b = [B.min.x, B.max.x, B.min.z, B.max.z, B.max.y]; }
+  const [x0, x1, z0, z1, h] = b, e = M.elements, w = x1 - x0, d = z1 - z0, straight = min(abs(e[0]), abs(e[8])) < 0.02, y = e[13], s = straight ? 99 : max(0.3, min(w, d, 0.7)), nx = max(1, Math.ceil(w / s)), nz = max(1, Math.ceil(d / s)), L = [];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { if (nx > 2 && nz > 2 && i && j && i < nx - 1 && j < nz - 1) continue; const c = v3(x0 + (i + 0.5) * w / nx, 0, z0 + (j + 0.5) * d / nz).applyMatrix4(M), a = w / nx / 2, o = d / nz / 2, X = straight ? abs(e[0]) * a + abs(e[8]) * o : (a + o) / 2, Z = straight ? abs(e[8]) * a + abs(e[0]) * o : (a + o) / 2; L.push({ t: 0, x0: c.x - X, x1: c.x + X, z0: c.z - Z, z1: c.z + Z, y0: y - 0.1, y1: y + h, m: 0 }); }
+  return L;
+}
+
 export class Director {
-  constructor(game) {
+  constructor(game) { this.tune = { POSES, HELP };
     this.g = game; this.actors = new Map(); this.stages = new Map(); this.on = false; this.stage = null; this.S = null; this.tw = []; this.lights = []; this.seat = {}; this.items = new Map(); this.inkN = undefined;
     this.pos = v3(0, 0, 0); this.q = new THREE.Quaternion(); this.fov = 40; this.t = 0; this.clearT = 0; this.walkers = []; this.dress = {};
     this.fill = { x: 0, y: 0, z: 0, r: 1, g: 0.86, b: 0.72, i: 0.001, range: 4.2, pri: 0.004 };
@@ -119,8 +129,10 @@ export class Director {
     const has = (k) => (p.set || []).some((s) => s[0] === k); if ((form === 'bench' || form === 'benchside') && !has('bench')) add('bench', {}); if (form === 'curb' && !has('slab')) add('slab', {}, 0, -0.08);
     if (p.view === undefined && !W.studio && !W.v) { const K = p.lamp || ['#ffd0a0', 2.2], a = this.w(W, -1.5, 2.1, 2.9, _a); T.key1 = light(a.x, a.y, a.z, K[0], K[1], 8); T.key1.k = K[1]; const b = this.w(W, 1.9, -1.2, 3.0, _a); T.key2 = light(b.x, b.y, b.z, '#8fb0ff', 1.3, 7); T.key2.k = 1.3; T.lights.push(T.key1, T.key2); }
     for (const c of p.cars || []) { const a = this.w(W, c[2], c[3], 0, _a), s = { key: 'story:' + key + T.spots.length, x: a.x, z: a.z, yaw: W.yaw + c[4], kind: c[0], seed: c[1] }; if (g.traffic.addSpot(s) !== false) T.spots.push(s); }
-    this.stages.set(key, T); this.people(T, form, who); return T;
+    this.stages.set(key, T); this.people(T, form, who); if (!W.studio && !W.v) { T.big = T.kits.flatMap((k) => bigOf(k)); if (!this.on) this.solid(T, true); } return T;
   }
+  // what is big stands in the way, as long as nobody films it
+  solid(T, on) { const C = this.g.collision, id = 'story:' + T.key; if (on === !!T.hard || !T.big || !T.big.length) return; T.hard = on; if (on) C.addChunk(id, T.big); else C.removeChunk(id); }
   // marks of a form, those of the place first
   mark(T, form, who, i, id) {
     const pm = (T.p.marks || {})[form] || {}, F = form === 'ring' ? ring(max(1, who.length)) : T.W.door && form === 'face' ? DOORFACE : FORMS[form] || FORMS.solo;
@@ -138,7 +150,7 @@ export class Director {
     a.place(p.x, y, p.z, W.yaw + m[2]); a.baseY = y; a.seatH = m[3]; a.T = T; a.v = 0; a.path = null;
   }
   close(key) {
-    const T = this.stages.get(key); if (!T) return; this.stages.delete(key); for (const k of T.kits) { k.g.removeFromParent(); k.g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+    const T = this.stages.get(key); if (!T) return; this.solid(T, false); this.stages.delete(key); for (const k of T.kits) { k.g.removeFromParent(); k.g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
     for (const id of T.who) { const a = this.actors.get(id); if (a && a.T === T) this.off(a); } for (const s of T.spots) this.g.traffic.removeSpot(s); if (this.stage === T) this.stage = null;
   }
   off(a) { a.show(false); a.shift = 0; a.clear(); this.fiddle(a, false); this.hold2(a, null); }
@@ -167,20 +179,22 @@ export class Director {
     this.room(W);
     const K = this.kai(); this.put(K, T, m); K.clear(); K.take('stand', { snap: true }); K.show(true); K.lookAt = null; K.mood = ''; K.eyes = null;
     if (!this.on) { this.keepFov = g.camera.fov; this.vw = P.view = P.view || { yaw: P.yaw, pitch: P.pitch, dist: P.dist }; }
-    this.on = true; this.S = null; this.side = 0; P.script = { dx: 0, dz: 0, len: 0 }; P.shot = this; document.body.classList.add('cut'); this.snapNext = true; g.rnd.fadeLights(1); this.clearT = 0;
+    this.on = true; for (const q of this.stages.values()) this.solid(q, false); this.S = null; this.side = 0; P.script = { dx: 0, dz: 0, len: 0 }; P.shot = this; document.body.classList.add('cut'); this.snapNext = true; g.rnd.fadeLights(1); this.clearT = 0;
     if (form === 'ledgelean') { const o = this.get(who[0]); K.take('ledge', { snap: true }); o.take('ledge', { snap: true }); K.also('hug', o); o.also('lean', K); K.snap(); o.snap(); }
     if (form === 'side' || form === 'rail' || form === 'ledge' || form === 'ledgelean' || form === 'window') for (const a of this.cast()) a.away = true; else for (const a of this.cast()) a.away = false;
   }
   room(W) { const I = this.g.interiors; if (!W.v) return; if (W.v.k !== undefined) W.v = I.resolve(W.v.id) || W.v; if (!I.open.has(W.v)) I.ensure(W.v); }
   end() {
-    const g = this.g, P = g.player; if (!this.on) return; this.on = false; this.S = null; P.script = null; if (P.shot === this) P.shot = null; if (P.view === this.vw) P.view = null; this.vw = null; document.body.classList.remove('cut'); g.camera.up.set(0, 1, 0); g.camera.fov = this.keepFov || g.settings.fov; g.camera.updateProjectionMatrix(); this.tw.length = 0; this.fill.i = 0.001;
+    const g = this.g, P = g.player; if (!this.on) return; this.on = false; for (const q of this.stages.values()) this.solid(q, true); this.S = null; P.script = null; if (P.shot === this) P.shot = null; if (P.view === this.vw) P.view = null; this.vw = null; document.body.classList.remove('cut'); g.camera.up.set(0, 1, 0); g.camera.fov = this.keepFov || g.settings.fov; g.camera.updateProjectionMatrix(); this.tw.length = 0; this.fill.i = 0.001;
     this.pack(false); const K = this.actors.get('kai'); if (K) { K.clear(); this.hold2(K, null); K.fig.mats.head.map = K.fig.mats.head.emissiveMap = K.fig.open; } for (const w of this.walkers) w.show(false); this.walkers.length = 0; g.player.char.root.visible = true;
   }
   back() { return false; }
   // in a scene the pack is off the back: it would stand between the camera and every hug
   pack(off) { const c = this.g.player.char; for (const m of c.fig.near) if (m.userData.pack) m.visible = !off; for (const m of c.fig.meshes) if (m.userData.kind === 'bag') m.visible = !off; if (off && c.board) c.board.visible = false; }
   kai() { const K = this.get('kai'), F = K.fig; if (F.o.hood && F.hoodUp && !F.noHood) { F.noHood = true; F.o.hood = false; F.set(F.wear); } return K; }
-  cast() { const L = [this.kai()]; if (this.stage) for (const id of this.stage.who) { const a = this.actors.get(id); if (a && !a.gone) L.push(a); } return L; }
+  // (he may not be there himself: then he is neither seen nor filmed)
+  get alone() { const K = this.actors.get('kai'); return !!(this.on && K && K.gone); }
+  cast() { const K = this.kai(), L = this.on && K.gone ? [] : [K]; if (this.stage) for (const id of this.stage.who) { const a = this.actors.get(id); if (a && !a.gone) L.push(a); } return L.length ? L : [K]; }
 
   // ---------------------------------------------------------------- directions for the people
   act(s) {
@@ -352,7 +366,7 @@ const SHOTS = {
   behind(D, T, s, n, L) {
     const form = T.form, W = T.W, K = L[0], y = ['face', 'solo', 'counter', 'ring', 'van', 'booth', 'row'].includes(form) || s.who.length === 1 || !L.some((a) => cos(a.yaw - W.yaw) > 0.2) ? D.A(s.who[0] || 'kai').yaw : W.yaw, G = ['face', 'counter', 'booth'].includes(form) ? [K] : L.filter((a) => cos(a.yaw - y) > 0.2), m = D.mid(G.length ? G : L), C = [];
     for (const r of [2.5, 2.1, 1.7, 3.0, 1.3, 1.0]) for (const az of [0, 12, -12, 25, -25, 38, -38]) for (const h of [0.12, 0.35, -0.12, 0.6, -0.4]) { const Y = y + PI + az * RAD; C.push({ c: v3(m.x + sin(Y) * r, m.y + h, m.z + cos(Y) * r), s: -abs(r - 2.4) * 0.45 - abs(az) * 0.012 - abs(h - 0.12) * 0.9, h, r }); }
-    const e = D.best(T, C, G.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false }) || D.best(T, C, [[m, L]], { axis: false, keep: false, min: -3 }); if (!e) return null; if (!T.W.studio && form !== 'window') { const w = D.g.collision.cast(m.x, m.y - 0.1, m.z, sin(y), 0, cos(y), 2, 0.05); if (isFinite(w) && w < 1.8) return SHOTS.wide(D, T, s, n, L); } const a = v3(m.x + sin(y) * 5, m.y - 0.1 - e.h * 1.4, m.z + cos(y) * 5), to = v3(m.x, e.c.y, m.z);
+    const e = D.best(T, C, G.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false }) || D.best(T, C, [[m, L]], { axis: false, keep: false, min: -3 }); if (!e) return null; if (!T.W.studio && form !== 'window') { const w = D.g.collision.cast(m.x, m.y - 0.1, m.z, sin(y), 0, cos(y), 2, 0.05); if (isFinite(w) && w < 1.8) return SHOTS.wide(D, T, s, n, L); } const ah = form === 'hold' ? 1.5 : 5, a = v3(m.x + sin(y) * ah, m.y - 0.1 - e.h * 1.4 * ah / 5, m.z + cos(y) * ah), to = v3(m.x, e.c.y, m.z);
     return { pos: creep(e.c, to, 0.14, 7), aim: () => a, fov: e.r < 1.5 ? 50 : 40, still: 0 };
   },
   // from above, turning slowly
@@ -381,7 +395,7 @@ const SHOTS = {
   // round them
   orbit(D, T, s, n, L) { const m = D.mid(L), p = v3(0, 0, 0), a = m.clone(); a.y -= 0.2; let r = 2.3, y = T.W.yaw - 0.7; const col = D.g.collision; return { pos: (t) => { const Y = y + t * 0.2; let R = 2.6; if (!T.W.studio) { const d = col.cast(m.x, m.y, m.z, sin(Y), 0, cos(Y), 2.9, 0.16); if (isFinite(d)) R = min(R, max(0.9, d - 0.25)); } r += (R - r) * 0.04; return p.set(m.x + sin(Y) * r, m.y + 0.12, m.z + cos(Y) * r); }, aim: () => a, fov: 42 }; },
   // through somebody's eyes
-  pov(D, T, s, n, L) { const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), b = s.look === 'house' ? (T.foc.window || D.w(T.W, 0, -6, 1.6)) : D.A(s.look || (L[1] && L[1].id) || 'kai'), g = v3(0, 0, 0), t0 = b.head ? b.head(v3(0, 0, 0)) : b; const d = _a.subVectors(t0, h).setY(0).length() || 1; const p = v3(h.x + (t0.x - h.x) / d * 0.12, h.y + 0.03, h.z + (t0.z - h.z) / d * 0.12); return { pos: () => p, aim: () => (b.head ? b.head(g) : b), fov: s.look === 'house' ? 34 : 46, hand: 3, hide: a }; },
+  pov(D, T, s, n, L) { const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), b = s.look === 'house' ? (T.foc.window || D.w(T.W, 0, -6, 1.6)) : D.A(s.look || (L[1] && L[1].id) || 'kai'), g = v3(0, 0, 0), t0 = b.head ? b.head(v3(0, 0, 0)) : b; const d = _a.subVectors(t0, h).setY(0).length() || 1; const p = v3(h.x + (t0.x - h.x) / d * 0.12, h.y + 0.03, h.z + (t0.z - h.z) / d * 0.12); if (b.head) { _c.subVectors(p, t0); const l = _c.length(); if (l < 0.62) p.copy(t0).addScaledVector(_c, 0.62 / max(0.05, l)); } return { pos: () => p, aim: () => (b.head ? b.head(g) : b), fov: s.look === 'house' ? 34 : 46, hand: 3, hide: a }; },
   // from high up down to them
   crane(D, T, s, n, L) { const W = SHOTS.wide(D, T, s, n, L); if (!W) return null; const p = W.pos(0).clone(), m = D.mid(L); let up = 4.2; const d = D.g.collision.cast(p.x, p.y, p.z, 0, 1, 0, 4.6, 0.2); if (isFinite(d)) up = min(up, max(0, d - 0.3)); const o = v3(0, 0, 0), a = v3(0, 0, 0), dur = (s.d || 5) + 1.5; return { pos: (t) => { const k = smooth(min(1, t / dur)); return o.set(p.x + (p.x - m.x) * 0.35 * (1 - k), p.y + up * (1 - k), p.z + (p.z - m.z) * 0.35 * (1 - k)); }, aim: () => a.copy(m).setY(m.y - 0.35), fov: 44, follow: 9 }; },
   // both squeezed into one picture, at arm's length
