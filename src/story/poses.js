@@ -28,6 +28,9 @@ export const POSES = {
   arcade: { f(w, n, t) { arm(0, w, 0.1, -0.16, 0.33, 1, -0.5, -0.4, -0.4, -0.3, 0, 0.55); arm(1, w, 0.1 + 0.01 * sin(t * 2), -0.18 + 0.012 * max(0, sin(t * 5)), 0.35, 1, -0.5, -0.4, -0.5, -0.4, 0, 0.2); bend(1, 0.15, 0, 0, w); bend(4, 0.16, 0, 0, w); } },
   smoke: { f(w, n, t, s) { const c = (t / 7 + s) % 1, u = pulse(0.05, 0.15, 0.3, 0.42, c); arm(1, w, lerp(0.2, 0.03, u), lerp(-0.2, 0.2, u), lerp(0.18, 0.2, u), 1, -0.7, -0.3, 0.3, 0, 0, 0.45); arm(0, w * 0.9, 0.185, -0.235, 0.075, 1, -0.1, -0.75, 0.1, 0.35, 0.05, 0.35, 1); bend(4, -0.12 * pulse(0.34, 0.42, 0.55, 0.7, c), 0, 0, w); } },
   cup: { f(w, n, t, s) { MOVES.cup(w, n, t, s); } },
+  // a receiver at the ear; a shoe that has to be tied
+  call: { f(w, n, t, s) { arm(1, w, 0.09, 0.27, 0.1, 1, -0.9, 0.1, 0.35, -0.15, 0.1, 0.55); arm(0, w, 0.185, -0.235, 0.075, 1, -0.1, -0.75, 0.1, 0.35, 0.05, 0.35, 1); bend(4, 0.1 + 0.02 * sin(t * 0.6 + s), 0, 0.08, w); } },
+  tie: { f(w, n, t, s) { MOVES.squat(w, n, t, s); arms(w, 0.05, -0.42, 0.26, 1, 0, -0.5, -0.1, 0.2, 0, 0.5); bend(4, 0.35, 0, 0, w); } },
   till: { kt: { till: 1 } }, bow: { f(w) { bend(0, 0.36, 0, 0, w); bend(1, 0.3, 0, 0, w); bend(4, 0.18, 0, 0, w); MK.oz -= 0.09 * w; arms(w, 0.12, -0.33, 0.2, 1, 0, -0.5, -0.1, 0.1, 0, 0.12); } },
   dance: { kt: { dance: 1 } },
   // stirring a pot, cutting stems: the hands busy at the height of a table
@@ -48,6 +51,8 @@ export const POSES = {
   // down on both knees, sitting on the heels
   kneel: { f(w, n, t) { straight(w); hips(w, 0, hipAt(0.31), -0.1); bend(0, 0.06, 0, 0, w); bend(1, 0.12 + 0.01 * sin(t * 1.4), 0, 0, w); bend(4, 0.12, 0, 0, w); foot(0, w, -0.08, 0.07, -0.26, 1.5, 0, 0); foot(1, w, 0.08, 0.07, -0.24, 1.5, 0, 0); arms(w, 0.09, -0.24, 0.26, 1, -0.3, -0.5, -0.5, 0.1, 0, 0.15); } },
   // kneeling upright, over somebody on the ground
+  // counting: both arms straight, up and down
+  pump: { f(w, n, t) { const c = n.still ? 0 : 0.5 - 0.5 * cos(t * 11.4), q = 0.035 * c; straight(w); hips(w, 0, hipAt(0.44), -0.02); bend(0, 0.62 + 0.05 * c, 0, 0, w); bend(1, 0.14, 0, 0, w); bend(4, 0.12, 0, 0, w); foot(0, w, -0.14, 0.07, -0.38, 1.5, 0, 0); foot(1, w, 0.14, 0.07, -0.36, 1.5, 0, 0); reach(0, w, -0.01, 0.24 - q, 0.4, 0.2, -0.1, -0.9, 0, -0.3, 0, 0.1); reach(1, w, 0.01, 0.262 - q, 0.41, 0.2, -0.1, -0.9, 0, -0.3, 0, 0.1); } },
   kneelover: { f(w, n, t) { straight(w); hips(w, 0, hipAt(0.42), 0.0); bend(0, 0.42, 0, 0, w); bend(1, 0.3, 0, 0, w); bend(4, -0.1, 0, 0, w); foot(0, w, -0.12, 0.07, -0.36, 1.5, 0, 0); foot(1, w, 0.12, 0.07, -0.34, 1.5, 0, 0); reach(0, w, 0.06, 0.34, 0.5, 0.8, -0.3, -0.3, 0, -0.3, 0, 0.15); reach(1, w, 0.08, 0.3, 0.54, 0.8, -0.3, -0.3, 0, -0.3, 0, 0.15); } },
   crouch: { f(w, n, t, s) { MOVES.squat(w, n, t, s); } },
   // face down on the asphalt, the head turned, one arm out
@@ -74,7 +79,7 @@ export const EXTRA = {
   hug(w, n, t) {
     const P = n.P; if (!P) return;
     if (n.beside) { const i = P.side > 0 ? 1 : 0, s = P.side; reach(i, w, Math.abs(P.x) + 0.1, n.shY + 0.0, P.z - 0.02, 0.6, -0.2, -1, -0.4, -0.2, -0.35, 0.22); bend(1, 0, 0, -s * 0.11, w); bend(3, 0, 0, -s * 0.06, w); bend(4, 0, s * 0.12, -s * 0.13, w); return; }
-    const d = P.z; bend(0, 0.06, 0, 0, w); bend(1, 0.1, 0, 0, w); bend(4, 0.08, n.hugS * 0.35, n.hugS * 0.16, w); const r = 0.008 * sin(t * 1.2);
+    const d = P.z; bend(0, 0.06, 0, 0, w); bend(1, 0.1, 0, 0, w); bend(4, 0.08, -0.12, -0.03, w); const r = 0.008 * sin(t * 1.2);
     reach(0, w, -0.02 + r, (n.hugS > 0 ? 1.34 : 1.12) * n.hugH, d + 0.1, 1, -0.15, 0.1, 0, 0.1, -0.5, 0.12); reach(1, w, -0.02 + r, (n.hugS > 0 ? 1.12 : 1.34) * n.hugH, d + 0.12, 1, -0.15, 0.1, 0, 0.1, -0.5, 0.12);
   },
   // the head on their shoulder

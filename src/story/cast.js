@@ -39,14 +39,14 @@ export const CAST = {
   gen: { name: 'Gen', col: '#b9c79a', sex: 0, h: 0.89, hair: ['recede', '#c8c4bc'], gait: [0.2, 0.2, 0.1, 0.8, 0.3, 0.4, 0.5],
     face: { sex: 0, seed: 94, shape: { jaw: 0.3, cheek: 0.3, hollow: 0.5, nose: 0.2, noseW: 0.35, brow: 0.6, tilt: -0.9, long: 0.2 }, eye: 3, age: 1.3, stubble: 0.7, stache: 1, brow: [3.6, -1], browCol: '9a948c', tint: 'cfa384' },
     outfit: wear('gen', { outer: ['coat', ['4b4a40'], { f: 'wool' }], top: ['knit', ['7a4638'], { f: 'wool rib' }], bottom: ['slacks', ['3a3a3c']], shoes: ['loafer', ['3a2a20'], { f: 'leather' }], hat: ['cap', ['2c3340', 'c8a24a']] }) },
-  // thirty eight, never raises his voice
-  kurose: { name: 'Kurose', col: '#9aa3ad', sex: 0, h: 0.975, hair: ['sidepart', '#17161a'], gait: [0.2, 0.6, 0.2, 0.05, 0.1, 0.2, 0.2], bio: '—',
-    face: { sex: 0, seed: 105, shape: { hollow: 0.55, cheek: 0.5, jaw: 0.05, chin: 0.3, nose: 0.12, hump: 0.3, noseW: -0.15, long: 0.4, brow: 0.35, tilt: 0.4, eyeD: -0.3 }, eye: 1, size: 0.98, iris: [44, 34, 32], brow: [2.4, 1], tint: 'e2bda4', full: 0.92, age: 0.25 },
-    outfit: wear('kurose', { outer: ['coat', ['1c1d22'], { f: 'wool fine' }], top: ['ls', ['101013'], { f: 'fine' }], bottom: ['slacks', ['1a1a1e']], shoes: ['loafer', ['120f10'], { f: 'leather' }], ring: ['ring', ['c6c8ce'], { f: 'one' }] }) },
-  // twenty four, was going to be a cook
+  // fifty, waters an orchid with a teaspoon
+  kurose: { name: 'Kurose', col: '#9aa3ad', sex: 0, h: 0.945, hair: ['sidepart', '#6e6a68'], gait: [0.2, 0.3, 0.2, 0.3, 0.1, 0.2, 0.2],
+    face: { sex: 0, seed: 105, shape: { hollow: 0.25, cheek: 0.2, jaw: -0.05, nose: 0.06, noseW: 0, long: 0.15, brow: 0.05, tilt: -0.3, eyeD: -0.1, fat: 0.15 }, eye: 0, size: 0.98, iris: [62, 52, 46], brow: [2.2, -0.2], browCol: '6a6462', tint: 'dfb99f', full: 0.92, age: 0.75 },
+    outfit: wear('kurose', { outer: ['cardi', ['8d9092'], { f: 'wool' }], top: ['shirt', ['dfe3e6']], bottom: ['slacks', ['55565a']], shoes: ['loafer', ['4a3428'], { f: 'leather' }], glasses: ['glasses', ['8a7a5a'], { f: 'oval clear' }] }) },
+  // twenty seven, was a cook for six years; burnt hands, a cheap suit
   jun: { name: 'Jun', col: '#c98a7a', sex: 0, h: 0.94, hair: ['twoblock', '#1a1718'], gait: [0.7, 0.7, 0.5, 0.4, 0.2, 0.6, 0.8],
-    face: { sex: 0, seed: 116, shape: { jaw: 0.4, chin: 0.4, brow: 0.6, nose: 0.08, hump: 0.7, noseW: 0.2, cheek: 0.2, hollow: 0.3, eyeD: -0.1 }, eye: 3, stubble: 0.5, brow: [3, -1], pierce: ['brow'], tint: 'd6a98a', tired: 0.5 },
-    outfit: wear('jun', { outer: ['leather', ['17171a'], { f: 'leather' }], top: ['tee', ['2a2a2e'], { f: 'wash' }], bottom: ['jeans', ['1e1e24'], { f: 'denim' }], shoes: ['high', ['1a1a1c', 'd8d4ca']], pend: ['neck', ['b9bbc2'], { f: 'curb' }] }) },
+    face: { sex: 0, seed: 116, shape: { jaw: 0.4, chin: 0.4, brow: 0.6, nose: 0.08, hump: 0.7, noseW: 0.2, cheek: 0.2, hollow: 0.3, eyeD: -0.1 }, eye: 3, stubble: 0.5, brow: [3, -1], tint: 'd6a98a', tired: 0.5 },
+    outfit: wear('jun', { outer: ['blazer', ['3b3d48']], top: ['shirt', ['d9d3c6'], { f: 'wash' }], bottom: ['slacks', ['3b3d48']], shoes: ['loafer', ['1f1b1a'], { f: 'leather' }] }) },
   // twenty six, smiles for a living
   rei: { name: 'Rei', col: '#d6c89a', sex: 0, h: 0.97, hair: ['curtain', '#c9a873', '#f0dcae'], gait: [0.4, 0.6, 0.4, 0.2, 0.5, 0.3, 0.3],
     face: { sex: 0, seed: 127, shape: { jaw: -0.3, point: 0.4, cheek: 0.3, noseW: -0.25, tip: 0.1, tilt: 0.7, long: 0.1, brow: -0.5 }, eye: 1, size: 1.08, lash: 0.4, iris: [98, 88, 80], shadow: [[88, 66, 70], 0.4], lip: [[196, 108, 106], 0.5], brow: [2, 1], browCol: '8a6a48', tint: 'edcbb6' },
@@ -88,21 +88,79 @@ export const CAST = {
     outfit: wear('bath', { top: ['shirtss', ['3a5a7a', 'e8e8e4'], { p: 'check' }], bottom: ['slacks', ['3a3a40']], shoes: ['clog', ['7a5a3a']], hat: ['bandana', ['f0eee8', '3a5a7a']] }) },
   nurse: { name: 'Night nurse', col: '#b8d8d8', sex: 1, h: 0.88, hair: ['pony', '#2a2020'], face: { sex: 1, seed: 249, shape: { cheek: 0.2, jaw: -0.2, point: 0.2, nose: -0.1, tip: 0.2 }, eye: 0, tired: 1, tint: 'e4c0a8' },
     outfit: wear('nurse', { outer: ['cardi', ['3a4a6a'], { f: 'wool' }], top: ['shirtss', ['d8e8e8']], bottom: ['slacks', ['d8e8e8']], shoes: ['clog', ['f0f0ee']] }) },
+  // the dealers: the lockers in Ikebukuro, a folding stool in Koenji, a white car in Kabukicho, a rucksack in Shimokitazawa
+  coin: { name: 'Man in a cap', col: '#a8b09a', sex: 0, h: 0.935, hair: ['crop', '#2a2624'], gait: [0.3, 0.4, 0.3, 0.5, 0.2, 0.4, 0.8], face: { sex: 0, seed: 301, shape: { jaw: 0.3, cheek: 0.35, hollow: 0.45, nose: 0.12, noseW: 0.15, brow: 0.4, tilt: -0.5, long: 0.1 }, eye: 3, age: 0.5, stubble: 0.7, brow: [2.8, -0.6], tired: 0.4, tint: 'd0a183' },
+    outfit: wear('coin', { outer: ['jacket', ['3b3f3e'], { f: 'nylon' }], top: ['tee', ['6f6a60'], { f: 'wash' }], bottom: ['jeans', ['3a3e48'], { f: 'denim' }], shoes: ['low', ['4a4a4c', 'b0aca2']], hat: ['cap', ['17171a']] }) },
+  auntie: { name: 'Auntie', col: '#e8c08a', sex: 1, h: 0.82, hair: ['bun', '#c2bcb4'], gait: [0.2, 0.1, 0.2, 0.9, 0.4, 0.3, 0.3], face: { sex: 1, seed: 312, shape: { fat: 0.55, cheek: 0.35, jaw: 0.05, noseW: 0.25, nose: 0.05, tilt: -0.7, long: -0.2 }, eye: 3, age: 1.2, blush: 0.55, brow: [1.5, -0.8], browCol: 'a09890', lip: [[190, 104, 96], 0.4], tint: 'e0b498' },
+    outfit: wear('auntie', { outer: ['puffer', ['8a5a68']], top: ['knit', ['d8cdb8'], { f: 'wool rib' }], bottom: ['slacks', ['5b5148'], { f: 'cord' }], shoes: ['clog', ['7a5a4a']], hat: ['beanie', ['c8743a', 'e8c26a'], { p: 'stripe', f: 'rib' }] }) },
+  smile: { like: 'smooth', name: 'Man in a good coat', col: '#c8b0a0' },
+  student: { name: 'Student', col: '#a8c4e0', sex: 0, h: 0.93, hair: ['curtain', '#2c2320'], gait: [0.8, 0.3, 0.6, 0.6, 0.3, 0.8, 0.7], face: { sex: 0, seed: 323, shape: { long: 0.3, jaw: -0.3, chin: -0.25, nose: 0.08, noseW: -0.05, hollow: 0.2, eyeD: 0.2 }, eye: 2, size: 1.08, tired: 0.6, freckles: 0.2, brow: [2.1, 0.8], tint: 'e6c2aa' },
+    outfit: wear('student', { outer: ['parka', ['5a6a52', 'b8ab92'], { f: 'wash' }], top: ['shirt', ['c9d6e4', '8aa0b8'], { p: 'gingham' }], bottom: ['jeans', ['4a5a74'], { f: 'denim wash' }], shoes: ['low', ['e2dfd8', '4a5a74']], glasses: ['glasses', ['2a2a2c'], { f: 'clear' }], bag: ['backpack', ['2f4a5a', 'd8a24a']] }) },
+  // Mio's aunt, the guest house by the sea
+  aunt: { name: 'Aunt', col: '#e0c890', sex: 1, h: 0.845, hair: ['bob', '#6a605a'], gait: [0.5, 0.3, 0.5, 0.4, 0.6, 0.4, 0.4], face: { sex: 1, seed: 334, shape: { point: 0.3, jaw: -0.1, cheek: 0.4, hollow: 0.3, nose: -0.05, tip: 0.25, tilt: -0.3 }, eye: 2, age: 0.95, freckles: 0.9, brow: [1.7, 0.4], browCol: '5a4a40', lip: [[184, 96, 84], 0.5], tint: 'cf9f80' },
+    outfit: wear('aunt', { top: ['shirt', ['3f7f9a', 'e8e4da'], { p: 'stripe', f: 'wash' }], bottom: ['slacks', ['d8ccb0'], { f: 'wash' }], shoes: ['clog', ['8a5a3a']], hat: ['bucket', ['dcc48a', 'b8432f'], { f: 'wash' }] }) },
+  mori: { name: 'Dr. Mori', col: '#a8c8c0', sex: 0, h: 0.94, hair: ['curtain', '#5a5250'], gait: [0.4, 0.3, 0.4, 0.5, 0.4, 0.3, 0.3], face: { sex: 0, seed: 345, shape: { long: 0.25, jaw: 0, nose: 0.14, hump: 0.2, noseW: 0.05, tilt: -0.5, cheek: 0.1 }, eye: 0, age: 0.65, stubble: 0.35, brow: [2.4, 0.2], tired: 0.6, tint: 'd8ae92' },
+    outfit: wear('mori', { outer: ['cardi', ['4a6660'], { f: 'wool' }], top: ['shirt', ['e4e2da'], { f: 'wash' }], bottom: ['slacks', ['7a6a54'], { f: 'cord' }], shoes: ['low', ['8a8478', 'e8e2d4'], { f: 'wash' }], glasses: ['glasses', ['4a3a2e'], { f: 'clear' }] }) },
+  // the shop girl, the woman in the yellow vest, the man in the dressing gown
+  girl: { name: 'Shop girl', col: '#e8b0a0', sex: 1, h: 0.875, hair: ['layers', '#7a3f2a', '#c8743a'], gait: [0.5, 0.5, 0.5, 0.4, 0.5, 0.5, 0.3], face: { sex: 1, seed: 356, shape: { fat: 0.15, cheek: 0.1, nose: -0.1, tip: 0.25, point: 0.2, tilt: 0.1 }, eye: 2, size: 1.08, lash: 0.5, brow: [1.9, 0.2], freckles: 0.6, blush: 0.4, lip: [[196, 90, 84], 0.55], pierce: ['nose'], tint: 'e6bea6' },
+    outfit: wear('girl', { outer: ['vest', ['7a4a5a', 'e8d8b8'], { p: 'argyle', f: 'wool' }], top: ['shirt', ['f0ead8'], { f: 'wash' }], bottom: ['baggy', ['5c6b7e'], { f: 'denim wash' }], shoes: ['mary', ['2a1f1e'], { f: 'leather' }] }) },
+  woman: { name: 'Woman in a yellow vest', col: '#e8d870', sex: 1, h: 0.87, hair: ['pony', '#4a3a34'], gait: [0.4, 0.4, 0.3, 0.4, 0.4, 0.3, 0.4], face: { sex: 1, seed: 367, shape: { cheek: 0.25, jaw: 0.1, nose: 0.02, tilt: -0.3 }, eye: 0, age: 0.6, tired: 0.6, brow: [1.9, -0.2], tint: 'deb69e' },
+    outfit: wear('woman', { outer: ['pvest', ['e8c820']], top: ['hoodie', ['6a7480']], bottom: ['slacks', ['3f4450']], shoes: ['low', ['5a6a7a', 'e0e0dc']] }) },
+  patient: { name: 'Man in a dressing gown', col: '#c0b8a8', sex: 0, h: 0.92, hair: ['recede', '#a8a29a'], face: { sex: 0, seed: 378, shape: { fat: 0.3, hollow: 0.4, noseW: 0.3, jaw: 0.2, tilt: -0.7 }, eye: 3, age: 1.1, stubble: 0.8, tired: 0.9, brow: [2.8, -0.8], tint: 'd2a388' },
+    outfit: wear('patient', { outer: ['coat', ['6a4a50'], { f: 'wool' }], top: ['tee', ['e2ded4']], bottom: ['sweat', ['8a9098']], shoes: ['clog', ['9a9488']] }) },
+  // those who only sit there: the square at night, the circle in the ward, the queue at the van
+  // two on their round
+  cop1: { name: '', sex: 0, h: 0.95, hair: ['crop', '#1e1c1c'], gait: [0.5, 0.4, 0.4, 0.4, 0.3, 0.4, 0.5], face: { sex: 0, seed: 455, eye: 3, brow: [2.6, 0], tint: 'd8ac90' }, outfit: wear('cop1', { outer: ['pvest', ['26304a']], top: ['shirtc', ['8fa8c8']], bottom: ['slacks', ['26304a']], shoes: ['low', ['1c1c1e', '1c1c1e']], hat: ['cap', ['26304a']] }) },
+  cop2: { name: '', sex: 1, h: 0.89, hair: ['pony', '#241c1c'], gait: [0.5, 0.4, 0.4, 0.4, 0.3, 0.4, 0.5], face: { sex: 1, seed: 466, eye: 1, brow: [2, 0], tint: 'e4bca2' }, outfit: wear('cop2', { outer: ['pvest', ['26304a']], top: ['shirtc', ['8fa8c8']], bottom: ['slacks', ['26304a']], shoes: ['low', ['1c1c1e', '1c1c1e']], hat: ['cap', ['26304a']] }) },
+  x1: { name: '', sex: 1, h: 0.87, hair: ['long', '#2a2024'], face: { sex: 1, seed: 401, eye: 1, lash: 0.6, blush: 0.4, tint: 'eac4ae' }, outfit: wear('x1', { outer: ['bomber', ['2a2a30', 'b04a6a']], top: ['tee', ['e8e4dc']], bottom: ['baggy', ['3a3a44']], shoes: ['plats', ['1c1c20', 'e8e4dc']] }) },
+  x2: { name: '', sex: 0, h: 0.94, hair: ['twoblock', '#c8b088', '#e8dcb8'], face: { sex: 0, seed: 412, eye: 0, brow: [2.2, 0.4], tint: 'dfb698' }, outfit: wear('x2', { outer: ['hoodie', ['a8483a', 'e8dcc4'], { f: 'wash' }], bottom: ['cargo', ['5a5a48']], shoes: ['skate', ['2a2a2c', 'e8e4dc']] }) },
+  x3: { name: '', sex: 1, h: 0.86, hair: ['bob', '#7a8fb8', '#b8c8e4'], face: { sex: 1, seed: 423, eye: 2, lash: 0.5, blush: 0.5, tint: 'ebc6b0' }, outfit: wear('x3', { outer: ['cardi', ['e0c8d8'], { f: 'wool' }], top: ['tee', ['3a4a6a']], bottom: ['sweat', ['6a7088']], shoes: ['low', ['f0eee8', '7a8fb8']] }) },
+  x4: { name: '', sex: 0, h: 0.92, hair: ['wolf', '#1e1a1c'], face: { sex: 0, seed: 434, eye: 3, tired: 0.6, tint: 'd8ac90' }, outfit: wear('x4', { outer: ['puffer', ['3f5a6a']], top: ['tee', ['1e1e22']], bottom: ['baggy', ['2f3642'], { f: 'denim' }], shoes: ['high', ['e8e4dc', '3f5a6a']] }) },
   // only heard
   disp: { name: 'Emergency line', col: '#c0c8d0' }, station: { name: 'Announcement', col: '#c0c8d0' },
 };
 // who has a number in the phone
 for (const k in CAST) if (CAST[k].like) CAST[k] = { ...CAST[CAST[k].like], ...CAST[k] };
-export const CONTACTS = { alex: { name: 'Alex', col: '#4f8f67' }, mio: { name: 'Mio', col: '#c08a2c' }, yuna: { name: 'Yuna ♡', col: '#c74f8b' }, moth: { name: 'Moth', col: '#6d7fa8' }, tomoe: { name: 'Tomoe', col: '#b2613a' }, nene: { name: 'Nene', col: '#8c68b4' }, kurose: { name: 'Unknown number', col: '#4a5058' }, ara: { name: 'Arakawa', col: '#7a735e' }, mom: { name: 'Mum', col: '#8a6a74' }, hina: { name: 'Hina', col: '#3f8c9c' }, rei: { name: 'Rei', col: '#9a8648' }, unknown: { name: 'Unknown number', col: '#5a5a60' } };
-// what somebody has on for certain missions instead (the funeral; Mio at the end of winter)
+// Kai's own clothes for one day (the rest of the time he wears what the player has chosen)
+export const KAI = { black: wear('kaib', { outer: ['blazer', ['1b1b20']], top: ['shirtc', ['eceae4']], bottom: ['slacks', ['1c1c22']], shoes: ['low', ['141416', '141416']] }) };
+export const CONTACTS = { alex: { name: 'Alex', col: '#4f8f67' }, mio: { name: 'Mio', col: '#c08a2c' }, yuna: { name: 'Yuna ♡', col: '#c74f8b' }, moth: { name: 'Moth', col: '#6d7fa8' }, tomoe: { name: 'Tomoe', col: '#b2613a' }, nene: { name: 'Nene', col: '#8c68b4' }, kurose: { name: 'Unknown number', col: '#4a5058' }, ara: { name: 'Arakawa', col: '#7a735e' }, mom: { name: 'Mum', col: '#8a6a74' }, hina: { name: 'Hina', col: '#3f8c9c' }, rei: { name: 'Rei', col: '#9a8648' }, jun: { name: 'Unknown number', col: '#5a5a60' }, father: { name: 'Dad', col: '#5a6a80' }, unknown: { name: 'Unknown number', col: '#5a5a60' } };
+// What somebody looks like in certain chapters instead: { which: { who: { outfit, off, hair, face, all } } }.
+// Named in the head line of a chapter (dress:mio/coat) or on the way (@dress mio coat).
+//   outfit  these pieces instead of the everyday ones; all: nothing else but these; off: without these slots
+const BARE = { lash: 0, shadow: null, lip: null, blush: 0.2, tired: 0.9, brow: [1.6, 0], browCol: '7a5a4c' };
 export const DRESS = {
-  black: { alex: wear('alexb', { outer: ['coat', ['17171a'], { f: 'wool' }], top: ['shirt', ['e8e8e6']], neck: ['tie', ['141416']], bottom: ['slacks', ['1a1a1d']], shoes: ['skate', ['2a2a2c']] }),
-    mio: wear('miob', { outer: ['coat', ['1a1a1e'], { f: 'wool' }], top: ['knit', ['1e1e22'], { f: 'wool' }], bottom: ['slacks', ['17171a']], shoes: ['boot', ['1a1614'], { f: 'leather' }] }),
-    yuna: wear('yunab', { outer: ['coat', ['1a1a1e'], { f: 'wool' }], top: ['ls', ['1a1a1c']], bottom: ['slacks', ['1a1a1c']], shoes: ['plat', ['1a191d'], { f: 'leather' }] }),
-    tomoe: wear('tomoeb', { outer: ['coat', ['1c1c20'], { f: 'wool' }], top: ['ls', ['1a1a1c']], bottom: ['slacks', ['1a1a1c']], shoes: ['loafer', ['1a1a1c'], { f: 'leather' }] }),
-    kai: wear('kaib', { outer: ['blazer', ['1a1a1d']], top: ['shirt', ['e6e4e0'], { f: 'wash' }], bottom: ['slacks', ['1c1c20']], shoes: ['high', ['1a1a1c', '3a3a3c']] }) },
-  spring: { mio: wear('mios', { outer: ['cardi', ['e6d9b8'], { f: 'wool' }], top: ['tee', ['8ba4a0', 'f0ead8'], { p: 'dots' }], bottom: ['slacks', ['5c6a62'], { f: 'cord' }], shoes: ['boot', ['4a3326'], { f: 'leather' }] }),
-    yuna: wear('yunas', { outer: ['zip', ['c8b4d8']], top: ['tee', ['f4ecee', 'e98bb4'], { g: [['heart', 'e98bb4', 'chest']] }], bottom: ['wsweat', ['5a5a66']], shoes: ['low', ['f0f0ee', 'e98bb4']] }),
-    alex: wear('alexs', { outer: ['hoodie', ['5a6a7a']], bottom: ['sweat', ['5a5a5e']], shoes: ['skate', ['c9c2b2', '3c5a48'], { f: 'suede' }] }),
-    nene: wear('nenes', { outer: ['cardi', ['8a78b8'], { f: 'wool' }], top: ['tee', ['eceae4']], bottom: ['jeans', ['6a7a8e'], { f: 'denim wash' }], shoes: ['low', ['e2dfd8', '9a8cc4']] }) },
+  // the funeral
+  black: { alex: { all: 1, outfit: wear('alexb', { outer: ['coat', ['17171a'], { f: 'wool' }], top: ['shirt', ['e8e8e6']], neck: ['tie', ['141416']], bottom: ['slacks', ['1a1a1d']], shoes: ['skate', ['2a2a2c']] }) },
+    mio: { all: 1, outfit: wear('miob', { outer: ['coat', ['1a1a1e'], { f: 'wool' }], top: ['knit', ['1e1e22'], { f: 'wool' }], bottom: ['slacks', ['17171a']], shoes: ['boot', ['1a1614'], { f: 'leather' }] }) },
+    yuna: { all: 1, face: BARE, outfit: wear('yunab', { outer: ['coat', ['1a1a1e'], { f: 'wool' }], top: ['ls', ['1a1a1c']], bottom: ['slacks', ['1a1a1c']], shoes: ['plat', ['1a191d'], { f: 'leather' }] }) },
+    tomoe: { all: 1, outfit: wear('tomoeb', { outer: ['coat', ['1c1c20'], { f: 'wool' }], top: ['ls', ['1a1a1c']], bottom: ['slacks', ['1a1a1c']], shoes: ['loafer', ['1a1a1c'], { f: 'leather' }] }) } },
+  // Mio in the long green coat; on the last morning with the light things of summer under it
+  coat: { fumi: { outfit: wear('fumic', { outer: ['coat', ['6a4a58'], { f: 'wool' }], bag: ['bag', ['3a2a28']] }) }, mio: { off: ['neck'], outfit: wear('mioc', { outer: ['coat', ['2f7a4c'], { f: 'wool' }] }) } },
+  coat2: { mio: { all: 1, face: { tired: 0, freckles: 0.7, blush: 0.55, shape: { cheek: 0.2, hollow: -0.6, jaw: -0.25, point: 0.22, nose: -0.16, noseW: -0.15, tip: 0.35, eyeD: 0.1, fat: 0.28, long: -0.28, tilt: 0.2 } }, outfit: wear('mioc', { outer: ['coat', ['2f7a4c'], { f: 'wool' }], top: ['tee', ['f2ead6']], bottom: ['jeans', ['7a92ae'], { f: 'denim wash' }], shoes: ['low', ['f0eee6', 'd79a34']] }) } },
+  // the winter without it
+  worn: { mio: { off: ['outer', 'neck'], face: { tired: 1, blush: 0.05, tint: 'e2c4b4' }, outfit: wear('miow', { top: ['knit', ['b9ae9c'], { f: 'wool rib wash' }] }) } },
+  bed: { mio: { off: ['outer', 'neck', 'shoes'], face: { tired: 1, blush: 0.05, tint: 'e2c4b4' }, outfit: wear('miow', { top: ['knit', ['b9ae9c'], { f: 'wool rib wash' }] }) }, yuna: { off: ['outer', 'shoes', 'pend'], face: BARE, hair: ['long', '#d98fae', '#5a4238'], outfit: wear('yunag', { top: ['tee', ['e8d4dc']], bottom: ['wsweat', ['8a8694']] }) } },
+  leaving: { mio: { off: ['neck'], face: { tired: 1, blush: 0.1, tint: 'e4c6b4' }, outfit: wear('miol', { outer: ['parka', ['5a5f70', 'b8ab92'], { f: 'wash' }], top: ['knit', ['b9ae9c'], { f: 'wool rib wash' }] }) } },
+  // well again: round, brown, freckled; the raincoat that is much too small, and June
+  rainc: { mio: { all: 1, face: { tired: 0, freckles: 0.7, blush: 0.55, shape: { cheek: 0.2, hollow: -0.6, jaw: -0.25, point: 0.22, nose: -0.16, noseW: -0.15, tip: 0.35, eyeD: 0.1, fat: 0.28, long: -0.28, tilt: 0.2 } }, outfit: wear('mior', { outer: ['jacket', ['f0c82a'], { f: 'nylon satin' }], top: ['tee', ['e8e2d2']], bottom: ['jeans', ['6d86a4'], { f: 'denim wash' }], shoes: ['low', ['f0eee6', 'd79a34']] }) } },
+  june: { mio: { all: 1, face: { tired: 0, freckles: 0.7, blush: 0.55, shape: { cheek: 0.2, hollow: -0.6, jaw: -0.25, point: 0.22, nose: -0.16, noseW: -0.15, tip: 0.35, eyeD: 0.1, fat: 0.28, long: -0.28, tilt: 0.2 } }, outfit: wear('mioj', { top: ['tee', ['8ba4a0', 'f0ead8'], { p: 'dots' }], bottom: ['jeans', ['6d86a4'], { f: 'denim wash' }], shoes: ['low', ['f0eee6', 'd79a34']] }) } },
+  // Yuna without the pink: an old school tracksuit; later the dressing gown, her hair cut off by herself
+  track: { yuna: { off: ['pend'], face: BARE, hair: ['long', '#d98fae', '#5a4238'], outfit: wear('yunat', { outer: ['track', ['7a2c38', 'e8e4da'], { p: 'side' }], top: ['tee', ['f0ece4']], bottom: ['sweat', ['7a2c38']], shoes: ['low', ['e8e6e0', '7a2c38']] }) } },
+  gown: { yuna: { all: 1, face: { ...BARE, tired: 1, tint: 'e4c0aa', shape: { cheek: 0.4, hollow: 0.45, jaw: -0.28, point: 0.32, nose: -0.14, noseW: -0.2, tip: 0.35, tilt: 0.1, fat: -0.2, eyeD: 0.1 } }, hair: ['pixie', '#4a3630', '#8a5a5c'], outfit: wear('yunag', { outer: ['cardi', ['8f7f9c'], { f: 'wool' }], top: ['tee', ['e0dcd6']], bottom: ['wsweat', ['6a6672']], shoes: ['clog', ['c8bcc0']] }) } },
+  go: { yuna: { all: 1, face: { ...BARE, tired: 0.5, blush: 0.35 }, hair: ['pixie', '#4a3630', '#8a5a5c'], outfit: wear('yunas', { outer: ['zip', ['c8b4d8']], top: ['tee', ['f4ecee', 'e98bb4'], { g: [['heart', 'e98bb4', 'chest']] }], bottom: ['wsweat', ['5a5a66']], shoes: ['low', ['f0f0ee', 'e98bb4']] }) } },
+  // Alex on the ground, in the clinic, on the platform: bruise 1 fresh, 2 yellow and green
+  hurt: { alex: { off: ['hat'], face: { bruise: 1, tired: 0.8 }, outfit: wear('alexh', { outer: ['jacket', ['4a4a44'], { f: 'wash' }] }) } },
+  ward: { alex: { off: ['hat', 'outer', 'shoes'], face: { bruise: 1, tired: 0.8 }, outfit: wear('alexw', { top: ['tee', ['c8d8d8']] }) } },
+  trip: { alex: { off: ['hat'], face: { bruise: 2, tired: 0.6 }, outfit: wear('alexs', { outer: ['hoodie', ['5a6a7a']], shoes: ['skate', ['c9c2b2', '3c5a48'], { f: 'suede' }] }) } },
+  // Jun: without his coat in the rain; without shoes; with an apron, on a stool
+  low: { jun: { off: ['shoes'], face: { tired: 1, stubble: 0.95, tint: 'c99a80' }, hair: ['shag', '#1a1718'], outfit: wear('junl', { outer: ['blazer', ['4a4a4c'], { f: 'wash' }] }) } },
+  cook: { jun: { off: ['outer'], face: { tired: 0.3 }, outfit: wear('junc', { outer: ['vest', ['f0ece2']], top: ['shirt', ['f0eee8']], shoes: ['clog', ['3a3a3c']] }) } },
+  // Nene in a school uniform that fits her
+  school: { nene: { all: 1, face: { tired: 0 }, hair: ['pony', '#5a3b2c'], outfit: wear('nenes', { outer: ['blazer', ['2a3450']], top: ['shirt', ['f4f2ec']], neck: ['tie', ['7a2c38']], bottom: ['slacks', ['5a5f6a']], shoes: ['loafer', ['3a2620'], { f: 'leather' }] }) } },
+  // Hina at the concert; at home in June
+  concert: { hina: { off: ['outer'], outfit: wear('hinac', { top: ['shirt', ['f6f4ee']], bottom: ['slacks', ['1e2028']], shoes: ['mary', ['1a1a1c'], { f: 'leather' }] }) } },
+  june2: { hina: { all: 1, outfit: wear('hinaj', { top: ['tee', ['e8c46a', '37476a'], { g: [['star', '37476a', 'chest']] }], bottom: ['jeans', ['6d86a4'], { f: 'denim wash' }], shoes: ['low', ['e8e6e0', '37476a']] }) } },
+  // a new cap; the boss of the night shift at the fish market
+  new: { coin: { off: ['hat'], outfit: wear('coinn', { hat: ['cap', ['8a3a34', 'e8e2d4']] }) } },
+  boss: { x4: { all: 1, face: { age: 1, stubble: 0.5, tint: 'c89878' }, hair: ['crop', '#6a625c'], outfit: wear('x4b', { outer: ['vest', ['2f5a7a']], top: ['ls', ['e4e0d4']], bottom: ['cargo', ['3a4650']], shoes: ['boot', ['2c3a34'], { f: 'rubber' }], hat: ['banda', ['e8e4da', '37476a']] }) } },
 };

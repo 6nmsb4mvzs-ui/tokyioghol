@@ -8,7 +8,7 @@ import { sunHours, monthOf, yearDay } from '../world/climate.js';
 const MX0 = WORLD.x0, MZ0 = WORLD.z0, MS = 0.7, W = 330, H = 690, GOAL = '#ffb52e', clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const DN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], LEN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const dateOf = (d) => { let y = yearDay(d), m = 0; while (y >= LEN[m]) y -= LEN[m++]; return { day: y + 1, month: m, wd: (((d + 4) % 7) + 7) % 7 }; };
+const dateOf = (d) => { let y = yearDay(d), m = 0; while (y >= LEN[m]) y -= LEN[m++]; return { day: y + 1, month: m, wd: (((d + 1) % 7) + 7) % 7 }; };
 const hm = (h) => String(Math.floor(h % 24)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
 const WX = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', storm: 'Thunderstorm', mist: 'Fog', drizzle: 'Light rain', snow: 'Snow' };
 // mean temperature of the months, and how far a day goes up and down

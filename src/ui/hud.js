@@ -57,7 +57,7 @@ export class HUD {
     const fps = g.fpsText || '';
     if (fps !== this.fpsTxt) { this.fpsTxt = fps; $('fps').textContent = fps; }
     // what E would do now (doors, seats, counters, machines, cars, trains)
-    const f = !this.open && g.started && !(g.checkout && g.checkout.active) ? (g.story && g.story.focus) || (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) || (g.talk && g.talk.focus) : null;
+    const f = !this.open && g.started && !(g.checkout && g.checkout.active) ? g.story && g.story.cellar ? g.story.focus : (g.story && g.story.focus) || (g.traffic && g.traffic.focus) || (g.transit && g.transit.focus) || (g.interiors && g.interiors.focus) || (g.street && g.street.focus) || (g.talk && g.talk.focus) : null;
     const pl = f ? f.label : '';
     if (pl !== this.promptLabel) {
       this.promptLabel = pl;

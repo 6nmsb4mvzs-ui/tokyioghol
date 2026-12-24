@@ -124,7 +124,7 @@ mio: [very quietly] I was lying there thinking, please let him come back with on
 > An unknown number. Kai holds the phone away from his ear. It's Jun.
 jun: [on the phone] You know the canal in Shibaura, by the old wall. Come and fetch your friend. Bring a car.
 kai: What friend?
-jun: Bring something to put under his head.
+jun: [on the phone] Bring something to put under his head.
 = You drive. For the first time it matters how fast.
 @ The canal, Shibaura.
 > Jun is standing in the rain without a coat. His coat is lying on the ground, over somebody.

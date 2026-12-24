@@ -83,6 +83,7 @@ export class Actor {
     }
     // the eyes: on somebody, or resting
     let ly = 0, lp = 0; const L = this.lookAt; if (L) { const h = this.headP || (this.headP = new THREE.Vector3()); this.head(h); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
+    if (this.nodT > 0) { this.nodT -= dt; lp += 0.3 * sin(min(1, 1 - this.nodT / 1.5) * Math.PI * 3) * (this.nodT / 1.5 + 0.25); }
     const w = this.lookW = (this.lookW || 0) + ((L ? 1 : 0.2) - (this.lookW || 0)) * min(1, dt * 3), k = min(1, dt * 4.5); n.look[0] += (ly * w + 0.05 * sin(t * 0.43 + this.seed * 5) - n.look[0]) * k; n.look[1] += (lp * w * 0.8 + 0.025 * sin(t * 0.61 + this.seed * 3) - n.look[1]) * k;
     // (the eyes are there first, the head follows)
     this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp * w - n.look[1]) / 0.6, -1, 1) : 0;

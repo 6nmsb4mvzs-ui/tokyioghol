@@ -223,7 +223,7 @@ export class Audio {
     const c = this.ctx, now = c.currentTime;
     const p = g.player.pos;
     // indoors: the street muffled, the room's reverb, tone and music
-    const ik = I ? I.indoorK : 0, inV = I && I.inside;
+    const ik = Math.max(I ? I.indoorK : 0, g.story && g.story.under ? 1 : 0), inV = I && I.inside;
     this.indoorK = ik; this.insideId = inV ? inV.id : -1;
     // (aboard a train or bus the street comes through the car's windows and walls)
     // (in a car with the doors shut: through its cabin, much more so in the cabin view)

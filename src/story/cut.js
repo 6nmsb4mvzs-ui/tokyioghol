@@ -8,6 +8,8 @@ import { CAST, DRESS } from './cast.js';
 import { Actor } from './actor.js';
 import { POSES } from './poses.js';
 import { makeSet, makeHeld, makeBlanket, inkMesh } from './props.js';
+import { ROOMS, makeRoom } from './rooms.js';
+import './sets2.js';
 import { U } from '../gfx/materials.js';
 
 const { sin, cos, PI, max, min, abs, hypot, atan2, exp } = Math, RAD = PI / 180;
@@ -33,9 +35,11 @@ const FORMS = {
   tablechairs: { kai: [-1.02, 0, H - 0.1, 0.42], 0: [1.02, 0, -H + 0.1, 0.42] }, tablechairs3: { kai: [-1.02, 0, H, 0.42], 0: [0.9, 0.3, -H, 0.42], 1: [0.9, -0.35, -H, 0.42] },
   table: { 0: [-0.85, 0, H], 1: [0, -0.7, 0], kai: [0.85, 0.1, -H] },
   counter: { 0: [0, -0.62, 0], kai: [0.1, 0.62, PI] },
+  car: { 0: [-0.36, 0.02, 0, 0.34], kai: [0.36, 0.02, 0, 0.34] },
   booth: { 0: [0, 0, 0], kai: [0.6, 1.1, 2.9] }, dance: { kai: [0, 0.6, 2.9], 0: [-1.15, -0.2, 0.7], 1: [1.2, -0.25, -0.65], 2: [0.05, -1.35, 0.05] },
   hold: { kai: [0, 0, 0], 0: [0.18, 0.3, H] }, bed: { kai: [-0.2, 0, H, 0.4], 0: [-0.3, 0.8, PI, 0.46], 1: [0.5, 0.85, PI, 0.46] }, bedward: { 0: [-0.2, 0, H, 0.4], 1: [0.6, 0.8, 3.5], kai: [-0.35, 0.82, PI, 0.46] },
   van: { 0: [0, -0.7, 0], kai: [0.1, 0.8, PI], 1: [1.35, 0.7, -2], 2: [-1.2, 0.8, 2] }, row: { kai: [0, 0.5, PI], 0: [0.7, 0.55, PI], 1: [1.4, 0.6, PI], 2: [-0.8, 0.6, PI], 3: [0, -0.8, 0] },
+  nest: { kai: [0, 0, 0], 0: [0, 0.3, 0] },
   window: { kai: [-0.25, 0, PI], 0: [0.3, 0, PI] }, fall: { kai: [0, 0, H], 0: [0.45, -0.35, 0.2], 1: [-0.3, 0.6, 2.7] }, standsit: { 0: [0, 0, 0], 1: [0.35, 0.8, 3], kai: [-1, 0.7, 2.3], mio: [1.2, 1, -2.3] },
 };
 // at somebody's door: they in it, the player before it
@@ -46,7 +50,7 @@ const FLAT = new Set(['collapsed', 'lying', 'curled', 'held', 'heldgone', 'slump
 export class Director {
   constructor(game) {
     this.g = game; this.actors = new Map(); this.stages = new Map(); this.on = false; this.stage = null; this.S = null; this.tw = []; this.lights = []; this.seat = {}; this.items = new Map(); this.inkN = undefined;
-    this.pos = v3(0, 0, 0); this.q = new THREE.Quaternion(); this.fov = 40; this.t = 0; this.dress = ''; this.clearT = 0; this.walkers = [];
+    this.pos = v3(0, 0, 0); this.q = new THREE.Quaternion(); this.fov = 40; this.t = 0; this.clearT = 0; this.walkers = []; this.dress = {};
     this.fill = { x: 0, y: 0, z: 0, r: 1, g: 0.86, b: 0.72, i: 0.001, range: 4.2, pri: 0.004 };
   }
   // ---------------------------------------------------------------- people
@@ -55,15 +59,22 @@ export class Director {
     if (id === 'kai') a = new Actor(g, { id: 'kai', char: g.player.char, gait: [0.4, 0.5, 0.4, 0.5, 0.3, 0.4, 0.4] });
     else {
       const c = CAST[id]; if (!c || !c.outfit) { console.warn('nobody called', id); return null; }
-      const o = { id, ...c }, D = this.dress && DRESS[this.dress] && DRESS[this.dress][id]; if (D) o.outfit = { ...c.outfit, ...D };
-      if (D && this.dress === 'black') o.outfit = D;
-      a = new Actor(g, o); g.scene.add(a.root); a.show(false); a.warm(['', 'sad', 'smile', 'cry']);
+      const o = this.looks(id); a = new Actor(g, o); a.dr = this.dress[id] || ''; g.scene.add(a.root); a.show(false); a.warm(['', 'sad', 'smile', 'cry']);
       a.root.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
     }
     this.actors.set(id, a); return a;
   }
-  // other clothes for certain chapters: the figures are made anew
-  setDress(d) { d = d || ''; if (d === this.dress) return; this.dress = d; for (const [id, a] of [...this.actors]) if (id !== 'kai' && a.gone) { a.dispose(); this.actors.delete(id); } else if (id !== 'kai') { const c = CAST[id], D = DRESS[d] && DRESS[d][id]; a.fig.set(D ? (d === 'black' ? D : { ...c.outfit, ...D }) : c.outfit); } }
+  // what somebody looks like today: their own things, and what is different (cast.js, DRESS)
+  looks(id) { const c = CAST[id], n = this.dress[id], D = n && DRESS[n] && DRESS[n][id], o = { id, ...c }; if (D) { o.outfit = D.all ? D.outfit : { ...c.outfit, ...(D.outfit || {}) }; for (const s of D.off || []) delete o.outfit[s]; if (D.hair) o.hair = D.hair; if (D.face) o.face = { ...c.face, ...D.face }; } return o; }
+  // other clothes for certain chapters: { mio: 'coat' }. Whoever is not there is made anew.
+  setDress(d) {
+    this.dress = { ...(d || {}) };
+    for (const [id, a] of [...this.actors]) {
+      if (id === 'kai' || (a.dr || '') === (this.dress[id] || '')) continue; const o = this.looks(id), of = (n) => (n && DRESS[n] && DRESS[n][id]) || {}, A = of(a.dr), B = of(this.dress[id]);
+      if (!a.gone && !(A.hair || A.face || B.hair || B.face)) { a.fig.set(o.outfit); a.dr = this.dress[id] || ''; continue; }
+      const was = !a.gone, m = [a.x, a.y, a.z, a.yaw], T = a.T, by = a.baseY; this.hold2(a, null); a.dispose(); this.actors.delete(id); if (was) { const b = this.get(id); b.place(...m); b.baseY = by; b.T = T; b.show(true); }
+    }
+  }
   ready() { return Promise.all([...this.actors.values()].map((a) => a.ready)); }
   hideAll(keep = []) { for (const [id, a] of this.actors) if (id !== 'kai' && !keep.includes(id)) a.show(false); }
   // ---------------------------------------------------------------- places
@@ -92,17 +103,18 @@ export class Director {
 
   // ---------------------------------------------------------------- the stage
   // the things and people of a scene, in the world before it begins (one walks up to them)
-  open(id, form, who, key = id) {
-    let T = this.stages.get(key); if (T) { T.t0 = this.g.storyT || 0; return T; } const W = this.at(id), p = W.p, g = this.g;
+  // opt: how the room is today (rooms.js); another one of the same place is built anew
+  open(id, form, who, key = id, opt = null) {
+    const h = this.g.tod.hours, sig = STAGE_OF(id).studio ? JSON.stringify(opt || {}) + (h > 6 && h < 17.4 ? 'd' : h > 4.4 && h < 19 ? 'e' : 'n') : ''; let T = this.stages.get(key); if (T && sig !== T.sig) { this.close(key); T = null; } if (T) { T.t0 = this.g.storyT || 0; return T; } const W = this.at(id), p = W.p, g = this.g;
     if (W.v) { g.interiors.ensure(W.v); if (W.auto) this.autospot(W); else { let y = 1e9; const y0 = W.v.box.y0; for (const [x, z] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) { const gy = g.collision.groundAt(W.x + x, W.z + z, y0 + 1.0); if (isFinite(gy) && abs(gy - y0) < 0.8) y = min(y, gy); } if (y < 1e8) W.y = y; } }
-    T = { key, id, W, p, form, t0: g.storyT || 0, who: who.slice(), kits: [], foc: {}, lights: [], meshes: [], spots: [] };
+    T = { key, id, W, p, form, sig, solid: [], t0: g.storyT || 0, who: who.slice(), kits: [], foc: {}, lights: [], meshes: [], spots: [] };
     const add = (kind, o, x = 0, z = 0, yaw = 0, y = 0) => {
-      const k = makeSet(kind, { ...(o || {}), ...(kind === 'room' ? { h: g.tod.hours } : {}) }); this.w(W, x, z, y, k.g.position); k.g.rotation.y = W.yaw + yaw; g.scene.add(k.g); k.g.updateMatrixWorld(true); T.kits.push(k);
+      const k = ROOMS[kind] ? makeRoom(kind, { h, ...(o || {}) }) : makeSet(kind, { ...(o || {}), ...(kind === 'room' ? { h } : {}) }); this.w(W, x, z, y, k.g.position); k.g.rotation.y = W.yaw + yaw; g.scene.add(k.g); k.g.updateMatrixWorld(true); T.kits.push(k);
       for (const n in k.foc) if (n !== 'lamps') T.foc[n] = v3(...k.foc[n]).applyMatrix4(k.g.matrixWorld); else T.foc.lamps = k.foc.lamps; T.last = k;
-      for (const L of k.lights) { _a.set(L.x, L.y, L.z).applyMatrix4(k.g.matrixWorld); T.lights.push(light(_a.x, _a.y, _a.z, L.c, L.i, L.range)); }
+      for (const L of k.lights) { _a.set(L.x, L.y, L.z).applyMatrix4(k.g.matrixWorld); L.q = light(_a.x, _a.y, _a.z, L.c, L.i, L.range); T.lights.push(L.q); } if (k.solid) T.solid = T.solid.concat(k.solid.map((b) => [b[0] + x, b[1] + x, b[2] + z, b[3] + z, b[4]])); if (k.size) { T.size = k.size; T.high = k.high; } if (k.door) T.door = k.door;
       k.g.traverse((m) => { if (m.isMesh && !m.isSkinnedMesh && !(m.material && m.material.transparent)) T.meshes.push(m); }); return k;
     };
-    if (W.studio) add(W.studio, {}); for (const s of p.set || []) add(...s);
+    if (W.studio) add(W.studio, { ...(p.o || {}), ...(opt || {}) }); for (const s of p.set || []) add(...s);
     // somewhere to sit where the scene sits and the place has nothing
     const has = (k) => (p.set || []).some((s) => s[0] === k); if ((form === 'bench' || form === 'benchside') && !has('bench')) add('bench', {}); if (form === 'curb' && !has('slab')) add('slab', {}, 0, -0.08);
     if (p.view === undefined && !W.studio && !W.v) { const K = p.lamp || ['#ffd0a0', 2.2], a = this.w(W, -1.5, 2.1, 2.9, _a); T.key1 = light(a.x, a.y, a.z, K[0], K[1], 8); T.key1.k = K[1]; const b = this.w(W, 1.9, -1.2, 3.0, _a); T.key2 = light(b.x, b.y, b.z, '#8fb0ff', 1.3, 7); T.key2.k = 1.3; T.lights.push(T.key1, T.key2); }
@@ -129,7 +141,9 @@ export class Director {
     const T = this.stages.get(key); if (!T) return; this.stages.delete(key); for (const k of T.kits) { k.g.removeFromParent(); k.g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
     for (const id of T.who) { const a = this.actors.get(id); if (a && a.T === T) this.off(a); } for (const s of T.spots) this.g.traffic.removeSpot(s); if (this.stage === T) this.stage = null;
   }
-  off(a) { a.show(false); a.clear(); this.hold2(a, null); }
+  off(a) { a.show(false); a.shift = 0; a.clear(); this.fiddle(a, false); this.hold2(a, null); }
+  // what changes in a room: @prop lid 1
+  prop(n, v, in_) { const T = this.stage || in_; if (T) for (const k of T.kits) if (k.prop) k.prop(n, v); }
   closeAll() { for (const k of [...this.stages.keys()]) this.close(k); }
 
   // ---------------------------------------------------------------- a scene begins and ends
@@ -171,9 +185,9 @@ export class Director {
   // ---------------------------------------------------------------- directions for the people
   act(s) {
     const T = this.stage; if (!T) return; const id = s.who; let a = this.actors.get(id); const fresh = !a || (id !== 'kai' && (a.gone || a.T !== T)); a = this.get(id); if (!a) return;
-    if (!T.who.includes(id) && id !== 'kai') { T.who.push(id); T.marks[id] = this.mark(T, T.form, T.who, T.who.length - 1, id); } const m = T.marks[id];
+    if (!T.who.includes(id) && id !== 'kai') { T.who.push(id); T.marks[id] = this.mark(T, T.form, T.who, T.who.length - 1, id); } let m = T.marks[id];
     if (fresh && !s.exit) { this.put(a, T, m); a.show(true); a.clear(); a.take('stand', { snap: true }); }
-    if (s.at) { const [x, z, y] = String(s.at).split(',').map(Number), M = T.marks[id] = [x, z, isFinite(y) ? y : m[2]], q = this.w(T.W, x, z, 0, _a); this.slide(a, q.x, q.z, T.W.yaw + M[2], 0.8); }
+    if (s.at) { const [x, z, y, h, o] = String(s.at).split(',').map(Number), M = T.marks[id] = m = [x, z, isFinite(y) ? y : m[2], isFinite(h) ? h : undefined, isFinite(o) ? o : undefined], q = this.w(T.W, x, z, 0, _a); this.slide(a, q.x, q.z, T.W.yaw + M[2], 0.8); }
     if (s.enter) { const from = this.way(a, 4.2); this.put(a, T, m); const y = a.yaw; a.x += sin(from.yaw) * from.d; a.z += cos(from.yaw) * from.d; const q = this.w(T.W, m[0], m[1], 0, _a); a.yaw = a.yawT = from.yaw + PI; a.go([[q.x, q.z]], 1.35, y); }
     if (s.exit) { const to = this.way(a, 8); a.clear(); a.take('stand'); this.hold2(a, null); a.lookAt = null; a.leaving = true; a.go([[a.x + sin(to.yaw) * to.d, a.z + cos(to.yaw) * to.d]], 1.35, undefined, () => { a.show(false); a.leaving = false; }); return; }
     if (s.pose) {
@@ -186,10 +200,15 @@ export class Director {
     const O = (k) => (typeof s[k] === 'string' ? this.get(s[k]) : null);
     for (const k of ['hug', 'lean', 'hands', 'kiss', 'touch']) if (s[k]) this.together(k, a, O(k) || this.cast().find((b) => b !== a));
     for (const k of ['read', 'eat', 'shake', 'hurt', 'wrap']) if (s[k] !== undefined) a.also(k, s[k] ? true : null);
-    if (s.wrap !== undefined) { if (!s.wrap || !a.blanket) a.cover(s.wrap ? makeBlanket() : null); if (+s.wrap === 2) a.also('wrap', null); }
+    if (s.violin !== undefined) this.fiddle(a, s.violin);
+    // (on the train: moves off with it)
+    if (s.ride !== undefined) for (const k of T.kits) if (k.riders) { k.riders = k.riders.filter((q) => q !== a); if (s.ride) k.riders.push(a); else a.shift = 0; }
+    for (const k of ['carry', 'hands0']) if (s[k] !== undefined) a.also(k, s[k] ? true : null); if (s.turn !== undefined) a.yawT = T.W.yaw + s.turn; if (s.mood !== undefined) a.mood = a.hisMood = s.mood === 'off' ? '' : s.mood || ''; if (s.eyes !== undefined) a.eyes = s.eyes || '';
+    if (s.wrap !== undefined) { if (!s.wrap || !a.blanket) a.cover(s.wrap ? makeBlanket(+s.wrap === 2 ? '#2b2c33' : undefined) : null); if (+s.wrap === 2) a.also('wrap', null); }
     if (s.cry !== undefined) { a.mood = s.cry ? 'cry' : ''; a.also('cry', s.cry ? true : null); a.crying = !!s.cry; }
     if (s.laugh) { a.n.kt.laugh = 1; a.mood = 'smile'; a.laughT = 2.6; }
-    if (s.look) a.keepLook = this.target(s.look); if (s.item) this.hold2(a, s.item); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
+    if (s.nod) a.nodT = 1.5;
+    if (s.look) a.keepLook = this.target(s.look); if (s.item) this.hold2(a, s.item === 'none' ? null : s.item); else if (s.pose && s.pose !== 'give' && this.items.get(a) && this.items.get(a).give) this.hold2(a, null);
     if (s.pose === 'give' && this.items.get(a)) this.items.get(a).give = true; if (s.read && !s.item) this.hold2(a, 'notebook');
     if (s.eat) this.hold2(a, T.p.id === 'fumi' ? 'cup' : 'soupcan');
   }
@@ -202,12 +221,12 @@ export class Director {
     if (k === 'hands') { a.also('hands', b); b.also('hands', a); if (beside && !a.seated) this.pair(a, b, 0.46, 0); return; }
     if (k === 'lean') { a.also('lean', b); if (!a.seated) this.pair(a, b, 0.4, 0); return; }
     if (beside) { a.also(k === 'kiss' ? 'kiss' : 'hug', b); b.also(k === 'kiss' ? 'kiss' : 'lean', a); return; }
-    a.also(k, b); b.also(k, a); a.keepLook = b.keepLook = null; if (k === 'kiss') { a.also('hands', b); b.also('hands', a); } this.pair(a, b, k === 'hug' ? 0.27 : 0.36, 1);
+    a.also(k, b); b.also(k, a); a.keepLook = b.keepLook = null; if (k === 'kiss') { a.also('hands', b); b.also('hands', a); } this.pair(a, b, k === 'hug' ? 0.27 : 0.36, 1, k === 'hug' ? 0.19 : 0);
   }
-  pair(a, b, d, facing) { const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, y = atan2(b.x - a.x, b.z - a.z); for (const [q, s] of [[a, -1], [b, 1]]) this.slide(q, mx + sin(y) * s * d / 2, mz + cos(y) * s * d / 2, facing ? (s < 0 ? y : y + PI) : q.yaw, 0.7); }
+  pair(a, b, d, facing, lat = 0) { const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, y = atan2(b.x - a.x, b.z - a.z); for (const [q, s] of [[a, -1], [b, 1]]) this.slide(q, mx + sin(y) * s * d / 2 + cos(y) * s * lat / 2, mz + cos(y) * s * d / 2 - sin(y) * s * lat / 2, facing ? (s < 0 ? y : y + PI) : q.yaw, 0.7); }
   slide(a, x, z, yaw, T) { this.tw = this.tw.filter((w) => w.a !== a); this.tw.push({ a, x0: a.x, z0: a.z, x, z, t: 0, T }); a.yawT = yaw; }
   // a free way off the stage (or onto it)
-  way(a, L) { const T = this.stage, W = T.W; let b = null, bs = -1e9; for (let i = 0; i < 12; i++) { const y = W.yaw + PI / 2 + i * PI / 6, d = W.studio ? 1.6 : min(this.free(a.x, a.baseY + 1, a.z, y, L, 0.25), this.free(a.x, a.baseY + 0.4, a.z, y, L, 0.2)) - 0.3; let s = d + 1.1 * abs(sin(y - W.yaw)) - (cos(y - W.yaw) > 0.7 ? 1.2 : 0); for (const o of this.cast()) if (o !== a) { const dx = o.x - a.x, dz = o.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && t < d && abs(dx * cos(y) - dz * sin(y)) < 0.45) s -= 3; } const c = this.g.camera.position; if (this.S) { const dx = c.x - a.x, dz = c.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && abs(dx * cos(y) - dz * sin(y)) < 0.6) s -= 2.5; } if (s > bs) { bs = s; b = { yaw: y, d: max(0.8, d) }; } } return b; }
+  way(a, L) { const T = this.stage, W = T.W; let b = null, bs = -1e9; for (let i = 0; i < 12; i++) { const y = W.yaw + PI / 2 + i * PI / 6, d = W.studio ? 1.6 : min(this.free(a.x, a.baseY + 1, a.z, y, L, 0.25), this.free(a.x, a.baseY + 0.4, a.z, y, L, 0.2)) - 0.3; let s = d + 1.1 * abs(sin(y - W.yaw)) - (cos(y - W.yaw) > 0.7 ? 1.2 : 0); for (const o of this.cast()) if (o !== a) { const dx = o.x - a.x, dz = o.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && t < d && abs(dx * cos(y) - dz * sin(y)) < 0.55) s -= 9; } const c = this.g.camera.position; if (this.S) { const dx = c.x - a.x, dz = c.z - a.z, t = dx * sin(y) + dz * cos(y); if (t > 0 && abs(dx * cos(y) - dz * sin(y)) < 0.6) s -= 2.5; } if (s > bs) { bs = s; b = { yaw: y, d: max(0.8, d) }; } } return b; }
   // something in the right hand
   hold2(a, kind, hand = 1) {
     const e = this.items.get(a); if (e) { if (e.kind === kind) return e; e.k.g.removeFromParent(); this.items.delete(a); } if (!kind) return null; let k; try { k = makeHeld(kind); } catch (er) { console.warn('nothing to hold called', kind); return null; }
@@ -215,6 +234,8 @@ export class Director {
   }
   // the number on the back of the left hand: it reads from the wrist to the fingers, thumb up
   ink(id, n) { const a = this.get(id); if (a.inkM) { a.inkM.removeFromParent(); a.inkM = null; } if (n === undefined) return; const m = a.inkM = inkMesh(n), b = a.byName.handL; m.matrix.makeBasis(_a.set(0, -1, 0), _b.set(0, 0, 1), _c.set(-1, 0, 0)).setPosition(...INK); m.matrix.decompose(m.position, m.quaternion, m.scale); b.add(m); }
+  // the violin under the chin, the bow in the hand
+  fiddle(a, on) { if (a.fid2) { a.fid2.g.removeFromParent(); a.fid2 = null; } if (!on) return; const k = a.fid2 = makeHeld('violin'); k.g.position.set(-0.075, 0.2, 0.085); k.g.rotation.set(0.1, -0.72, 0.16); a.byName.chest.add(k.g); this.hold2(a, 'bow'); }
   // people who only pass
   walker(o = {}) {
     const T = this.stage; if (!T) return; const id = o.who || 'salary', a = this.get(id); if (!a) return; const L = o.L || 4.5, z = o.z ?? 0.35; const p = this.w(T.W, -L, z, 0, _a); a.place(p.x, T.W.y, p.z, T.W.yaw + H); a.baseY = T.W.y; a.T = null; a.clear(); a.take('stand', { snap: true }); a.show(true); a.lookAt = null; const q = this.w(T.W, L, z, 0, _b); a.go([[q.x, q.z]], o.v || 1.4, undefined, () => { a.show(false); this.walkers = this.walkers.filter((w) => w !== a); }); a.wShot = this.nShot; this.walkers.push(a);
@@ -267,8 +288,9 @@ export class Director {
   update(dt, t) {
     this.t = t; const g = this.g; if (this.on) { this.pack(true); this.quietT = (this.quietT || 0) + dt; if (this.quietT > 2.6) { for (const a of this.cast()) if (!a.talking) a.lookAt = a.keepLook || (a.away ? null : a.lookAt); } }
     for (let i = this.tw.length - 1; i >= 0; i--) { const w = this.tw[i]; w.t += dt; const k = smooth(min(1, w.t / w.T)); w.a.x = w.x0 + (w.x - w.x0) * k; w.a.z = w.z0 + (w.z - w.z0) * k; if (k >= 1) this.tw.splice(i, 1); }
-    for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.stepped && a.onStep) a.onStep(a); }
-    for (const T of this.stages.values()) { for (const k of T.kits) k.tick(t); const nk = U.uNight.value; if (T.key1) { T.key1.i = max(0.001, T.key1.k * nk); T.key2.i = max(0.001, T.key2.k * nk); } }
+    for (const T of this.stages.values()) for (const k of T.kits) { k.tick(t); if (k.live) for (const L of k.live) L.q.i = max(0.001, L.i * (L.k ?? 1)); if (k.glowP) k.glowP.q.i = max(0.001, k.glowP.i); }
+    for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
+    for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) { T.key1.i = max(0.001, T.key1.k * nk); T.key2.i = max(0.001, T.key2.k * nk); } }
     if (this.on) {
       const c = g.player.char; if (c.umb) c.umb.visible = false; if (c.board && this.stage) c.board.visible = false; g.player.speed = 0;
       // nobody walks through the picture
@@ -364,6 +386,11 @@ const SHOTS = {
   // both squeezed into one picture, at arm's length
   selfie(D, T, s, n, L) { const W = L.slice(0, 2), m = D.mid(W), y = T.W.yaw, C = []; for (const r of [0.85, 0.7, 1.0, 1.15]) for (const az of [0, 14, -14, 28, -28]) C.push({ c: v3(m.x + sin(y + az * RAD) * r, m.y + 0.14, m.z + cos(y + az * RAD) * r), s: -abs(r - 0.85) - abs(az) * 0.01 }); const e = D.best(T, C, W.map((a) => [a.head(v3(0, 0, 0)), [a]]), { r: 0.12, min: -6 }); if (!e) return null; m.y -= 0.05; for (const a of W) a.keepLook = null; const c = e.c; return { pos: () => { for (const a of W) a.lookAt = c; return c; }, aim: () => m, fov: 52, hand: 2.5 }; },
   screen: (D, T, s, n, L) => (T.foc.from ? { pos: creep(T.foc.from, T.foc.screen, 0.12, 6), aim: () => T.foc.screen, fov: 34, still: 1 } : foc(D, T, T.foc.screen, 0.75, 34, L)), machine: (D, T, s, n, L) => foc(D, T, T.foc.machine, 0.95, 38, L), clock: (D, T, s, n, L) => foc(D, T, T.foc.clock, 0.62, 32, L),
+  // a thing of the room by its name: %on tap r=0.7; %still .. does not breathe
+  on(D, T, s, n, L) { const f = T.foc[s.who[0]], S = f && near(D, T, f, s.r || 0.8, [], s.fov || 34, () => f, L); return S || SHOTS.wide(D, T, { who: [] }, 1, L); },
+  still(D, T, s, n, L) { const S = SHOTS.on(D, T, s, n, L); const p = S.pos(0).clone(); return { ...S, pos: () => p, still: 1 }; },
+  // from a point of the stage to another: %from x,y,z to=x,y,z
+  from(D, T, s, n, L) { const q = (t) => { const [x, y, z] = String(t).split(',').map(Number); return D.w(T.W, x, z, y, v3(0, 0, 0)); }, p = q(s.who[0]), a = q(s.to || '0,1.2,0'), e = s.end ? q(s.end) : null, o = v3(0, 0, 0), d = s.d || 6; return { pos: e ? (t) => o.lerpVectors(p, e, smooth(min(1, t / d))) : creep(p, a, s.creep ?? 0.05, 7), aim: () => a, fov: s.fov || 38, still: s.still }; },
   shoes(D, T, s, n, L) { if (T.foc.shoes) return foc(D, T, T.foc.shoes, 0.9, 36, L); const a = L[1] || L[0], p = v3(a.x, a.baseY + 0.1, a.z); return near(D, T, p, 1.0, [a], 36, () => p); },
   // the harbour lamps, far out
   lamps(D, T, s, n, L) { const m = D.mid(L), y = T.W.yaw, p = v3(m.x + sin(y) * 0.5 - cos(y) * 0.7 * (n - 2), m.y + 0.25, m.z + cos(y) * 0.5 + sin(y) * 0.7 * (n - 2)), a = v3(m.x + sin(y) * 40, T.W.y - 5 + 1.5 * n, m.z + cos(y) * 40); if (n > 1) { const b = SHOTS.behind(D, T, { who: [], d: s.d }, 1, L); if (b) return { ...b, fov: n === 3 ? 34 : 40 }; } const o = v3(0, 0, 0); return { pos: (t) => o.copy(p).addScaledVector(_a.set(sin(y), 0, cos(y)), 0.1 * t), aim: () => a, fov: 30, still: 1 }; },
@@ -381,7 +408,7 @@ function group(D, T, L, R, Hs, fov, far, s) {
   if (s.who && s.who.length) L = s.who.map((i) => D.A(i)); const m = D.mid(L), W = T.W, C = [], solo = L.length < 2, y0 = solo && !far ? L[0].yaw : W.yaw, sp = max(...L.map((a) => hypot(a.x - m.x, a.z - m.z)));
   for (const r of R) for (const az of [18, -18, 35, -35, 0, 55, -55, 78, -78, 105, -105, 135, -135, 180]) for (const h of Hs) { const Y = y0 + az * RAD, q = r + sp * 0.6; C.push({ c: v3(m.x + sin(Y) * q, W.y + h, m.z + cos(Y) * q), r: q, s: -abs(r - R[0]) * (far ? 0.3 : 0.5) - abs(abs(az) - 24) * (far ? 0.006 : 0.011) - abs(h - Hs[0]) * 0.35 }); }
   // a small room: from its corners and from the middle of its walls
-  if (W.studio === 'room') { C.length = 0; for (const h of [1.5, 1.1, 1.9]) for (const [x, z] of [[1.85, 1.55], [-1.85, 1.55], [1.85, -1.45], [-1.85, -0.6], [0, 1.6], [1.9, 0], [-1.9, 0.4], [0.9, 1.6], [-0.9, 1.6]]) { const c = D.w(W, x, z, h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 1.1 ? -3 : -abs(q - (far ? 3.2 : 2.6)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } }
+  if (W.studio && T.size) { C.length = 0; const [w, d] = T.size, x = w / 2 - 0.16, z = d / 2 - 0.16; for (const h of [1.5, 1.15, 1.85]) for (const [u, v] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, 0.5], [-0.5, 0.5]]) { const c = D.w(W, clamp(u * x, m.x - W.x - 3.4, m.x - W.x + 3.4), clamp(v * z, m.z - W.z - 3.4, m.z - W.z + 3.4), h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 0.95 ? -3 : -abs(q - (far ? 3.2 : 2.5)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } } else if (W.studio === 'room') { C.length = 0; for (const h of [1.5, 1.1, 1.9]) for (const [x, z] of [[1.85, 1.55], [-1.85, 1.55], [1.85, -1.45], [-1.85, -0.6], [0, 1.6], [1.9, 0], [-1.9, 0.4], [0.9, 1.6], [-0.9, 1.6]]) { const c = D.w(W, x, z, h, v3(0, 0, 0)), q = hypot(c.x - m.x, c.z - m.z), fr = L.reduce((t, a) => t + max(-0.4, ((c.x - a.x) * sin(a.yaw) + (c.z - a.z) * cos(a.yaw)) / max(0.3, hypot(c.x - a.x, c.z - a.z))), 0) / L.length; C.push({ c, r: q, s: q < 1.1 ? -3 : -abs(q - (far ? 3.2 : 2.6)) * 0.4 + fr * 0.6 - abs(h - 1.5) * 0.3 }); } }
   const e = D.best(T, C, L.map((a) => [a.head(v3(0, 0, 0)), [a]]), { axis: false, keep: false, min: far ? -3 : -3.5 }); if (!e) return null;
   const lo = m.y - W.y < 1, a = v3(m.x, m.y - (far ? 0.25 : lo ? 0.12 : 0.36), m.z), f = clamp(2 * atan2((sp + (far ? 2.0 : 1.0)) * 0.72, e.r) / RAD, far ? 28 : 34, 58); return { pos: creep(e.c, m, 0.07, 8), aim: () => a, fov: far ? f : max(f, fov * 0.85) };
 }

@@ -2,9 +2,9 @@
 // a coroutine: `yield` waits a frame, `yield n` n seconds, `yield () => bool` until it is so. It
 // remembers how far one has come after every step, so that the game goes on right there.
 import * as THREE from 'three';
-import { ORDER, ACTS, MISSIONS, MOMENTS, dayOf, walk } from './parse.js';
+import { ORDER, ACTS, MISSIONS, MOMENTS, dayOf, calOf, walk } from './parse.js';
 import { PLACES } from './places.js';
-import { CAST, CONTACTS } from './cast.js';
+import { CAST, CONTACTS, KAI } from './cast.js';
 import { Director } from './cut.js';
 import { Screen } from './ui.js';
 import { Voices } from './voice.js';
@@ -47,8 +47,8 @@ export class Story {
     addEventListener('mousedown', (e) => { if (this.D.on && !this.ui.opts && e.button === 0 && !game.hud.open) this.nextLine = true; });
   }
   // ---------------------------------------------------------------- what is remembered
-  fresh() { return { v: 1, m: ALL[0], i: 0, free: false, done: [], flags: {}, th: {}, un: {}, mo: [], items: {}, ended: false }; }
-  load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ } if (!s || s.v !== 1 || (s.m && !MISSIONS[s.m])) return this.fresh(); return { ...this.fresh(), ...s }; }
+  fresh() { return { v: 2, m: ALL[0], i: 0, free: false, done: [], flags: {}, th: {}, un: {}, mo: [], items: {}, ended: false }; }
+  load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ } if (!s || s.v !== 2 || (s.m && !MISSIONS[s.m])) return this.fresh(); return { ...this.fresh(), ...s }; }
   save() { if (this.noSave) return; try { localStorage.setItem(KEY, JSON.stringify(this.st)); } catch (e) { /* ignore */ } }
   get begun() { return this.st.done.length > 0 || this.st.i > 0; }
   // the line on the start screen
@@ -58,23 +58,23 @@ export class Story {
 
   // ---------------------------------------------------------------- start and go on
   start() {
-    this.active = true; const S = this.st; this.D.setDress(this.dressOf(S.m)); if (S.ended || S.free) { this.idle(); this.ui.black(false, 1.2); return; }
+    this.active = true; const S = this.st; this.dressed(S.m); if (S.ended || S.free) { this.idle(); this.ui.black(false, 1.2); return; }
     this.rebuild(); this.co = new Co(this.mission(S.m, S.i));
   }
   // what earlier steps of the mission have left behind (people with one, things, a car)
   rebuild() {
-    let near = null; const M = MISSIONS[this.st.m]; for (let j = 0; j < this.st.i && j < M.steps.length; j++) { const s = M.steps[j]; if (s.t === 'join') for (const id of s.a.join(',').split(',')) this.join(id); else if (s.t === 'leave') for (const id of s.a.join(',').split(',')) this.leave(id); else if (s.t === 'give') this.carry(s.a[0], true); else if (s.t === 'take') this.carry(s.a[0], false); else if (s.t === 'car') { this.carAt = s.a[0]; near = null; } else if (s.t === 'drive' || s.t === 'race') { const W = this.D.at(s.place || s.a[0]); near = [W.gx, W.gz]; } else if (s.t === 'fx') this.fx(s.a[0], +(s.a[1] || 0)); else if (s.t === 'passenger') this.rider = s.a[0]; else if (s.t === 'pace') this.pace = +s.a[0]; }
+    let near = null; const M = MISSIONS[this.st.m]; for (let j = 0; j < this.st.i && j < M.steps.length; j++) { const s = M.steps[j]; if (s.t === 'join') for (const id of s.a.join(',').split(',')) this.join(id); else if (s.t === 'leave') for (const id of s.a.join(',').split(',')) this.leave(id); else if (s.t === 'wear' && /^(own|socks|black)$/.test(s.a[0])) this.kaiWears(s.a[0]); else if (s.t === 'give') this.carry(s.a[0], true); else if (s.t === 'take') this.carry(s.a[0], false); else if (s.t === 'car') { this.carAt = s.a[0]; near = null; } else if (s.t === 'drive' || s.t === 'race') { const W = this.D.at(s.place || s.a[0]); near = [W.gx, W.gz]; } else if (s.t === 'fx') this.fx(s.a[0], +(s.a[1] || 0)); else if (s.t === 'passenger') this.rider = s.a[0]; else if (s.t === 'pace') this.pace = +s.a[0]; else if (s.t === 'dress') this.wearing(s.a[0], s.a[1]); }
     if (this.carAt) this.putCar(this.carAt, near);
   }
   // free time: the city, until one goes on
-  idle() { this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) { this.voice.drop([this.st.m]); this.voice.load(this.st.m); } }
+  idle() { this.kaiWears('own'); this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) { this.voice.drop([this.st.m]); this.voice.load(this.st.m); } }
   get nextId() { return this.st.ended ? null : this.st.m; }
   get canGoOn() { return this.active && this.st.free && !this.st.ended && !this.D.on && !this.co; }
   goOn() { if (!this.canGoOn) return; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
 
   *mission(id, from) {
-    const M = MISSIONS[id], act = ACTS.findIndex((a) => a[0] === id); this.cur = id; this.voice.drop([id]); let heard = false; this.voice.load(id).then(() => { heard = true; }); this.D.setDress(this.dressOf(id));
-    for (const s of walk(M.steps)) if (s.t === 'cut') for (const w of s.who) if (CAST[w] && CAST[w].outfit) this.D.get(w); if (M.steps.some((s) => s.t === 'cut' && s.steps.some((q) => q.t === 'walker'))) this.D.get('salary');
+    const M = MISSIONS[id], act = ACTS.findIndex((a) => a[0] === id); this.cur = id; this.voice.drop([id]); let heard = false; this.voice.load(id).then(() => { heard = true; }); if (from === 0) this.dressed(id);
+    for (const s of walk(M.steps)) if (s.t === 'cut' || s.t === 'around') for (const w of s.who) if (CAST[w] && CAST[w].outfit) this.D.get(w); if (M.steps.some((s) => s.t === 'cut' && s.steps.some((q) => q.t === 'walker'))) this.D.get('salary');
     if (from === 0) {
       if (act >= 0) { this.ui.black(true, 0.9); yield 1.1; this.ui.title('Part ' + PART[act], ACTS[act][1]); yield 3.4; this.ui.title(); yield 1.1; } else this.titleT = 1.2;
       this.titleOf = M.title;
@@ -82,20 +82,24 @@ export class Story {
     this.ink(); for (let t = 0; !heard && t < 6; t += this.dt) yield;
     yield* this.steps(M.steps, from, true);
     // done
-    const S = this.st; S.done.push(id); const n = ALL[ALL.indexOf(id) + 1]; this.snd.music('off'); this.fx('off', 0); for (const c of [...this.comp]) this.leave(c.id); this.rider = null; this.pace = 0; this.carAt = null; for (const k in this.carried) this.carry(k, false); S.items = {};
+    const S = this.st; S.done.push(id); const n = ALL[ALL.indexOf(id) + 1]; this.snd.music('off'); this.snd.quiet(); this.fx('off', 0); for (const c of [...this.comp]) this.leave(c.id); this.rider = null; this.pace = 0; this.carAt = null; for (const k in this.carried) this.carry(k, false); S.items = {};
     if (!n) { S.ended = true; S.m = null; S.i = 0; this.idle(); return; }
     S.m = n; S.i = 0; S.free = true; this.save(); this.leaveBlack(); this.snd.sfx('done');
     // the same day goes straight on
     if (dayOf(n) === dayOf(id)) { yield 3.5; S.free = false; this.save(); this.co = new Co(this.mission(n, 0)); return; }
     this.idle(); if (S.done.length < 5) this.g.hud.note('The city is yours. The story goes on from your phone.');
   }
-  // the clothes people have on in a chapter
-  dressOf(id) { const i = ALL.indexOf(id); return id === 'm13' ? 'black' : i >= ALL.indexOf('m20') ? 'spring' : ''; }
+  // the clothes people have on in a chapter (its head line: dress:mio/coat,yuna/cut), and a change on the way
+  dressOf(id) { const M = MISSIONS[id], o = {}; if (M && M.dress) for (const w of String(M.dress).split(',')) { const [a, b] = w.split('/'); o[a] = b; } return o; }
+  dressed(id) { this.D.setDress(this.dressOf(id)); }
+  wearing(who, v) { const o = { ...this.D.dress }; if (!v || v === 'off') delete o[who]; else o[who] = v; this.D.setDress(o); }
+  *do_dress(s) { this.wearing(s.a[0], s.a[1]); yield; }
   // days without, written on the wrist
   ink() {
-    const id = this.cur, k = ALL.indexOf(id), at = (m) => ALL.indexOf(m), days = (a, b) => (dayOf(b) - dayOf(a) + 365) % 365, n = k > at('m14') ? days('m14', id) : k === at('m14') && this.st.flags.day1 ? 1 : undefined;
-    // (hers: twenty nine on the day they met; at the end only the place where it was)
-    const m = k >= at('m03') && k < at('m23') ? 29 + days('m03', id) : id === 'm26' ? null : undefined; if (n !== this.inkN) { this.inkN = n; this.D.ink('kai', n); } if (m !== this.inkM || !this.inkS) { this.inkS = 1; this.inkM = m; if (m !== undefined || this.D.actors.has('mio')) this.D.ink('mio', m); }
+    // Mio's number: her days without, twenty nine when they meet, until she washes it off; at the end a hundred.
+    // Kai's: from the evening they begin until he washes it off as well
+    const id = this.cur, k = ALL.indexOf(id), at = (m) => ALL.indexOf(m), days = (a, b) => (dayOf(b) - dayOf(a) + 365) % 365, F = this.st.flags; const n = F.inkoff || !F.ink1 ? undefined : (dayOf(id) - 314 + 365) % 365;
+    const m = id === 'c34' ? 100 : F.mioff || k < at('c03') || k > at('c16') ? undefined : 29 + days('c03', id); if (n !== this.inkN) { this.inkN = n; this.D.ink('kai', n); } if (m !== this.inkM || !this.inkS) { this.inkS = 1; this.inkM = m; if (m !== undefined || this.D.actors.has('mio')) this.D.ink('mio', m); }
   }
 
   *steps(L, from = 0, top = false) {
@@ -126,7 +130,7 @@ export class Story {
     this.skip = false; const P = this.g.player, frozen = !P.script; if (frozen) P.script = { dx: 0, dz: 0, len: 0 }; let got = -1; this.ui.ask(s.opts.map((o) => o.text), (i) => { got = i; }); while (got < 0) yield; if (frozen && !this.D.on) P.script = null; this.nextLine = false; this.snd.sfx('tick'); yield 0.15; yield* this.steps(s.opts[got].steps); this.nextStep = null;
   }
   *do_if(s) { yield* this.steps(this.st.flags[s.flag] ? s.yes : s.no); }
-  *do_set(s) { this.st.flags[s.a[0]] = 1; if (s.a[0] === 'day1') this.ink(); }
+  *do_set(s) { this.st.flags[s.a[0]] = 1; if (/^(ink1|inkoff|mioff)$/.test(s.a[0])) this.ink(); }
   *do_save() { this.save(); this.g.saveState(); }
 
   // ---------------------------------------------------------------- scenes
@@ -134,7 +138,7 @@ export class Story {
     const D = this.D, T0 = D.stage, key = s.place, on = D.on && !this.ui.isBlack && T0 && T0.id === key;
     if (!on) { if (!this.ui.isBlack) { this.ui.black(true, 0.45); yield 0.5; } this.ui.objective(''); this.setGoal(null); }
     if (this.phone && this.phone.isOpen) this.phone.close(); this.g.hud.show && this.g.hud.open && this.g.hud.open !== 'pause' && this.g.hud.show(null);
-    for (const [k, T] of [...D.stages]) if (k !== key && !(D.on && T === T0)) D.close(k); const T = D.open(key, s.form, s.who); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
+    for (const [k, T] of [...D.stages]) if (k !== key && !(D.on && T === T0)) D.close(k); if (s.o) this.roomO = { id: key, o: s.o }; const T = D.open(key, s.form, s.who, key, s.o || (this.roomO && this.roomO.id === key ? this.roomO.o : null)); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
     // everybody has to be dressed before the curtain
     let t = 0; const all = Promise.all(s.who.map((w) => { const a = D.get(w); return a && a.ready; })); let ok = false; all.then(() => { ok = true; }); while (!ok && t < 12) { t += this.dt; yield; }
     D.begin(T, s.form, s.who); if (T0 && T0 !== T && D.stages.get(T0.key) === T0) D.close(T0.key); this.inCut = s; this.lastShot = -1; this.minT = 0; this.skipped = false; const first = s.steps.findIndex((q) => q.t === 'shot'), said = s.steps.findIndex((q) => q.t === 'say' || q.t === 'beat');
@@ -146,15 +150,16 @@ export class Story {
     this.ui.black(true, 0.45); yield 0.5; this.back(T); yield; yield; this.ui.black(false, 0.6);
   }
   // does the camera stay with the scene, go black, or come back to the player
-  after(L, j) { for (; j < L.length; j++) { const t = L[j].t; if (t === 'cut' || t === 'hold' || t === 'bed') return 'cut'; if (['time', 'black', 'card', 'credits', 'announce'].includes(t)) return 'black'; if (['fx', 'sfx', 'music', 'set', 'beat', 'say', 'save', 'money', 'give', 'take', 'wear', 'if'].includes(t) && !(t === 'say' && !L[j].vo)) continue; return 'play'; } return 'play'; }
+  after(L, j) { for (; j < L.length; j++) { const t = L[j].t; if (t === 'cut' || t === 'hold') return 'cut'; if (['time', 'black', 'card', 'credits', 'announce'].includes(t)) return 'black'; if (['fx', 'sfx', 'music', 'set', 'beat', 'say', 'save', 'money', 'give', 'take', 'wear', 'if', 'dress', 'prop', 'there', 'join', 'leave', 'loop'].includes(t) && !(t === 'say' && !L[j].vo)) continue; return 'play'; } return 'play'; }
   *holdShot() { while (this.shotT < (this.shotD || 0) && !this.skip) { this.shotT += 0; yield; } }
   *do_shot(s) { if (!this.D.on) return; yield* this.holdShot(); this.D.shoot(s); this.shotT = 0; this.shotD = s.d || 0; const nx = this.nextStep; if (!s.d && (!nx || nx.t === 'shot')) this.shotD = 1.8; if (nx && nx.t === 'say') yield* this.pause(0.28); }
   *do_act(s) { if (s.pre) return; if (s.exit && !this.skip) yield* this.pause(0.1); this.D.act(s); if (s.enter) yield* this.pause(0.6); if (this.nextStep && this.nextStep.t !== 'shot' && this.nextStep.t !== 'act' && (s.pose || s.hug || s.lean)) yield* this.pause(0.55); }
   *do_walker() { this.D.walker(); }
+  *do_prop(s) { this.D.prop(s.a[0], s.a[1] === undefined ? 1 : isNaN(+s.a[1]) ? s.a[1] : +s.a[1], this.room && this.room.T); }
   // control goes back to the player, where the scene has left them
   back(T) {
     const D = this.D, g = this.g, P = g.player, W = T.W, K = D.actors.get('kai'); const x = K ? K.x : W.x, z = K ? K.z : W.z; D.end(); let px = x, pz = z, py = W.y, yaw = W.yaw;
-    if (W.studio || T.p.view || T.p.view === 1) { P.teleport(W.gx, W.gz); } else {
+    if (this.room && this.room.T === T) this.stand(this.room, x, z); else if (W.studio || T.p.view || T.p.view === 1) { P.teleport(W.gx, W.gz); } else {
       const col = g.collision, ok = (a, b) => col.penetration({ x: a, z: b }, W.y, 1.7, 0.3, 0.5) < 0.02 && abs(col.groundAt(a, b, W.y + 0.6) - W.y) < 0.6; if (!ok(px, pz)) { let best = null, bd = 1e9; for (let r = 0.3; r < 3.2; r += 0.3) for (let i = 0; i < 16; i++) { const a = i * PI / 8, X = x + sin(a) * r, Z = z + cos(a) * r; if (r < bd && ok(X, Z)) { bd = r; best = [X, Z]; } } if (best) [px, pz] = best; }
       const gy = col.groundAt(px, pz, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) py = gy; P.pos.set(px, py, pz); P.vel.set(0, 0, 0); P.vy = 0;
     }
@@ -167,21 +172,29 @@ export class Story {
 
   // ---------------------------------------------------------------- the sky, words on black
   *do_time(s) {
-    if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.65; } if (this.D.on && this.D.stage) this.back(this.D.stage); const g = this.g; let d = dayOf(this.cur); if (d === null) d = null; else { d = (d - 90 + 365) % 365; let past = 0; for (const q of MISSIONS[this.cur].steps) { if (q === s) break; if (q.t === 'time' && q.h > s.h) past++; } d += past; }
+    if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.65; } if (this.D.on && this.D.stage) this.back(this.D.stage); const g = this.g; let d = calOf(this.cur); if (d !== null) { if (s.day === undefined) { let past = 0, h0 = -1; for (const q of MISSIONS[this.cur].steps) { if (q.t !== 'time') continue; if (q.day !== undefined) past = q.day; else if (q.h < h0) past++; h0 = q.h; if (q === s) break; } d += past; } else d += s.day; }
     if (d !== null) g.tod.day = d; g.tod.hours = s.h % 24; const w = SKY[s.sky] || 'clear'; g.weather.auto = false; g.weather.set(w, true); if (w === 'snow') g.weather.cover = max(g.weather.cover, 0.8); else if (!this.snowy()) g.weather.cover = 0; g.envT = 99; g.lightT = 0; this.skyT = 0; yield 0.7;
     // what follows says who lifts the curtain
     const nx = this.after(this.L, this.Li + 1); if (nx === 'play') { yield 0.2; this.ui.black(false, 1); }
   }
-  snowy() { const i = ALL.indexOf(this.cur); return i >= ALL.indexOf('m12') && i <= ALL.indexOf('m14'); }
+  snowy() { const i = ALL.indexOf(this.cur); return i >= ALL.indexOf('c18') && i <= ALL.indexOf('c20'); }
   *do_black(s) { if (!this.ui.isBlack) { this.ui.black(true, 1); } yield* this.pause(+(s.a[0] || 2)); if (this.D.on && this.D.stage) this.back(this.D.stage); if (this.after(this.L, this.Li + 1) === 'play') this.ui.black(false, 1); }
   *do_card(s) { if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.7; } this.ui.card(s.text); yield* this.pause(2.8); this.ui.card(); yield* this.pause(0.8); if (this.after(this.L, this.Li + 1) === 'play') this.ui.black(false, 0.9); }
   *do_announce(s) { this.snd.sfx('chime'); this.ui.sub('', '#fff', s.text); yield* this.pause(lenOf(s.text)); this.ui.sub(); }
+  *do_hour(s) { this.g.tod.hours = +s.a[0]; this.g.lightT = 0; this.g.envT = 99; }
   *do_sfx(s) { if (!this.skip) this.snd.sfx(s.a[0]); }
+  *do_loop(s) { this.snd.loop(s.a[0], s.a[1] !== 'off'); }
   *do_music(s) { this.snd.music(s.a[0]); }
   *do_fx(s) { this.fx(s.a[0], +(s.a[1] || 0)); }
   fx(k, v) { this.fxK = { k: k === 'off' ? this.fxK.k : k, v }; }
   // something somebody has given one, put on
-  *do_wear(s) { const W = this.g.wardrobe, id = 'gift-' + s.a[0]; if (Object.values(W.worn).includes(id)) return; if (!W.has(id)) W.owned.push(id); else W.hang(id); if (W.equip(id)) this.g.player.wear(W.outfit()); }
+  *do_wear(s) { const W = this.g.wardrobe, id = 'gift-' + s.a[0]; if (/^(own|socks|black)$/.test(s.a[0])) { this.kaiWears(s.a[0]); return; } if (Object.values(W.worn).includes(id)) return; if (!W.has(id)) W.owned.push(id); else W.hang(id); if (W.equip(id)) this.g.player.wear(W.outfit()); }
+  // what Kai has on for a while instead of the player's own things: nothing on his feet; what one wears to a funeral
+  kaiWears(v) { const o = { ...this.g.wardrobe.outfit() }; if (v === 'own') { if (!this.kaiW) return; this.kaiW = null; } else this.kaiW = v; if (v === 'socks') delete o.shoes; if (v === 'black') Object.assign(o, KAI.black); this.g.player.wear(o); }
+  // one more place on the map, without a name
+  *do_mark(s) { const W = this.D.at(s.a[0]); this.g.hud.map.goals = [{ x: W.gx, z: W.gz, name: s.text }]; }
+  // the lips move, and there is nothing to be heard or read
+  *do_mute(s) { const D = this.D, a = D.actors.get(s.a[0]), c = CAST[s.a[0]], n = +(s.a[1] || 2); if (!a || !D.on) return; D.speak(s.a[0], true, {}); this.ui.sub(c.name, c.col, ' '); for (let t = 0; t < n && !this.skip; t += this.dt) { a.mouth = t < n - 0.5 ? clamp(0.45 + 0.5 * sin(t * 11) * sin(t * 4.3), 0, 1) : 0; yield; } D.speak(s.a[0], false); this.ui.sub(); yield* this.pause(0.7); }
   *do_money(s) { const n = +s.a[0]; this.g.wardrobe.earn(n); this.g.hud.toast('+ ' + n + ' Money'); }
   *do_give(s) { this.carry(s.a[0], true); }
   *do_take(s) { this.carry(s.a[0], false); }
@@ -190,7 +203,7 @@ export class Story {
   recarry() { const k = Object.keys(this.carried)[0]; if (k) this.carry(k, true); }
   *do_join(s) { for (const id of s.a.join(',').split(',')) this.join(id); }
   *do_leave(s) { for (const id of s.a.join(',').split(',')) this.leave(id); }
-  *do_passenger(s) { this.rider = s.a[0]; }
+  *do_passenger(s) { this.rider = s.a[0] === 'off' ? null : s.a[0]; }
   *do_pace(s) { this.pace = +s.a[0]; }
   *do_there() {}
 
@@ -263,12 +276,60 @@ export class Story {
   }
   // ---- several places, in any order
   *do_tour(s) {
-    const left = s.at.slice(); while (left.length) {
+    // (with `min` one may go on to the `next` place after that many, and leave out the rest)
+    const left = s.at.slice(), on = s.min !== undefined ? { place: s.next, steps: [], end: 1 } : null; while (left.length) {
+      if (on && !left.includes(on) && s.at.length - left.length >= s.min) left.push(on); if (left.length === 1 && left[0] === on) break;
       yield* this.light(); let b = null, bd = 1e9; const P = this.g.player.pos; for (const q of left) { const W = this.D.at(q.place), d = hypot(P.x - W.gx, P.z - W.gz); if (d < bd) { bd = d; b = q; } } const need = this.st.flags['tour:' + s.places.join()] || 0; if (need & (1 << s.at.indexOf(b))) { left.splice(left.indexOf(b), 1); continue; }
-      this.tourL = left; const cutS = b.steps.find((q) => q.t === 'cut'); this.g.hud.map.goals = left.filter((q) => q !== b).map((q) => { const W = this.D.at(q.place); return { x: W.gx, z: W.gz, name: PLACES[q.place].name }; }); let hit = null; this.setGoal(b.place); this.ui.objective(s.text + '  ' + (s.at.length - left.length) + '/' + s.at.length); let T = null;
+      this.tourL = left; const cutS = b.steps.find((q) => q.t === 'cut'); this.g.hud.map.goals = left.filter((q) => q !== b).map((q) => { const W = this.D.at(q.place); return { x: W.gx, z: W.gz, name: PLACES[q.place].name }; }); let hit = null; this.setGoal(b.place); this.ui.objective(s.text + '  ' + (s.at.length - left.filter((q) => q !== on).length) + '/' + s.at.length); let T = null;
       while (!hit) { const Q = this.g.player.pos; let n = null, nd = 1e9; for (const q of left) { const W = this.D.at(q.place), d = hypot(Q.x - W.gx, Q.z - W.gz); if (d < nd) { nd = d; n = q; } } if (n !== b && nd < 60) { b = n; this.setGoal(b.place); T = null; } const c = b.steps.find((q) => q.t === 'cut'); if (!T && c && nd < 75 && !this.D.stages.has(c.place)) { T = this.D.open(c.place, c.form, c.who); this.D.before(T, c.steps); } this.moveGoal(); this.ui.dist(nd > 14 ? nd : null); if (this.here()) hit = b; yield; } void cutS;
-      this.ui.objective(''); this.setGoal(null); this.g.hud.map.goals = null; yield* this.steps(hit.steps); this.st.flags['tour:' + s.places.join()] = (this.st.flags['tour:' + s.places.join()] || 0) | (1 << s.at.indexOf(hit)); left.splice(left.indexOf(hit), 1); this.save();
+      this.ui.objective(''); this.setGoal(null); this.g.hud.map.goals = null; if (hit === on) break; yield* this.steps(hit.steps); this.st.flags['tour:' + s.places.join()] = (this.st.flags['tour:' + s.places.join()] || 0) | (1 << s.at.indexOf(hit)); left.splice(left.indexOf(hit), 1); this.save();
     }
+  }
+  // ---- a room of the story (under the ground, see rooms.js) one can walk about in
+  get cellar() { return this.room && !this.D.on ? this.room.cel : null; }
+  get under() { const D = this.D; return !!this.room || (D.on && D.stage && !!D.stage.W.studio); }
+  mkRoom(T) {
+    const W = T.W, [w, d] = T.size, y = W.y, cols = [], box = (x0, x1, z0, z1, y1) => cols.push({ t: 0, x0: W.x + x0, x1: W.x + x1, z0: W.z + z0, z1: W.z + z1, y0: y - 0.1, y1: y + y1 }), m = 0.5;
+    box(-w / 2 - m, -w / 2, -d / 2 - m, d / 2 + m, 3); box(w / 2, w / 2 + m, -d / 2 - m, d / 2 + m, 3); box(-w / 2 - m, w / 2 + m, -d / 2 - m, -d / 2, 3); box(-w / 2 - m, w / 2 + m, d / 2, d / 2 + m, 3); for (const b of T.solid) box(...b); cols.push({ t: 0, x0: W.x - w / 2, x1: W.x + w / 2, z0: W.z - d / 2, z1: W.z + d / 2, y0: y + (T.high || 2.45), y1: y + 3 });
+    return { T, cel: { y, cols, dist: clamp(min(w, d) * 0.55, 1.5, 2.6) } };
+  }
+  stand(R, x, z, yaw) { const P = this.g.player, W = R.T.W, [w, d] = R.T.size; let X = clamp(x, W.x - w / 2 + 0.3, W.x + w / 2 - 0.3), Z = clamp(z, W.z - d / 2 + 0.3, W.z + d / 2 - 0.3); const inb = (a, b) => R.T.solid.some((q) => q[4] > 0.35 && a > W.x + q[0] - 0.24 && a < W.x + q[1] + 0.24 && b > W.z + q[2] - 0.24 && b < W.z + q[3] + 0.24); if (inb(X, Z)) { let bd = 1e9, b = null; for (let r = 0.15; r < 2.5; r += 0.15) for (let i = 0; i < 16; i++) { const a = X + sin(i * PI / 8) * r, c = Z + cos(i * PI / 8) * r; if (r < bd && abs(a - W.x) < w / 2 - 0.3 && abs(c - W.z) < d / 2 - 0.3 && !inb(a, c)) { bd = r; b = [a, c]; } } if (b) [X, Z] = b; } P.pos.set(X, W.y, Z); P.vel.set(0, 0, 0); P.vy = 0; P.grounded = true; if (yaw !== undefined) { P.facing = yaw; P.yaw = yaw + PI; } P.camDist = 0.4; }
+  *enter(place, form, who, o) {
+    const D = this.D; if (this.room && this.room.T.id === place && D.stages.get(place) === this.room.T && !D.on) { D.people(this.room.T, form, who); return this.room.T; }
+    const on = D.on && D.stage && D.stage.id === place; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } if (D.on && D.stage && !on) this.back(D.stage); const T = D.open(place, form, who, place, o); let ok = false, t = 0; Promise.all(who.map((w) => D.get(w).ready)).then(() => { ok = true; }); while (!ok && t < 10) { t += this.dt; yield; }
+    const R = this.mkRoom(T); this.room = R; if (on) this.back(T); else { const q = T.door || [0, 0]; if (D.on) D.end(); this.g.world.loadAround(T.W.gx, T.W.gz); D.people(T, form, who); this.stand(R, T.W.x + q[0], T.W.z + q[1], atan2(-q[0], -q[1])); } this.g.lightT = 0; yield; yield; this.ui.black(false, 0.8); return T;
+  }
+  outOf() { const R = this.room; if (!R) return; this.room = null; if (!this.D.on) this.g.player.teleport(R.T.W.gx, R.T.W.gz); }
+  *do_around(s, L, i) {
+    const D = this.D, g = this.g, st = !!PLACES[s.place].studio, key = 'ar:' + this.cur + ':' + i, F = this.st.flags, all = s.at, used = (k) => (F[key] || 0) & (1 << k), free = all.filter((q) => !q.final && !q.again).length, need = s.n ? min(s.n, free) : free; let T = null;
+    if (!st) { yield* this.light(); if (!(this.g.interiors.inside && this.g.interiors.inside === D.at(s.place).v) && hypot(g.player.pos.x - D.at(s.place).x, g.player.pos.z - D.at(s.place).z) > 7) yield* this.way({ t: 'go', place: s.place, text: s.text }, L, i, { next: { place: s.place, form: s.form, who: s.who, steps: [] } }); T = D.open(s.place, s.form, s.who, s.place, s.o); }
+    if (!st) D.before(T, s.pre || []); this.roomO = s.o ? { id: s.place, o: s.o } : null;
+    for (;;) {
+      if (st) { const was = this.room; T = yield* this.enter(s.place, s.form, s.who, s.o); if (this.room !== was || !was) D.before(T, s.pre || []); } else if (D.on) { yield* this.light(); if (D.stages.get(s.place) !== T) T = D.open(s.place, s.form, s.who, s.place, s.o); else D.people(T, s.form, s.who); D.before(T, s.pre || []); }
+      const n = all.filter((q, k) => !q.final && !q.again && used(k)).length, end = all.some((q) => q.final); if (n >= need && !end) break; this.ui.objective(n >= need && end ? all.find((q) => q.final).label : s.text);
+      const open = all.map((q, k) => ({ q, k })).filter(({ q, k }) => (q.final ? n >= need : q.again || !used(k))), at = ({ q }) => { const f = T.foc[q.where]; if (f) return f; const [x, z] = q.where.split(',').map(Number); return D.w(T.W, x, z, 1, new THREE.Vector3()); }; for (const e of open) e.p = at(e); this.dots(open.map((e) => e.p)); let hit = null; this.spots = open;
+      while (!hit) { const P = g.player.pos, fx = sin(g.player.yaw + PI), fz = cos(g.player.yaw + PI); let b = null, bs = 1e9; if (!g.hud.open) for (const e of open) { const dx = e.p.x - P.x, dz = e.p.z - P.z, d = hypot(dx, dz), r = e.q.r || (st ? 1.25 : 1.9); if (d > r) continue; const c = d - 0.5 * (dx * fx + dz * fz) / max(0.2, d); if (c < bs) { bs = c; b = e; } } if (b) this.focus = { label: b.q.label, fn: () => { hit = b; } }; yield; }
+      this.spots = null; this.dots([]); this.focus = null; this.ui.objective(''); { const P = g.player; P.facing = atan2(hit.p.x - P.pos.x, hit.p.z - P.pos.z); if (hit.q.steps.some((q) => q.t !== 'cut')) P.act && P.act('reach'); } if (!hit.q.again) { F[key] = (F[key] || 0) | (1 << hit.k); this.save(); } this.snd.sfx('tick'); const L0 = this.L, i0 = this.Li; yield* this.steps(hit.q.steps); this.L = L0; this.Li = i0; if (hit.q.final) break;
+    }
+    this.dots([]); this.focus = null; this.ui.objective(''); delete F[key]; if (!st) return; const nx = this.after(L, i + 1); if (D.on) { this.room = null; return; } if (nx === 'cut' && L.slice(i + 1).find((q) => q.t === 'cut' || q.t === 'hold').place === s.place) { this.room = null; return; } this.ui.black(true, 0.6); yield 0.65; this.outOf(); D.close(s.place); if (nx === 'play') { yield; yield; this.ui.black(false, 0.8); }
+  }
+  // small lights on the things one can use
+  dots(L) { if (!this.dotM) { this.dotM = []; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(255,240,214,1)'); r.addColorStop(0.18, 'rgba(255,226,170,.9)'); r.addColorStop(0.4, 'rgba(255,206,130,.22)'); r.addColorStop(1, 'rgba(255,200,120,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64); this.dotT = new THREE.CanvasTexture(c); } for (let i = 0; i < max(L.length, this.dotM.length); i++) { let m = this.dotM[i]; if (!m) { m = this.dotM[i] = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dotT, transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false, opacity: 0.8 })); this.g.scene.add(m); } m.visible = !!L[i]; m.on = !!L[i]; if (L[i]) { m.position.copy(L[i]); m.position.y += 0.07; } } }
+  // ---- a locker by its number
+  *do_locker(s) {
+    const D = this.D, g = this.g, n = String(s.a[1] || ''); yield* this.light(); const T = D.stages.get(s.a[0]) || D.open(s.a[0], 'solo', []), k = T.kits.find((q) => q.doors); this.setGoal(s.a[0], { r: 5 }); this.ui.objective(s.text); let done = false; const at = k.doors.map((d) => ({ n: d.n, p: new THREE.Vector3(...d.p).applyMatrix4(k.g.matrixWorld) })); this.spots = at.filter((d) => d.n === n);
+    while (!done) { this.moveGoal(); const P = g.player, fx = sin(P.yaw + PI), fz = cos(P.yaw + PI); let b = null, bs = 1e9; for (const d of at) { const dx = d.p.x - P.pos.x, dz = d.p.z - P.pos.z, r = hypot(dx, dz); if (r > 1.5) continue; const off = abs(dx * fz - dz * fx) + abs(d.p.y - P.pos.y - 1.35 - Math.tan(P.pitch) * 1.2) * 0.8; if (off < bs) { bs = off; b = d; } } if (b && !g.hud.open) this.focus = { label: 'Locker ' + b.n, fn: () => { P.act && P.act('reach'); if (b.n === n) done = true; else { this.snd.sfx('locked', [b.p.x, b.p.y, b.p.z]); this.ui.sub('', '#ddd', 'Locked.'); this.lockT = 1.1; } } }; if (this.lockT > 0 && (this.lockT -= this.dt) <= 0) this.ui.sub(); const d = hypot(P.pos.x - this.goal.x, P.pos.z - this.goal.z); this.ui.dist(d > 14 ? d : null); yield; }
+    this.spots = null; this.focus = null; this.ui.sub(); this.ui.objective(''); this.setGoal(null); if (k.open) k.open(n); this.snd.sfx('drawer'); yield 0.6;
+  }
+  // ---- things to be carried from one place to another, n times
+  *do_carry(s) {
+    const g = this.g, D = this.D, item = s.item || 'box'; yield* this.light(); const n = s.n || 4, key = 'ca:' + this.cur + ':' + s.place, F = this.st.flags, talk = s.steps && s.steps.length && !F[key] ? new Co(this.steps(s.steps)) : null; const A = D.stages.get(s.place) || D.open(s.place, 'solo', []), B = D.stages.get(s.to) || D.open(s.to, 'solo', []); const pile = (T, name, v) => { for (const q of T.kits) if (q.prop) q.prop(name, v); };
+    let k = F[key] || 0, has = false; pile(A, 'pile', n - k); pile(B, 'pile', k); const say = () => { if (talk && !talk.done) { const keep = this.nextStep; talk.tick(this.dt); this.nextStep = keep; } };
+    while (k < n || (talk && !talk.done)) {
+      if (k >= n) { this.useAt = null; this.focus = null; this.setGoal(null); this.ui.objective(''); say(); yield; continue; } let done = false; this.setGoal(has ? s.to : s.place, { r: 2 }); this.ui.objective(s.text + '  ' + k + '/' + n); this.useAt = { label: has ? 'Put it down' : 'Pick up a box', x: () => this.goal.x, z: () => this.goal.z, y: () => this.goal.y, r: 2.1, fn: () => { done = true; } };
+      while (!done) { this.moveGoal(); say(); yield; } g.player.act && g.player.act('reach'); this.snd.sfx('thud'); if (has) { k++; F[key] = k; this.carry(item, false); pile(B, 'pile', k); } else { this.carry(item, true); pile(A, 'pile', n - k - 1); } has = !has; this.useAt = null; this.focus = null; yield 0.45;
+    }
+    delete F[key]; this.useAt = null; this.focus = null; this.ui.objective(''); this.setGoal(null);
   }
   // ---- marks on the wall
   *do_paint(s) {
@@ -293,10 +354,6 @@ export class Story {
   *do_hold(s, L, i) {
     const lines = []; let j = i + 1; while (L[j] && (L[j].t === 'say' || L[j].t === 'beat')) lines.push(L[j++]); const D = this.D; if (!D.on) { const nx = L.slice(i).find((q) => q.t === 'cut'); if (nx) { yield* this.curtain(nx.place, nx.form, nx.who, 'behind'); } } else { const W = s.a[0] === 'call' ? 'close' : ['two', 'behind', 'close', 'close'][(+s.a[1] || 1) - 1] || 'two'; D.shoot({ k: W, who: W === 'close' ? ['kai'] : [] }); }
     yield* this.keep(s.text, 3.2, lines); this.jump = lines.length;
-  }
-  *do_bed(s) {
-    const D = this.D; if (!D.on || !D.stage || D.stage.id !== 'tomoeroom') yield* this.curtain('tomoeroom', 'bed', ['mio'], null); else if (D.stage.form !== 'bed') D.begin(D.stage, 'bed', ['mio']); const n = +s.a[0]; D.act({ who: 'kai', pose: 'lying', shake: 1 }); D.act({ who: 'mio', pose: 'bedside' }); D.shoot({ k: n === 1 ? 'close' : n === 2 ? 'top' : 'wide', who: n === 1 ? ['kai'] : [] }); if (this.ui.isBlack) this.ui.black(false, 0.8);
-    for (let k = 0; k < (n === 2 ? 1 : 2); k++) { yield* this.keep(s.text, n === 2 ? 7 : 2.4, null, { leak: n === 2 ? 1.1 : 2 }); if (n !== 2) { D.shoot({ k: k ? 'two' : 'close', who: k ? [] : ['mio'] }); yield* this.pause(0.8); } }
   }
   *curtain(place, form, who, shot) { const D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 0.5); yield 0.55; } const T = D.open(place, form, who); let ok = false, t = 0; Promise.all(who.map((w) => D.get(w).ready)).then(() => { ok = true; }); while (!ok && t < 10) { t += this.dt; yield; } D.begin(T, form, who); if (shot) { D.shoot({ k: shot, who: [] }); this.ui.black(false, 0.7); } yield; }
 
@@ -349,7 +406,7 @@ export class Story {
     if (this.titleT !== undefined && this.titleOf && !this.ui.isBlack) { this.titleT -= dt; if (this.titleT < 0 && !this.titleOn) { this.titleOn = true; this.ui.title('', this.titleOf); } if (this.titleT < -3.4) { this.ui.title(); this.titleOn = false; this.titleT = undefined; } }
     this.follow(dt); this.D.update(dt, this.t); this.voice.update();
     // stages one has walked away from
-    if ((this.farT = (this.farT || 0) - dt) <= 0) { this.farT = 1; const P = g.player.pos; for (const [k, T] of [...this.D.stages]) if (T !== this.D.stage && this.t - T.t0 > 25 && hypot(P.x - T.W.gx, P.z - T.W.gz) > (T.leftAt ? 45 : 110)) this.D.close(k); }
+    if ((this.farT = (this.farT || 0) - dt) <= 0) { this.farT = 1; const P = g.player.pos; for (const [k, T] of [...this.D.stages]) if (T !== this.D.stage && !(this.room && this.room.T === T) && this.t - T.t0 > 25 && hypot(P.x - T.W.gx, P.z - T.W.gz) > (T.leftAt ? 45 : 110)) this.D.close(k); }
     // the light on the ground where one is to go
     const G = this.goal; if (G && !inC) { this.moveGoal(); if (!this.ring) this.mkRing(); const P = g.player.pos, d = hypot(P.x - G.x, P.z - G.z), k = clamp(1 - (d - 40) / 25, 0, 1) * clamp((d - 1.2) / 2, 0.15, 1); this.ring.visible = k > 0.01; if (this.ring.visible) { let y = G.y; if ((this.rgT = (this.rgT || 0) - dt) <= 0 || this.rgG !== G) { this.rgT = 0.7; this.rgG = G; const q = g.collision.groundAt(G.x, G.z, G.y + 0.8); this.rgY = isFinite(q) && abs(q - G.y) < 1.5 ? q : G.y; } y = this.rgY; this.ring.position.set(G.x, y + 0.03, G.z); const s = min(1.5, max(0.8, G.r * 0.24)) * (1 + 0.05 * sin(this.t * 2.4)); this.ring.scale.set(s, 1, s); this.ring.children[0].material.opacity = 0.55 * k; this.ring.children[1].material.opacity = 0.2 * k; } } else if (this.ring) this.ring.visible = false;
     // the drug, the fear, the love: as the script has it, eased
@@ -359,10 +416,10 @@ export class Story {
   }
   mkRing() { const R = this.ring = new THREE.Group(), m = (o) => new THREE.MeshBasicMaterial({ color: '#ffd38a', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, ...o }); const a = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 48).rotateX(-PI / 2), m()), w = new THREE.CylinderGeometry(1, 1, 0.9, 40, 1, true); w.translate(0, 0.45, 0); { const n = w.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = 1 - w.attributes.position.getY(i) / 0.9; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k; } w.setAttribute('color', new THREE.BufferAttribute(c, 3)); } R.add(a, new THREE.Mesh(w, m({ vertexColors: true }))); this.g.scene.add(R); }
   // where one is saved to be: during a scene its door or place, not the stage
-  standing() { const W = this.D.on && this.D.stage && this.D.stage.W; return W ? { x: W.gx, y: W.gy, z: W.gz } : null; }
-  get noTravel() { return !!this.co && (this.busy || this.driving || this.holding); }
+  standing() { const W = this.room ? this.room.T.W : this.D.on && this.D.stage && this.D.stage.W; return W ? { x: W.gx, y: W.gy, z: W.gz } : null; }
+  get noTravel() { return !!this.co && (this.busy || !!this.room || this.driving || this.holding); }
   // E: true when the story takes the key
-  use() { if (this.D.on || this.ui.opts || this.holding) return true; if (this.focus && this.focus.fn) { this.focus.fn(); this.focus = null; return true; } return false; }
+  use() { if (this.D.on || this.ui.opts || this.holding) return true; if (this.focus && this.focus.fn) { this.focus.fn(); this.focus = null; return true; } return !!this.room; }
   lights() { return this.D.activeLights(); }
   titleFor(id) { return MISSIONS[id] ? MISSIONS[id].title : ''; }
   contact(id) { return CONTACTS[id] || (CAST[id] ? { name: CAST[id].name, col: CAST[id].col } : { name: id, col: '#888' }); }

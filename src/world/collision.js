@@ -103,6 +103,7 @@ export class Collision {
   // gather colliders overlapping a rect (deduplicated)
   query(x0, z0, x1, z1) {
     const out = this.tmp; out.length = 0;
+    if (this.cellar) { for (const c of this.cellar.cols) if (!(c.x1 < x0 || c.x0 > x1 || c.z1 < z0 || c.z0 > z1)) out.push(c); return out; }
     const s = ++this.stamp;
     const i0 = Math.max(0, Math.floor((x0 - GX0) / CELL)), i1 = Math.min(GNX - 1, Math.floor((x1 - GX0) / CELL));
     const j0 = Math.max(0, Math.floor((z0 - GZ0) / CELL)), j1 = Math.min(GNZ - 1, Math.floor((z1 - GZ0) / CELL));
@@ -133,11 +134,13 @@ export class Collision {
     return this.city.wayCorridorSD(x, z) < 0;
   }
   // the block slabs open up over water, the shore band and curved roads
-  slabCut(x, z) { return this.city.slabCut(x, z); }
+  slabCut(x, z) { return this.cellar ? false : this.city.slabCut(x, z); }
 
   // base terrain height (in deep water: where a swimmer's feet are)
   baseHeight(x, z) {
     if (this.only !== null) return -1e3;
+    // (while the player is in a room of the story, there is nothing but that room: { y, cols })
+    if (this.cellar) return this.cellar.y;
     const city = this.city;
     const pk = city.parks && city.parkAt(x, z); if (pk) return pk.map.y(x, z);
     const ws = city.waterSD(x, z);
@@ -192,6 +195,7 @@ export class Collision {
   }
   // water surface at a point (null = dry land or a bridge / pier above it)
   waterLevel(x, z) {
+    if (this.cellar) return null;
     if (this.only !== null) return null;
     const city = this.city;
     const pk = city.parks && city.parkAt(x, z); if (pk) return pk.over(x, z) ? null : pk.map.water(x, z);
