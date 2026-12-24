@@ -18,6 +18,8 @@ import { Climate, yearDay } from './world/climate.js';
 import { SEASONS, seasonOf, groundOf } from './world/flora/season.js';
 import { Weather } from './gfx/weather.js';
 import { Renderer } from './gfx/render.js';
+import { Pace } from './gfx/pace.js';
+import { WORK } from './core/work.js';
 import { Player, Input } from './player/player.js';
 import { SignalLamps } from './world/signals.js';
 import { HUD } from './ui/hud.js';
@@ -59,11 +61,12 @@ const PRESETS = {
   high:   { scale: 0.85, shadows: true, reflections: true, bloom: true, lights: 10, draw: 240 },
   ultra:  { scale: 1.0, shadows: true, reflections: true, bloom: true, lights: 12, draw: 290 },
 };
-const DEFAULTS = { preset: 'high', ...PRESETS.high, fov: 62, sens: 1, invertY: false, volume: 0.8, timeSpeed: 1, showFps: false };
+const DEFAULTS = { preset: 'high', ...PRESETS.high, fov: 62, sens: 1, invertY: false, volume: 0.8, timeSpeed: 1, showFps: false, autoScale: true };
 
 class Game {
   constructor() {
     this.paused = false;
+    this.pace = new Pace(); this.own = 0;
     this.started = false;
     this.settings = { ...DEFAULTS, ...this.loadJSON('tokyo.settings', {}) };
   }
@@ -325,8 +328,10 @@ class Game {
   }
   applySettings() {
     const S = this.settings, q = this.rnd.quality;
-    const scaleChanged = q.scale !== S.scale;
-    q.scale = S.scale; q.shadows = S.shadows; q.reflections = S.reflections; q.bloom = S.bloom; q.lights = Math.round(S.lights);
+    // (a picture chosen by hand starts at its full resolution again)
+    if (this.pace.on !== S.autoScale || this.pace.of !== S.preset + S.scale) { this.pace.on = S.autoScale; this.pace.of = S.preset + S.scale; this.pace.reset(1); }
+    const scale = S.scale * this.pace.k, scaleChanged = q.scale !== scale;
+    q.scale = scale; q.shadows = S.shadows; q.reflections = S.reflections; q.bloom = S.bloom; q.lights = Math.round(S.lights);
     q.ao = S.preset === 'high' || S.preset === 'ultra';
     q.reflScale = S.preset === 'ultra' ? 0.6 : S.preset === 'high' ? 0.5 : 0.35;
     this.lighting.shadowsEnabled = S.shadows; this.lighting.shadows.quality(S.preset);
@@ -404,7 +409,7 @@ class Game {
   }
 
   tick(dt, warm = false) {
-    U.uTime.value += dt;
+    U.uTime.value += dt; WORK.begin();
     const S = this.settings;
     if (!this.paused || warm) {
       this.tod.update(dt);
@@ -506,7 +511,7 @@ class Game {
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
     // what the eye and the air make of the picture (gfx/occlusion.js)
-    { const A = this.rnd.pic.air, T = this.tod, up = T.sunDir.y, ov = this.weather.overcast; A.day = (1 - T.night * 0.55) * (1 - (this.interiors.indoorK || 0) * 0.8); A.sun.copy(T.sunDir); A.glow.copy(T.pal.glow).multiplyScalar(0.55 * (1 - T.night) * (1 - ov)); A.haze = up > -0.1 && ov < 0.95 ? 0.0011 + 0.0016 * Math.max(0, 1 - Math.abs(up) * 2.2) : 0; }
+    { const A = this.rnd.pic.air, T = this.tod, up = T.sunDir.y, ov = this.weather.overcast; A.day = (1 - T.night * 0.55) * (1 - (this.interiors.indoorK || 0) * 0.8); A.sun.copy(T.sunDir); A.glow.copy(T.pal.glow).multiplyScalar(0.55 * (1 - T.night) * (1 - ov)); A.haze = up > -0.1 && ov < 0.95 ? (0.0011 + 0.0016 * Math.max(0, 1 - Math.abs(up) * 2.2)) * (1 - (this.interiors.indoorK || 0)) : 0; if (A.haze < 1e-4) A.haze = 0; }
     // environment map for glossy surfaces, refreshed when the sky has visibly changed
     this.envT += dt; this.envCheck = (this.envCheck || 0) + dt;
     // a jump in the time of day or the weather (menu, debug keys) is picked up at once
@@ -562,16 +567,21 @@ class Game {
   }
   loop(t) {
     requestAnimationFrame((tt) => this.loop(tt));
-    const dt = Math.min(0.05, Math.max(0.001, (t - this.last) / 1000));
+    const gap = t - this.last, dt = Math.min(0.05, Math.max(0.001, gap / 1000));
     this.last = t;
+    // the inner resolution follows what the graphics card can do (before the picture is drawn)
+    if (this.started && !this.paused && document.visibilityState === 'visible') { if (this.pace.frame(gap, this.own)) { this.rnd.quality.scale = this.settings.scale * this.pace.k; this.rnd.resize(); this.slowT = 0; } } else this.pace.reset();
+    const t0 = performance.now();
     this.input.pollGamepad(dt);
     this.tick(dt);
     this.input.endFrame();
+    this.own = performance.now() - t0;
     // fps + automatic quality fallback
-    this.fpsAcc += dt; this.fpsN++;
+    // (by the real time between the frames, not the capped step of the game)
+    this.fpsAcc += Math.min(1, gap / 1000); this.fpsN++;
     if (this.fpsAcc > 1) {
       const fps = this.fpsN / this.fpsAcc;
-      this.fpsText = Math.round(fps) + ' fps';
+      this.fpsText = Math.round(fps) + ' fps' + (this.pace.k < 1 ? ` (${Math.round(this.pace.k * 100)} %)` : '');
       if (this.settings.showFps) {
         const v = this.world.vis.stats, ri = this.rnd.r.info.render;
         const ts = this.traffic.stats;

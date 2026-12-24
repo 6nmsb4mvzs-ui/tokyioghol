@@ -66,7 +66,7 @@ const JOIN = /* glsl */`
     }
     if ( uHaze > 0.0 && z < uLin.y * 0.95 ) {
       vec3 v = normalize( vec3( ( vUv * 2.0 - 1.0 + uProj.zw ) * uProj.xy, -1.0 ) ); float a = max( 0.0, dot( v, uSunV ) ); a *= a; a *= a;
-      c.rgb += uGlow * ( a * 0.75 + a * a * a * 0.5 ) * ( 1.0 - exp( - z * uHaze ) );
+      c.rgb += uGlow * ( a * 0.75 + a * a * a * 0.5 ) * ( 1.0 - exp( - max( 0.0, z - 12.0 ) * uHaze ) );
     }
     if ( uDay > 0.0 ) {
       float e = mix( 1.0, texture2D( tEye, vec2( 0.5 ) ).r, uDay ), l = max( dot( c.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-5 );
@@ -84,7 +84,9 @@ const EYE = /* glsl */`
       vec2 u = ( vec2( float( x ), float( y ) ) + 0.5 ) / vec2( 12.0, 9.0 ); vec2 d = u - 0.5; float k = 1.0 - dot( d, d ) * 1.2;
       s += k * log( clamp( dot( texture2D( tScene, u ).rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.004, 0.8 ) ); w += k; }
     float e = clamp( 0.2 / exp( s / w ), 1.0, 2.7 ), was = texture2D( tEye, vec2( 0.5 ) ).r;
-    gl_FragColor = vec4( was > 0.5 ? mix( was, e, uStep ) : e, 0.0, 0.0, 1.0 );
+    // (a broken pixel must not stay in the eye)
+    if ( ! ( e >= 1.0 && e <= 2.7 ) ) e = 1.0;
+    gl_FragColor = vec4( was > 0.5 && was < 3.0 ? mix( was, e, uStep ) : e, 0.0, 0.0, 1.0 );
   }`;
 
 const mat = (frag, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, defines, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });

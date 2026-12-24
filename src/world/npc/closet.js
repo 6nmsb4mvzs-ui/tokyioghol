@@ -56,7 +56,7 @@ export class Closet {
       // only the room for the pictures is made here; they come in one by one (upload)
       t.mipmaps = Array.from({ length: Math.log2(S) + 1 }, () => ({})); t.source.dataReady = false; t.needsUpdate = true;
       this.tex = CROWD.uPics.value = t;
-      this.mat = makeCrowdMaterial(); this.hairMat = makeCrowdMaterial(true); this.dep = makeCrowdDepth();
+      this.mat = makeCrowdMaterial(); this.hairMat = makeCrowdMaterial(true); this.dep = makeCrowdDepth(); this.hairDep = makeCrowdDepth();
     }
     this.phone = this.mesh('prop', 'phone');
   }
@@ -160,7 +160,8 @@ export class Closet {
       g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
       const m = new THREE.Mesh(g, kind === 'hair' ? this.hairMat : this.mat);
       m.name = 'npc:' + key; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.raycast = () => {};
-      m.castShadow = !['glasses', 'belt', 'webcol', 'phone', 'mask'].includes(id) && !jewel(id); m.receiveShadow = true; m.customDepthMaterial = this.dep;
+      m.castShadow = !['glasses', 'belt', 'webcol', 'phone', 'mask'].includes(id) && !jewel(id); m.receiveShadow = true; m.customDepthMaterial = kind === 'hair' ? this.hairDep : this.dep;     // (cut-out hair and cloth need two shaders: one each, or they would be looked up anew at every change)
+     
       m.layers.enable(LAYER_REFLECT); if (!q && m.castShadow && (kind === 'body' || kind === 'cut')) m.layers.enable(LAYER_SHADOW_FAR);
       e.m = m; e.a = g.attributes.iA; e.b = g.attributes.iB; this.group.add(m); this.list.push(e);
     });

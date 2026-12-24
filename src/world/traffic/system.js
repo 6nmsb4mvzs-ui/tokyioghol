@@ -36,6 +36,7 @@
 // dynamic buffer, and models are built a few milliseconds a frame as they are needed (and
 // given up again when they have not been seen for a while).
 import * as THREE from 'three';
+import { WORK } from '../../core/work.js';
 import { LAYER_SHADOW_FAR } from '../../gfx/shadows.js';
 import { makeCityMaterial, makeInteriorMaterial, makeSignMaterial, makeGlowMaterial, U } from '../../gfx/materials.js';
 import { vehicleMat } from '../transit/system.js';
@@ -48,7 +49,7 @@ import { Repair } from './repair.js';
 import { lampAt, packDamage, unpackDamage } from './damage.js';
 import { signalState } from '../signals.js';
 import { LaneNet, laneOffsets, drivable, other, turnOf, RANK } from './lanes.js';
-import { carPick, buildCar, buildLevel, buildStep, dropLevel, wheelGeo, wheelFar, caliperGeo, wheelMatrix, linear, RIM_NAMES } from './models.js';
+import { carPick, buildCar, buildStep, dropLevel, wheelGeo, wheelFar, caliperGeo, wheelMatrix, linear, RIM_NAMES } from './models.js';
 import { roadCar, parkedCar, known } from './mix.js';
 import { Vehicle } from './drive.js';
 import { RNG } from '../../core/rng.js';
@@ -131,7 +132,7 @@ export class Traffic {
     this.mats = {
       ext: carPaint(vehicleMat(makeCityMaterial(false))),
       int: carCabin(vehicleMat(makeInteriorMaterial())),
-      glass: new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide }),
+      glass: new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
       wheel: instancedMat(),
       tx: makeSignMaterial(game.atlas),
       lamp: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide }),
@@ -196,25 +197,26 @@ export class Traffic {
   openModel(kind, seed, now = false) {
     const M = this.model(kind, seed, 'open');
     M.used[0] = this.clock;
-    if (now) while (!buildStep(M));
+    if (now) { this.endBuild(); while (!buildStep(M)); }
     else if (!M.lv[0]) { if (!M.asked) { M.asked = true; M.askQ = 0; M.askD = 5; this.want.push(M); } return null; }
     return M;
   }
   runBuilds(ms) {
     const t0 = performance.now(), w = this.want;
     while (w.length && performance.now() - t0 < ms) {
-      // the simple bodies first (something to see), then the nearest
-      let bi = 0, bs = Infinity;
-      for (let i = 0; i < w.length; i++) { const M = w[i], s = M.askD + (M.lv[2] || M.mode === 'open' ? 1000 : 0); if (s < bs) { bs = s; bi = i; } }
-      const M = w[bi];
-      let done = true;
-      if (M.mode === 'open') done = buildStep(M);
-      else if (!M.lv[2] && M.askQ) { buildLevel(M, 2); M.used[2] = this.clock; done = M.askQ === 2; }
-      else buildLevel(M, M.askQ);
-      this.stats.builds++;
-      if (done) { M.asked = false; w[bi] = w[w.length - 1]; w.pop(); }
+      // what has been begun, then the simple bodies (something to see), then the nearest
+      let bi = this.begun ? w.indexOf(this.begun[0]) : 0, bs = this.begun ? -1 : Infinity;
+      if (!this.begun) for (let i = 0; i < w.length; i++) { const M = w[i], s = M.askD + (M.lv[2] || M.mode === 'open' ? 1000 : 0); if (s < bs) { bs = s; bi = i; } }
+      const M = w[bi], q = this.begun ? this.begun[1] : M.mode === 'open' ? 0 : !M.lv[2] ? (M.askQ ? 2 : 0) : M.askQ;
+      if (!buildStep(M, q)) { this.begun = [M, q]; continue; }
+      this.begun = null; this.stats.builds++;
+      if (q === 2) M.used[2] = this.clock;
+      if (M.mode === 'open' || M.lv[M.askQ]) { M.asked = false; w[bi] = w[w.length - 1]; w.pop(); }
     }
+    WORK.add(performance.now() - t0);
   }
+  // the build that is under way, finished at once
+  endBuild() { if (this.begun) { while (!buildStep(...this.begun)); this.begun = null; } }
   // what has not been seen for a while is given up (the oldest first, beyond a fair stock)
   tidy() {
     const T = this.clock, KEEP = [26, 44, 90, 7], N = [0, 0, 0, 0], L = [[], [], [], []];

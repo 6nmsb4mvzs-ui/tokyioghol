@@ -1,5 +1,6 @@
 // World builder: static far geometry, streamed near-detail chunks, colliders, lights.
 import * as THREE from 'three';
+import { WORK } from '../core/work.js';
 import { RNG, hashF, hashInt, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
 import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ROADCUT, F_WALKCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset, splitGeometry, sortBySize } from '../gfx/builder.js';
@@ -825,6 +826,7 @@ export class World {
     // the player has caught up with the streamer: spend more time this frame
     if (cand.length && cand[0][0] < 50) budgetMs = Math.max(budgetMs, 10);
     // (behind a curtain there is time for more; gap: how far away the nearest hole is)
+    else if (budgetMs < 100) budgetMs = WORK.left(budgetMs, 1.5);
     this.gap = cand.length ? cand[0][0] : 1e9; if (this.rush) budgetMs = Math.max(budgetMs, 40);
     const t0 = performance.now();
     let left = cand.length;
@@ -849,6 +851,7 @@ export class World {
     }
     // close tier (fine dressing) only once the collidable near tier has caught up
     if (left === 0 && this.grimeMat) left += this.updateClose(px, pz, Math.max(0.5, budgetMs - (performance.now() - t0)));
+    WORK.add(performance.now() - t0);
     return left;
   }
 

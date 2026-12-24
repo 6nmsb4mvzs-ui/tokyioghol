@@ -159,7 +159,7 @@ function cracks() {
   for (let i = 0; i < arms; i++) { const a = (i + r() * 0.7) / arms * PI * 2, L = 70 + r() * 260, P = [[cx, cy]]; let b = a; for (let d = 10; d < L; d += 14 + r() * 16) { b += (r() - 0.5) * 0.22; const q = P[P.length - 1]; P.push([q[0] + cos(b) * (14 + d * 0.06), q[1] + sin(b) * (14 + d * 0.06)]); } A.push(P); x.beginPath(); P.forEach((q, k) => (k ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.lineWidth = 0.8 + r() * 0.9; x.globalAlpha = 0.55 + r() * 0.4; x.stroke(); }
   // rings from arm to arm
   for (let k = 1; k < 9; k++) for (let i = 0; i < arms; i++) { if (r() < 0.2 + k * 0.07) continue; const p = A[i][k], q = A[(i + 1) % arms][k]; if (!p || !q) continue; x.globalAlpha = 0.3 + r() * 0.4; x.lineWidth = 0.7; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke(); }
-  crackTex = new THREE.CanvasTexture(cv); crackTex.anisotropy = 4; crackMat = new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.8 }); return crackMat;
+  crackTex = new THREE.CanvasTexture(cv); crackTex.anisotropy = 4; crackMat = new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, opacity: 0.8 }); return crackMat;
 }
 // the sheets over the panes that are cracked, bent like the car
 function crackSheets(D, S, group) {

@@ -1,5 +1,55 @@
 # Tokyo Nights: development log
 
+## v0.34.0: performance and light
+
+Measured first, then changed: a benchmark that plays the same frames in the old and the new version (standing and turning, and a
+drive of 360 m through Shibuya at 65 km/h), counts what goes to the graphics card, and says which part of the game each hitch belongs to.
+
+### What the measurements said
+
+- The graphics driver got over 1,000 draw calls a frame, most of them for the static city, one per piece and chunk.
+- The whole geometry of the city lay in memory twice, once for the game and once for the graphics card: 1.4 GB of heap.
+- Hitches came from work done in one go: a car model near by (up to 40 ms), a room, a street, often in the same frame.
+- More than 30 draws per frame made the engine look up their shader again: panes drawn twice, and hair sharing a shadow material with clothes.
+- Many triangles in the shadow map belonged to things too small or too far away for their shadow to be seen.
+
+### What changed
+
+| High, 1920 × 1080 | v0.33.0 | v0.34.0 |
+|---|---|---|
+| Shibuya, turning on the spot: median / 95 % / longest frame | 22.9 / 36.0 / 41.9 ms | 16.9 / 26.5 / 33.9 ms |
+| Shibuya: draw calls per frame, mean / most | 1,082 / 1,732 | 554 / 646 |
+| Park: median / 95 % / longest frame | 18.7 / 35.7 / 41.6 ms | 11.4 / 16.9 / 19.1 ms |
+| Park: draw calls per frame, mean / most | 1,314 / 2,395 | 473 / 628 |
+| Drive (two runs of 1,200 frames): median | 24.7 and 26.3 ms | 19.2 and 19.9 ms |
+| Drive: frames over 33 ms | 192 and 237 | 66 and 54 |
+| Drive: frames over 50 ms | 18 and 20 | 7 and 4 |
+| Shadow triangles per frame, Shibuya | 1.64 million (one map) | 1.06 million (two maps) |
+| Heap after two places | 1,448 MB | 559 MB |
+| Render buffers | 152 MB | 72 MB |
+
+The times are those of the game's own work on a slow server without a graphics card, with the drawing itself left out: good for comparing, not a frame rate. How long a graphics card takes has to be seen on a real computer.
+A few long frames are left in the drive, mostly the browser clearing up memory or one big building being put together.
+
+- **The static city in large buffers (`world/batches.js`):** what is always there is drawn with a few multi-draw calls. Each buffer keeps four lists (view, near shadow, far shadow, mirror), so culling stays as fine as before.
+- **Visibility (`world/visibility.js`):** one pass over packed boxes decides for the view, both shadow maps and the mirror together. Triangles are sorted by size, so that wires, bolts and thin bars are left out
+  where they would be smaller than a pixel. Rooms outside the picture or seen from behind their front are not drawn.
+- **Memory:** geometry, signs and decals are released from the heap once they are on the graphics card. Multisampling happens only in the one picture that needs it.
+- **Work in the background (`core/work.js`):** streets, rooms and cars share one allowance per frame and take turns. Cars are built in small steps; they come out the same, byte for byte.
+- **Shaders:** panes are drawn in one pass instead of two, hair and clothes have a shadow material each. Lamps that are off or out of reach cost nothing in the shader.
+- **Automatic resolution (`gfx/pace.js`):** when frames are late although the game was done early, the graphics card is the reason, and the inner resolution goes down a step. It comes back when there has been room for a while, and waits longer
+  after every try that was too much. When the game itself is the reason the picture stays sharp. Can be switched off in the settings.
+- **Honest frame rate:** the display never went below 20, however slow it was, and so the switch to a lower preset came late on slow computers. Both now go by the real time.
+- **Shadows (`gfx/shadows.js`):** two maps for the sun and the moon instead of one: a sharp one around the player and a wide one, drawn less often. Shadows touch the feet, do not crawl, and reach over 160 m (high).
+- **Contact shading (`gfx/occlusion.js`):** soft darkening in corners, under cars and shelves, at half resolution and smoothed along edges; what shines by itself is left alone. High and ultra.
+- **Shade by day:** the picture gets used to the light as the eye does. Lanes and woods were almost black at noon, now one can see into them; sunlit walls keep their colours. The air towards a low sun glows. Less film grain.
+
+### Looked at and left as it was
+
+- People, animals and traffic already think and move less often the further away they are, and are drawn in groups. Collision works on a grid and did not show up in the profile.
+- Compressed textures: they would save memory, but all pictures are painted at the start, and packing them then would cost loading time and quality.
+- Streaming the far city: it is small now that it lies only on the graphics card, and always being there means it never pops in.
+
 ## v0.33.0: crashes, bicycles, friends
 
 ### What changed

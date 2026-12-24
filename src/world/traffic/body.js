@@ -400,7 +400,8 @@ export class Body {
 
   // ---------------------------------------------------------------- the shell
   // q: 0 full, 1 half, 2 far. T: { ext, door (null: closed car), int, gl, doorGl }
-  shell(T, q) {
+  // (made in small steps: a car near by takes longer than a frame has room for)
+  *shell(T, q) {
     const D = this.D, ext = T.ext, open = !!T.int, door = T.door;
     // where the driver's door is: [front edge, rear edge] along s
     const dr = D.door || [this.sA0 + 0.02, this.sB()];
@@ -448,6 +449,7 @@ export class Body {
     const cutsJ = uniq([0, ...hard, rows.length - 1], 0.5), bands = [];
     for (let k = 0; k < cutsJ.length - 1; k++) { const Pk = P.map((r) => r.slice(cutsJ[k], cutsJ[k + 1] + 1)); bands.push({ j0: cutsJ[k], P: Pk, G: gridNormals(Pk, (p) => [p[0], 0, p[2]]) }); }
     const NL = bands[bands.length - 1];
+    if (!q) yield 1;
     // the top: from the edge in to the middle, or to the foot of the cabin
     const ks = [[0, 0.04, 0.1, 0.2, 0.36, 0.56, 0.78, 1], [0, 0.08, 0.25, 0.6, 1], [0, 0.3, 1]][q], C = [], under = [];
     for (let i = 0; i < cols.length; i++) {
@@ -473,6 +475,7 @@ export class Body {
       NC.N[i][ks.length - 1][0] *= xinZero(C[i][ks.length - 1][0]); NC.N[i][ks.length - 1] = unit(NC.N[i][ks.length - 1]);
     }
     for (const i of [0, cols.length - 1]) for (const bd of bands) for (const n of bd.G.N[i]) { n[0] = 0; const l = Math.hypot(n[1], n[2]) || 1; n[1] /= l; n[2] /= l; }
+    if (!q) yield 1;
     const tD = 0.16;   // the door's foot: above the sill
     const isDoor = (i) => door && info[i].s >= dr[0] - 0.004 && info[i + 1].s <= dr[1] + 0.004 && info[i].sd > 0.7;
     const slot = D.slot || 'body';
@@ -483,9 +486,11 @@ export class Body {
       const hood = D.hoodSlot;
       if (hood) { putGrid(C, NC, (i) => (info[i].s < G.ws ? null : mir && isDoor(i) ? door : ext), mir); M.paint(ext, hood); putGrid(C, NC, (i) => (info[i].s < G.ws ? ext : null), mir); M.paint(ext, slot); }
       else putGrid(C, NC, (i) => (mir && isDoor(i) ? door : ext), mir);
+      if (!q) yield 1;
     }
     this.cols = cols; this.info = info; this.rows = rows; this.P = P; this.tD = tD;
     if (q < 2) this.belly(ext, q);
+    if (!q) yield 1;
     this.cabin(T, q);
     if (open) this.jambs(T);
     return this;

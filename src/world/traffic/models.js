@@ -201,13 +201,13 @@ function* steps(S, mode, q) {
   const T = { ext };
   if (open) { T.door = at(mk(4096)); T.int = at(mk(12000)); T.gl = at(mk(1024)); T.doorGl = at(mk(256)); T.lm = at(mk(2048)); if (q === 0) T.dtx = at(mk(256)); }
   if (q === 0) T.tx = at(mk(1024));
-  B.shell(T, q);
-  if (open) yield 1;
+  yield* B.shell(T, q);
+  if (q < 2) yield 1;
   const thr = 0.05 + ((S.kind.charCodeAt(1) * 7) % 11) * 0.011;
   const o = { lit: mode === 'lit' || mode === 'up', thr, up: mode === 'up', kit: S.kit, make: S.D.badge || S.make, plate: S.kit.plate || S.D.plateK, plates: [] };
-  dress(B, T, q, o);
+  yield* dress(B, T, q, o);
   cargo(S, T, q, o);
-  if (open) yield 1;
+  if (q < 2) yield 1;
   G = { key, S, thr, tris: ext.ni / 3, plates: o.plates };
   if (q === 2) farWheels(ext, S);
   if (open) {
@@ -256,8 +256,8 @@ export function shapeCount() { return SHAPES.size; }
 
 // A car ready to be shown: { S, pick, lv: [near, middle, far], tx (letters, near only), thr },
 // plus for an open build: glass, int, door, doorGlass, steer, steerAt, lamps, dash, doorTx.
-// Nothing is made yet: buildLevel(M, q) makes one level of detail, and an open build is made
-// in small steps (buildStep).
+// Nothing is made yet: buildLevel(M, q) makes one level of detail at once, buildStep(M, q) in
+// small steps (an open build has only the near one).
 export function buildCar(kind, seed, mode = 'lit') {
   const P = carPick(kind, seed);
   return { S: P.S, pick: P, kind, seed, mode, lv: [null, null, null], own: [null, null, null], used: [0, 0, 0], tx: null, thr: 0.1, gen: null };
@@ -272,12 +272,13 @@ function finish(M, q, G) {
   }
 }
 export function buildLevel(M, q) { if (!M.lv[q]) finish(M, q, shape(M.S, M.mode, q)); return M.lv[q]; }
-// one step of an open build; true when it is done
-export function buildStep(M) {
-  if (M.lv[0]) return true;
-  if (!M.gen) M.gen = steps(M.S, M.mode, 0);
+// one step of a build; true when it is done. (A body keeps notes while it is built: what has been
+// begun has to be finished before another one starts.)
+export function buildStep(M, q = 0) {
+  if (M.lv[q]) return true;
+  if (!M.gen) M.gen = steps(M.S, M.mode, q);
   const r = M.gen.next();
-  if (r.done) { M.gen = null; finish(M, 0, r.value); }
+  if (r.done) { M.gen = null; finish(M, q, r.value); }
   return r.done;
 }
 // a level that has not been seen for a while: its colours go, and with its last user the shape

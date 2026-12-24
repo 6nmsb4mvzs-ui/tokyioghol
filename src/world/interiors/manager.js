@@ -14,6 +14,7 @@
 // its stairs are near, a flat when its door is a few steps away. They live in this.dyn, are
 // built and opened by the distance to their own door, and go again when the player has left.
 import * as THREE from 'three';
+import { WORK } from '../../core/work.js';
 import { makeMeshes } from './build.js';
 import { composeSteps } from './compose.js';
 import { VARIANT_LABELS } from './layouts.js';
@@ -49,7 +50,7 @@ export class Interiors {
     this.city = game.city;
     this.col = game.collision;
     this.venues = this.city.venues || [];
-    const glass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.06, metalness: 0, envMapIntensity: 1.4, depthWrite: false, side: THREE.DoubleSide });
+    const glass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.06, metalness: 0, envMapIntensity: 1.4, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     this.mats = {
       int: makeInteriorMaterial(),
       ext: game.world.matD,
@@ -322,13 +323,16 @@ export class Interiors {
     if (this.scanT <= 0) { this.scanT = 0.25; const A = this.g.story && this.g.story.ahead, q = A && A.y !== undefined ? A : p; this.scanDyn(q.x, q.y, q.z); this.scan(q.x, q.y, q.z); }
     // build the nearest unbuilt venue, one phase of it per frame
     // (behind a curtain there is time for more)
-    if (this.job) { const t0 = performance.now(); do this.stepJob(); while (this.job && this.g.world.rush && performance.now() - t0 < 25); }
+    // (it waits a frame or two when others have much to do, unless one stands in front of it)
+    if (this.job) {
+      if (WORK.used < 1.5 && !(this.job.busy && this.g.world.job) || this.g.world.rush || this.job.late > 1 || (this.job.d || 0) < 9) { const t0 = performance.now(); do this.stepJob(); while (this.job && this.g.world.rush && performance.now() - t0 < 25); WORK.add(performance.now() - t0); if (this.job) { this.job.late = 0; this.job.busy = performance.now() - t0 > 3; } } else { this.job.late = (this.job.late || 0) + 1; this.job.busy = false; }
+    }
     else if (this.ride && !this.built.has(this.ride.dest.id)) { const v = this.ride.dest; this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 }; this.stepJob(); }
     else for (let k = 0; k < this.near.length && k < KEEP; k++) {
       const [d, v] = this.near[k];
       if (d > BUILD_R) break;
       if (this.built.has(v.id) || (v.dyn && d > DYN_BUILD)) continue;
-      this.job = { v, it: this.makeSteps(v), ms: 0, max: 0 };
+      this.job = { v, d, it: this.makeSteps(v), ms: 0, max: 0 };
       this.stepJob();
       break;
     }

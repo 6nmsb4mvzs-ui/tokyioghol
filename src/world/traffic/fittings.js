@@ -80,7 +80,7 @@ const cutPath = (Q, lo, hi) => {
 
 // Dress body B. T: { ext, door, lm (switched lamps of a drivable car), tx (letters) };
 // q: level of detail; o: { lit, thr, up (pop-up lamps raised), kit, plate, make }
-export function dress(B, T, q, o) {
+export function* dress(B, T, q, o) {
   const D = B.D, K = o.kit || {}, ext = T.ext;
   const parts = [...(D.parts || []), ...(K.parts || [])];
   const laid = [];               // what lies where, so that later parts sit above earlier ones
@@ -94,8 +94,10 @@ export function dress(B, T, q, o) {
   };
   const lampOn = (what) => { const m = STUFF[what]; if (!T.lm || !m || !m[2] || (m[2] < 0.3)) return false; M.on(T.lm, m[3] === 'tail' ? '#ff2010' : '#f4f6ff', m[3] === 'tail' ? m[2] * 0.8 : m[2]); return true; };
   const far = q === 2 ? 0.014 : q === 1 ? 0.007 : 0, lv = q === 2 ? 0.007 : q === 1 ? 0.0042 : 0.0021;
+  let made = 0;
   for (const p of parts) {
     const [R, what, Q, op = {}] = p;
+    if (!q && ++made % 9 === 0) yield 1;
     if (op.kit === 0 && K.name && K.name !== 'stock') continue;              // left off tuned cars
     if (op.up !== undefined && !!op.up !== !!o.up) continue;
     const small = op.fine || what === 'gap' || what === 'text' || what === 'badge' || what === 'line';
@@ -171,9 +173,11 @@ export function dress(B, T, q, o) {
       if (rim && !q) { put(rim); B.ribbon(ext, R, S ? sd : 1, [...pq, pq[0]], op.rw || (op.rim ? 0.012 : 0.006), off + 0.001); }
     }
   }
+  if (!q) yield 1;
   if (q < 2) { if (!D.bare) panels(B, T, q); if (!D.noMir) mirrors(B, T, q, o); handles(B, T, q); }
   exhausts(B, ext, q, K.pipes || D.pipes);
   if (D.pop) popups(B, T, q, o);
+  if (!q) yield 1;
   for (const w of [K.wing === undefined ? D.wing : K.wing].flat()) if (w) wing(B, ext, q, w);
   if (q < 2) aero(B, T, q, K);
   extras(B, T, q, o);

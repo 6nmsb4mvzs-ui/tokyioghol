@@ -24,7 +24,7 @@ export function groundMeshes(P) {
 export function makeParkWater(base) {
   const uniforms = { ...U, uReflP: U.uReflP, uDeep: base.uDeep, uSunDirW: base.uSunDirW, uSunColW: base.uSunColW, uSkyCol: base.uSkyCol };
   return new THREE.ShaderMaterial({
-    uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    uniforms, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       attribute vec4 aW; varying vec3 vW; varying vec4 vR; varying vec4 vA; uniform mat4 uReflMat;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vA = aW; vR = uReflMat * w; gl_Position = projectionMatrix * viewMatrix * w; }`,

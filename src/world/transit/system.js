@@ -103,7 +103,7 @@ export class Transit {
     this.mats = {
       ext: vehicleMat(makeCityMaterial(false)),
       int: vehicleMat(makeInteriorMaterial()),
-      glass: new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide }),
+      glass: new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
     };
     this.models = buildModels(this.net);
     this.group = new THREE.Group();

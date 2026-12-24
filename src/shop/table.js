@@ -11,12 +11,12 @@ function near(B, x, z, r, y0, y1, plates) {
       while (s < skip.length && i >= skip[s][1]) s++; if (s < skip.length && i >= skip[s][0]) { i = skip[s][1] - 3; continue; }
       const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ay = P[a + 1], by = P[b + 1], cy = P[c + 1]; if (Math.max(ay, by, cy) < y0 || Math.min(ay, by, cy) > y1) continue;
       const ax = P[a], bx = P[b], cx = P[c]; if (Math.max(ax, bx, cx) < x - r || Math.min(ax, bx, cx) > x + r) continue; const az = P[a + 2], bz = P[b + 2], cz = P[c + 2]; if (Math.max(az, bz, cz) < z - r || Math.min(az, bz, cz) > z + r) continue;
-      const D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(D) < 1e-9) continue; out.push([ax, ay, az, bx, by, bz, cx, cy, cz, 1 / D]);
+      const D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(D) < 1e-9) continue; out.push(ax, ay, az, bx, by, bz, cx, cy, cz, 1 / D);
     }
   } return out;
 }
-// the highest surface above (x, z) up to y1
-function top(T, x, z, y1) { let h = -1e9; for (const [ax, ay, az, bx, by, bz, cx, cy, cz, k] of T) { const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) * k; if (u < -1e-4 || u > 1.0001) continue; const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) * k; if (v < -1e-4 || u + v > 1.0001) continue; const y = u * ay + v * by + (1 - u - v) * cy; if (y > h && y <= y1) h = y; } return h; }
+// the highest surface above (x, z) up to y1 (T: ten numbers for every triangle)
+function top(T, x, z, y1) { let h = -1e9; for (let i = 0; i < T.length; i += 10) { const ax = T[i], ay = T[i + 1], az = T[i + 2], bx = T[i + 3], by = T[i + 4], bz = T[i + 5], cx = T[i + 6], cy = T[i + 7], cz = T[i + 8], k = T[i + 9], u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) * k; if (u < -1e-4 || u > 1.0001) continue; const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) * k; if (v < -1e-4 || u + v > 1.0001) continue; const y = u * ay + v * by + (1 - u - v) * cy; if (y > h && y <= y1) h = y; } return h; }
 
 // → { x, y, z, h, clear: [plates...] }, or null where there is no table in reach
 export function tableAt(B, s) {

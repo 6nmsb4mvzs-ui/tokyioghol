@@ -332,6 +332,7 @@ export class HUD {
     };
     bind('s-preset', 'preset', (v) => { g.applyPreset(v); this.syncSettings(); }, 'select');
     bind('s-scale', 'scale', () => g.applySettings());
+    bind('s-auto', 'autoScale', () => g.applySettings(), 'check');
     bind('s-shadows', 'shadows', () => g.applySettings(), 'check');
     bind('s-refl', 'reflections', () => g.applySettings(), 'check');
     bind('s-bloom', 'bloom', () => g.applySettings(), 'check');
@@ -361,7 +362,7 @@ export class HUD {
       const out = $(id + '-v'); if (out && type === 'range') out.textContent = Math.round(v * 100) / 100;
     };
     set('s-preset', S.preset, 'select');
-    set('s-scale', S.scale); set('s-shadows', S.shadows, 'check'); set('s-refl', S.reflections, 'check'); set('s-bloom', S.bloom, 'check');
+    set('s-scale', S.scale); set('s-auto', S.autoScale, 'check'); set('s-shadows', S.shadows, 'check'); set('s-refl', S.reflections, 'check'); set('s-bloom', S.bloom, 'check');
     set('s-lights', S.lights); set('s-fov', S.fov); set('s-sens', S.sens); set('s-invert', S.invertY, 'check');
     set('s-volume', S.volume); set('s-timespeed', S.timeSpeed); set('s-draw', S.draw);
     $('s-time').value = this.g.tod.hours; $('s-time-v').textContent = this.g.tod.label();
