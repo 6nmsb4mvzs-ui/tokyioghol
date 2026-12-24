@@ -6,6 +6,7 @@ import { Figure, makeBones, tex, MOODS } from '../player/figure.js';
 import { posePerson, gaitOf, NB, BI, Q, OFF } from '../world/npc/pose.js';
 import { BONES, REST } from '../wear/rig.js';
 import { POSES, EXTRA } from './poses.js';
+import { Acting } from './acting.js';
 import { clasp } from './props.js';
 import { U } from '../gfx/materials.js';
 
@@ -31,13 +32,13 @@ export class Actor {
     if (!Array.isArray(this.bones)) this.bones = Object.values(this.bones); this.byName = Object.fromEntries(this.bones.map((b) => [b.name, b])); this.bl = BONES.map((n) => this.byName[n]);
     this.faces = {}; this.seed = o.seed ?? (o.id.charCodeAt(0) * 7 + o.id.length * 13) % 97 / 9.7;
     this.n = { G: gaitOf(o.gait || [0.4, 0.5, 0.4, 0.5, o.sex ? 0.7 : 0.3, 0.4, 0.4]), k: {}, kt: {}, v: 0, ph: 0, seed2: this.seed, sc: this.sc, S: ONES, legK: 1, strideM: 1.36, seat: 0.45, gv: 0, look: [0, 0], noIdle: 1, mv: 'story', mw: { story: 1 }, lay: {}, ext: {}, t0: 0, fid: o.fid || CALM };
-    this.lookK = 0;
+    this.lookK = 0; this.act = new Acting(this);
   }
   // everything it takes to draw a mood without a hitch later
   warm(moods = []) { return Promise.all(moods.filter((m) => PAINT[m]).map((m) => this.face(m).p)); }
   face(mood) {
     if (!PAINT[mood]) return { t: this.fig.open }; let e = this.faces[mood]; if (e) return e; e = this.faces[mood] = { t: null };
-    e.p = this.fig.job({ t: 'face', f: { ...(this.fig.o.face), ...PAINT[mood] }, S: 1024 }).then((r) => { e.t = tex(r.data, r.S, true); }); return e;
+    e.p = this.fig.job({ t: 'face', f: this.fig.paintOf({ ...(this.fig.o.face), ...PAINT[mood] }), S: 1024 }).then((r) => { e.t = tex(r.data, r.S, true); }); return e;
   }
   place(x, y, z, yaw) { this.x = x; this.y = y; this.z = z; if (yaw !== undefined) this.yaw = this.yawT = yaw; return this; }
   // take up a pose; at: { seat: height of the seat, h: height of what they lie on }
@@ -89,14 +90,14 @@ export class Actor {
       n.shY = this.pose === 'ledge' ? 0.5 : this.seated ? 0.62 + (n.seat < 0.3 ? 0 : n.seat * 0.5) : 1.22 * o.sc / this.sc; n.hdY = this.pose === 'ledge' ? 0.12 : this.seated ? 0.3 + n.seat * 0.5 : 0.86; n.hugS = this.sc >= o.sc ? 1 : -1; n.hugH = clamp(o.sc / this.sc, 0.85, 1.1); n.touchY = (o.o.hY || (o.seated ? 0.75 : 1.36)) * o.sc / this.sc;
     }
     // the eyes: on somebody, or resting
-    let ly = 0, lp = 0; const L = this.lookAt; if (L) { const h = this.headP || (this.headP = new THREE.Vector3()); this.head(h); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); /* (somebody close by is looked up to with the eyes, not with the chin) */ if (lp < 0 && d < 1.2) lp *= 0.3; if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
-    if (this.nodT > 0) { this.nodT -= dt; lp += 0.3 * sin(min(1, 1 - this.nodT / 1.5) * Math.PI * 3) * (this.nodT / 1.5 + 0.25); }
+    let ly = 0, lp = 0; const L = this.lookAt; if (L) { const h = this.headP || (this.headP = new THREE.Vector3()); this.head(h); const q = L.head ? L.head(_v) : _v.set(L.x, L.y, L.z), dx = q.x - h.x, dz = q.z - h.z, d = hypot(dx, dz); this.near = min(0.075, 0.03 / max(0.3, hypot(d, q.y - h.y))); ly = wrapA(atan2(dx, dz) - this.yaw); if (abs(ly) > 2.2) ly = 0; ly = clamp(ly, -1.15, 1.15); lp = clamp(-atan2(q.y - h.y, max(0.25, d)), -0.55, 0.6); /* (somebody close by is looked up to with the eyes, not with the chin) */ if (lp < 0 && d < 1.2) lp *= 0.3; if (this.pose === 'collapsed' || this.pose === 'lying' || this.pose === 'curled') ly = lp = 0; if (this.pose === 'held' || this.pose === 'heldgone') ly = lp = 0; }
+    ly += this.act.gz[0]; lp += this.act.gz[1]; if (this.nodT > 0) { this.nodT -= dt; lp += 0.3 * sin(min(1, 1 - this.nodT / 1.5) * Math.PI * 3) * (this.nodT / 1.5 + 0.25); }
     const w = this.lookW = (this.lookW || 0) + ((L ? 1 : 0.2) - (this.lookW || 0)) * min(1, dt * 3), k = min(1, dt * 4.5); n.look[0] += (ly * w + 0.05 * sin(t * 0.43 + this.seed * 5) - n.look[0]) * k; n.look[1] += (lp * w * 0.8 + 0.025 * sin(t * 0.61 + this.seed * 3) - n.look[1]) * k;
     // (the eyes are there first, the head follows)
     this.eyeX = L ? clamp((ly * w - n.look[0]) / 0.55, -1, 1) : 0; this.eyeY = L ? clamp(-(lp * w - n.look[1]) / 0.6, -1, 1) : 0;
     n.yaw = this.yaw; // speaking
-    n.kt.talk = this.talking ? (this.quiet ? 0.25 : 0.75) : 0;
-    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || n.fing || (this.holds ? clasp(this.holds, 0.92) : null)); if (!this.gone) this.fig.swing.update(dt, t);
+    n.kt.talk = 0; this.act.tick(dt, t);
+    posePerson(n, t, dt); this.write(); this.fig.hands(t, this.fingers || n.fing || (this.holds ? clasp(this.holds, 0.92) : null) || (this.act.fg[0] || this.act.fg[1] ? this.act.fg : null)); if (!this.gone) this.fig.swing.update(dt, t);
     this.express(dt, t);
   }
   write() {
@@ -106,7 +107,7 @@ export class Actor {
   }
   express(dt, t) {
     const n = this.n, F = this.fig, L = F.life; if (!F.open) return; if (!MOODS[this.mood]) this.mood = '';
-    L.mood = this.mood; L.mouth = this.mouth || 0; L.eyes = this.eyes === 'shut' || (n.shut || 0) > 0.6 ? 'shut' : this.eyes || ''; L.look[0] = clamp((this.eyeX || 0) * 1.1 + (n.gxI || 0), -0.9, 0.9); L.look[1] = clamp((this.eyeY || 0) * 1.1 + (n.gyI || 0), -0.9, 0.9); L.shutI = n.shutI || 0; L.jawI = n.jawI || 0; L.update(dt, t, this.lookAt ? 1 : 0);
+    L.mood = this.mood; L.mouth = this.mouth || 0; L.eyes = this.eyes === 'shut' || (n.shut || 0) > 0.6 ? 'shut' : this.eyes || ''; L.look[0] = clamp((this.eyeX || 0) * 1.1 + (n.gxI || 0), -0.9, 0.9); L.look[1] = clamp((this.eyeY || 0) * 1.1 + (n.gyI || 0), -0.9, 0.9); L.near = this.lookAt && !(this.act.gzT > 0) ? this.near || 0 : 0.008; L.shutI = n.shutI || 0; L.jawI = n.jawI || 0; L.update(dt, t, this.lookAt ? 1 : 0);
     const e = this.face(this.mood), M = F.mats.head; if (e.t && M.map !== e.t) M.map = M.emissiveMap = e.t; F.night = 0.1 * U.uNight.value;
   }
   show(on) { this.gone = !on; if (!this.char) this.root.visible = on; }

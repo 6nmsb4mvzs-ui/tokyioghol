@@ -125,7 +125,7 @@ export class Story {
     this.nextLine = false; const q = this.voice.prep(s.key); if (q && !q.r) { let t = 0; while (!q.r && t < 1.2) { t += this.dt; yield; } }
     const K = this.g.player.pos, pos = () => { if (a) { a.head(_v); return [_v.x, _v.y, _v.z]; } return [K.x, K.y + 1.5, K.z]; };
     const near = s.vo || s.phone || !a || (D.on && true), V = this.voice.play(s.key, { at: near ? null : pos, phone: s.phone && s.who !== 'kai' }), dur = V ? V.dur : lenOf(s.text);
-    const P = pages(s.text), show = (i) => this.ui.sub(s.vo ? '' : c.name, c.col, P[i], s.vo); let pg = 0, pe = P[0].length; const pt = () => dur * pe / P.join('').length; show(0); if (loud && a) D.speak(s.who, true, { mood: moodOf(s.raw), quiet: /whisper|quiet|soft|low/.test(s.raw) }); if (loud && !a && s.who === 'kai' && !D.on) this.selfTalk = true;
+    const P = pages(s.text), show = (i) => this.ui.sub(s.vo ? '' : c.name, c.col, P[i], s.vo); let pg = 0, pe = P[0].length; const pt = () => dur * pe / P.join('').length; show(0); if (loud && a) D.speak(s.who, true, { text: s.text, dur, mood: moodOf(s.raw), quiet: /whisper|quiet|soft|low/.test(s.raw) }); if (loud && !a && s.who === 'kai' && !D.on) this.selfTalk = true;
     let t = 0; const n = s.text.length; while (t < dur + 0.12) {
       if (this.skip) break; if (this.nextLine && t > 0.25) { this.nextLine = false; if (V || pg >= P.length - 1) break; t = pt(); } t += this.dt; if (pg < P.length - 1 && t >= pt()) { pg++; pe += P[pg].length; show(pg); } if (loud && a) a.mouth = V ? this.voice.level() : t < dur - 0.4 ? clamp(0.5 + 0.55 * sin(t * 13 + n) * sin(t * 5.1) + 0.2 * sin(t * 31), 0, 1) : 0; yield;
     }
@@ -293,7 +293,7 @@ export class Story {
   }
   // ---- a room of the story (under the ground, see rooms.js) one can walk about in
   get cellar() { return this.room && !this.D.on ? this.room.cel : null; }
-  get under() { const D = this.D; return !!this.room || (D.on && D.stage && !!D.stage.W.studio); }
+  get under() { const D = this.D; return !!this.room || (D.on && D.stage && !!D.stage.W.studio && !D.stage.W.ride); }
   mkRoom(T) {
     const W = T.W, [w, d] = T.size, y = W.y, cols = [], box = (x0, x1, z0, z1, y1) => cols.push({ t: 0, x0: W.x + x0, x1: W.x + x1, z0: W.z + z0, z1: W.z + z1, y0: y - 0.1, y1: y + y1 }), m = 0.5;
     box(-w / 2 - m, -w / 2, -d / 2 - m, d / 2 + m, 3); box(w / 2, w / 2 + m, -d / 2 - m, d / 2 + m, 3); box(-w / 2 - m, w / 2 + m, -d / 2 - m, -d / 2, 3); box(-w / 2 - m, w / 2 + m, d / 2, d / 2 + m, 3); for (const b of T.solid) box(...b); cols.push({ t: 0, x0: W.x - w / 2, x1: W.x + w / 2, z0: W.z - d / 2, z1: W.z + d / 2, y0: y + (T.high || 2.45), y1: y + 3 });
@@ -403,7 +403,7 @@ export class Story {
 
   // ---------------------------------------------------------------- every frame
   update(dt) {
-    this.dt = dt; this.t += dt; const g = this.g; g.storyT = this.t; if (!this.active) { this.D.update(dt, this.t); return; }
+    this.dt = dt; this.t += dt; const g = this.g; g.storyT = this.t; this.D.home(); if (!this.active) { this.D.update(dt, this.t); return; }
     const I = g.input, inC = this.D.on; if (inC && !this.ui.opts && !this.holding) { const h = I.down('Space'); if ((I.pressed('KeyE') || I.pressed('Enter') || I.pressed('Space')) && !g.hud.open) this.nextLine = true; if (h) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1 && !this.skip) { this.skip = true; this.voice.stop(); this.ui.sub(); } } else this.skipK = max(0, this.skipK - dt * 3); if (I.justPressed.size) this.holdHint = 2.6; this.holdHint -= dt; this.ui.skip(!!this.inCut && (this.holdHint > 0 || h), this.skipK); } else if (this.ui.q('.crs').classList.contains('on')) { if (I.down('Space')) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1) this.skip = true; } else this.skipK = 0; } else { this.skipK = 0; this.ui.skip(false); if (!inC && I.pressed('Enter')) this.nextLine = true; }
     this.shotT = (this.shotT || 0) + dt; this.focus = null; if (this.useAt && this.goal && !inC && !g.hud.open) { const P = g.player.pos, u = this.useAt; if (u.label && hypot(P.x - u.x(), P.z - u.z()) < u.r && abs(P.y - u.y()) < 2.4) this.focus = { label: u.label, fn: u.fn }; }
     if (this.co) { this.co.tick(dt); if (this.co && this.co.done) this.co = null; }

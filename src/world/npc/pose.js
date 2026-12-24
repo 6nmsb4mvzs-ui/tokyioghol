@@ -64,10 +64,13 @@ function armFK(a, sd, x, out, e, t = 0, y = 0, hx = 0, hz = 0, g = 0.25) { qE(x,
 // to a place in front of the chest: the wrist at (x outward, y, z) from the chest bone, the elbow
 // towards (px outward, py, pz)
 function armTo(a, sd, x, y, z, px, py, pz, t = 0, hx = 0, hz = 0, g = 0.3, p = 0) {
-  let dx = x * sd - SHX * sd, dy = y - 0.155, dz = z + 0.01, d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-4;
-  dx /= d; dy /= d; dz /= d; d = clamp(d, 0.08, (UPPER + FORE) * 0.998);
+  return armD(a, x * sd - SHX * sd, y - 0.155, z + 0.01, px * sd, py, pz, t, hx, hz, g, p);
+}
+// the same from the shoulder joint: the wrist at (dx, dy, dz), the elbow towards (ox, oy, oz)
+function armD(a, dx, dy, dz, ox, oy, oz, t, hx, hz, g, p) {
+  let d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-4; dx /= d; dy /= d; dz /= d; d = clamp(d, 0.08, (UPPER + FORE) * 0.998);
   const ca = clamp((UPPER * UPPER + d * d - FORE * FORE) / (2 * UPPER * d), -1, 1), sa = sqrt(1 - ca * ca);
-  let ox = px * sd, oy = py, oz = pz; const k = ox * dx + oy * dy + oz * dz; ox -= k * dx; oy -= k * dy; oz -= k * dz;
+  const k = ox * dx + oy * dy + oz * dz; ox -= k * dx; oy -= k * dy; oz -= k * dz;
   const l = sqrt(ox * ox + oy * oy + oz * oz) || 1e-4; ox /= l; oy /= l; oz /= l;
   const ux = dx * ca + ox * sa, uy = dy * ca + oy * sa, uz = dz * ca + oz * sa;             // upper arm
   let fx = dx * d - ux * UPPER, fy = dy * d - uy * UPPER, fz = dz * d - uz * UPPER; const fl = sqrt(fx * fx + fy * fy + fz * fz) || 1; fx /= fl; fy /= fl; fz /= fl;
@@ -341,11 +344,11 @@ export function posePerson(n, t, dt) {
   // small things people do with themselves now and then (wear/idles.js); n.fid: what suits them
   { const free = (w0 + wS * 0.9) * (1 - busy), g = n.gs || (n.gs = { at: t + 2 + rnd01(s0, 71) * 14, on: null, t: 0, T: 1, s: 1, k: 0 });
     if (g.on) { g.t += dt; if (g.t >= g.T || free < 0.4 && g.t < g.T - 0.5) { if (g.t < g.T) g.t = Math.max(g.t, g.T - 0.5); else { g.on = null; g.at = t + (n.restless ? 1.5 + 5 * Math.random() : 5 + 15 * Math.random()); } } } else if (t > g.at && free > 0.95 && !n.nofid && (!n.mv || n.mv === 'story')) { g.on = pickIdle(n.fid || (wS > 0.5 ? SITS : STANDS), Math.random()); g.t = 0; g.T = IDLE_T[g.on] * (0.9 + 0.25 * Math.random()); g.s = Math.random() < 0.7 ? 1 : 0; } else if (t < g.at - 60) g.at = t + 4;
-    n.shutI = 0; n.jawI = 0; n.gxI = 0; n.gyI = 0; n.fing = null;
-    if (g.on) { const I = idleAt(g.on, g.t, g.T, g.s, n.restless || 0), k = clamp(free * 1.3, 0, 1); for (let i = 0; i < 2; i++) if (I.w[i] > 0.002) { const a = I.arm[i], q = wS > 0.5 ? 0.02 : 0; armTo(TMP, i ? 1 : -1, a[0], a[1], a[2] + q, a[3], a[4], a[5], 0, a[7], a[8], a[9]); TMP.r = a[6]; ARM[i].mix(TMP, I.w[i] * k); }
+    n.gsW = null; n.shutI = 0; n.jawI = 0; n.gxI = 0; n.gyI = 0; n.fing = null;
+    if (g.on) { const I = idleAt(g.on, g.t, g.T, g.s, n.restless || 0), k = clamp(free * 1.3, 0, 1); for (let i = 0; i < 2; i++) if (I.w[i] > 0.002) { const a = I.arm[i], q = wS > 0.5 ? 0.02 : 0; armTo(TMP, i ? 1 : -1, a[0], a[1], a[2] + q, a[3], a[4], a[5], 0, a[7], a[8], a[9]); TMP.r = a[6]; ARM[i].mix(TMP, I.w[i] * k); } if (n.act && k > 0.05) n.gsW = [I.w[0], I.w[1]];
       for (let j = 0; j < 4; j++) addV(j + 1, I.v[j * 3], I.v[j * 3 + 1], I.v[j * 3 + 2], k); girL += I.sh[2] * 4 * k; girR += I.sh[3] * 4 * k; shuL += I.sh[0] * 7 * k; shuR += I.sh[1] * 7 * k; n.shutI = I.shut * k; n.jawI = I.jaw * k; n.gxI = I.gx * k; n.gyI = I.gy * k; if (I.fing[0] || I.fing[1]) { n.fing = I.fing; } } }
   // what goes on in the parks (moves.js)
-  MK.free = 0; if (n.mv || n.mw) { MK.ox = ox; MK.oy = oy; MK.oz = oz; MK.legK = legK; MK.gl = MK.gr = 0; moves(n, t, dt); ox = MK.ox; oy = MK.oy; oz = MK.oz; girL += MK.gl; girR += MK.gr; }
+  MK.free = 0; if (n.mv || n.mw) { MK.ox = ox; MK.oy = oy; MK.oz = oz; MK.legK = legK; MK.gl = MK.gr = MK.sl = MK.sr = 0; moves(n, t, dt); shuL += MK.sl; shuR += MK.sr; ox = MK.ox; oy = MK.oy; oz = MK.oz; girL += MK.gl; girR += MK.gr; }
   if (K.bow > 0.002) { w = K.bow; addV(1, 0.28, 0, 0, w); addV(2, 0.12, 0, 0, w); addV(4, 0.15, 0, 0, w); }
   if (n.extra) for (const [b, x, y, z] of n.extra) { const k = [B.hips, B.spine, B.chest, B.neck, B.head].indexOf(b); if (k >= 0) addV(k, x, y, z, 1); }
   // knocked by somebody (falls.js): hurried steps with the arms out, or down on the ground and up
@@ -396,7 +399,7 @@ export function posePerson(n, t, dt) {
     // the knee points where the foot does, more or less
     const yaw = f[4] * 0.75, cyw = cos(yaw), syw = sin(yaw), rx = dx * cyw - dz * syw, rz = dx * syw + dz * cyw;
     const z = Math.asin(clamp(rx / D, -1, 1)), x = atan2(-rz, -dy) - al;
-    rot(L.th, x, yaw, z); rot(L.sh, kn, 0, 0);
+    rot(L.th, x, yaw, z); rot(L.sh, kn, 0, 0); if (n.pins) legAt(i, sd, shx, ox, hipY, oz, a, b);
     const pit = f[3] - V[0] - x - kn, fr = MK.free; if (fr > 0.001) rot(L.ft, lerp(pit, 0.42, fr), (f[4] - yaw - V[1] * 0.8) * (1 - fr), (-z - V[2]) * (1 - fr)); else rot(L.ft, pit, f[4] - yaw - V[1] * 0.8, -z - V[2]); rot(L.to, -max(0, f[3]) * f[5] * 0.95, 0, 0);
   }
   // arms and hands
@@ -405,13 +408,70 @@ export function posePerson(n, t, dt) {
     rot(L.cl, 0, -sd * gir, sd * (0.012 * br * 0.5 + max(0, -A.q[0]) * 0.12 + (i ? shuR : shuL)));
     Q[o] = A.q[0]; Q[o + 1] = A.q[1]; Q[o + 2] = A.q[2]; Q[o + 3] = A.q[3];
     rot(L.lo, -A.e, A.t * 0.6 * sd, 0); rot(L.hand, A.hx, (A.t + A.r) * 0.4 * sd, A.hz * sd); if (A.r) roll(L.lo, A.r * 0.6 * sd);
-    const g = A.g, k = -sd;
+  }
+  if (n.pins) { chestAt(ox, hipY, oz); n.pinFn(n, PIN, t, dt); for (let i = 0; i < 2; i++) if (n.pins[i].w > 0.002) pinArm(n.pins[i], ARM[i], SIDE[i], SIDE[i].sd); }
+  for (let i = 0; i < 2; i++) {
+    const L = SIDE[i], g = ARM[i].g, k = -L.sd, A = ARM[i];
     rot(L.f1, 0, 0, k * (0.12 + g * 1.25)); rot(L.f2, 0, 0, k * (0.15 + g * 1.4)); rot(L.i1, 0, 0, k * (0.06 + g * 1.1)); rot(L.i2, 0, 0, k * (0.1 + g * 1.3));
     rot(L.t1, lerp(lerp(0.24, -0.1, sstep(0.42, 0.7, g)), -0.4, A.p), 0, k * (0.1 + g * 0.5)); rot(L.t2, 0, 0, k * (0.15 + g * 0.6 + A.p * 0.4));
   }
   return n;
 }
 const ss = [0, 0];
+
+// ---------------------------------------------------------------- hands that stay where they are
+// Whoever has n.pins gets the hands put at places in their own frame (metres of the rig, from the
+// ground between the feet) after everything else is done: on the own thigh, on a table, on a
+// steering wheel. The whole chain from the hips to the wrist is followed, so nothing slides when
+// the body moves. n.pinFn(n, PIN, t, dt) says where, once the legs and the trunk stand:
+//   n.pins[i] = { w, x, y, z: the wrist, f: where the fingers point, u: where the back of the hand
+//   looks, e: where the elbow points, g: how far the hand is closed }
+// PIN: legs[i] { h, k, a: hip, knee, ankle }, C { p, q }: the chest bone; toRoot(x, y, z, out),
+// dir(x, y, z, out): from the chest's frame into that of the person
+const qm = (a, ao, b, bo, o, oo) => { const x = a[ao], y = a[ao + 1], z = a[ao + 2], w = a[ao + 3], X = b[bo], Y = b[bo + 1], Z = b[bo + 2], W = b[bo + 3]; o[oo] = w * X + x * W + y * Z - z * Y; o[oo + 1] = w * Y - x * Z + y * W + z * X; o[oo + 2] = w * Z + x * Y - y * X + z * W; o[oo + 3] = w * W - x * X - y * Y - z * Z; return o; };
+const qv = (q, x, y, z, o) => { const a = q[0], b = q[1], c = q[2], w = q[3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); o[0] = x + w * tx + b * tz - c * ty; o[1] = y + w * ty + c * tx - a * tz; o[2] = z + w * tz + a * ty - b * tx; return o; };
+const qc = (q, o) => { o[0] = -q[0]; o[1] = -q[1]; o[2] = -q[2]; o[3] = q[3]; return o; };
+const nq = () => new Float32Array(4), nv = () => [0, 0, 0];
+const _q1 = nq(), _q2 = nq(), _q3 = nq(), _q4 = nq(), _q5 = nq(), _v1 = nv(), _v2 = nv(), PA2 = new Arm();
+export const PIN = { legs: [0, 1].map(() => ({ h: nv(), k: nv(), a: nv() })), C: { p: nv(), q: nq() }, sh: [nv(), nv()],
+  toRoot(x, y, z, o) { const C = PIN.C; qv(C.q, x, y, z, o); o[0] += C.p[0]; o[1] += C.p[1]; o[2] += C.p[2]; return o; }, dir(x, y, z, o) { return qv(PIN.C.q, x, y, z, o); },
+  toChest(x, y, z, o) { const C = PIN.C; return qv(qc(C.q, _q5), x - C.p[0], y - C.p[1], z - C.p[2], o); } };
+function legAt(i, sd, shx, ox, hipY, oz, a, b) {
+  const L = SIDE[i], G = PIN.legs[i], h = B.hips * 4; for (let k = 0; k < 4; k++) _q1[k] = Q[h + k];
+  qv(_q1, sd * HPX * shx, -0.05, 0, G.h); G.h[0] += ox; G.h[1] += hipY; G.h[2] += oz;
+  qm(_q1, 0, Q, L.th * 4, _q2, 0); qv(_q2, 0, -a, 0, G.k); qm(_q2, 0, Q, L.sh * 4, _q3, 0); qv(_q3, 0, -b, 0, G.a); for (let k = 0; k < 3; k++) { G.k[k] += G.h[k]; G.a[k] += G.k[k]; }
+}
+function chestAt(ox, hipY, oz) {
+  const C = PIN.C, h = B.hips * 4; for (let k = 0; k < 4; k++) _q1[k] = Q[h + k]; qv(_q1, 0, 0.08, 0, _v1); C.p[0] = ox + _v1[0]; C.p[1] = hipY + _v1[1]; C.p[2] = oz + _v1[2];
+  qm(_q1, 0, Q, B.spine * 4, _q2, 0); qv(_q2, 0, 0.19, 0, _v1); for (let k = 0; k < 3; k++) C.p[k] += _v1[k]; qm(_q2, 0, Q, B.chest * 4, C.q, 0);
+}
+// the rotation of a hand whose fingers point along f and whose back looks along u
+function handQ(f, u, sd, o) {
+  let fl = 1 / (sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]) || 1); const yx = -f[0] * fl, yy = -f[1] * fl, yz = -f[2] * fl; let xx = u[0] * sd, xy = u[1] * sd, xz = u[2] * sd; const d = xx * yx + xy * yy + xz * yz; xx -= d * yx; xy -= d * yy; xz -= d * yz; fl = 1 / (sqrt(xx * xx + xy * xy + xz * xz) || 1); xx *= fl; xy *= fl; xz *= fl;
+  matQ(xx, yx, xy * yz - xz * yy, xy, yy, xz * yx - xx * yz, xz, yz, xx * yy - xy * yx, o); return o;
+}
+const slerpTo = (o, i, q, w) => { const s = Q === o && o[i] * q[0] + o[i + 1] * q[1] + o[i + 2] * q[2] + o[i + 3] * q[3] < 0 ? -1 : 1; let l = 0; for (let k = 0; k < 4; k++) { o[i + k] += (q[k] * s - o[i + k]) * w; l += o[i + k] ** 2; } l = 1 / sqrt(l || 1); for (let k = 0; k < 4; k++) o[i + k] *= l; };
+function pinArm(P, A, L, sd) {
+  const C = PIN.C, w = P.w; qv(C.q, sd * 0.063, 0.17, -0.01, _v1); qm(C.q, 0, Q, L.cl * 4, _q1, 0); qv(_q1, sd * (SHX - 0.063), -0.015, 0, _v2); const sx = C.p[0] + _v1[0] + _v2[0], sy = C.p[1] + _v1[1] + _v2[1], sz = C.p[2] + _v1[2] + _v2[2];
+  qc(_q1, _q2); qv(_q2, P.x - sx, P.y - sy, P.z - sz, _v1); qv(_q2, P.e[0], P.e[1], P.e[2], _v2); armD(PA2, _v1[0], _v1[1], _v1[2], _v2[0], _v2[1], _v2[2], 0, 0, 0, P.g, 0);
+  // the hand as it has to lie, seen from the forearm: the turn about its length is shared with it
+  qm(_q1, 0, PA2.q, 0, _q2, 0); qE(-PA2.e, 0, 0, _q3); qm(_q2, 0, _q3, 0, _q4, 0); qc(_q4, _q4); handQ(P.f, P.u, sd, _q2); qm(_q4, 0, _q2, 0, _q1, 0); if (_q1[3] < 0) for (let k = 0; k < 4; k++) _q1[k] = -_q1[k];
+  const tw = 2 * atan2(_q1[1], _q1[3]), k = clamp(tw * 0.62, -1.35, 1.35); qE(0, k, 0, _q4); qm(_q3, 0, _q4, 0, _q2, 0); qE(0, -k, 0, _q4); qm(_q4, 0, _q1, 0, _q3, 0);
+  // no wrist bends further than a wrist does
+  { const y = 2 * atan2(_q3[1], _q3[3]); qE(0, -y, 0, _q4); qm(_q3, 0, _q4, 0, _q5, 0); const s = 2 * Math.acos(clamp(abs(_q5[3]), 0, 1)), lim = 1.15; if (s > lim) { const m = sin(lim / 2) / sin(s / 2) * (_q5[3] < 0 ? -1 : 1); _q5[0] *= m; _q5[1] *= m; _q5[2] *= m; _q5[3] = cos(lim / 2); qE(0, y, 0, _q4); qm(_q5, 0, _q4, 0, _q3, 0); } }
+  slerpTo(Q, L.up * 4, PA2.q, w); slerpTo(Q, L.lo * 4, _q2, w); slerpTo(Q, L.hand * 4, _q3, w); A.g += (P.g - A.g) * w; A.p *= 1 - w;
+}
+// where the wrist (or a point of the hand: d metres on towards the fingers) of the finished pose is
+export function wristAt(i, d, o) {
+  const L = SIDE[i], sd = L.sd, C = PIN.C; qv(C.q, sd * 0.063, 0.17, -0.01, o); o[0] += C.p[0]; o[1] += C.p[1]; o[2] += C.p[2]; qm(C.q, 0, Q, L.cl * 4, _q1, 0); const add = (x, y, z) => { qv(_q1, x, y, z, _v1); o[0] += _v1[0]; o[1] += _v1[1]; o[2] += _v1[2]; }, on = (b) => { qm(_q1, 0, Q, b * 4, _q2, 0); _q1.set(_q2); };
+  add(sd * (SHX - 0.063), -0.015, 0); on(L.up); add(0, -UPPER, 0); on(L.lo); add(0, -FORE, 0); if (d) { on(L.hand); add(0, -d, 0.01); } return o;
+}
+// the arm as the pose has it, as a pin: [the wrist], [fingers], [back of the hand], [elbow]
+export function armAt(i, P) {
+  const L = SIDE[i], sd = L.sd, C = PIN.C; qv(C.q, sd * 0.063, 0.17, -0.01, _v1); let x = C.p[0] + _v1[0], y = C.p[1] + _v1[1], z = C.p[2] + _v1[2]; qm(C.q, 0, Q, L.cl * 4, _q1, 0); qv(_q1, sd * (SHX - 0.063), -0.015, 0, _v1); x += _v1[0]; y += _v1[1]; z += _v1[2]; const sx = x, sy = y, sz = z;
+  qm(_q1, 0, Q, L.up * 4, _q2, 0); qv(_q2, 0, -UPPER, 0, _v1); x += _v1[0]; y += _v1[1]; z += _v1[2]; const ex = x, ey = y, ez = z; qm(_q2, 0, Q, L.lo * 4, _q3, 0); qv(_q3, 0, -FORE, 0, _v1); P.x = x + _v1[0]; P.y = y + _v1[1]; P.z = z + _v1[2];
+  qm(_q3, 0, Q, L.hand * 4, _q4, 0); qv(_q4, 0, -1, 0, P.f); qv(_q4, sd, 0, 0, P.u); const mx = (sx + P.x) / 2, my = (sy + P.y) / 2, mz = (sz + P.z) / 2; P.e[0] = (ex - mx) * 4; P.e[1] = (ey - my) * 4; P.e[2] = (ez - mz) * 4; P.g = ARM[i].g; return P;
+}
 // how far the back bends so that the arms reach h; where the chest is then; a point as the chest sees it
 const tr = [0, 0, 0], tc = [0, 0];
 function bend(h, V, w, legK) {

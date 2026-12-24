@@ -4,146 +4,128 @@ import { mk, rgb, css, mixc, rng, vn, fbm, lum } from './paint.js';
 import { MOTIF, spike } from './motifs.js';
 import { HAND } from './rig.js';
 import { HU } from './hands.js';
-import { faceUV, headU, headV, HEAD_V, FEAT, FACE_H, TILE, EYE_R, eyeOf, lipsOf } from './head.js';
+import { faceUV, headU, headV, FACE_H, FACE_PPM, TILE, EYE_R, LID, LIP, skullUV, LINE, onFace } from './head.js';
 import { TAU, clamp01, lerp, sstep } from './rig.js';
 
 export const SKIN_REF = [226, 186, 164];
 // A skin colour as it has to be painted: daylight washes light colours out, so they are kept
 // deeper and warmer than they look.
-export const flesh = (c) => { const L = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], b = sstep(70, 200, L), k = 1.05 + 0.42 * b, d = 0.98 - 0.08 * b; return c.map((v) => Math.max(0, Math.min(255, (L + (v - L) * k) * d))); };
+export const flesh = (c) => { const L = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], b = sstep(70, 200, L), k = 0.92 + 0.46 * b, d = 0.98 - 0.06 * b; return c.map((v) => Math.max(0, Math.min(255, (L + (v - L) * k) * d))); };
 // the same colour, but stronger
 const rich = (c, k) => { const L = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return c.map((v) => Math.max(0, Math.min(255, L + (v - L) * k))); };
 const DK = [26, 17, 19];
 
-// f: { sex, shape (bones, see head.js), eye 0..3 (outline), size, iris, brow [thickness, lift], browCol, lash 0..1, shadow: [colour, strength],
-//      lip: [colour, strength], full, blush, age, stubble 0..1, stache, goatee, mole, pierce: [..], ink: [..], star }
-// Places are millimetres from the middle of the face at the height 1.6 m; the heights of the
-// features come from the sculpted head (FEAT in body.js).
+// f: { sex, shape (bones, see head.js), iris, brow [thickness, lift], browCol, lash 0..1, shadow: [colour, strength],
+//      lip: [colour, strength], blush, age, tired, stubble 0..1, stache, goatee, mole, pierce: [..], ink: [..], freckles }
+// Places are millimetres on the plain head (head.js): X from the middle of the face, Y from the
+// height 1.6 m. The head itself throws the shades; the paint is only what skin has: blood under
+// it, grain, hairs, make-up. h: a third picture, how high things stand (pores, folds of the lips).
 export function paintFace(f, S) {
-  const c0 = mk(S, S), c = c0.getContext('2d', { willReadFrequently: true }), m0 = mk(S, S), m = m0.getContext('2d', { willReadFrequently: true }), R = rng((f.seed || 1) * 7919);
-  c.fillStyle = css(SKIN_REF); c.fillRect(0, 0, S, S); m.fillStyle = '#fff'; m.fillRect(0, 0, S, S);
-  const F = FEAT[f.sex], mm = (y) => (y - 1.6) * 1000, ey = mm(F.eye), ex = F.ex * 1000, ty = mm(F.tip), ny = mm(F.base), my = mm(F.mouth), cy = mm(F.chin), W = f.sex, K = W ? 1 : 0;
-  const memo = new Map(), U = (x, y) => { const k = Math.round(x * 20) * 1e5 + Math.round(y * 20); let p = memo.get(k); if (!p) { const q = faceUV(f.sex, x / 1000, y / 1000 + 1.6); p = [q[0] * S, q[1] * S]; memo.set(k, p); } return p; };
-  const ppx = (U(20, ey)[0] - U(-20, ey)[0]) / 40, ppy = (S * FACE_H) / ((HEAD_V[0] - HEAD_V[1]) * 1000);      // pixels per millimetre
+  const c0 = mk(S, S), c = c0.getContext('2d', { willReadFrequently: true }), m0 = mk(S, S), m = m0.getContext('2d', { willReadFrequently: true }), fine = S >= 1024, h0 = fine ? mk(S, S) : null, h = fine ? h0.getContext('2d', { willReadFrequently: true }) : null, R = rng((f.seed || 1) * 7919);
+  c.fillStyle = css(SKIN_REF); c.fillRect(0, 0, S, S); m.fillStyle = '#fff'; m.fillRect(0, 0, S, S); if (h) { h.fillStyle = '#808080'; h.fillRect(0, 0, S, S); }
+  const W = f.sex, ex = 29.5, ey = LID.pupil[1], memo = new Map(), U = (x, y) => { const k = Math.round(x * 20) * 1e5 + Math.round(y * 20); let p = memo.get(k); if (!p) { const q = faceUV(x, y); p = [q[0] * S, q[1] * S]; memo.set(k, p); } return p; };
+  const ppx = (U(20, 0)[0] - U(-20, 0)[0]) / 40, ppy = S * FACE_PPM[1], at = (x) => (U(Math.abs(x) + 2, 0)[0] - U(Math.abs(x) - 2, 0)[0]) / 4;      // pixels per millimetre
   const poly = (g, P, close = true) => { g.beginPath(); P.forEach((p, i) => { const q = U(p[0], p[1]); i ? g.lineTo(...q) : g.moveTo(...q); }); if (close) g.closePath(); };
-  // a smooth line through points
   const curve = (g, P, close = false) => { const Q = P.map((p) => U(p[0], p[1])); g.beginPath(); if (close) { const n = Q.length; g.moveTo((Q[n - 1][0] + Q[0][0]) / 2, (Q[n - 1][1] + Q[0][1]) / 2); for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n]; g.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } g.closePath(); } else { g.moveTo(...Q[0]); for (let i = 1; i < Q.length - 1; i++) g.quadraticCurveTo(Q[i][0], Q[i][1], (Q[i][0] + Q[i + 1][0]) / 2, (Q[i][1] + Q[i + 1][1]) / 2); g.lineTo(...Q[Q.length - 1]); } };
   const both = (fn) => { fn(1); fn(-1); }, two = (fn) => { fn(c, 1); fn(m, 0); }, span = (a, b, n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(lerp(a, b, i / n)));
-  const softG = (g, x, y, rx, ry, col, a, rot = 0) => { const p = U(x, y), G = g.createRadialGradient(0, 0, 0, 0, 0, 1); for (let k = 0; k <= 6; k++) G.addColorStop(k / 6, css(col, a * Math.pow(0.5 + 0.5 * Math.cos((Math.PI * k) / 6), 1.25))); g.save(); g.translate(...p); g.rotate(rot); g.scale(rx * ppx, ry * ppy); g.fillStyle = G; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); };
+  const softG = (g, x, y, rx, ry, col, a, rot = 0) => { const p = U(x, y), G = g.createRadialGradient(0, 0, 0, 0, 0, 1); for (let k = 0; k <= 6; k++) G.addColorStop(k / 6, css(col, a * Math.pow(0.5 + 0.5 * Math.cos((Math.PI * k) / 6), 1.25))); g.save(); g.translate(...p); g.rotate(rot); g.scale(rx * (Math.abs(x) > 24 ? at(x) : ppx), ry * ppy); g.fillStyle = G; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); };
   const soft = (x, y, rx, ry, col, a, rot) => softG(c, x, y, rx, ry, col, a, rot);
-  const sh = [172, 98, 76], deep = [118, 54, 44], warm = [226, 104, 84], hi = [255, 222, 186], cool = [168, 146, 126], gold = [236, 188, 138];
-  const O = eyeOf(f), L = lipsOf(f), lash = f.lash || 0, [shc, sha] = f.shadow || [sh, 0], bc = f.browCol ? rgb(f.browCol) : [38, 28, 26];
+  const red = [212, 112, 100], rose = [220, 134, 122], deep = [120, 60, 48], brown = [178, 122, 92], pale = [240, 204, 178], olive = [196, 160, 124], lash = f.lash || 0, [shc, sha] = f.shadow || [brown, 0], bc = f.browCol ? rgb(f.browCol) : [38, 28, 26], bl = f.blush || 0, tired = f.tired || 0, age = f.age || 0;
 
-  // ---- the form: the sculpture throws the real shades, the paint only helps them
-  // blood and light: gold on the forehead, red over the cheeks, the nose, the lids and the ears
-  soft(0, 52, 60, 30, gold, 0.3); soft(0, -6, 64, 26, warm, 0.16); soft(0, ty + 3, 14, 13, warm, 0.26); soft(0, cy + 4, 20, 13, warm, 0.24); soft(0, my + 2, 30, 14, warm, 0.14);
-  both((s) => { soft(s * 36, -13, 32, 26, warm, 0.13 + (f.blush || 0) * 0.22, s * -0.3); soft(s * ex, ey + 6, 18, 9, [208, 108, 100], 0.16); soft(s * 62, -20, 20, 34, gold, 0.24); const u = headU(s * 1.72) * S, v = headV(1.606) * S, G = c.createRadialGradient(0, 0, 0, 0, 0, 1); G.addColorStop(0, css([222, 96, 80], 0.42)); G.addColorStop(0.6, css([222, 96, 80], 0.28)); G.addColorStop(1, css([222, 92, 76], 0)); c.save(); c.translate(u, v); c.scale(S * 0.045, S * 0.15); c.fillStyle = G; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); });
-  soft(0, 62, 58, 30, hi, 0.18); soft(0, cy - 22, 80, 16, deep, 0.42); if (!W) soft(0, cy - 2, 40, 14, cool, 0.12);
-  both((s) => {
-    soft(s * 68, 30, 20, 52, sh, 0.3); soft(s * 60, -32, 22, 40, sh, 0.32); soft(s * 45, -30, 14, 22, sh, W ? 0.12 : 0.2, s * 0.5);
-     soft(s * 43, 5, 14, 5, hi, 0.4, s * -0.35);
-    // round the eye: the socket, the root of the nose, under the lower lid
-    soft(s * (ex - 2), ey + 10, 17, 6.5, sh, 0.4); soft(s * 14, ey + 4, 6, 11, sh, 0.44); soft(s * (ex + 1), ey - 9.5, 16, 4.6, [176, 104, 98], 0.18 + 0.36 * (f.tired || 0)); soft(s * (ex + 6), ey + 21, 13, 4.5, hi, 0.24);
-    soft(s * 9.6, ty + 12, 4, 17, sh, 0.34); soft(s * (W ? 13 : 15), ny + 2, 3.6, 6.5, sh, 0.32); soft(s * 23, my + 9, 4, 12, sh, 0.1 + 0.34 * (f.age || 0), s * -0.5);
-  });
+  // ---- blood under the skin: cheeks, nose, chin, ears, round the nostrils and on the lids; paler brow
+  soft(0, 62, 62, 34, pale, 0.3); soft(0, 40, 70, 20, olive, 0.12); both((s) => { soft(s * 38, -12, 32, 26, red, 0.08 + bl * 0.16, s * -0.35); soft(s * 30, -6, 16, 13, rose, 0.09 + bl * 0.12); soft(s * 13, -20, 6, 8, red, 0.2); soft(s * 21, -34, 9, 14, olive, 0.14); });
+  soft(0, -14, 12, 13, red, 0.15 + bl * 0.1); soft(0, -4, 7, 16, pale, 0.18); soft(0, -72, 20, 11, red, 0.12); soft(0, -64, 24, 5, olive, 0.2); soft(0, -33, 14, 7, rose, 0.1);
+  { const u = 0.5 * S; void u; both((s) => { const e = headU(s * 1.6) * S, v = headV(1.6) * S, G = c.createRadialGradient(0, 0, 0, 0, 0, 1); G.addColorStop(0, css(red, 0.42)); G.addColorStop(0.6, css(red, 0.24)); G.addColorStop(1, css(red, 0)); c.save(); c.translate(e, v); c.scale(S * 0.05, S * 0.17); c.fillStyle = G; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); }); }
+  both((s) => { soft(s * (ex + 1), 27, 16, 6.5, [204, 138, 118], 0.32); soft(s * (ex + 2), 24.5, 13, 2.4, deep, 0.2); soft(s * (ex - 2), 10.5, 14, 5, [172, 112, 108], 0.16 + 0.34 * tired); soft(s * 21, 13, 5, 6, [168, 112, 106], 0.16 + 0.3 * tired); soft(s * (ex + 5), 3, 15, 6, pale, 0.18); });
+  if (!W) { soft(0, -74, 36, 18, [150, 128, 118], 0.12); both((s) => soft(s * 44, -52, 24, 24, [150, 128, 118], 0.1)); }
   if (f.bruise) {
     const B = f.bruise > 1 ? [[126, 128, 62], [172, 146, 66], [112, 84, 92]] : [[84, 40, 72], [150, 58, 72], [54, 26, 56]];
-    soft(ex, ey - 3, 25, 19, B[1], 0.62); soft(ex + 3, ey - 7, 19, 10, B[0], 0.75); soft(ex, ey + 11, 17, 6, B[2], 0.6); soft(47, -24, 19, 15, B[0], 0.5, 0.4); soft(-52, my + 6, 17, 13, B[f.bruise > 1 ? 1 : 0], 0.46); soft(-40, ey + 27, 13, 7, B[1], 0.42);
-    soft(-15, my + 1, 6, 5, [120, 26, 30], f.bruise > 1 ? 0.4 : 0.85); soft(50, ey + 27, 8, 2.6, [120, 26, 30], f.bruise > 1 ? 0.35 : 0.8, 0.3);
+    soft(ex, ey - 1, 25, 19, B[1], 0.62); soft(ex + 3, ey - 6, 19, 10, B[0], 0.75); soft(ex, ey + 11, 17, 6, B[2], 0.6); soft(47, -18, 19, 15, B[0], 0.5, 0.4); soft(-50, -46, 17, 13, B[f.bruise > 1 ? 1 : 0], 0.46); soft(-40, 48, 13, 7, B[1], 0.42);
+    soft(-15, -48, 6, 5, [120, 26, 30], f.bruise > 1 ? 0.4 : 0.85); soft(50, 46, 8, 2.6, [120, 26, 30], f.bruise > 1 ? 0.35 : 0.8, 0.3);
   }
-  soft(0, ty + 14, 3, 20, hi, 0.42); soft(0, ty, 9, 7, warm, 0.24); soft(0.4, ty + 1.8, 3.2, 2.6, hi, 0.72);
-  soft(0, ny + 1, 9, 2.4, deep, 0.2); soft(0, (ny + my + L.uh) / 2, 2.2, 5, sh, 0.32); both((s) => soft(s * 4, (ny + my + L.uh) / 2, 1.6, 4.6, hi, 0.26));
-  soft(0, my - L.lh - 4.5, 11, 3, deep, 0.36); soft(0, cy + 2, 10, 6, hi, 0.26);
-  if (!W) { soft(0, my - 13, 42, 20, cool, 0.14); both((s) => soft(s * 38, my - 2, 20, 22, cool, 0.12)); }
-  // nostrils, the wings
-  both((s) => {
-    const N = W ? 0.88 : 1;
-    c.fillStyle = css([74, 34, 32], 0.8); curve(c, [[s * 2.8 * N, ny + 1.4], [s * 4.8 * N, ny + 2.8], [s * 7.8 * N, ny + 2.6], [s * 7.6 * N, ny + 1.1], [s * 4.8 * N, ny + 0.5]], true); c.fill();
-    c.strokeStyle = css(deep, 0.3); c.lineCap = 'round'; c.lineWidth = 0.8 * ppx; curve(c, [[s * 11.6 * N, ny + 1.4], [s * 13.9 * N, ny + 3.2], [s * 14.2 * N, ny + 6.2]]); c.stroke();
-  });
-  // age: folds and lines
-  if (f.age) { c.lineCap = 'round'; both((s) => { c.strokeStyle = css(deep, 0.42 * f.age); c.lineWidth = 1.1 * ppx; for (const P of [[[s * 15, ny + 4], [s * 22, my + 9], [s * 26, my - 3]], [[s * (ex - 10), ey - 9], [s * ex, ey - 12.5], [s * (ex + 11), ey - 10]], [[s * 49, ey + 3], [s * 57, ey + 7]], [[s * 49, ey - 1], [s * 57, ey - 3]]]) { curve(c, P); c.stroke(); } }); [50, 58, 66].forEach((y) => { c.strokeStyle = css(sh, 0.36 * f.age); curve(c, [[-32, y], [0, y + 2.5], [32, y]]); c.stroke(); }); }
+  if (age) { c.lineCap = 'round'; const ln = (P, a, w) => { c.strokeStyle = css(deep, a * age); c.lineWidth = w * ppx; curve(c, P); c.stroke(); if (h) { h.strokeStyle = `rgba(0,0,0,${0.5 * age})`; h.lineWidth = w * ppx * 1.4; curve(h, P); h.stroke(); } }; both((s) => { for (const P of [[[s * 49, 21], [s * 56, 25]], [[s * 49, 18], [s * 57, 17]], [[s * 48, 15], [s * 55, 10]]]) ln(P, 0.16, 0.6); ln([[s * 18, 9], [s * 26, 5.5], [s * 36, 7]], 0.16, 0.7); }); [52, 60, 68].forEach((y, i) => ln([[-34, y], [-14, y + 1.5], [6, y + 0.4], [32, y + 1.4]], 0.13 - i * 0.02, 0.7)); }
 
-  // ---- hair of the face: short strokes, no solid shapes
-  const hairs = (n, pick, len, wd, a, col, ang) => { for (let i = 0; i < n; i++) { const x = ((i * 0.7548776662 + 0.31) % 1 - 0.5) * 100 + (R() - 0.5) * 2, y = -12 - ((i * 0.5698402910 + 0.17) % 1) * 78 + (R() - 0.5) * 2, k = pick(x, y); if (!(R() < k)) continue; const p = U(x, y), q = ang(x, y) + (R() - 0.5) * 0.9, l = len * (0.6 + 0.8 * R()) * ppx; for (const g of [c, m]) { g.strokeStyle = g === c ? css(col, a * (0.6 + 0.6 * R())) : `rgba(0,0,0,${a * 0.6})`; g.lineWidth = wd * ppx; g.beginPath(); g.moveTo(...p); g.lineTo(p[0] + Math.sin(q) * l, p[1] + Math.cos(q) * l); g.stroke(); } } };
-  const lipIn = (x, y) => Math.abs(x) < L.w + 1.5 && y - my < L.up(Math.min(1, Math.abs(x) / L.w)) + 1.6 && y - my > L.low(Math.min(1, Math.abs(x) / L.w)) - 1.6;
-  const jaw = (x, y) => (lipIn(x, y) ? 0 : Math.abs(x) < 25 ? (y < my - 10 || (y < ny - 2 && y > my + 5) ? 1 : 0.25) : sstep(-20 + (Math.abs(x) - 25) * 0.95, -40 + (Math.abs(x) - 25) * 0.95, y));
-  if (f.stubble) { soft(0, my - 17, 34, 20, [92, 78, 78], f.stubble * 0.38); soft(0, my + 10, 20, 5, [92, 78, 78], f.stubble * 0.32); both((s) => soft(s * 38, my - 4, 17, 22, [92, 78, 78], f.stubble * 0.28)); hairs(Math.min(3600, S * 6 * f.stubble), jaw, 1.1, 0.5, 0.42, bc, () => 0); }
-  if (f.stache) { soft(0, my + 11, 19, 4.4, bc, 0.5); hairs(5200, (x, y) => (Math.abs(x) < 23 && y < ny - 2 - Math.abs(x) * 0.16 && y > my + 5 - Math.abs(x) * 0.3 ? 1 : 0), 4, 0.6, 0.62, bc, (x) => x * 0.035); }
-  if (f.goatee) { soft(0, my - 21, 13, 13, bc, 0.5); hairs(6400, (x, y) => (Math.abs(x) < 13 - Math.max(0, my - 30 - y) * 0.3 && y < my - 11.5 && y > my - 44 ? 1 : 0), 4.5, 0.6, 0.62, bc, (x) => -x * 0.03); }
+  // ---- grain: pores on the nose and the cheeks, fine spots, a little unevenness
+  const dots = (n, pick, r0, r1, col, a) => { for (let i = 0; i < n; i++) { const x = (R() - 0.5) * 130, y = 74 - R() * 160, k = pick(x, y); if (!(R() < k) || !onFace(x, y)) continue; const p = U(x, y), r = lerp(r0, r1, R()); c.fillStyle = css(col, a * (0.4 + 0.6 * R())); c.beginPath(); c.ellipse(p[0], p[1], r * ppx, r * ppy, 0, 0, TAU); c.fill(); if (h) { h.fillStyle = `rgba(0,0,0,${0.05 + 0.08 * R()})`; h.beginPath(); h.ellipse(p[0], p[1], r * ppx * 1.2, r * ppy * 1.2, 0, 0, TAU); h.fill(); } } };
+  if (fine) { const zone = (x, y) => Math.exp(-((x / 12) ** 2) - ((y + 10) / 16) ** 2) + 0.75 * Math.exp(-(((Math.abs(x) - 27) / 15) ** 2) - ((y + 18) / 17) ** 2) + 0.35 * Math.exp(-((x / 30) ** 2) - ((y - 52) / 16) ** 2) + 0.4 * Math.exp(-((x / 22) ** 2) - ((y + 74) / 12) ** 2); dots(W ? 9000 : 13000, zone, 0.14, 0.3, deep, W ? 0.07 : 0.11); }
+  for (let i = 0; i < (fine ? 70 : 24); i++) { const x = (R() - 0.5) * 120, y = 70 - R() * 150, r = 2 + R() * 5; soft(x, y, r, r * (0.7 + R() * 0.6), R() < 0.55 ? red : R() < 0.5 ? pale : brown, 0.03 + 0.05 * R()); }
+  for (let i = 0; i < 7; i++) soft((R() - 0.5) * 100, 60 - R() * 130, 0.7 + R() * 0.4, 0.7 + R() * 0.4, [120, 74, 56], 0.25 + 0.4 * R());
+
+  // ---- hair of the face: single short strokes, no solid shapes
+  const hair = (x, y, ang, len, wd, a, col) => { const p = U(x, y), dx = Math.sin(ang) * len * ppx, dy = -Math.cos(ang) * len * ppy; for (const g of h ? [c, m, h] : [c, m]) { g.strokeStyle = g === c ? css(col, a) : g === m ? `rgba(0,0,0,${a * 0.9})` : `rgba(255,255,255,${a * 0.2})`; g.lineWidth = Math.max(0.5, wd * ppx); g.lineCap = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[0] + dx * 0.5 + dy * 0.05, p[1] + dy * 0.5, p[0] + dx, p[1] + dy); g.stroke(); } };
+  const beard = (n, pick, len, wd, a, ang) => { for (let i = 0; i < n; i++) { const x = ((i * 0.7548776662 + 0.31) % 1 - 0.5) * 130 + (R() - 0.5) * 2, y = -24 - ((i * 0.5698402910 + 0.17) % 1) * 78 + (R() - 0.5) * 2; if (R() < pick(x, y) && onFace(x, y)) hair(x, y, ang(x, y) + (R() - 0.5) * 0.8, len * (0.6 + 0.8 * R()), wd, a * (0.5 + 0.7 * R()), bc); } };
+  const lipIn = (x, y) => Math.abs(x) < LIP.w + 1 && y < LIP.up(x) + 1.4 && y > LIP.low(x) - 1.2, jaw = (x, y) => { const ax = Math.abs(x); if (lipIn(x, y)) return 0; return ax < 26 ? (y < -61 ? 1 : y > LIP.up(x) && y < -29 ? 0.85 : ax < 6 ? 0.5 : 0.3) : sstep(-26 - (ax - 26) * 0.3, -48 - (ax - 26) * 0.1, y); };
+  if (!W || f.stubble) { const st = Math.max(f.stubble || 0, W ? 0 : 0.1); soft(0, -76, 34, 18, [96, 84, 86], st * 0.3); soft(0, -36, 19, 5, [96, 84, 86], st * 0.26); both((s) => soft(s * 40, -56, 18, 20, [96, 84, 86], st * 0.2)); if (st > 0.2) beard(Math.min(12000, S * 14 * st), jaw, 0.8, 0.11, 0.5, (x) => Math.PI - x * 0.006); }
+  if (f.stache) { soft(0, -35, 19, 4, bc, 0.35); beard(9000, (x, y) => (Math.abs(x) < 24 && y < -29 - Math.abs(x) * 0.16 && y > -39.5 - Math.abs(x) * 0.3 ? 1 : 0), 4, 0.22, 0.75, (x) => Math.PI - x * 0.05); }
+  if (f.goatee) { soft(0, -70, 13, 12, bc, 0.3); beard(9000, (x, y) => (Math.abs(x) < 14 - Math.max(0, -78 - y) * 0.3 && y < -60.5 && y > -92 ? 1 : 0), 4.5, 0.22, 0.75, (x) => Math.PI + x * 0.03); }
 
   // ---- eyes
-  const k = f.size || 1, ir = rich(f.iris || [92, 54, 30], 1.55).map((v) => Math.min(255, v * 1.14 + 4)), IR = 6.9 * (0.5 + 0.5 * k);
-  // one eyeball: the middle of the pupil at p, qx and qy pixels per mm
-  const ballPic = (p, qx, qy, top) => {
-    const disc = (q, st, dx = 0, dy = 0, q2 = q) => { c.fillStyle = st; c.beginPath(); c.ellipse(p[0] + dx * qx, p[1] + dy * qy, q * qx, q2 * qy, 0, 0, TAU); c.fill(); };
-    disc(IR * 1.07, css([30, 22, 26], 0.85));
-    const G = c.createRadialGradient(p[0], p[1] + IR * qy * 0.5, 0, p[0], p[1] + IR * qy * 0.1, IR * qy * 1.05); G.addColorStop(0, css(mixc(ir, [255, 240, 210], 0.5))); G.addColorStop(0.5, css(mixc(ir, [255, 240, 210], 0.1))); G.addColorStop(1, css(mixc(ir, [0, 0, 0], 0.55))); disc(IR * 0.96, G);
-    if (IR * qx > 9) { c.lineWidth = Math.max(0.6, IR * qx * 0.03); for (let i = 0; i < 46; i++) { const a = (i / 46) * TAU + R() * 0.12, q = IR * (0.44 + 0.1 * R()), q2 = IR * (0.7 + 0.22 * R()); c.strokeStyle = i % 2 ? css(mixc(ir, [255, 244, 220], 0.55), 0.42) : css(mixc(ir, [0, 0, 0], 0.65), 0.45); c.beginPath(); c.moveTo(p[0] + Math.cos(a) * q * qx, p[1] + Math.sin(a) * q * qy); c.lineTo(p[0] + Math.cos(a) * q2 * qx, p[1] + Math.sin(a) * q2 * qy); c.stroke(); } }
-    disc(IR * 0.42, '#060405');
-    const sh2 = c.createLinearGradient(0, p[1] - top * qy, 0, p[1] + 1.5 * qy); sh2.addColorStop(0, 'rgba(24,10,12,.56)'); sh2.addColorStop(0.45, 'rgba(24,10,12,.2)'); sh2.addColorStop(1, 'rgba(20,10,14,0)'); c.fillStyle = sh2; c.fillRect(p[0] - 22 * qx, p[1] - 22 * qy, 44 * qx, 23.5 * qy);
-    disc(IR * 0.2, 'rgba(255,255,255,.97)', -IR * 0.34, -IR * 0.34, IR * 0.24); disc(IR * 0.11, 'rgba(255,255,255,.6)', IR * 0.36, IR * 0.36);
+  const ir = rich(f.iris || [92, 54, 30], 1.25), IR = 5.9;
+  // one eyeball: the middle of the pupil at p, qx and qy pixels per mm. The light on it is real (the
+  // shader), only the colour is painted
+  const ballPic = (p, qx, qy, glint) => {
+    const disc = (q, st) => { c.fillStyle = st; c.beginPath(); c.ellipse(p[0], p[1], q * qx, q * qy, 0, 0, TAU); c.fill(); };
+    disc(IR * 1.12, css([70, 52, 50], 0.35)); disc(IR * 1.03, css(mixc(ir, [24, 16, 18], 0.8), 0.9));
+    const G = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], IR * qy); G.addColorStop(0, css(mixc(ir, [40, 22, 14], 0.35))); G.addColorStop(0.42, css(mixc(ir, [255, 226, 176], 0.16))); G.addColorStop(0.72, css(ir)); G.addColorStop(0.92, css(mixc(ir, [12, 8, 10], 0.55))); G.addColorStop(1, css(mixc(ir, [12, 8, 10], 0.8))); disc(IR * 0.97, G);
+    if (IR * qx > 9) { c.lineWidth = Math.max(0.5, IR * qx * 0.022); for (let i = 0; i < 90; i++) { const a = (i / 90) * TAU + R() * 0.07, q = IR * (0.38 + 0.12 * R()), q2 = IR * (0.6 + 0.32 * R()); c.strokeStyle = i % 2 ? css(mixc(ir, [255, 232, 196], 0.45), 0.3) : css(mixc(ir, [10, 6, 8], 0.7), 0.34); c.beginPath(); c.moveTo(p[0] + Math.cos(a) * q * qx, p[1] + Math.sin(a) * q * qy); c.lineTo(p[0] + Math.cos(a + 0.03) * q2 * qx, p[1] + Math.sin(a + 0.03) * q2 * qy); c.stroke(); } }
+    disc(IR * 0.36, '#080506');
+    if (glint) { c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); c.arc(p[0] - IR * 0.3 * qx, p[1] - IR * 0.34 * qy, Math.max(0.6, 0.9 * qx), 0, TAU); c.fill(); }
   };
   both((s) => {
-    const P = (q, top, d = 0, e = 0) => [s * (ex + q * O.w + e), ey + O.line(q, top) + d], N = 16;
-    const upL = (d0, d1 = d0, e = 0) => span(-1, 1, N, (q) => { const t = (q + 1) / 2, h = lerp(d0, d1, t * t); return P(q, 1, h, e * t * t * t); }), loL = (d0, d1 = d0) => span(-1, 1, N, (q) => { const t = (q + 1) / 2; return P(q, 0, -lerp(d0, d1, t)); }), open = [...upL(0), ...loL(0).reverse()];
+    const N = 16, upL = (d, w = 0) => span(0, 1, N, (t) => { const e = LID.at(t, 1); return [s * (e[0] + w * t * t * t), e[1] + d * (0.45 + 0.55 * t)]; }), loL = (d) => span(0, 1, N, (t) => { const e = LID.at(t, 0); return [s * e[0], e[1] - d]; }), open = [...upL(0), ...loL(0).reverse()];
     // powder on the lids and round them
-    if (sha) { const A = Math.min(0.95, sha); soft(s * (ex + 1), ey + O.u + 1, O.w * 1.15, 6.5, shc, A); soft(s * (ex + O.w * 0.75), ey + O.u * 0.75 + O.t, O.w * 0.7, 6, shc, A * 0.75, s * -0.35); if (sha > 0.6) { soft(s * (ex + 1), ey - O.l - 1.6, O.w * 1.1, 4.4, shc, sha * 0.6); soft(s * ex, ey + 2, O.w * 1.55, 13, shc, sha * 0.3); } }
-    soft(s * (ex + 1), ey + O.u + 1.4, O.w * 0.75, 1.8, hi, sha > 0.6 ? 0.1 : 0.26);
+    if (sha) { const A = Math.min(0.9, sha); soft(s * (ex + 1), 26, 14, 5, shc, A); soft(s * (ex + 9), 24.5, 9, 5, shc, A * 0.7, s * -0.35); if (sha > 0.6) { soft(s * (ex + 1), 12.6, 13, 3.6, shc, sha * 0.5); soft(s * ex, 20, 20, 11, shc, sha * 0.22); } }
     // the eye itself, for those who are far away (near by a real eyeball lies here)
-    poly(m, open); m.fillStyle = '#000'; m.fill(); c.save(); poly(c, open); c.fillStyle = css([222, 214, 210]); c.fill(); c.clip();
-    soft(s * (ex - O.w), ey - 1.5, 5, 4, [204, 126, 118], 0.8); soft(s * (ex + O.w), ey + O.t * 0.5, 6, 6, [150, 116, 110], 0.5); ballPic(U(s * (ex + 0.3), ey + (O.u - O.l) * 0.5 - 0.35), ppx, ppy, O.u * 0.9); c.restore();
-    // the rim of lashes on the upper lid, thin at the nose, with a wing if it is drawn on; the lower edge
-    const th = 0.9 + 1.5 * lash, wing = lash > 0.45 ? 2 + 3.4 * lash : 0.6;
-    two((g, col) => {
-      g.fillStyle = col ? css(DK, 0.97) : 'rgba(0,0,0,.95)'; const top = upL(th * 0.5, th * 1.25, wing); top[N][1] += wing * 0.42; poly(g, [...upL(-0.7), ...top.reverse()]); g.fill();
-      g.globalAlpha = lash > 0.6 ? 0.85 : 0.3 + 0.2 * lash; g.strokeStyle = col ? css(DK) : '#000'; g.lineWidth = (0.6 + 0.9 * lash) * ppx; g.lineCap = 'round'; curve(g, loL(0.35, 0.5).slice(lash > 0.8 ? 2 : 6)); g.stroke(); g.globalAlpha = 1;
-    });
-    // the pink corner by the nose, the wet edge of the lower lid
-    soft(s * (ex - O.w + 0.4), ey - 1.7, 1.9, 1.4, [206, 112, 108], 0.95); c.strokeStyle = css([240, 190, 182], 0.55); c.lineWidth = 0.6 * ppx; curve(c, loL(-0.3).slice(2, 15)); c.stroke();
-    // the fold of the lid
-    if (O.fold) { c.strokeStyle = css(mixc(deep, DK, 0.35), 0.62); c.lineCap = 'round'; c.lineWidth = 0.7 * ppx; curve(c, span(-0.92, 1.02, N, (q) => P(Math.min(1, q), 1, 3.1 - 1.3 * Math.pow(Math.abs(q), 6), Math.max(0, q - 0.98) * 20))); c.stroke(); }
-    // the brow: a clear shape under single hairs that turn from upright to flat
-    const [bt, bl] = f.brow || [W ? 1.7 : 2.4, 0], by = ey + (W ? 16.8 : 15) + bl, BR = (t) => [s * lerp(12, 49, t), by + (W ? 5.2 : 3.4) * Math.sin(Math.pow(t, 1.3) * Math.PI * 0.9) - 1.6 * (1 - t) - (W ? 0 : 1) * t], H = (t) => bt * 1.25 * (0.78 + 0.42 * Math.sin(Math.min(1, t * 1.7) * Math.PI * 0.5)) * (1 - Math.pow(t, 2.4) * 0.88);
-    two((g, col) => { const A = span(0, 1, 9, (t) => { const p = BR(t); return [p[0], p[1] + H(t) * 0.85]; }), B = span(1, 0, 9, (t) => { const p = BR(t); return [p[0], p[1] - H(t) * 0.85]; }); g.fillStyle = col ? css(bc, 0.62) : 'rgba(0,0,0,.6)'; curve(g, A.concat(B), true); g.fill(); });
-    for (let i = 0; i < 70; i++) { const t = Math.pow(i / 70, 0.9), p = BR(t), h = H(t), o = (R() - 0.5) * 2 * h, a = lerp(0.2, 1.4, Math.min(1, t * 2.3)) + (R() - 0.5) * 0.3, l = lerp(3.2, 4.2, t) * (0.7 + 0.5 * R()), al = 0.45 + 0.4 * R(); two((g, col) => { g.strokeStyle = col ? css(bc, al) : `rgba(0,0,0,${al * 0.8})`; g.lineWidth = 0.5 * ppx; poly(g, [[p[0], p[1] + o - 0.8], [p[0] + s * Math.sin(a) * l, p[1] + o - 0.8 + Math.cos(a) * l * 0.8]], false); g.stroke(); }); }
+    poly(m, open); m.fillStyle = '#000'; m.fill(); c.save(); poly(c, open); c.fillStyle = css([214, 204, 198]); c.fill(); c.clip(); ballPic(U(s * LID.pupil[0], LID.pupil[1]), ppx, ppy, 1); { const p = U(s * ex, 23.4), G = c.createLinearGradient(0, p[1], 0, p[1] + 5 * ppy); G.addColorStop(0, 'rgba(30,16,14,.6)'); G.addColorStop(1, 'rgba(30,16,14,0)'); c.fillStyle = G; c.fillRect(p[0] - 16 * ppx, p[1] - 2, 32 * ppx, 5 * ppy + 2); } c.restore();
+    // the dark roots of the lashes along the upper lid, with a wing if it is drawn on; below only a hint
+    const wing = lash > 0.55 ? 1.2 + 3 * (lash - 0.55) * 2 : 0;
+    two((g, col) => { const th = 0.55 + 1.15 * lash; g.fillStyle = col ? css(DK, 0.55 + 0.4 * lash) : `rgba(0,0,0,${0.6 + 0.35 * lash})`; const top = upL(th, wing); if (wing) top[N][1] += wing * 0.5; poly(g, [...upL(-0.9), ...top.reverse()]); g.fill(); g.strokeStyle = col ? css(mixc(DK, deep, lash > 0.7 ? 0 : 0.45), lash > 0.7 ? 0.75 : 0.22 + 0.2 * lash) : `rgba(0,0,0,${lash > 0.7 ? 0.75 : 0.2})`; g.lineWidth = (0.35 + 0.7 * lash) * ppx; g.lineCap = 'round'; curve(g, loL(0.25).slice(lash > 0.8 ? 2 : 7)); g.stroke(); });
+    // the brow: single hairs that turn from upright to flat, denser in the middle, over a faint shade
+    const [bt, lift] = f.brow || [W ? 1.7 : 2.4, 0], BY = (t) => (W ? 36.2 : 34.8) + lift * 0.8 + (W ? 4.6 : 3.4) * Math.sin(Math.pow(t, 1.25) * Math.PI * 0.86) - 1.4 * t, BX = (t) => lerp(12.5, W ? 47 : 49, t), H = (t) => bt * 1.3 * Math.min(1, 0.62 + t * 1.8) * (1 - Math.pow(Math.max(0, t - 0.35) / 0.65, 1.7) * 0.8);
+    for (let i = 0; i <= 8; i++) { const t = i / 8; soft(s * BX(t), BY(t), 5, H(t) * 1.7, bc, 0.26 * (1 - t * 0.35)); soft(s * BX(t), BY(t), 5, H(t) * 1.7, bc, 0); softG(m, s * BX(t), BY(t), 5, H(t) * 1.7, [0, 0, 0], 0.2); }
+    const nb = fine ? 380 : 130; for (let i = 0; i < nb; i++) { const t = Math.min(1, Math.pow(R(), 0.92)), o = (R() + R() - 1) * H(t) * 1.05, lie = lerp(0.15, 1.5, Math.min(1, t * 2.6)) + (o > 0 ? 0.35 : -0.25) * Math.min(1, t * 3) + (R() - 0.5) * 0.35; hair(s * BX(t), BY(t) + o - 0.8, s * lie, lerp(3.6, 4.6, t) * (0.6 + 0.6 * R()), fine ? 0.24 : 0.42, 0.42 + 0.4 * R(), bc); }
   });
 
-  // ---- lips
-  const [lc0, la] = f.lip || [W ? [208, 84, 82] : [192, 92, 80], W ? 0.66 : 0.5], lc = rich(rgb(lc0), 1.22), Lp = (u, y) => [u * L.w, my + y], N = 22;
-  const upB = span(-1, 1, N, (u) => Lp(u, L.up(u))), loB = span(-1, 1, N, (u) => Lp(u, L.low(u))), ln = span(-1, 1, N, (u) => Lp(u, L.line(u))), hu = my + L.uh, hl = my - L.lh;
-  two((g, col) => {
-    curve(g, [...upB, ...loB.slice(1, -1).reverse()], true);
-    if (col) { const a = U(0, hu)[1], b = U(0, hl)[1], G = g.createLinearGradient(0, a, 0, b), d = mixc(lc, [90, 26, 30], 0.32); G.addColorStop(0, css(mixc(lc, d, 0.25), la * 0.85)); G.addColorStop(0.42, css(d, la)); G.addColorStop(0.5, css(lc, la)); G.addColorStop(0.8, css(mixc(lc, [255, 200, 190], 0.18), la * 0.95)); G.addColorStop(1, css(lc, la * 0.7)); g.fillStyle = G; g.fill(); } else if (la > 0.68) { g.fillStyle = `rgba(0,0,0,${Math.min(0.95, (la - 0.5) * 2)})`; g.fill(); }
-  });
-  c.lineCap = 'round'; c.strokeStyle = css(mixc(lc, [30, 10, 14], 0.8), 0.92); c.lineWidth = 0.95 * ppx; curve(c, ln.slice(1, -1)); c.stroke();
-  soft(0, my + L.uh * 0.5, L.w * 0.8, 1.6, deep, 0.16); both((s) => { soft(s * (L.w + 0.6), my + 0.2, 2.6, 2.2, deep, 0.5); soft(s * 6, my - L.lh * 0.5, 4.4, 1.7, [255, 232, 226], 0.34); }); soft(0, hu + 1.2, 5, 1.1, hi, 0.42);
+  // ---- lips: their edge fades into the skin, fine folds run across them
+  const [lc0, la] = f.lip || [W ? [204, 98, 92] : [190, 104, 92], W ? 0.6 : 0.46], lc = rich(rgb(lc0), 1.08), N = 26, up = (d) => span(-1, 1, N, (u) => [u * LIP.w, LIP.up(u * LIP.w) + d * (1 - Math.pow(Math.abs(u), 6))]), lo = (d) => span(-1, 1, N, (u) => [u * LIP.w, LIP.low(u * LIP.w) - d * (1 - Math.pow(Math.abs(u), 6))]), hard = la > 0.7;
+  two((g, col) => { if (!col && !hard) return; const n = hard ? 2 : 6; for (let k = 0; k < n; k++) { const d = hard ? 0.3 - k * 0.5 : 1.1 - k * 0.42; curve(g, [...up(d), ...lo(d).slice(1, -1).reverse()], true); g.fillStyle = col ? css(lc, 1 - Math.pow(1 - la, 1 / n)) : 'rgba(0,0,0,.6)'; g.fill(); } });
+  soft(0, -44.5, 19, 3.4, mixc(lc, [110, 34, 36], 0.5), la * 0.4); c.lineCap = 'round'; c.strokeStyle = css(mixc(lc, [44, 14, 16], 0.75), 0.7); c.lineWidth = 0.9 * ppx; curve(c, span(-1, 1, N, (u) => [u * LIP.w * 0.97, LIP.line(u * LIP.w)])); c.stroke(); both((s) => soft(s * (LIP.w - 0.5), -49.8, 2.6, 1.8, deep, 0.36));
+  for (let i = 0; i < (fine ? 90 : 0); i++) { const u = R() * 2 - 1, x = u * LIP.w * 0.95, t = R() < 0.4, y0 = LIP.line(x), y1 = t ? LIP.up(x) : LIP.low(x), a = y0 + (y1 - y0) * (0.1 + 0.2 * R()), b = y0 + (y1 - y0) * (0.55 + 0.4 * R()), x2 = x * (1 + 0.05 * R()); for (const g of [c, h]) { g.strokeStyle = g === c ? css(mixc(lc, [90, 26, 30], 0.6), 0.05 + 0.08 * R()) : `rgba(0,0,0,${0.08 + 0.12 * R()})`; g.lineWidth = 0.28 * ppx; curve(g, [[x, a], [(x + x2) / 2 + (R() - 0.5) * 0.6, (a + b) / 2], [x2, b]]); g.stroke(); } }
+
+  // ---- the scalp under the hair: its shade runs out over the hairline
+  if (f.scalp) { const sc = mixc(rgb(f.scalp), [26, 20, 20], 0.35), nA = 60; for (let k = 0; k < 8; k++) for (const g of [c, m]) { g.fillStyle = g === c ? css(sc, 0.2) : 'rgba(0,0,0,.18)'; g.beginPath(); g.moveTo(0, 0); for (let i = 0; i <= nA; i++) { const a = -Math.PI + (i / nA) * TAU, q = skullUV(a, LINE(a) + 0.001 + k * 0.0016 + 0.0012 * Math.sin(i * 2.7 + k * 1.9)); g.lineTo(q[0] * S, q[1] * S); } g.lineTo(S, 0); g.closePath(); g.fill(); } }
 
   // ---- piercings, small tattoos, freckles
-  const ball = (x, y, r) => { const p = U(x, y), q = r * ppx; for (const g of [c, m]) { if (g === c) { softG(c, x, y - 0.7, r * 2, r * 2, deep, 0.6); const G = c.createRadialGradient(p[0] - q * 0.4, p[1] - q * 0.4, 0, p[0], p[1], q); G.addColorStop(0, '#fff'); G.addColorStop(0.5, '#b4b7bf'); G.addColorStop(1, '#3a3b42'); c.fillStyle = G; } else m.fillStyle = '#000'; g.beginPath(); g.arc(p[0], p[1], q, 0, TAU); g.fill(); } };
-  const by = ey + (W ? 16.8 : 15);
-  for (const p of f.pierce || []) { if (p === 'nose') ball(11, ny + 7, 1.1); if (p === 'septum') { ball(-3, ny - 0.8, 1.1); ball(3, ny - 0.8, 1.1); ball(0, ny - 2, 1.1); } if (p === 'lip') { ball(-9, hl - 0.6, 1.2); ball(9, hl - 0.6, 1.2); } if (p === 'lip1') ball(0, hl - 1.4, 1.2); if (p === 'brow') { ball(42, by + 6.5, 1.1); ball(44, by - 1.5, 1.1); } if (p === 'bridge') { ball(-7, ey + 6, 1.1); ball(7, ey + 6, 1.1); } }
-  const mot = (name, x, y, r, col, rot = 0) => { const p = U(x, y), q = r * ppx; for (const g of [c, m]) { g.save(); g.translate(...p); g.rotate(rot); g.scale(q, q); const l = g === c ? css(col, 0.86) : 'rgba(0,0,0,.9)'; MOTIF[name](g, { a: l, b: l, d: g === c ? css(SKIN_REF) : '#fff', l: g === c ? css(SKIN_REF) : '#fff', r: rng(3) }); g.restore(); } };
+  const ball = (x, y, r) => { const p = U(x, y), q = r * ppx; for (const g of [c, m]) { if (g === c) { softG(c, x, y - 0.7, r * 2, r * 2, deep, 0.5); const G = c.createRadialGradient(p[0] - q * 0.4, p[1] - q * 0.4, 0, p[0], p[1], q); G.addColorStop(0, '#fff'); G.addColorStop(0.5, '#b4b7bf'); G.addColorStop(1, '#3a3b42'); c.fillStyle = G; } else m.fillStyle = '#000'; g.beginPath(); g.arc(p[0], p[1], q, 0, TAU); g.fill(); } };
+  const by = W ? 38 : 36.5;
+  for (const p of f.pierce || []) { if (p === 'nose') ball(12.5, -17, 1); if (p === 'septum') { ball(-3, -25.5, 1); ball(3, -25.5, 1); } if (p === 'lip') { ball(-9, -60.5, 1.1); ball(9, -60.5, 1.1); } if (p === 'lip1') ball(0, -61.5, 1.1); if (p === 'brow') { ball(42, by + 6, 1); ball(44, by - 2.5, 1); } if (p === 'bridge') { ball(-7, 21, 1); ball(7, 21, 1); } }
+  const mot = (name, x, y, r, col, rot = 0) => { const p = U(x, y), q = r * ppx; for (const g of [c, m]) { g.save(); g.translate(...p); g.rotate(rot); g.scale(q, q); const l = g === c ? css(col, 0.8) : 'rgba(0,0,0,.85)'; MOTIF[name](g, { a: l, b: l, d: g === c ? css(SKIN_REF) : '#fff', l: g === c ? css(SKIN_REF) : '#fff', r: rng(3) }); g.restore(); } };
   for (const [name, x, y, r, col, rot] of f.ink || []) mot(name, x, y, r, col || [38, 40, 48], rot);
-  if (f.freckles) for (let i = 0; i < 90; i++) { const x = (R() - 0.5) * 84, y = -1 + (R() - 0.5) * 24 - Math.abs(x) * 0.08; soft(x, y, 0.95, 0.95, [156, 92, 64], 0.35 + 0.4 * R()); }
-  if (f.mole) soft(f.mole[0], f.mole[1], 1.4, 1.4, [58, 34, 32], 1);
+  if (f.freckles) for (let i = 0; i < 170; i++) { const x = (R() + R() - 1) * 52, y = -8 + (R() + R() - 1) * 24 - Math.abs(x) * 0.08, r = 0.45 + R() * 0.7; soft(x, y, r, r, [164, 100, 70], (0.2 + 0.4 * R()) * f.freckles); }
+  if (f.mole) soft(f.mole[0], f.mole[1], 1.3, 1.3, [70, 42, 36], 0.95);
   // crying: red round the eyes and the nose, wet tracks down the cheeks
-  if (f.tears) both((s) => { soft(s * ex, ey - 8, 17, 7, [210, 84, 84], 0.42 * f.tears); soft(s * ex, ey + 9, 15, 5, [210, 96, 92], 0.26 * f.tears); soft(s * 7, ny + 5, 8, 7, [216, 90, 84], 0.32 * f.tears); c.lineCap = 'round'; for (const [x, l, a] of [[4, 36, 0.6], [-7, 22, 0.42]]) { const P = [[s * (ex + x), ey - O.l - 1], [s * (ex + x + 1.4), ey - 15], [s * (ex + x + 0.6), ey - 26], [s * (ex + x - 1.6), ey - l - 8]]; c.strokeStyle = css(deep, 0.2 * a * f.tears); c.lineWidth = 3 * ppx; curve(c, P); c.stroke(); c.strokeStyle = css([255, 250, 244], a * f.tears); c.lineWidth = 1.2 * ppx; curve(c, P); c.stroke(); } });
-  // the ears' inside
-  both((s) => { const u = headU(s * 1.72) * S, v = headV(1.609) * S; c.fillStyle = css(sh, 0.3); c.beginPath(); c.ellipse(u, v, S * 0.008, S * 0.045, 0, 0, TAU); c.fill(); });
+  if (f.tears) both((s) => { soft(s * ex, 11, 17, 7, [210, 84, 84], 0.42 * f.tears); soft(s * ex, 28, 15, 5, [210, 96, 92], 0.26 * f.tears); soft(s * 8, -20, 8, 7, [216, 90, 84], 0.32 * f.tears); c.lineCap = 'round'; for (const [x, l, a] of [[4, 36, 0.6], [-7, 22, 0.42]]) { const P = [[s * (ex + x), 14], [s * (ex + x + 1.4), 4], [s * (ex + x + 0.6), -8], [s * (ex + x - 1.6), 12 - l]]; c.strokeStyle = css(deep, 0.2 * a * f.tears); c.lineWidth = 3 * ppx; curve(c, P); c.stroke(); c.strokeStyle = css([255, 250, 244], a * f.tears); c.lineWidth = 1.2 * ppx; curve(c, P); c.stroke(); } });
 
   // ---- the small pictures below: eyeball, lashes, teeth, the dark of the mouth, the edge of the lids
-  const box = (t) => TILE[t].map((v) => v * S), fill = (t, col) => { const [x, y, w, h] = box(t); c.fillStyle = col; c.fillRect(x, y, w, h); }, cut = mk(S, S).getContext('2d', { willReadFrequently: true });
-  m.fillStyle = '#000'; m.fillRect(0, S * FACE_H + 1, S, S); c.fillStyle = css(SKIN_REF); c.fillRect(0, S * FACE_H + 1, S, S);
-  { const [x, y, w, h] = box('eye'), q = w / (2 * EYE_R), G = c.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w * 0.52); c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); G.addColorStop(0, css([236, 231, 228])); G.addColorStop(0.5, css([230, 222, 218])); G.addColorStop(0.72, css([214, 190, 184])); G.addColorStop(1, css([176, 128, 122])); c.fillStyle = G; c.fillRect(x, y, w, h); ballPic([x + w / 2, y + h / 2], q, q, O.u * 1.05); c.restore(); }
-  fill('teeth', css([222, 214, 202])); { const [x, y, w, h] = box('teeth'); for (let i = 0; i <= 10; i++) { c.fillStyle = css([120, 90, 84], 0.5); c.fillRect(x + (w * i) / 10 - S * 0.0008, y, S * 0.0016, h); } const G = c.createLinearGradient(0, y, 0, y + h * 0.4); G.addColorStop(0, css([150, 70, 70])); G.addColorStop(1, css([150, 70, 70], 0)); c.fillStyle = G; c.fillRect(x, y, w, h * 0.4); }
-  fill('dark', css([44, 15, 18])); fill('tongue', css([170, 84, 84])); fill('rim', css(mixc([226, 160, 150], lash > 0.8 || sha > 0.8 ? DK : [226, 160, 150], 0.7))); { const [x, y, w, h] = box('rim'); c.fillStyle = css(mixc([120, 70, 66], DK, 0.4 + 0.5 * lash)); c.fillRect(x, y, w, h * 0.5); }
-  cut.fillStyle = '#000'; for (const [t, n, a0, len, wd] of [['lash', 26, 0.55 + 0.45 * lash, 0.35 + 0.65 * lash, 0.55 + 0.6 * lash], ['lash2', 15, 0.5 * lash, 0.3 + 0.5 * lash, 0.4]]) {
-    const [x, y, w, h] = box(t); c.fillStyle = css(DK); c.fillRect(x, y, w, h); cut.strokeStyle = '#000'; cut.lineCap = 'round'; if (a0 < 0.2) continue;
-    for (let i = 0; i < n; i++) { const u = (i + 0.5 + (R() - 0.5) * 0.5) / n, l = h * len * (0.75 + 0.35 * R()) * (0.6 + 0.5 * u), X = x + u * w; cut.lineWidth = Math.max(1, S * 0.0042 * wd); cut.beginPath(); cut.moveTo(X, y + h); cut.quadraticCurveTo(X + (u - 0.3) * w * 0.02, y + h - l * 0.6, X + (u - 0.35) * w * 0.07, y + h - l); cut.stroke(); }
-    if (t === 'lash') cut.fillRect(x, y + h * 0.94, w, h * 0.06);
+  const box = (t) => TILE[t].map((v) => v * S), fillT = (t, col) => { const [x, y, w, H] = box(t); c.fillStyle = col; c.fillRect(x, y, w, H); }, cut = mk(S, S).getContext('2d', { willReadFrequently: true });
+  m.fillStyle = '#000'; m.fillRect(0, S * FACE_H + 1, S, S); c.fillStyle = css(SKIN_REF); c.fillRect(0, S * FACE_H + 1, S, S); if (h) { h.fillStyle = '#808080'; h.fillRect(0, S * FACE_H, S, S); }
+  { const [x, y, w, H] = box('eye'), q = w / (2 * EYE_R), G = c.createRadialGradient(x + w / 2, y + H / 2, 0, x + w / 2, y + H / 2, w * 0.5); c.save(); c.beginPath(); c.rect(x, y, w, H); c.clip(); G.addColorStop(0, css([208, 199, 192])); G.addColorStop(0.42, css([204, 192, 184])); G.addColorStop(0.7, css([190, 160, 150])); G.addColorStop(1, css([186, 136, 126])); c.fillStyle = G; c.fillRect(x, y, w, H);
+    if (fine) for (let i = 0; i < 26; i++) { let a = R() * TAU, r = w * 0.5; c.strokeStyle = css([190, 74, 70], 0.1 + 0.16 * R() + 0.2 * tired); c.lineWidth = 0.5 + R() * 0.6; c.beginPath(); c.moveTo(x + w / 2 + Math.cos(a) * r, y + H / 2 + Math.sin(a) * r); while (r > w * (0.24 + 0.12 * R())) { r -= w * 0.03; a += (R() - 0.5) * 0.16; c.lineTo(x + w / 2 + Math.cos(a) * r, y + H / 2 + Math.sin(a) * r); } c.stroke(); } ballPic([x + w / 2, y + H / 2], q, q, 0); c.restore(); }
+  fillT('teeth', css([214, 204, 188])); { const [x, y, w, H] = box('teeth'); for (let i = 0; i <= 14; i++) { c.fillStyle = css([120, 90, 84], 0.4); c.fillRect(x + (w * i) / 14 - S * 0.0006, y, S * 0.0012, H); } const G = c.createLinearGradient(0, y, 0, y + H * 0.4); G.addColorStop(0, css([160, 76, 74])); G.addColorStop(1, css([160, 76, 74], 0)); c.fillStyle = G; c.fillRect(x, y, w, H * 0.4); }
+  fillT('dark', css([62, 22, 24])); fillT('tongue', css([172, 90, 88])); { const [x, y, w, H] = box('rim'), k = lash > 0.8 ? 0.7 : 0, G = c.createLinearGradient(0, y, 0, y + H); G.addColorStop(0, css([150, 74, 70])); G.addColorStop(0.7, css(mixc([206, 132, 122], DK, k))); G.addColorStop(1, css(mixc([198, 128, 112], DK, 0.25 + 0.5 * lash))); c.fillStyle = G; c.fillRect(x, y, w, H); }
+  cut.fillStyle = '#000'; for (const [t, n, len, wd] of [['lash', 46, 0.62 + 0.38 * lash, 0.5 + 0.5 * lash], ['lash2', 30, 0.34 + 0.4 * lash, 0.34]]) {
+    const [x, y, w, H] = box(t); c.fillStyle = css(DK); c.fillRect(x, y, w, H); cut.strokeStyle = '#000'; cut.lineCap = 'round';
+    for (let i = 0; i < n; i++) { const u = (i + 0.5 + (R() - 0.5) * 0.8) / n, l = H * len * (0.6 + 0.45 * R()) * (0.7 + 0.35 * u), X = x + u * w, k = (R() - 0.5) * w * 0.02; for (let q = 0; q < 6; q++) { const a = q / 6, b = (q + 1) / 6; cut.lineWidth = Math.max(0.5, S * 0.0026 * wd * (1 - a * 0.8)); cut.beginPath(); cut.moveTo(X + k * a * a, y + H - l * a); cut.lineTo(X + k * b * b, y + H - l * b); cut.stroke(); } }
   }
-  return skinPass(c, m, S, 0.3, f.tint, 1, cut);
+  const o = skinPass(c, m, S, 0.4, f.tint, 1, cut);
+  if (h) o.nrm = bump(h.getImageData(0, 0, S, S).data, S, 2.2);
+  return o;
+}
+// a picture of slopes from a picture of heights
+function bump(d, S, k) {
+  const o = new Uint8Array(S * S * 4), H = (x, y) => d[(Math.min(S - 1, Math.max(0, y)) * S + Math.min(S - 1, Math.max(0, x))) * 4] / 255;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4, a = (H(x - 1, y) - H(x + 1, y)) * k, b = (H(x, y + 1) - H(x, y - 1)) * k, l = 1 / Math.hypot(a, b, 1); o[i] = 127.5 + 127.5 * a * l; o[i + 1] = 127.5 + 127.5 * b * l; o[i + 2] = 127.5 + 127.5 * l; o[i + 3] = 255; }
+  return o;
 }
 // grain and unevenness; tint: bake a skin colour in (the player) instead of leaving it to alpha
 // face: 1 = the head's picture, whose sides are stretched: no grain there
@@ -242,18 +224,26 @@ export function paintHair(S) {
   // ---- short hair
   const Q = S / 4; A.fillStyle = 'rgb(132,132,132)'; A.fillRect(0, 0, Q, S);
   P.save(); P.beginPath(); P.rect(0, 0, Q, S); P.clip(); A.save(); A.beginPath(); A.rect(0, 0, Q, S); A.clip(); P.lineCap = A.lineCap = 'round';
-  for (let i = 0; i < 15000; i++) { const x = R() * Q, y = R() * S, l = (14 + 22 * R()) * k, an = (R() - 0.5) * 0.7 + 0.35 * Math.sin(x * 0.02 / k), L = 70 + 120 * R(), r = 128 + 127 * R(), w = (1.5 + 1.3 * R()) * k; for (const [c, st] of [[P, `rgb(${L | 0},${R() < 0.2 ? 150 : 0},0)`], [A, `rgb(${r | 0},${r | 0},${r | 0})`]]) { c.strokeStyle = st; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(an) * l, y + Math.cos(an) * l); c.stroke(); } }
+  for (let i = 0; i < 26000; i++) { const x = R() * Q, y = R() * S, l = (14 + 26 * R()) * k, an = (R() - 0.5) * 0.6 + 0.35 * Math.sin(x * 0.02 / k), L = 84 + 70 * R(), r = 110 + 145 * R(), w = (0.8 + 0.7 * R()) * k; for (const [c, st] of [[P, `rgb(${L | 0},${R() < 0.2 ? 150 : 0},0)`], [A, `rgb(${r | 0},${r | 0},${r | 0})`]]) { c.strokeStyle = st; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(an) * l, y + Math.cos(an) * l); c.stroke(); } }
   P.restore(); A.restore();
-  // ---- the locks. n: strands, tufts they gather in, loose: how early the ends part, thin: width
-  const K = [[120, 2, 0.12, 1.25], [110, 3, 0.18, 1.25], [80, 3, 0.24, 1.3], [80, 2, 0.34, 1.25], [10, 4, 0.3, 1.1], [140, 7, 0.03, 1.2]], W = S / 8;
-  K.forEach(([n, tufts, loose, thin], q) => {
-    const x0 = Q + q * W, T = []; for (let i = 0; i < tufts; i++) T.push([(i + 0.5 + 0.5 * (R() - 0.5)) / tufts, 1 - loose * R() * 1.1, R(), R() < 0.3 ? 1 : 0]);
+  // ---- the locks. n: strands, tufts they gather in, loose: how early the ends part, thin: width,
+  // end: where the shortest ends. Strands are finer than a pixel and thin out towards the edges and
+  // the tips, so a lock has no outline of its own
+  const K = [[250, 3, 0.2, 1, 0.72], [230, 4, 0.3, 1, 0.6], [140, 3, 0.34, 1, 0.5], [90, 3, 0.45, 0.95, 0.4], [9, 9, 0.2, 0.9, 0.5], [270, 6, 0.05, 1, 0.92]], W = S / 8;
+  K.forEach(([n, tufts, loose, thin, end0], q) => {
+    const x0 = Q + q * W, T = []; for (let i = 0; i < tufts; i++) T.push([(i + 0.5 + 0.6 * (R() - 0.5)) / tufts, 1 - loose * R(), R(), R() < 0.25 ? 1 : 0]);
     P.save(); P.beginPath(); P.rect(x0, 0, W, S); P.clip(); A.save(); A.beginPath(); A.rect(x0, 0, W, S); A.clip(); P.lineCap = A.lineCap = 'round';
+    // under the strands their middle colour, so that nothing pale shows between them
+    P.fillStyle = 'rgb(112,0,0)'; P.fillRect(x0, 0, W, S);
     for (let i = 0; i < n; i++) {
-      const u = q === 4 ? R() : (i + R()) / n, t = T.reduce((a, b) => (Math.abs(b[0] - u) < Math.abs(a[0] - u) ? b : a)), end = clamp01(t[1] - loose * 0.7 * Math.pow(R(), 1.6)) * 0.99, gather = q === 5 ? 0.12 : 0.72 + 0.24 * R(), ph = t[2] * 6, am = 0.02 + 0.02 * R();
-      const X = (v) => { const e = Math.pow(v, 1.7) * gather; return x0 + W * (0.06 + 0.88 * clamp01(u + (t[0] - u) * e + (q === 5 ? 0.25 : 1) * am * Math.sin(v * 4.6 + ph) * v)); };
-      const lum = 96 + 74 * Math.pow(R(), 1.2) + 26 * Math.sin(u * 19 + q * 2) - 22 * t[2], st = t[3] || R() < 0.1 ? 170 + 80 * R() : 0, w0 = (q === 4 ? 2.2 : 2.6 + 2.4 * R()) * k * thin, m = 26;
-      for (let j = 0; j < m; j++) { const v0 = j / m * end, v1 = (j + 1) / m * end, w = w0 * (q === 5 ? 1 : 1 - 0.72 * Math.pow(j / m, 2.6)); for (const [c, s] of [[P, `rgb(${(lum * (0.8 + 0.2 * Math.min(1, v0 * 5))) | 0},${st | 0},0)`], [A, '#fff']]) { c.strokeStyle = s; c.lineWidth = Math.max(0.9, c === P ? w * 1.15 : w); c.beginPath(); c.moveTo(X(v0), v0 * S); c.lineTo(X(v1), v1 * S + 0.5); c.stroke(); } }
+      const g = (R() + R() + R()) / 3, u = q === 4 ? 0.12 + 0.76 * R() : q === 5 ? lerp(0.03, 0.97, (i + R()) / n) : lerp(0.02, 0.98, lerp(g, (i + R()) / n, 0.62)), t = T.reduce((a, b) => (Math.abs(b[0] - u) < Math.abs(a[0] - u) ? b : a)), end = Math.min(0.995, lerp(end0, 1, Math.pow(R(), q === 5 ? 1 : 0.55)) * lerp(1, t[1], 0.5)), gather = q === 5 ? 0.1 : 0.45 + 0.4 * R(), ph = t[2] * 6, am = (0.012 + 0.03 * R()) * (R() < 0.5 ? 1 : -1);
+      const X = (v) => { const e = Math.pow(v, 1.9) * gather; return x0 + W * clamp01(u + (t[0] - u) * e + am * Math.sin(v * 3.4 + ph) * v); };
+      const lum = 118 + 24 * (R() - 0.5) + 9 * Math.sin(u * 11 + q * 2) + 10 * (t[2] - 0.5) + (R() < 0.05 ? 24 : 0), st = t[3] || R() < 0.08 ? 150 + 90 * R() : 0, w0 = (0.85 + 0.75 * R()) * k * thin * (q === 4 ? 1.2 : 1), m = 24;
+      for (let j = 0; j < m; j++) {
+        const v0 = j / m * end, v1 = (j + 1) / m * end, tip = Math.min(1, (1 - j / m) * 3.2), w = w0 * lerp(0.45, 1, tip);
+        P.strokeStyle = `rgb(${(lum * (0.84 + 0.16 * Math.min(1, v0 * 4))) | 0},${st | 0},0)`; P.lineWidth = Math.max(0.8, w * 1.4); P.beginPath(); P.moveTo(X(v0), v0 * S); P.lineTo(X(v1), v1 * S + 0.5); P.stroke();
+        A.strokeStyle = `rgba(255,255,255,${lerp(0.35, 1, tip)})`; A.lineWidth = Math.max(0.7, w); A.beginPath(); A.moveTo(X(v0), v0 * S); A.lineTo(X(v1), v1 * S + 0.5); A.stroke();
+      }
     }
     P.restore(); A.restore();
   });
@@ -275,8 +265,9 @@ export const FACES = [
   { sex: 0, eye: 1, lash: 0.7, shadow: [[30, 24, 30], 0.7], pierce: ['lip', 'nose'], brow: [2, 0.5] }, { sex: 0, eye: 2, blush: 0.15, brow: [2.4, 0.5], mole: [-22, -8] }, { sex: 0, eye: 0, stubble: 0.9, brow: [3.4, -0.6], age: 0.35 }, { sex: 0, eye: 3, age: 1, stubble: 0.35, brow: [2.6, -1.5], browCol: '77706a' },
 ].map((f, i) => { // everybody has bones of their own
   const R = rng(911 + i * 37), v = (k) => +((R() + R() - 1) * k).toFixed(2), W = f.sex;
-  return { seed: i + 3, shape: { cheek: 0.2 + v(0.5), hollow: (W ? -0.1 : 0.2) + v(0.7), jaw: (W ? -0.2 : 0.05) + v(0.45), point: Math.max(0, 0.15 + v(0.4)), nose: v(0.22), noseW: v(0.35) - (W ? 0.08 : 0), tip: v(0.5), hump: Math.max(0, v(0.9)), long: v(0.5), tilt: v(0.9), eyeD: v(0.45), chin: v(0.5), brow: v(0.7), fat: Math.max(0, v(0.6)) }, ...f };
+  const eu = f.freckles ? 0.8 : Math.max(0, Math.min(0.55, 0.17 + v(0.38)));
+  return { seed: i + 3, from: [1 - eu, eu, 0], shape: { cheek: 0.2 + v(0.5), hollow: (W ? -0.1 : 0.2) + v(0.7), jaw: (W ? -0.2 : 0.05) + v(0.45), point: Math.max(0, 0.15 + v(0.4)), nose: v(0.22), noseW: v(0.35) - (W ? 0.08 : 0), tip: v(0.5), hump: Math.max(0, v(0.9)), long: v(0.5), tilt: v(0.9), eyeD: v(0.45), chin: v(0.5), brow: v(0.7), fat: Math.max(0, v(0.6)) }, ...f };
 });
 // the player: pale, dark round the eyes, ink and metal
-export const PLAYER_FACE = { sex: 0, seed: 77, shape: { cheek: 0.4, hollow: 0.3, jaw: -0.22, point: 0.25, nose: -0.06, noseW: -0.14, tip: 0.15, eyeD: -0.25, tilt: 0.45, brow: -0.2, long: -0.1 }, eye: 1, size: 1.1, lash: 0.5, iris: [74, 98, 108], shadow: [[44, 30, 38], 0.34], lip: [[176, 92, 90], 0.55], full: 1.06, brow: [2.3, 0.2], browCol: '3e241c', pierce: ['nose', 'lip'], ink: [['cross', 41, -6, 4.2]], mole: [22, -26], blush: 0.1, tired: 0.3, tint: 'e6c2ae' };
+export const PLAYER_FACE = { sex: 0, seed: 77, from: [0.62, 0.38, 0], shape: { cheek: 0.4, hollow: 0.3, jaw: -0.22, point: 0.25, nose: -0.06, noseW: -0.14, tip: 0.15, eyeD: -0.25, tilt: 0.45, brow: -0.2, long: -0.1 }, eye: 1, size: 1.1, lash: 0.5, iris: [74, 98, 108], shadow: [[44, 30, 38], 0.34], lip: [[176, 92, 90], 0.55], full: 1.06, brow: [2.3, 0.2], browCol: '3e241c', pierce: ['nose', 'lip'], ink: [['cross', 41, -6, 4.2]], mole: [22, -26], blush: 0.1, tired: 0.3, tint: 'e6c2ae' };
 void spike; void lum;

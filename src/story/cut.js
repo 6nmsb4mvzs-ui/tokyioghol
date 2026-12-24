@@ -11,6 +11,7 @@ import { HELP } from '../world/npc/moves.js';
 import { makeSet, makeHeld, isFlat, lay, makeBlanket, inkMesh } from './props.js';
 import { ROOMS, makeRoom } from './rooms.js';
 import './sets2.js';
+import { Ride, RIDE_SHOTS } from './ride.js';
 import { U } from '../gfx/materials.js';
 
 const { sin, cos, PI, max, min, abs, hypot, atan2, exp } = Math, RAD = PI / 180;
@@ -93,6 +94,7 @@ export class Director {
   at(id) {
     const p = STAGE_OF(id); if (!p) throw new Error('no place ' + id); if (p.W) return p.W; const I = this.g.interiors, col = this.g.collision; let W;
     if (p.home) { const h = this.g.city.home, v = I.resolve(h.v.id), e = h.entrance.approach; W = { v, x: (v.box.x0 + v.box.x1) / 2, y: v.box.y0, z: (v.box.z0 + v.box.z1) / 2, yaw: 0, gx: e.x, gz: e.z, gy: e.y, auto: 1 }; }
+    else if (p.ride) { const q = p.park ? this.at(p.park) : { x: p.drive.from[0], z: p.drive.from[1], y: 0 }; W = { ride: 1, studio: 'ride', x: 0, y: 0, z: 0, yaw: 0, gx: q.x, gz: q.z, gy: q.y, out: 0 }; }
     else if (p.studio) { const v = this.venue(p.by), e = v.approach; W = { studio: p.studio, x: e.x, y: min(e.y - 14, -9) - (p.deep || 0), /* (well below the level of the sea) */ z: e.z, yaw: 0, gx: e.x, gz: e.z, gy: e.y || 0, out: e.yaw + PI }; }
     else if (p.room) { const v = this.venue(p.room), e = v.approach; W = { v, x: p.x, y: v.box.y0, z: p.z, yaw: p.yaw, gx: e.x, gz: e.z, gy: e.y }; }
     else if (p.door) { const v = this.venue(p.door), e = v.approach, o = p.out || 0.15, y = e.yaw + PI, sd = p.side || 0; W = { x: e.x + sin(y) * o + cos(y) * sd, z: e.z + cos(y) * o - sin(y) * sd, y: e.y || 0, yaw: y, dv: v, door: 1 }; const gy = col.groundAt(W.x, W.z, W.y + 0.6); if (isFinite(gy) && abs(gy - W.y) < 0.7) W.y = gy; }
@@ -116,7 +118,7 @@ export class Director {
   // the things and people of a scene, in the world before it begins (one walks up to them)
   // opt: how the room is today (rooms.js); another one of the same place is built anew
   open(id, form, who, key = id, opt = null) {
-    const h = this.g.tod.hours, sig = STAGE_OF(id).studio ? JSON.stringify(opt || {}) + (h > 6 && h < 17.4 ? 'd' : h > 4.4 && h < 19 ? 'e' : 'n') : ''; let T = this.stages.get(key); if (T && sig !== T.sig) { this.close(key); T = null; } if (T) { T.t0 = this.g.storyT || 0; return T; } const W = this.at(id), p = W.p, g = this.g;
+    const h = this.g.tod.hours, sig = STAGE_OF(id).ride ? 'ride' : STAGE_OF(id).studio ? JSON.stringify(opt || {}) + (h > 6 && h < 17.4 ? 'd' : h > 4.4 && h < 19 ? 'e' : 'n') : ''; let T = this.stages.get(key); if (T && sig !== T.sig) { this.close(key); T = null; } if (T) { T.t0 = this.g.storyT || 0; return T; } const W = this.at(id), p = W.p, g = this.g;
     if (W.v) { g.interiors.ensure(W.v); if (W.auto) this.autospot(W); else { let y = 1e9; const y0 = W.v.box.y0; for (const [x, z] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) { const gy = g.collision.groundAt(W.x + x, W.z + z, y0 + 1.0); if (isFinite(gy) && abs(gy - y0) < 0.8) y = min(y, gy); } if (y < 1e8) W.y = y; } }
     T = { key, id, W, p, form, sig, solid: [], t0: g.storyT || 0, who: who.slice(), kits: [], foc: {}, lights: [], meshes: [], spots: [] };
     // nobody has parked where the scene is
@@ -127,7 +129,7 @@ export class Director {
       for (const L of k.lights) { _a.set(L.x, L.y, L.z).applyMatrix4(k.g.matrixWorld); L.q = light(_a.x, _a.y, _a.z, L.c, L.i, L.range); T.lights.push(L.q); } if (k.solid) T.solid = T.solid.concat(k.solid.map((b) => [b[0] + x, b[1] + x, b[2] + z, b[3] + z, b[4]])); if (k.size) { T.size = k.size; T.high = k.high; } if (k.door) T.door = k.door;
       k.g.traverse((m) => { if (m.isMesh && !m.isSkinnedMesh && !(m.material && m.material.transparent)) T.meshes.push(m); }); return k;
     };
-    if (W.studio) add(W.studio, { ...(p.o || {}), ...(opt || {}) }); for (const s of p.set || []) add(...s);
+    if (W.ride) { T.ride = new Ride(this, T, opt || {}); T.ride.home(); } else if (W.studio) add(W.studio, { ...(p.o || {}), ...(opt || {}) }); for (const s of p.set || []) add(...s);
     // somewhere to sit where the scene sits and the place has nothing
     const has = (k) => (p.set || []).some((s) => s[0] === k); if ((form === 'bench' || form === 'benchside') && !has('bench')) add('bench', {}); if (form === 'curb' && !has('slab')) add('slab', {}, 0, -0.08);
     if (p.view === undefined && !W.studio && !W.v) { const K = p.lamp || ['#ffd0a0', 2.2], a = this.w(W, -1.5, 2.1, 2.9, _a); T.key1 = light(a.x, a.y, a.z, K[0], K[1], 8); T.key1.k = K[1]; const b = this.w(W, 1.9, -1.2, 3.0, _a); T.key2 = light(b.x, b.y, b.z, '#8fb0ff', 1.3, 7); T.key2.k = 1.3; T.lights.push(T.key1, T.key2); }
@@ -153,12 +155,12 @@ export class Director {
     a.place(p.x, y, p.z, W.yaw + m[2]); a.baseY = y; a.seatH = m[3]; a.T = T; a.v = 0; a.path = null;
   }
   close(key) {
-    const T = this.stages.get(key); if (!T) return; this.solid(T, false); this.stages.delete(key); for (const k of T.kits) { k.g.removeFromParent(); k.g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+    const T = this.stages.get(key); if (!T) return; if (T.ride) T.ride.close(); this.solid(T, false); this.stages.delete(key); for (const k of T.kits) { k.g.removeFromParent(); k.g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
     for (const id of T.who) { const a = this.actors.get(id); if (a && a.T === T) this.off(a); } for (const s of T.spots) this.g.traffic.removeSpot(s); if (this.stage === T) this.stage = null;
   }
   off(a) { a.show(false); a.shift = 0; a.clear(); this.fiddle(a, false); this.hold2(a, null); }
   // what changes in a room: @prop lid 1
-  prop(n, v, in_) { const T = this.stage || in_; if (T) for (const k of T.kits) if (k.prop) k.prop(n, v); }
+  prop(n, v, in_) { const T = this.stage || in_; if (T && T.ride) T.ride.prop(n, v); if (T) for (const k of T.kits) if (k.prop) k.prop(n, v); }
   closeAll() { for (const k of [...this.stages.keys()]) this.close(k); }
 
   // ---------------------------------------------------------------- a scene begins and ends
@@ -176,7 +178,7 @@ export class Director {
     if (!q) return; M.x = q.x; M.z = q.z; M.yaw = q.yaw; M.u = M.w = M.r = 0; M.lights = false; const A = M.S.wheel, b = col.baseHeight(q.x, q.z) + 1.5, yf = col.groundAt(q.x + sin(q.yaw) * A.zf, q.z + cos(q.yaw) * A.zf, b), yr = col.groundAt(q.x + sin(q.yaw) * A.zr, q.z + cos(q.yaw) * A.zr, b); M.y = yr - (yf - yr) * A.zr / (A.zf - A.zr); M.pitch = M.pitchG = -atan2(yf - yr, A.zf - A.zr); M.roll = M.rollG = 0; M.place(); T.spotGen++;
   }
   begin(T, form, who) {
-    const g = this.g, P = g.player; this.stage = T; if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
+    const g = this.g, P = g.player; this.stage = T; if (T.ride) T.ride.home(); if (form) { const keep = T.form === form && T.who.join() === who.join() && who.every((id) => { const a = this.get(id), m = T.marks[id]; if (!a || !m || a.T !== T) return !a; const q = this.w(T.W, m[0], m[1], 0, _a); return !a.path && hypot(a.x - q.x, a.z - q.z) < 0.9; }); if (!keep) this.people(T, form, who); }
     if (g.interiors.seated) g.interiors.standUp(P); if (g.street.standUp && P.seat && P.seat.street) g.street.standUp(); if (P.seat) P.seat = null; if (g.traffic.drive) g.traffic.leave();
     const W = T.W, m = T.marks.kai, p = this.w(W, m[0], m[1], 0, _a); if (!W.studio && !W.v) this.carAside(W);
     // the player's own place in the world: on the mark (a stage under the ground: by its door)
@@ -187,13 +189,14 @@ export class Director {
     this.room(W);
     const K = this.kai(); this.put(K, T, m); K.clear(); K.take('stand', { snap: true }); K.show(true); K.lookAt = null; K.mood = ''; K.eyes = null;
     if (!this.on) { this.keepFov = g.camera.fov; this.vw = P.view = P.view || { yaw: P.yaw, pitch: P.pitch, dist: P.dist }; }
+    P.aboard = g.traffic.aboard = T.ride || null;
     this.on = true; for (const q of this.stages.values()) this.solid(q, false); this.S = null; this.side = 0; P.script = { dx: 0, dz: 0, len: 0 }; P.shot = this; document.body.classList.add('cut'); this.snapNext = true; g.rnd.fadeLights(1); this.clearT = 0;
     if (form === 'ledgelean') { const o = this.get(who[0]); K.take('ledge', { snap: true }); o.take('ledge', { snap: true }); K.also('hug', o); o.also('lean', K); K.snap(); o.snap(); }
     if (form === 'side' || form === 'rail' || form === 'ledge' || form === 'ledgelean' || form === 'window') for (const a of this.cast()) a.away = true; else for (const a of this.cast()) a.away = false;
   }
   room(W) { const I = this.g.interiors; if (!W.v) return; if (W.v.k !== undefined) W.v = I.resolve(W.v.id) || W.v; if (!I.open.has(W.v)) I.ensure(W.v); }
   end() {
-    const g = this.g, P = g.player; if (!this.on) return; this.on = false; for (const q of this.stages.values()) this.solid(q, true); this.S = null; P.script = null; if (P.shot === this) P.shot = null; if (P.view === this.vw) P.view = null; this.vw = null; document.body.classList.remove('cut'); g.camera.up.set(0, 1, 0); g.camera.fov = this.keepFov || g.settings.fov; g.camera.updateProjectionMatrix(); this.tw.length = 0; this.fill.i = 0.001;
+    const g = this.g, P = g.player; if (!this.on) return; this.on = false; P.aboard = g.traffic.aboard = null; for (const q of this.stages.values()) if (q.ride) { q.ride.leave(this.actors.get('kai')); q.ride.go = 1; q.ride.eng = 1; } for (const q of this.stages.values()) this.solid(q, true); this.S = null; P.script = null; if (P.shot === this) P.shot = null; if (P.view === this.vw) P.view = null; this.vw = null; document.body.classList.remove('cut'); g.camera.up.set(0, 1, 0); g.camera.fov = this.keepFov || g.settings.fov; g.camera.updateProjectionMatrix(); this.tw.length = 0; this.fill.i = 0.001;
     this.pack(false); const K = this.actors.get('kai'); if (K) { K.clear(); this.hold2(K, null); K.fig.mats.head.map = K.fig.mats.head.emissiveMap = K.fig.open; } for (const w of this.walkers) w.show(false); this.walkers.length = 0; g.player.char.root.visible = true;
   }
   back() { return false; }
@@ -274,7 +277,7 @@ export class Director {
 
   // ---------------------------------------------------------------- who looks at whom
   speak(id, on, o = {}) {
-    const a = this.actors.get(id); if (!a) return; a.talking = on; a.quiet = !!o.quiet; if (!on) { a.mouth = 0; return; } if (o.mood !== undefined && !a.crying) a.mood = o.mood;
+    const a = this.actors.get(id); if (!a) return; a.talking = on; a.quiet = !!o.quiet; if (!on) { a.mouth = 0; a.act.hush(); return; } if (o.text) { const m = o.mood !== undefined ? o.mood : a.mood; a.act.say(o.text, o.dur || 2, { quiet: a.quiet, sad: m === 'sad' || m === 'cry' || m === 'numb' }); for (const b of this.cast()) if (b !== a) b.act.hear(o.text, o.dur || 2); } if (o.mood !== undefined && !a.crying) a.mood = o.mood;
     const L = this.cast(), last = this.lastSp && this.lastSp !== a && !this.lastSp.gone ? this.lastSp : null, to = last && L.includes(last) ? last : L.find((b) => b !== a && b.id === 'kai') || L.find((b) => b !== a); if (this.on) { a.lookAt = a.keepLook || to || null; for (const b of L) if (b !== a) b.lookAt = b.keepLook || a; } this.lastSp = a; this.quietT = 0;
   }
 
@@ -290,7 +293,7 @@ export class Director {
     this.snapNext = false; for (let i = 0; i < 4; i++) for (const a of L) if (!a.gone && !a.path) a.update(0.12, this.t);
     // a car that waits beside the scene would stand before the lens: between two pictures it drives on
     if (!T.W.studio) { const V = this.g.traffic; for (let i = V.cars.length - 1; i >= 0; i--) { const c = V.cars[i]; if (c !== V.mine && c.v < 1.6 && hypot(c.x - T.W.x, c.z - T.W.z) < 11) V.removeCar(i); } }
-    const f = SHOTS[k] || SHOTS.wide; let S = null; try { S = f(this, T, s, n, L); } catch (e) { console.error('shot', s.k, e); } if (!S) S = SHOTS.wide(this, T, s, n, L) || this.last(T, L);
+    const f = (T.ride && (RIDE_SHOTS[k] || RIDE_SHOTS.two)) || SHOTS[k] || SHOTS.wide; let S = null; try { S = f(this, T, s, n, L); } catch (e) { console.error('shot', s.k, e); } if (!S) S = (T.ride ? RIDE_SHOTS.two : SHOTS.wide)(this, T, s, n, L) || this.last(T, L);
     S.t = 0; S.k = s.k; S.d = s.d || 4; S.lamp = s.lamp; if (this.S && this.S.hide) this.S.hide.root.visible = true; if (S.hide) S.hide.root.visible = false; this.S = S; this.aim = null; this.film(0.0001);
   }
   // when nothing is free: from the front, wherever that is
@@ -321,29 +324,33 @@ export class Director {
   faceDir(a, o) { a.byName.head.getWorldQuaternion(_q); return o.set(0, 0, 1).applyQuaternion(_q); }
   // ---------------------------------------------------------------- every frame
   update(dt, t) {
-    this.t = t; const g = this.g; if (this.on) { this.pack(true); this.quietT = (this.quietT || 0) + dt; if (this.quietT > 2.6) { for (const a of this.cast()) if (!a.talking) a.lookAt = a.keepLook || (a.away ? null : a.lookAt); } }
+    this.t = t; const g = this.g; this.home(); if (this.on) { this.pack(true); this.quietT = (this.quietT || 0) + dt; if (this.quietT > 2.6) { for (const a of this.cast()) if (!a.talking) a.lookAt = a.keepLook || (a.away ? null : a.lookAt); } }
     for (let i = this.tw.length - 1; i >= 0; i--) { const w = this.tw[i]; w.t += dt; const k = smooth(min(1, w.t / w.T)); w.a.x = w.x0 + (w.x - w.x0) * k; w.a.z = w.z0 + (w.z - w.z0) * k; if (k >= 1) this.tw.splice(i, 1); }
     for (const T of this.stages.values()) for (const k of T.kits) { k.tick(t); if (k.live) for (const L of k.live) L.q.i = max(0.001, L.i * (L.k ?? 1)); if (k.glowP) k.glowP.q.i = max(0.001, k.glowP.i); }
-    for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
+    for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
     for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (isFlat(e.kind)) lay(e);
     for (const T of this.stages.values()) { const nk = U.uNight.value; if (T.key1) { T.key1.i = max(0.001, T.key1.k * nk); T.key2.i = max(0.001, T.key2.k * nk); } }
     if (this.on) {
       const c = g.player.char; if (c.umb) c.umb.visible = false; if (c.board && this.stage) c.board.visible = false; g.player.speed = 0;
       // nobody walks through the picture
-      if ((this.clearT -= dt) <= 0) { this.clearT = 0.3; this.room(this.stage.W); const W = this.stage.W, R = this.stage.p.crowd || 4.6; for (const p of [...g.people.people]) if (!p.gone && abs(p.y - W.y) < 2.4 && hypot(p.x - W.x, p.z - W.z) < R) g.people.remove(p); }
-      if (this.S) { this.film(dt); this.lens(g.camera); }
+      if ((this.clearT -= dt) <= 0) { this.clearT = 0.3; this.room(this.stage.W); const W = this.stage.W, R = this.stage.ride ? 0 : this.stage.p.crowd || 4.6; for (const p of [...g.people.people]) if (!p.gone && abs(p.y - W.y) < 2.4 && hypot(p.x - W.x, p.z - W.z) < R) g.people.remove(p); }
+      if (this.S) this.film(dt);
     }
+    for (const T of this.stages.values()) if (T.ride) T.ride.sync(dt);
+    if (this.on && this.S) { const R = this.stage.ride; if (R) { const P = g.player, c = R.car; P.pos.set(c.x, c.y + 0.02, c.z); P.vel.set(0, 0, 0); P.vy = 0; } this.lens(g.camera); }
   }
+  // (a scene in a car is played in the frame of the car: ride.js)
+  home() { for (const T of this.stages.values()) if (T.ride) T.ride.home(); }
   // 1 when what a picture shows by day lies in the shade of a house (or under clouds)
   shade(S) {
-    if (S.sh === undefined) { const d = this.g.tod.sunDir, a = this.aim, c = this.g.collision; S.sh = d.y < 0.05 ? 0.5 : c.cast(a.x, a.y + 0.1, a.z, d.x, d.y, d.z, 60, 0) < 60 ? 1 : this.g.weather.overcast * 0.6; } return S.sh;
+    if (S.sh === undefined) { const R = this.stage && this.stage.ride, d = this.g.tod.sunDir, a = R ? R.out(this.aim, v3(0, 0, 0)) : this.aim, c = this.g.collision; S.sh = d.y < 0.05 ? 0.5 : c.cast(a.x, a.y + 0.1, a.z, d.x, d.y, d.z, 60, 0) < 60 ? 1 : this.g.weather.overcast * 0.6; } return S.sh;
   }
   // the lamps of the open stages, for the renderer
-  activeLights() { const L = []; for (const T of this.stages.values()) for (const l of T.lights) if (l.i > 0.01) L.push(l); if (this.on && this.fill.i > 0.01) L.push(this.fill); return L; }
+  activeLights() { const L = [], R = this.on && this.stage && this.stage.ride; for (const T of this.stages.values()) { for (const l of T.lights) if (l.i > 0.01) L.push(l); if (T.ride) T.ride.lights(L, U.uNight.value); } if (this.on && this.fill.i > 0.01) { if (R) { R.out(_a.copy(this.fill)); L.push(Object.assign(this.fill2 || (this.fill2 = {}), this.fill, { x: _a.x, y: _a.y, z: _a.z })); } else L.push(this.fill); } return L; }
   // from player.updateCamera: true while the scene has the camera (it is moved in update(), once
   // everybody stands as they will be drawn)
   hold(dt, cam) { if (!this.on) return false; if (this.S) this.lens(cam); return true; }
-  lens(cam) { cam.up.copy(this.S.up || UP); cam.position.copy(this.pos); cam.quaternion.copy(this.q); if (abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); } }
+  lens(cam) { cam.up.copy(this.S.up || UP); cam.position.copy(this.pos); cam.quaternion.copy(this.q); if (abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); } const R = this.stage && this.stage.ride; if (R) R.lens(cam); }
   film(dt) {
     const S = this.S; S.t += dt; const t = S.t, p = S.pos(t), a = S.aim(t); if (!this.aim) this.aim = a.clone(); else this.aim.lerp(a, damp(S.follow || 3, dt)); this.pos.copy(p);
     // breath of the hand that holds it

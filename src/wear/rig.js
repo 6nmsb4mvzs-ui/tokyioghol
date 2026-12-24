@@ -42,13 +42,15 @@ export const BONE_DEF = [
 export const EXTRA_DEF = [-1, 1].flatMap((sd) => {
   const s = sd < 0 ? 'L' : 'R', x = SHX * sd, H = HAND, p = (o, d, w) => HP(x, sd, o, d, w), F = (n, f) => [[n + 1 + s, 'hand' + s, ...p(-2.5, H.MCP[f], H.C[f])], [n + 2 + s, n + 1 + s, ...p(-3, H.PIP[f], H.C[f])], [n + 3 + s, n + 2 + s, ...p(-3.8, H.DIP[f], H.C[f])]];
   return [F('i', 0)[2], ...F('m', 1), ...F('r', 2), ...F('p', 3), ['t3' + s, 't2' + s, ...p(...H.TH[2])]];
-}).concat([['hairF', 'head', 0, 1.69, 0.06], ['hairL', 'head', -0.074, 1.625, -0.01], ['hairR', 'head', 0.074, 1.625, -0.01], ['hairB', 'head', 0, 1.625, -0.085], ['hairL2', 'hairL', -0.082, 1.49, 0.0], ['hairR2', 'hairR', 0.082, 1.49, 0.0], ['hairB2', 'hairB', 0, 1.49, -0.09]]);
+}).concat([['hairF', 'head', 0, 1.69, 0.06], ['hairL', 'head', -0.074, 1.625, -0.01], ['hairR', 'head', 0.074, 1.625, -0.01], ['hairB', 'head', 0, 1.625, -0.085], ['hairL2', 'hairL', -0.082, 1.49, 0.0], ['hairR2', 'hairR', 0.082, 1.49, 0.0], ['hairB2', 'hairB', 0, 1.49, -0.09],
+  // the eyeballs; everybody's own place is set with the face (player/figure.js)
+  ['eyeL', 'head', -0.0295, 1.62, 0.0576], ['eyeR', 'head', 0.0295, 1.62, 0.0576]]);
 export const BONES = BONE_DEF.map((b) => b[0]);
 export const NB = BONES.length;
 export const BI = {};
 BONES.forEach((n, i) => { BI[n] = i; });
 const ALL = BONES.concat(EXTRA_DEF.map((b) => b[0])); ALL.forEach((n, i) => { BI[n] = i; });
-export const CORE = ALL.map((n, i) => (i < NB ? i : /^hair/.test(n) ? BI.hair : BI[(n[0] === 'i' ? 'i2' : n[0] === 't' ? 't2' : n[1] === '1' ? 'f1' : 'f2') + n[2]]));
+export const CORE = ALL.map((n, i) => (i < NB ? i : /^hair/.test(n) ? BI.hair : /^eye/.test(n) ? BI.head : BI[(n[0] === 'i' ? 'i2' : n[0] === 't' ? 't2' : n[1] === '1' ? 'f1' : 'f2') + n[2]]));
 export const PARENT = BONE_DEF.map((b) => (b[1] ? BI[b[1]] : -1));
 export const REST = BONE_DEF.map((b) => [b[2], b[3], b[4]]);
 
@@ -176,7 +178,7 @@ const FT = [table([[1.56, 1, 1], [1.535, 1.04, 1.02], [1.5, 1.04, 1.0], [1.47, 1
   table([[1.56, 1, 1], [1.535, 1.02, 1.01], [1.5, 1.0, 0.98], [1.47, 0.96, 0.92], [1.43, 0.89, 0.87], [1.4, 0.885, 0.86], [1.3, 0.87, 0.85], [1.2, 0.845, 0.83], [1.1, 0.83, 0.82], [1.0, 0.845, 0.82], [0.9, 0.865, 0.82], [0.75, 0.875, 0.84], [0.4, 0.9, 0.88]])];
 const FA = [table([[1.44, 0.8], [1.3, 0.78], [1.1, 0.83], [0.95, 0.86], [0.86, 0.93], [0.8, 0.95]]), table([[1.44, 0.78], [1.3, 0.77], [1.1, 0.83], [0.95, 0.87], [0.86, 0.94], [0.8, 0.96]])];
 const FL = [table([[0.9, 0.84], [0.7, 0.83], [0.47, 0.84], [0.3, 0.84], [0.14, 0.88], [0.09, 0.96]]), table([[0.9, 0.84], [0.7, 0.82], [0.47, 0.84], [0.3, 0.84], [0.14, 0.88], [0.09, 0.96]])];
-const GROUP = ALL.map((n) => { const s = n.endsWith('L') ? -1 : n.endsWith('R') ? 1 : 0; return s && !/^(cl|hair)/.test(n) ? (/^(th|sh|ft|to)[LR]/.test(n) ? 2 : 1) * s : 0; });
+const GROUP = ALL.map((n) => { const s = n.endsWith('L') ? -1 : n.endsWith('R') ? 1 : 0; return s && !/^(cl|hair|eye)/.test(n) ? (/^(th|sh|ft|to)[LR]/.test(n) ? 2 : 1) * s : 0; });
 const ft = [], fa = [], fl = [];
 // P: points, SI / SW: four bones per point; changes P
 export function fit(sex, P, SI, SW) {

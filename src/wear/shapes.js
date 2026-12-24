@@ -12,6 +12,7 @@ import { Mesher, cross, norm, add, scl, sub, mix } from './mesh.js';
 import { TAU, TORSO, ARM, LEG, clamp01, lerp, sstep, ringPt, torsoW, byHeight } from './rig.js';
 import { ZONE, ARM_CUT, LEG_CUT, torso, arm, legs, upper, sole, rows, skirtW, wob, crease, openA, footX, footW, interp } from './surf.js';
 import { headPoint, buildBody, FEAT } from './body.js';
+import { crownOf } from './head.js';
 import { foldHeight, sleeveFolds, torsoFolds, legFolds, reliefTorso } from './folds.js';
 import { JEWELS, buildJewel, buildHardware, jewelFlags, setMaker, wrapOf } from './jewel.js';
 import { JT, tileAt, setTile } from './metal.js';
@@ -456,7 +457,7 @@ function dome(M, q, sex, o) {
   const n = o.n || (q ? 12 : 4), nc = q ? 36 : 12;
   M.grid(n, nc, (i, j) => {
     const s = i / n, a = -Math.PI + (j / nc) * TAU, c = Math.cos(a), rim = lerp(o.back, o.front, (1 + c) / 2), y = lerp(rim, o.top, Math.sin(s * Math.PI / 2));
-    let p = headPoint(sex, a, rim + (y - rim) * ((sex ? 1.7315 : 1.7365) - rim) / (o.top - rim), 0);
+    let p = headPoint(sex, a, rim + (y - rim) * (crownOf(sex) - 0.0008 - rim) / (o.top - rim), 0);
     if (c > 0 && p[1] < 1.66) p = [p[0], p[1], Math.min(p[2], 0.09)];
     const out = o.out(s, a), k = s > 0.97 ? 0 : 1, cx = 0, cz = -0.014, l = Math.hypot(p[0] - cx, p[2] - cz) || 1;
     p = [p[0] + (p[0] / l) * out * k, y + (o.up ? o.up(s, a) : 0), p[2] + ((p[2] - cz) / l) * out * k];
@@ -487,13 +488,15 @@ function buildAcc(M, sex, q, c, r, flags = '') {
     const n = q ? 5 : 2, nc = q ? 36 : 12;
     for (const f of q ? [0, 1] : [0]) M.grid(n, nc, (i, j) => { const v = i / n, a = -Math.PI + (j / nc) * TAU, y = lerp(1.648, 1.672, (1 + Math.cos(a)) / 2) + dy, b = headPoint(sex, a, Math.max(y, 1.64), 0.016 + 0.05 * v), w = q ? 0.004 * Math.sin(a * 5 + 1) * v : 0; return { p: [b[0], y + 0.004 - 0.042 * v + w - f * 0.0025, Math.min(b[2], 0.15)], uv: uv(j / nc, 0.62 + 0.36 * v), w: HW, part: ZONE.extra }; }, { dir: [0, f ? -1 : 1, 0] });
   } else if (id === 'glasses' || id === 'goggle') {
-    const g = id === 'goggle', n = q ? 14 : 6, y = FEAT[sex].eye - 0.0015, H = g ? 0.021 : 0.0155;
-    // just clear of the brows and the cheeks, straight across the bridge of the nose
-    const zAt = (a) => { let z = -1; const A = Math.max(0.3, Math.abs(a)); for (const e of [-0.9, -0.45, 0, 0.45, 0.9]) z = Math.max(z, headPoint(sex, A, y + H * e, 0)[2]); return z + (g ? 0.011 : 0.007) + (0.3 - Math.min(0.3, Math.abs(a))) * 0.02; };
+    const g = id === 'goggle', n = q ? 14 : 6, F = FEAT[sex], y = F.eye - (g ? 0.0015 : 0.0015), H = g ? 0.021 : 0.024, A1 = 0.98;
+    // just clear of the lashes, the brows and the cheeks, a little round; it sits on the nose
+    const front = Math.max(...[0.3, 0.42, 0.55, 0.68].map((a) => Math.max(...[-0.8, -0.3, 0.3, 0.8].map((e) => headPoint(sex, a, y + H * e, 0)[2] + 0.055 * a * a)))) + (g ? 0.013 : 0.0115), xw = headPoint(sex, A1, y, 0.002, 0)[0], zAt = (x) => front - 0.0115 * (x / xw) ** 2;
     // one wrapped shield; the shape of the lenses is painted (cut out of it)
-    M.grid(q ? 4 : 2, n, (i, j) => { const u = j / n, v = i / (q ? 4 : 2), a = lerp(-0.86, 0.86, u), b = headPoint(sex, a, y, 0.002, 0); return { p: [b[0], y + H * (1 - 2 * v), zAt(a) - 0.002 * v], uv: uv(u, 0.7 * v), w: HW, part: ZONE.extra }; }, { dir: [0, 0, 1] });
-    for (const sd of [-1, 1]) M.grid(1, q ? 6 : 2, (i, j) => { const u = j / (q ? 6 : 2), a = lerp(0.86, 1.95, u), b = headPoint(sex, a, y, 0.0045); if (u === 0) b[2] = zAt(0.86); return { p: [sd * (b[0] + 0.002), y + (g ? 0.0095 : 0.0035) * (1 - 2 * i) + 0.004 - 0.004 * u, b[2]], uv: uv(0.05 + 0.9 * u, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { dir: [sd, 0, 0.2] });
-    if (g) { const nc = q ? 24 : 8; M.grid(1, nc, (i, j) => { const a = lerp(0.86, TAU - 0.86, j / nc), b = headPoint(sex, a > Math.PI ? a - TAU : a, y + 0.01, 0.011); return { p: [b[0], y + 0.004 + (i ? -0.011 : 0.011) + 0.012 * (1 - Math.cos(a)) * 0.5, b[2]], uv: uv(j / nc, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { ref: [0, y, 0] }); }
+    M.grid(q ? 4 : 2, n, (i, j) => { const u = j / n, v = i / (q ? 4 : 2), x = lerp(-xw, xw, u); return { p: [x, y + H * (1 - 2 * v), zAt(x) - 0.004 * v], uv: uv(u, 0.7 * v), w: HW, part: ZONE.extra }; }, { dir: [0, 0, 1] });
+    // the arms: straight back to the ears and over them
+    const er = F.ear, ax = Math.max(er[0] - 0.004, headPoint(sex, 1.35, y + 0.006, 0.002, 0)[0]);
+    for (const sd of [-1, 1]) M.grid(1, q ? 8 : 2, (i, j) => { const u = j / (q ? 8 : 2), z = lerp(zAt(xw), er[2] - 0.016, u), k = headPoint(sex, 1.2, y + 0.005, 0.0025, 0)[0], x = Math.max(lerp(xw, ax, Math.min(1, u * 1.3)), u > 0.15 && u < 0.9 ? Math.min(k, ax + 0.004) : 0), h = g ? 0.0095 : lerp(0.0032, 0.0021, u); return { p: [sd * x, y + 0.0085 + h * (1 - 2 * i) + (er[1] + 0.014 - y - 0.0085) * sstep(0.2, 0.8, u) - 0.016 * sstep(0.86, 1, u), z], uv: uv(0.05 + 0.9 * u, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { dir: [sd, 0, 0.2] });
+    if (g) { const nc = q ? 24 : 8; M.grid(1, nc, (i, j) => { const a = lerp(A1, TAU - A1, j / nc), b = headPoint(sex, a > Math.PI ? a - TAU : a, y + 0.01, 0.011); return { p: [b[0], y + 0.004 + (i ? -0.011 : 0.011) + 0.012 * (1 - Math.cos(a)) * 0.5, b[2]], uv: uv(j / nc, 0.76 + 0.2 * i), w: HW, part: ZONE.extra }; }, { ref: [0, y, 0] }); }
   } else if (id === 'scarf') {
     const n = q ? 10 : 4, nc = q ? 30 : 10;
     for (const [y0, rr, f] of [[1.492, 0.082, 0.032], [1.462, 0.09, 0.03]]) M.grid(n, nc, (i, j) => { const a = -Math.PI + (j / nc) * TAU, ph = (i / n) * TAU, rad = rr + f * Math.cos(ph) * 0.75 + (q ? 0.004 * wob(a * 4, ph * 2, 3) : 0); return { p: [Math.sin(a) * rad * 0.98, y0 + Math.sin(ph) * f + 0.01 * Math.cos(a) * -1, -0.008 + Math.cos(a) * rad], uv: uv(j / nc, 0.45 * (i / n)), w: [['neck', 0.6], ['chest', 0.4]], part: ZONE.extra }; }, { ref: null, refRow: null, dir: null });

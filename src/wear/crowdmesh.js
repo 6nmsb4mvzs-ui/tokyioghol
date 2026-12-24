@@ -27,7 +27,7 @@ function underHood(m) {
 // a jaw that opens, and hands with five fingers. The second set of points holds the way the lids go,
 // the second normals the way the jaw goes
 function buildFace(i) {
-  const f = FACES[i], M = new Mesher(); useFace(f); buildHead(M, f.sex, 1, (u, v) => [u, v], ZONE.head, true); useFace(null);
+  const f = FACES[i], M = new Mesher(); useFace(f); buildHead(M, f.sex, 1, (u, v) => [u, v], { head: ZONE.head, neck: ZONE.neck }, true, null); useFace(null);
   for (const sd of [-1, 1]) hand(M, f.sex, sd, 1, SKIN_UV.hand, 0, false, f.nail);
   const m = M.finish(f.sex), N = new Float32Array(m.n * 3); return { ...m, move: [m.morph.blink || N, m.morph.jaw || N.slice()] };
 }

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BONE_DEF, EXTRA_DEF } from '../wear/rig.js';
 import { buildBody, buildCut, buildHoodUp, buildHair, CUTS, SLOTS, geoFlags, drawn, ZONE } from '../wear/index.js';
 import { paint } from '../wear/painter.js';
-import { MORPHS, useFace } from '../wear/head.js';
+import { MORPHS, useFace, headOf } from '../wear/head.js';
 import { fingers } from '../wear/fingers.js';
 import { sstep, lerp } from '../wear/rig.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
@@ -66,6 +66,14 @@ const NIGHT_EDGE = `#ifdef USE_EMISSIVEMAP
   float nEdge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
   totalEmissiveRadiance = totalEmissiveRadiance.r * (diffuseColor.rgb + vec3(0.085, 0.078, 0.115) * (0.35 + 2.0 * nEdge * nEdge));
 #endif`;
+// what makes an eye look alive: the bright part of the surroundings mirrored in it, high up and to
+// one side, and a fainter one from below. It moves over the eye as the eye turns
+const EYE_SHINE = `#include <lights_fragment_end>
+  if (eyeK > 0.5) {
+    vec3 eR = reflect(-geometryViewDir, normalize(vNormal)), eL = irradiance * RECIPROCAL_PI + reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.06));
+    float e1 = smoothstep(0.968, 0.985, dot(eR, normalize(vec3(-0.27, 0.40, 0.87)))), e2 = smoothstep(0.86, 0.99, dot(eR, normalize(vec3(0.5, -0.35, 0.8))));
+    reflectedLight.directSpecular += min(eL, vec3(2.4)) * (0.55 * e1 + 0.05 * e2);
+  }`;
 // one kind of material for everything on the body, so the city compiles one program: cloth is
 // cut out by alpha and darker on its inside; the picture glows faintly at night. Where a picture
 // with metal in it (metalness 1) has an alpha round 0.8, it shines like polished metal.
@@ -74,9 +82,10 @@ export function clothMaterial(o = {}) {
   m.normalScale.set(0.8, -0.8);
   m.onBeforeCompile = (s) => {
     s.uniforms.uSkin = m.userData.skin || (m.userData.skin = { value: 0 });
-    s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin;'), 'uSkin')
-      .replace('#include <color_fragment>', '#ifdef USE_COLOR\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.55, 1.05, 1.2)), uSkin);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.5;')
-      .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(roughnessFactor, 0.3, mK);')
+    s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin; float skK = 0.0, eyeK = 0.0;'), 'skK')
+      .replace('#include <color_fragment>', '#ifdef USE_COLOR\n eyeK = step(1.5, uSkin) * step(vMapUv.x, 0.2) * step(0.8, vMapUv.y); skK = min(uSkin, 1.0) * (1.0 - eyeK);\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.72, 1.0, 1.08)), skK);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.68;')
+      .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(mix(roughnessFactor, 0.3, mK), 0.16, eyeK);')
+      .replace('#include <lights_fragment_end>', EYE_SHINE)
       .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
   m.customProgramCacheKey = () => 'cloth';
@@ -84,12 +93,13 @@ export function clothMaterial(o = {}) {
 }
 
 // hair: thin cards cut out softly, the same light on both sides, a shine that runs across the strands
-export function hairMaterial() {
-  const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 });
+// soft: a second drawing over the first one with only the thin edges and tips, half see-through
+export function hairMaterial(soft) {
+  const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, ...(soft ? { alphaTest: 0.03, transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: 0.5, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 });
   m.onBeforeCompile = (s) => {
     s.fragmentShader = hairLight(s.fragmentShader, '1.0')
       .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.rgb *= vColor.r;')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); hairT = strandDir(normal); hairC = diffuseColor.rgb;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); { vec3 hv = normalize(vViewPosition); normal = normalize(normal + hv * max(0.0, 0.3 - dot(normal, hv))); } hairT = strandDir(normal); hairC = diffuseColor.rgb;')
       .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
   m.customProgramCacheKey = () => 'hair';
@@ -101,23 +111,27 @@ export class Figure {
     this.g = group; this.sk = skeleton; this.o = o; this.q = o.q ?? 1; this.S = o.S || 1024;
     this.wear = {}; this.meshes = []; this.near = []; this.pics = new Map(); this.jobs = 0; this.glow = 0; this.fp = false; this.lift = 0; this.tris = 0;
     this.body = buildBody(o.sex, this.q, (a, b) => [a, b], o.face); this.B = Object.fromEntries(skeleton.bones.map((b) => [b.name, b])); this.life = new Life(this); this.swing = new Swing(this);
-    this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide }), hand: clothMaterial({ roughness: 0.58, side: THREE.FrontSide }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide }), hair: hairMaterial() };
-    for (const k of ['skin', 'hand', 'head']) this.mats[k].userData.skin = { value: 1 };
+    this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide }), hand: clothMaterial({ roughness: 0.58, side: THREE.FrontSide }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide }), hair: hairMaterial(), soft: hairMaterial(1) };
+    for (const k of ['skin', 'hand', 'head']) this.mats[k].userData.skin = { value: k === 'head' ? 2 : 1 };
 
-    const put = (m, r) => { m.map = m.emissiveMap = tex(r.data, r.S, true); m.needsUpdate = true; };
+    // the eyeballs turn round their own middles, which lie somewhere else in every face
+    { const H = headOf(o.face), HB = BONE_DEF.find((b) => b[0] === 'head'); for (const [n, i, s] of [['eyeR', 0, 1], ['eyeL', 1, -1]]) { const b = this.B[n], c = H.ball[i].C, x = (s * c[0]) / 1000, y = c[1] / 1000 + 1.6, z = c[2] / 1000; b.position.set(x - HB[2], y - HB[3], z - HB[4]); b.updateMatrix(); skeleton.boneInverses[skeleton.bones.indexOf(b)].makeTranslation(-x, -y, -z); } }
+    const put = (m, r) => { m.map = m.emissiveMap = tex(r.data, r.S, true); if (r.nrm) { m.normalMap = tex(r.nrm, r.S, false); m.normalScale.set(0.6, -0.6); } m.needsUpdate = true; };
     this.ready = Promise.all([
-      this.job({ t: 'face', f: o.face, S: 1024 }).then((r) => { put(this.mats.head, r); this.open = this.mats.head.map; }),
+      this.job({ t: 'face', f: this.paintOf(o.face), S: 1024 }).then((r) => { put(this.mats.head, r); this.open = this.mats.head.map; }),
       this.job({ t: 'hand', sex: o.sex, S: 1024, o: { tint: o.face.tint, age: o.face.age, ...o.skin } }).then((r) => put(this.mats.hand, r)),
       this.job({ t: 'skin', sex: o.sex, S: 1024, o: { tint: o.face.tint, ...o.skin } }).then((r) => put(this.mats.skin, r)),
       this.hairPic(),
     ]);
   }
+  // the face with the shade of this person's hair on the scalp
+  paintOf(f) { const c = this.o.hair[1]; return { ...f, scalp: f.scalp ?? (typeof c === 'string' && this.o.hair[0] !== 'buzz' && this.o.hair[0] !== 'recede' ? c.replace('#', '') : '') }; }
   // the painter gives strand brightness and a mask for a second colour: mixed with the colours here
   hairPic() {
     const o = this.o; return this.job({ t: 'hair', S: 1024 }).then((r) => {
       const d = r.data, c1 = new THREE.Color(o.hair[1]), c2 = new THREE.Color(o.hair[2] || o.hair[1]), srgb = (c) => { const h = c.getHex(); return [h >> 16, (h >> 8) & 255, h & 255].map((v) => v / 255); }, q1 = srgb(c1), q2 = srgb(c2), two = o.hair[2] ? 1 : 0;
       for (let i = 0; i < d.length; i += 4) { const L = d[i] * 1.75, s = (d[i + 1] / 255) * two; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, L * lerp(q1[j], q2[j], s) + 7); }
-      const m = this.mats.hair; m.map = m.emissiveMap = tex(d, r.S, true); m.needsUpdate = true;
+      const T = tex(d, r.S, true); for (const m of [this.mats.hair, this.mats.soft]) { m.map = m.emissiveMap = T; m.needsUpdate = true; }
     });
   }
   job(j) { this.jobs++; return paint(j, 2).finally(() => { this.jobs--; }); }
@@ -154,6 +168,7 @@ export class Figure {
     this.headM = this.add(geometry(this.body, 0, ZONE.head), this.mats.head, 'head');
     const flat = !!this.wear.hat || up; if (!this.hairM || this.hairFlat !== flat) { this.hairM = buildHair(this.o.hair[0], sex, q, flat); this.hairFlat = flat; }
     this.add(geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0), this.mats.hair, 'head');
+    if (q === 1) { const m = this.add(this.meshes[this.meshes.length - 1].geometry, this.mats.soft, 'head'); m.castShadow = false; m.renderOrder = 1; }
     const jobs = [];
     for (const l of L) {
       if (l.slot === 'belt' && long && l.c.kind !== 'jewel') continue;
@@ -246,12 +261,13 @@ export class Life {
     // lids: down in 70 ms, up in 160
     this.bt -= dt; if (this.bt < 0) { this.bl = 0; this.bt = Math.random() < 0.16 ? 0.3 : 1.7 + Math.random() * 4.2; } this.bl += dt; const b = this.bl < 0.07 ? this.bl / 0.07 : this.bl < 0.11 ? 1 : cl(1 - (this.bl - 0.11) / 0.16, 0, 1), lid = Math.max(this.shutI || 0, this.eyes === 'shut' ? 1 : this.eyes === 'half' ? 0.55 : 0); this.lid = ease(this.lid || 0, lid, Math.min(1, dt * 5));
     // glances: the eyes jump, rest, and jump again
-    this.jump -= dt; if (this.jump < 0) { const wide = steady ? 0.13 : 0.5; this.jump = 0.35 + Math.random() * (steady ? 1.6 : 2.6); this.aim[0] = (Math.random() - 0.5) * 2 * wide; this.aim[1] = (Math.random() - 0.55) * wide; if (!steady && Math.random() < 0.35) this.aim[0] = this.aim[1] = 0; if (!steady && Math.abs(this.aim[0]) > 0.36 && this.bl > 0.5 && Math.random() < 0.5) this.bl = 0; }
+    this.jump -= dt; if (this.jump < 0) { const wide = steady ? 0.1 : 0.55, q = Math.random(); this.jump = 0.25 + Math.random() * (steady ? 1.3 : 2.6); if (steady) { this.aim[0] = q < 0.4 ? -wide : q < 0.75 ? wide : (Math.random() - 0.5) * wide; this.aim[1] = q < 0.75 ? 0.02 : -0.19; } else { this.aim[0] = (Math.random() - 0.5) * 2 * wide; this.aim[1] = (Math.random() - 0.62) * wide; } if (!steady && Math.random() < 0.3) this.aim[0] = this.aim[1] = 0; if (!steady && Math.abs(this.aim[0]) > 0.36 && this.bl > 0.5 && Math.random() < 0.5) this.bl = 0; }
     const jk = Math.min(1, dt * 26); for (let i = 0; i < 2; i++) this.gaze[i] = ease(this.gaze[i], cl(this.look[i] + this.aim[i], -1, 1), jk);
     const wob = Math.sin(t * 0.7 + s) * 0.5 + Math.sin(t * 1.63 + s * 2.1) * 0.5, sy = Math.sin(t * 9.1 + s) * 0.5 + Math.sin(t * 13.7 + s * 3) * 0.5;
-    for (const k of MORPHS) { let v = M[k] || 0; if (k === 'browUp') v += 0.05 * wob + talk * (0.12 + 0.2 * Math.max(0, wob)); else if (k === 'smile') v += 0.03 * wob; else if (k === 'squint') v += 0.05 * Math.max(0, wob); if (k === 'blink' || k === 'jaw' || k === 'pucker' || k === 'lookX' || k === 'lookY') continue; W[k] = ease(W[k], v, slow); }
-    this.droop = ease(this.droop || 0, M.blink || 0, slow); W.blink = Math.max(b * (1 - m * 0.2), this.lid, this.droop + (this.gaze[1] < 0 ? -this.gaze[1] * 0.28 : 0));
-    this.jawM = ease(this.jawM || 0, M.jaw || 0, slow); W.jaw = cl(this.jawM + (this.jawI || 0) + m * (0.52 + 0.16 * sy), 0, 1); this.pk = ease(this.pk, m > 0.05 ? cl(0.22 + 0.55 * sy, 0, 0.7) * talk : 0, Math.min(1, dt * 14)); W.pucker = this.pk; W.lookX = this.gaze[0]; W.lookY = this.gaze[1];
+    for (const k of MORPHS) { let v = M[k] || 0; if (k === 'browUp') v += 0.05 * wob + talk * (0.12 + 0.2 * Math.max(0, wob)); else if (k === 'smile') v += 0.03 * wob; else if (k === 'squint') v += 0.05 * Math.max(0, wob); if (k === 'blink' || k === 'jaw' || k === 'pucker' || k === 'arc') continue; W[k] = ease(W[k], v, slow); }
+    this.droop = ease(this.droop || 0, M.blink || 0, slow); W.blink = Math.max(b * (1 - m * 0.2), this.lid, this.droop + 0.035 * (1 + Math.sin(t * 0.31 + s * 4)) + (this.gaze[1] < 0 ? -this.gaze[1] * 0.42 : 0)); if (this.gaze[1] > 0.15) W.wide = Math.max(W.wide, (this.gaze[1] - 0.15) * 0.8);
+    this.jawM = ease(this.jawM || 0, M.jaw || 0, slow); W.jaw = cl(this.jawM + (this.jawI || 0) + m * (0.52 + 0.16 * sy), 0, 1); this.pk = ease(this.pk, m > 0.05 ? cl(0.22 + 0.55 * sy, 0, 0.7) * talk : 0, Math.min(1, dt * 14)); W.pucker = this.pk; W.arc = 4 * W.blink * (1 - W.blink);
+    { const { eyeL, eyeR } = this.fig.B, x = -this.gaze[1] * 0.3, y = this.gaze[0] * 0.42, v = this.near || 0; if (eyeL) { eyeL.rotation.set(x, y + v, 0); eyeR.rotation.set(x, y - v, 0); } }
     if (f && f.morphTargetInfluences) for (let i = 0; i < MORPHS.length; i++) f.morphTargetInfluences[i] = W[MORPHS[i]];
   }
 }

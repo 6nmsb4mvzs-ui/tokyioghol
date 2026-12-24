@@ -228,7 +228,7 @@ export class Audio {
     // (aboard a train or bus the street comes through the car's windows and walls)
     // (in a car with the doors shut: through its cabin, much more so in the cabin view)
     const tk = g.transit ? g.transit.indoorK * 0.75 : 0;
-    const ck = g.traffic ? g.traffic.indoorK * (g.player.fp ? 0.62 : 0.22) : 0;
+    const ck = g.traffic ? g.traffic.indoorK * (g.player.fp || g.player.aboard ? 0.62 : 0.22) : 0;
     // (headphones on: the street dulled under the music)
     const hk = g.player.anim.items.hp.w * 0.5, ok = Math.max(ik, tk, ck, hk);
     this.outF.frequency.setTargetAtTime(mufF(ok), now, 0.12);

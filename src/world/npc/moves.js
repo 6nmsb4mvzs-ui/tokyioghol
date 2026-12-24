@@ -25,7 +25,7 @@ const reach = (i, w, x, y, z, px, py, pz, t, hx, hz, g) => { MK.trunk(MK.oy, MK.
 const bend = (k, x, y, z, w) => MK.addV(k, x, y, z, w);
 const foot = (i, w, x, y, z, p = 0, yaw = 0, toe = 1) => { const f = MK.F[i]; f[0] = lerp(f[0], x, w); f[1] = lerp(f[1], y, w); f[2] = lerp(f[2], z, w); f[3] = lerp(f[3], p, w); f[4] = lerp(f[4], yaw, w); f[5] = lerp(f[5], toe, w); };
 const hips = (w, x, y, z) => { MK.ox = lerp(MK.ox, x, w); MK.oy = lerp(MK.oy, y, w); MK.oz = lerp(MK.oz, z, w); };
-const straight = (w) => { for (let i = 0; i < 15; i++) MK.V[i] *= 1 - w; };
+const straight = (w) => { const b = MK.base; for (let i = 0; i < 15; i++) MK.V[i] = b ? b[i] + (MK.V[i] - b[i]) * (1 - w) : MK.V[i] * (1 - w); };
 const hop = (h, w) => { MK.oy += h * w; MK.F[0][1] += h * w; MK.F[1][1] += h * w; };
 // knees bent, feet apart
 const low = (d, wide, w) => { MK.oy -= d * w; MK.F[0][0] -= wide * w; MK.F[1][0] += wide * w; };

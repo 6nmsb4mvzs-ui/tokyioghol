@@ -164,14 +164,14 @@ export class Player {
       if (Math.abs(r) > 1.75) this.yaw = f + Math.PI + Math.sign(r) * 1.75;
     }
     const Bd = this.anim.board, I = this.anim.items, SK = this.sk;
-    if (this.car) {
+    if (this.car || this.aboard) {
       // at the wheel (the traffic system moves the car and seats the driver): look round
       if (I.held || I.busy) I.stowNow();
       this.auto = null;
       this.vel.set(0, 0, 0); this.vy = 0; this.speed = 0; this.moving = false; this.grounded = true;
       this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;
       this.animate(dt, 0);
-      if (this.fp) this.updateCamera(dt, camera); else this.driveCamera(dt, camera);
+      if (this.fp || this.aboard) this.updateCamera(dt, camera); else this.driveCamera(dt, camera);
       return;
     }
     this.hardT = Math.max(0, this.hardT - dt);
@@ -295,7 +295,7 @@ export class Player {
   }
   // ran into somebody at v m/s (npc/system.js): a stumble that takes the speed, or down with them
   ranInto(q, v) {
-    if (this.fall || this.car || this.seat || this.script) return; const A = this.anim; if (this.sk.on) { this.sk.v *= 0.45; this.hardT = 0.2; return; }
+    if (this.fall || this.car || this.aboard || this.seat || this.script) return; const A = this.anim; if (this.sk.on) { this.sk.v *= 0.45; this.hardT = 0.2; return; }
     if (v < 2.6) { A.knock('nudge', 0.5); return; }
     const down = v > 7.5 ? 0.3 : v > 5 ? 0.1 : 0; if (Math.random() < down && this.grounded && this.inWater <= 0 && this.where !== 'transit') { if (A.items.held || A.items.meal.on || A.items.look.on) A.items.stowNow(); A.gear.stopPhone(true); if (A.gear.smoking) A.gear.stopSmoke(A.lastS || {}, 'flick'); this.fall = A.knock('front', 0); this.fallV = v; }
     else { A.knock('trip', 0.85); this.hardT = 0.5; this.vel.x *= 0.45; this.vel.z *= 0.45; }

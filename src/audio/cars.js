@@ -144,7 +144,7 @@ export class CarSound {
     const V = T.drive;
     const wet = g.weather ? g.weather.wet : 0;
     // in the car: the cabin between us and the street (barely, with the camera outside)
-    const cab = T.indoorK * (g.player.fp ? 1 : 0.35);
+    const cab = T.indoorK * (g.player.fp || T.aboard ? 1 : 0.35);
     const venue = A.indoorK || 0;
     const ride = g.transit ? g.transit.indoorK : 0;
     const shut = Math.max(cab * 0.85, venue, ride * 0.85);

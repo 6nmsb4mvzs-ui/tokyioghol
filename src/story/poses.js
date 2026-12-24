@@ -38,9 +38,9 @@ export const POSES = {
   paint: { f(w, n, t, s) { const c = t * 1.7 + s; arm(1, w, 0.06 + 0.09 * sin(c), 0.14 + 0.13 * sin(c * 0.43), 0.4, 0.9, -0.8, -0.2, -0.3, 0.5, 0, 0.55); arm(0, w, 0.18, -0.24, 0.16, 1, -0.3, -0.6, 0, 0.1, 0, 0.8); bend(1, 0.04, 0, 0, w); } },
   // ---- on seats (kt.sit: the height comes with the place)
   sit: { kt: { sit: 1 }, seat: 1 },
-  bench: { kt: { sit: 1 }, seat: 1, f(w, n, t, s) { bend(1, 0.12, 0, 0, w); bend(2, 0.06, 0, 0, w); if (r01(s, 9) < 0.55) for (const i of [0, 1]) arm(i, w, 0.05, -0.16 - i * 0.02, 0.35, 1, -0.4, -0.3, -0.2, 0.2, -0.2, 0.35); } },
+  bench: { kt: { sit: 1 }, seat: 1, free: 1, f(w) { bend(1, 0.05, 0, 0, w); bend(2, 0.03, 0, 0, w); } },
   // at a table, the forearms on it
-  desk: { kt: { sit: 1 }, seat: 1, f(w, n, t, s) { bend(1, 0.1, 0, 0, w); bend(2, 0.05, 0, 0, w); arm(0, w, 0.0, 0.06, 0.5 + 0.004 * sin(t * 0.7 + s), 1, -0.7, -0.2, -0.3, 0.2, -0.1, 0.32); arm(1, w, 0.03, 0.06, 0.52, 1, -0.7, -0.2, -0.3, 0.2, -0.1, 0.28); } },
+  desk: { kt: { sit: 1 }, seat: 1, free: 1, f(w, n, t, s) { bend(1, 0.1, 0, 0, w); bend(2, 0.05, 0, 0, w); arm(0, w, 0.0, 0.06, 0.5 + 0.004 * sin(t * 0.7 + s), 1, -0.7, -0.2, -0.3, 0.2, -0.1, 0.32); arm(1, w, 0.03, 0.06, 0.52, 1, -0.7, -0.2, -0.3, 0.2, -0.1, 0.28); } },
   sleepchair: { kt: { sit: 1 }, seat: 1, f(w, n, t) { const q = 0.02 * sin(t * 1.1); bend(0, -0.12, 0, 0, w); bend(1, 0.1 + q, 0, 0.09, w); bend(3, 0.2, 0, 0.14, w); bend(4, 0.38 + q, 0, 0.26, w); arm(0, w, -0.06, -0.15, 0.17, 1, -0.5, -0.1, -0.1, 0, 0, 0.3); arm(1, w, -0.07, -0.19, 0.18, 1, -0.5, -0.1, 0.1, 0, 0, 0.3); n.shut = max(n.shut || 0, w); } },
   slump: { kt: { sit: 1 }, seat: 1, f(w, n, t) { bend(0, 0.16, 0, 0, w); bend(1, 0.4 + 0.015 * sin(t * 1.3), 0, 0, w); bend(2, 0.2, 0, 0, w); bend(4, 0.42, 0, 0, w); arms(w, 0.06, -0.23, 0.32, 1, -0.3, -0.5, -0.1, 0.3, 0, 0.2); } },
   slump2: { kt: { gnd: 1 }, gv: 1, f(w, n, t) { straight(w); hips(w, 0, hipAt(0.15), -0.18); bend(0, -0.42, 0, 0, w); bend(1, 0.32, 0, 0.06, w); bend(2, 0.2, 0, 0.04, w); bend(3, 0.1, 0, 0.1, w); bend(4, 0.3 + 0.02 * sin(t * 1.2), 0, 0.2, w); foot(0, w, -0.16, 0.09, 0.62, -1.1, -0.45, 0); foot(1, w, 0.13, ANKLE, 0.32, 0, 0.2, 1); arm(0, w, 0.24, -0.38, 0.02, 0.6, 0, -1, 0.6, 0, 0, 0.1); arm(1, w, 0.1, -0.2, 0.3, 1, -0.4, -0.4, -0.2, 0.4, 0, 0.12); } },
@@ -118,9 +118,11 @@ export const EXTRA = {
 // all of them, run by moves.js as one: n.lay = { name: weight }, n.ext = { name: weight }
 const SM = (x) => (x > 0 ? (x < 1 ? x * x * (3 - 2 * x) : 1) : 0);
 MOVES.story = (w, n, t, s) => {
-  n.shut = 0; n.still = 0; n.layB = 0; n.extB = 0;
-  for (const k in n.lay) { const p = POSES[k]; if (p && p.f && n.lay[k] > 0.002) { p.f(SM(n.lay[k]) * w, n, t, s); n.layB += n.lay[k]; } }
+  n.shut = 0; n.still = 0; n.layB = 0; n.extB = 0; const A = n.act;
+  if (A) { const B = A.base; for (let i = 0; i < 5; i++) MK.addV(i, B[i * 3], B[i * 3 + 1], B[i * 3 + 2], 1); MK.base = B; }
+  for (const k in n.lay) { const p = POSES[k]; if (p && p.f && n.lay[k] > 0.002) { p.f(SM(n.lay[k]) * w, n, t, s); if (!p.free) n.layB += n.lay[k]; } }
   for (const k in n.ext) if (n.ext[k] > 0.002) { EXTRA[k](SM(n.ext[k]) * w, n, t, s); n.extB += n.ext[k]; }
-  n.layB = Math.min(1, n.layB + n.extB);
+  n.layB = Math.min(1, n.layB + n.extB); MK.base = null;
+  if (A) { MK.gl += A.sh * 0.3; MK.gr += A.sh * 0.3; MK.sl = MK.sr = A.sh; if (n.kt.sit) for (let i = 0; i < 2; i++) { const f = A.feet[i], F = MK.F[i], jg = i === 1 ? A.jig * 0.012 * (0.5 + 0.5 * sin(t * 26)) : 0; F[0] += (i ? 1 : -1) * f[0] * A.k; F[2] += f[1] * A.k; F[1] += (f[2] || 0) + jg; F[3] += jg * 9; } }
 };
 void clamp; void PI; void r01;

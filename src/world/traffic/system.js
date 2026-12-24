@@ -658,7 +658,7 @@ export class Traffic {
     this.cars[i] = this.cars[this.cars.length - 1]; this.cars.pop();
     for (const P of car.plan) { const a = P.cars; if (a) { const k = a.indexOf(car); if (k >= 0) { a[k] = a[a.length - 1]; a.pop(); } } }
     this.release(car);
-    this.dropBody(car);
+    this.dropBody(car); if (car.rigR) { this.putRig(car.rigR); car.rigR = null; } car.ride = null;
     if (car.colsIn) { this.col._remove(car.cols[0]); car.colsIn = false; }
     car.plan.length = 0; car.route.length = 0;
     this.spare.push(car);
@@ -1327,7 +1327,7 @@ export class Traffic {
   gatherMovers() {
     this.movers.length = 0;
     const g = this.g, P = g.player;
-    if (!P.car && !(g.transit && g.transit.ride) && !(g.interiors && g.interiors.indoorK > 0.5)) {
+    if (!P.car && !P.aboard && !(g.transit && g.transit.ride) && !(g.interiors && g.interiors.indoorK > 0.5)) {
       if (Math.abs(P.pos.y - this.T.s(P.pos.x, P.pos.z)) < 1.6) this.mover(P.pos.x, P.pos.z, 0.45, P.vel.x, P.vel.z, 'player', null);
     }
     const V = this.drive;
@@ -1718,7 +1718,7 @@ export class Traffic {
   }
   // after the player moved
   after(dt) {
-    const target = this.drive && (!this.seq || this.seq.k === 'in' && this.seq.t > 0.6) && this.drive.door < 0.3 ? 1 : 0;
+    const target = this.drive && (!this.seq || this.seq.k === 'in' && this.seq.t > 0.6) && this.drive.door < 0.3 || this.aboard ? 1 : 0;
     this.indoorK += (target - this.indoorK) * (1 - Math.exp(-6 * dt));
     if (this.sounds.length > 48) this.sounds.splice(0, this.sounds.length - 48);
     this.pickFocus();
@@ -1727,7 +1727,7 @@ export class Traffic {
   }
   // the rain's dry box round the car the player is in
   dryBox(W) {
-    const V = this.drive;
+    const V = this.drive || (this.aboard && { S: this.aboard.S, y: this.aboard.car.y, local: (x, y, z, o) => o.set(x, y, z).applyMatrix4(this.aboard.car.m) });
     if (!W || !W.rainMat || !W.rainMat.uniforms.uDryMin || !V || this.indoorK < 0.5) return;
     const S = V.S;
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -1748,6 +1748,8 @@ export class Traffic {
       const H = this.headL; H.x = _v.x; H.y = _v.y; H.z = _v.z; H.off = false;
       out.push(H);
     }
+    const Q = this.aboard;
+    if (Q && Q.lit) { const H = this.headL; _v.set(0, 0.9, Q.S.zMax + 6).applyMatrix4(Q.car.m); H.x = _v.x; H.y = _v.y; H.z = _v.z; H.off = false; out.push(H); }
     this.meets.lights(out);
     const W = this.drive || this.mine;
     if (W && (W.door > 0.05 || (this.drive && U.uNight.value > 0.3))) {
@@ -1813,6 +1815,7 @@ export class Traffic {
     let nFull = 0, nLod = 0;
     for (const list of [this.cars, this.meets.actors]) for (const c of list) {
       const d = Math.hypot(c.x - cx, c.z - cz), pop = c.S.D.pop && c.lightsOn;
+      if (c.ride) { if (!c.rigR) { this.dropBody(c); c.rigR = this.takeRig(c.ride.M); } this.presentRide(c.ride, c.rigR, d, night, blink); continue; }
       this.showBody(c, d, this.model(c.kind, c.seed, pop ? 'up' : 'lit'));
       if (c.body && d < FULL_R * 1.1 && c.body.geometry.userData.q !== 2) { nFull++; this.addWheels(c.mw, c.pick, c.steer, c.spin, d < NEAR_R * 1.1, c.spinR === undefined ? c.spin : c.spinR); this.carLamps(c.m, c.S, c.braking && (c.v < 12 || c.rush), c.ind, false, blink); }
       else if (c.body) nLod++;
@@ -1847,6 +1850,13 @@ export class Traffic {
     this.stats.full = nFull; this.stats.lod = nLod;
     this.stats.msP = performance.now() - t0;
   }
+  // the car a scene of the story is played in (story/ride.js): the real thing, whoever is near
+  presentRide(Q, R, d, night, blink) {
+    const c = Q.car, on = Q.engK > 0.3; Q.lit = on && (night || this.rain > 0.3 || U.uLamps.value > 0.08);
+    R.M.used[0] = this.clock; R.g.visible = d < LOD_R; this.poseRig(R, Q.m || c.m, 0, c.steer, Q.lit, Q.eng > 0 || night);
+    this.addWheels(c.mw, Q.pick, c.steer, c.spin, true); this.carLamps(c.m, Q.S, on && c.braking, c.ind, false, blink);
+    if (night && Q.lit) this.carGlow(c.m, Q.S, d, on && c.braking, 1.15, 2, d < 2.2);
+  }
   presentParked(cx, cz) {
     // which parked cars are near (refreshed now and then)
     const P = this.g.player.pos;
@@ -1867,6 +1877,7 @@ export class Traffic {
       if (d > PARK_R) { if (sp.body) this.dropBody(sp); continue; }
       this.spotPose(sp);
       this.shownSpots.add(sp);
+      if (sp.ride) { if (!sp.rig) { this.dropBody(sp); sp.rig = this.takeRig(sp.ride.M); } this.presentRide(sp.ride, sp.rig, d, night, false); continue; }
       // close to the player on foot: the real thing, cabin and all
       const dp = Math.hypot(sp.x - P.x, sp.z - P.z);
       if (dp < RIG_R && !this.drive) {
