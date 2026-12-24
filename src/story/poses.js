@@ -97,8 +97,9 @@ export const EXTRA = {
 // all of them, run by moves.js as one: n.lay = { name: weight }, n.ext = { name: weight }
 const SM = (x) => (x > 0 ? (x < 1 ? x * x * (3 - 2 * x) : 1) : 0);
 MOVES.story = (w, n, t, s) => {
-  n.shut = 0; n.still = 0;
-  for (const k in n.lay) { const p = POSES[k]; if (p && p.f && n.lay[k] > 0.002) p.f(SM(n.lay[k]) * w, n, t, s); }
-  for (const k in n.ext) if (n.ext[k] > 0.002) EXTRA[k](SM(n.ext[k]) * w, n, t, s);
+  n.shut = 0; n.still = 0; n.layB = 0; n.extB = 0;
+  for (const k in n.lay) { const p = POSES[k]; if (p && p.f && n.lay[k] > 0.002) { p.f(SM(n.lay[k]) * w, n, t, s); n.layB += n.lay[k]; } }
+  for (const k in n.ext) if (n.ext[k] > 0.002) { EXTRA[k](SM(n.ext[k]) * w, n, t, s); n.extB += n.ext[k]; }
+  n.layB = Math.min(1, n.layB + n.extB);
 };
 void clamp; void PI; void r01;

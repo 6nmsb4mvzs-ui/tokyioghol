@@ -239,14 +239,14 @@ export class Life {
   update(dt, t, steady = 0) {
     const W = this.w, M = MOODS[this.mood] || MOODS[''], s = this.seed, f = this.fig.headM; this.m = ease(this.m, this.mouth || 0, Math.min(1, dt * 24)); const m = this.m, slow = Math.min(1, dt * 3.4), talk = Math.min(1, m * 1.6);
     // lids: down in 70 ms, up in 160
-    this.bt -= dt; if (this.bt < 0) { this.bl = 0; this.bt = Math.random() < 0.16 ? 0.3 : 1.7 + Math.random() * 4.2; } this.bl += dt; const b = this.bl < 0.07 ? this.bl / 0.07 : this.bl < 0.11 ? 1 : cl(1 - (this.bl - 0.11) / 0.16, 0, 1), lid = this.eyes === 'shut' ? 1 : this.eyes === 'half' ? 0.55 : 0; this.lid = ease(this.lid || 0, lid, Math.min(1, dt * 5));
+    this.bt -= dt; if (this.bt < 0) { this.bl = 0; this.bt = Math.random() < 0.16 ? 0.3 : 1.7 + Math.random() * 4.2; } this.bl += dt; const b = this.bl < 0.07 ? this.bl / 0.07 : this.bl < 0.11 ? 1 : cl(1 - (this.bl - 0.11) / 0.16, 0, 1), lid = Math.max(this.shutI || 0, this.eyes === 'shut' ? 1 : this.eyes === 'half' ? 0.55 : 0); this.lid = ease(this.lid || 0, lid, Math.min(1, dt * 5));
     // glances: the eyes jump, rest, and jump again
     this.jump -= dt; if (this.jump < 0) { const wide = steady ? 0.13 : 0.5; this.jump = 0.35 + Math.random() * (steady ? 1.6 : 2.6); this.aim[0] = (Math.random() - 0.5) * 2 * wide; this.aim[1] = (Math.random() - 0.55) * wide; if (!steady && Math.random() < 0.35) this.aim[0] = this.aim[1] = 0; if (!steady && Math.abs(this.aim[0]) > 0.36 && this.bl > 0.5 && Math.random() < 0.5) this.bl = 0; }
     const jk = Math.min(1, dt * 26); for (let i = 0; i < 2; i++) this.gaze[i] = ease(this.gaze[i], cl(this.look[i] + this.aim[i], -1, 1), jk);
     const wob = Math.sin(t * 0.7 + s) * 0.5 + Math.sin(t * 1.63 + s * 2.1) * 0.5, sy = Math.sin(t * 9.1 + s) * 0.5 + Math.sin(t * 13.7 + s * 3) * 0.5;
     for (const k of MORPHS) { let v = M[k] || 0; if (k === 'browUp') v += 0.05 * wob + talk * (0.12 + 0.2 * Math.max(0, wob)); else if (k === 'smile') v += 0.03 * wob; else if (k === 'squint') v += 0.05 * Math.max(0, wob); if (k === 'blink' || k === 'jaw' || k === 'pucker' || k === 'lookX' || k === 'lookY') continue; W[k] = ease(W[k], v, slow); }
     this.droop = ease(this.droop || 0, M.blink || 0, slow); W.blink = Math.max(b * (1 - m * 0.2), this.lid, this.droop + (this.gaze[1] < 0 ? -this.gaze[1] * 0.28 : 0));
-    this.jawM = ease(this.jawM || 0, M.jaw || 0, slow); W.jaw = cl(this.jawM + m * (0.52 + 0.16 * sy), 0, 1); this.pk = ease(this.pk, m > 0.05 ? cl(0.22 + 0.55 * sy, 0, 0.7) * talk : 0, Math.min(1, dt * 14)); W.pucker = this.pk; W.lookX = this.gaze[0]; W.lookY = this.gaze[1];
+    this.jawM = ease(this.jawM || 0, M.jaw || 0, slow); W.jaw = cl(this.jawM + (this.jawI || 0) + m * (0.52 + 0.16 * sy), 0, 1); this.pk = ease(this.pk, m > 0.05 ? cl(0.22 + 0.55 * sy, 0, 0.7) * talk : 0, Math.min(1, dt * 14)); W.pucker = this.pk; W.lookX = this.gaze[0]; W.lookY = this.gaze[1];
     if (f && f.morphTargetInfluences) for (let i = 0; i < MORPHS.length; i++) f.morphTargetInfluences[i] = W[MORPHS[i]];
   }
 }

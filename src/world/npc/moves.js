@@ -155,7 +155,7 @@ const SM = (x) => (x > 0 ? (x < 1 ? x * x * (3 - 2 * x) : 1) : 0);
 export function moves(n, t, dt) {
   let M = n.mw; if (!M) { if (!n.mv) return; M = n.mw = {}; } if (n.mv && M[n.mv] === undefined) M[n.mv] = 0;
   const e = 1 - Math.exp(-dt * (n.mvE || 6)); let b = 0;
-  for (const k in M) { const T = k === n.mv ? 1 : 0; M[k] += (T - M[k]) * e; if (!T && M[k] < 0.004) { delete M[k]; continue; } const w = SM(M[k]); if (w > 0.002 && MOVES[k]) { MOVES[k](w, n, t, n.seed2 || 0); b += w; } }
+  for (const k in M) { const T = k === n.mv ? 1 : 0; M[k] += (T - M[k]) * e; if (!T && M[k] < 0.004) { delete M[k]; continue; } const w = SM(M[k]); if (w > 0.002 && MOVES[k]) { MOVES[k](w, n, t, n.seed2 || 0); b += k === 'story' ? n.layB : w; } }
   n.mb = min(1, b); if (!n.mv && b === 0) n.mw = null;
 }
 export const inHand = (i) => REST[i ? BI.handR : BI.handL];

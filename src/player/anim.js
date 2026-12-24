@@ -9,6 +9,7 @@ import {
   TAU, clamp, lerp, sstep, smoother, damp, wrap, fract, wob, env, HIP_Y, UPPER, LEG_J, SHOULDER, SPINE_OFF, HEEL, DOWN, _v1, _q1, _e, qE, KEYS, Arm, Pose, _W, solve2, chainFromDirs, armFK, _T, _pa, armIK, CF, chestFrame, _pr, armIKRoot, stanceFoot, THIGH, SHIN, ANKLE, FORE, CHEST_OFF, BALL, UP, _v2, _v3, _v4, _q2, _q3, _q4, _P, _U, _L, _pd, _pc, SCALE,
 } from './ik.js';
 import { fallAt, FALL_T } from '../world/npc/falls.js';
+import { idleAt, IDLE_T } from '../wear/idles.js';
 import { BoardCtl } from './board.js';
 import { Gear } from './gear.js';
 import { Items } from './items.js';
@@ -16,6 +17,9 @@ import { Items } from './items.js';
 // emotes that are a way of standing or sitting somewhere: the hands stay free for the phone, a
 // cigarette, a drink or food
 const POSED = new Set(['sit', 'chair', 'lean', 'rail']);
+// idle actions of the player's own that share a name with one of everybody's
+const OWN = new Set(['neck']), ALIAS = { neck2: 'neck', hair2: 'hair' }, _arm = new Arm();
+const SHAKY = ['hands', 'scratch', 'hug', 'cold', 'nose', 'scratch', 'neck2', 'eyes', 'sleeve', 'look', 'hug', 'sigh', 'hair2'];
 
 // ----------------------------------------------------------------- the animator
 export class Animator {
@@ -171,6 +175,7 @@ export class Animator {
     // (first person draws the same body: the arms hang and swing as they do in third person,
     // out of the view when looking ahead, beside the legs when looking down)
     // ====== idle action
+    P.fingers = null; { const L = this.c.fig.life; L.shutI = L.jawI = 0; L.look[0] = L.look[1] = 0; }
     if (this.action) {
       const a = this.action;
       Q.copy(P); this.poseAction(Q, a.name, this.actionT, a.dur, a.side);
@@ -358,8 +363,8 @@ export class Animator {
     // relaxed arms that breathe a little
     for (const i of [0, 1]) {
       const sd = i ? 1 : -1, side = sd * w;
-      armFK(P.arm[i], sd, -0.05 + wob(t * 0.3, 10 + i) * 0.03, 0.1 + br * 0.012 + Math.max(0, side) * 0.04, 0.24 + 0.06 * Math.max(0, -side), 0.1, -0.12, 0.04);
-      P.arm[i].g = 0.18 + wob(t * 0.23, 20 + i) * 0.08;
+      armFK(P.arm[i], sd, -0.05 + wob(t * 0.3, 10 + i) * 0.03, 0.1 + br * 0.012 + Math.max(0, side) * 0.04, 0.24 + 0.06 * Math.max(0, -side), -0.3, -0.12, 0.04);
+      P.arm[i].g = 0.27 + wob(t * 0.23, 20 + i) * 0.08;
     }
     P.phone = 0; P.flash = 0;
   }
@@ -431,7 +436,7 @@ export class Animator {
       }
       hyW = lerp(0.004, H / 7 - LEG_J[0].y - HIP_Y, amp);
     }
-    P.hy = lerp(hyW, lerp(-0.05, -0.07, spK) + 0.055 * bounce, runK);
+    P.hy = lerp(hyW, lerp(-0.026, -0.04, spK) + 0.046 * bounce, runK);
     P.hz = 0;
     P.hrx = lerp(0.03, 0.1 + spK * 0.08, runK);
     P.hry = Math.cos(ph) * lerp(0.11, 0.16, runK) * amp;
@@ -460,7 +465,7 @@ export class Animator {
       const elbow = lerp(0.2 + (fwdL * 0.42 - backL * 0.05) * amp, 1.45 + fwd * 0.35 - Math.max(0, a) * 0.3 + spK * 0.15, runK);
       const z = lerp(0.1 + (backL * 0.03 - fwd * 0.04) * amp, 0.17, runK);
       const hx = lerp(-0.08 + 0.13 * Math.sin(ph - 1.4 + o) * amp, 0.05, runK);
-      armFK(P.arm[i], sd, x, z, elbow, lerp(0.15, 0.4, runK), hx, 0.04, lerp(-0.12 * fwd * amp, -0.35, runK));
+      armFK(P.arm[i], sd, x, z, elbow, lerp(-0.35 - 0.2 * fwd, 0.1, runK), hx, 0.04, lerp(-0.12 * fwd * amp, -0.35, runK));
       // the shoulder goes with its arm: forward as it swings forward, back behind it, and
       // up a touch as a running arm drives forward
       P['u' + i + 'z'] = -a * lerp(0.011, 0.022, runK) * amp;
@@ -524,29 +529,31 @@ export class Animator {
     if (this.nextAction > 0 || this.idleT < 2.5) return;
     if (this.items.held || this.items.busy || this.items.meal.on || this.items.look.on) return;
     const busy = s.umbrella || this.gear.smoking || this.gear.phoneOn || this.gear.umbBusy;
-    const pool = busy ? ['look', 'tap', 'neck', 'kick', 'look2'] : ['phone', 'hair', 'straps', 'stretch', 'tap', 'look', 'neck', 'nails', 'kick', 'phone', 'look2'];
+    const pool = busy ? ['look', 'tap', 'neck', 'kick', 'look2', 'roll', 'sigh'] : this.unrest > 0.3 ? SHAKY : ['hands', 'scratch', 'phone', 'neck2', 'hair2', 'straps', 'stretch', 'hands', 'look', 'scratch', 'neck', 'sleeve', 'sigh', 'nose', 'kick', 'roll', 'eyes', 'thumb', 'look2'];
     let name = pool[Math.floor(Math.random() * pool.length)];
     if (name === this.lastAction) name = pool[Math.floor(Math.random() * pool.length)];
     this.lastAction = name;
-    const dur = { phone: 7 + Math.random() * 4, hair: 2.2, straps: 1.9, stretch: 3.6, tap: 3.2, look: 4.2, look2: 3.4, neck: 3.4, nails: 3, kick: 1.8 }[name];
+    const dur = { phone: 7 + Math.random() * 4, hair: 2.2, straps: 1.9, stretch: 3.6, tap: 3.2, look: 4.2, look2: 3.4, neck: 3.4, kick: 1.8 }[name] || IDLE_T[ALIAS[name] || name] * (0.92 + Math.random() * 0.2);
     this.action = { name, dur, side: Math.random() < 0.5 ? 0 : 1 };
     this.actionT = 0;
   }
 
   poseAction(P, name, t, dur, side) {
-    const sd = side ? 1 : -1;
-    if (name === 'phone') {
+    const sd = side ? 1 : -1, idl = ALIAS[name] || (IDLE_T[name] && !OWN.has(name) ? name : null);
+    if (idl) {
+      // the small things everybody does (wear/idles.js)
+      const I = idleAt(idl, t, dur, side, this.unrest || 0), V = I.v, L = this.c.fig.life;
+      for (const i of [0, 1]) if (I.w[i] > 0.002) { const a = I.arm[i], A = _arm; armIK(A, i ? 1 : -1, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]); A.g = a[9]; P.arm[i].blend(A, I.w[i]); }
+      P.sx += V[0]; P.sy += V[1]; P.sz += V[2]; P.cx += V[3]; P.cy += V[4]; P.cz += V[5]; P.nx += V[6]; P.ny += V[7]; P.nz += V[8]; P.ex += V[9]; P.ey += V[10]; P.ez += V[11];
+      P.u0y += I.sh[0]; P.u1y += I.sh[1]; P.u0z += I.sh[2]; P.u1z += I.sh[3];
+      if (I.fing[0] || I.fing[1]) this.P.fingers = I.fing; L.shutI = I.shut; L.jawI = I.jaw; L.look[0] = I.gx; L.look[1] = I.gy;
+    } else if (name === 'phone') {
       // check messages: phone out of the front pocket, head down, the thumb scrolling, back in
       const G = this.gear, tm = G.phoneTiming(t, t > dur - 0.8 ? t - (dur - 0.8) : -1);
       G.phoneBlend(P, tm.k, (Q) => G.phoneUseArm(Q));
       G.phoneVis = Math.max(G.phoneVis, tm.vis);
       const k = tm.k;
       P.nx += 0.18 * k; P.ex += 0.28 * k; P.ey += 0.1 * k; P.ez += 0.08 * k; P.cx += 0.04 * k;
-    } else if (name === 'hair') {
-      // tuck hair behind the ear
-      const k = sstep(0.2, 0.8, t) * sstep(2.0, 1.4, t), tk = sstep(0.8, 1.3, t);
-      armIK(P.arm[side], sd, lerp(0.15, 0.14, tk), lerp(0.24, 0.27, tk), lerp(0.08, 0.0, tk), 1, -0.5, 0.5, 0, 0.1, 0.5, [-1, 0.1, -0.2]);
-      P.ez += sd * 0.1 * k; P.ey -= sd * 0.12 * k;
     } else if (name === 'straps') {
       // grab both straps and hitch the backpack up
       const h = Math.sin(sstep(0.5, 1.3, t) * Math.PI);
@@ -569,11 +576,6 @@ export class Animator {
       // stretch the neck side to side
       const a = Math.sin(sstep(0.3, dur - 0.3, t) * TAU);
       P.nz += a * 0.28; P.ez += a * 0.18; P.nx += 0.05;
-    } else if (name === 'nails') {
-      // look at her nails / bracelets
-      const r = Math.sin(t * 2.2) * 0.25;
-      armIK(P.arm[0], -1, 0.02, 0.05, 0.3, 1, -0.6, -0.5, r, 0.0, -0.2, [0, -1, 0.3]);
-      P.nx += 0.12; P.ex += 0.2; P.ey += 0.15;
     } else if (name === 'kick') {
       // scuff a pebble with the free foot
       const fr = this.weight < 0 ? 1 : 0, s = 'f' + fr, k = Math.sin(sstep(0.3, 1.3, t) * Math.PI);
@@ -857,7 +859,7 @@ export class Animator {
       // the index a little straighter than the others, the thumb closing across the palm
       const I = c.index[i], T = c.thumb[i], h = Math.max(0, g);
       qE(I[0].quaternion, 0, 0, -sd * g * 0.82); qE(I[1].quaternion, 0, 0, -sd * g * 1.1);
-      qE(T[0].quaternion, 0, sd * h * 0.35, -sd * h * 0.55); qE(T[1].quaternion, 0, 0, -sd * h * 0.7);
+      qE(T[0].quaternion, 0.24 * sstep(0.02, 0.2, g) * (1 - sstep(0.42, 0.7, g)), sd * h * 0.35, -sd * h * 0.55); qE(T[1].quaternion, 0, 0, -sd * h * 0.7);
     }
     // first person hides the head (and hair) by collapsing the head bone
     c.head.scale.setScalar(s.fp ? 0.001 : 1);
