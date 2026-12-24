@@ -89,7 +89,7 @@ export class Weather {
     this.petalMat = new THREE.ShaderMaterial({
       uniforms: { uTime: U.uTime, uCam: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uPx: { value: 1 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uK: { value: 1 }, uLight: { value: 1 }, uDryMin: this.rainMat.uniforms.uDryMin, uDryMax: this.rainMat.uniforms.uDryMax },
       vertexShader: /* glsl */`
-        uniform float uTime; uniform vec3 uCam; uniform float uAmt; uniform float uPx; uniform float uK; uniform vec3 uDryMin; uniform vec3 uDryMax; varying float vA; varying float vS;
+        uniform float uTime; uniform vec3 uCam; uniform float uAmt; uniform float uPx; uniform float uK; uniform vec3 uDryMin; uniform vec3 uDryMax; varying float vA; varying float vS; varying float vT;
         void main(){
           vec3 p = position;
           float s = fract(sin(dot(p.xz, vec2(12.9, 78.2))) * 43758.5);
@@ -102,16 +102,20 @@ export class Weather {
           vS = s;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = uPx * uK * (0.05 / -mv.z) * 900.0;
+          vT = 0.25 + 0.75 * abs(sin(t * 5.0 + s * 20.0));
+          // (nothing right in front of the lens)
+          gl_PointSize = -mv.z < 1.1 ? 0.0 : uPx * uK * (0.05 / -mv.z) * 900.0; if (-mv.z < 1.1) vA = 0.0;
         }`,
       fragmentShader: /* glsl */`
-        uniform vec3 uA; uniform vec3 uB; uniform float uLight; varying float vA; varying float vS;
+        uniform vec3 uA; uniform vec3 uB; uniform float uLight; uniform float uK; varying float vA; varying float vS; varying float vT;
         void main(){
           vec2 c = gl_PointCoord - 0.5;
           c = mat2(cos(vS * 6.0), -sin(vS * 6.0), sin(vS * 6.0), cos(vS * 6.0)) * c;
-          float d = length(c * vec2(1.0, 1.8));
+          float d = length(c * vec2(1.0, 1.8 / vT)), rib = 1.0;
+          // a leaf: pointed at both ends, a darker line down the middle; it turns as it falls
+          if (uK > 1.5) { float w = 0.21 * vT * pow(max(0.0, cos(c.x * 3.3)), 0.8); d = abs(c.x) < 0.47 && abs(c.y) < w ? 0.0 : 1.0; rib = 1.0 - 0.35 * smoothstep(0.022, 0.0, abs(c.y)) - 0.2 * smoothstep(0.0, w, -c.y); }
           if (d > 0.5 || vA < 0.01) discard;
-          gl_FragColor = vec4(mix(uA, uB, fract(vS * 7.3)) * 0.9 * uLight, 1.0);
+          gl_FragColor = vec4(mix(uA, uB, fract(vS * 7.3)) * 0.9 * rib * uLight, 1.0);
         }`,
     });
     this.petals = new THREE.Points(pg, this.petalMat);
@@ -233,7 +237,7 @@ export class Weather {
     this.rainMesh.visible = this.rain > 0.02;
     this.petalMat.uniforms.uCam.value.copy(cam.position);
     // petals in spring, leaves in autumn
-    const leaf = leafAmt > petalAmt; petalAmt = Math.max(petalAmt, leafAmt); this.petalMat.uniforms.uA.value.setRGB(...(leaf ? [0.72, 0.3, 0.05] : [1.0, 0.78, 0.86])); this.petalMat.uniforms.uB.value.setRGB(...(leaf ? [0.9, 0.62, 0.1] : [1.0, 0.92, 0.95])); this.petalMat.uniforms.uK.value = leaf ? 1.7 : 1; this.petalMat.uniforms.uLight.value = lerp(1, 0.3, tod.night);
+    leafAmt *= 1 - 0.95 * this.cover; const leaf = leafAmt > petalAmt; petalAmt = Math.max(petalAmt, leafAmt); this.petalMat.uniforms.uA.value.setRGB(...(leaf ? [0.72, 0.3, 0.05] : [1.0, 0.78, 0.86])); this.petalMat.uniforms.uB.value.setRGB(...(leaf ? [0.9, 0.62, 0.1] : [1.0, 0.92, 0.95])); this.petalMat.uniforms.uK.value = leaf ? 1.7 : 1; this.petalMat.uniforms.uLight.value = lerp(1, 0.3, tod.night);
     this.petalMat.uniforms.uAmt.value = petalAmt * (1 - this.rain * 0.7);
     this.petalMat.uniforms.uPx.value = pixelRatio;
     this.petals.visible = petalAmt > 0.02;

@@ -82,6 +82,9 @@ export function clothMaterial(o = {}) {
   m.normalScale.set(0.8, -0.8);
   m.onBeforeCompile = (s) => {
     s.uniforms.uSkin = m.userData.skin || (m.userData.skin = { value: 0 });
+    // what is worn underneath counts as a little further away (metres): no shirt looks through a coat
+    s.uniforms.uBack = m.userData.back || (m.userData.back = { value: 0 });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uBack;').replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - uBack, 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w; }');
     s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin; float skK = 0.0, eyeK = 0.0;'), 'skK')
       .replace('#include <color_fragment>', '#ifdef USE_COLOR\n eyeK = step(1.5, uSkin) * step(vMapUv.x, 0.2) * step(0.8, vMapUv.y); skK = min(uSkin, 1.0) * (1.0 - eyeK);\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.72, 1.0, 1.08)), skK);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.68;')
       .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(mix(roughnessFactor, 0.3, mK), 0.16, eyeK);')
@@ -180,6 +183,9 @@ export class Figure {
       this.add(geometry(l.m, mask, -1, (l.slot === 'bottom' && long) || (l.slot === 'top' && over)), mat, head ? 'head' : l.slot);
       if (up && l === hooded) this.add(geometry(buildHoodUp(sex, q)), mat, 'head');
     }
+    const back = (m, v) => { (m.userData.back || (m.userData.back = { value: 0 })).value = v; }, out = L.some((l) => l.tier > 0);
+    for (const l of L) { const e = this.pics.get(l.it.id); if (e) back(e.m, l.slot === 'top' && out ? 0.009 : l.slot === 'bottom' && (long || out) ? 0.004 : 0); }
+    back(this.mats.skin, out ? 0.013 : this.wear.top ? 0.006 : 0);
     useFace(null); this.view(this.fp);
     return Promise.all(jobs);
   }

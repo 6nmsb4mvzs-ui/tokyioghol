@@ -17,6 +17,8 @@ import { View } from './view.js';
 import { U } from '../gfx/materials.js';
 
 const { sin, cos, PI, max, min, abs, hypot, atan2, exp } = Math, RAD = PI / 180;
+// (the ways to stand in which the feet are free)
+const UPRIGHT = new Set(['stand', 'hip', 'arms', 'pockets', 'give', 'reach', 'smoke', 'cup', 'call', 'number']);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => atan2(sin(a), cos(a)), smooth = (t) => t * t * (3 - 2 * t), damp = (k, dt) => 1 - exp(-k * dt);
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _r = new THREE.Raycaster(), _col = new THREE.Color();
 const v3 = (x, y, z) => new V3(x, y, z);
@@ -309,12 +311,13 @@ export class Director {
     // nothing of the last picture lingers in the next one; somebody who only walks through is gone after two
     if (this.g.perc) this.g.perc.histFresh = true; for (const w of [...this.walkers]) if (this.nShot - (w.wShot || 0) >= 2) { w.show(false); w.path = null; this.walkers = this.walkers.filter((q) => q !== w); }
     // the cut hides that everybody has already taken up their new place
-    const L = this.cast(); for (const w of this.tw) { w.a.x = w.x; w.a.z = w.z; w.a.yaw = w.a.yawT; } this.tw.length = 0; for (const a of L) { if (a.fresh || this.snapNext) { a.yaw = a.path ? a.yaw : a.yawT; a.snap(); a.fresh = false; } }
+    const L = this.cast(); for (const w of this.tw) { w.a.x = w.x; w.a.z = w.z; w.a.yaw = w.a.yawT; } this.tw.length = 0; for (const a of L) { if (a.fresh || this.snapNext) { this.toward(a, 0, true); a.yaw = a.path ? a.yaw : a.yawT; a.snap(); a.fresh = false; } }
     this.snapNext = false; for (let i = 0; i < 4; i++) for (const a of L) if (!a.gone && !a.path) a.update(0.12, this.t);
     // a car that waits beside the scene would stand before the lens: between two pictures it drives on
     if (!T.W.studio) { const V = this.g.traffic; for (let i = V.cars.length - 1; i >= 0; i--) { const c = V.cars[i]; if (c !== V.mine && c.v < 1.6 && hypot(c.x - T.W.x, c.z - T.W.z) < 11) V.removeCar(i); } }
     if (T.ride) T.ride.dim = 1; const f = (T.ride && (RIDE_SHOTS[k] || RIDE_SHOTS.two)) || SHOTS[k] || SHOTS.wide; let S = null; try { S = f(this, T, s, n, L); } catch (e) { console.error('shot', s.k, e); } if (!S) S = (T.ride ? RIDE_SHOTS.two : SHOTS.wide)(this, T, s, n, L) || this.last(T, L);
     S.t = 0; S.k = s.k; S.d = s.d || 4; S.lamp = s.lamp; if (this.S && this.S.hide) this.S.hide.root.visible = true; if (S.hide) S.hide.root.visible = false; this.S = S; this.aim = null; this.film(0.0001);
+    S.spec = s; S.on = k === 'close' || k === 'push' ? this.A(s.who[0] || 'kai') : k === 'over' ? this.A(s.who[1] || (L[1] && L[1].id)) : null;
   }
   // when nothing is free: from the front, wherever that is
   last(T, L) { const c = this.mid(L); const a = this.w(T.W, 1.2, T.W.studio ? 1.6 : 2.4, 0, v3(0, 0, 0)); a.y = c.y + 0.1; return { pos: () => a, aim: () => c, fov: 48 }; }
@@ -347,14 +350,31 @@ export class Director {
     const col = this.g.collision, need = o.r || 0.2, L = [], tod = this.g.tod, sun = tod.sunDir, glare = !T.W.studio && !T.W.v && tod.elev > -1 && tod.elev < 26;
     // (the cars at the kerb, standing where they stand)
     this.kerb = null; if (!T.W.studio && !T.ride) { const X = this.g.traffic; this.kerb = X.spotsNear(T.W.x, T.W.z, 18, []); for (const q of this.kerb) if (q.S && !q.gone) X.spotPose(q); }
+    // (arms, shoulders and what somebody holds do not cover the face)
+    const V = o.limbs === false ? [] : P.map(([, skip]) => this.rods(skip || []));
     for (const e of C) {
-      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; let hid = 0; for (const [p, skip] of P) { const b = this.sees(e.c, p, skip || [], T); s -= b; if (b > 1.5) hid++; else if (!T.W.studio) s -= this.posts(e.c, p, col); } if (o.clear && hid) continue; if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
+      const cl = T.W.studio ? 0.3 : col.clearance(e.c.x, e.c.y, e.c.z, 0.4); if (cl < need) continue; let s = e.s + min(cl, 0.35) * 1.2; let hid = 0; for (let i = 0; i < P.length; i++) { const [p, skip] = P[i], b = this.sees(e.c, p, skip || [], T); s -= b; if (V[i] && V[i].length) s -= 1.3 * min(2, veiled(e.c, p, V[i])); if (b > 1.5) hid++; else if (!T.W.studio) s -= this.posts(e.c, p, col); } if (o.clear && hid) continue; if (o.axis !== false) s += 0.35 * clamp(this.loc(T.W, e.c)[1] - (o.z0 || 0), -1, 1); if (this.side && o.keep !== false) s += 0.25 * this.side * Math.sign(this.loc(T.W, e.c)[0] - (o.x0 || 0));
       // not straight into a low sun
       if (glare && P.length) { _a.subVectors(P[0][0], e.c).normalize(); const k = _a.dot(sun); if (k > 0.8) s -= 7 * (k - 0.8); } e.S = s; L.push(e);
     }
     L.sort((a, b) => b.S - a.S); for (const e of L.slice(0, 14)) { if (e.S < (o.min ?? -2)) break; let ok = true; for (const [p] of P) if (this.props(e.c, p, T)) { ok = false; break; } if (ok && !this.inside(e.c, T)) return e; } return null;
   }
+  // the limbs of everybody but these, and the things in all hands
+  rods(skip) { const B = []; for (const a of this.cast()) { if (a.gone) continue; if (!skip.includes(a)) B.push(...a.limbs()); const e = this.items.get(a); if (e && e.k && e.k.g && a.holds) { e.k.g.getWorldPosition(_a); B.push([_a.x, _a.y, _a.z, _a.x, _a.y, _a.z, 0.1]); } } return B; }
+  // somebody moves into the picture, or the one it shows turns away from it: another picture
+  watch(dt) {
+    const S = this.S, T = this.stage; if (!S.on || S.t < 0.7 || T.ride || this.passing || this.tw.length || S.on.gone || (S.wt = (S.wt || 0) - dt) > 0) return; S.wt = 0.15; const a = S.on, h = a.head(v3(0, 0, 0)), skip = S.k === 'over' ? [a, this.A(S.spec.who[0] || 'kai')] : [a];
+    S.hidT = veiled(this.pos, h, this.rods(skip)) ? (S.hidT || 0) + 0.15 : 0; const f = this.faceDir(a, _a); _b.subVectors(this.pos, h).normalize(); S.offT = S.k !== 'over' && !FLAT.has(a.pose) && f.dot(_b) < -0.22 ? (S.offT || 0) + 0.15 : 0;
+    if ((S.hidT > 0.4 || S.offT > 0.9) && (S.cuts || 0) < 2) { const n = (S.cuts || 0) + 1; this.shoot(S.spec); this.S.cuts = n; }
+  }
   faceDir(a, o) { a.byName.head.getWorldQuaternion(_q); return o.set(0, 0, 1).applyQuaternion(_q); }
+  // who stands and talks turns to the other one with the whole body, a step now and then, not only
+  // with the head; now: at once (the scene begins)
+  toward(a, dt, now) {
+    if (a.gone || a.seated || a.path || a.away || !UPRIGHT.has(a.pose)) return; for (const k in a.ext) if (a.ext[k] && a.ext[k] !== true) return; if (!now && (this.passing || a.touching)) return;
+    if (a.yawT !== a.yawS) { a.yawB = a.yawT; a.tb = 0; a.tbT = 0.4; } const o = a.keepLook || a.lookAt || (now ? this.cast().find((q) => q !== a && !q.gone && q.T === a.T) : null); let w = 0; if (o && o.head && o.x !== undefined) { const dx = o.x - a.x, dz = o.z - a.z, rel = wrapA(atan2(dx, dz) - a.yawB); if (hypot(dx, dz) < 3.2 && abs(rel) > 0.4 && abs(rel) < 2.5) w = clamp(rel - Math.sign(rel) * 0.28, -0.75, 0.75); } else if (!now) w = a.tb;
+    a.tbT -= dt; if (now ? w !== a.tb : abs(w - a.tb) > 0.26 && a.tbT <= 0) { a.tb = w * (now ? 0.9 : 0.8 + 0.2 * Math.random()); a.tbT = 2.6 + 4 * Math.random(); } a.yawT = a.yawS = wrapA(a.yawB + a.tb);
+  }
   // ---------------------------------------------------------------- every frame
   update(dt, t) {
     this.t = t; const g = this.g; this.home(); if (this.on) { this.pack(true); this.quietT = (this.quietT || 0) + dt; if (this.quietT > 2.6) { for (const a of this.cast()) if (!a.talking) a.lookAt = a.keepLook || (a.away ? null : a.lookAt); } }
@@ -363,6 +383,7 @@ export class Director {
     // (the player's own figure has been put where the player is: back to its place in the scene)
     const me = this.actors.get('kai'); if (this.on && me && !me.gone && !me.kept) { me.root.position.set(me.x, me.y + me.up, me.z); me.root.rotation.set(0, me.yaw, 0); }
     for (const T of this.stages.values()) if (T.view) T.view.step(dt);
+    if (this.on) for (const a of this.cast()) this.toward(a, dt);
     if (this.passing) this.passing.update(dt); for (const a of this.cast()) { if (a.showing) a.showing.step(dt); if (a.touching) a.touching.step(dt); if (a.grabs) for (const g of a.grabs) if (g) g.step(dt); }
     for (const [id, a] of this.actors) { if (a.gone || (id === 'kai' && !this.on)) continue; if (a.T && a.T.ride) a.T.ride.seat(a, a.T.who.indexOf(id)); if (a.laughT > 0 && (a.laughT -= dt) <= 0) { a.n.kt.laugh = 0; if (a.mood === 'smile') a.mood = 'soft'; } a.update(dt, t); if (a.shift) a.root.position.x += a.shift; if (a.stepped && a.onStep) a.onStep(a); }
     for (const a of this.actors.values()) if (a.fid2) this.bowing(a); for (const e of this.items.values()) if (!e.still) lay(e, e.i ?? 1);
@@ -376,7 +397,7 @@ export class Director {
       const c = g.player.char; if (c.umb) c.umb.visible = false; if (c.board && this.stage) c.board.visible = false; g.player.speed = 0;
       // nobody walks through the picture
       if ((this.clearT -= dt) <= 0) { this.clearT = 0.3; this.room(this.stage.W); const W = this.stage.W, R = this.stage.ride ? 0 : this.stage.p.crowd || 4.6; for (const p of [...g.people.people]) if (!p.gone && abs(p.y - W.y) < 2.4 && hypot(p.x - W.x, p.z - W.z) < R) g.people.remove(p); }
-      if (this.S) this.film(dt);
+      if (this.S) { this.film(dt); this.watch(dt); }
     }
     for (const T of this.stages.values()) if (T.ride) T.ride.sync(dt);
     if (this.on && this.S) { const R = this.stage.ride; if (R) { const P = g.player, c = R.car; P.pos.set(c.x, c.y + 0.02, c.z); P.vel.set(0, 0, 0); P.vy = 0; } this.lens(g.camera); }
@@ -412,12 +433,12 @@ const lies = (a) => a.pose === 'lying' || a.pose === 'curled';
 const SHOTS = {
   // a face
   close(D, T, s, n, L) {
-    const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), f = D.faceDir(a, v3(0, 0, 0)), flat = FLAT.has(a.pose) || a.pose === 'lying', C = []; let y0 = atan2(f.x, f.z), gy = null;
+    const a = D.A(s.who[0] || 'kai'), h = a.head(v3(0, 0, 0)), f = D.faceDir(a, v3(0, 0, 0)), flat = FLAT.has(a.pose) || a.pose === 'lying', C = []; let y0 = atan2(f.x, f.z), gy = null, e0 = 2;
     // (the face goes to whoever is talked to, not to where it happens to be in this moment; and the
     // camera stays out of the line of the eyes: nobody looks into it)
-    if (!flat && !a.away && a.eyes !== 'shut') { const b = a.keepLook || a.lookAt || L.find((q) => q !== a), q = b && (b.head ? b.head(v3(0, 0, 0)) : b); if (q && hypot(q.x - h.x, q.z - h.z) > 0.25) { gy = atan2(q.x - h.x, q.z - h.z); y0 = a.yaw + clamp(wrapA(gy - a.yaw), -1.15, 1.15); } }
+    if (!flat && !a.away && a.eyes !== 'shut') { const b = a.keepLook || a.lookAt || L.find((q) => q !== a), q = b && (b.head ? b.head(v3(0, 0, 0)) : b); if (q && hypot(q.x - h.x, q.z - h.z) > 0.25) { gy = atan2(q.x - h.x, q.z - h.z); /* (who looks down at somebody is seen from below, under the hair) */ e0 = clamp(2 + (atan2(q.y - h.y, hypot(q.x - h.x, q.z - h.z)) / RAD) * 0.6, -25, 6); y0 = a.yaw + clamp(wrapA(gy - a.yaw), -1.15, 1.15); } }
     if (flat) { for (let i = 0; i < 16; i++) for (const el of [12, 28, 48, 66]) for (const r of [0.95, 0.75, 1.2]) { const y = i * PI / 8, d = v3(sin(y) * cos(el * RAD), sin(el * RAD), cos(y) * cos(el * RAD)), k = d.dot(f); if (k < 0.1) continue; C.push({ c: h.clone().addScaledVector(d, r), s: 1.4 * min(k, 0.85) - abs(r - 0.95) * 0.5 - abs(el - 28) * 0.006 }); } } else
-      for (const az of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) for (const r of [0.98, 0.8, 1.2, 0.66]) for (const el of [2, 10, -7, 20]) { const y = y0 + az * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(el * RAD), h.y - 0.02 + sin(el * RAD) * r, h.z + cos(y) * r * cos(el * RAD)), s: -abs(abs(az) - 27) * 0.013 - abs(r - 0.98) * 0.9 - abs(el - 2) * 0.012 - (gy === null ? 0 : max(0, 20 - abs(wrapA(y - gy)) / RAD) * 0.07) }); }
+      for (const az of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) for (const r of [0.98, 0.8, 1.2, 0.66]) for (const el of [2, 10, -7, 20, -16, -25]) { const y = y0 + az * RAD; C.push({ c: v3(h.x + sin(y) * r * cos(el * RAD), h.y - 0.02 + sin(el * RAD) * r, h.z + cos(y) * r * cos(el * RAD)), s: -abs(abs(az) - 27) * 0.013 - abs(r - 0.98) * 0.9 - abs(el - e0) * 0.013 - (gy === null ? 0 : max(0, 20 - abs(wrapA(y - gy)) / RAD) * 0.07) }); }
     const l = D.loc(T.W, h), e = D.best(T, C, [[h, [a]]], { z0: l[1], x0: l[0] }); if (!e) return null; D.side = Math.sign(D.loc(T.W, e.c)[0] - l[0]) || D.side;
     const o = v3(0, 0, 0), g = v3(0, 0, 0), lead = v3(sin(y0), 0, cos(y0)).multiplyScalar(flat ? 0 : 0.055), pos = e.c, off = pos.clone().sub(h);
     return { pos: (t) => { a.head(g); g.y = h.y + (g.y - h.y) * 0.5; return o.copy(g).addScaledVector(off, 1 - 0.07 * (1 - exp(-t / 5))); }, aim: () => { a.head(g); g.add(lead); g.y -= flat ? 0.02 : 0.055; return g; }, fov: 31, follow: 5 };
@@ -438,7 +459,7 @@ const SHOTS = {
     if (FLAT.has(a.pose) || FLAT.has(b.pose)) return SHOTS.two(D, T, s, n, L);
     for (const sd of [1, -1]) for (const bk of [0.5, 0.62, 0.4, 0.78]) for (const of of [0.3, 0.37, 0.24, 0.45]) for (const h of [0.04, 0.12, 0.22]) C.push({ c: v3(p.x - sin(y) * bk + cos(y) * of * sd, max(p.y, q.y - 0.25) + h, p.z - cos(y) * bk - sin(y) * of * sd), s: -abs(bk - 0.52) * 0.8 - abs(of - 0.31) - abs(h - 0.05) * 1.2, of });
     // (the shoulder may stand in the picture, not in front of the face it looks at)
-    const nk = a.chest(v3(0, 0, 0)); nk.lerp(p, 0.55); for (const e of C) e.s -= 3.5 * (inWay(e.c, q, p, 0.2) + inWay(e.c, q, nk, 0.27));
+    const nk = a.chest(v3(0, 0, 0)); nk.lerp(p, 0.55); for (const e of C) e.s -= 3.5 * (inWay(e.c, q, p, 0.27) + inWay(e.c, q, nk, 0.27));
     const l = D.loc(T.W, p), e = D.best(T, C, [[q, [a, b]]], { z0: l[1], x0: l[0], r: 0.15, min: -5 }); if (!e) return SHOTS.close(D, T, { who: [b.id] }, n, L); const g = v3(0, 0, 0), sh = v3(e.c.x - p.x + sin(y) * 0.5, 0, e.c.z - p.z + cos(y) * 0.5).multiplyScalar(-0.28 * min(1, dist)), o = creep(e.c, q, 0.05, 5);
     return { pos: o, aim: () => { b.head(g); g.add(sh); g.y -= 0.09; return g; }, fov: clamp(38 - dist * 3, 29, 38), follow: 5 };
   },
@@ -525,7 +546,7 @@ const veiled = (c, p, B) => {
 // something small from near by: from the side its people do not stand on
 // front: the side it is to be seen from (a picture on a wall)
 // is what this one has in the hand something to be held up (and are the hands free for it)?
-const BUSY = new Set(['desk', 'table', 'work', 'till', 'smoke', 'call', 'cup', 'eat', 'lying', 'curled', 'bedside', 'hold', 'ledge', 'paint', 'tie', 'tiesit']), shows = (D, a) => { const e = D.items.get(a); return !!e && POCKET.has(e.kind) && !BUSY.has(a.pose) && !e.give && !D.passing && !(a.ext.hug || a.ext.lean || a.ext.kiss); };
+const BUSY = new Set(['desk', 'table', 'work', 'till', 'smoke', 'call', 'cup', 'eat', 'lying', 'curled', 'bedside', 'hold', 'ledge', 'paint', 'tie', 'tiesit']), shows = (D, a) => { const e = D.items.get(a); return !!e && (POCKET.has(e.kind) || (e.kind === 'notebook' && a.id !== 'kai')) && !BUSY.has(a.pose) && !e.give && !D.passing && !(a.ext.hug || a.ext.lean || a.ext.kiss); };
 // how much a ball of radius r at o covers of what one sees from c looking at p (0 .. 1)
 function inWay(c, p, o, r) { const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l2 = dx * dx + dy * dy + dz * dz || 1, k = clamp(((o.x - c.x) * dx + (o.y - c.y) * dy + (o.z - c.z) * dz) / l2, 0, 1), d = hypot(c.x + dx * k - o.x, hypot(c.y + dy * k - o.y, c.z + dz * k - o.z)); return d < r ? 1 - d / r : 0; }
 function near(D, T, p, r, own, fov, at, front, then) {
@@ -537,7 +558,7 @@ function near(D, T, p, r, own, fov, at, front, then) {
   if (then) for (const c of C) { _a.subVectors(c.c, then.p).normalize(); c.s += 1.3 * _a.dot(then.d) - 1.1 * min(2, veiled(c.c, then.p, B)); }
   // (in a room: from inside it, not through the back of the wall that a picture hangs on)
   for (const c of C) c.s -= 2.2 * D.outside(T, c.c);
-  const e = D.best(T, C, [[p, []]], { r: 0.13, min: -4, keep: false }); if (!e) return null; const g = v3(0, 0, 0); return { hidden: e.v > 0, pos: creep(e.c, p, 0.1, 6), aim: () => g.copy(at()), fov, follow: 4 };
+  const e = D.best(T, C, [[p, []]], { r: 0.13, min: -4, keep: false, limbs: false }); if (!e) return null; const g = v3(0, 0, 0); return { hidden: e.v > 0, pos: creep(e.c, p, 0.1, 6), aim: () => g.copy(at()), fov, follow: 4 };
 }
 function foc(D, T, f, r, fov, L) { if (!f) return SHOTS.wide(D, T, { who: [] }, 1, L); return near(D, T, f, r, [], fov, () => f, L); }
 export { FORMS, SHOTS, PLACES };

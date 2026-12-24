@@ -705,8 +705,9 @@ kai: I don't know.
 @beat 2.6
 !ara item=none
 %two
+!ara pass=kai item=note
 ara: If you think of anything. [gives him a card] You're not wearing any shoes, son.
-%from 0.35,0.5,2.05 to=0.35,0.02,1.3 fov=40 d=4
+%from 0.05,0.4,0.42 to=0.36,0.04,1.12 fov=38 d=4
 @beat 2.4
 @end
 moth>: It's working. Thank you. See you at 6

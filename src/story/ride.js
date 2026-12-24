@@ -56,9 +56,9 @@ export class Ride {
   leave(a) { if (a && a.root.parent === this.g3) (a.home0 || this.g.scene).add(a.root); }
   // hands on the wheel, the elbow on the door; the bends and the brakes in everybody's back
   seat(a, i) {
-    this.take(a); const S = this.S, A = S.steerAt, k = 1 / a.sc, c = this.car, m = this.T.marks[a.id]; if (!m || a.pose !== 'car') { a.wheel = a.gear = a.sill = null; a.sway = null; return; }
+    this.take(a); const S = this.S, A = S.steerAt, k = 1 / a.sc, c = this.car, m = this.T.marks[a.id]; if (!m || a.pose !== 'car') { a.wheel = a.gear = a.sill = a.road = null; a.sway = null; return; }
     a.sway = a.sway || [0, 0]; a.sway[0] = clamp(c.v * c.yawRate * 0.02, -0.12, 0.12); a.sway[1] = clamp(c.accNow * 0.022, -0.09, 0.07) + (this.kick > 0 ? -0.02 : 0);
-    if (i === 0 && m[0] < 0) { const w = a.wheel || (a.wheel = {}); w.x = (A.x - m[0]) * k; w.y = (A.y - S.floor) * k; w.z = (A.z - m[1]) * k; w.tilt = A.tilt; w.R = A.R * k; w.steer = c.steer * RATIO; a.gear = a.gear || { x: 0.36 * k, y: (S.seatY - S.floor + 0.12) * k, z: 0.3 * k }; } else a.wheel = a.gear = null;
+    if (i === 0 && m[0] < 0) { const w = a.wheel || (a.wheel = {}); w.x = (A.x - m[0]) * k; w.y = (A.y - S.floor) * k; w.z = (A.z - m[1]) * k; w.tilt = A.tilt; w.R = A.R * k; w.steer = c.steer * RATIO; /* (the eyes are on the road, and go over to the other seat for a moment now and then) */ a.road = !this.spot && c.v > 0.8 && (this.t * 0.17 + 0.2) % 1 < (a.talking ? 0.66 : 0.8) ? this.T.foc.road : null; a.gear = a.gear || { x: 0.36 * k, y: (S.seatY - S.floor + 0.12) * k, z: 0.3 * k }; } else a.wheel = a.gear = null;
     if (m[0] > 0) a.sill = a.sill || { i: 1, x: (S.hw - m[0] - 0.2) * k, y: (S.seatY - S.floor + 0.2) * k, z: 0.16 * k };
   }
   // a point of the car in the world
@@ -69,7 +69,7 @@ export class Ride {
     const S = this.S, T = this.T, put = (l, x, y, z, i) => { _v.set(x, y, z); this.out(_v); l.x = _v.x; l.y = _v.y; l.z = _v.z; l.i = max(0.001, i); L.push(l); };
     put(T.cab, 0, S.gh.yr - 0.13, S.gh.za2 - 0.22, (this.spot ? 0.34 : 0.24) * nk * (this.dim ?? 1));
   }
-  close() { for (const a of this.D.actors.values()) { this.leave(a); a.wheel = a.gear = a.sill = a.sway = null; } this.g3.removeFromParent(); if (this.spot) { this.spot.ride = null; this.tr.removeSpot(this.spot); } else if (!this.car.out) { this.car.ride = null; this.car.keep = null; this.car.hold = false; if (this.car.rigR) { this.tr.putRig(this.car.rigR); this.car.rigR = null; } } }
+  close() { for (const a of this.D.actors.values()) { this.leave(a); a.wheel = a.gear = a.sill = a.sway = a.road = null; } this.g3.removeFromParent(); if (this.spot) { this.spot.ride = null; this.tr.removeSpot(this.spot); } else if (!this.car.out) { this.car.ride = null; this.car.keep = null; this.car.hold = false; if (this.car.rigR) { this.tr.putRig(this.car.rigR); this.car.rigR = null; } } }
 
   // ---------------------------------------------------------------- pictures
   // is the air free from the car to a place outside it (car frame)

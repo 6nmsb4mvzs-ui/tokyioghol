@@ -49,7 +49,7 @@ function patch(shader, depth) {
   for (const k of ['uTime', 'uWind', 'uWet', 'uNight', 'uAlbedoArr', 'uPBreath']) shader.uniforms[k] = U[k];
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       ${VERT_HEAD}
-      varying vec2 vLUv; varying vec4 vLK; ${depth ? '' : 'varying float vEdge; varying vec3 vBk; varying vec3 vCa; varying vec3 vCb; varying vec4 vFa; varying vec3 vFb; varying vec3 vWN; varying float vHue; varying vec3 vWp;'}
+      varying vec2 vLUv; varying vec4 vLK; ${depth ? '' : 'varying float vEdge; varying vec3 vBk; varying vec3 vCa; varying vec3 vCb; varying vec4 vFa; varying vec3 vFb; varying vec3 vWN; varying float vHue; varying float vCell; varying vec3 vWp;'}
       uniform vec2 uFarN; ${depth ? '' : GLSL_PERC_V}`)
     .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       { float c = cos(iP.w), s = sin(iP.w); objectNormal = vec3(objectNormal.x * c + objectNormal.z * s, objectNormal.y, -objectNormal.x * s + objectNormal.z * c); }`)
@@ -62,7 +62,7 @@ function patch(shader, depth) {
       if (kind == ${K.farLeaf}.0 && P2.w > 0.5) cell += 2.0;
       vec2 gN = kind > ${K.twig + 0.5} ? uFarN : vec2(${GRID}.0);
       vLUv = kind < 0.5 ? uv : (vec2(mod(cell, gN.x), floor(cell / gN.x + 0.0001)) + clamp(uv, 0.012, 0.988)) / gN;
-      vLK = vec4(kind, aB.z, P1.w, gone);
+      vLK = vec4(kind, aB.z, P1.w, gone); ${depth ? '' : 'vCell = aB.y;'}
       ${depth ? '' : `vEdge = (kind == ${K.leaf}.0 || kind == ${K.ever}.0) && aB.y < ${C.fern}.0 ? 1.0 : kind == ${K.ever}.0 && aB.y == ${C.hedge}.0 ? 2.0 : 0.0;`}
       ${depth ? '' : `
       float h0 = fh(iP.x * 1.7 + iP.z * 3.1), h1 = fh(iP.x * 5.3 - iP.z * 1.9 + 2.0), h2 = fh(aA.x * 9.1 + aA.y * 3.7 + iP.x);
@@ -91,7 +91,7 @@ function patch(shader, depth) {
       }`;
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D uLeaf; uniform sampler2D uFar; uniform sampler2DArray uAlbedoArr; uniform float uWet; uniform float uSnow; uniform float uNight;
-      varying vec2 vLUv; varying vec4 vLK; ${depth ? '' : 'varying float vEdge; varying vec3 vBk; varying vec3 vCa; varying vec3 vCb; varying vec4 vFa; varying vec3 vFb; varying vec3 vWN; varying float vHue; varying vec3 vWp;'}`);
+      varying vec2 vLUv; varying vec4 vLK; ${depth ? '' : 'varying float vEdge; varying vec3 vBk; varying vec3 vCa; varying vec3 vCb; varying vec4 vFa; varying vec3 vFb; varying vec3 vWN; varying float vHue; varying float vCell; varying vec3 vWp;'}`);
   if (depth) { shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `${alpha}\n if (lt4.a < 0.42) discard;`); return; }
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`${alpha}
       float gl = 0.0;
@@ -115,7 +115,7 @@ function patch(shader, depth) {
       }
       diffuseColor.a = lt4.a;
       diffuseColor.rgb *= mix(1.0, 0.74, smoothstep(0.05, 0.6, uWet)); gl = max(gl, 0.34 * smoothstep(0.05, 0.6, uWet));
-      if (uSnow > 0.01) { float sn = uSnow * smoothstep(0.15, 0.75, vWN.y + (lt4.r - 0.5) * 0.7 + (vLK.x > ${K.twig + 0.5} ? -0.1 : 0.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), clamp(sn, 0.0, 0.95)); }`)
+      if (uSnow > 0.01) { float sn = uSnow * smoothstep(0.15, 0.75, vWN.y + (lt4.r - 0.5) * 0.7 + (vLK.x > ${K.twig + 0.5} ? -0.1 : 0.0)); /* (upright blades carry it only in streaks) */ if (vCell > ${C.grass - 0.5} && vCell < ${C.cattail + 0.5}) sn *= 0.1 + 0.5 * smoothstep(0.45, 0.8, lt4.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), clamp(sn, 0.0, 0.95)); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.96, 0.4, gl);')
     .replace('#include <normal_fragment_begin>', /* glsl */`
       vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;
