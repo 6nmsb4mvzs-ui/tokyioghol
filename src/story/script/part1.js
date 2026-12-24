@@ -677,7 +677,7 @@ kai: You're not going to...
 %close jun
 jun: I'm not going to what? He was thirty four. He always said thank you. [starts the engine] Here. That's for today.
 !jun item=foil
-%hands jun kai d=2.6
+%hands jun d=2.6
 @beat 1
 @end
 @use phonebox | Ring them from the phone box by the bridge
@@ -927,7 +927,7 @@ mio: I've got an aunt there. She's got a guest house. She writes to me at New Ye
 %two
 kai: How many have you got?
 !mio hands=kai look=kai
-%close mio
+%over kai mio
 mio: Fifty four. [holds up her hand, then takes his] And you've got eleven. Eleven's the worst. At eleven I bit through a towel. And you're just sitting here. You're doing so well.
 %close kai d=1.6
 ? Tell her
@@ -948,7 +948,7 @@ kai: Nothing. It's cold.
 %two
 mio: I don't normally do this.
 kai: Sit on roofs?
-%close mio
+%over kai mio
 mio: Believe people.
 @music warm
 !mio kiss=kai
