@@ -160,9 +160,9 @@ mio: I'd have got in.
 kai: I know.
 %push mio
 mio: No. Listen. I wasn't even scared. I was already working out how long it would take. [she looks at her hands] I don't know who that was, just now.
-!kai pass=mio item=scarf
+!kai touch=mio:collar:2.6
 %two d=3.4
-@beat 1.6
+@beat 2.6
 !kai item=none hug=mio
 %close mio
 mio: Tomorrow.

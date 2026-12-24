@@ -147,8 +147,8 @@ export class Story {
     const D = this.D, T0 = D.stage, key = s.place, on = D.on && !this.ui.isBlack && T0 && T0.id === key;
     if (!on) { if (!this.ui.isBlack) { this.ui.black(true, 0.45); yield 0.5; } this.ui.objective(''); this.setGoal(null); }
     if (this.phone && this.phone.isOpen) this.phone.close(); this.g.hud.show && this.g.hud.open && this.g.hud.open !== 'pause' && this.g.hud.show(null);
-    for (const [k, T] of [...D.stages]) if (k !== key && !(D.on && T === T0)) D.close(k); if (s.o) this.roomO = { id: key, o: s.o }; const T = D.open(key, s.form, s.who, key, s.o || (this.roomO && this.roomO.id === key ? this.roomO.o : null)); D.shoes(T, s.who); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
-    yield* this.there(T, [...new Set([...s.who, ...s.steps.filter((q) => q.t === 'act' && q.who !== 'kai' && CAST[q.who]).map((q) => q.who)])]);
+    for (const [k, T] of [...D.stages]) if (k !== key && !(D.on && T === T0)) D.close(k); if (s.o) this.roomO = { id: key, o: s.o }; const T = D.open(key, s.form, s.who, key, s.o || (this.roomO && this.roomO.id === key ? this.roomO.o : null)); D.shoes(T, [...new Set(['kai', ...s.who, ...s.steps.filter((q) => q.t === 'act' && CAST[q.who]).map((q) => q.who)])]); for (const c of this.comp) if (!s.who.includes(c.id)) c.a.show(false);
+    yield* this.there(T, [...new Set(['kai', ...s.who, ...s.steps.filter((q) => q.t === 'act' && q.who !== 'kai' && CAST[q.who]).map((q) => q.who)])]);
     D.begin(T, s.form, s.who); if (T0 && T0 !== T && D.stages.get(T0.key) === T0) D.close(T0.key); this.inCut = s; this.lastShot = -1; this.minT = 0; this.skipped = false; const first = s.steps.findIndex((q) => q.t === 'shot'), said = s.steps.findIndex((q) => q.t === 'say' || q.t === 'beat');
     for (const q of s.steps) if (q.t === 'say') this.voice.prep(q.key);
     if (first < 0 || (said >= 0 && said < first)) { for (const q of s.steps) { if (q.t !== 'act') break; D.act(q); q.pre = 1; } D.shoot({ k: s.steps.length > 3 ? 'two' : 'wide', who: [] }); this.shotT = 0; this.shotD = 1; }
@@ -198,7 +198,7 @@ export class Story {
   // something somebody has given one, put on
   *do_wear(s) { const W = this.g.wardrobe, id = 'gift-' + s.a[0]; if (/^(own|socks|black)$/.test(s.a[0])) { this.kaiWears(s.a[0]); return; } if (Object.values(W.worn).includes(id)) return; if (!W.has(id)) W.owned.push(id); else W.hang(id); if (W.equip(id)) this.g.player.wear(W.outfit()); }
   // what Kai has on for a while instead of the player's own things: nothing on his feet; what one wears to a funeral
-  kaiWears(v) { const o = { ...this.g.wardrobe.outfit() }; if (v === 'day') this.kaiW = null; else if (v === 'own') { if (!this.kaiW) return; this.kaiW = null; } else this.kaiW = v; if (v === 'socks') delete o.shoes; if (v === 'black') Object.assign(o, KAI.black); if (this.D.bares.has('kai')) delete o.shoes; this.g.player.wear(o); }
+  kaiWears(v) { const o = { ...this.g.wardrobe.outfit() }; if (v === 'day') this.kaiW = null; else if (v === 'own') { if (!this.kaiW) return; this.kaiW = null; } else this.kaiW = v; if (v === 'socks') delete o.shoes; if (v === 'black') { Object.assign(o, KAI.black); for (const k of ['pend', 'hip', 'hat', 'glasses', 'face', 'bag', 'arms', 'legs']) delete o[k]; } if (this.D.bares.has('kai')) delete o.shoes; this.g.player.wear(o); }
   // one more place on the map, without a name
   *do_mark(s) { const W = this.D.at(s.a[0]); this.g.hud.map.goals = [{ x: W.gx, z: W.gz, name: s.text }]; }
   // the lips move, and there is nothing to be heard or read

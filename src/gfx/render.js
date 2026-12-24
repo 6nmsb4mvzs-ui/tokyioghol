@@ -54,8 +54,8 @@ export class Renderer {
     this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { if (this.second) this.twice(r, b, this.second); else one(r, w, b, dt, mask); }; }
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.34, 0.36, 1.0);
-    // (a pin-point glint on a car or a chain must not light up the whole picture)
-    { const h = this.bloom.materialHighPassFilter; h.fragmentShader = h.fragmentShader.replace('float v =', 'texel.xyz = vec3( texel.x > 0.0 ? min( texel.x, 64.0 ) : 0.0, texel.y > 0.0 ? min( texel.y, 64.0 ) : 0.0, texel.z > 0.0 ? min( texel.z, 64.0 ) : 0.0 );\n\t\t\tfloat v =').replace('vec4 outputColor', 'texel.xyz *= min( 1.0, 4.0 / max( v, 1e-3 ) );\n\t\t\tvec4 outputColor'); }
+    // (a pin-point glint on a car or a chain must not light up the whole picture; in a scene, calm: nor a sign close by)
+    { const h = this.bloom.materialHighPassFilter; h.fragmentShader = h.fragmentShader.replace('float v =', 'texel.xyz = vec3( texel.x > 0.0 ? min( texel.x, 64.0 ) : 0.0, texel.y > 0.0 ? min( texel.y, 64.0 ) : 0.0, texel.z > 0.0 ? min( texel.z, 64.0 ) : 0.0 );\n\t\t\tfloat v =').replace('vec4 outputColor', 'texel.xyz *= min( 1.0, mix( 4.0, uCalm, step( 0.01, uCalm ) ) / max( v, 1e-3 ) );\n\t\t\tvec4 outputColor').replace('void main()', 'uniform float uCalm;\n\t\tvoid main()'); this.calm = h.uniforms.uCalm = { value: 0 }; }
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);

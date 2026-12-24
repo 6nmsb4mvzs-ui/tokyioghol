@@ -116,7 +116,7 @@ export const PLACES = {
   // part two
   pinball: S(-1018.00, 13.24, -920.20, 0, { name: '', r: 7, set: [['pinball', { z: -0.75, wz: -0.09 }], ['stool', { x: 0.1 }]], lamp: ['#ffd0a0', 1.6] }),
   hallbench: S(-1339.61, 18.86, 960.00, -1.57, { name: 'The school hall, Seijō', r: 9, set: [['bench', { back: 0 }], ['hallbench', {}]] }),
-  bath: { studio: 'bath', by: [-1156.2, -1027.7], deep: 6, name: '' },
+  bath: { home1: 1, studio: 'bath', by: [-1156.2, -1027.7], deep: 6, name: '' },
   bar: { win: [-267.47, 4.55, -120.11, 0], studio: 'barroom', by: [-270.5, -132.6], name: 'The bar with the gold door, Akasaka', r: 5, set: [['barday', { x: 0, y: 0.755 }, 0, 0.4]], marks: { tablechairs: { kai: [-1.0, 0.4, 1.47, 0.44], 0: [1.0, 0.4, -1.47, 0.44] } } },
   caraka: { ride: ['crown', 8], drive: { from: [-270, -110], to: [-330, 330] }, name: 'The black car' },
   thrift: { up: 0, studio: 'shop', by: [-698.6, -152.2], name: 'The second-hand shop, Harajuku', r: 6 },

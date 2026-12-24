@@ -935,7 +935,9 @@ export function makeCrowdMaterial(hair = false) {
       .replace('#include <common>', `#include <common>\n uniform float uTime; varying vec3 vWPos; varying vec3 vWNrmI;\n${GLSL_PERC_V}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vWPos = transformed; vWNrmI = objectNormal;
-        if (uPBreath > 0.0005) { mvPosition.xyz += mat3(viewMatrix) * percBreath(vWPos); gl_Position = projectionMatrix * mvPosition; }`);
+        if (uPBreath > 0.0005) { mvPosition.xyz += mat3(viewMatrix) * percBreath(vWPos); gl_Position = projectionMatrix * mvPosition; }
+        // (what is worn underneath counts as a little further away: it does not look through)
+        if ((int(iB.z + 0.5) & 2) != 0) { vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - ((int(iB.z + 0.5) & 8) != 0 ? 0.012 : 0.008), 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w; }`);
     s.fragmentShader = (hair ? hairLight(s.fragmentShader, '1.0').replace(/vMapUv/g, 'vPu').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); hairT = strandDir(normal); hairC = diffuseColor.rgb;') : skinLight(s.fragmentShader, 'gSkin'))
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uWet; uniform float uTime; uniform vec3 uInAmb; varying vec3 vWPos; varying vec3 vWNrmI; float gSkin = 0.0;
