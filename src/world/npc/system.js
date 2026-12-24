@@ -1884,8 +1884,15 @@ export class People {
   }
   // the player's car ran into p (they had nowhere to go, or it crept up on them): a start,
   // and out of its way
-  bumped(p, V) {
-    if (!p || p.gone || p.st === 'dodge' || this.people.indexOf(p) < 0) return;
+  bumped(p, V, v = 0) {
+    if (!p || p.gone || p.hit || this.people.indexOf(p) < 0) return;
+    // hit at more than a walk: thrown to the side, clear of the car
+    if (v > 2.2 && !p.room && (p.st === 'dodge' || !FIRM[p.st])) {
+      const s = Math.sin(V.yaw), c = Math.cos(V.yaw), l = (p.x - V.x) * c - (p.z - V.z) * s, sd = l >= 0 ? 1 : -1, f = (V.u || 0) < 0 ? -0.45 : 0.45, k = Math.hypot(1, f), was = p.st; if (was === 'dodge') { p.st = 'walk'; p.path = null; }
+      if (this.knock(p, (c * sd + s * f) / k, (c * f - s * sd) / k, Math.min(4.6, 1.6 + v * 0.5), V)) { if (p.hit.kind !== 'step' && p.hit.kind !== 'turn') p.hit.D = Math.max(p.hit.D, Math.min(2, (V.S.hw + 0.5 - Math.abs(l)) * k)); this.says(p, v > 4 ? 'knock' : 'car'); return; }
+      p.st = was;
+    }
+    if (p.st === 'dodge') return;
     if (p.st === 'sit' || p.st === 'gsit' || p.st === 'enter' || p.st === 'shift') {
       if (this.time - (p.gaspAt || -9) > 3 && p.dist < 30) { p.gaspAt = this.time; this.sounds.push({ type: 'gasp', x: p.x, y: p.y + 1.5, z: p.z, voice: p.L.voice, pres: p.L.pres }); }
       return;

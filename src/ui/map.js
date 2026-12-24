@@ -196,12 +196,12 @@ export class CityMap {
     lm(SCRAMBLE.x, SCRAMBLE.z, 'Scramble Crossing', 'スクランブル交差点');
     // the venues that can be walked into
     for (const v of city.venues) {
-      const layer = VENUE_LAYER[v.kind];
+      const wk = v.theme && v.theme.id === 'carworkshop', layer = wk ? 'service' : VENUE_LAYER[v.kind];
       if (!layer || v.broken) continue;
       const a = v.approach || v.box, K = KINDS[v.kind] || {};
       const vx = a.x !== undefined ? a.x : (a.x0 + a.x1) / 2, vz = a.z !== undefined ? a.z : (a.z0 + a.z1) / 2;
       const T = v.theme || {}, kl = T.label || K.label || v.kind;
-      P.push({ layer, icon: LAYER[layer].icon, name: v.name || kl, short: v.name || '', jp: T.jp || K.jp || '', kind: kl, x: vx, z: vz, venue: v, named: !!v.name });
+      P.push({ layer, icon: wk ? 'wrench' : LAYER[layer].icon, name: v.name || kl, short: v.name || '', jp: T.jp || K.jp || '', kind: kl, x: vx, z: vz, venue: v, named: !!v.name });
     }
     // where the player lives
     if (city.home) { const h = city.home, a = h.entrance.approach; this.home = { layer: 'home', icon: 'home', name: 'Home', short: 'Home', jp: '自宅', kind: `Your apartment, floor ${h.floor + 1}`, x: a.x, z: a.z, venue: h.entrance, named: true }; P.push(this.home); }

@@ -43,6 +43,7 @@ import { Tyres } from './tyres.js';
 import { neonOf, neonNow } from './neon.js';
 import { Meets } from './meets.js';
 import { Crash } from './crash.js';
+import { Repair } from './repair.js';
 import { lampAt, packDamage, unpackDamage } from './damage.js';
 import { signalState } from '../signals.js';
 import { LaneNet, laneOffsets, drivable, other, turnOf, RANK } from './lanes.js';
@@ -168,7 +169,7 @@ export class Traffic {
     this.setupGlow();
     this.tyres = new Tyres(this.group);
     this.meets = new Meets(this);
-    this.crash = new Crash(this); this.dm = null;
+    this.crash = new Crash(this); this.repair = new Repair(this); this.dm = null;
     this.setupWarm();
   }
 
@@ -1450,7 +1451,7 @@ export class Traffic {
       if (v > 0.4 && this.clock - (this.bumpAt || -9) > 0.6) { this.bumpAt = this.clock; this.sounds.push({ type: 'bump', x: veh.x, z: veh.z, v }); }
       const g = this.g;
       if (body && typeof body.sp === 'string') { if (g.wildlife && g.wildlife.bumped) g.wildlife.bumped(body, veh); }
-      else if (body && body.kt && g.people && g.people.bumped) g.people.bumped(body, veh);
+      else if (body && body.kt && g.people && g.people.bumped) g.people.bumped(body, veh, v);
     }
   }
 
@@ -1511,6 +1512,7 @@ export class Traffic {
     const f = this.focus;
     if (!f || this.seq) return null;
     if (f.exit) return this.exit();
+    if (f.repair !== undefined) return this.repair.ask(f.repair);
     return this.enter(f);
   }
   enter(f) {
@@ -1660,7 +1662,7 @@ export class Traffic {
     const g = this.g, P = g.player;
     this.focus = null;
     if (this.drive) {
-      if (!this.seq) this.focus = { exit: true, label: Math.abs(this.drive.u) < 1.5 ? 'Get out' : '' };
+      if (!this.seq) this.focus = this.repair.focus() || { exit: true, label: Math.abs(this.drive.u) < 1.5 ? 'Get out' : '' };
       return;
     }
     if (this.seq || P.seat || P.car || (g.transit && g.transit.ride) || (g.interiors && g.interiors.indoorK > 0.5)) return;
@@ -1696,7 +1698,7 @@ export class Traffic {
     this.takeSpots();
     this.runBuilds(this.fillT > 0 ? 10 : 2.5);
     if ((this.keepT -= dt) <= 0) { this.keepT = 2.5; this.tidy(); }
-    this.crash.update(dt);
+    this.crash.update(dt); this.repair.update(dt);
     this.updateDrive(dt);
     this.gatherMovers();
     // a jump (fast travel, a restored game): fill the streets at once

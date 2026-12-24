@@ -302,7 +302,7 @@ export class Vehicle {
     let vx = f2[0] * this.u + l2[0] * this.w, vz = f2[1] * this.u + l2[1] * this.w;
     const vn = vx * bnx + vz * bnz;
     if (vn < 0) {
-      const e = 0.18;
+      const e = body ? -0.4 : 0.18;   // (a person or an animal does not throw a car back)
       vx -= (1 + e) * vn * bnx; vz -= (1 + e) * vn * bnz;
       // friction along the wall
       const tx = -bnz, tz = bnx, vt = vx * tx + vz * tz;
