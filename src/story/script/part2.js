@@ -548,7 +548,7 @@ moth: That I'm in Nagoya.
 !moth laugh=1
 %close moth
 moth: I'm frightened that I won't wake up in time. The alarm on this phone is very quiet.
-%close kai
+%over moth kai
 kai: I'll wake you. I'll come by at six.
 %two
 moth: You don't have to do that.

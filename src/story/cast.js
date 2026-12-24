@@ -124,7 +124,7 @@ export const CAST = {
 // who has a number in the phone
 for (const k in CAST) if (CAST[k].like) CAST[k] = { ...CAST[CAST[k].like], ...CAST[k] };
 // Kai's own clothes for one day (the rest of the time he wears what the player has chosen)
-export const KAI = { black: wear('kaib', { outer: ['blazer', ['1b1b20']], top: ['shirtc', ['eceae4']], bottom: ['slacks', ['1c1c22']], shoes: ['low', ['141416', '141416']] }) };
+export const KAI = { black: wear('kaib', { outer: ['blazer', ['1b1b20']], top: ['shirt', ['eceae4']], neck: ['tie', ['17171a']], bottom: ['slacks', ['1c1c22']], shoes: ['low', ['141416', '141416']] }) };
 export const CONTACTS = { alex: { name: 'Alex', col: '#4f8f67' }, mio: { name: 'Mio', col: '#c08a2c' }, yuna: { name: 'Yuna ♡', col: '#c74f8b' }, moth: { name: 'Moth', col: '#6d7fa8' }, tomoe: { name: 'Tomoe', col: '#b2613a' }, nene: { name: 'Nene', col: '#8c68b4' }, kurose: { name: 'Unknown number', col: '#4a5058' }, ara: { name: 'Arakawa', col: '#7a735e' }, mom: { name: 'Mum', col: '#8a6a74' }, hina: { name: 'Hina', col: '#3f8c9c' }, rei: { name: 'Rei', col: '#9a8648' }, jun: { name: 'Unknown number', col: '#5a5a60' }, father: { name: 'Dad', col: '#5a6a80' }, unknown: { name: 'Unknown number', col: '#5a5a60' } };
 // What somebody looks like in certain chapters instead: { which: { who: { outfit, off, hair, face, all } } }.
 // Named in the head line of a chapter (dress:mio/coat) or on the way (@dress mio coat).

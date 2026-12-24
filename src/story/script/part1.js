@@ -921,11 +921,12 @@ kai: No. The height doesn't want anything from you.
 mio: See the station down there? The little one. There's a train at twelve minutes past five. The first one. All the lights are on, and there's nobody in it. I see it every morning when I come home. It goes to the sea.
 %two
 kai: Have you ever been on it?
+!mio look=lamps
 %close mio
 mio: I've got an aunt there. She's got a guest house. She writes to me at New Year: the room's still free. [pause] I always think, when I get to a hundred.
 %two
 kai: How many have you got?
-!mio hands=kai
+!mio hands=kai look=kai
 %close mio
 mio: Fifty four. [holds up her hand, then takes his] And you've got eleven. Eleven's the worst. At eleven I bit through a towel. And you're just sitting here. You're doing so well.
 %close kai d=1.6
