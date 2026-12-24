@@ -44,16 +44,14 @@ father: On the tomatoes. [pause] He's quite right.
 @black 1.6
 @time 10.5 spring clear d=17
 @around ward 0 tree=0 h=10.5 | Forty two steps, up and down
-@spot 0.5,-6.4 r=1.6 final | The end of the corridor
+@spot 0.5,-6.2 r=1.6 | One end of the corridor
 @sfx steps
-@aroundend
 @prop tree 1
-@around ward 0 | Forty two steps, up and down
-@spot 0.5,6.4 r=1.6 final | The other end
+@beat 0.8
+@spot 0.5,6.2 r=1.6 | The other end
 @sfx steps
-@aroundend
+@beat 0.8
 @prop tree 2
-@around ward 0 | Forty two steps, up and down
 @spot window r=1.7 final | Sit by the window
 @aroundend
 @cut ward form=solo tree=2

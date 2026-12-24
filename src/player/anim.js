@@ -258,7 +258,9 @@ export class Animator {
     // head turns to look where the camera looks (third person)
     const rel = wrap(s.yaw + Math.PI - s.facing);
     const look = !s.fp && Math.abs(rel) < 2.1 && (!this.emote || POSED.has(this.emote)) && !riding && !this.gear.mouthBusy && !this.items.mouthBusy ? clamp(rel, -0.85, 0.85) : 0;
-    this.headYaw = damp(this.headYaw, look * (1 - this.locoW * 0.4), 4, dt);
+    // (somebody the eye goes to by itself)
+    const ey = s.eye && !s.fp && !this.gear.mouthBusy && !this.items.mouthBusy ? s.eye : null;
+    this.headYaw = damp(this.headYaw, ey ? look * (1 - ey.k) + ey.rel * ey.k : look * (1 - this.locoW * 0.4), 4, dt);
     this.headPitch = damp(this.headPitch, s.fp ? 0 : clamp(-s.pitch * 0.35, -0.3, 0.35), 4, dt);
     P.ny += this.headYaw * 0.35; P.ey += this.headYaw * 0.55; P.cy += this.headYaw * 0.12;
     P.ex += this.headPitch * (1 - this.wadeW * 0.5);

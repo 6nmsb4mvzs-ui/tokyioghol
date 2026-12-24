@@ -295,6 +295,7 @@ export class Player {
   // on or off the board
   boardKey() {
     const Bd = this.anim.board;
+    if (this.noBoard && this.noBoard()) { this.msgs.push('Your board is gone.'); return; }
     // no skating in shops, stations' insides or on a train
     if (Bd.state === 'off' && !Bd.want && this.where !== 'out') { this.msgs.push(this.where === 'transit' ? 'Not on board, please.' : 'Not in here.'); return; }
     this.req.board = true;
@@ -422,7 +423,7 @@ export class Player {
     const wl = col.waterLevel(p.x, p.z);
     this.waterY = wl === null ? -99 : wl;
     this.inWater = wl !== null && p.y < wl ? 1 : 0;
-    if (p.y < -20) {
+    if (p.y < -20 && !col.cellar) {
       const sp = this.safeSpot ? this.safeSpot(p.x, p.z) : { x: p.x, z: p.z };
       this.teleport(sp.x, sp.z);
     }
@@ -486,7 +487,7 @@ export class Player {
       facing: this.facing + this.yawOff, heading: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
       boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke, itemReq: this.req.item,
       throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,
-      posed: !!this.seat, scene: !!this.script || !!this.shot, seat: this.seat, where: this.where, car: !!this.car,
+      posed: !!this.seat, scene: !!this.script || !!this.shot, seat: this.seat, where: this.where, car: !!this.car, eye: this.eyeFor ? this.eyeFor() : null,
       jumpPrep: this.jumpT >= 0 ? Math.min(1, this.jumpT / 0.07) : 0,
     });
     this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;

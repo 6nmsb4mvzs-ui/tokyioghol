@@ -10,6 +10,7 @@
 //   marks           { form: { kai | 0 | 1 ..: [x, z, yaw, y] } }
 //   studio          a room of its own under the ground, where the city's rooms do not fit
 //   name            what the map and the messages call it
+import { MOTH } from './moth.js';
 const S = (x, y, z, yaw, o = {}) => ({ x, y, z, yaw, ...o });
 const PI = Math.PI;
 
@@ -146,6 +147,13 @@ export const PLACES = {
   yunadoor: S(-1002.2, 5.18, -546, -1.57, { name: "Yuna's door, Nakano", r: 6, set: [['yunadoor', { z: -0.45 }]] }),
   hall: { studio: 'hall', by: [-1300.5, 966.5], deep: 14, name: 'Seijō' },
   hroom: { studio: 'hroom', by: [-1300.5, 966.5], deep: 22, name: '', marks: { face: { 0: [0.35, 0.05, 0.5], kai: [-0.6, 0.85, 2.4] } } },
+  // people who are only there when there is no chapter
+  studentshimo: S(-996, 0.19, 240, 3.14, { name: 'Shimokitazawa', r: 9, open: 1, set: [['rucksack', { x: 0.55 }]] }),
+  studentcampus: S(130, 9.53, -780, 0, { name: 'Hongō', r: 9, open: 1, set: [['rucksack', { x: 0.55 }]] }),
+  juncar: S(-269.7, 0.17, -145.5, 4.71, { name: 'The black car', r: 8, open: 1, cars: [['crown', 8, 0.4, 1.9, 1.5708]] }),
+  homedoor: S(-1150, 10.7, -1028, 0, { name: 'Kōenji', r: 9, open: 1 }),
+  marubench: S(466, 0.14, -328, 3.14, { name: 'Marunouchi', r: 9, open: 1, set: [['bench']] }),
+  riverpram: S(-636, 6.13, 766, 0.79, { name: 'Naka-Meguro, by the river', r: 9, open: 1, set: [['bench'], ['pram', { x: 1.15, z: 0.1 }]] }),
   parkbench: S(-1040, 0.14, -60, 0, { name: 'Yoyogi Park', r: 10, open: 1, set: [['bench']] }),
   parkcat: S(-1040, 0.14, -20, 0, { name: 'The cat', r: 6, ground: 1 }), parkdrain: S(-1002, 0.14, -60, -2.36, { name: 'The drain', r: 6, ground: 1 }), parkhorn: S(-1040, 0.14, -100, 0, { name: 'The hornist', r: 6, ground: 1 }),
   coasttrain: { studio: 'trainin', by: [-639.3, 116], name: 'The train to the coast', marks: { booth: { 0: [0.66, -0.25, -1.57, 0.44], kai: [-0.66, -0.25, 1.57, 0.44] } } },
@@ -159,6 +167,7 @@ export const PLACES = {
   shelterfront: S(-1376, 1.1, -261.2, 3.14, { name: 'Mitaka' }),
   seijopark: S(-1288, 17.74, 919.5, 1.57, { name: 'Seijō', set: [['bench']] }),
 };
+for (const e of MOTH) { if (e.at) { const [x, y, z, yaw] = e.at; PLACES['moth' + e.n] = S(x, y, z, yaw, { name: e.w, r: 6, open: 1 }); } e.id = e.like || 'moth' + e.n; }
 for (const k in PLACES) { const p = PLACES[k]; if (p.like) PLACES[k] = { ...PLACES[p.like], ...p }; p.id = k; PLACES[k].id = k; }
 // the cars of the story stand at a kerb near these points; the place to meet somebody at one
 export const STAGE_OF = (id) => (PLACES[id].stage ? { ...PLACES[id].stage, id, name: PLACES[id].name } : PLACES[id]);

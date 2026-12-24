@@ -353,6 +353,8 @@ export class Traffic {
     const ax = sp.x + fx * za, az = sp.z + fz * za, bx = sp.x + fx * zb, bz = sp.z + fz * zb;
     sp.col = { t: 2, m: 0, veh: sp, ax, az, bx, bz, r: R, y0: sp.y + 0.2, y1: sp.y + Math.min(S.h, 2.2) - 0.1, x0: Math.min(ax, bx) - R, x1: Math.max(ax, bx) + R, z0: Math.min(az, bz) - R, z1: Math.max(az, bz) + R };
   }
+  // somebody has taken it
+  loseMine() { const V = this.mine; if (!V || this.drive) return; if (V.rig) { this.putRig(V.rig); V.rig = null; } if (V.colsIn) { this.col._remove(V.cols[0]); V.colsIn = false; } this.mine = null; }
   // the player's car, left somewhere: back to an ordinary parked car
   parkMine() {
     const V = this.mine;

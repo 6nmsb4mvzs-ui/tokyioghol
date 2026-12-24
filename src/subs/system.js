@@ -25,7 +25,7 @@ export class Substances {
     const P = this.g.player, A = P.anim;
     // doses from the hands
     if (A.subEvents.length) {
-      for (const e of A.subEvents) if (e.type === 'dose') this.stack.dose(e.id, e.amount);
+      for (const e of A.subEvents) if (e.type === 'dose') { this.stack.dose(e.id, e.amount); const d = SUB[e.id], H = this.g.story && this.g.story.habit; if (d && H) H.dose(d.cat, d.use && d.use.mode === 'smoke' ? 0.25 : 1); }
       A.subEvents.length = 0;
     }
     this.stack.update(dt);

@@ -6,6 +6,9 @@ export const FEEL = {
   trip: P({ sat: -0.18, hueAmp: 0.16, hueRate: 0.12, contrast: 0.08, blur: 0.3, ghost: 0.42, ghostOff: 0.013, breathe: 0.3, swirl: 0.1, tunnel: 0.24, trails: 0.5, trailTime: 0.3, bloom: 0.3, vignette: 0.26, ca: 0.006 }, { wHalo: 0.4 }, { fovBreath: 3, sway: 0.45, roll: 0.3, camLag: 0.3 }, { muffle: 0.55, reverb: 0.35, distance: 0.3, heart: 0.75, heartRate: 1.05, amb: -0.2 }, { speed: -0.12, accel: -0.2, stagger: 0.35, hud: 0.3 }),
   // in love: warm, a little brighter, lights with a halo
   love: P({ sat: 0.2, warm: 0.28, bright: 0.03, contrast: 0.03, bloom: 0.22 }, { wHalo: 0.3, wNeon: 0.12 }, {}, { reverb: 0.05 }),
+  // the habit: too loud, too bright, nothing holds still; and the hours in which it is quiet
+  need: P({ sat: -0.24, contrast: 0.08, bright: 0.02, warm: -0.1, vignette: 0.16, ca: 0.0016, jitter: 0.05, tunnel: 0.08 }, { wHalo: 0.1 }, { shake: 0.1, sway: 0.16 }, { thin: 0.24, amb: 0.42, heart: 0.18, heartRate: 1.3 }, { speed: -0.07 }),
+  quiet: P({ sat: 0.12, warm: 0.16, bloom: 0.18, contrast: 0.02 }, { wHalo: 0.26, wNeon: 0.1 }, { sway: 0.06 }, { muffle: 0.16, reverb: 0.08, amb: -0.14 }),
   // the days without anything in them
   low: P({ sat: -0.42, contrast: -0.05, bright: -0.05, warm: -0.16, vignette: 0.14, grain: 0.02 }, { wNeon: -0.12 }, {}, { muffle: 0.22, amb: -0.3 }, { speed: -0.05 }),
   // cold turkey

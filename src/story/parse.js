@@ -9,6 +9,7 @@ import part2 from './script/part2.js';
 import part3 from './script/part3.js';
 import part4 from './script/part4.js';
 import moments from './script/moments.js';
+import dealers from './script/dealers.js';
 
 // the order they are played in, and the day of the year each one falls on
 export const ORDER = [
@@ -89,6 +90,8 @@ export const MISSIONS = Object.fromEntries(all.map((m) => [m.id, m]));
 const mo = []; parse(moments, mo);
 { const seen = new Map(); for (const M of [...all, ...mo]) for (const s of walk(M.steps)) if (s.t === 'say') { const k = seen.get(s.key) || 0; seen.set(s.key, k + 1); if (k) s.key += String.fromCharCode(97 + k); } }
 export const MOMENTS = mo;
+// what is said and written outside of the chapters
+const de = []; parse(dealers, de); export const DEAL = Object.fromEntries(de.map((m) => [m.id, m]));
 
 // every step, the nested ones too
 export function* walk(L) {
