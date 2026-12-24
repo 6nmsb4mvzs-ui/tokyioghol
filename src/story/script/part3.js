@@ -657,7 +657,7 @@ kai: Yes. It's locked.
 @cut fumi fumi form=table
 !fumi pose=tailor item=pillbox
 !kai pose=kneel at=0.88,0.25,-1.5
-%hands fumi d=2.6
+%two d=2.6
 !fumi look=kai
 %close fumi d=2.4
 @beat 1
@@ -787,7 +787,7 @@ alex: He's just going, Nan.
 @beat 4.4
 !fumi exit
 !kai hands0=1
-%hands alex kai d=3
+%two alex kai d=3
 @beat 1.6
 !alex exit
 %wide d=2.4
@@ -956,7 +956,7 @@ nene: I said, none of your business.
 @beat 2.6
 %push nene
 nene: Sundays. When he comes back from his mum's, and he's had a drink. [very fast] You can hear on the stairs what kind of a day it is.
-%hands kai d=2.6
+%over nene kai d=2.6
 @beat 1
 %close kai
 kai: It doesn't know which one you want to get rid of. That's the thing nobody tells you. You think it'll take Sundays. It takes all of it.
