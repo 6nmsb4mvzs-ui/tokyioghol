@@ -297,6 +297,7 @@ export class CityMap {
     const drawn = this.drawn; drawn.length = 0;
     const dots = [], labels = [];
     const tierB = z >= 0.42, tierL = z >= 1.05, far = z < 0.3;
+    if (on.home) for (const p of this.owned()) { const [sx, sy] = toS(p.x, p.z); take(sx - 12 * dpr, sy - 12 * dpr, sx + 12 * dpr, sy + 12 * dpr, p); drawn.push({ p, x: sx, y: sy, r: 13 * dpr }); if (z >= 0.6) labels.push({ p, x: sx, y: sy + 13 * dpr, big: true }); }
     for (const p of this.byRank) {
       if (!on[p.layer]) continue;
       // zoomed far out: the stations, landmarks and clubs only
@@ -377,6 +378,7 @@ export class CityMap {
       }
     }
     if (on.home && this.home) { const [hx, hy] = toS(this.home.x, this.home.z); this.homeMark(x, hx, hy, dpr); }
+    if (on.home) for (const q of this.owned()) { const [cx, cy] = toS(q.x, q.z); this.carMark(x, cx, cy, 11 * dpr, q.own.col); }
     // the waypoint, with a line from the player
     const pl = this.g.player.pos, [px, py] = toS(pl.x, pl.z);
     if (this.waypoint) {
@@ -393,7 +395,7 @@ export class CityMap {
       const [sx, sy] = toS(sp.x, sp.z);
       x.strokeStyle = '#fff'; x.lineWidth = 2.5 * dpr;
       x.beginPath(); x.arc(sx, sy, 14 * dpr, 0, Math.PI * 2); x.stroke();
-      if (!sp.layer) this.pin(x, sx, sy, dpr, '#ffffff');
+      if (!sp.layer && !sp.own) this.pin(x, sx, sy, dpr, '#ffffff');
     }
     if (this.hover && this.hover !== sp) {
       const [hx, hy] = toS(this.hover.x, this.hover.z);
@@ -434,6 +436,16 @@ export class CityMap {
     x.shadowColor = 'rgba(255,79,154,0.9)'; x.shadowBlur = 14 * dpr; x.fillStyle = '#ff4f9a'; const cy = sy - 24 * dpr, r = 16 * dpr;
     x.beginPath(); x.arc(sx, cy, r, Math.PI * 0.82, Math.PI * 0.18); x.quadraticCurveTo(sx + 5 * dpr, sy - 7 * dpr, sx, sy); x.quadraticCurveTo(sx - 5 * dpr, sy - 7 * dpr, sx + Math.cos(Math.PI * 0.82) * r, cy + Math.sin(Math.PI * 0.82) * r); x.closePath(); x.fill(); x.shadowBlur = 0;
     x.strokeStyle = '#ffffff'; x.lineWidth = 2.2 * dpr; x.stroke(); this.house(x, sx, cy - 0.5 * dpr, 0.86 * dpr, '#ffffff'); x.restore();
+  }
+  // the player's own cars where they stand (not the one being driven)
+  owned() {
+    const T = this.g.traffic, G = T && T.garage; if (!G) return []; const L = [];
+    for (const C of G.cars) { if (C.V && C.V === T.drive) continue; const A = G.at(C), q = C.mark || (C.mark = { own: C, kind: 'Your car' }); q.name = q.short = G.pick(C).S.full; q.x = A.x; q.z = A.z; L.push(q); }
+    return L;
+  }
+  carMark(x, cx, cy, r, col) {
+    x.save(); x.fillStyle = '#10141e'; x.strokeStyle = col || '#fff'; x.lineWidth = r * 0.24; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = r * 0.1; x.beginPath(); x.arc(cx, cy, r * 1.16, 0, Math.PI * 2); x.stroke();
+    const k = r * 1.25 / 24; x.translate(cx - 12 * k, cy - 12.6 * k); x.scale(k, k); x.lineWidth = 2.4; x.lineCap = x.lineJoin = 'round'; x.stroke(iconPath('car')); x.restore();
   }
   house(x, cx, cy, k, col) { x.save(); x.translate(cx - 12 * k, cy - 12 * k); x.scale(k, k); x.strokeStyle = col; x.lineWidth = 2.4; x.lineCap = x.lineJoin = 'round'; x.stroke(iconPath('home')); x.restore(); }
 // a way through the streets
@@ -502,7 +514,7 @@ export class CityMap {
     q = q.trim().toLowerCase();
     if (q.length < 2) return [];
     const me = this.g.player.pos, out = [];
-    for (const p of this.places) {
+    for (const p of [...this.owned(), ...this.places]) {
       const n = (p.name || '').toLowerCase(), k = (p.kind || '').toLowerCase();
       // a name starting with it, then a word in the name, then the kind of place, then anywhere
       let s = n.startsWith(q) ? 3 : n.includes(' ' + q) ? 2.5 : k.startsWith(q) || k.includes(' ' + q) ? 2.2 : n.includes(q) || (p.jp && p.jp.includes(q)) ? 1 : 0;
@@ -515,7 +527,7 @@ export class CityMap {
   }
   icon(p, size = 18) {
     const L = LAYER[p.layer];
-    if (!L) return `<span class="pi pt">${svgIcon('pin', size)}</span>`;
+    if (!L) return `<span class="pi pt">${svgIcon(p.own ? 'car' : 'pin', size)}</span>`;
     return `<span class="pi" style="--c:${L.col}">${svgIcon(L.icon, size)}</span>`;
   }
   // the sidebar's card for the picked place

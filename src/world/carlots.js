@@ -69,7 +69,7 @@ const wall = (F, ctx, x0, z0, x1, z1, h, layer, col) => { F.use(ctx.mb).mat(L[la
 const lampPost = (F, ctx, x, z, h, reach = 0) => {
   const mb = ctx.mb; F.use(mb).mat(L.METAL).hex('#7c8287').cyl(x, 0, z, 0.06, 0.045, h, 6, 1); mb.box(x - 0.16, h - 0.06, z + reach - 0.09, x + 0.16, h + 0.02, z + reach + 0.17); if (reach) mb.box(x - 0.025, h - 0.03, Math.min(z, z + reach), x + 0.025, h + 0.01, Math.max(z, z + reach));
   mb.mat(L.WHITE, 2.6, 0, 0.1).hex('#f2f6ff').box(x - 0.13, h - 0.08, z + reach - 0.06, x + 0.13, h - 0.055, z + reach + 0.14, { bottom: true });
-  F.box(ctx, x - 0.06, 0, z - 0.06, x + 0.06, h, z + 0.06); F.light(ctx, x, h - 0.2, z + reach, lin('#e9f0ff'), h > 4.5 ? 3.4 : 1.9, h > 4.5 ? 15 : 11, 0.12, { pool: h > 4.5 ? 7 : 4.6, poolI: h > 4.5 ? 1.5 : 1, halo: 0.35, haloI: 0.4 });
+  F.box(ctx, x - 0.06, 0, z - 0.06, x + 0.06, h, z + 0.06); F.light(ctx, x, h - 0.2, z + reach, lin('#e9f0ff'), h > 4.5 ? 2.1 : 1.5, h > 4.5 ? 15 : 11, 0.12, { pool: h > 4.5 ? 7 : 4.6, poolI: h > 4.5 ? 0.5 : 0.6, halo: 0.35, haloI: 0.4 });
 };
 
 export function carLotDetail(b, ctx, rng) {
