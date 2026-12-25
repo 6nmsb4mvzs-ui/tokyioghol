@@ -11,6 +11,7 @@
 //   studio          a room of its own under the ground, where the city's rooms do not fit
 //   name            what the map and the messages call it
 import { MOTH } from './moth.js';
+import { CORNERS } from './corners.js';
 const S = (x, y, z, yaw, o = {}) => ({ x, y, z, yaw, ...o });
 const PI = Math.PI;
 
@@ -168,6 +169,9 @@ export const PLACES = {
   seijopark: S(-1288, 17.74, 919.5, 1.57, { name: 'Seijō', set: [['bench']] }),
 };
 for (const e of MOTH) { if (e.at) { const [x, y, z, yaw] = e.at; PLACES['moth' + e.n] = S(x, y, z, yaw, { name: e.w, r: 6, open: 1 }); } e.id = e.like || 'moth' + e.n; }
+// where the dealers wait for somebody who has written to them, each with what they bring along
+const BRING = { coin: [], auntie: [['stool', { x: 0.1 }]], smile: [], student: [['rucksack', { x: 0.55 }]], jun: [] };
+CORNERS.forEach(([x, y, z, yaw, name], i) => { for (const k in BRING) PLACES[k + i] = S(x, y, z, yaw, { name: 'Side street, ' + name, r: 9, open: 1, set: BRING[k] }); });
 for (const k in PLACES) { const p = PLACES[k]; if (p.like) PLACES[k] = { ...PLACES[p.like], ...p }; p.id = k; PLACES[k].id = k; }
 // the cars of the story stand at a kerb near these points; the place to meet somebody at one
 export const STAGE_OF = (id) => (PLACES[id].stage ? { ...PLACES[id].stage, id, name: PLACES[id].name } : PLACES[id]);

@@ -36,6 +36,10 @@ send you, and the weather.
 **Friends.** Between the missions, and when the story is over, you can write to the people you have met. Pick what to say; some of them
 send you a place and wait for you there. Sit down with them, talk, and take a walk or a drive together. Not everybody answers.
 
+**People who sell.** In free time you can also write to the people who sell: they send you a place a few streets from where you are and
+wait there for some hours. Say what you want, pay, done. Not all of them answer at every hour, and if you do not come they go home
+again. You can still walk up to them where they usually are, and in bars and shops you can still ask for something extra.
+
 **People.** They talk: to each other, into their phones, to you when you run into them or stop them with **E**.
 
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and

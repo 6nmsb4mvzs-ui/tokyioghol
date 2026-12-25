@@ -71,7 +71,7 @@ export class Player {
     this.yawOff = 0;           // the body turned off the heading (boardslides, powerslides)
     this.where = 'out';        // 'out' | 'indoor' | 'transit' (set by the game)
     this.people = null;        // the pedestrian system (benches to grind)
-    this.script = null;        // walked by the game, not by the keys: { dx, dz, len } (shop/checkout.js)
+    this.script = null;        // walked by the game, not by the keys: { dx, dz, len } (shop/checkout.js); look: stands and turns that way
     this.shot = null;          // the camera of a scene (shop/camera.js), while it lasts
     this.view = null;          // the camera held by a menu or a scene: { yaw, pitch, dist, up }
   }
@@ -254,7 +254,7 @@ export class Player {
       this.vel.x = lerp(this.vel.x, dx * target * water, 1 - Math.exp(-accel * dt));
       this.vel.z = lerp(this.vel.z, dz * target * water, 1 - Math.exp(-accel * dt));
       if (this.fp && !auto) this.facing = this.yaw + Math.PI;
-      else if (mlen > 0.01) {
+      else if (mlen > 0.01 || (auto && auto.look)) {
         const want = Math.atan2(dx, dz);
         let d = want - this.facing;
         d = Math.atan2(Math.sin(d), Math.cos(d));

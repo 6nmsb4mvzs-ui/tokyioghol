@@ -2,10 +2,11 @@
 // write back, some of them from alone; some of it ends with a place on the map where one of them then
 // really stands and waits. What is said there is a small scene; after it they may come along for a
 // while, on foot or in the car, and say something now and then.
-import { FRIENDS, ORDER, walk } from './parse.js';
+import { FRIENDS, DEAL, ORDER, walk } from './parse.js';
+import { DEALERS } from './dealers.js';
 
 const { hypot, sin, cos, abs, random, floor, min, max } = Math, IDX = Object.fromEntries(ORDER.map((o, i) => [o[0], i]));
-const ALL = Object.values(FRIENDS), CHATS = ALL.filter((m) => m.who), NEAR = 85, FAR = 120, WAIT = 5;
+const chat = (id) => FRIENDS[id] || DEAL[id], ALL = Object.values(FRIENDS), CHATS = ALL.filter((m) => m.who), NEAR = 85, FAR = 120, WAIT = 5;
 const hasMeet = (m) => m.meets ?? (m.meets = [...walk(m.steps)].some((s) => s.t === 'meet'));
 const isLoc = (s) => s.t === 'msg' && s.at && s.at[0] === 'loc', cutOf = (m) => m.steps.find((s) => s.t === 'cut');
 // from June on
@@ -26,19 +27,22 @@ export class Friends {
   }
   // a chat as far as it has gone: what has been and will be written, up to the next thing to choose
   flat(r) {
-    const M = FRIENDS[r.id], out = []; let k = 0, wait = null; const go = (L) => { for (const s of L) { if (wait) return; if (s.t !== 'choice') { out.push(s); continue; } if (k >= r.ch.length) { wait = s; return; } const o = s.opts[r.ch[k++]]; out.push({ t: 'msg', from: 'kai', to: M.who, text: o.text, now: 1 }); go(o.steps); } };
-    if (!M.first && M.who) out.push({ t: 'msg', from: 'kai', to: M.who, text: M.title, now: 1 }); go(M.steps); return { out, wait };
+    const M = chat(r.id), out = []; let k = 0, wait = null; const go = (L) => { for (const s of L) { if (wait) return; if (s.t !== 'choice') { out.push(s); continue; } if (k >= r.ch.length) { wait = s; return; } const o = s.opts[r.ch[k++]]; out.push({ t: 'msg', from: 'kai', to: M.who, text: o.text, now: 1 }); go(o.steps); } };
+    if (!M.first && !r.first && M.who) out.push({ t: 'msg', from: 'kai', to: M.who, text: M.title, now: 1 }); go(M.steps); return { out, wait };
   }
   // what one can write to somebody right now
   opts(who) {
-    if (!this.ok || this.S.D.on || (this.walk && this.walk.id === who)) return []; const R = this.R, r = R.run[who], L = [], start = (id, x) => () => { R.run[who] = { id, ch: [], i: 0, w: 0, ...x }; this.S.snd.sfx('tick'); this.chats(0); };
+    if (!this.ok || this.S.D.on || (this.walk && this.walk.id === who)) return []; const R = this.R, r = R.run[who], L = [], start = (id, x) => () => this.start(who, id, false, x);
     if (r) { const f = this.flat(r); return r.i >= f.out.length && f.wait ? f.wait.opts.map((o, i) => ({ text: o.text, fn: () => { r.ch.push(i); r.w = 0; this.S.snd.sfx('tick'); this.chats(0); } })) : []; }
+    if (DEALERS[who]) return this.S.dealers.opts(who);
     if (R.meet && R.meet.who === who) return FRIENDS['cant_' + who] ? [{ text: 'cant make it. sorry', fn: () => { this.miss(); start('cant_' + who)(); } }] : [];
     const q = R.miss[who]; if (q && !R.meet && !this.walk && this.fits(FRIENDS[q.conv]) && this.inHours(FRIENDS[q.conv])) L.push({ text: 'sorry about before. are you still around', fn: start('late_' + who, { re: q }) });
     for (const again of [false, true]) for (const m of CHATS) if (m.who === who && !m.first && !!m.again === again && this.can(m)) L.push({ text: m.title, fn: start(m.id) }); return L.slice(0, 3);
   }
+  // a chat begins; first: with what the other one writes
+  start(who, id, first, x) { this.R.run[who] = { id, ch: [], i: 0, w: first ? 1 : 0, ...(first ? { first: 1 } : {}), ...x }; if (!first) { this.S.snd.sfx('tick'); this.chats(0); } }
   // those one could write to, thread or not
-  get up() { return this.ok ? [...new Set(CHATS.map((m) => m.who))].filter((w) => this.opts(w).length) : []; }
+  get up() { return this.ok ? [...new Set(CHATS.map((m) => m.who).concat(Object.keys(DEALERS)))].filter((w) => this.opts(w).length) : []; }
   typing(who) { const r = this.R.run[who]; if (!r || !this.ok) return false; const f = this.flat(r), s = f.out[r.i]; return !!s && s.t === 'msg' && s.from !== 'kai' && r.w < 0.6 + s.text.length * 0.045; }
   // ---------------------------------------------------------------- writing
   put(who, me, text, at) {
@@ -47,11 +51,11 @@ export class Friends {
   }
   chats(dt) {
     const R = this.R; for (const who of Object.keys(R.run)) {
-      const r = R.run[who]; if (!FRIENDS[r.id]) { delete R.run[who]; continue; } let f = this.flat(r); const was = this.typing(who); r.w -= dt; let n = 0;
+      const r = R.run[who]; if (!chat(r.id)) { delete R.run[who]; continue; } let f = this.flat(r); const was = this.typing(who); r.w -= dt; let n = 0;
       while (r.i < f.out.length && r.w <= 0 && n++ < 9) {
-        const s = f.out[r.i++]; if (s.t === 'msg') { const me = s.from === 'kai'; this.put(who, me, s.text, s.at); const x = f.out[r.i]; if (x && x.t === 'msg') { const type = x.from === 'kai' ? (x.now ? 0 : 0.8 + x.text.length * 0.03) : min(4.2, 0.9 + x.text.length * 0.04); r.w = type + (me && x.from !== 'kai' ? 1.6 + random() * 3.4 + (r.i < 2 ? random() * 4 : 0) : 0.35); } } else if (s.t === 'meet') this.date(who, r.id, s.a[0], this.placeIn(f.out)); else if (s.t === 'set') this.S.st.flags[s.a[0]] = 1;
+        const s = f.out[r.i++]; if (s.t === 'msg') { const me = s.from === 'kai'; this.put(who, me, s.text, s.at); const x = f.out[r.i]; if (x && x.t === 'msg') { const type = x.from === 'kai' ? (x.now ? 0 : 0.8 + x.text.length * 0.03) : min(4.2, 0.9 + x.text.length * 0.04); r.w = type + (me && x.from !== 'kai' ? 1.6 + random() * 3.4 + (r.i < 2 ? random() * 4 : 0) : 0.35); } } else if (s.t === 'deal') this.S.dealers.date(who); else if (s.t === 'meet') this.date(who, r.id, s.a[0], this.placeIn(f.out)); else if (s.t === 'set') this.S.st.flags[s.a[0]] = 1;
       }
-      if (r.i >= f.out.length && !f.wait) { delete R.run[who]; if (r.re) { const q = r.re; delete R.miss[who]; if (q.at) { this.put(who, 0, '', ['loc', q.at]); this.date(who, q.conv, q.id, q.at); } } else if (FRIENDS[r.id].who) R.done[r.id] = this.now; this.S.save(); this.dirty = true; }
+      if (r.i >= f.out.length && !f.wait) { delete R.run[who]; if (r.re) { const q = r.re; delete R.miss[who]; if (q.at) { this.put(who, 0, '', ['loc', q.at]); this.date(who, q.conv, q.id, q.at); } } else if (chat(r.id).who) R.done[r.id] = this.now; this.S.save(); this.dirty = true; }
       if (was !== this.typing(who) || n) this.dirty = true;
     }
     if (this.dirty) { this.dirty = false; const P = this.S.phone; if (P && P.isOpen && (P.app === 'thr' || P.app === 'home')) P.draw(); }

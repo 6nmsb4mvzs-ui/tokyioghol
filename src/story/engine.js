@@ -77,7 +77,7 @@ export class Story {
   // Moth's notebook, from the evening he shows it
   get hasList() { return this.st.done.includes('c15') || this.st.ended; }
   co1(gen) { return new Co(gen); }
-  goOn() { if (!this.canGoOn) return; this.friends.clear(); this.dealers.clear(); this.sitters.clear(); this.side2 = null; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
+  goOn() { if (!this.canGoOn) return; this.friends.clear(); this.dealers.drop(); this.sitters.clear(); this.side2 = null; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
 
   *mission(id, from) {
     const M = MISSIONS[id], act = ACTS.findIndex((a) => a[0] === id); this.cur = id; this.voice.drop([id]); let heard = false; this.voice.load(id).then(() => { heard = true; }); if (from === 0) this.dressed(id);
@@ -408,7 +408,7 @@ export class Story {
   // ---------------------------------------------------------------- people one may meet in free time
   openMoments() { const S = this.st, n = S.done.length, i = (m) => (m ? ALL.indexOf(m) : 99); return MOMENTS.filter((m) => !S.mo.includes(m.id) && n > i(m.after) && (S.ended ? false : n <= i(m.before))).map((m) => ({ m, place: PLACES[m.at], who: (m.steps.find((s) => s.t === 'cut') || { who: [] }).who[0] })); }
   inHours(m) { let h = this.g.tod.hours; const a = m.from ?? 0, b = m.to ?? 24; return (h >= a && h < b) || (h + 24 >= a && h + 24 < b); }
-  meet(id) { const e = this.openMoments().find((q) => q.m.id === id); if (!e || !this.canGoOn) return; this.friends.clear(); this.dealers.clear(); this.sitters.clear(); this.co = new Co(this.toMoment(e)); }
+  meet(id) { const e = this.openMoments().find((q) => q.m.id === id); if (!e || !this.canGoOn) return; this.friends.clear(); this.dealers.drop(); this.sitters.clear(); this.co = new Co(this.toMoment(e)); }
   *toMoment(e) {
     const g = this.g, W = this.D.at(e.m.at); if (!this.inHours(e.m)) { this.ui.black(true, 0.6); yield 0.7; const a = e.m.from ?? 0; if (g.tod.hours > a % 24) g.tod.day++; g.tod.hours = (a % 24) + 0.4; g.weather.auto = true; g.weather.follow(g.tod, true); g.envT = 99; yield 0.7; this.ui.black(false, 0.9); } this.setGoal(e.m.at); this.ui.objective('Meet ' + (CAST[e.who] ? CAST[e.who].name : 'them')); const c = e.m.steps.find((s) => s.t === 'cut'); let T = null; this.voice.load('x');
     for (;;) { const P = g.player.pos, d = hypot(P.x - W.gx, P.z - W.gz); this.moveGoal(); if (!T && d < 75) { T = this.D.open(c.place, c.form, c.who); this.D.before(T, c.steps); } this.ui.dist(d > 14 ? d : null); if (this.here()) break; yield; }
@@ -445,5 +445,5 @@ export class Story {
     const G = (this.glow ||= { r: 0.8, g: 0.86, b: 1, i: 0.8, range: 6.5, pri: 0.004 }), P = this.g.player.pos; G.x = P.x; G.y = P.y + 1.75; G.z = P.z; L.push(G); return L;
   }
   titleFor(id) { return MISSIONS[id] ? MISSIONS[id].title : ''; }
-  contact(id) { return CONTACTS[id] || (CAST[id] ? { name: CAST[id].name, col: CAST[id].col } : { name: id, col: '#888' }); }
+  contact(id) { if (id === 'jun' && this.st.done.includes('c05')) return { name: 'J', col: CONTACTS.jun.col }; return CONTACTS[id] || (CAST[id] ? { name: CAST[id].name, col: CAST[id].col } : { name: id, col: '#888' }); }
 }

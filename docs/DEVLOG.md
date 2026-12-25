@@ -1,5 +1,21 @@
 # Tokyo Nights: development log
 
+## v0.35.0: writing to the people who sell
+
+- The five dealers have a thread on the phone. Write, and they send a location: a corner a few streets away, at least 95 m off, where
+  they stand for four hours of game time. Each has hours at which they come, and each writes the way they talk.
+- `src/story/corners.js` holds 119 corners all over the city: outside of every building, a wall at the back, level ground, room in
+  front, away from doors and from shops with a real name, and with a way on foot to the next road. Found by a search in the finished
+  city, then looked at one by one. When a dealer is at their usual place anyway and it is near, they send that.
+- At a meeting everything is on the table: each thing with its price, as many as one wants, until "That's all". It is handed over
+  hand to hand (`Offer` in `pass.js`). Good Coat still gives credit, the student still runs if one runs at them, Auntie does not come in
+  the rain.
+- If one does not turn up they write that they have left; if one has gone far away one can ask for a closer place.
+- Whoever has not been written to yet sends their number by themselves, one after the other.
+- The old way still works, now with the same list of things and prices; only the man at the lockers sells what is in the locker.
+  Bars, clubs, konbini and vintage shops are unchanged.
+- 16 new spoken lines with the voices the five already had.
+
 ## v0.34.0: performance and light
 
 Measured first, then changed: a benchmark that plays the same frames in the old and the new version (standing and turning, and a

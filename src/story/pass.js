@@ -93,6 +93,14 @@ export class Push {
   finish() { if (this.done) return; this.done = true; const { a } = this; a.act.task[0] = a.act.task[1] = null; a.act.bow = 0; a.eyesOn = null; if (this.D.passing === this) this.D.passing = null; }
 }
 
+// something small enough to vanish in a hand is held out to somebody who walks about by himself (outside
+// of the scenes): to: where he is, y: how high the two hands meet
+export class Offer {
+  constructor(a, to, y) { this.a = a; this.t = 0; this.done = false; a.act.task[1] = (P, L) => { const d = hypot(to.x - a.x, to.z - a.z) || 1, r = min(0.53 * a.sc, d * 0.5) * (0.35 + 0.65 * ss(this.t / 0.55)) ; T.set(a.x + (to.x - a.x) / d * r, y, a.z + (to.z - a.z) / d * r); Pass.prototype.local.call(this, a, T, T); reachFor(P, T, L, 1, 0.1, 0, this.t < 0.95 ? 2 : 0); return 'reach'; }; }
+  update(dt) { if (this.done) return; this.t += dt; if (this.t > 1.35) this.finish(); }
+  finish() { if (this.done) return; this.done = true; this.a.act.task[1] = null; }
+}
+
 // something small one has in the hand is held up to be looked at, as long as the picture lasts: over the
 // knees of somebody who sits on the ground, before the chest of everybody else
 export class Show {
