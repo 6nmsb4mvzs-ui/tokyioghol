@@ -6,7 +6,7 @@
 // sides and at the neck, where it is parted, how it is combed and where the scissors stopped.
 import { Mesher, norm, sub, add, scl, cross, mix } from './mesh.js';
 import { TAU, TORSO, clamp01, lerp, sstep, table } from './rig.js';
-import { headPoint, LINE } from './head.js';
+import { crownOf, headPoint, LINE } from './head.js';
 import { ZONE } from './surf.js';
 
 const { sin, cos, abs, min, max, PI, sqrt, atan2, hypot, floor, round, exp } = Math;
@@ -22,27 +22,27 @@ const S = (o) => ({ sex: 2, n: 300, w: 0.0185, lift: 0.3, soft: 55, vol: 0.013, 
 const EAR = [[0.95, 1.64], [1.2, 1.624], [1.5, 1.622], [1.78, 1.612]];
 export const HAIR = {
   buzz: S({ sex: 0, n: 0, fade: 0.66, top: 1 }),
-  crop: S({ sex: 0, n: 560, w: 0.0092, kinds: [2, 3, 1, 2, 3, 2], len: [0.034, 0.032, 0.01, 0.014, 0.008], cut: tips([0, 1.655], [0.7, 1.655], ...EAR, [2.2, 1.585], [3.2, 1.565]), lift: 0.5, soft: 45, vol: 0.006, sw: 0.35, mess: 0.4, fade: 0.74, shave: 1.672 }),
-  twoblock: S({ sex: 0, n: 320, len: [0.105, 0.092, 0.012, 0.06, 0.012], cut: tips([0, 1.628], [0.5, 1.622], [0.85, 1.63], [1.2, 1.64], [1.6, 1.64], [2.2, 1.6], [3.2, 1.585]), lift: 0.55, vol: 0.015, part: 0.03, pz: 0.62, sw: 0, mess: 0.24, fade: 0.76, shave: 1.678 }),
-  curtain: S({ sex: 0, n: 320, len: [0.13, 0.13, 0.06, 0.09, 0.05], cut: tips([0, 1.6], [0.6, 1.592], [1.1, 1.592], [1.6, 1.588], [2.2, 1.565], [3.2, 1.54]), lift: 0.62, vol: 0.013, part: 0, pz: 0.42, mess: 0.18, wave: 0.004, jit: 0.1 }),
-  spiky: S({ sex: 0, n: 500, w: 0.0105, kinds: [2, 3, 1, 2, 3, 2], len: [0.06, 0.055, 0.03, 0.045, 0.035], cut: tips([0, 1.635], [0.8, 1.63], ...EAR, [3.2, 1.55]), lift: 0.5, soft: 30, vol: 0.012, sw: 0.45, mess: 0.42 }),
-  wolf: S({ n: 360, w: 0.0165, len: [0.115, 0.1, 0.075, 0.1, 0.095], cut: tips([0, 1.616], [0.5, 1.605], [0.95, 1.588], [1.5, 1.578], [2.1, 1.52], [3.2, 1.47]), lift: 0.34, soft: 70, vol: 0.0115, sw: 0.7, mess: 0.3, jit: 0.24, out: 0.16, wave: 0.003 }),
-  shag: S({ n: 360, w: 0.017, len: [0.15, 0.115, 0.13, 0.15, 0.12], cut: tips([0, 1.61], [0.45, 1.592], [0.9, 1.555], [1.5, 1.53], [2.2, 1.49], [3.2, 1.46]), lift: 0.36, vol: 0.013, part: -0.012, pz: 0.75, mess: 0.4, jit: 0.24, wave: 0.006, out: 0.2 }),
-  mop: S({ sex: 0, n: 400, w: 0.021, len: [0.1, 0.098, 0.055, 0.075, 0.05], cut: tips([0, 1.63], [0.7, 1.624], [1.1, 1.612], [1.6, 1.606], [2.2, 1.57], [3.2, 1.545]), lift: 0.42, soft: 46, vol: 0.017, sw: 0.3, mess: 0.5, curl: 0.0062, turns: 24, kinds: [3, 2, 1, 1, 2, 0] }),
+  crop: S({ sex: 0, n: 440, w: 0.0135, kinds: [2, 3, 1, 2, 3, 2], fringe: 16, len: [0.036, 0.04, 0.01, 0.014, 0.008], cut: tips([0, 1.655], [0.7, 1.655], ...EAR, [2.2, 1.585], [3.2, 1.565]), lift: 0.5, soft: 45, vol: 0.006, sw: 0.35, mess: 0.4, fade: 0.74, shave: 1.672 }),
+  twoblock: S({ sex: 0, n: 250, w: 0.031, len: [0.11, 0.112, 0.03, 0.07, 0.03], cut: tips([0, 1.617], [0.35, 1.622], [0.6, 1.61], [0.95, 1.6], [1.25, 1.612], [1.6, 1.63], [2.2, 1.585], [3.2, 1.565]), lift: 0.4, soft: 48, vol: 0.017, sw: 0.45, mess: 0.4, jit: 0.24, fade: 0.8, shave: 1.65, fringe: 26 }),
+  curtain: S({ sex: 0, n: 250, w: 0.031, len: [0.13, 0.13, 0.075, 0.1, 0.07], cut: tips([0, 1.606], [0.6, 1.588], [1.1, 1.58], [1.6, 1.582], [2.2, 1.55], [3.2, 1.53]), lift: 0.36, vol: 0.014, part: 0.012, pz: 0.62, mess: 0.3, wave: 0.004, jit: 0.2, fringe: 20 }),
+  spiky: S({ sex: 0, n: 340, w: 0.019, kinds: [2, 3, 1, 3, 3, 2], fringe: 22, len: [0.06, 0.07, 0.03, 0.045, 0.035], cut: tips([0, 1.635], [0.8, 1.63], ...EAR, [3.2, 1.55]), lift: 0.5, soft: 30, vol: 0.012, sw: 0.45, mess: 0.42 }),
+  wolf: S({ n: 260, w: 0.029, fringe: 24, len: [0.115, 0.108, 0.08, 0.105, 0.1], cut: tips([0, 1.616], [0.5, 1.605], [0.95, 1.588], [1.5, 1.578], [2.1, 1.52], [3.2, 1.47]), lift: 0.34, soft: 70, vol: 0.0115, sw: 0.7, mess: 0.3, jit: 0.24, out: 0.16, wave: 0.003 }),
+  shag: S({ n: 260, w: 0.031, fringe: 24, len: [0.15, 0.125, 0.13, 0.15, 0.12], cut: tips([0, 1.618], [0.45, 1.602], [0.9, 1.555], [1.5, 1.53], [2.2, 1.49], [3.2, 1.46]), lift: 0.34, vol: 0.014, sw: -0.4, mess: 0.42, jit: 0.24, wave: 0.006, out: 0.2 }),
+  mop: S({ sex: 0, n: 320, w: 0.027, fringe: 20, len: [0.1, 0.1, 0.055, 0.075, 0.05], cut: tips([0, 1.63], [0.7, 1.624], [1.1, 1.612], [1.6, 1.606], [2.2, 1.57], [3.2, 1.545]), lift: 0.42, soft: 46, vol: 0.017, sw: 0.3, mess: 0.5, curl: 0.0062, turns: 24, kinds: [3, 2, 1, 1, 2, 0] }),
   afro: S({ n: 520, w: 0.027, len: [0.045, 0.045, 0.04, 0.045, 0.035], cut: tips([0, 1.66], [0.9, 1.63], [1.5, 1.6], [2.2, 1.56], [3.2, 1.54]), lift: 0.22, soft: 10, vol: 0.006, mess: 2.4, curl: 0.006, turns: 75, puff: 0.024, kinds: [3, 2, 3, 2, 3, 3], hat: 0 }),
   recede: S({ sex: 0, n: 300, w: 0.0092, len: [0.03, 0.028, 0.014, 0.018, 0.01], cut: tips([0, 1.68], [0.7, 1.67], ...EAR, [3.2, 1.565]), lift: 0.12, vol: 0.003, part: 0.045, pz: -0.4, mess: 0.15, fade: 0.72, thin: 1, shave: 1.665, kinds: [3, 4, 3, 2, 4, 3] }),
-  sidepart: S({ sex: 0, n: 340, w: 0.017, len: [0.085, 0.09, 0.02, 0.04, 0.014], cut: tips([0, 1.655], [0.7, 1.645], ...EAR, [2.2, 1.59], [3.2, 1.568]), lift: 0.6, soft: 60, vol: 0.013, part: 0.042, pz: -0.55, mess: 0.1, jit: 0.1, fade: 0.8, hold: 0.55, shave: 1.672 }),
-  bob: S({ sex: 1, n: 300, w: 0.019, len: [0.24, 0.1, 0.2, 0.22, 0.12], cut: tips([0, 1.637], [0.38, 1.633], [0.6, 1.614], [0.8, 1.576], [0.98, 1.55], [1.3, 1.538], [2.0, 1.532], [3.2, 1.526]), lift: 0.26, vol: 0.013, part: 0.0, pz: 0.0, bang: 0.62, mess: 0.09, jit: 0.07, kinds: [0, 5, 0, 1, 5, 0], out: -0.4, wave: 0.0018 }),
+  sidepart: S({ sex: 0, n: 260, w: 0.028, len: [0.085, 0.09, 0.02, 0.04, 0.014], cut: tips([0, 1.655], [0.7, 1.645], ...EAR, [2.2, 1.59], [3.2, 1.568]), lift: 0.6, soft: 60, vol: 0.013, part: 0.042, pz: -0.55, mess: 0.1, jit: 0.1, fade: 0.8, hold: 0.55, shave: 1.672 }),
+  bob: S({ sex: 1, n: 250, w: 0.029, len: [0.24, 0.1, 0.2, 0.22, 0.12], cut: tips([0, 1.637], [0.38, 1.633], [0.6, 1.614], [0.8, 1.576], [0.98, 1.55], [1.3, 1.538], [2.0, 1.532], [3.2, 1.526]), lift: 0.26, vol: 0.013, part: 0.0, pz: 0.0, bang: 0.62, mess: 0.09, jit: 0.07, kinds: [0, 5, 0, 1, 5, 0], out: -0.4, wave: 0.0018 }),
   hime: S({ sex: 1, n: 280, w: 0.022, len: [0.55, 0.1, 0.5, 0.5, 0.4], cut: tips([0, 1.636], [0.6, 1.633], [0.78, 1.57], [1.1, 1.55], [1.3, 1.3], [2.0, 1.22], [3.2, 1.2]), lift: 0.2, vol: 0.011, part: 0, pz: 0, bang: 0.84, mess: 0.05, jit: 0.02, blunt: 1, kinds: [5, 5, 5, 5, 5, 5] }),
-  long: S({ sex: 1, n: 330, w: 0.021, len: [0.5, 0.105, 0.44, 0.48, 0.36], cut: tips([0, 1.64], [0.3, 1.634], [0.55, 1.6], [0.8, 1.42], [1.2, 1.3], [2.0, 1.24], [3.2, 1.21]), lift: 0.24, vol: 0.012, part: 0, pz: 0.1, bang: 0.55, mess: 0.12, jit: 0.1, wave: 0.004 }),
-  longpart: S({ n: 330, w: 0.021, len: [0.5, 0.45, 0.44, 0.46, 0.34], cut: tips([0, 1.45], [0.6, 1.4], [1.0, 1.33], [1.4, 1.27], [2.0, 1.23], [3.2, 1.2]), lift: 0.4, vol: 0.0115, part: 0.012, pz: -0.12, mess: 0.1, jit: 0.1, wave: 0.005 }),
-  layers: S({ sex: 1, n: 360, w: 0.019, len: [0.3, 0.17, 0.27, 0.3, 0.25], cut: tips([0, 1.56], [0.45, 1.535], [0.9, 1.47], [1.4, 1.4], [2.0, 1.35], [3.2, 1.32]), lift: 0.5, vol: 0.0135, part: -0.018, pz: 0.12, mess: 0.22, jit: 0.3, wave: 0.008, out: 0.4 }),
-  waves: S({ sex: 1, n: 360, w: 0.021, len: [0.42, 0.36, 0.38, 0.4, 0.32], cut: tips([0, 1.45], [0.6, 1.42], [1.0, 1.36], [1.5, 1.31], [2.2, 1.28], [3.2, 1.26]), lift: 0.17, soft: 82, vol: 0.0085, part: 0.026, pz: -0.035, mess: 0.09, jit: 0.13, wave: 0.0085, out: -0.4 }),
-  pixie: S({ sex: 1, n: 340, w: 0.0155, len: [0.075, 0.082, 0.045, 0.05, 0.03], cut: tips([0, 1.622], [0.6, 1.612], [1.0, 1.606], [1.4, 1.606], [1.8, 1.6], [2.3, 1.57], [3.2, 1.55]), lift: 0.42, vol: 0.011, part: -0.035, pz: 0.5, mess: 0.22, jit: 0.2 }),
-  pony: S({ len: [0.1, 0.085, 0.1, 0.1, 0.1], cut: tips([0, 1.641], [0.25, 1.638], [0.5, 1.622], [0.75, 1.595], [3.2, 1.55]), tie: [[0, 1.688, -0.106, 0.32]], bang: 0.5, thinBang: 1, frame: 1.55, part: 0, pz: 0.3, mess: 0.14, vol: 0.006, w: 0.018 }),
-  twin: S({ sex: 1, len: [0.1, 0.09, 0.1, 0.1, 0.1], cut: tips([0, 1.638], [0.35, 1.634], [0.55, 1.615], [0.8, 1.58], [3.2, 1.55]), tie: [[-0.079, 1.664, -0.05, 0.33], [0.079, 1.664, -0.05, 0.33]], bang: 0.66, frame: 1.52, part: 0, pz: 0.3, mess: 0.14, vol: 0.006, w: 0.018, wave: 0.004 }),
-  buns: S({ sex: 1, len: [0.1, 0.09, 0.1, 0.1, 0.1], cut: tips([0, 1.638], [0.35, 1.634], [0.55, 1.615], [0.8, 1.58], [3.2, 1.55]), bun: [[-0.06, 1.716, -0.04, 0.034], [0.06, 1.716, -0.04, 0.034]], bang: 0.66, frame: 1.54, part: 0, pz: 0.3, mess: 0.14, vol: 0.006, w: 0.018 }),
-  bun: S({ sex: 1, bun: [[0, 1.69, -0.108, 0.038]], frame: 1.575, vol: 0.006, w: 0.018, part: 0, pz: 0, mess: 0.1 }),
+  long: S({ sex: 1, n: 270, w: 0.032, len: [0.5, 0.105, 0.44, 0.48, 0.36], cut: tips([0, 1.64], [0.3, 1.634], [0.55, 1.6], [0.8, 1.42], [1.2, 1.3], [2.0, 1.24], [3.2, 1.21]), lift: 0.24, vol: 0.012, part: 0, pz: 0.1, bang: 0.55, mess: 0.12, jit: 0.1, wave: 0.004 }),
+  longpart: S({ n: 270, w: 0.032, len: [0.5, 0.45, 0.44, 0.46, 0.34], cut: tips([0, 1.45], [0.6, 1.4], [1.0, 1.33], [1.4, 1.27], [2.0, 1.23], [3.2, 1.2]), lift: 0.4, vol: 0.0115, part: 0.012, pz: -0.12, mess: 0.1, jit: 0.1, wave: 0.005 }),
+  layers: S({ sex: 1, n: 280, w: 0.031, len: [0.3, 0.17, 0.27, 0.3, 0.25], cut: tips([0, 1.56], [0.45, 1.535], [0.9, 1.47], [1.4, 1.4], [2.0, 1.35], [3.2, 1.32]), lift: 0.5, vol: 0.0135, part: -0.018, pz: 0.12, mess: 0.22, jit: 0.3, wave: 0.008, out: 0.4 }),
+  waves: S({ sex: 1, n: 290, w: 0.032, len: [0.42, 0.36, 0.38, 0.4, 0.32], cut: tips([0, 1.45], [0.6, 1.42], [1.0, 1.36], [1.5, 1.31], [2.2, 1.28], [3.2, 1.26]), lift: 0.17, soft: 82, vol: 0.0085, part: 0.026, pz: -0.035, mess: 0.09, jit: 0.13, wave: 0.0085, out: -0.4 }),
+  pixie: S({ sex: 1, n: 260, w: 0.027, fringe: 22, len: [0.075, 0.088, 0.045, 0.05, 0.03], cut: tips([0, 1.622], [0.6, 1.612], [1.0, 1.606], [1.4, 1.606], [1.8, 1.6], [2.3, 1.57], [3.2, 1.55]), lift: 0.42, vol: 0.011, part: -0.035, pz: 0.5, mess: 0.22, jit: 0.2 }),
+  pony: S({ len: [0.1, 0.085, 0.1, 0.1, 0.1], cut: tips([0, 1.641], [0.25, 1.638], [0.5, 1.622], [0.75, 1.595], [3.2, 1.55]), tie: [[0, 1.688, -0.106, 0.32]], bang: 0.5, thinBang: 1, frame: 1.55, part: 0, pz: 0.3, mess: 0.14, vol: 0.006, w: 0.024 }),
+  twin: S({ sex: 1, len: [0.1, 0.09, 0.1, 0.1, 0.1], cut: tips([0, 1.638], [0.35, 1.634], [0.55, 1.615], [0.8, 1.58], [3.2, 1.55]), tie: [[-0.079, 1.664, -0.05, 0.33], [0.079, 1.664, -0.05, 0.33]], bang: 0.66, frame: 1.52, part: 0, pz: 0.3, mess: 0.14, vol: 0.006, w: 0.024, wave: 0.004 }),
+  buns: S({ sex: 1, len: [0.1, 0.09, 0.1, 0.1, 0.1], cut: tips([0, 1.638], [0.35, 1.634], [0.55, 1.615], [0.8, 1.58], [3.2, 1.55]), bun: [[-0.06, 1.716, -0.04, 0.034], [0.06, 1.716, -0.04, 0.034]], bang: 0.66, frame: 1.54, part: 0, pz: 0.3, mess: 0.14, vol: 0.006, w: 0.024 }),
+  bun: S({ sex: 1, bun: [[0, 1.69, -0.108, 0.038]], frame: 1.575, vol: 0.006, w: 0.024, part: 0, pz: 0, mess: 0.1 }),
 };
 // the middle of the skull that directions are taken from
 const C0 = [0, 1.64, -0.012];
@@ -50,7 +50,7 @@ const C0 = [0, 1.64, -0.012];
 // the skull as a distance in every direction: half a turn, both sides are alike
 const NA = 24, NE = 32, E0 = -1.25, E1 = PI / 2;
 function skullMap(sex, ears) {
-  const T = new Float32Array((NA + 1) * (NE + 1)), q0 = headPoint(sex, PI / 2, sex ? 1.7226 : 1.7266, 0, 0), top = q0[1], r1 = abs(q0[0]), dome = (d) => top + 0.004 * (1 - min(1, d / r1) ** 2);
+  const T = new Float32Array((NA + 1) * (NE + 1)), q0 = headPoint(sex, PI / 2, crownOf(sex) - 0.0042, 0, 0), top = q0[1] + 0.0006, r1 = abs(q0[0]), dome = (d) => top + 0.004 * (1 - min(1, d / r1) ** 2);
   for (let i = 0; i <= NA; i++) {
     const az = (i / NA) * PI;
     for (let k = 0; k <= NE; k++) {
@@ -155,7 +155,7 @@ export function buildHair(style, sex, q, flat) {
   const nc = q === 1 ? 44 : q ? 24 : 14, nr = q === 1 ? 18 : q ? 10 : 6, lowE = (az) => { let a = -0.6, b = 1.2; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (at(dirOf(az, m))[1] > LINE(az) - 0.004) b = m; else a = m; } return b; };
   const shave = o.shave || (o.fade && o.n ? 1.655 : 0), CW = norm([0, 0.09, -0.03]);
   M.grid(nr, nc, (i, j) => {
-    const s = i / nr, az = -PI + (j / nc) * TAU, e = lowE(az), Q = dirOf(az, e), wd = Math.acos(clamp01(dot(CW, Q))), D = i ? norm(add(scl(CW, sin((1 - s) * wd) / sin(wd)), scl(Q, sin(s * wd) / sin(wd)))) : CW, p = at(D, tied ? 0.001 : o.n && !shave && !o.thin ? 0.0024 * (1 - s * s) + 0.0009 : 0.0019), edge = (1 - s) * wd * 0.095, back = abs(az) > 2 ? 0.02 : 0.014;
+    const s = i / nr, az = -PI + (j / nc) * TAU, e = lowE(az), Q = dirOf(az, e), wd = Math.acos(clamp01(dot(CW, Q))), D = i ? norm(add(scl(CW, sin((1 - s) * wd) / sin(wd)), scl(Q, sin(s * wd) / sin(wd)))) : CW, p = at(D, (tied ? 0.001 : o.n && !shave && !o.thin ? 0.0024 * (1 - s * s) + 0.0009 : 0.0019) + (q === 1 ? 0 : q ? 0.0016 : 0.0045) * (1 - s * s)), edge = (1 - s) * wd * 0.095, back = abs(az) > 2 ? 0.02 : 0.014;
     let den = sstep(0, back, edge); if (o.fade) den *= lerp(o.fade, o.top ? o.fade : 1, sstep(shave - 0.012, shave + 0.006, p[1])) * lerp(0.62, 1, sstep(1.575, 1.63, p[1])); if (o.thin) den *= lerp(1, 0.42, sstep(1.675, 1.71, p[1]) * sstep(-0.09, 0.02, p[2]));
     const uu = (abs(az) / PI) * 4, tri = abs(((uu + 1) % 2) - 1);
     return { p, n: nrm(p), uv: [0.004 + 0.242 * tri, 0.02 + 0.94 * s], w: [['head', 1]], part: part(p[1]), ao: (o.n || tied ? (shave ? lerp(1, 0.6, sstep(shave - 0.01, shave + 0.01, p[1])) : tied ? 0.5 : 0.62) : 1) * lerp(0.8, 1, s), lo: den };
@@ -172,6 +172,8 @@ export function buildHair(style, sex, q, flat) {
     const nf = few(o.bang ? 0 : 46); const low = (a) => o.shave && LINE(a) < o.shave - 0.01; for (let i = 0; i < nf; i++) { const a = lerp(-1.0, 1.0, (i + 0.5) / nf) + 0.05 * (h(i + 3) - 0.5); if (low(a)) continue; grow(a, lowE(a) + 0.012 + 0.1 * h(i * 2.3), 500 + i * 1.9, { len: lens(a, 0.7) * lerp(0.8, 1, h(i + 0.3)), wide: 0.6, kind: 1 + (i % 3), lay: 0.8, light: 0.94 }); }
     // and the finest hairs along its edge
     const nb = q === 1 && !o.bang ? 90 : 0; for (let i = 0; i < nb; i++) { const a = lerp(-1.5, 1.5, (i + h(i * 1.3)) / nb); if (low(a)) continue; grow(a, lowE(a) - 0.012 + 0.05 * h(i * 2.9), 1500 + i * 1.7, { len: min(0.05, lens(a, 0.7)) * lerp(0.35, 1, h(i + 0.7)), wide: 0.5, kind: i % 3 ? 3 : 4, lay: 0.1, light: 0.95, mess: 0.5, lift: 0.12 }); }
+    // a few heavy locks fall over the forehead to the eyes, each its own way
+    if (o.fringe) { const nb = max(5, round(o.fringe * (q === 1 ? dn : q ? 0.75 : 0.36))); for (let i = 0; i < nb; i++) { const row = i % 2, a = lerp(-0.86, 0.86, (i + 0.5) / nb) + 0.09 * (h(i * 1.9 + 8) - 0.5), r = h(i * 2.7 + 4); if (low(a)) continue; grow(a, lowE(a) + (row ? 0.3 : 0.1) * (0.7 + 0.6 * r), 1200 + i * 2.3, { len: o.len[1] * (row ? 1.12 : 0.9), dn: 1, lay: row ? 1 : 0.55, light: row ? 1 : 0.86, wide: 0.62 + 0.5 * r, kind: [3, 2, 3, 1][i % 4], cutBy: -0.012 + 0.036 * h(i * 3.1), mess: 0.3, lift: 0.75 }); } }
     // the parting is covered by the hair that starts right beside it
     if (o.part !== undefined && !o.thin) { const np = few(34); for (let i = 0; i < np; i++) { const sd = i % 2 ? 1 : -1, z = lerp(0.066, -0.05, (i + 0.5) / np), D = norm([(o.part + sd * 0.0035), 0.088, z]), a = atan2(D[0], D[2]), e = Math.asin(D[1]); if (o.bang && z > 0.03) continue; grow(a, e, 700 + i * 2.3, { len: lens(a, e), lay: 1.05, light: 1, wide: 0.9 }); } }
     // single strands that go their own way

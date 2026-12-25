@@ -421,10 +421,12 @@ export class BuildCtx {
     const groundY = o.groundY !== undefined ? o.groundY : 0.16;
     if (o.pool !== 0) {
       const rad = o.pool || range * 0.55, pi = (o.poolI || 0.3) * Math.min(1.6, inten / 3);
+      // (worn paving throws a loud colour back as little more than a tinge of it)
+      const c0 = c, l = 0.3 * c0.r + 0.5 * c0.g + 0.2 * c0.b, hi = Math.max(c0.r, c0.g, c0.b), k = hi > 0 ? 0.62 * (1 - Math.min(c0.r, c0.g, c0.b) / hi) : 0, P = { r: c0.r + (l * 1.06 - c0.r) * k, g: c0.g + (l - c0.g) * k, b: c0.b + (l * 0.8 - c0.b) * k };
       // a pool on the ground drapes over it where the builder knows the terrain; one on a
       // floor, deck or platform (groundY well above the ground) stays a flat quad
-      if (this.gb.groundFn && groundY < 0.25) this.gb.groundPool(x + (o.px || 0), z + (o.pz || 0), rad, c, pi, thr, !!o.always, o.sx || 1, o.sz || 1);
-      else this.gb.pool(x + (o.px || 0), groundY + 0.02, z + (o.pz || 0), rad, c, pi, thr, !!o.always, o.sx || 1, o.sz || 1);
+      if (this.gb.groundFn && groundY < 0.25) this.gb.groundPool(x + (o.px || 0), z + (o.pz || 0), rad, P, pi, thr, !!o.always, o.sx || 1, o.sz || 1);
+      else this.gb.pool(x + (o.px || 0), groundY + 0.02, z + (o.pz || 0), rad, P, pi, thr, !!o.always, o.sx || 1, o.sz || 1);
     }
     if (o.halo !== 0) this.gb.halo(x, y, z, o.halo || 0.6, c, o.haloI || 0.7, thr, !!o.always);
   }

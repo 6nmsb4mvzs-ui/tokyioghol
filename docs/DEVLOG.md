@@ -1,5 +1,24 @@
 # Tokyo Nights: development log
 
+## v0.37.0: the look
+
+The whole picture was brought closer to three reference pictures: two portraits in warm, dim light and a back alley at night.
+
+- **Colour and light.** The cool blue-green grade is gone. Nights are a dull olive and brown, loud colours lose more of their
+  strength than quiet ones, and the darkest parts are lifted a little, so walls and paving stay readable where there is no lamp
+  (`mood()` in `src/gfx/render.js`, the night colours in `src/gfx/sky.js`). Rooms, also those of the story, turn to a warm brown. Days are only slightly
+  more muted. Less glow round lamps; coloured signs leave only a tinge of their colour on the ground.
+- **Hair.** Every lock is painted and cut as a tuft that ends in points, dark at the edges, with streaks of shine. Fewer, wider locks lie in
+  layers, and eight cuts have a fringe that falls over the forehead to the eyes (`src/wear/hair.js`, `paintHair` in `src/wear/face.js`).
+- **Faces.** Narrower, with clearer cheekbones and jaw, brows closer to the eyes, a calm closed mouth. The shade of the eye sockets, the sides
+  of the nose, the cheeks and under the lip is painted on, strongly for men, less for women, hardly at all for children (`bones` in `src/wear/looks.js`).
+- **Collars** of shirts lie flat, with a stand, a fold and two points; under a jacket they stay close to the neck (`src/wear/shapes.js`).
+- **Back alleys.** Walls towards an alley that used to be shop windows are shutters nobody opens any more, or bare plaster. They carry
+  tags, throw-ups, pieces and whole walls painted over many times; the letters are drawn as strokes of a can, not with a typeface, and
+  are our own words (`src/gfx/spray.js`). How much depends on the district. Big stained slabs, litter, water marks, and every eight to eleven metres a
+  caged lamp with old yellow glass (`alleyLamps` in `src/world/clutter.js`).
+- Fixed: everybody in the crowd had a triangular hole at the front of the throat, for several versions already; skin showed through short hair.
+
 ## v0.36.0: money, cars of one's own, races, selling clothes
 
 - Money is in euros everywhere, and a new game starts with 1,000 €.

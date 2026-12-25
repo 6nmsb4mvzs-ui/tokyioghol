@@ -5,7 +5,7 @@ const LINE = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF';
 // s: a fragment shader of a standard material; k: the name of a float, 1 on skin and 0 elsewhere
 export function skinLight(s, k) {
   const C = THREE.ShaderChunk.lights_physical_pars_fragment;
-  return s.replace('#include <lights_physical_pars_fragment>', C.replace(LINE, `vec3 skW = vec3(0.32, 0.12, 0.07);
+  return s.replace('#include <lights_physical_pars_fragment>', C.replace(LINE, `vec3 skW = vec3(0.2, 0.11, 0.08);
   irradiance = mix(irradiance, pow(saturate((dot(geometryNormal, directLight.direction) + skW) / (1.0 + skW)), vec3(1.15, 1.08, 1.05)) * directLight.color, ${k});
   ${LINE}`));
 }

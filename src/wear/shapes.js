@@ -170,6 +170,8 @@ export function buildCut(id, sex, q, flags = '', env = null) {
   let c = c0;
   if (has(flags, 'crop') && c.kind === 'top') c = { ...c, hem: Math.max(c.hem, 1.0) };
   if (has(flags, 'sleeves') && c.kind === 'dress') c = { ...c, sl: 0.855 };
+  // below a jacket the leaves of a collar stay close to the neck, and their points go under its lapels
+  if (has(flags, 'under') && (c.col === 'shirt' || c.col === 'camp')) c = { ...c, under: 1 };
   const r = { hide: 0, over: 0, lift: c.lift || 0 };
   ({ top: buildTop, dress: buildTop, legs: buildLegs, skirt: buildSkirt, shoe: buildShoe, acc: buildAcc })[c.kind](M, sex, q, c, r, flags);
   let m = M.finish(sex);
@@ -254,14 +256,15 @@ function collar(M, sex, q, c, uv, r) {
   if (col === 'rib' || col === 'turtle') { const h = col === 'turtle' ? 0.05 : 0.026; ring([[1.452, 0.024 + e, 0.004, 0.02], [1.462 + h * 0.5, 0.013 + e * 0.6, 0.002, 0.012], [1.466 + h, 0.008 + e * 0.4, 0, 0.012], [1.462 + h, 0.003, 0, 0.012], [1.452, 0.008, 0, 0.02]], { gap: c.front === 'open' ? 0.45 : 0, v0: 0.8, v1: 1 }); return; }
   if (col === 'stand') { const e2 = e * 0.8; ring([[1.446, 0.032 + e2, 0.006, 0.02], [1.475, 0.021 + e2, 0.008, 0.012], [1.512, 0.018 + e2, 0.012, 0.01], [1.517, 0.013 + e2, 0.01, 0.01], [1.47, 0.012 + e2, 0.004, 0.014]], { gap: 0.4, v0: 0, v1: 0.5 }); return; }
   if (col === 'shirt' || col === 'camp') {
-    const open = c.front === 'open' || col === 'camp', g = open ? 0.62 : 0.12, nc = N1 + 1;
-    // stand, fold, then the leaf lying on the shoulders with its points in front
-    M.grid(q ? 5 : 3, nc, (i, j) => {
-      const R = q ? [[1.462, 0.004], [1.492, 0.004], [1.501, 0.0085], [1.494, 0.015], [1.474, 0.027], [1.45, 0.04]] : [[1.462, 0.004], [1.5, 0.007], [1.482, 0.021], [1.45, 0.04]];
-      const [y0, r0] = R[i], a = openA(j, nc, g), cf = Math.max(0, Math.cos(a)), leaf = i >= (q ? 3 : 2) ? (i - (q ? 2 : 1)) / (q ? 3 : 2) : 0;
-      const pt = Math.pow(cf, 3) * leaf * (open ? 0.05 : 0.042);
-      const p = ringPt(0, y0 - cf * cf * (open ? 0.036 : 0.024) - pt, -0.011, (0.062 + r0 + e * leaf) * k, (0.062 + r0 + e * leaf) * k, (0.057 + r0 + e * leaf + pt * 0.42) * k, (0.062 + r0 + e * leaf) * k, a, 2.1);
-      return { p, uv: uv(j / nc, lerp(0.02, 0.5, i / (q ? 5 : 3))), w: W(p), part: ZONE.extra };
+    const open = c.front === 'open' || col === 'camp', g = open ? 0.6 : 0.2, nc = N1 + 1, nr = q ? 6 : 3;
+    // stand, fold, then the leaf that lies flat on the shoulders. In front it is cut away to both sides
+    // and runs out into two points
+    M.grid(nr, nc, (i, j) => {
+      const R = q ? [[1.462, 0.004], [1.487, 0.0045], [1.4965, 0.0085], [1.4925, 0.0155], [1.477, 0.0275], [1.461, 0.0385], [1.4475, 0.0475]] : [[1.462, 0.004], [1.495, 0.0075], [1.477, 0.0265], [1.447, 0.0475]];
+      let [y0, r0] = R[i]; const a0 = openA(j, nc, g), leaf = i >= (q ? 3 : 2) ? (i - (q ? 2 : 1)) / (q ? 4 : 2) : 0, far = Math.abs(a0) - g, tipK = Math.exp(-Math.pow(far / 0.34, 1.6)); if (c.under) { r0 = lerp(r0, 0.0085 + 0.0125 * leaf, leaf ? 1 : 0); y0 = lerp(y0, 1.4965 - 0.026 * leaf, leaf ? 1 : 0); }
+      const a = a0 + Math.sign(a0) * (open ? 0.3 : 0.34) * leaf * tipK, cf = Math.max(0, Math.cos(a)), pt = leaf * leaf * tipK * (c.under ? 0.03 : open ? 0.05 : 0.044), eL = c.under ? e * 0.5 : e;
+      const p = ringPt(0, y0 - cf * cf * (open ? 0.036 : 0.024) * (1 - 0.35 * leaf * tipK) - pt, -0.011, (0.062 + r0 + eL * leaf + pt * 0.24) * k, (0.062 + r0 + eL * leaf) * k, (0.057 + r0 + eL * leaf + pt * 0.46) * k, (0.062 + r0 + eL * leaf) * k, a, 2.1);
+      return { p, uv: uv(j / nc, lerp(0.02, 0.5, i / nr)), w: W(p), part: ZONE.extra, ao: i < 2 ? 0.72 : 1 };
     }, { ref: [0, 1.4, 0], skip: (nc - 1) / 2 });
     return;
   }

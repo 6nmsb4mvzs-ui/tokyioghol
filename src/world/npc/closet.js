@@ -170,7 +170,8 @@ export class Closet {
 
   // the mesh of a piece as this look wears it: necklaces and chains lie on what is under them
   meshOf(L, k) { // (jewellery included)
-    const h = L.wear[k]; if (k !== 'pend' && k !== 'hip' && h.it.sh !== 'tie' && h.it.sh !== 'bolo') return h.mesh;
+    const h = L.wear[k]; if (k === 'top' && L.wear.outer && (CUTS[h.it.sh].col === 'shirt' || CUTS[h.it.sh].col === 'camp')) return this.mesh('cut', h.it.sh, (h.gf + ' under').trim());
+    if (k !== 'pend' && k !== 'hip' && h.it.sh !== 'tie' && h.it.sh !== 'bolo') return h.mesh;
     const W = L.wear, u = k === 'hip' ? W.bottom || W.top : W.top; if (!u) return h.mesh;
     const v = (k !== 'hip' && CUTS[u.it.sh].col === 'shirt' ? ' sh' : k === 'hip' && L.sex && SKIRT.has(u.it.sh) ? ' sk' : THIN.has(u.it.sh) ? ' lo' : THICK.has(u.it.sh) ? ' hi' : '') + (k === 'hip' && W.top && W.bottom && W.top.mesh.ok && W.top.mesh.long[L.sex] ? ' in' : '');
     return v ? this.mesh('cut', h.it.sh, (h.gf + v).trim()) : h.mesh;

@@ -10,16 +10,20 @@ export function bones(f) {
   add('chinZ', num(s.chin) * 0.8 + (W ? 0 : 0.1)); add('chinH', num(s.chin) * 0.3);
   add('noseZ', num(s.nose) * 1.2); add('noseX', num(s.noseW) * 0.8); add('flare', num(s.noseW) * 0.8); add('nose3', num(s.noseW) * 0.7); add('nose1', num(s.noseW) * 0.3); add('noseL', num(s.nose) * 0.5); add('tip', num(s.tip) * 0.55); add('hump', num(s.hump) * 0.8); add('noseCurve', num(s.hump) * 0.3);
   // women's faces: a finer jaw, a face that gets narrow towards the chin
-  if (W) { add('headX', -0.22); add('chinW', -0.45); add('tri', 0.12); add('noseX', -0.15); add('nose3', -0.2); } else { add('headX', -0.08); }
+  // a face is longer than it is wide, with a bone under the cheek and a calm, closed mouth. Whoever is
+  // thin or fine in the jaw already gets less of it, children nearly nothing
+  const kid = f.child ? 0.25 : 1, lean = kid * (1 - 0.85 * pos(num(s.hollow))), fine = kid * (1 - 1.6 * Math.min(0.5, neg(num(s.jaw)))), base = (o2) => { for (const q in o2) add(q, o2[q] * kid); };
+  if (W) { base({ headX: -0.26, chinW: -0.1, noseX: -0.28, nose3: -0.3, cheekBone: 0.2, browY: -0.25, lowV: -0.3, upV: -0.25, mouthZ: -0.3, headY: 0.08, eyeH2: 0.12 }); add('square', -0.2 * fine); add('fat', -0.12 * lean); add('cheekVol', -0.12 * lean); }
+  else { base({ headX: -0.3, chinW: -0.06, noseX: -0.25, nose3: -0.3, flare: -0.3, cheekBone: 0.3, browY: -0.4, browZ: 0.3, lowV: -0.4, upV: -0.4, mouthZ: -0.5, headY: 0.12, eyeH2: 0.15 }); add('square', -0.42 * fine); add('fat', -0.5 * lean); add('cheekVol', -0.25 * lean); }
   add('headY', num(s.long) * 0.35); add('rect', pos(num(s.long)) * 0.3); add('round', neg(num(s.long)) * 0.4); add('philtrum', num(s.long) * 0.2);
   add('eyeOut', num(s.tilt) * 0.55); add('eyeX', num(s.eyeD) * 0.6); add('browA', num(s.tilt) * 0.2);
   add('cheekBone', num(s.cheek) * 0.7); add('cheekVol', num(s.hollow) * -0.6 + num(s.fat) * 0.5); add('fat', num(s.fat) * 0.55); add('cheekIn', num(s.hollow) * -0.25);
   add('browZ', num(s.brow) * 0.6 - (W ? 0.15 : 0)); add('browY', -num(s.brow) * 0.2);
   if (e === 0) { add('foldY', 0.25); add('eyeH2', 0.12); } else if (e === 1) { add('eyeOut', 0.35); add('eyeH3', 0.1); add('foldY', 0.1); } else if (e === 2) { add('eyeH2', 0.5); add('eyeH1', 0.25); add('eyeH3', 0.25); add('foldY', 0.3); } else { add('epi', 0.35); add('foldY', -0.4); add('foldB', 0.3); add('eyeH2', -0.15); }
-  add('eyeS', k * 3.2 + (W ? 0.25 : 0.05));
+  add('eyeS', k * 3.2 + (W ? 0.75 : 0.6));
   add('lowV', full * 4 + (W ? 0.2 : 0)); add('upV', full * 4 + (W ? 0.25 : 0)); add('lowH', full * 1.5); add('upH', full * 1.5); add('mouthX', wide * 3);
   // the stored faces look a little sullen at rest
-  add('mouthA', W ? 0.5 : 0.42);
+  add('mouthA', W ? 0.28 : 0.2); add('mouthX', W ? 0.1 : 0.35);
   if (age) { add('old', Math.min(1, age * 0.62)); add('headAge', Math.min(1, age * 0.35)); add('laugh', age * 0.3); add('eyeBag', age * 0.35); add('mouthA', -age * 0.12); }
   if (f.tired) add('eyeBag', f.tired * 0.4);
   if (f.child) o.child = f.child;

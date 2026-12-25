@@ -103,7 +103,7 @@ export class Sky {
       uGround: { value: new THREE.Color() },
       uSunCol: { value: new THREE.Color() },
       uGlowCol: { value: new THREE.Color() },
-      uCityGlow: { value: new THREE.Color('#4a3448') },
+      uCityGlow: { value: new THREE.Color('#463d33') },
       uNightS: { value: 0 },
       uCloud: { value: 0.3 },
       uOvercast: { value: 0 },
@@ -127,15 +127,18 @@ export class Sky {
 
 // --------------------------------------------------------------------- time of day
 const C = (h) => new THREE.Color(h).convertSRGBToLinear();
+// what falls into the shade. Shade is grey rather than blue here, and at night the lamps of the whole
+// city lie in it as a dull olive, so walls and pavements can be read in the dark
+const dull = (h, k = 0.5) => { const c = C(h), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return c.lerp(new THREE.Color(l, l, l), k); }, raw = (r, g, b) => new THREE.Color(r, g, b);
 // palette keys by sun elevation (degrees)
 const KEYS = [
-  { e: -18, zen: C('#04060e'), hor: C('#141626'), sun: C('#000000'), glow: C('#000000'), hemiS: C('#1a2238'), hemiG: C('#0a0a0e'), fog: C('#0d0f1a') },
-  { e: -8, zen: C('#0a1028'), hor: C('#2a2440'), sun: C('#3a2a40'), glow: C('#3a2038'), hemiS: C('#22304e'), hemiG: C('#100e14'), fog: C('#1a1a2c') },
-  { e: -2, zen: C('#1c2a58'), hor: C('#80607e'), sun: C('#ff8a5a'), glow: C('#d87a64'), hemiS: C('#4a5a8a'), hemiG: C('#2a1e22'), fog: C('#5a4466') },
-  { e: 3, zen: C('#3a5a9a'), hor: C('#f0b494'), sun: C('#ffa060'), glow: C('#f0a070'), hemiS: C('#8a94b4'), hemiG: C('#4a3a30'), fog: C('#a8949a') },
-  { e: 12, zen: C('#4a7ac0'), hor: C('#e8d0b8'), sun: C('#ffe0b0'), glow: C('#ffd0a0'), hemiS: C('#b8c4dc'), hemiG: C('#6a6050'), fog: C('#c8ccd4') },
-  { e: 35, zen: C('#3a72c8'), hor: C('#c4d8ec'), sun: C('#fff4e4'), glow: C('#fff0d8'), hemiS: C('#c8d2e2'), hemiG: C('#7a7466'), fog: C('#b8c8dc') },
-  { e: 90, zen: C('#2c68c8'), hor: C('#bcd4ee'), sun: C('#ffffff'), glow: C('#fff8ec'), hemiS: C('#ccd6e6'), hemiG: C('#80786a'), fog: C('#b4c6dc') },
+  { e: -18, zen: C('#050608'), hor: C('#1b1a17'), sun: C('#000000'), glow: C('#000000'), hemiS: raw(0.285, 0.272, 0.192), hemiG: raw(0.125, 0.108, 0.07), fog: C('#12120f') },
+  { e: -8, zen: C('#0b0f1c'), hor: C('#2c2830'), sun: C('#3a2a40'), glow: C('#3a2038'), hemiS: raw(0.27, 0.262, 0.215), hemiG: raw(0.118, 0.104, 0.076), fog: C('#1e1d20') },
+  { e: -2, zen: C('#1c2a58'), hor: C('#80607e'), sun: C('#ff8a5a'), glow: C('#d87a64'), hemiS: raw(0.25, 0.25, 0.27), hemiG: raw(0.1, 0.082, 0.07), fog: C('#5a4466') },
+  { e: 3, zen: C('#3a5a9a'), hor: C('#f0b494'), sun: C('#ffa060'), glow: C('#f0a070'), hemiS: dull('#9a9fb4'), hemiG: C('#4a3a30'), fog: C('#a8949a') },
+  { e: 12, zen: C('#4a7ac0'), hor: C('#e8d0b8'), sun: C('#ffe0b0'), glow: C('#ffd0a0'), hemiS: dull('#b8c4dc'), hemiG: C('#6a6050'), fog: C('#c8ccd4') },
+  { e: 35, zen: C('#3a72c8'), hor: C('#c4d8ec'), sun: C('#fff4e4'), glow: C('#fff0d8'), hemiS: dull('#c8d2e2'), hemiG: C('#7a7466'), fog: C('#b8c8dc') },
+  { e: 90, zen: C('#2c68c8'), hor: C('#bcd4ee'), sun: C('#ffffff'), glow: C('#fff8ec'), hemiS: dull('#ccd6e6'), hemiG: C('#80786a'), fog: C('#b4c6dc') },
 ];
 function samplePal(e, out) {
   let i = 0;
@@ -217,7 +220,7 @@ export class Lighting {
     const dir = useMoon ? tod.moonDir : tod.sunDir;
     const sunI = useMoon ? 0.22 * smoothstep(0.0, 0.25, tod.moonDir.y) * (1 - ov * 0.85) : 3.2 * smoothstep(-0.02, 0.12, tod.sunDir.y) * (1 - ov * 0.75);
     this.sun.intensity = sunI;
-    if (useMoon) this.sun.color.set('#9fb4ff').convertSRGBToLinear(); else this.sun.color.copy(p.sun);
+    if (useMoon) this.sun.color.set('#c2c8c0').convertSRGBToLinear(); else this.sun.color.copy(p.sun);
     // castShadow is part of the shader program key: keep it fixed and only stop refreshing
     // the shadow maps while the key light is too weak to cast a visible shadow
     const cast = this.shadowsEnabled !== false, on = sunI > 0.05 || !this.shadowMapReady;
@@ -226,12 +229,12 @@ export class Lighting {
     this.shadows.update(dir, focus, camera, on && cast);
     this.shadowMapReady = true;
     // ambient
-    const K = this._c || (this._c = { grey: new THREE.Color(0.32, 0.34, 0.38), rain: new THREE.Color(), night: new THREE.Color('#2a2236').convertSRGBToLinear(), zen: new THREE.Color() });
+    const K = this._c || (this._c = { grey: new THREE.Color(0.32, 0.34, 0.38), rain: new THREE.Color(), night: new THREE.Color('#2a2822').convertSRGBToLinear(), zen: new THREE.Color() });
     const grey = K.grey;
     this.hemi.color.copy(p.hemiS).lerp(grey, ov * 0.6 * day);
     // light bouncing between close facades keeps shaded lanes readable by day
     this.hemi.groundColor.copy(p.hemiG).lerp(p.hemiS, 0.3 * day);
-    this.hemi.intensity = lerp(0.55, 1.8, day) * (1 - ov * 0.25);
+    this.hemi.intensity = lerp(0.6, 1.8, day) * (1 - ov * 0.25);
     // fog: denser in rain; tinted by city glow at night
     this.fogColor.copy(p.fog);
     const rainFog = K.rain.setRGB(0.32, 0.34, 0.37).multiplyScalar(lerp(0.12, 1, day));

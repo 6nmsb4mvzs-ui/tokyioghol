@@ -119,6 +119,9 @@ function tagHeat(x, z, dt) {
   const t = clamp((n - 0.36) / 0.4, 0, 1);
   return base * t * t * (3 - 2 * t) * 1.5;
 }
+// Back alleys are another matter: nobody paints over anything there. How full their walls are, by district
+const ALLEY_DT = { neon: 1.5, entertainment: 1.6, alt: 1.7, harbor: 1.4, industrial: 1.4, port: 1.2, mixed: 1.1, shotengai: 0.7, oldtown: 0.4, residential: 0.4, office: 0.8, seaside: 0.4, suburb: 0.15, towers: 0.3, upscale: 0.12 };
+const alleyWall = (b, q) => { const t = b.lot.touch, e = b.lot.block.edges; return !!(t && t[q.k] && e && e[q.k] && e[q.k].kind === 'alley'); };
 const seedAt = (x, y, z) => hashInt(Math.round(x * 10), Math.round(z * 10), Math.round(y * 10));
 
 // Stickers, flyers and tags on the surfaces the near tier registered (poles, cabinets, vending machines)
@@ -836,16 +839,26 @@ function grime(ctx, s, q, ground) {
 // layered pieces, tags, painted-over patches and sticker slaps where it is high.
 function streetArt(ctx, s, q, street) {
   const { d, b } = ctx;
-  const H = ctx.heat;
+  const back = alleyWall(b, q), rng = new RNG(b.seed ^ (q.k.charCodeAt(0) * 7717) ^ Math.round(s.x0 * 3 + s.z0 * 5));
+  const H = back ? Math.max(ctx.heat, (ALLEY_DT[b.dt] ?? 0.4) * (0.35 + 0.65 * hashF(b.seed, 41)) * (1 - 0.45 * (b.clean ?? 0))) : ctx.heat;
   if (H < 0.03 || q.len < 1.6 || q.hidden > 0.5) return;
-  const rng = new RNG(b.seed ^ (q.k.charCodeAt(0) * 7717) ^ Math.round(s.x0 * 3 + s.z0 * 5));
   const dm = d.dm;
   const at = (kind, x, y, w, h, off, tint = '#ffffff') => { dm.hex(tint); wallDecal(dm, pickDec(rng, kind), q.ax + q.dx * x, y, q.az + q.dz * x, q.nx, q.nz, w, h, 1, off); };
-  const exposed = !q.front || b.type === 'warehouse';
+  const exposed = !q.front || back || b.type === 'warehouse';
   const P = exposed ? H : H * 0.15;
   const blank = !q.M.meta.wins;
-  // a commissioned mural on big blank side walls in the hottest spots
-  if (exposed && blank && q.len > 6 && rng.chance(Math.min(0.5, P * 0.18))) {
+  if (back) {
+    // years of it, one layer over the other, with what the rain made of it running down
+    const g = d.gm, run = Math.max(1, Math.round(q.len / 2.6));
+    for (let i = 0; i < run; i++) { const w = rng.range(0.7, 1.6), h = rng.range(1.6, 3.2), x = rng.range(w / 2, Math.max(w / 2 + 0.01, q.len - w / 2)); wallDecal(g, pickDec(rng, rng.chance(0.75) ? 'streak' : 'stain'), q.ax + q.dx * x, Math.min(s.y1 - 0.1, h + 0.2) - h / 2, q.az + q.dz * x, q.nx, q.nz, w, h, rng.range(0.35, 0.6), 0.02); }
+    if (H > 0.3 && q.len > 3.4) for (let x = rng.range(0, 1.5); x < q.len - 3; ) {
+      const w = Math.min(q.len - x, rng.range(3.4, 6)), h = Math.min(w * 0.5, 2.6, s.y1 - 0.4); if (w < 3) break;
+      if (rng.chance(Math.min(0.88, 0.25 + H * 0.5))) at('mural', x + w / 2, 0.15 + h / 2 + rng.range(0, 0.25), w, h, 0.018);
+      x += w + rng.range(0.2, 2.4);
+    }
+  }
+  // the same on big blank side walls in the hottest spots
+  if (!back && exposed && blank && q.len > 6 && rng.chance(Math.min(0.5, P * 0.18))) {
     const w = Math.min(q.len - 1, rng.range(5, 9));
     at('mural', rng.range(w / 2 + 0.4, q.len - w / 2 - 0.4), 0.3 + w * 0.25 + rng.range(0, 0.6), w, w * 0.5, 0.018);
     return;
@@ -861,7 +874,7 @@ function streetArt(ctx, s, q, street) {
     const w = rng.range(2.2, Math.min(4.5, q.len - 1));
     at('graffiti', rng.range(w / 2 + 0.3, q.len - w / 2 - 0.3), rng.range(1.0, 1.4), w, w * 0.375, 0.016);
   }
-  const nT = Math.min(8, Math.round(P * q.len / 3 * rng.range(0.3, 1.2)));
+  const nT = Math.min(back ? 12 : 8, Math.round(P * q.len / 3 * rng.range(0.3, 1.2)));
   for (let i = 0; i < nT; i++) {
     const w = rng.range(0.6, 1.3);
     at('tag', rng.range(w / 2, Math.max(w / 2 + 0.01, q.len - w / 2)), rng.range(0.6, 2.4), w, w * 0.375, 0.017 + i * 0.0004);
@@ -1023,12 +1036,18 @@ function dressRoad(e, d, city, ch) {
       }
     }
     // a bit more rubbish in alleys
-    const nL = Math.floor(len / (r.kind === 'alley' ? 6 : 16));
+    const nL = Math.floor(len / (r.kind === 'alley' ? 1.5 : 16));
+    // slabs that have soaked up everything: oil, gum, wet patches, dark along the walls
+    if (r.kind === 'alley' && !e.stair) for (let i = 0; i < Math.floor(len / 1.3); i++) {
+      const w = rng.range(0.8, Math.min(2.6, r.w)), [x, z] = along(e.s0 + rng.range(1, len - 1), rng.range(-1, 1) * Math.max(0, r.w / 2 - w / 2)); if (!inCh(x, z) || isRiver(x, z)) continue;
+      const k = rng.pick(['stain', 'stain', 'oil', 'gum', 'crack', 'moss']); groundDecal(d.gm, pickDec(rng, k), x, 0.0135, z, w, k === 'moss' ? w * 0.4 : w, k === 'moss' ? ang : rng.next() * 6, k === 'oil' ? 0.35 : 0.55);
+    }
     for (let i = 0; i < nL; i++) {
       const [x, z] = along(e.s0 + rng.range(1, len - 1), rng.range(-r.w / 2 + 0.3, r.w / 2 - 0.3));
       if (!inCh(x, z) || isRiver(x, z)) continue;
       d.dm.white();
-      groundDecal(d.dm, pickDec(rng, rng.pick(['butts', 'paper', 'cans', 'litter'])), x, 0.014, z, 0.5, 0.5, rng.next() * 6, 1, F_GROUND);
+      const k = rng.range(0.36, 0.62);
+      groundDecal(d.dm, pickDec(rng, rng.pick(['butts', 'paper', 'cans', 'litter'])), x, 0.0145 + i % 5 * 0.0004, z, k, k, rng.next() * 6, 1, F_GROUND);
     }
   }
   if (r.kind === 'alley') return;

@@ -54,7 +54,7 @@ export class Renderer {
     this.composer = new EffectComposer(this.r, rt); this.pic = new ScenePicture(size.x, size.y);
     this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { const P = this.pic.rt, S = this.second; if (S) this.twice(r, P, S); else one(r, w, P, dt, mask); this.pic.finish(r, S ? S.cam : camera, b, dt, !!S); }; }
     this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.34, 0.36, 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.36, 1.0);
     // (a pin-point glint on a car or a chain must not light up the whole picture; in a scene, calm: nor a sign close by)
     { const h = this.bloom.materialHighPassFilter; h.fragmentShader = h.fragmentShader.replace('float v =', 'texel.xyz = vec3( texel.x > 0.0 ? min( texel.x, 64.0 ) : 0.0, texel.y > 0.0 ? min( texel.y, 64.0 ) : 0.0, texel.z > 0.0 ? min( texel.z, 64.0 ) : 0.0 );\n\t\t\tfloat v =').replace('vec4 outputColor', 'texel.xyz *= min( 1.0, mix( 4.0, uCalm, step( 0.01, uCalm ) ) / max( v, 1e-3 ) );\n\t\t\tvec4 outputColor').replace('void main()', 'uniform float uCalm;\n\t\tvoid main()'); this.calm = h.uniforms.uCalm = { value: 0 }; }
     this.composer.addPass(this.bloom);
@@ -242,6 +242,12 @@ export class Renderer {
     const n = this.quality.lights, p = V.cam.position, K = V.lights.filter((L) => !L.off && L.i > 0.002).map((L) => [((L.x - p.x) ** 2 + (L.z - p.z) ** 2) / (L.i * L.range) * (L.pri || 1), L]).sort((a, b) => a[0] - b[0]), was = this._was || (this._was = this.lights.map(() => ({ p: new THREE.Vector3(), c: new THREE.Color() }))), night = this.lightNight || 0;
     this.lights.forEach((l, i) => { const q = was[i], L = i < n && K[i] ? K[i][1] : null; q.p.copy(l.position); q.c.copy(l.color); q.i = l.intensity; q.d = l.distance; q.k = l.decay; if (!L) { l.intensity = 0; return; } l.position.set(L.x, L.y - 0.15, L.z); l.color.setRGB(L.r, L.g, L.b); l.intensity = L.i * (L.k || 1) * this.lightScale * (L.indoor ? 1 : L.always ? 0.55 * Math.max(0.35, night) : 0.42 + 0.58 * night); l.distance = L.range * 1.5; l.decay = L.indoor ? INDOOR_DECAY : 2; });
     V.begin(); r.shadowMap.autoUpdate = false; r.render(this.scene, V.cam); V.end(); r.shadowMap.autoUpdate = sm; r.autoClear = ac; this.lights.forEach((l, i) => { const q = was[i]; l.position.copy(q.p); l.color.copy(q.c); l.intensity = q.i; l.distance = q.d; l.decay = q.k; });
+  }
+
+  // the colour of the picture: by day nearly as it is, at night olive and worn, in a room brown
+  mood(night, room) {
+    const u = this.grade.uniforms, d = (1 - night) * (1 - room), n = night * (1 - room), m = (a, b, c) => a * d + b * n + c * room;
+    u.uSat.value = m(0.98, 0.8, 0.84); u.uOld.value.set(m(1.025, 1.06, 1.07), m(1, 1.02, 1), m(0.93, 0.82, 0.84)); u.uLift.value.set(m(0.004, 0.0075, 0.0062), m(0.0037, 0.007, 0.0052), m(0.0024, 0.0038, 0.0032));
   }
 
   render(dt) {

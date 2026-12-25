@@ -38,6 +38,11 @@ export function paintFace(f, S) {
   { const u = 0.5 * S; void u; both((s) => { const e = headU(s * 1.6) * S, v = headV(1.6) * S, G = c.createRadialGradient(0, 0, 0, 0, 0, 1); G.addColorStop(0, css(red, 0.42)); G.addColorStop(0.6, css(red, 0.24)); G.addColorStop(1, css(red, 0)); c.save(); c.translate(e, v); c.scale(S * 0.05, S * 0.17); c.fillStyle = G; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); }); }
   both((s) => { soft(s * (ex + 1), 27, 16, 6.5, [204, 138, 118], 0.32); soft(s * (ex + 2), 24.5, 13, 2.4, deep, 0.2); soft(s * (ex - 2), 10.5, 14, 5, [172, 112, 108], 0.16 + 0.34 * tired); soft(s * 21, 13, 5, 6, [168, 112, 106], 0.16 + 0.3 * tired); soft(s * (ex + 5), 3, 15, 6, pale, 0.18); });
   if (!W) { soft(0, -74, 36, 18, [150, 128, 118], 0.12); both((s) => soft(s * 44, -52, 24, 24, [150, 128, 118], 0.1)); }
+  // shade that follows the bones, as a painter lays it: the sockets, both sides of the nose, under the
+  // cheekbones, the temples, under the lip and along the jaw; a little light on what stands out
+  { const k = f.child ? 0.25 : W ? 0.36 : 0.58, um = [124, 80, 62], lit = [246, 216, 190];
+    both((s) => { soft(s * 17, 22, 8, 12, um, 0.44 * k); soft(s * 29, 27, 17, 7, um, 0.4 * k); soft(s * 43, 21, 9, 9, um, 0.22 * k); soft(s * 29, 9, 16, 5, um, 0.2 * k); for (const [y, a] of [[10, 0.3], [0, 0.26], [-9, 0.24]]) soft(s * 10.5, y, 5, 9, um, a * k); soft(s * 14, -21, 5, 6, um, 0.26 * k); soft(s * 47, -27, 18, 25, um, 0.38 * k, s * -0.5); soft(s * 41, -40, 17, 19, um, 0.2 * k, s * -0.4); soft(s * 62, 38, 14, 24, um, 0.26 * k); soft(s * 46, -66, 26, 9, um, 0.32 * k, s * 0.5); soft(s * 26, -45, 5, 8, um, 0.2 * k); soft(s * 42, -5, 15, 7, lit, 0.2 * k, s * 0.25); });
+    soft(0, -62.5, 13, 3.6, um, 0.4 * k); soft(0, -29.5, 9, 3.4, um, 0.42 * k); soft(0, -86, 26, 6, um, 0.24 * k); soft(0, 6, 3.6, 22, lit, 0.42 * k); soft(0, -14, 5, 5, lit, 0.3 * k); soft(0, 48, 26, 12, lit, 0.2 * k); soft(0, -74, 9, 6, lit, 0.22 * k); }
   if (f.bruise) {
     const B = f.bruise > 1 ? [[126, 128, 62], [172, 146, 66], [112, 84, 92]] : [[84, 40, 72], [150, 58, 72], [54, 26, 56]];
     soft(ex, ey - 1, 25, 19, B[1], 0.62); soft(ex + 3, ey - 6, 19, 10, B[0], 0.75); soft(ex, ey + 11, 17, 6, B[2], 0.6); soft(47, -18, 19, 15, B[0], 0.5, 0.4); soft(-50, -46, 17, 13, B[f.bruise > 1 ? 1 : 0], 0.46); soft(-40, 48, 13, 7, B[1], 0.42);
@@ -81,7 +86,7 @@ export function paintFace(f, S) {
     const wing = lash > 0.55 ? 1.2 + 3 * (lash - 0.55) * 2 : 0;
     two((g, col) => { const th = 0.55 + 1.15 * lash; g.fillStyle = col ? css(DK, 0.55 + 0.4 * lash) : `rgba(0,0,0,${0.6 + 0.35 * lash})`; const top = upL(th, wing); if (wing) top[N][1] += wing * 0.5; poly(g, [...upL(-0.9), ...top.reverse()]); g.fill(); g.strokeStyle = col ? css(mixc(DK, deep, lash > 0.7 ? 0 : 0.45), lash > 0.7 ? 0.75 : 0.22 + 0.2 * lash) : `rgba(0,0,0,${lash > 0.7 ? 0.75 : 0.2})`; g.lineWidth = (0.35 + 0.7 * lash) * ppx; g.lineCap = 'round'; curve(g, loL(0.25).slice(lash > 0.8 ? 2 : 7)); g.stroke(); });
     // the brow: single hairs that turn from upright to flat, denser in the middle, over a faint shade
-    const [bt, lift] = f.brow || [W ? 1.7 : 2.4, 0], BY = (t) => (W ? 36.2 : 34.8) + lift * 0.8 + (W ? 4.6 : 3.4) * Math.sin(Math.pow(t, 1.25) * Math.PI * 0.86) - 1.4 * t, BX = (t) => lerp(12.5, W ? 47 : 49, t), H = (t) => bt * 1.3 * Math.min(1, 0.62 + t * 1.8) * (1 - Math.pow(Math.max(0, t - 0.35) / 0.65, 1.7) * 0.8);
+    const [bt, lift] = f.brow || [W ? 1.7 : 2.4, 0], BY = (t) => (W ? 34.2 : 32.2) + lift * 0.8 + (W ? 3.8 : 2.4) * Math.sin(Math.pow(t, 1.25) * Math.PI * 0.86) - 1.4 * t, BX = (t) => lerp(12.5, W ? 47 : 49, t), H = (t) => bt * 1.3 * Math.min(1, 0.62 + t * 1.8) * (1 - Math.pow(Math.max(0, t - 0.35) / 0.65, 1.7) * 0.8);
     for (let i = 0; i <= 8; i++) { const t = i / 8; soft(s * BX(t), BY(t), 5, H(t) * 1.7, bc, 0.26 * (1 - t * 0.35)); soft(s * BX(t), BY(t), 5, H(t) * 1.7, bc, 0); softG(m, s * BX(t), BY(t), 5, H(t) * 1.7, [0, 0, 0], 0.2); }
     const nb = fine ? 380 : 130; for (let i = 0; i < nb; i++) { const t = Math.min(1, Math.pow(R(), 0.92)), o = (R() + R() - 1) * H(t) * 1.05, lie = lerp(0.15, 1.5, Math.min(1, t * 2.6)) + (o > 0 ? 0.35 : -0.25) * Math.min(1, t * 3) + (R() - 0.5) * 0.35; hair(s * BX(t), BY(t) + o - 0.8, s * lie, lerp(3.6, 4.6, t) * (0.6 + 0.6 * R()), fine ? 0.24 : 0.42, 0.42 + 0.4 * R(), bc); }
   });
@@ -226,23 +231,24 @@ export function paintHair(S) {
   P.save(); P.beginPath(); P.rect(0, 0, Q, S); P.clip(); A.save(); A.beginPath(); A.rect(0, 0, Q, S); A.clip(); P.lineCap = A.lineCap = 'round';
   for (let i = 0; i < 26000; i++) { const x = R() * Q, y = R() * S, l = (14 + 26 * R()) * k, an = (R() - 0.5) * 0.6 + 0.35 * Math.sin(x * 0.02 / k), L = 84 + 70 * R(), r = 110 + 145 * R(), w = (0.8 + 0.7 * R()) * k; for (const [c, st] of [[P, `rgb(${L | 0},${R() < 0.2 ? 150 : 0},0)`], [A, `rgb(${r | 0},${r | 0},${r | 0})`]]) { c.strokeStyle = st; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(an) * l, y + Math.cos(an) * l); c.stroke(); } }
   P.restore(); A.restore();
-  // ---- the locks. n: strands, tufts they gather in, loose: how early the ends part, thin: width,
-  // end: where the shortest ends. Strands are finer than a pixel and thin out towards the edges and
-  // the tips, so a lock has no outline of its own
-  const K = [[250, 3, 0.2, 1, 0.72], [230, 4, 0.3, 1, 0.6], [140, 3, 0.34, 1, 0.5], [90, 3, 0.45, 0.95, 0.4], [9, 9, 0.2, 0.9, 0.5], [270, 6, 0.05, 1, 0.92]], W = S / 8;
-  K.forEach(([n, tufts, loose, thin, end0], q) => {
-    const x0 = Q + q * W, T = []; for (let i = 0; i < tufts; i++) T.push([(i + 0.5 + 0.6 * (R() - 0.5)) / tufts, 1 - loose * R(), R(), R() < 0.25 ? 1 : 0]);
+  // ---- the locks. n: strands, tufts they gather in, root: how far down they hang together, end0:
+  // where the shortest tuft ends. Every tuft closes to a point of its own, is darker along its edges
+  // and has streaks of shine, so that a head of hair reads as layers of cut locks and not as a sheet
+  const K = [[240, 2, 0.6, 0.72], [250, 3, 0.46, 0.6], [230, 2, 0.4, 0.5], [210, 1, 0.3, 0.9], [16, 5, 0.1, 0.5], [270, 6, 0.9, 0.92]], W = S / 8;
+  K.forEach(([n, tufts, root, end0], q) => {
+    const x0 = Q + q * W, T = [], cut = q === 5, thin = q === 4; let sum = 0; for (let i = 0; i < tufts; i++) { const w = 0.6 + 0.8 * R(); T.push({ w, end: lerp(end0, 0.985, i === (q % tufts) ? 1 : R()), ph: R() * 6, two: R() < 0.25 ? 1 : 0, lum: 16 * (R() - 0.5), way: (R() - 0.5) * 0.16 }); sum += w; }
+    let at = 0.02; for (const t of T) { t.a = at; at += 0.96 * t.w / sum; t.b = at; t.tip = clamp01((t.a + t.b) / 2 + t.way); }
     P.save(); P.beginPath(); P.rect(x0, 0, W, S); P.clip(); A.save(); A.beginPath(); A.rect(x0, 0, W, S); A.clip(); P.lineCap = A.lineCap = 'round';
-    // under the strands their middle colour, so that nothing pale shows between them
-    P.fillStyle = 'rgb(112,0,0)'; P.fillRect(x0, 0, W, S);
+    P.fillStyle = 'rgb(92,0,0)'; P.fillRect(x0, 0, W, S);
     for (let i = 0; i < n; i++) {
-      const g = (R() + R() + R()) / 3, u = q === 4 ? 0.12 + 0.76 * R() : q === 5 ? lerp(0.03, 0.97, (i + R()) / n) : lerp(0.02, 0.98, lerp(g, (i + R()) / n, 0.62)), t = T.reduce((a, b) => (Math.abs(b[0] - u) < Math.abs(a[0] - u) ? b : a)), end = Math.min(0.995, lerp(end0, 1, Math.pow(R(), q === 5 ? 1 : 0.55)) * lerp(1, t[1], 0.5)), gather = q === 5 ? 0.1 : 0.45 + 0.4 * R(), ph = t[2] * 6, am = (0.012 + 0.03 * R()) * (R() < 0.5 ? 1 : -1);
-      const X = (v) => { const e = Math.pow(v, 1.9) * gather; return x0 + W * clamp01(u + (t[0] - u) * e + am * Math.sin(v * 3.4 + ph) * v); };
-      const lum = 118 + 24 * (R() - 0.5) + 9 * Math.sin(u * 11 + q * 2) + 10 * (t[2] - 0.5) + (R() < 0.05 ? 24 : 0), st = t[3] || R() < 0.08 ? 150 + 90 * R() : 0, w0 = (0.85 + 0.75 * R()) * k * thin * (q === 4 ? 1.2 : 1), m = 24;
+      const t = T[i % tufts], r0 = (R() + R()) / 2, r = thin ? R() : lerp(r0, R(), 0.6), side = Math.abs(r * 2 - 1), u0 = lerp(t.a, t.b, r), end = cut ? Math.min(0.995, lerp(end0, 1, R())) : t.end * lerp(1, 0.8, side * side) * (1 - 0.05 * R()), am = 0.012 * (R() - 0.5);
+      // the strand leaves the lock's side and runs into the point of its tuft
+      const X = (v) => { const e = cut ? 0 : Math.pow(clamp01((v - root * 0.35) / (t.end - root * 0.35)), 1.45), bow = 0.035 * Math.sin(v * 3.1 + t.ph) * v; return x0 + W * clamp01(lerp(u0, t.tip, e) + bow + am * Math.sin(v * 5 + i)); };
+      const streak = Math.pow(0.5 + 0.5 * Math.sin(r * 17 + t.ph * 3), 3), lum = 100 + t.lum - 34 * Math.pow(side, 2.2) + 46 * streak * (1 - side) + 22 * (R() - 0.5) + (R() < 0.05 ? 26 : 0), st = t.two || R() < 0.08 ? 150 + 90 * R() : 0, w0 = (thin ? 1.3 : cut ? 1.2 : 2.1) * (0.7 + 0.6 * R()) * k, m = 24;
       for (let j = 0; j < m; j++) {
-        const v0 = j / m * end, v1 = (j + 1) / m * end, tip = Math.min(1, (1 - j / m) * 3.2), w = w0 * lerp(0.45, 1, tip);
-        P.strokeStyle = `rgb(${(lum * (0.84 + 0.16 * Math.min(1, v0 * 4))) | 0},${st | 0},0)`; P.lineWidth = Math.max(0.8, w * 1.4); P.beginPath(); P.moveTo(X(v0), v0 * S); P.lineTo(X(v1), v1 * S + 0.5); P.stroke();
-        A.strokeStyle = `rgba(255,255,255,${lerp(0.35, 1, tip)})`; A.lineWidth = Math.max(0.7, w); A.beginPath(); A.moveTo(X(v0), v0 * S); A.lineTo(X(v1), v1 * S + 0.5); A.stroke();
+        const v0 = j / m * end, v1 = (j + 1) / m * end, tip = Math.min(1, (1 - j / m) * 4), w = w0 * lerp(0.35, 1, tip);
+        P.strokeStyle = `rgb(${Math.max(20, lum * (0.72 + 0.28 * Math.min(1, v0 * 4)) * lerp(1, 1.12, v0)) | 0},${st | 0},0)`; P.lineWidth = Math.max(0.8, w * 1.25); P.beginPath(); P.moveTo(X(v0), v0 * S); P.lineTo(X(v1), v1 * S + 0.5); P.stroke();
+        A.strokeStyle = `rgba(255,255,255,${lerp(0.5, 1, tip)})`; A.lineWidth = Math.max(0.7, w); A.beginPath(); A.moveTo(X(v0), v0 * S); A.lineTo(X(v1), v1 * S + 0.5); A.stroke();
       }
     }
     P.restore(); A.restore();
@@ -269,5 +275,5 @@ export const FACES = [
   return { seed: i + 3, from: [1 - eu, eu, 0], shape: { cheek: 0.2 + v(0.5), hollow: (W ? -0.1 : 0.2) + v(0.7), jaw: (W ? -0.2 : 0.05) + v(0.45), point: Math.max(0, 0.15 + v(0.4)), nose: v(0.22), noseW: v(0.35) - (W ? 0.08 : 0), tip: v(0.5), hump: Math.max(0, v(0.9)), long: v(0.5), tilt: v(0.9), eyeD: v(0.45), chin: v(0.5), brow: v(0.7), fat: Math.max(0, v(0.6)) }, ...f };
 });
 // the player: pale, dark round the eyes, ink and metal
-export const PLAYER_FACE = { sex: 0, seed: 77, from: [0.62, 0.38, 0], shape: { cheek: 0.4, hollow: 0.3, jaw: -0.22, point: 0.25, nose: -0.06, noseW: -0.14, tip: 0.15, eyeD: -0.25, tilt: 0.45, brow: -0.2, long: -0.1 }, eye: 1, size: 1.1, lash: 0.5, iris: [74, 98, 108], shadow: [[44, 30, 38], 0.34], lip: [[176, 92, 90], 0.55], full: 1.06, brow: [2.3, 0.2], browCol: '3e241c', pierce: ['nose', 'lip'], ink: [['cross', 41, -6, 4.2]], mole: [22, -26], blush: 0.1, tired: 0.3, tint: 'e6c2ae' };
+export const PLAYER_FACE = { sex: 0, seed: 77, from: [0.62, 0.38, 0], shape: { cheek: 0.4, hollow: 0.3, jaw: -0.22, point: 0.25, nose: -0.06, noseW: -0.14, tip: 0.15, eyeD: -0.25, tilt: 0.45, brow: -0.2, long: -0.1 }, eye: 1, size: 1.1, lash: 0.5, iris: [74, 98, 108], shadow: [[44, 30, 38], 0.34], lip: [[168, 100, 90], 0.4], full: 0.94, brow: [2.3, 0.2], browCol: '3e241c', pierce: ['nose', 'lip'], ink: [['cross', 41, -6, 4.2]], mole: [22, -26], blush: 0.1, tired: 0.3, tint: 'e6c2ae' };
 void spike; void lum;

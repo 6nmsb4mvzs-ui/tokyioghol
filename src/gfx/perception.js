@@ -27,7 +27,7 @@ export const GRADE_UNIFORMS = () => ({
   uTime: { value: 0 },
   uVignette: { value: 0.32 },
   uGrain: { value: 0.024 },
-  uSat: { value: 1.08 },
+  uSat: { value: 1 }, uOld: { value: new THREE.Vector3(1, 1, 1) }, uLift: { value: new THREE.Vector3() },
   uCA: { value: 0.0012 },
   uTint: { value: new THREE.Vector3(1, 1, 1) },
   uWetLens: { value: 0 },
@@ -50,7 +50,7 @@ export const GRADE_UNIFORMS = () => ({
 export const GRADE_VERT = /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
 export const GRADE_FRAG = /* glsl */`
-  uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; uniform float uSat; uniform float uCA; uniform vec3 uTint;
+  uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; uniform float uSat; uniform vec3 uOld; uniform vec3 uLift; uniform float uCA; uniform vec3 uTint;
   uniform float uPOn; uniform vec2 uRes; uniform sampler2D tHist; uniform float uTrails; uniform float uTrailAmt;
   uniform float uPHue; uniform float uPHueAmp; uniform float uPHuePh; uniform float uPHueSpace;
   uniform float uPSat; uniform float uPContrast; uniform float uPBright; uniform float uPWarm; uniform vec3 uPTint; uniform float uPTintAmt;
@@ -205,10 +205,12 @@ export const GRADE_FRAG = /* glsl */`
       if (lm > 1.0) col *= (1.0 + (lm - 1.0) / (1.0 + (lm - 1.0) * 0.7)) / lm;
     }
     float l = dot(col, LUM);
-    col = mix(vec3(l), col, uSat);
-    col *= uTint;
-    // gentle split toning: cool shadows, warm highlights
-    col += (vec3(-0.004, 0.0, 0.012)) * (1.0 - smoothstep(0.0, 0.25, l));
+    // like an old tape: loud colours keep less of themselves than quiet ones, everything leans towards
+    // brown paper except what really shines, and the darkest places are never quite black
+    float hiC = max(col.r, max(col.g, col.b)), loC = min(col.r, min(col.g, col.b));
+    col = mix(vec3(l), col, uSat * (1.0 - 0.3 * smoothstep(0.55, 1.0, (hiC - loC) / (hiC + 1e-3)) * (1.0 - smoothstep(1.0, 3.0, l))));
+    col *= uTint * mix(uOld, vec3(1.0), smoothstep(1.2, 4.0, l));
+    col += uLift * (1.0 - smoothstep(0.0, 0.32, l));
     col *= 1.0 - (uVignette + uPVig) * smoothstep(0.08, 0.7, r2 * 1.6);
     col += (h12(vUv * 1931.0 + fract(uTime) * 91.0) - 0.5) * (uGrain + uPGrain) * (0.4 + 0.6 * (1.0 - smoothstep(0.0, 0.5, l)));
     // trails: what was just seen lingers (the last frames, kept at half resolution)

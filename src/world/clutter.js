@@ -3,12 +3,15 @@
 // bars, rubbish bags, cardboard, outdoor AC units, water tanks, benches, pallets and
 // drums. Each lot gets items that suit the building on it. Everything sits on the
 // road edge just outside the lot line, so it never ends up inside a building.
-import { RNG } from '../core/rng.js';
+import { RNG, hashF } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
 import { F_SWAY } from '../gfx/builder.js';
 import { plantPot, bicycle, acUnit } from './props.js';
 import { scooter } from './vehicles.js';
 import { standSign } from './modern.js';
+import { openAir } from './near.js';
+
+const PI = Math.PI;
 
 // share of the frontage that gets a cluster, per district
 export const CLUTTER_DT = {
@@ -49,6 +52,28 @@ const BACK = {
 };
 const CRATE = ['#e8b820', '#c83028', '#2a58b0', '#2a8a48', '#e8e4dc', '#7a4a2a'];
 const BIKE = ['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0', '#e8c020', '#5a8a4a'];
+
+// The one lamp of a back alley: a caged bulkhead on the wall, old glass, more yellow-green than white
+export function alleyLamps(city, blk, sd, e, pos, ctx, thr) {
+  if (blk.type !== 'urban') return;
+  const rng = new RNG(blk.seed ^ 0xa11e ^ (sd.k.charCodeAt(0) * 5077)), mb = ctx.mb, X = sd.ax === 'x', out = sd.k === 'n' ? PI : sd.k === 's' ? 0 : sd.k === 'w' ? -PI / 2 : PI / 2; let last = -99;
+  for (const lot of blk.lots) {
+    if (!lot.b || !(lot.touch && lot.touch[sd.k])) continue;
+    for (const sh of lot.b.shells) {
+      if ((sh.y0 || 0) > 0.5 || sh.y1 < 3.6) continue;
+      const lo = X ? sh.x0 : sh.z0, hi = X ? sh.x1 : sh.z1, o = sd.k === 'n' ? sh.z0 - blk.z0 : sd.k === 's' ? blk.z1 - sh.z1 : sd.k === 'w' ? sh.x0 - blk.x0 : blk.x1 - sh.x1;
+      if (o < -0.01 || o > 1.6 || hi - lo < 1.6) continue;
+      for (let a = lo + rng.range(0.5, 1.2); a < hi - 0.5; a += 3.1) {
+        if (Math.abs(a - last) < 7.5 + 4 * hashF(Math.round(a), blk.seed & 1023) || city.blockedAt(...pos(a, o), 1)) continue;
+        const [x, z] = pos(a, o), [fx, fz] = pos(a - 0.12, o - 0.03), [lx, lz] = pos(a + 0.12, o - 0.2), y = 2.95; if (!openAir(ctx, fx, y - 0.2, fz, lx, y + 0.5, lz)) continue;
+        last = a; const t = rng.chance(0.12) ? 2 : thr();
+        mb.at(x, y, z, out).mat(L.PAINT).hex('#3c3a34').box(-0.09, -0.13, 0, 0.09, 0.13, 0.05).box(-0.012, 0.1, 0.01, 0.012, sh.y1 > 4.4 ? 1.1 : 0.5, 0.035).box(-0.1, 0.1, 0.04, 0.1, 0.125, 0.17);
+        mb.mat(L.WHITE, 1.7, 0, t).hex('#e6d98a').box(-0.055, -0.1, 0.05, 0.055, 0.1, 0.13); mb.mat(L.PAINT).hex('#2c2a26'); for (const q of [-0.06, 0, 0.06]) mb.box(q - 0.005, -0.11, 0.13, q + 0.005, 0.11, 0.142); mb.reset();
+        ctx.light(...((p) => [p[0], y - 0.05, p[1]])(pos(a, o - 0.4)), '#d6c878', 2.3, 10, t, { pool: 3, poolI: 0.42, halo: 0.36, haloI: 0.45 });
+      }
+    }
+  }
+}
 
 export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free) {
   const dens = CLUTTER_DT[blk.dtype];

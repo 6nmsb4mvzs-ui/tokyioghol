@@ -208,6 +208,13 @@ export function dressPalette(b) {
     else if (type === 'house') { recast(s, (f) => ({ ...f, L: main.f.n.L })); s.tint = main.tint; s.clean = main.clean; }  // extension of the house itself
     else { const c = d.of(C.painted.concat(C.soft), salt); recast(s, (f) => (f.L === L.F_BLANK ? { ...f, t: mix(c, '#ffffff', 0.4) } : { ...f, t: f.L === L.F_APT_PLAIN ? c : '#ffffff' })); s.clean = 0.3 + 0.7 * d.f(salt + 1); }
   });
+  // the back of a shop towards an alley: shutters that are never opened, bare plaster, no display
+  const E = b.lot.block && b.lot.block.edges, tc = b.lot.touch, GLASS = [L.G_SHOP, L.G_RESTAURANT, L.G_LOBBY, L.G_APT_ENTRANCE, L.G_WOODSHOP], neat = dt === 'upscale' || dt === 'towers' || dt === 'office';
+  if (E && tc && type !== 'konbini') b.shells.forEach((s, i) => { if (s.y0 < 0.5) KEYS.forEach((k, j) => {
+    const f = s.f[k]; if (!f || k === b.front || !tc[k] || !E[k] || E[k].kind !== 'alley' || !GLASS.includes(f.g)) return;
+    const q = d.f(70 + i * 5 + j), g = neat ? (q < 0.4 ? L.G_SHUTTER : q < 0.75 ? L.F_BLANK_ALC : f.g) : q < 0.36 ? L.G_SHUTTER_OLD : q < 0.58 ? L.G_SHUTTER : q < 0.64 ? L.G_GRILLE : L.F_BLANK_MORTAR;
+    if (g !== f.g) s.f = { ...s.f, [k]: { ...f, g, gt: SHUT.has(g) ? undefined : mix(d.of(C.blank, 75), '#a89f8c', 0.55) } };
+  }); });
   // ground floors: painted roller shutters, warmer and cooler timber
   for (const s of b.shells) for (const k of KEYS) { const f = s.f[k]; if (f && f.g >= 0 && f.gt === undefined) f.gt = SHUT.has(f.g) ? d.of(C.shutter, 30) : f.g === L.G_RESTAURANT || f.g === L.G_WOODSHOP ? d.of(C.shop, 31) : '#ffffff'; }
   b.clean = main.clean ?? 0.5;

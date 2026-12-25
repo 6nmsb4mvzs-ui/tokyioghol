@@ -33,7 +33,7 @@ import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './mod
 import { slopeDetail, stepsZone } from './slopes.js';
 import { stairStatic, stairNear } from './stairs.js';
 import { skatepark } from './sites.js';
-import { frontClutter } from './clutter.js';
+import { frontClutter, alleyLamps } from './clutter.js';
 import { WILD, perch, perchWire } from './wildlife/spots.js';
 import { openAir, wireHits } from './near.js';
 import { Batch, Field } from './flora/flora.js';
@@ -429,9 +429,9 @@ export class World {
     const alley = r.kind === 'alley';
     // stair streets: steps instead of a paved slope (e.s0, e.s1 come from the grading)
     if (e.stair) { stairStatic(mb, e, F_GROUND | cut); return; }
-    const layer = alley ? (r.c % 7 > 3 ? L.STONE_PATH : L.ASPHALT_LIGHT) : L.ASPHALT;
+    const layer = alley ? (((r.c % 7) + 7) % 7 > 1.6 ? L.STONE_PATH : L.ASPHALT_LIGHT) : L.ASPHALT;
     const fl = F_GROUND | cut;
-    mb.reset().white().mat(layer, 0, fl);
+    mb.reset().white().mat(layer, 0, fl); if (alley) mb.hex(['#a8a294', '#969084', '#b4ab98'][Math.abs(r.id) % 3]);
     let s0, s1;
     if (r.axis === 'x') {
       s0 = Math.min(a.x, b.x) + (Math.min(a.x, b.x) === a.x ? a.wx : b.wx) / 2;
@@ -1219,6 +1219,7 @@ export class World {
           for (let a = sd.a0 + 10; a < sd.a1 - 6; a += 18) { const [x, z] = pos(a, 0.4); if (!city.blockedAt(x, z, 1) && free(x, z, 0.3) && !this.onBridgeXZ(x, z) && this.lampFits(x, z, sd.ax === 'x', 'lantern')) streetLamp(ctx, x, z, yawOut, 'lantern', thr()); }
         }
       } else if (e.kind === 'alley') {
+        alleyLamps(city, blk, sd, e, pos, ctx, thr);
         // lantern strings across alleys in nightlife districts
         if ((blk.dtype === 'entertainment' || blk.dtype === 'neon' || blk.dtype === 'oldtown') && (sd.k === 'n' || sd.k === 'w')) {
           // (each hangs from the line, which is tied to a cross wire at both ends)

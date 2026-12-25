@@ -9,6 +9,9 @@ promenades, quays and a container port. An hour takes ten minutes, the sun follo
 the date, and the weather is as sunny and as wet as in the real Tokyo, month by month (after the
 figures of the Japan Meteorological Agency); it can stay the same for days.
 
+The picture leans on the games of that time: nights in olive and brown with small yellow lamps, back alleys full of
+paint and litter, people with layered hair and painted shade in their faces.
+
 About 12,700 buildings can be walked into, on every floor: lifts, staircases and corridors
 lead to flats, offices, bars and studios upstairs. Shopping streets carry real names where
 you would expect them (flagships in Ginza, Omotesandō and Shibuya, streetwear in Harajuku,

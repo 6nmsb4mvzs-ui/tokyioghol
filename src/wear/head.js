@@ -61,7 +61,7 @@ export function headOf(f) {
   };
   const A = side(1), B = side(-1), R = D.ref, J = new Float32Array(D.N * 3); mixIn(J, 'xas:jaw', 1);
   // the lips meet: the lower jaw goes up by what is open in the middle, the lids rest a little
-  { const [u, l] = D.lips, k = max(-0.02, min(0.12, (A[u] - A[l] + 0.35) / max(1, -J[l]))); for (const P of [A, B]) { for (let i = 0; i < P.length; i++) P[i] -= J[i] * k; mixIn(P, 'xas:closure', S.rest ?? 0.1); mixIn(P, 'xas:slit', 0.12); mixIn(P, 'xas:puller', S.calm ?? 0.12); } }
+  { const [u, l] = D.lips, k = max(-0.02, min(0.12, (A[u] - A[l] + 0.35) / max(1, -J[l]))); for (const P of [A, B]) { for (let i = 0; i < P.length; i++) P[i] -= J[i] * k; mixIn(P, 'xas:closure', S.rest ?? 0.1); mixIn(P, 'xas:slit', 0.06); mixIn(P, 'xas:puller', S.calm ?? 0.03); } }
   const sx = f.seed ? (rnd(seed * 5.1) - 0.5) * 1.5 : 0, mx = f.seed ? (rnd(seed * 8.3) - 0.5) * 1.6 : 0;
   for (let i = 0; i < D.nb; i++) {
     const a = i * 3, y = R[a + 1];
@@ -234,5 +234,13 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
       sheet(D.tongue, 0, (k, x, y, z) => ({ uv: uv(...tile('tongue', 0.5 + s * x / 40, 0.5)), ao: lerp(0.35, 0.8, sstep(40, 72, z)) }));
       sheet(D.lash, 1, (k, x, y, z) => { const c = D.nv * 3, dx = x - R[c], dy = y - R[c + 1], dz = z - R[c + 2], up = y > 19.2 + (x > 40 ? (x - 40) * -0.4 : 0), l = clamp01((hypot(dx, dy, dz) - D.lr[0]) / (D.lr[1] - D.lr[0])); return { n: [s * dx * 0.03, 0.3, 0.9], uv: uv(...tile(up ? 'lash' : 'lash2', clamp01((x - 17) / 28), 1 - l)), ao: 1 }; });
     }
+  }
+  // the plain head of somebody far away stops short of the trunk in front: a neck of its own goes under it
+  if (!d && neckUV) {
+    const k = NECK[sex ? 1 : 0], Y = [1.548, 1.52, 1.497, 1.474, 1.444];
+    M.grid(4, 14, (i, j) => {
+      const y = Y[i], a = -PI + (j / 14) * 2 * PI; RINGS(y, rq); const e = i < 3 ? 0.002 : 0.0008, h = sstep(1.5, 1.56, y) * 0.7, n = sstep(1.42, 1.5, y) * 0.75;
+      return { p: ringPt(0, y, rq[4], rq[1] * k - e, rq[1] * k - e, rq[2] * k - e, rq[3] * k - e, a), uv: neckUV(j / 14, y), w: [['head', h], ['neck', n], ['chest', max(0, 1 - h - n)]], part: Z.neck, ao: 0.93 };
+    }, { ref: [0, 1.5, -0.004] });
   }
 }

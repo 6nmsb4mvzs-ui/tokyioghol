@@ -152,7 +152,7 @@ export class Figure {
     this.meshes = []; this.headM = null; useFace(this.o.face); useYoung(this.o.face.child);
     const sex = this.o.sex, q = this.q, L = [];
     // cloth first; ties and jewellery then lie on what is worn
-    const env = { body: this.body, sl: 9 }, put = (s, e) => { const it = this.wear[s]; if (!it) return null; const c = CUTS[it.sh], l = { slot: s, it, c, tier: c.tier || 0, m: buildCut(it.sh, sex, q, geoFlags(it.sh, it.f || '', it.g), e) }; L.push(l); return l; }, ON = { neck: 1, pend: 2, hip: 1, wrist: 1, ring: 1, ear: 1, face: 1 };
+    const env = { body: this.body, sl: 9 }, put = (s, e) => { const it = this.wear[s]; if (!it) return null; const c = CUTS[it.sh], l = { slot: s, it, c, tier: c.tier || 0, m: buildCut(it.sh, sex, q, geoFlags(it.sh, it.f || '', it.g) + (s === 'top' && this.wear.outer ? ' under' : ''), e) }; L.push(l); return l; }, ON = { neck: 1, pend: 2, hip: 1, wrist: 1, ring: 1, ear: 1, face: 1 };
     for (const s of SLOTS) {
       if (ON[s]) continue;
       const l = put(s, null); if (!l || l.c.id === 'chbelt') continue;

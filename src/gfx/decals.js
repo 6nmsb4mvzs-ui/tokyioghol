@@ -1,5 +1,6 @@
 // Decal atlas: grime, stains, moss and cracks (multiplied onto surfaces) plus cut-out
 // posters, stickers, graffiti, manhole covers, litter and leaves.
+import * as spray from './spray.js';
 import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
 import { onceUploaded } from './textures.js';
@@ -204,25 +205,7 @@ export function buildDecalAtlas(renderer) {
     g.fillStyle = fg;
     hText(g, r.pick(TAGS.concat(['ROCK', 'LIVE', 'SK8', 'PUNK', 'JAZZ', 'DJ', '★', '音'])), 48, 50, 26, 76, LATIN, '900');
   });
-  for (let i = 0; i < 10; i++) add('graffiti', 512, 192, (g, w, h, r) => {
-    const word = r.pick(TAGS);
-    const fill = r.pick(['#ff3a8a', '#3ad1ff', '#ffd83a', '#7aff5a', '#ff7a2a', '#c86aff', '#f0f0f0']);
-    const line = r.pick(['#1a1a1a', '#ffffff', '#2a2a6a']);
-    g.save(); g.translate(w / 2, h / 2 + 10); g.rotate(r.range(-0.12, 0.12));
-    g.font = `900 ${Math.min(150, 900 / word.length)}px ${LATIN}`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    g.lineWidth = 22; g.strokeStyle = line; g.strokeText(word, 0, 0);
-    g.fillStyle = fill; g.fillText(word, 0, 0);
-    g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,0.5)'; g.strokeText(word, -3, -4);
-    g.restore();
-    g.fillStyle = fill;
-    for (let k = 0; k < 6; k++) { const x = r.range(80, w - 80); g.fillRect(x, h * 0.7, 3, r.range(10, 50)); }
-    if (i % 3 === 0) { // painted-over patch
-      g.fillStyle = r.pick(['#b8b4aa', '#a8a49a', '#c4c0b4']);
-      g.fillRect(r.range(0, w * 0.4), r.range(0, h * 0.3), r.range(w * 0.3, w * 0.6), r.range(h * 0.4, h * 0.8));
-    }
-  });
+  for (let i = 0; i < 10; i++) add('graffiti', 512, 192, (g, w, h, r) => { (i % 2 ? spray.piece : spray.throwUp)(g, w, h, r); if (i % 3 === 0) { g.save(); g.translate(r.range(0, 240), r.range(60, 110)); spray.tag(g, 230, 84, r); g.restore(); } spray.wear(g, w, h, r); });
   for (let i = 0; i < 8; i++) add('notice', 160, 224, (g, w, h, r) => {
     g.fillStyle = r.pick(['#f8f6f0', '#fff8c8', '#f0f4f8', '#fff0f0']); g.fillRect(0, 0, w, h);
     g.fillStyle = r.pick(['#c82828', '#1a1a1a', '#2a4ab8']);
@@ -339,49 +322,8 @@ export function buildDecalAtlas(renderer) {
   });
 
   // ------------------------------------------------ street culture (cut-out)
-  for (let i = 0; i < 4; i++) add('mural', 768, 384, (g, w, h, r) => {
-    // large commissioned / semi-legal mural: bold shapes, a character, a wave, lettering
-    const pal = r.pick([['#ff4a6a', '#ffd23a', '#2ac8ff', '#1a1a2a', '#f4f0e8'], ['#3ad18a', '#1a6aff', '#ff7a2a', '#1a1a1a', '#ffffff'], ['#c84aff', '#ff4ab8', '#3ae0ff', '#24124a', '#fff0a0'], ['#ff6a3a', '#2a3a8a', '#f4c43a', '#e8e0d0', '#1a1a1a']]);
-    g.fillStyle = pal[3]; g.fillRect(0, 0, w, h);
-    for (let k = 0; k < 7; k++) { g.fillStyle = pal[k % 3]; g.beginPath(); g.arc(r.range(0, w), r.range(0, h), r.range(40, 160), 0, 7); g.fill(); }
-    if (i % 2 === 0) {
-      // great wave stripes
-      g.strokeStyle = pal[4]; g.lineWidth = 10;
-      for (let k = 0; k < 6; k++) { g.beginPath(); for (let x = 0; x <= w; x += 20) g.lineTo(x, h * 0.55 + k * 22 + Math.sin(x * 0.02 + k) * 30); g.stroke(); }
-    } else {
-      // big round character face
-      const cx = w * r.range(0.3, 0.7), cy = h * 0.5;
-      g.fillStyle = pal[4]; g.beginPath(); g.arc(cx, cy, 120, 0, 7); g.fill();
-      g.fillStyle = pal[3]; g.beginPath(); g.arc(cx - 40, cy - 20, 18, 0, 7); g.arc(cx + 40, cy - 20, 18, 0, 7); g.fill();
-      g.lineWidth = 10; g.strokeStyle = pal[3]; g.beginPath(); g.arc(cx, cy + 10, 55, 0.2, Math.PI - 0.2); g.stroke();
-      g.fillStyle = pal[0]; g.beginPath(); g.arc(cx - 75, cy + 30, 16, 0, 7); g.arc(cx + 75, cy + 30, 16, 0, 7); g.fill();
-    }
-    g.save(); g.translate(w * 0.5, h * 0.22); g.rotate(r.range(-0.08, 0.08));
-    g.font = `900 72px ${LATIN}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.lineWidth = 14; g.strokeStyle = pal[3]; const word = r.pick(TAGS) + ' ' + r.pick(['CREW', 'TOKYO', '2026', 'LOVE', 'ART']);
-    g.strokeText(word, 0, 0); g.fillStyle = pal[4]; g.fillText(word, 0, 0);
-    g.restore();
-    // weathered: faded patches and small tags on top
-    for (let k = 0; k < 20; k++) { g.fillStyle = `rgba(230,225,215,${r.range(0.05, 0.2)})`; g.fillRect(r.range(0, w), r.range(0, h), r.range(20, 80), r.range(10, 40)); }
-    // ragged edge so it reads as paint on a wall
-    g.globalCompositeOperation = 'destination-out';
-    for (let k = 0; k < 40; k++) { g.beginPath(); g.arc(r.chance(0.5) ? r.range(0, 12) : w - r.range(0, 12), r.range(0, h), r.range(4, 16), 0, 7); g.fill(); }
-    g.globalCompositeOperation = 'source-over';
-  });
-  for (let i = 0; i < 10; i++) add('tag', 256, 96, (g, w, h, r) => {
-    // marker / spray tags: single colour, fast handstyle
-    const col = r.pick(['#1a1a1a', '#1a1a1a', '#f0f0f0', '#ff3a6a', '#2a6aff', '#c8c8c8', '#5aff4a', '#ffd83a']);
-    g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = r.range(4, 8);
-    const word = r.pick(TAGS);
-    g.save(); g.translate(20, 62); g.rotate(r.range(-0.25, 0.08)); g.transform(1, 0, r.range(-0.5, -0.2), 1, 0, 0);
-    g.font = `italic 700 ${r.int(48, 66)}px ${LATIN}`; g.textBaseline = 'middle';
-    g.strokeText(word, 0, 0);
-    // underline swoosh and a crown or star
-    g.beginPath(); g.moveTo(0, 26); g.quadraticCurveTo(90, 40, 200, 18); g.stroke();
-    if (r.chance(0.4)) { g.beginPath(); g.moveTo(10, -36); g.lineTo(20, -50); g.lineTo(30, -38); g.lineTo(40, -52); g.lineTo(50, -36); g.stroke(); }
-    g.restore();
-    if (r.chance(0.5)) for (let k = 0; k < 4; k++) { g.fillStyle = col; g.fillRect(r.range(30, 220), r.range(60, 80), 2, r.range(6, 16)); }
-  });
+  for (let i = 0; i < 4; i++) add('mural', 768, 384, (g, w, h, r) => spray.wall(g, w, h, r));
+  for (let i = 0; i < 10; i++) add('tag', 256, 96, (g, w, h, r) => { spray.tag(g, w, h, r); spray.wear(g, w, h, r, 0.4); });
   for (let i = 0; i < 4; i++) add('buff', 384, 192, (g, w, h, r) => {
     // a rectangle of grey/beige paint rolled over old graffiti, slightly off-colour
     g.fillStyle = r.pick(['#b8b4aa', '#c4c0b6', '#a8a8a2', '#cfc6b4', '#9ea4a6']);
