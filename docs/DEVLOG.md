@@ -1,5 +1,26 @@
 # Tokyo Nights: development log
 
+## v0.36.0: money, cars of one's own, races, selling clothes
+
+- Money is in euros everywhere, and a new game starts with 1,000 €.
+- **Cars of one's own.** Beside the flat there is a small car park (`src/world/carlots.js`), and an old Suzuki Alto with 46 PS stands in it.
+  Up to eight cars; each keeps its paint, rims, parts, dents, number plate and distance run, stays where it was left and is on the map. They are saved under
+  their own key, `tokyo.cars` (`src/world/traffic/garage.js`). The post in the car park lists them all, and for a fee one that is far away is brought back.
+- **Dealers.** Three yards: a cheap one, one for sports cars, one for dear ones. About thirty real cars stand on them, each with
+  a year, a distance run and a price made from those; they change every five days. Buy with the paint one likes, or give the old car in return. 9 to 21 h.
+- **Workshops.** Every car workshop in the city takes one's own car: engine, turbo, gearbox, tyres, brakes, suspension, weight and
+  differential, up to three stages each, plus paint, rims and lights under the floor. The parts change the numbers the car drives by
+  (power, mass, grip, braking, shift time), and the card shows what each does before one pays (`src/world/traffic/tune.js`, `src/ui/carmenu.js`).
+- **Racing for money.** At the meets one of five people stands by their car and offers a race: 50 € to 5,000 €, everybody puts in the same and the first
+  one there takes the lot. Two of them race for the cars. One's own car or any other will do. It goes from a street near by through the
+  ordinary traffic to a place 0.7 to 2.3 km away, by whatever way one likes (`src/story/races.js`). The others follow their lane like the
+  traffic does, but how hard they pull away, brake and take a corner comes from the figures and parts of their car. The harder ones only turn up for somebody who has won before.
+- 78 new spoken lines; the five each have a voice of their own.
+- **Selling clothes.** A phone app: add an item from the wardrobe, from anywhere, see what was paid for it, set a price. People
+  look, buy, make an offer or pass, depending on the price, the label and time (`src/shop/resell.js`, `src/ui/vinted.js`). Second-hand shops now
+  write their own tickets: most are about right, some too dear, a few much too cheap.
+- Fixed: the bank card and the shopping bag were missing when paying at a till. Their material has no picture on it, and the shader asked for one.
+
 ## v0.35.0: writing to the people who sell
 
 - The five dealers have a thread on the phone. Write, and they send a location: a corner a few streets away, at least 95 m off, where

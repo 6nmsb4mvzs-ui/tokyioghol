@@ -76,11 +76,20 @@ brings it to a free table, or take it away and have it later from your bag. Bars
 and those go to your head. Places fill up and empty with the hour of the day.
 
 **Clothes.** The people wear, and the shops sell, about 950 pieces of Y2K, archive, vintage and
-alternative clothing, chains and jewellery that really were on sale, at their real price (1 Money = 1 €; sources in
+alternative clothing, chains and jewellery that really were on sale, at their real price (sources in
 [docs/CLOTHES.md](docs/CLOTHES.md)). Go to a rail in a clothes shop, press **E**, pick something and
 buy it. The backpack holds three things, clothes or food. Your own flat is the pink pin on the map: its
-wardrobe is where you hang things up and change. You start with 1,500 Money; the settings
-have a button for more, for testing.
+wardrobe is where you hang things up and change. You start with 1,000 €; the settings
+have a button for more, for testing. What you no longer want you can sell from your phone (**P**), in the
+app with the hanger: pick it from your wardrobe, see what you paid, set a price and wait for somebody
+to want it. Second-hand shops sometimes ask far too little for something good.
+
+**Your own car.** An old one stands in the car park beside your flat. Three dealers sell better ones
+(open 9 to 21 h), and every car workshop fits parts: engine, turbo, gearbox, tyres, brakes, suspension,
+less weight, new paint and rims. All of them are on the map (**M**).
+
+**Racing.** Where people meet with their cars after dark, one of them may offer you a race for money, or
+for the cars. Come in your own or in somebody else's.
 The advertising on billboards, screens and posters is made up: invented brands and
 campaigns drawn in the style of Tokyo street ads.
 
