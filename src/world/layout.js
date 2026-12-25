@@ -1,6 +1,7 @@
 // City plan: roads, blocks, lots, river, railway, special sites, road graph.
 // Everything is deterministic from the seed so the city is the same each launch.
 import { planParks } from './park/plan.js';
+import { planCarLots } from './carlots.js';
 import { pickHome } from './home.js';
 import { RNG, hashF, valueNoise, clamp } from '../core/rng.js';
 import { WORLD, DTYPES, DISTRICTS, STATIONS } from './data.js';
@@ -243,6 +244,7 @@ export function generateLayout(seed = 1337, opt = {}) {
   // the buildings one can walk into (their rooms are carved out of the shells' colliders)
   planVenues(city, opt);
   pickHome(city);
+  planCarLots(city);
   const laid = [
     ...city.blocks,
     ...city.verges,

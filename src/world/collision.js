@@ -377,7 +377,7 @@ export class Collision {
     let best = maxD;
     const cut = this.slabCut(ox, oz);
     for (const c of cols) {
-      if ((cut && c.m === 9) || camSkip(c)) continue;
+      if ((cut && c.m === 9) || camSkip(c) || (this.vehOff && c.veh)) continue;
       const d0 = shapeDist(c, ox, oy, oz);
       if (d0 <= 0) continue;
       const t = shapeHit(c, ox, oy, oz, dx, dy, dz, Math.min(r, d0 - 0.02));

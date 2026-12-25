@@ -35,7 +35,7 @@ export class Order {
   seats(B) { return B.seats.filter((s) => !s.npc && s.h > 0.05 && !NOSEAT.test(s.label)); }
   dine(v, B) { return !isBar(v) && v.kind !== 'konbini' && v.kind !== 'minimart' && B.seats.some((s) => !NOSEAT.test(s.label) && s.table !== null); }
   refuse(v, it) {
-    const W = this.g.wardrobe, B = this.g.interiors.built.get(v.id); if (W.money < it.eu) return `Not enough Money: ${money(it.eu - W.money)} short.`;
+    const W = this.g.wardrobe, B = this.g.interiors.built.get(v.id); if (W.money < it.eu) return `Not enough money: ${money(it.eu - W.money)} short.`;
     if (!isBar(v) && B && !this.dine(v, B) && W.bag.length >= BAG_MAX) return `Your backpack is full (${BAG_MAX} of ${BAG_MAX}).`; return null;
   }
   start(v, it) {
@@ -81,7 +81,7 @@ export class Order {
     else if (S.ph === 'mix' || S.ph === 'drink') { const M = this.meal.on; let left = 1; if (M && M.it === S.it) { left = M.left / M.n; M.left = 0; } if (left > 0) this.g.player.anim.subEvents.push({ type: 'dose', id: 'alcohol', amount: S.it.alc * 1.15 * left }); this.meal.stop(); if (S.D) { S.D.setLeft(0); this.keep(S, S.D, S.spot); S.D = null; } this.finish(S); }
     else this.stop();
   }
-  refund(S) { this.g.wardrobe.earn(S.it.eu); this.g.hud.note('No table and no room in your backpack: you got your Money back.'); this.finish(S); }
+  refund(S) { this.g.wardrobe.earn(S.it.eu); this.g.hud.note('No table and no room in your backpack: you got your money back.'); this.finish(S); }
   finish(S) { if (this.on !== S) return; this.free(S); this.on = null; this.co.over(); if (S.said) this.g.hud.note(S.said); }
   stop() { const S = this.on; if (!S) return; if (S.paid && !S.packed && !S.down && S.ph !== 'drink') this.g.wardrobe.earn(S.it.eu); this.free(S); this.on = null; if (this.g.hud.open === 'ask') this.g.hud.show(null); this.co.over(); }
   // whoever helped goes back to their place

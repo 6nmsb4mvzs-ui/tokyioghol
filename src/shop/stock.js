@@ -33,11 +33,17 @@ export const labelOf = (name) => { const k = key(name || ''); return LABEL.has(k
 
 const rngOf = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
+// a shop for second-hand clothes: what hangs there changes every few days (now: which of these days)
+const USED = new Set(['vintagecl', 'vintage3', 'y2kthrift']); let now = 0;
+export const second = (v) => v.kind === 'vintage' || USED.has((v.theme || {}).id);
+export const period = () => now;
+export const setDay = (d) => { now = Math.max(0, Math.floor(d / 3)); };
+
 // → { rails: [ids of the rails, the fullest first], items: { rail: [piece, ...] } }
 export function assort(v) {
-  if (v._stock) return v._stock;
+  const used = second(v); if (v._stock && (!used || v._stock.now === now)) return v._stock;
   const T = v.theme || {}, id = T.id || '', own = labelOf(v.name), sort = BY_THEME[id] || (v.kind === 'vintage' ? 'vintage' : v.kind === 'boutique' ? 'lux' : 'street'), [W, dear = 0] = P[sort];
-  const r = rngOf(((v.seed || 0) ^ 0x51ab) >>> 0), alone = own && LABEL.get(own) >= 11, lux = sort === 'lux' || (v.kind === 'boutique' && sort !== 'dark'), styles = Object.entries(W);
+  const r = rngOf(((v.seed || 0) ^ 0x51ab ^ (used ? Math.imul(now, 0x9e3779b1) : 0)) >>> 0), alone = own && LABEL.get(own) >= 11, lux = sort === 'lux' || (v.kind === 'boutique' && sort !== 'dark'), styles = Object.entries(W);
   const box = v.room ? (v.room.x1 - v.room.x0) * (v.room.z1 - v.room.z0) : 50, most = Math.round(9 + Math.min(9, box / 11));
   const by = {}; for (const [q] of RAILS) by[q] = [];
   for (const it of ITEMS) {
@@ -45,7 +51,7 @@ export function assort(v) {
     const mine = key(it.b) === own && !!own; let w = 0;
     {
       for (const [s, k] of styles) w += k * fitScore(it, s);
-      if (lux) w = LUX.has(it.b) ? 0.6 + w : 0; else if (LUX.has(it.b) || it.eu > 900) w *= 0.12;
+      if (lux) w = LUX.has(it.b) ? 0.6 + w : 0; else if (LUX.has(it.b) || it.eu > 900) w *= used ? 0.4 : 0.12;
       if (dear > 0) w *= it.eu < 60 ? 1.4 : it.eu < 130 ? 1 : it.eu < 260 ? 0.25 : 0.03; else if (dear < 0 && it.eu < 90) w *= 0.4;
       if (mine) w = 4 + w * 6;
     }
@@ -64,7 +70,7 @@ export function assort(v) {
     items[q] = l; rails.push(q);
   }
   rails.sort((a, b) => items[b].length - items[a].length);
-  return (v._stock = { rails, items, hang: rails.filter((q) => HANG.has(q)), own });
+  return (v._stock = { now, rails, items, hang: rails.filter((q) => HANG.has(q)), own });
 }
 // the simple shape a piece shows on a hanger (the models on the rails only stand for what is there)
 const SHAPE = {

@@ -850,7 +850,7 @@ export class Meets {
       for (const L of M.lamps) {
         const q = L.P;
         if (Math.abs(L.x - c.x) + Math.abs(L.z - c.z) > 60) continue;
-        if (q) { if (!q.sp || q.sp.gone) continue; const k = neonNow(neonOf(q.sp.pick), this.T.clock).side; L.r = k[0]; L.g = k[1]; L.b = k[2]; } else if (M.alarm) continue;
+        if (q) { if (!q.sp || q.sp.gone) continue; const N = neonOf(q.sp.pick); if (!N) continue; const k = neonNow(N, this.T.clock).side; L.r = k[0]; L.g = k[1]; L.b = k[2]; } else if (M.alarm) continue;
         out.push(L);
       }
     }

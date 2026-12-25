@@ -131,7 +131,7 @@ export class HUD {
   // speed, gear and what is switched on, while the player drives
   drawDrive(g) {
     const V = g.traffic && g.traffic.drive, on = !!V && !this.open && g.started && !(g.traffic.seq);
-    if (on !== this.drvOn) { this.drvOn = on; $('drive').classList.toggle('on', on); }
+    if (on !== this.drvOn) { this.drvOn = on; $('drive').classList.toggle('on', on); document.body.classList.toggle('indrive', on); }
     if (!on) return;
     const kmh = String(Math.round(Math.abs(V.u) * 3.6));
     const gear = !V.engine ? 'OFF' : Math.abs(V.u) < 0.3 && V.hand ? 'P' : V.reverse ? 'R' : 'D' + V.gear;
@@ -179,7 +179,7 @@ export class HUD {
   // ------------------------------------------------------------------ menus
   show(which) {
     this.open = which;
-    for (const id of ['start', 'pause', 'map', 'settings', 'controls', 'shop', 'ask', 'chess']) if ($(id)) $(id).classList.toggle('open', id === which);
+    for (const id of ['start', 'pause', 'map', 'settings', 'controls', 'shop', 'ask', 'chess', 'cars']) if ($(id)) $(id).classList.toggle('open', id === which);
     const inMenu = !!which;
     this.g.input.enabled = !inMenu;
     if (inMenu) this.g.input.release();

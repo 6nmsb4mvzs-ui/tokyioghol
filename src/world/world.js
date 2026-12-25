@@ -1073,7 +1073,7 @@ export class World {
     // occupied spots on the pavement so new props don't land on lamps, trees or each other
     const occ = [];
     const take = (x, z, r = 0.6) => occ.push(x, z, r);
-    const free = (x, z, r = 0.6) => { for (let i = 0; i < occ.length; i += 3) if (Math.hypot(occ[i] - x, occ[i + 1] - z) < r + occ[i + 2]) return false; return ctx.room(x, z, Math.min(r, 0.85)); };
+    const free = (x, z, r = 0.6) => { if (city.onCarLot && city.onCarLot(x, z, 4)) return false; for (let i = 0; i < occ.length; i += 3) if (Math.hypot(occ[i] - x, occ[i + 1] - z) < r + occ[i + 2]) return false; return ctx.room(x, z, Math.min(r, 0.85)); };
     // footbridge stairs claim their strip of pavement first
     for (const fb of city.footbridges) {
       if (fb.x < blk.x0 - 25 || fb.x > blk.x1 + 25 || fb.z < blk.z0 - 25 || fb.z > blk.z1 + 25) continue;
@@ -1255,7 +1255,7 @@ export class World {
         // (the row's front is at o, its backs 0.8 further in)
         const [vx0, vz0] = pos(a - nv * 0.525 - 0.05, o - 0.05), [vx1, vz1] = pos(a + nv * 0.525 + 0.05, o + 0.85);
         const at = city.terrain.find(x, z);
-        if (at && at.kindT === 2 && !city.blockedAt(x, z, 3) && !city.onRiverPath(x, z, nv * 0.55 + 0.3) && !this.blockedByBuilding(x, z, blk) && !this.hitsBuilding(Math.min(vx0, vx1), Math.min(vz0, vz1), Math.max(vx0, vx1), Math.max(vz0, vz1), 0, 2)) {
+        if (at && at.kindT === 2 && !(city.onCarLot && city.onCarLot(x, z, 1.5)) && !city.blockedAt(x, z, 3) && !city.onRiverPath(x, z, nv * 0.55 + 0.3) && !this.blockedByBuilding(x, z, blk) && !this.hitsBuilding(Math.min(vx0, vx1), Math.min(vz0, vz1), Math.max(vx0, vx1), Math.max(vz0, vz1), 0, 2)) {
           vending(ctx, x, z, yawOut, nv);
           take(x, z, 1.6);
           if (rng.chance(0.6)) { const [tx, tz] = pos(a + (rng.chance(0.5) ? 2 : -2), o - 0.3); if (openAir(ctx, tx - 0.45, 0, tz - 0.45, tx + 0.45, 0.9, tz + 0.45)) trashBins(ctx.mb, tx, tz, yawOut); }
@@ -1533,6 +1533,7 @@ export class World {
   // (traffic/mix.js; the random stream is used as the old static cars used it)
   parkCar(x, z, yaw, kind, prng) {
     const a = prng.int(0, 1000), b = prng.int(0, 1000);
+    if (this.city.onCarLot && this.city.onCarLot(x, z, 7)) return;   // (the way in and out of a car park or a dealer's yard)
     const key = Math.round(x * 2) + ',' + Math.round(z * 2);
     if (this.parked.has(key)) return;
     const d = this.city.districtAt(x, z);

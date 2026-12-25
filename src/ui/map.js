@@ -32,6 +32,7 @@ export const LAYERS = [
   { id: 'food', name: 'Restaurants', icon: 'restaurant', col: '#ff9a5c', on: false },
   { id: 'shop', name: 'Shops', icon: 'shop', col: '#ffd65a', on: false },
   { id: 'fun', name: 'Entertainment', icon: 'dance', col: '#ff7a8a', on: false },
+  { id: 'cars', name: 'Cars', icon: 'car', col: '#ff8a3c', on: true },
   { id: 'service', name: 'Services', icon: 'pin', col: '#8fd6c4', on: false },
   { id: 'laundry', name: 'Coin laundries', icon: 'laundry', col: '#9fb6d6', on: false },
   { id: 'bus', name: 'Bus stops', icon: 'bus', col: '#4a9dff', on: false },
@@ -196,13 +197,14 @@ export class CityMap {
     lm(SCRAMBLE.x, SCRAMBLE.z, 'Scramble Crossing', 'スクランブル交差点');
     // the venues that can be walked into
     for (const v of city.venues) {
-      const wk = v.theme && v.theme.id === 'carworkshop', layer = wk ? 'service' : VENUE_LAYER[v.kind];
+      const wk = v.theme && v.theme.id === 'carworkshop', layer = wk ? 'cars' : VENUE_LAYER[v.kind];
       if (!layer || v.broken) continue;
       const a = v.approach || v.box, K = KINDS[v.kind] || {};
       const vx = a.x !== undefined ? a.x : (a.x0 + a.x1) / 2, vz = a.z !== undefined ? a.z : (a.z0 + a.z1) / 2;
       const T = v.theme || {}, kl = T.label || K.label || v.kind;
       P.push({ layer, icon: wk ? 'wrench' : LAYER[layer].icon, name: v.name || kl, short: v.name || '', jp: T.jp || K.jp || '', kind: kl, x: vx, z: vz, venue: v, named: !!v.name });
     }
+    if (city.carLots) for (const q of city.carLots.dealers) P.push({ layer: 'cars', icon: 'car', name: q.name, short: q.name, jp: '自動車販売', kind: 'Car dealer', x: q.x, z: q.z, named: true });
     // where the player lives
     if (city.home) { const h = city.home, a = h.entrance.approach; this.home = { layer: 'home', icon: 'home', name: 'Home', short: 'Home', jp: '自宅', kind: `Your apartment, floor ${h.floor + 1}`, x: a.x, z: a.z, venue: h.entrance, named: true }; P.push(this.home); }
     for (const d of city.districts) P.push({ layer: 'district', name: d.name, short: d.name, jp: d.jp, kind: 'Area', x: d.x, z: d.z, district: d });
@@ -383,6 +385,7 @@ export class CityMap {
       x.beginPath(); x.moveTo(px, py); x.lineTo(wx, wy); x.stroke(); x.setLineDash([]);
       this.pin(x, wx, wy, dpr, '#ffd65a');
     }
+    if (this.way) this.path(x, this.way, toS, 4 * dpr);
     // where the story goes on
     for (const q of [...(this.goals || []), ...(this.goal ? [this.goal] : [])]) { const [gx, gy] = toS(q.x, q.z); this.pin(x, gx, gy, dpr * 1.25, '#ffb52e'); }
     // what is picked
@@ -433,6 +436,8 @@ export class CityMap {
     x.strokeStyle = '#ffffff'; x.lineWidth = 2.2 * dpr; x.stroke(); this.house(x, sx, cy - 0.5 * dpr, 0.86 * dpr, '#ffffff'); x.restore();
   }
   house(x, cx, cy, k, col) { x.save(); x.translate(cx - 12 * k, cy - 12 * k); x.scale(k, k); x.strokeStyle = col; x.lineWidth = 2.4; x.lineCap = x.lineJoin = 'round'; x.stroke(iconPath('home')); x.restore(); }
+// a way through the streets
+  path(x, L, at, w) { x.lineJoin = x.lineCap = 'round'; for (const [col, k] of [['rgba(10,14,22,0.75)', 1.6], ['#ff6a3d', 1]]) { x.strokeStyle = col; x.lineWidth = w * k; x.beginPath(); L.forEach((p, i) => { const [a, b] = at(p[0], p[1]); if (i) x.lineTo(a, b); else x.moveTo(a, b); }); x.stroke(); } }
   pin(x, sx, sy, dpr, col) {
     const k = 1.15 * dpr;
     x.save(); x.translate(sx - 12 * k, sy - 22 * k); x.scale(k, k);

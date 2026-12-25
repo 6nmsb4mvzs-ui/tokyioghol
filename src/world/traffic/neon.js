@@ -6,6 +6,8 @@ const C = {
   magenta: [1.0, 0.05, 0.62], violet: [0.5, 0.08, 1.0], blue: [0.05, 0.2, 1.0], cyan: [0.02, 0.75, 1.0], teal: [0.0, 1.0, 0.55],
   green: [0.12, 1.0, 0.08], lime: [0.62, 1.0, 0.02], amber: [1.0, 0.42, 0.02], red: [1.0, 0.03, 0.03], pink: [1.0, 0.28, 0.6], white: [0.72, 0.82, 1.0],
 };
+export const NEONS = [...Object.keys(C), 'all'];
+export const neonHex = (n) => '#' + (C[n] || [1, 1, 1]).map((v) => Math.round(255 * Math.pow(v, 1 / 2.2)).toString(16).padStart(2, '0')).join('');
 const ONE = ['magenta', 'violet', 'violet', 'blue', 'blue', 'cyan', 'cyan', 'teal', 'green', 'lime', 'amber', 'red', 'red', 'pink', 'white'];
 const TWO = [['magenta', 'cyan'], ['violet', 'blue'], ['blue', 'red'], ['pink', 'violet'], ['cyan', 'green'], ['amber', 'magenta'], ['white', 'blue'], ['violet', 'teal']];
 const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233 + 4.17) * 43758.5453; return v - Math.floor(v); };
@@ -17,7 +19,9 @@ export function neonOf(P) {
   if (N !== undefined) return N;
   N = null;
   const K = P.S.kit;
-  if (K.tuned) {
+  // (a car somebody has had done up: what they chose)
+  if (P.own) { if (P.neon) { const a = C[P.neon] || C.blue; N = { mode: P.neon === 'all' ? 'all' : 'one', a, b: a, ph: 0, on: 0 }; } }
+  else if (K.tuned) {
     let h = 0; for (const c of P.kind) h = (h * 31 + c.charCodeAt(0)) % 9973;
     const r = hash(h, P.seed);
     // (the low limousines and the show cars more often than the ones built for the track)

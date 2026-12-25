@@ -20,7 +20,7 @@ export const DEALERS = {
   student: { at: ['studentshimo', 'studentcampus'], from: 18, to: 23, form: 'solo', pose: 'lean', sells: { lsd: 30, mushrooms: 40, mdma: 45 }, till: 'c18', phone: [11, 26] },
   jun: { at: ['juncar'], from: 19, to: 25, form: 'solo', pose: 'lean', sells: { joint: 20, amphetamine: 30, cocaine: 95 }, till: 'c18', phone: [15, 28], since: 'c05' },
 };
-const NEAR = 85, FAR = 120, WAIT = 4, pick = (L) => L[floor(random() * L.length)], any = (id) => pick(Object.keys(DEALERS[id].sells)), euro = (n) => String(n), WET = /rain|storm|drizzle|snow/;
+const NEAR = 85, FAR = 120, WAIT = 4, pick = (L) => L[floor(random() * L.length)], any = (id) => pick(Object.keys(DEALERS[id].sells)), euro = (n) => n.toLocaleString('en-US') + ' €', WET = /rain|storm|drizzle|snow/;
 
 export class Dealers {
   constructor(story) { this.S = story; this.g = story.g; this.open = new Map(); this.run = null; this.t = 0; this.chk = 0; this.seen = null; this.hiT = 14; this.offer = null; }
@@ -85,8 +85,8 @@ export class Dealers {
   // what they have, and what it costs; until one has had enough. o.short: there is a little less in it, o.mix: she mistakes one for the other
   *shop(e, n = 0, o = {}) {
     const id = e.id, d = DEALERS[id], M = this.mem, ids = Object.keys(d.sells); let m = 0; for (;;) {
-      const g = yield* this.ask([...ids.map((k) => SUB[k].name + ' · ' + d.sells[k]), n + m ? 'That’s all' : 'Leave it']); if (g >= ids.length) return m; const k = ids[g], c = d.sells[k]; if (!this.room(k)) { this.g.hud.note('You have plenty of that already.'); continue; }
-      if (id === 'smile' && !M.debt) { const later = yield* this.ask(['Pay · ' + c, 'Pay later', 'Leave it']); if (later === 2) continue; if (later === 1) { M.debt = c + 25; M.due = this.now + 24 * 5; M.asked = 0; } else if (!this.pay(c)) continue; } else if (!this.pay(c)) continue;
+      const g = yield* this.ask([...ids.map((k) => SUB[k].name + ' · ' + euro(d.sells[k])), n + m ? 'That’s all' : 'Leave it']); if (g >= ids.length) return m; const k = ids[g], c = d.sells[k]; if (!this.room(k)) { this.g.hud.note('You have plenty of that already.'); continue; }
+      if (id === 'smile' && !M.debt) { const later = yield* this.ask(['Pay · ' + euro(c), 'Pay later', 'Leave it']); if (later === 2) continue; if (later === 1) { M.debt = c + 25; M.due = this.now + 24 * 5; M.asked = 0; } else if (!this.pay(c)) continue; } else if (!this.pay(c)) continue;
       yield* this.pass(e); this.take(o.mix && random() < 0.2 ? pick(ids.filter((q) => this.room(q))) : k, o.short); m++;
     }
   }
@@ -123,7 +123,7 @@ export class Dealers {
   // he comes to the door when something is owed
   *atDoor(e) {
     const M = this.mem; this.face(e, true); e.a.mood = 'smile'; yield* this.say('smile', [2, 3]); const g = yield* this.ask(['Pay him · ' + euro(M.debt), 'Not now']); if (g === 0 && this.settle()) { this.off(e); return; }
-    M.asked = (M.asked || 0) + 1; M.due = this.now + 48; this.off(e); yield 3; const mine = this.g.traffic.mine; if (!M.lost.board) { M.lost.board = 1; const B = this.g.player.anim.board; if (B.state !== 'off') this.g.player.req.board = true; this.g.hud.note('Your board is gone.'); } else if (mine && !this.g.traffic.drive) { this.g.traffic.loseMine(); M.debt = 0; M.due = 0; this.g.hud.note('Your car is gone.'); } else { M.debt += 30; }
+    M.asked = (M.asked || 0) + 1; M.due = this.now + 48; this.off(e); yield 3; const mine = this.g.traffic.mine; if (!M.lost.board) { M.lost.board = 1; const B = this.g.player.anim.board; if (B.state !== 'off') this.g.player.req.board = true; this.g.hud.note('Your board is gone.'); } else if (mine && !mine.own && !this.g.traffic.drive) { this.g.traffic.loseMine(); M.debt = 0; M.due = 0; this.g.hud.note('Your car is gone.'); } else { M.debt += 30; }
   }
   *student(e) { this.face(e, true); yield* this.say('student'); yield* this.shop(e, 0, { short: 1 }); e.wait = 25; this.face(e, false); }
   runs(e) { e.st = 9; this.mem.ran = this.now + 60; const a = e.a, w = this.free(a, e.W); for (const k of e.T.kits) if (k.prop) k.prop('pack', 1); a.clear(); a.take('stand', { snap: true }); a.go([[a.x + sin(w.y) * w.d, a.z + cos(w.y) * w.d]], 5.6, undefined, () => a.show(false)); e.left = 1; this.S.snd.sfx('thud', [a.x, a.y, a.z]); }
@@ -164,7 +164,7 @@ export class Dealers {
         const V = S.D.at('lockervend'), dv = hypot(V.gx - P.pos.x, V.gz - P.pos.z); if (d < 3.4 && still) e.stand += dt; else e.stand = max(0, e.stand - dt * 0.4);
         if (e.st === 0) { if (d < 6 && !still) e.by = 1; if (e.by && d > 7) e.st = 1; if (e.stand > 1.6 && !e.told) { e.told = 1; this.go(this.say('coin', [0])); } else if (e.told && e.stand > 4.5) this.off(e); }
         if ((e.st === 1 || e.st === 0) && dv < 2.1 && !S.focus) S.focus = { label: 'Buy a drink', fn: () => { if (!this.pay(1.2)) return; S.snd.sfx('vend', [V.x, V.y + 0.6, V.z]); P.anim.items.give('drink', 'warm milk coffee'); if (e.st === 1) e.st = 2; } };
-        if (e.st === 2 && d < 2.6) say('Hold out ' + DEALERS.coin.price, () => this.coin(e)); break;
+        if (e.st === 2 && d < 2.6) say('Hold out ' + euro(DEALERS.coin.price), () => this.coin(e)); break;
       }
       case 'auntie': if (d < 2.3) say('Talk to her', () => this.auntie(e)); break;
       case 'smile': if (d < 2.4) say('Talk to him', () => this.smile(e)); break;

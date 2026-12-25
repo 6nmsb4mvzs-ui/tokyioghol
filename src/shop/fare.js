@@ -1,8 +1,8 @@
 // Everything that can be ordered in the city: food from Tokyo first, and from the rest of the
 // world; what is drunk with it; and what the bars pour. One line each:
-//   id: [name, Japanese, where it is from, price in Money, how it is drawn (interiors/dishes*.js),
+//   id: [name, Japanese, where it is from, price in euros, how it is drawn (interiors/dishes*.js),
 //        options of the drawing, a few words, alcohol (1: a normal drink)]
-// Prices are what the dish costs in Tokyo (about 160 yen to one Money).
+// Prices are what the dish costs in Tokyo (about 160 yen to one euro).
 const n = 'noodle', d = 'don', P = 'plate', S = 'teishoku', C = 'curry', T = 'tall';
 
 export const FOOD = {

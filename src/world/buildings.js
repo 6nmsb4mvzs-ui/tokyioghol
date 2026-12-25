@@ -11,6 +11,7 @@ import { nameBoards, board, signOf } from './shopsigns.js';
 import { acUnit, tree, chochin, bicycle, vending, plantPot, nobori, wire, trashBins, bench, WARM, COOLW } from './props.js';
 import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
+import { dealerOf, officeOf, carLotDetail } from './carlots.js';
 import { planSite, siteStatic, siteDetail, skatepark } from './sites.js';
 import { assignCorners, drawRoundedShell, drawShellLod, faceSegments, forEachWindow, doorSpot, groundRow, shopData, shopSeed } from './facade.js';
 import { dressPalette } from './palette.js';
@@ -715,6 +716,14 @@ const PLAN = {
     b.fp = { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
     b.floors = 0;
     b.parking = true;
+    // a car dealer's yard: the office is all that is built on it
+    const dl = dealerOf(lot);
+    if (dl) {
+      b.dealer = dl; b.carLot = dl.id;
+      const o = officeOf({ lot }, dl), sf = { L: L.F_BLANK_ALC, g: -1, gh: 0, bay: 3, fh: o.h };
+      addShell(b, o.rect, 0, o.h, worldFaces(lot.front, { L: L.F_BLANK_ALC, g: L.G_LOBBY, gh: o.h, bay: 3.2, fh: o.h }, sf, sf, sf), L.ROOF_METAL, { tint: dl.id === 'akasaka' ? '#4a4642' : dl.id === 'redline' ? '#5a5d62' : '#e6e2d8' });
+      return;
+    }
     // narrow lots in the dense districts get an automated tower car park instead (own random stream)
     const trng = new RNG(b.seed ^ 0x7a9c);
     const ns = lot.front === 'n' || lot.front === 's';
@@ -1845,7 +1854,7 @@ const DETAIL = {
   boxyard(b, ctx, rng) { yardMasts(b, ctx, rng); },
   // open lots: what stands on them stands on the pad's top (ctx.stand), a kerb over its base
   field(b, ctx, rng) { ctx.stand(() => fieldDetail(b, ctx, rng)); },
-  parking(b, ctx, rng) { if (b.towerPark) towerParkDetail(b, ctx, rng); else ctx.stand(() => parkingDetail(b, ctx, rng)); },
+  parking(b, ctx, rng) { if (b.carLot) ctx.stand(() => carLotDetail(b, ctx, rng)); else if (b.towerPark) towerParkDetail(b, ctx, rng); else ctx.stand(() => parkingDetail(b, ctx, rng)); },
   garden(b, ctx, rng) { ctx.stand(() => gardenDetail(b, ctx, rng)); },
   shrine(b, ctx, rng) { ctx.stand(() => smallShrine(b, ctx, rng)); },
   skatepark(b, ctx, rng) { ctx.stand(() => skatepark(ctx, inset(b.fp, 0.25), rng, { gate: b.front })); },

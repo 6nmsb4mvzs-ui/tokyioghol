@@ -8,6 +8,8 @@
 import { EffectStack, PARAMS } from './effects.js';
 import { SUB, SOLD } from './defs.js';
 
+// the prices of the real things are in yen (defs.js); one pays in euros
+const euros = (yen) => Math.max(1, Math.round(yen / 172.84));
 const PHASE_WORD = { latent: 'taken', onset: 'coming on', rise: 'rising', peak: 'strong', fade: 'fading', end: 'wearing off' };
 
 export class Substances {
@@ -55,11 +57,12 @@ export class Substances {
       const id = list[(this.sold + k) % list.length], n = sub.count(id) / SUB[id].item.uses;
       if (n < best - 1e-6) { best = n; pick = id; }
     }
-    this.sold++;
-    const d = SUB[pick];
+    const d = SUB[pick], W = this.g.wardrobe, eu = euros(d.item.price);
+    if (W && W.money < eu) return `Not enough money: ${d.name} costs ${eu} €.`;
     if (!sub.give(pick)) return 'You have plenty of ' + d.name + ' already.';
+    this.sold++; if (W) W.spend(eu);
     sub.sel = Math.max(0, sub.stash.findIndex((e) => e.id === pick));
-    return `You buy ${d.name} (¥${d.item.price}): ${d.desc}. In your bag (hold G for the drugs wheel).`;
+    return `You buy ${d.name} (${eu} €): ${d.desc}. In your bag (hold G for the drugs wheel).`;
   }
 
   // for tests and the HUD: the parameters that are not neutral now

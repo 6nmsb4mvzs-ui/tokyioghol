@@ -46,6 +46,8 @@ import { neonOf, neonNow } from './neon.js';
 import { Meets } from './meets.js';
 import { Crash } from './crash.js';
 import { Repair } from './repair.js';
+import { Garage } from './garage.js';
+import { Yards } from './yards.js';
 import { lampAt, packDamage, unpackDamage } from './damage.js';
 import { signalState } from '../signals.js';
 import { LaneNet, laneOffsets, drivable, other, turnOf, RANK } from './lanes.js';
@@ -171,7 +173,7 @@ export class Traffic {
     this.setupGlow();
     this.tyres = new Tyres(this.group);
     this.meets = new Meets(this);
-    this.crash = new Crash(this); this.repair = new Repair(this); this.dm = null;
+    this.crash = new Crash(this); this.repair = new Repair(this); this.dm = null; this.yards = new Yards(this); this.garage = new Garage(this);
     this.setupWarm();
   }
 
@@ -369,6 +371,7 @@ export class Traffic {
     if (V.rig) { this.putRig(V.rig); V.rig = null; }
     if (V.colsIn) { this.col._remove(V.cols[0]); V.colsIn = false; }
     this.mine = null; if (V.loose) this.crash.end(V.loose);
+    if (V.own) { this.garage.put(V.own); return; }
     const sp = { key: 'mine' + this.nextId++, x: V.x, z: V.z, yaw: V.yaw, kind: V.kind, seed: V.seed };
     this.addSpot(sp); if (V.dmg) { sp.dmg = V.dmg; this.crash.hurt.delete(V); this.crash.hurt.add(sp); }
   }
@@ -1029,13 +1032,13 @@ export class Traffic {
   // the acceleration a car wants now (intelligent driver model against everything ahead)
   think(car, dt) {
     const S = car.S, plan = car.plan, pi = car.pi, v = car.v, wet = this.wet;
-    const hot = car.rush, b = (wet ? 2.2 : 2.8) * (hot ? 1.9 : 1), a = car.acc * (wet ? 0.8 : 1) * (hot ? hot.a : 1);
+    const hot = car.rush, b = (wet ? 2.2 : 2.8) * (hot ? hot.brk || 1.9 : 1), a = car.acc * (wet ? 0.8 : 1) * (hot ? hot.a : 1);
     const T = hot ? 0.4 : car.T + (wet ? 0.5 : 0), s0 = hot ? 1.5 : wet ? 2.6 : 2.0;
     const look = Math.max(32, v * v / (2 * b) + v * 2 + 14);
     // the speed the road allows, now and ahead (bends, junctions)
     const U = car.rush, vf = car.vf * (U ? U.f : 1);
     // (a car in a hurry slides round even a tight corner)
-    const vm = (P) => (U && P.conn ? Math.max(P.vmax * vf, wet ? 4 : 5.2) : P.vmax * vf);
+    const vm = (P) => (U && P.conn ? (U.race ? (P.turn === 'S' ? P.vmax * vf * 1.15 : Math.max(P.vmax * U.bend, 7)) * (wet ? 0.85 : 1) : Math.max(P.vmax * vf, wet ? 4 : 5.2)) : P.vmax * vf);
     let v0 = vm(plan[pi]), d = plan[pi].total - car.s;
     for (let k = pi + 1; k < plan.length && d < look + 30; k++) {
       const vk = vm(plan[k]);
@@ -1488,6 +1491,8 @@ export class Traffic {
     }
     V.control({ thr, brk, steer, hand, analog }, dt, this.wet);
     V.update(dt, this.col);
+    // (waiting on a line: the engine may turn, the car may not)
+    if (this.pin && this.pin.V === V) { const q = this.pin; V.x = q.x; V.y = q.y; V.z = q.z; V.yaw = q.yaw; V.u = V.w = V.r = 0; V.beta = 0; V.place(); }
     const lm = V.lightMode || 'auto';
     V.lightsOn = lm === 'on' || (lm === 'auto' && (U.uLamps.value > 0.08 || this.rain > 0.3));
     // the camera turns with the car
@@ -1516,6 +1521,9 @@ export class Traffic {
     if (!f || this.seq) return null;
     if (f.exit) return this.exit();
     if (f.repair !== undefined) return this.repair.ask(f.repair);
+    if (f.shop) return this.g.carMenu.shop(this.drive.own, f.shop);
+    if (f.sale) return this.g.carMenu.yard(f.sale);
+    if (f.park) return this.g.carMenu.park();
     return this.enter(f);
   }
   enter(f) {
@@ -1526,7 +1534,7 @@ export class Traffic {
     else {
       const sp = f.spot;
       V = new Vehicle(this, sp.kind, sp.seed, sp.x, sp.z, sp.yaw);
-      V.spotKey = sp.meet ? null : sp.key;
+      V.spotKey = sp.meet || sp.own ? null : sp.key; if (sp.own) { V.own = sp.own; V.own.sp = null; V.own.V = V; }
       if (sp.dmg) { V.dmg = sp.dmg; sp.dmg = null; this.crash.hurt.delete(sp); this.crash.hurt.add(V); }
       this.removeSpot(sp);
       if (this.mine) this.parkMine();
@@ -1665,7 +1673,7 @@ export class Traffic {
     const g = this.g, P = g.player;
     this.focus = null;
     if (this.drive) {
-      if (!this.seq) this.focus = this.repair.focus() || { exit: true, label: Math.abs(this.drive.u) < 1.5 ? 'Get out' : '' };
+      if (!this.seq && !this.pin) this.focus = this.repair.focus() || { exit: true, label: Math.abs(this.drive.u) < 1.5 ? 'Get out' : '' };
       return;
     }
     if (this.seq || P.seat || P.car || (g.transit && g.transit.ride) || (g.interiors && g.interiors.indoorK > 0.5)) return;
@@ -1684,9 +1692,10 @@ export class Traffic {
     };
     for (const sp of this.spotsNear(P.pos.x, P.pos.z, 7, this._fs || (this._fs = []))) { this.spotPose(sp); look(sp, sp.x, sp.z, sp.yaw, sp.S); }
     if (this.mine) look(this.mine, this.mine.x, this.mine.z, this.mine.yaw, this.mine.S);
-    if (!best) return;
-    if (best === this.mine) this.focus = { veh: best, label: 'Drive your ' + best.S.full };
-    else this.focus = { spot: best, label: 'Drive the ' + best.S.full };
+    if (!best) { const H = this.garage.home; if (H && Math.hypot(H.post.x - P.pos.x, H.post.z - P.pos.z) < 1.7) this.focus = { park: true, label: 'Your cars' }; return; }
+    if (best.sale) { this.focus = { sale: best.sale, label: 'Look at the ' + best.S.full }; return; }
+    const o = best.own; if (best === this.mine) this.focus = { veh: best, label: (o ? 'Drive your ' : 'Drive the ') + best.S.full };
+    else this.focus = { spot: best, label: (o ? 'Drive your ' : 'Drive the ') + best.S.full };
   }
 
   // ---------------------------------------------------------------- frame
@@ -1701,7 +1710,7 @@ export class Traffic {
     this.takeSpots();
     this.runBuilds(this.fillT > 0 ? 10 : 2.5);
     if ((this.keepT -= dt) <= 0) { this.keepT = 2.5; this.tidy(); }
-    this.crash.update(dt); this.repair.update(dt);
+    this.crash.update(dt); this.repair.update(dt); this.garage.update(dt); this.yards.update(dt); this.yards.cards();
     this.updateDrive(dt);
     this.gatherMovers();
     // a jump (fast travel, a restored game): fill the streets at once
@@ -1785,14 +1794,14 @@ export class Traffic {
   }
   save() {
     const V = this.drive || this.mine;
-    if (!V) return null;
+    this.garage.save(); if (!V) return null; if (V.own) return { own: V.own.id, x: +V.x.toFixed(2), z: +V.z.toFixed(2), yaw: +V.yaw.toFixed(3), in: !!this.drive };
     return { kind: V.kind, seed: V.seed, x: +V.x.toFixed(2), z: +V.z.toFixed(2), yaw: +V.yaw.toFixed(3), in: !!this.drive, spot: V.spotKey || null, dmg: packDamage(V.dmg) };
   }
   restore(st) {
-    const kind = st && known(st.kind);
+    const C = st && st.own ? this.garage.byId(st.own) : null, kind = C ? C.kind : st && known(st.kind);
     if (!kind || !isFinite(st.x) || !isFinite(st.z)) return;
-    const V = new Vehicle(this, kind, (st.seed | 0) & 15, st.x, st.z, st.yaw || 0);
-    V.lightMode = 'auto'; V.dmg = unpackDamage(st.dmg); if (V.dmg) this.crash.hurt.add(V);
+    const V = new Vehicle(this, kind, C ? this.garage.pick(C).seed : (st.seed | 0) & 15, st.x, st.z, st.yaw || 0);
+    V.lightMode = 'auto'; V.dmg = C ? C.dmg0 : unpackDamage(st.dmg); if (C) { V.own = C; C.V = V; C.dmg0 = null; } if (V.dmg) this.crash.hurt.add(V);
     // the kerb it was taken from stays empty (not a second copy of it parked there)
     const W = this.g.world;
     if (typeof st.spot === 'string' && W && W.parked) {
@@ -1854,7 +1863,7 @@ export class Traffic {
       const d = Math.hypot(V.x - cx, V.z - cz);
       if (!V.rig) V.rig = this.takeRig(V.model);
       V.rig.g.visible = d < LOD_R;
-      const lit = V.lightsOn && (V === this.drive);
+      const lit = V === this.drive && (V.lightsOn || (this.g.carMenu && this.g.carMenu.isOpen));
       this.crash.rig(V, V.rig); this.poseRig(V.rig, V.m, V.door, V.steerVis, lit, V.engine);
       if (d < FULL_R * 1.5) this.addWheels(V.mw, V.pick, V.steerVis, V.spin, d < NEAR_R * 1.5, V.spinR, V.dmg);
       this.dm = V.dmg || null; this.dmS = V.S;

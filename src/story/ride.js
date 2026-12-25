@@ -28,7 +28,7 @@ export class Ride {
   // ---- standing at the kerb: where the car of that name waits in the street
   park(id) {
     const D = this.D, W = D.at(id), c = W.p.cars[0], a = D.w(W, c[2], c[3], 0, v3(0, 0, 0)), tr = this.tr; for (const Q of [...D.stages.values()]) if (Q !== this.T && Q.id === id) for (const s of Q.spots.splice(0)) tr.removeSpot(s);
-    for (const q of tr.spotsNear(a.x, a.z, 4.6, [])) tr.removeSpot(q);
+    for (const q of tr.spotsNear(a.x, a.z, 4.6, [])) if (q.own) tr.garage.aside(q.own); else tr.removeSpot(q);
     const s = { key: 'story:ride', x: a.x, z: a.z, yaw: W.yaw + c[4], kind: this.kind, seed: this.seed }; tr.addSpot(s); tr.spotPose(s); s.ride = this; this.spot = s; this.car = { m: s.m, mw: s.m, x: s.x, y: s.y, z: s.z, yaw: s.yaw, fx: sin(s.yaw), fz: cos(s.yaw), v: 0, accNow: 0, yawRate: 0, steer: 0, spin: s.spin, ind: 0, braking: false };
   }
   // ---- in the traffic: from: where it sets out, to: where to

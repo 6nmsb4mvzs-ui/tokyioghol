@@ -1,24 +1,26 @@
 // What the player owns: money, the clothes in the wardrobe at home, up to three new ones in the
 // backpack, and what is worn. Kept between sessions under its own key ('tokyo.wear').
 //
-// The currency is called Money; one Money is worth one euro, and the prices are those of the
+// Money is counted in euros; the prices are those of the
 // real pieces (wear/catalog.js, docs/CLOTHES.md).
 import { BYID, OWN, GIFTS, OUTFIT0, CUTS } from '../wear/index.js';
 import { BYFOOD } from './menu.js';
+import { paidAtStart } from './resell.js';
 
-export const BAG_MAX = 3, START_MONEY = 1500;
+export const BAG_MAX = 3, START_MONEY = 1000;
 const KEY = 'tokyo.wear', MINE = new Map([...OWN, ...GIFTS].map((o) => [o.id, { ...o, slot: CUTS[o.sh].slot, rail: CUTS[o.sh].rail }]));
 export const pieceOf = (id) => BYID.get(id) || MINE.get(id) || null;
 // something to eat or drink in the backpack: 'f:ramen', begun 'f:ramen@0.4' → { it, left }
 export function foodOf(id) { if (typeof id !== 'string' || !id.startsWith('f:')) return null; const [k, l] = id.slice(2).split('@'), it = BYFOOD.get(k); return it ? { it, left: l ? Math.max(0.05, Math.min(1, +l || 1)) : 1 } : null; }
 const cents = (n) => Math.round(n * 100) / 100;
 export const price = (n) => cents(n).toLocaleString('en-US', cents(n) % 1 ? { minimumFractionDigits: 2 } : {});
-export const money = (n) => price(n) + ' Money';
+export const money = (n) => price(n) + ' €';
 const isDress = (it) => !!it && it.rail === 'dress', NEED = new Set(['top', 'bottom', 'shoes']);
 
 export class Wardrobe {
   constructor() {
     this.money = START_MONEY; this.owned = ['own-band', 'own-cords']; this.bag = []; this.worn = { ...OUTFIT0 };
+    this.paid = {}; this.sale = []; this.sold = {}; this.hist = []; this.gone = []; this.got = {};   // (what was paid, what is for sale, what went when, what was taken from which second-hand shop)
     this.onChange = null;
     this.load();
   }
@@ -29,13 +31,14 @@ export class Wardrobe {
     if (isFinite(s.money)) this.money = Math.max(0, cents(+s.money));
     const w = {}; for (const k in s.worn || {}) { const it = pieceOf(s.worn[k]); if (it && (it.slot === k || !(it.slot in s.worn))) w[it.slot] = it.id; }  // (chains and necklaces once sat at the belt and the collar)
     this.worn = w; this.bag = (Array.isArray(s.bag) ? s.bag : []).filter((id) => pieceOf(id) || foodOf(id)).slice(0, BAG_MAX); this.owned = ok(s.owned);
-    // the pieces of the start are never lost, and nothing is there twice
+    const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {}), arr = (l) => (Array.isArray(l) ? l.filter((e) => e && pieceOf(e.id)) : []); this.paid = obj(s.paid); this.sold = obj(s.sold); this.got = obj(s.got); this.gone = Array.isArray(s.gone) ? s.gone : []; this.hist = arr(s.hist); this.sale = arr(s.sale).filter((e) => isFinite(e.ask) && isFinite(e.t) && Array.isArray(e.bids));
+    // the pieces of the start are only lost when they are sold, and nothing is there twice
     const have = new Set([...Object.values(w), ...this.bag.filter((id) => !foodOf(id))]);
     this.owned = this.owned.filter((id) => !have.has(id) && have.add(id));
-    for (const { id } of OWN) if (!have.has(id)) this.owned.push(id);
+    for (const { id } of OWN) if (!have.has(id) && !this.gone.includes(id)) this.owned.push(id);
     this.complete();
   }
-  save() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, money: this.money, owned: this.owned, bag: this.bag, worn: this.worn })); } catch (e) { /* ignore */ } if (this.onChange) this.onChange(); }
+  save() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, money: this.money, owned: this.owned, bag: this.bag, worn: this.worn, paid: this.paid, sale: this.sale, sold: this.sold, hist: this.hist, gone: this.gone, got: this.got })); } catch (e) { /* ignore */ } if (this.onChange) this.onChange(); }
   // { slot: piece } for player.wear()
   outfit() { const o = {}; for (const k in this.worn) o[k] = pieceOf(this.worn[k]); return o; }
   // something to wear below and above, and on the feet
@@ -47,20 +50,28 @@ export class Wardrobe {
   has(id) { return this.owned.includes(id) || this.bag.includes(id) || Object.values(this.worn).includes(id); }
   spend(n) { this.money = Math.max(0, cents(this.money - n)); this.save(); }
   earn(n) { this.money = cents(this.money + n); this.save(); }
+  // what it cost, and off with it for good
+  paidFor(id) { return this.paid[id] ?? paidAtStart(pieceOf(id)); }
+  remove(id) { for (const L of [this.owned, this.bag]) { const i = L.indexOf(id); if (i >= 0) { L.splice(i, 1); if (id.startsWith('own-')) this.gone.push(id); return true; } } return false; }
+  // (a second-hand piece is there once)
+  took(v, id, now) { const g = this.got[v.id]; return !!g && g[0] === now && g.includes(id, 1); }
   // why a piece cannot be bought now, or null
-  refuse(it) {
+  refuse(it, eu = it.eu) {
     if (this.has(it.id)) return 'You already own this one.';
     if (this.bag.length >= BAG_MAX) return `Your backpack is full (${BAG_MAX} of ${BAG_MAX}). Hang something up at home or eat something first.`;
-    if (this.money < it.eu) return `Not enough Money: ${money(it.eu - this.money)} short.`;
+    if (this.money < eu) return `Not enough money: ${money(eu - this.money)} short.`;
     return null;
   }
-  buy(it) { if (this.refuse(it)) return false; this.money = cents(this.money - it.eu); this.bag.push(it.id); this.save(); return true; }
+  buy(it, eu = it.eu, from = null) {
+    if (this.refuse(it, eu)) return false; this.money = cents(this.money - eu); this.bag.push(it.id); this.paid[it.id] = eu; this.gone = this.gone.filter((id) => id !== it.id);
+    if (from) { const [v, now] = from, g = this.got[v]; if (g && g[0] === now) g.push(it.id); else this.got[v] = [now, it.id]; } this.save(); return true;
+  }
   // from the backpack into the wardrobe
   hang(id) { const i = this.bag.indexOf(id); if (i < 0) return false; this.owned.push(this.bag.splice(i, 1)[0]); this.save(); return true; }
   // put a piece from the wardrobe on: it changes places with what is worn there
   equip(id) {
     const i = this.owned.indexOf(id), it = pieceOf(id); if (i < 0 || !it) return false;
-    this.owned.splice(i, 1);
+    this.owned.splice(i, 1); this.sale = this.sale.filter((e) => e.id !== id);
     const W = this.worn, off = (slot) => { if (W[slot]) { this.owned.push(W[slot]); delete W[slot]; } };
     off(it.slot); if (isDress(it)) off('bottom');
     if (it.slot === 'bottom' && isDress(pieceOf(W.top))) off('top');

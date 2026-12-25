@@ -171,7 +171,7 @@ export class Player {
       this.vel.set(0, 0, 0); this.vy = 0; this.speed = 0; this.moving = false; this.grounded = true;
       this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;
       this.animate(dt, 0);
-      if (this.fp || this.aboard) this.updateCamera(dt, camera); else this.driveCamera(dt, camera);
+      if (this.fp || this.aboard || this.shot) this.updateCamera(dt, camera); else this.driveCamera(dt, camera);
       return;
     }
     this.hardT = Math.max(0, this.hardT - dt);

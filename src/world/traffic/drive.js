@@ -131,7 +131,8 @@ export class Vehicle {
     // engine and gearbox
     if (this.reverse) this.gear = -1; else if (this.gear < 1) this.gear = 1;
     const ratio = (g) => S.gears[clamp(g, 1, n) - 1];
-    const gr = this.gear < 0 ? S.gears[0] * 0.95 : ratio(this.gear);
+    let gr = this.gear < 0 ? S.gears[0] * 0.95 : ratio(this.gear);
+    if (S.cvt && this.gear > 0) { const to = clamp(S.rpmMax * (0.3 + 0.62 * T) * Math.PI / 30 * W.r / Math.max(0.5, au), S.cvt[0], S.cvt[1]); this.vr = this.vr === undefined ? to : this.vr + (to - this.vr) * Math.min(1, h * 5); gr = this.vr; }
     const free = (this.wheelspin > 0.05 ? 1 + this.wheelspin * 6 / Math.max(6, au) : 1) * au / W.r;
     let rpm = Math.max(S.idle, free * gr * 30 / Math.PI);
     // pulling away: the clutch slips until the wheels have caught up with the revs
@@ -188,7 +189,7 @@ export class Vehicle {
     if (this.engine && T < 0.05 && au > 0.5) Fx -= Math.sign(u) * m * 0.45 * k;
     // brakes (to the grip, never locking) and the handbrake (the rear wheels)
     // (the heavy ones take longer to stop)
-    const bk = m > 2600 && !S.D.modern ? 0.8 : m > 1900 ? 0.9 : 1;
+    const bk = (m > 2600 && !S.D.modern ? 0.8 : m > 1900 ? 0.9 : 1) * (S.bk || 1);
     const brakeF = this.brake * mu * Fz * 0.95 * bk + this.hand * mu * Fzr * 0.6;
     // rolling and air resistance
     const resist = brakeF + (0.012 + (D ? 0.14 * (Math.abs(D.toe[0]) + Math.abs(D.toe[1]) + Math.abs(D.toe[2]) + Math.abs(D.toe[3])) : 0)) * Fz + 0.6 * S.CdA * u * u;

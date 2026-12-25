@@ -139,7 +139,7 @@ function engine(S) {
   // the ratios: top gear reaches its top speed near the red line, first pulls away hard
   const top = S.vmax * 1.03 / S.wheel.r, last = wR * (n >= 6 ? 0.92 : 0.96) / top, first = last * (n >= 8 ? 5.6 : n >= 6 ? 4.4 : n === 5 ? 3.9 : 3.1) * (p > 350 ? 0.85 : 1);
   S.gears = S.ev ? [last] : Array.from({ length: n }, (_, i) => first * Math.pow(last / first, Math.pow(i / Math.max(1, n - 1), 0.86)));
-  S.final = 1;
+  S.final = 1; S.cvt = n === 1 && !S.ev ? [last, first] : null;      // (no steps: the revs stay where they pull)
   S.pw = S.power / (S.mass / 1000);                   // kilowatts per tonne: what it can do
   // the air: as much as lets it just reach its top speed
   const P = S.power * 860, roll = 0.012 * S.mass * 9.81;
@@ -179,9 +179,35 @@ export function carPick(kind, seed) {
   const num = rng.chance(0.2) ? rng.pick([1111, 7777, 8888, 3333, 2525, 5555, 8008, 1234]) : rng.int(1000, 9999);
   const goods = K.plate === 'biz' || D.plateK === 'biz' || D.goods, cls = (D.kei ? '58' : goods ? '10' : D.d[1] > 1.7 ? '33' : '53') + rng.int(0, 9);
   const area = rng.pick(['SHINAGAWA', 'SHINAGAWA', 'NERIMA', 'ADACHI', 'TAMA', 'SETAGAYA', 'SUGINAMI', 'YOKOHAMA']);
-  P = { kind, seed, S, col: c[0], roof, extra, rim, rimC: linear(rimC || { cap: '#b9bdc1', steel: '#c4c7ca', moon: '#d4d6d8' }[rim] || '#b4b8bc'), num: [area + ' ' + cls, String(num).slice(0, 2) + '-' + String(num).slice(2), rng.pick([...'さすそたつてとにねはほまも'])], plate: K.plate || D.plateK || null };
+  P = { kind, seed, S, col: c[0], roof, extra, rim, rimC: linear(rimC || { cap: '#b9bdc1', steel: '#c4c7ca', moon: '#d4d6d8' }[rim] || '#b4b8bc'), rimH: rimC, num: [area + ' ' + cls, String(num).slice(0, 2) + '-' + String(num).slice(2), rng.pick([...'さすそたつてとにねはほまも'])], plate: K.plate || D.plateK || null };
   PICKS.set(key, P);
   return P;
+}
+
+// A car with a look and parts of its own (the player's, or one a dealer shows in another colour):
+// o: { kind, kit, col, roof, extra, rim, rimC, num, neon, T: what its parts do (tune.js) }. Every
+// one gets a seed no other has, so its body is painted for it alone.
+export const OWN_SEED = 1000;
+let ownN = OWN_SEED;
+export function makePick(o) {
+  const base = spec(o.kind, o.kit || 'stock'), T = o.T, S = { ...base }, seed = ownN++;
+  if (T) {
+    S.kit = { ...base.kit, pow: T.pow, kg: T.kg };                      // (a body kit alone makes nothing faster)
+    const D = S.D, e = [...D.e]; if (T.turbo && !/t/.test(e[4])) e[4] += 't'; S.D = { ...D, e }; engine(S); S.D = D;
+    S.grip += T.grip; S.shiftS = Math.max(0.05, S.shiftS * T.shift); S.soft *= T.soft; S.bk = T.brake; if (T.drift && S.drift) S.drift = Math.max(S.drift, T.drift); S.bite = T.bite;
+    if (T.close !== 1 && S.gears.length > 2) S.gears = S.gears.map((g, i, a) => (i === a.length - 1 ? g : g * (1 + (T.close - 1) * (i / a.length + 0.4))));
+    if (T.pow > 1.2) S.tc = false;
+  }
+  const P = { kind: o.kind, seed, S, col: o.col, roof: o.roof || o.col, extra: o.extra || '#141517', rim: o.rim, rimC: linear(o.rimC || { cap: '#b9bdc1', steel: '#c4c7ca', moon: '#d4d6d8' }[o.rim] || '#b4b8bc'), num: o.num, plate: base.kit.plate || S.D.plateK || null, own: true, neon: o.neon || null };
+  PICKS.set(o.kind + ':' + seed, P);
+  return P;
+}
+export function dropPick(P) { if (P && P.own) PICKS.delete(P.kind + ':' + P.seed); }
+// what paints, rims and builds there are for a kind
+export function choices(kind) {
+  const D = CARS[kind], kits = D.mix ? [...new Set(['stock', ...Object.keys(D.mix)])] : D.tune ? ['stock', 'street', 'drift'] : ['stock'], rims = [], seen = new Set();
+  for (const r of [...(D.rims || ['five']), ...(D.tune || D.lux ? [...(KITS.street.rims || []), ...(KITS.drift.rims || [])] : [])]) { const [n, c] = Array.isArray(r) ? r : [r, null], k = n + c; if (!seen.has(k)) { seen.add(k); rims.push([n, c]); } }
+  return { D, cols: (D.cols || PAINT.car).map((c) => (Array.isArray(c) ? c : [c])), kits: kits.filter((k) => KITS[k] && !KITS[k].taxi && !KITS[k].police), rims };
 }
 
 // ------------------------------------------------------------------ building

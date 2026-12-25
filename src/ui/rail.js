@@ -4,7 +4,8 @@
 // few words on the piece in the middle: name, label, price, and what one can do with it.
 // The game goes on behind it; the mouse is free for the cards while it is open.
 import { RAILS } from '../wear/index.js';
-import { RAIL_NAME, assort } from '../shop/stock.js';
+import { RAIL_NAME, assort, second, period } from '../shop/stock.js';
+import { tag } from '../shop/resell.js';
 import { BAG_MAX, money, price, pieceOf, nameOf, typeOf, aboutOf } from '../shop/wardrobe.js';
 import { menuOf, isBar } from '../shop/menu.js';
 import { Thumbs } from './thumbs.js';
@@ -51,7 +52,7 @@ export class RailMenu {
 
   // ---- opening
   openRail(v, rail) {
-    const S = assort(v), l = S.items[rail]; if (!l || !l.length) return 'The rail is empty just now.';
+    const S = assort(v), l = (S.items[rail] || []).filter((it) => !second(v) || !this.W.took(v, it.id, period())); if (!l.length) return 'The rail is empty just now.';
     this.mode = 'shop'; this.v = v; this.el.querySelector('.nm').textContent = RAIL_NAME[rail]; this.el.querySelector('.sb').textContent = v.name || 'Clothes shop'; this.el.className = 'shop';
     this.all = l.map((it) => ({ it })); this.tab = 'all'; this.tabs.innerHTML = ''; this.fill(0); this.g.hud.show('shop'); return null;
   }
@@ -84,7 +85,7 @@ export class RailMenu {
     const L = this.L = this.tab === 'all' ? this.all : this.all.filter((e) => this.of(e) === this.tab), W = this.W, sells = this.mode !== 'home', food = this.mode === 'food';
     this.ring.innerHTML = ''; this.cards = L.map((e, i) => {
       const c = document.createElement('div'); c.className = 'card'; c.dataset.i = i; c.appendChild(this.thumbs.get(e.it));
-      const f = document.createElement('div'); f.className = 'cf'; f.innerHTML = sells ? `<span>${esc(food ? e.it.n : typeOf(e.it))}</span><b>${price(e.it.eu)}</b>` : `<span>${esc(typeOf(e.it))}</span>`; c.appendChild(f);
+      const f = document.createElement('div'); f.className = 'cf'; f.innerHTML = sells ? `<span>${esc(food ? e.it.n : typeOf(e.it))}</span><b>${price(food ? e.it.eu : tag(this.v, e.it))}</b>` : `<span>${esc(typeOf(e.it))}</span>`; c.appendChild(f);
       const t = food ? '' : this.mode === 'shop' ? (W.has(e.it.id) ? 'Yours' : '') : e.where === 'bag' ? 'In your backpack' : e.where === 'on' ? 'Wearing' : ''; if (t) { const q = document.createElement('i'); q.textContent = t; q.className = 'tg ' + (e.where || 'own'); c.appendChild(q); }
       this.ring.appendChild(c); return c;
     });
@@ -98,11 +99,11 @@ export class RailMenu {
     q('.bg').innerHTML = `Backpack <em>${Array.from({ length: BAG_MAX }, (_, i) => `<s class="${i < W.bag.length ? 'f' : ''}"></s>`).join('')}</em>`;
     if (!e) { q('.in b').textContent = 'Nothing here yet'; q('.in .lb').textContent = ''; q('.in .ab').textContent = ''; q('.pr').textContent = ''; q('.bt').innerHTML = ''; this.does = []; return; }
     if (this.mode === 'food') {
-      const it = e.it, W2 = this.g.checkout.order.refuse(this.v, it); q('.in b').innerHTML = `${esc(it.n)} <i lang="ja">${esc(it.jp)}</i>`; q('.in .lb').textContent = it.from; q('.in .ab').textContent = it.txt; q('.pr').innerHTML = `<b>${price(it.eu)}</b> Money`; this.does = [['Order', () => this.order(it), W2]]; this.buttons(q('.bt')); return;
+      const it = e.it, W2 = this.g.checkout.order.refuse(this.v, it); q('.in b').innerHTML = `${esc(it.n)} <i lang="ja">${esc(it.jp)}</i>`; q('.in .lb').textContent = it.from; q('.in .ab').textContent = it.txt; q('.pr').innerHTML = `<b>${price(it.eu)}</b> €`; this.does = [['Order', () => this.order(it), W2]]; this.buttons(q('.bt')); return;
     }
     const it = e.it; q('.in b').textContent = nameOf(it); q('.in .lb').textContent = it.b || 'Made over by hand'; q('.in .ab').textContent = `${typeOf(it)} · ${aboutOf(it)}`;
-    q('.pr').innerHTML = it.eu && this.mode === 'shop' ? `<b>${price(it.eu)}</b> Money` : '';
-    this.does = this.mode === 'shop' ? [['Buy', () => this.buy(it), W.refuse(it)]] : e.where === 'bag' ? [['Hang it up', () => this.hang(e)]] : e.where === 'on' ? (W.canDrop(it.id) ? [['Take it off', () => this.dress(() => W.drop(it.id), it)]] : [['Wearing', null, '']]) : [['Equip', () => this.dress(() => W.equip(it.id), it)]];
+    const eu = tag(this.v, it); q('.pr').innerHTML = eu && this.mode === 'shop' ? `<b>${price(eu)}</b> €` : '';
+    this.does = this.mode === 'shop' ? [['Buy', () => this.buy(it), W.refuse(it, eu)]] : e.where === 'bag' ? [['Hang it up', () => this.hang(e)]] : e.where === 'on' ? (W.canDrop(it.id) ? [['Take it off', () => this.dress(() => W.drop(it.id), it)]] : [['Wearing', null, '']]) : [['Equip', () => this.dress(() => W.equip(it.id), it)]];
     const mine = W.bag.filter((id) => pieceOf(id)); if (this.mode === 'home' && mine.length > 1 && e.where === 'bag') this.does.push([`Hang up all ${mine.length}`, () => { for (const id of mine) W.hang(id); this.after(it.id); }]);
     this.buttons(q('.bt'));
   }

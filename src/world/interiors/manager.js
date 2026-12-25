@@ -50,6 +50,7 @@ export class Interiors {
     this.city = game.city;
     this.col = game.collision;
     this.venues = this.city.venues || [];
+    this.byId = new Map(this.venues.map((v) => [v.id, v]));
     const glass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.06, metalness: 0, envMapIntensity: 1.4, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     this.mats = {
       int: makeInteriorMaterial(),
@@ -185,7 +186,7 @@ export class Interiors {
   }
   // the venue with an id, planned if need be (a saved game upstairs)
   resolve(id) {
-    if (Number.isInteger(id)) return this.venues[id] || null;
+    if (Number.isInteger(id)) return this.byId.get(id) || null;
     const m = /^([uhc])(\d+)\.(\d+)(?:\.(\d+))?$/.exec(String(id || ''));
     if (!m) return null;
     const b = this.city.buildings[+m[2]], k = +m[3];

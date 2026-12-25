@@ -133,7 +133,7 @@ export class Director {
     if (W.v) { g.interiors.ensure(W.v); if (W.auto) this.autospot(W); else { let y = 1e9; const y0 = W.v.box.y0; for (const [x, z] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) { const gy = g.collision.groundAt(W.x + x, W.z + z, y0 + 1.0); if (isFinite(gy) && abs(gy - y0) < 0.8) y = min(y, gy); } if (y < 1e8) W.y = y; } }
     T = { key, id, W, p, form, sig, solid: [], t0: g.storyT || 0, who: who.slice(), kits: [], foc: {}, lights: [], meshes: [], spots: [] };
     // nobody has parked where the scene is
-    if (!W.v && !W.studio) for (const q of g.traffic.spotsNear(W.x, W.z, 9, [])) { const [x, z] = this.loc(W, q); if (abs(x) < 5 && z > -3 && z < 6.5 && !String(q.key).startsWith('story:')) g.traffic.removeSpot(q); }
+    if (!W.v && !W.studio) for (const q of g.traffic.spotsNear(W.x, W.z, 9, [])) { const [x, z] = this.loc(W, q); if (abs(x) < 5 && z > -3 && z < 6.5 && !String(q.key).startsWith('story:')) { if (q.own) g.traffic.garage.aside(q.own, this.room4car(W.x, W.z, W.y)); else g.traffic.removeSpot(q); } }
     const add = (kind, o, x = 0, z = 0, yaw = 0, y = 0) => {
       const k = ROOMS[kind] ? makeRoom(kind, { h, ...(o || {}) }) : makeSet(kind, { ...(o || {}), ...(kind === 'room' ? { h } : {}) }); this.w(W, x, z, y, k.g.position); k.g.rotation.y = W.yaw + yaw; g.scene.add(k.g); k.g.updateMatrixWorld(true); T.kits.push(k); if (!W.studio && !W.v && !W.ride) k.lay = { x, z, y, d: 0, f: Object.keys(k.foc) };
       for (const n in k.foc) if (n !== 'lamps') T.foc[n] = v3(...k.foc[n]).applyMatrix4(k.g.matrixWorld); else T.foc.lamps = k.foc.lamps; T.last = k;
@@ -197,7 +197,7 @@ export class Director {
   carAside(W) {
     const T = this.g.traffic, M = T.mine, col = this.g.collision; const own = this.g.story && this.g.story.cars; if (own) for (const [id, s] of [...own]) { if (s.gone || hypot(s.x - W.x, s.z - W.z) > 8.5) continue; const q = this.room4car(W.x, W.z, W.y); if (!q) continue; T.removeSpot(s); const n = { key: s.key, x: q.x, z: q.z, yaw: q.yaw, kind: s.kind, seed: s.seed }; T.addSpot(n); own.set(id, n); T.spotGen++; }
     if (!M || hypot(M.x - W.x, M.z - W.z) > 8.5) return; let q = null, bd = 1e9;
-    for (const s of T.spotsNear(W.x, W.z, 80, [])) { const d = hypot(s.x - W.x, s.z - W.z); if (s.meet || String(s.key).startsWith('story:') || d < 10.5 || d > bd) continue; bd = d; q = s; }
+    for (const s of T.spotsNear(W.x, W.z, 80, [])) { const d = hypot(s.x - W.x, s.z - W.z); if (s.meet || s.own || s.sale || String(s.key).startsWith('story:') || d < 10.5 || d > bd) continue; bd = d; q = s; }
     if (q) { T.spotPose(q); q = { x: q.x, z: q.z, yaw: q.yaw, s: q }; T.removeSpot(q.s); }
     else q = this.room4car(W.x, W.z, W.y);
     if (!q) return; M.x = q.x; M.z = q.z; M.yaw = q.yaw; M.u = M.w = M.r = 0; M.lights = false; const A = M.S.wheel, b = col.baseHeight(q.x, q.z) + 1.5, yf = col.groundAt(q.x + sin(q.yaw) * A.zf, q.z + cos(q.yaw) * A.zf, b), yr = col.groundAt(q.x + sin(q.yaw) * A.zr, q.z + cos(q.yaw) * A.zr, b); M.y = yr - (yf - yr) * A.zr / (A.zf - A.zr); M.pitch = M.pitchG = -atan2(yf - yr, A.zf - A.zr); M.roll = M.rollG = 0; M.place(); T.spotGen++;

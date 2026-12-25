@@ -7,6 +7,8 @@ import { SceneCam } from './camera.js';
 import { Order } from './order.js';
 import { GuestTables } from './guests.js';
 import { money, nameOf, BAG_MAX } from './wardrobe.js';
+import { second, period } from './stock.js';
+import { tag } from './resell.js';
 import { clothMaterial } from '../player/figure.js';
 
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -57,10 +59,10 @@ export class Checkout {
 
   // ------------------------------------------------------------ clothes
   start(v, it) {
-    const g = this.g, B = g.interiors.built.get(v.id), no = g.wardrobe.refuse(it); if (no) return no;
+    const g = this.g, B = g.interiors.built.get(v.id), eu = tag(v, it), no = g.wardrobe.refuse(it, eu); if (no) return no;
     if (this.active) return null; if (!B || !B.till || !B.nav) return 'There is nobody at the till.'; const why = this.ready(); if (why) return why;
     const walk = new Walk(g, B, B.till); if (!walk.path) return 'You cannot get to the till from here.';
-    this.begin(); this.on = { v, it, T: B.till, walk, t: 0, ph: 'walk', B }; return null;
+    this.begin(); this.on = { v, it, eu, T: B.till, walk, t: 0, ph: 'walk', B }; return null;
   }
   // called before the player moves
   update(dt) {
@@ -80,9 +82,9 @@ export class Checkout {
     if (S.ph === 'turn') { if (this.turn(dt, T, S.t)) { S.ph = 'pay'; S.t = 0; P.anim.playEmote('pay', true); } return; }
     // at the till
     const t = S.t, t0 = t - dt, at = (x) => t0 < x && t >= x, clerk = g.people.rooms.clerk(S.v), snd = (type) => g.interiors.sounds.push({ type, x: T.x + Math.sin(T.yaw) * 0.6, y: T.y + 1.1, z: T.z + Math.cos(T.yaw) * 0.6 });
-    this.face(dt, T.yaw); this.cardAt(t); if (at(T_PAY)) { g.wardrobe.buy(S.it); snd('till'); } if (clerk && at(T_PAY + 0.1)) clerk.giveT = 1.5; if (at(T_PAY + 0.2)) snd('cloth');
+    this.face(dt, T.yaw); this.cardAt(t); if (at(T_PAY)) { g.wardrobe.buy(S.it, S.eu, second(S.v) ? [S.v.id, period()] : null); snd('till'); } if (clerk && at(T_PAY + 0.1)) clerk.giveT = 1.5; if (at(T_PAY + 0.2)) snd('cloth');
     this.bagAt(T, t, T_PAY + 0.2, T_SLIDE + 0.5, T_TAKE, T_BAG, S.B); if (at(T_BAG)) snd('zip');
-    if (t >= T_END) { const W = g.wardrobe; g.hud.note(`You bought ${nameOf(S.it)} for ${money(S.it.eu)}. It is in your backpack (${W.bag.length} of ${BAG_MAX}).`); this.end(); }
+    if (t >= T_END) { const W = g.wardrobe; g.hud.note(`You bought ${nameOf(S.it)} for ${money(S.eu)}. It is in your backpack (${W.bag.length} of ${BAG_MAX}).`); this.end(); }
   }
   // the camera: behind, turned to the side where it has the most room
   look(S, base, turns, want, dt) {

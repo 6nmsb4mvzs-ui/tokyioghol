@@ -30,9 +30,12 @@ import { StreetTalk } from './story/street.js';
 import { Wheels } from './ui/wheel.js';
 import { LiftPanel } from './ui/lift.js';
 import { RailMenu } from './ui/rail.js';
+import { Market } from './shop/resell.js';
+import { setDay } from './shop/stock.js';
 import { Wardrobe } from './shop/wardrobe.js';
 import { Checkout } from './shop/checkout.js';
 import { Choice } from './ui/choice.js';
+import { CarMenu } from './ui/carmenu.js';
 import { Bag } from './shop/bag.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
@@ -138,6 +141,7 @@ class Game {
     this.input = new Input(canvas);
     // what the player owns and wears (its own save)
     this.wardrobe = new Wardrobe();
+    this.market = new Market(this);
     this.player = new Player(this.scene, this.collision, this.input, this.wardrobe.outfit());
     this.signals = new SignalLamps(this.scene);
     await this.progress(0.9, 'Switching on the signals…');
@@ -154,6 +158,7 @@ class Game {
     this.rail = new RailMenu(this);
     this.checkout = new Checkout(this);
     this.choice = new Choice(this);
+    this.carMenu = new CarMenu(this);
     this.hud.renderMap(this.city);
     this.updater = new Updater(this.hud);
     this.audio = new Audio();
@@ -213,6 +218,7 @@ class Game {
     this.player.teleport(this.player.pos.x, this.player.pos.z);
     // the player's car where it was left (or with the player in it), the traffic round them
     if (st && st.car && !this.restoreIn) this.traffic.restore(st.car);
+    this.traffic.garage.start();
     this.cycles.restore();
     this.traffic.prewarm();
     if (this.restoreIn) {
@@ -425,7 +431,7 @@ class Game {
       TF.update(dt);
       if (!warm) this.cycles.update(dt);
       // the selection wheels take their keys (and the mouse, while one is open) first
-      if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.bagUse.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); }
+      if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.bagUse.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); this.carMenu.update(dt); }
       // no rain on the player indoors (a venue, a train, a bus, a car)
       const cel = this.collision.cellar = this.story.cellar || null;
       this.player.update(dt, this.camera, cel ? 0 : this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK))); this.collision.cellar = null;
@@ -469,7 +475,7 @@ class Game {
       if (sn.length) { if (!warm) this.hud.note(sn[sn.length - 1]); sn.length = 0; }
       I.update(dt, this.player);
       // the story: who stands where, what is said, and the camera of a scene
-      if (!warm) { this.title.update(dt); this.story.update(dt); this.talk.update(dt); }
+      if (!warm) { this.title.update(dt); this.story.update(dt); this.talk.update(dt); setDay(this.tod.day); this.market.update(dt); }
       // a shorter camera boom in small rooms and inside a car
       const iv = I.inside;
       this.player.distCap = cel ? cel.dist : iv && I.indoorK > 0.3 ? clampN(Math.min(iv.room.x1 - iv.room.x0, iv.room.z1 - iv.room.z0) * 0.75, 2.2, 4.5) : TR.ride ? 3.4 : 99;

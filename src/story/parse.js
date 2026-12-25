@@ -11,6 +11,7 @@ import part4 from './script/part4.js';
 import moments from './script/moments.js';
 import dealers from './script/dealers.js';
 import friends from './script/friends.js';
+import races from './script/races.js';
 
 // the order they are played in, and the day of the year each one falls on
 export const ORDER = [
@@ -94,6 +95,7 @@ export const MOMENTS = mo;
 // what is said and written outside of the chapters
 const de = []; parse(dealers, de); export const DEAL = Object.fromEntries(de.map((m) => [m.id, m]));
 const fr = []; parse(friends, fr); export const FRIENDS = Object.fromEntries(fr.map((m) => [m.id, m]));
+const rc = []; parse(races, rc); export const RACE = Object.fromEntries(rc.map((m) => [m.id, m]));
 
 // every step, the nested ones too
 export function* walk(L) {
