@@ -1,5 +1,23 @@
 # Tokyo Nights: development log
 
+## v0.38.0: eyes and mouths
+
+The eyes looked lifeless and the lips were too big and stiff.
+
+- **Eyes.** The iris lies behind the cornea now: it shifts a little against the edge of the lids when the eye turns, is dark above and
+  bright below, and has a soft edge. The upper lid throws a shade on the eyeball that stays with the lid, the lower lid has a wet line, and
+  the light leaves one small spark that is still there at night (`EYE_MAP`, `EYE_SHINE` in `src/player/figure.js`; `lidsOf` in
+  `src/wear/head.js` says where the lids are). Lashes are thicker and fade out at both ends; the old ones were too thin to be drawn at all.
+  In the small pictures of the crowd the spark is painted.
+- **Lips.** Thinner, narrower or wider from person to person, with no hard rim: the colour grows from the edge to the line between
+  them (`src/wear/looks.js`, `src/wear/face.js`). `zip()` in `src/wear/head.js` closes them up to the corners, where teeth used to show.
+- **Speaking.** A mouth goes through eight shapes, about seven in a second, each running into the next: open, wide, round, pushed
+  forward, pressed together (`SOUNDS` in `src/player/figure.js`). The recorded voice still says how loud. Two new expressions, `press` and
+  `lipUp`. Silent lips press together or give now and then.
+- **Inside the mouth.** Upper teeth can be seen, the tongue lies low and goes along with the jaw, the throat is dark. The cheek and
+  the skin under the chin no longer tear when the mouth opens wide.
+- **Fixed:** after a story scene the player kept the face of that scene, for example shut eyes (`calm()` in `src/player/figure.js`).
+
 ## v0.37.0: the look
 
 The whole picture was brought closer to three reference pictures: two portraits in warm, dim light and a back alley at night.

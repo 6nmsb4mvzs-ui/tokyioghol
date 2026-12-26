@@ -25,7 +25,23 @@ function data() {
   // marks: the points that show where a feature is
   const find = (ok, v) => { let k = -1, b = -1e9; for (let i = 0; i < D.nb; i++) { const x = R[i * 3], y = R[i * 3 + 1], z = R[i * 3 + 2]; if (!ok(x, y, z)) continue; const s = v(x, y, z); if (s > b) { b = s; k = i; } } return k; };
   const m = (x) => x < 0.1; D.lips = [find((x, y, z) => m(x) && z > 81.4 && y > -48.8 && y < -47, (x, y) => -y) * 3 + 1, find((x, y, z) => m(x) && z > 81.4 && y > -51 && y < -49, (x, y) => y) * 3 + 1]; D.mark = { tip: find((x, y) => m(x) && y < 0 && y > -30, (x, y, z) => z), base: find((x, y, z) => m(x) && y < -22 && y > -34 && z > 70, (x, y, z) => -z - abs(y + 27) * 0.4), mouth: find((x, y, z) => m(x) && z > 80, (x, y) => -abs(y + 48.6)), chin: find((x, y) => m(x) && y < -66 && y > -84, (x, y, z) => z), wing: find((x, y, z) => y < -12 && y > -27 && z > 66 && x < 24, (x, y, z) => x + (z > 72 ? 2 : 0)), crown: find(m, (x, y) => y) };
+  // the edges along which the lips meet, from the middle to the corner: [upper, lower]
+  { const E = new Map(), nb = new Map(), T = D.tri[2], K = D.kind[2]; for (let t = 0; t < K.length; t++) for (let k = 0; k < 3; k++) { const a = T[t * 3 + k], b = T[t * 3 + (k + 1) % 3], id = min(a, b) * 65536 + max(a, b); E.set(id, (E.get(id) || 0) + (K[t] === 2 ? 16 : K[t] ? 256 : 1)); }
+    for (const [id, k] of E) if (k === 17) { const a = Math.floor(id / 65536), b = id % 65536; for (const [p, q] of [[a, b], [b, a]]) { if (!nb.has(p)) nb.set(p, []); nb.get(p).push(q); } }
+    const W = [(D.lips[0] - 1) / 3], end = (D.lips[1] - 1) / 3; for (let n = 0; n < 60 && W[W.length - 1] !== end; n++) { const q = (nb.get(W[W.length - 1]) || []).find((v) => !W.includes(v)); if (q === undefined) break; W.push(q); }
+    let c = 0; W.forEach((v, i) => { if (R[v * 3] > R[W[c] * 3]) c = i; }); const by = (L) => L.sort((a, b) => R[a * 3] - R[b * 3]); D.seam = [by(W.slice(0, c + 1)), by(W.slice(c))]; const J = new Float32Array(N * 3); mixIn(J, 'xas:jaw', 1); D.jy = Float32Array.from({ length: N }, (_, i) => -J[i * 3 + 1]);
+    // the tongue goes down with the lower teeth, less towards the throat
+    D.tng = [...new Set(D.tongue)]; D.tup = [...new Set(D.teethU)];
+    // what lies inside the cheeks: only the bag of the mouth, and the lower teeth
+    { const out = new Set(), bag = new Set(D.teethL); for (let t = 0; t < K.length; t++) for (let k = 0; k < 3; k++) (K[t] === 2 ? bag : out).add(T[t * 3 + k]); D.bag = [...bag].filter((i) => !out.has(i) && R[i * 3] > 14); }
+    D.lipV = []; for (let i = 0; i < D.nb; i++) if (R[i * 3] < 27 && abs(R[i * 3 + 1] + 49) < 12 && R[i * 3 + 2] > 52) D.lipV.push(i); }
   return D;
+}
+// lips that touch along their whole length: what is open between them closes from both sides
+function zip(P, Q = P, over = 0.12) {
+  const R = D.ref, at = (L, A, m, x) => { let i = 0; while (i < L.length - 2 && R[L[i + 1] * 3] < x) i++; const a = L[i], b = L[i + 1], t = clamp01((x - R[a * 3]) / max(0.01, R[b * 3] - R[a * 3])); return lerp(A[a * m + (m > 1 ? 1 : 0)], A[b * m + (m > 1 ? 1 : 0)], t); }, [U, L] = D.seam;
+  const M = D.lipV.map((i) => { const x = R[i * 3], gap = max(-1.5, min(6, at(U, P, 3, x) - at(L, P, 3, x) + over)); const ju = at(U, D.jy, 1, x), jl = at(L, D.jy, 1, x), w = clamp01((D.jy[i] - ju) / max(3, jl - ju)); return gap * (w - 0.5) * exp(-(((R[i * 3 + 1] + 49) / 5.5) ** 2)) * sstep(23, 20.5, x); });
+  D.lipV.forEach((i, n) => { Q[i * 3 + 1] += M[n]; });
 }
 // adds k times a stored shape to a list of points (mm); flip: only the way outwards turned round
 function mixIn(P, name, k) {
@@ -61,7 +77,7 @@ export function headOf(f) {
   };
   const A = side(1), B = side(-1), R = D.ref, J = new Float32Array(D.N * 3); mixIn(J, 'xas:jaw', 1);
   // the lips meet: the lower jaw goes up by what is open in the middle, the lids rest a little
-  { const [u, l] = D.lips, k = max(-0.02, min(0.12, (A[u] - A[l] + 0.35) / max(1, -J[l]))); for (const P of [A, B]) { for (let i = 0; i < P.length; i++) P[i] -= J[i] * k; mixIn(P, 'xas:closure', S.rest ?? 0.1); mixIn(P, 'xas:slit', 0.06); mixIn(P, 'xas:puller', S.calm ?? 0.03); } }
+  { const [u, l] = D.lips, k = max(-0.02, min(0.12, (A[u] - A[l] + 0.35) / max(1, -J[l]))); for (const P of [A, B]) { for (let i = 0; i < P.length; i++) P[i] -= J[i] * k; mixIn(P, 'xas:closure', S.rest ?? 0.1); mixIn(P, 'xas:slit', 0.06); mixIn(P, 'xas:puller', S.calm ?? 0.03); zip(P); } }
   const sx = f.seed ? (rnd(seed * 5.1) - 0.5) * 1.5 : 0, mx = f.seed ? (rnd(seed * 8.3) - 0.5) * 1.6 : 0;
   for (let i = 0; i < D.nb; i++) {
     const a = i * 3, y = R[a + 1];
@@ -73,6 +89,8 @@ export function headOf(f) {
     const w = low(y, R[a + 2]);
     if (w > 0) { const Y = y / 1000 + 1.6, an = atan2(R[a], R[a + 2] + 6); RINGS(Y, rq); const k = NECK[W], p = ringPt(0, Y, rq[4], rq[1] * k, rq[1] * k, rq[2] * k, rq[3] * k, an); for (const P of [A, B]) { P[a] = lerp(P[a], p[0] * 1000, w); P[a + 1] = lerp(P[a + 1], y, w); P[a + 2] = lerp(P[a + 2], p[2] * 1000, w); } }
   }
+  // the edge of the upper teeth shows as soon as the lips part, the tongue lies low behind the lower ones
+  for (const P of [A, B]) { for (const i of D.tup) P[i * 3 + 1] -= 3; for (const i of D.tng) { P[i * 3 + 1] -= 2 + (D.ref[i * 3 + 1] + 63) * 0.36; P[i * 3 + 2] -= 2; } }
   const ball = [A, B].map((P) => { const c = D.nv * 3, C = [P[c], P[c + 1], P[c + 2]], d = [P[c + 3] - C[0], P[c + 4] - C[1], P[c + 5] - C[2]], r = hypot(...d); return { C, r, d: d.map((v) => v / r) }; });
   H = { f, A, B, ball, W, as, tab: null, soft: null }; H.tab = radii(A); MADE.set(f, H); return H;
 }
@@ -169,17 +187,32 @@ export const LID = { x0: 18.4, x1: 42.2, at: (t, top) => { const x = lerp(18.4, 
 const LP = [table([[0, -39.8], [2, -39.2], [5, -38.3], [8, -38.6], [12, -39.8], [17, -42], [21, -45.4], [24.4, -49.9]].map(([x, y]) => [-x, y])), table([[0, -58.8], [7, -58.6], [12, -57.4], [17, -55.2], [21, -52.6], [24.4, -49.9]].map(([x, y]) => [-x, y])), table([[0, -48.7], [6, -48.4], [12, -48.7], [18, -49], [22, -49.6], [24.4, -49.9]].map(([x, y]) => [-x, y]))];
 export const LIP = { w: 24.4, up: (x) => LP[0](-abs(x), T3)[1], low: (x) => LP[1](-abs(x), T3)[1], line: (x) => LP[2](-abs(x), T3)[1] };
 
+// where the edges of a person's lids are on the round of the eye, mm above the pupil: [upper, lower]
+export function lidsOf(f) {
+  const H = headOf(f); if (H.lids) return H.lids; const R = D.ref, { C, r, d } = H.ball[0], P = H.A, o = [0, 0], T = D.tri[2], K = D.kind[2], skin = new Set(), rim = new Set();
+  for (let t = 0; t < K.length; t++) for (let k = 0; k < 3; k++) (K[t] === 1 ? rim : skin).add(T[t * 3 + k]);
+  for (let u = 0; u < 2; u++) { let b = -1, bd = 1e9; for (const i of rim) { if (!skin.has(i)) continue; const e = hypot(R[i * 3] - 30, R[i * 3 + 1] - (u ? 14.8 : 22.9)); if (e < bd) { bd = e; b = i; } } o[u] = b < 0 ? (u ? -5 : 3) : (Math.asin(max(-0.9, min(0.9, (P[b * 3 + 1] - C[1]) / r))) - Math.asin(d[1])) * r; }
+  return (H.lids = o);
+}
+
 // ---------------------------------------------------------------- movements of the face
 // each is a mix of stored ones; "arc" keeps a lid that is half way down on the round of the eye
-export const MORPHS = ['blink', 'squint', 'wide', 'jaw', 'smile', 'sad', 'pucker', 'browUp', 'browIn', 'arc'];
+export const MORPHS = ['blink', 'squint', 'wide', 'jaw', 'smile', 'sad', 'pucker', 'browUp', 'browIn', 'arc', 'press', 'lipUp'];
 const MOVES = {
   blink: { closure: 1 }, squint: { slit: 0.7, $cheekY: 0.5, browDn: 0.15 }, wide: { open: 1 }, jaw: { jaw: 0.72 }, smile: { puller: 0.85, $cheekY: 0.4, $cheekVol: 0.25, slit: 0.12, noseWide: 0.25 },
   sad: { depress: 0.45, browInUp: 0.9, press: 0.15, platysma: 0.1 }, pucker: { purse: 0.7, protrude: 0.35 }, browUp: { browUp: 0.9, browOut: 0.35 }, browIn: { browDn: 0.95, noseUp: 0.2 },
+  press: { press: 0.5 }, lipUp: { part: 0.55, elev: 0.18 },
 };
 function moves(H) {
   if (H.mv) return H.mv;
   const o = {}, n = D.nv * 3;
   for (const m in MOVES) { const P = new Float32Array(D.N * 3); for (const k in MOVES[m]) { const v = MOVES[m][k]; if (k[0] === '$') mixIn(P, k.slice(1), v); else { mixIn(P, 'xas:' + k, v * H.as); mixIn(P, 'xca:' + k, v * (1 - H.as)); } } for (let i = 0; i < D.nv; i++) if (D.mid[i]) P[i * 3] = 0; o[m] = P; }
+  for (const i of D.tng) { const z = D.ref[i * 3 + 2], k = MOVES.jaw.jaw, b = sstep(-4, 24, z), t = (z - 24) / 42; o.jaw[i * 3 + 1] = (-7 - 21 * max(0, t)) * b * k; o.jaw[i * 3 + 2] = (-6 - 17 * max(0, t)) * b * k; }
+  for (const i of D.bag) { const x = D.ref[i * 3] - 14; o.jaw[i * 3] -= x * 0.5; if (D.ref[i * 3 + 1] < -55) { o.jaw[i * 3] -= x * 0.12; o.jaw[i * 3 + 1] *= 0.8; } }
+  // under the chin the skin gives way, but where the neck begins it stays
+  for (const m of ['jaw', 'sad', 'pucker', 'press', 'lipUp', 'smile']) { const P = o[m]; for (let i = 0; i < D.nb; i++) { const y = D.ref[i * 3 + 1]; if (y > -84) continue; const f = lerp(1, sstep(21, 54, D.ref[i * 3 + 2]), sstep(-84, -90, y)); for (let q = 0; q < 3; q++) P[i * 3 + q] *= f; } }
+  // whatever the face does with a closed mouth, the lips stay on each other
+  for (const m of ['smile', 'sad', 'pucker', 'press']) { const P = o[m], F = H.A.slice(); for (let i = 0; i < F.length; i++) F[i] += P[i]; const G = F.slice(); zip(F, G); for (let i = 0; i < F.length; i++) P[i] += G[i] - F[i]; }
   const E = o.blink, arc = (o.arc = new Float32Array(D.N * 3)), { C, r } = H.ball[0], P = H.A, at = (i, k) => { const x = P[i] + E[i] * k - C[0], y = P[i + 1] + E[i + 1] * k - C[1], z = P[i + 2] + E[i + 2] * k - C[2]; return [x, y, z, hypot(x, y, z)]; };
   for (let i = 0; i < n; i += 3) {
     if (!E[i] && !E[i + 1] && !E[i + 2]) continue;
@@ -203,7 +236,7 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
       const id = k * 8 + kind; let i = seen.get(id); if (i !== undefined) return i;
       const x = R[k * 3], y = R[k * 3 + 1], z = R[k * 3 + 2], w = low(y, z), a = D.mid[k] ? (z > ZC ? 0 : PI) : atan2(x, z - ZC), u = 0.5 + s * fu(a), neck = kind === 3;
       let W3 = HW; if (y < -20) { const h0 = D.hw[k] / 255, n0 = D.nw[k] / 255, Y = y / 1000 + 1.6, t = sstep(1.42, 1.5, Y) * 0.75, h = lerp(h0, sstep(1.5, 1.56, Y) * 0.7, w), n = lerp(n0, t, w); W3 = [['head', h], ['neck', n], ['chest', max(0, 1 - h - n)]]; }
-      let q = uv(u, headV(y / 1000 + 1.6)); if (kind === 1) { const e = LID.at(clamp01((x - 18.4) / 23.8), y > 19), t = hypot(y - e[1], z - 72); q = uv(...tile('rim', clamp01((x - 18) / 25), 0.95 - 0.5 * clamp01(t / 6))); } else if (kind === 2) q = uv(...tile('dark', 0.5, 0.5)); else if (neck) q = neckUV((s * atan2(x, z + 6)) / (2 * PI) + 0.5, y / 1000 + 1.6);
+      let q = uv(u, headV(y / 1000 + 1.6)); if (kind === 1) { const e = LID.at(clamp01((x - 18.4) / 23.8), y > 19), t = hypot(y - e[1], z - 72); q = uv(...tile('rim', y > 19 ? 0.25 : 0.75, 0.95 - 0.5 * clamp01(t / 6))); } else if (kind === 2) q = uv(...tile('dark', 0.5, 0.5)); else if (neck) q = neckUV((s * atan2(x, z + 6)) / (2 * PI) + 0.5, y / 1000 + 1.6);
       let ao = D.ao[k] / 255; ao = kind === 2 ? 0.25 + ao * 0.5 : kind === 1 ? 0.5 + 0.5 * ao : lerp(0.42, 1, pow(ao, 0.8)); if (w > 0) ao = lerp(ao, 0.95, sstep(-105, -135, y));
       i = M.vert({ p: at(k), uv: q, w: W3, part: neck ? Z.neck : Z.head, ao, lo: neck || D.ear[k] ? 0 : loose(y, z) }, isl); keep(i, k, s); seen.set(id, i); return i;
     };
@@ -226,12 +259,16 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
       rows.push(row);
     }
     for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const j2 = (j + 1) % na, a = rows[i], b = rows[i + 1], q = i ? [[a[j], b[j], b[j2]], [a[j], b[j2], a[j2]]] : [[a[0], b[j], b[j2]]]; for (const [e, f, h] of q) s > 0 ? M.T.push(e, f, h) : M.T.push(e, h, f); }
+    // ---- the dark of the throat behind the teeth; its lower edge goes along with the jaw
+    { const ti = ++M.nI, V = [], nx = 3, ny = 4; let ty = 0; for (const k of D.tup) ty += P[k * 3 + 1] / D.tup.length; const z0 = P[D.tup.reduce((a, k) => (R[k * 3 + 2] > R[a * 3 + 2] ? k : a), D.tup[0]) * 3 + 2] - 34;
+      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const v = j / ny, x = (i / nx) * (34 - 19 * v * v), k = M.vert({ p: [s * x / 1000, (ty + 14 - 40 * v) / 1000 + 1.6, (z0 + 9 * (i / nx) ** 2) / 1000], n: [0, 0, 1], uv: uv(...tile('dark', 0.5, 0.5)), w: HW, part: Z.head, ao: 0.1 + 0.1 * (i / nx) }, ti); if (MV) (M.MO || (M.MO = new Map())).set(k, { jaw: [0, -8 * sstep(0.25, 1, v), -5 * v] }); V.push(k); }
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = V[j * (nx + 1) + i], b = V[j * (nx + 1) + i + 1], e = V[(j + 1) * (nx + 1) + i], f = V[(j + 1) * (nx + 1) + i + 1]; if (s > 0) M.T.push(a, e, b, b, e, f); else M.T.push(a, b, e, b, f, e); } }
     // ---- teeth, tongue, lashes
     const sheet = (L, both, f, back = 0) => { const is = ++M.nI, S2 = new Map(), v = (k) => { let i = S2.get(k); if (i === undefined) { i = M.vert({ p: add3(at(k), back), w: HW, part: Z.head, ...f(k, R[k * 3], R[k * 3 + 1], R[k * 3 + 2]) }, is); keep(i, k, s); S2.set(k, i); } return i; }; for (let t = 0; t < L.length; t += 3) { const a = v(L[t]), b = v(L[t + 1]), c = v(L[t + 2]); if (s > 0 || both) M.T.push(a, b, c); if (s < 0 || both) M.T.push(a, c, b); } };
-    sheet(D.teethU, 0, (k, x, y) => ({ uv: uv(...tile('teeth', 0.5 + s * x / 56, clamp01((-40 - y) / 11))), ao: lerp(0.72, 0.3, sstep(6, 22, x)) }), -0.0015);
+    sheet(D.teethU, 0, (k, x, y) => ({ n: [s * x * 0.022, 0.05, 0.9], uv: uv(...tile('teeth', 0.5 + s * x / 74, clamp01((-37 - y) / 11))), ao: lerp(0.8, 0.26, sstep(5, 24, x)) }), -0.0015);
     if (d === 2) {
-      sheet(D.teethL, 0, (k, x, y) => ({ uv: uv(...tile('teeth', 0.5 + s * x / 56, clamp01((y + 62) / 11))), ao: lerp(0.6, 0.3, sstep(6, 22, x)) }), -0.0015);
-      sheet(D.tongue, 0, (k, x, y, z) => ({ uv: uv(...tile('tongue', 0.5 + s * x / 40, 0.5)), ao: lerp(0.35, 0.8, sstep(40, 72, z)) }));
+      sheet(D.teethL, 0, (k, x, y) => ({ n: [s * x * 0.022, 0.1, 0.9], uv: uv(...tile('teeth', 0.5 + s * x / 74, clamp01((y + 62) / 11))), ao: lerp(0.6, 0.24, sstep(6, 24, x)) }), -0.0015);
+      sheet(D.tongue, 0, (k, x, y, z) => ({ uv: uv(...tile('tongue', 0.5 + s * x / 40, 0.5)), ao: lerp(0.16, 0.5, sstep(34, 70, z)) }));
       sheet(D.lash, 1, (k, x, y, z) => { const c = D.nv * 3, dx = x - R[c], dy = y - R[c + 1], dz = z - R[c + 2], up = y > 19.2 + (x > 40 ? (x - 40) * -0.4 : 0), l = clamp01((hypot(dx, dy, dz) - D.lr[0]) / (D.lr[1] - D.lr[0])); return { n: [s * dx * 0.03, 0.3, 0.9], uv: uv(...tile(up ? 'lash' : 'lash2', clamp01((x - 17) / 28), 1 - l)), ao: 1 }; });
     }
   }

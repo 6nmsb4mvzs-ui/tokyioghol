@@ -22,8 +22,11 @@ export function bones(f) {
   if (e === 0) { add('foldY', 0.25); add('eyeH2', 0.12); } else if (e === 1) { add('eyeOut', 0.35); add('eyeH3', 0.1); add('foldY', 0.1); } else if (e === 2) { add('eyeH2', 0.5); add('eyeH1', 0.25); add('eyeH3', 0.25); add('foldY', 0.3); } else { add('epi', 0.35); add('foldY', -0.4); add('foldB', 0.3); add('eyeH2', -0.15); }
   add('eyeS', k * 3.2 + (W ? 0.75 : 0.6));
   add('lowV', full * 4 + (W ? 0.2 : 0)); add('upV', full * 4 + (W ? 0.25 : 0)); add('lowH', full * 1.5); add('upH', full * 1.5); add('mouthX', wide * 3);
-  // the stored faces look a little sullen at rest
-  add('mouthA', W ? 0.28 : 0.2); add('mouthX', W ? 0.1 : 0.35);
+  // the mouth: small and thin rather than drawn on, and everybody's a little different
+  const r = (i) => { const q = Math.sin(num(f.seed) * 91.7 + i * 47.3) * 43758.5453; return (q - Math.floor(q) - 0.5) * 2; }, ma = f.seed ? 1 : 0;
+  add('upH', (W ? -0.52 : -0.3) + 0.22 * r(1) * ma); add('lowH', (W ? -0.36 : -0.24) + 0.12 * r(2) * ma); add('bow', 0.3 * r(3) * ma); add('mouthX', (W ? -0.16 : 0.12) + 0.2 * r(4) * ma); add('lowV', (W ? -0.15 : 0.3) + 0.2 * r(5) * ma); add('upV', (W ? -0.15 : 0.35) + 0.2 * r(6) * ma);
+  // the stored faces look a little sullen at rest, and have bags under their eyes
+  add('mouthA', (W ? 0.32 : 0.46) + 0.1 * r(7) * ma); add('eyeBag', -0.3 * kid);
   if (age) { add('old', Math.min(1, age * 0.62)); add('headAge', Math.min(1, age * 0.35)); add('laugh', age * 0.3); add('eyeBag', age * 0.35); add('mouthA', -age * 0.12); }
   if (f.tired) add('eyeBag', f.tired * 0.4);
   if (f.child) o.child = f.child;

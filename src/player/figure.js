@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BONE_DEF, EXTRA_DEF, useYoung } from '../wear/rig.js';
 import { buildBody, buildCut, buildHoodUp, buildHair, CUTS, SLOTS, geoFlags, drawn, ZONE } from '../wear/index.js';
 import { paint } from '../wear/painter.js';
-import { MORPHS, useFace, headOf } from '../wear/head.js';
+import { MORPHS, useFace, headOf, lidsOf } from '../wear/head.js';
 import { fingers } from '../wear/fingers.js';
 import { sstep, lerp } from '../wear/rig.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
@@ -74,10 +74,28 @@ const NIGHT_EDGE = `#ifdef USE_EMISSIVEMAP
 // one side, and a fainter one from below. It moves over the eye as the eye turns
 const EYE_SHINE = `#include <lights_fragment_end>
   if (eyeK > 0.5) {
-    vec3 eR = reflect(-geometryViewDir, normalize(vNormal)), eL = irradiance * RECIPROCAL_PI + reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.06));
-    float e1 = smoothstep(0.968, 0.985, dot(eR, normalize(vec3(-0.27, 0.40, 0.87)))), e2 = smoothstep(0.86, 0.99, dot(eR, normalize(vec3(0.5, -0.35, 0.8))));
-    reflectedLight.directSpecular += min(eL, vec3(2.4)) * (0.55 * e1 + 0.05 * e2);
+    // the clear dome is rounder than the ball: what it mirrors stays inside the coloured part
+    vec3 eN = normalize(normalize(vNormal) + (eyeT * eyeP.x + eyeB * eyeP.y) * 0.05 * (1.0 - smoothstep(5.0, 8.0, length(eyeP)))), eR = reflect(-geometryViewDir, eN), eL = irradiance * RECIPROCAL_PI + reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.06));
+    float eW = max(eL.r, max(eL.g, eL.b)); eL *= inversesqrt(max(eW, 0.02)) * step(eW, 8.0);
+    float e1 = smoothstep(0.952, 0.984, dot(eR, normalize(vec3(-0.34, 0.33, 0.88)))), e2 = smoothstep(0.90, 0.985, dot(eR, normalize(vec3(0.42, -0.34, 0.84)))), e3 = smoothstep(0.55, 0.05, eyeLow) * smoothstep(-0.5, 0.05, eyeLow);
+    reflectedLight.directSpecular += min(eL, vec3(1.5)) * ((0.8 * e1 + 0.06 * e2) * smoothstep(-0.2, 0.8, eyeUp) + 0.16 * e3);
   }`;
+// the coloured part lies behind the dome, so it shifts against its edge when one looks from the side;
+// the lids throw their shade on the ball wherever it turns. uEye: gaze and edges of the lids, mm
+const EYE_MAP = `#ifdef USE_MAP
+  eyeK = step(1.5, uSkin) * step(vMapUv.x, 0.2) * step(0.8, vMapUv.y);
+  vec2 eDx = dFdx(vMapUv), eDy = dFdy(vMapUv); vec3 ePx = dFdx(-vViewPosition), ePy = dFdy(-vViewPosition);
+  if (eyeK > 0.5) {
+    float eD = eDx.x * eDy.y - eDx.y * eDy.x; eD = abs(eD) < 1e-12 ? 1e-12 : eD;
+    eyeT = normalize((ePx * eDy.y - ePy * eDx.y) / eD); eyeB = -normalize((ePy * eDx.x - ePx * eDy.x) / eD);
+    eyeP = vec2(vMapUv.x - 0.1, 0.9 - vMapUv.y) * 210.0; vec3 eV = normalize(vViewPosition); float er = length(eyeP);
+    vec2 eO = -vec2(dot(eV, eyeT), dot(eV, eyeB)) / max(0.45, dot(eV, normalize(vNormal))) * 1.5 * (1.0 - smoothstep(2.0, 6.2, er)), eQ = eyeP + eO; eQ *= mix(uPupil, 1.0, smoothstep(0.5, 5.6, length(eQ)));
+    diffuseColor = vec4(diffuse, opacity) * textureGrad(map, vec2(0.1 + eQ.x / 210.0, 0.9 - eQ.y / 210.0), eDx, eDy);
+    vec2 eF = eyeP + uEye.xy; float eC = 1.0 - min(1.0, eF.x * eF.x / 160.0), eM = uEye.w + (uEye.z - uEye.w) * 0.25;
+    eyeUp = mix(eM, uEye.z, eC) - eF.y; eyeLow = eF.y - mix(eM, uEye.w, eC);
+    diffuseColor.rgb *= mix(vec3(0.34, 0.29, 0.28), vec3(1.0), smoothstep(-0.6, 3.6, eyeUp)) * mix(vec3(0.72, 0.62, 0.6), vec3(1.0), smoothstep(-0.2, 1.6, eyeLow));
+  }
+#endif`;
 // one kind of material for everything on the body, so the city compiles one program: cloth is
 // cut out by alpha and darker on its inside; the picture glows faintly at night. Where a picture
 // with metal in it (metalness 1) has an alpha round 0.8, it shines like polished metal.
@@ -88,9 +106,10 @@ export function clothMaterial(o = {}) {
     s.uniforms.uSkin = m.userData.skin || (m.userData.skin = { value: 0 });
     // what is worn underneath counts as a little further away (metres): no shirt looks through a coat
     s.uniforms.uBack = m.userData.back || (m.userData.back = { value: 0 });
+    s.uniforms.uEye = m.userData.eye || (m.userData.eye = { value: new THREE.Vector4(0, 0, 3, -5) }); s.uniforms.uPupil = m.userData.pupil || (m.userData.pupil = { value: 1 });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uBack;').replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - uBack, 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w; }');
-    s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin; float skK = 0.0, eyeK = 0.0;'), 'skK')
-      .replace('#include <color_fragment>', '#ifdef USE_COLOR\n#ifdef USE_MAP\n eyeK = step(1.5, uSkin) * step(vMapUv.x, 0.2) * step(0.8, vMapUv.y);\n#endif\n skK = min(uSkin, 1.0) * (1.0 - eyeK);\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.72, 1.0, 1.08)), skK);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.68;')
+    s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin, uPupil; uniform vec4 uEye; float skK = 0.0, eyeK = 0.0, eyeUp = 9.0, eyeLow = 9.0; vec2 eyeP = vec2(0.0); vec3 eyeT = vec3(0.0), eyeB = vec3(0.0);').replace('#include <map_fragment>', '#include <map_fragment>\n' + EYE_MAP), 'skK')
+      .replace('#include <color_fragment>', '#ifdef USE_COLOR\n skK = min(uSkin, 1.0) * (1.0 - eyeK);\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.72, 1.0, 1.08)), skK);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.68;')
       .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(mix(roughnessFactor, 0.3, mK), 0.16, eyeK);')
       .replace('#include <lights_fragment_end>', EYE_SHINE)
       .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
@@ -114,12 +133,19 @@ export function hairMaterial(soft) {
 }
 export class Figure {
   // o: { sex, q, face, skin (options of paintSkin), hair: [style, colour], hood: bool, S }
+  // the way the eyes look: x, y -1 .. 1, near: how far they turn towards each other; w: the movements
+  // of the face, which say where the lids are
+  turnEyes(x, y, near = 0, w = null) {
+    const { eyeL, eyeR } = this.B; if (!eyeL) return; const a = -y * 0.3, b = x * 0.42, [u, l] = this.lids, k = w ? w.blink : 0, s = w ? w.squint : 0, up = u + (w ? w.wide * 1.3 - s * 0.7 : 0), lo = l + s * 1.2;
+    eyeL.rotation.set(a, b + near, 0); eyeR.rotation.set(a, b - near, 0); this.mats.head.userData.eye.value.set(b * 11.8, -a * 11.8, up + (lo - up) * k * 0.94, lo);
+  }
   constructor(group, skeleton, o) {
     this.g = group; this.sk = skeleton; this.o = o; this.q = o.q ?? 1; this.S = o.S || 1024;
     this.wear = {}; this.meshes = []; this.near = []; this.pics = new Map(); this.jobs = 0; this.glow = 0; this.fp = false; this.lift = 0; this.tris = 0;
     this.body = buildBody(o.sex, this.q, (a, b) => [a, b], o.face); this.B = Object.fromEntries(skeleton.bones.map((b) => [b.name, b])); this.life = new Life(this); this.swing = new Swing(this);
     this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide }), hand: clothMaterial({ roughness: 0.58, side: THREE.FrontSide }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide }), hair: hairMaterial(), soft: hairMaterial(1) };
     for (const k of ['skin', 'hand', 'head']) this.mats[k].userData.skin = { value: k === 'head' ? 2 : 1 };
+    this.mats.head.userData.eye = { value: new THREE.Vector4(0, 0, 3, -5) }; this.mats.head.userData.pupil = { value: 1 }; this.lids = lidsOf(o.face);
 
     // the eyeballs turn round their own middles, which lie somewhere else in every face
     { const H = headOf(o.face), HB = BONE_DEF.find((b) => b[0] === 'head'); for (const [n, i, s] of [['eyeR', 0, 1], ['eyeL', 1, -1]]) { const b = this.B[n], c = H.ball[i].C, x = (s * c[0]) / 1000, y = c[1] / 1000 + 1.6, z = c[2] / 1000; b.position.set(x - HB[2], y - HB[3], z - HB[4]); b.updateMatrix(); skeleton.boneInverses[skeleton.bones.indexOf(b)].makeTranslation(-x, -y, -z); } }
@@ -265,9 +291,14 @@ export class Swing {
     }
   }
 }
+// The shapes a mouth goes through while somebody talks: how far the jaw drops, how much the lips
+// are pushed forward, drawn wide, pressed together, and how far the upper one is lifted
+const SOUNDS = [[1, 0, 0.1, 0, 0.12], [0.62, 0, 0.42, 0, 0.2], [0.34, 0, 0.55, 0, 0.16], [0.66, 0.62, 0, 0, 0], [0.3, 0.9, 0, 0, 0], [0.22, 0.12, 0.2, 0.15, 0.34], [0, 0.1, 0, 1, 0], [0.42, 0.25, 0.12, 0, 0.1]], ODDS = [0.17, 0.33, 0.47, 0.58, 0.67, 0.79, 0.91, 1];
 export class Life {
-  constructor(fig) { this.fig = fig; this.seed = Math.random() * 50; this.w = Object.fromEntries(MORPHS.map((m) => [m, 0])); this.mood = ''; this.mouth = 0; this.m = 0; this.open2 = 0; this.eyes = ''; this.look = [0, 0]; this.gaze = [0, 0]; this.aim = [0, 0]; this.jump = 0; this.bt = 1 + Math.random() * 3; this.bl = 9; this.pk = 0; }
+  constructor(fig) { this.fig = fig; this.seed = Math.random() * 50; this.w = Object.fromEntries(MORPHS.map((m) => [m, 0])); this.w0 = {}; this.mood = ''; this.mouth = 0; this.m = 0; this.open2 = 0; this.eyes = ''; this.look = [0, 0]; this.gaze = [0, 0]; this.aim = [0, 0]; this.jump = 0; this.bt = 1 + Math.random() * 3; this.bl = 9; this.lip = [0, 0, 0, 0, 0]; this.lipT = SOUNDS[7]; this.syl = 0; this.rest = [0, 0]; this.restT = 2 + Math.random() * 5; }
   // dt; t: running time; steady: the eyes rest on somebody
+  // a scene is over: nothing of the face it had stays behind
+  calm() { this.mood = this.eyes = ''; this.mouth = this.shutI = this.jawI = this.near = 0; this.look[0] = this.look[1] = 0; }
   update(dt, t, steady = 0) {
     const W = this.w, M = MOODS[this.mood] || MOODS[''], s = this.seed, f = this.fig.headM; this.m = ease(this.m, this.mouth || 0, Math.min(1, dt * 24)); const m = this.m, slow = Math.min(1, dt * 3.4), talk = Math.min(1, m * 1.6);
     // lids: down in 70 ms, up in 160
@@ -275,11 +306,17 @@ export class Life {
     // glances: the eyes jump, rest, and jump again
     this.jump -= dt; if (this.jump < 0) { const wide = steady ? 0.1 : 0.55, q = Math.random(); this.jump = 0.25 + Math.random() * (steady ? 1.3 : 2.6); if (steady) { this.aim[0] = q < 0.4 ? -wide : q < 0.75 ? wide : (Math.random() - 0.5) * wide; this.aim[1] = q < 0.75 ? 0.02 : -0.19; } else { this.aim[0] = (Math.random() - 0.5) * 2 * wide; this.aim[1] = (Math.random() - 0.62) * wide; } if (!steady && Math.random() < 0.3) this.aim[0] = this.aim[1] = 0; if (!steady && Math.abs(this.aim[0]) > 0.36 && this.bl > 0.5 && Math.random() < 0.5) this.bl = 0; }
     const jk = Math.min(1, dt * 26); for (let i = 0; i < 2; i++) this.gaze[i] = ease(this.gaze[i], cl(this.look[i] + this.aim[i], -1, 1), jk);
-    const wob = Math.sin(t * 0.7 + s) * 0.5 + Math.sin(t * 1.63 + s * 2.1) * 0.5, sy = Math.sin(t * 9.1 + s) * 0.5 + Math.sin(t * 13.7 + s * 3) * 0.5;
-    for (const k of MORPHS) { let v = M[k] || 0; if (k === 'browUp') v += 0.05 * wob + talk * (0.12 + 0.2 * Math.max(0, wob)); else if (k === 'smile') v += 0.03 * wob; else if (k === 'squint') v += 0.05 * Math.max(0, wob); if (k === 'blink' || k === 'jaw' || k === 'pucker' || k === 'arc') continue; W[k] = ease(W[k], v, slow); }
+    const wob = Math.sin(t * 0.7 + s) * 0.5 + Math.sin(t * 1.63 + s * 2.1) * 0.5;
+    for (const k of MORPHS) { let v = M[k] || 0; if (k === 'browUp') v += 0.05 * wob + talk * (0.12 + 0.2 * Math.max(0, wob)); else if (k === 'smile') v += 0.05 * wob + this.rest[1]; else if (k === 'squint') v += 0.06 * Math.max(0, wob) + talk * 0.08; if (k === 'blink' || k === 'jaw' || k === 'pucker' || k === 'arc' || k === 'press' || k === 'lipUp') continue; this.w0[k] = ease(this.w0[k] || 0, v, slow); W[k] = this.w0[k]; }
     this.droop = ease(this.droop || 0, M.blink || 0, slow); W.blink = Math.max(b * (1 - m * 0.2), this.lid, this.droop + 0.035 * (1 + Math.sin(t * 0.31 + s * 4)) + (this.gaze[1] < 0 ? -this.gaze[1] * 0.42 : 0)); if (this.gaze[1] > 0.15) W.wide = Math.max(W.wide, (this.gaze[1] - 0.15) * 0.8);
-    this.jawM = ease(this.jawM || 0, M.jaw || 0, slow); W.jaw = cl(this.jawM + (this.jawI || 0) + m * (0.52 + 0.16 * sy), 0, 1); this.pk = ease(this.pk, m > 0.05 ? cl(0.22 + 0.55 * sy, 0, 0.7) * talk : 0, Math.min(1, dt * 14)); W.pucker = this.pk; W.arc = 4 * W.blink * (1 - W.blink);
-    { const { eyeL, eyeR } = this.fig.B, x = -this.gaze[1] * 0.3, y = this.gaze[0] * 0.42, v = this.near || 0; if (eyeL) { eyeL.rotation.set(x, y + v, 0); eyeR.rotation.set(x, y - v, 0); } }
+    this.jawM = ease(this.jawM || 0, M.jaw || 0, slow); // one sound after the other, seven or so in a second, each running into the next; quieter when
+    // the voice is quiet. Silent lips are not still either: now and then they press together or give
+    this.syl -= dt; if (this.syl < 0) { const q = Math.random(); this.lipT = SOUNDS[ODDS.findIndex((v) => q <= v)]; this.syl = 0.085 + Math.random() * 0.1; }
+    this.restT -= dt; if (this.restT < 0) { const on = this.rest[0] || this.rest[1]; this.rest = on ? [0, 0] : [[0.55, 0], [0.3, 0.05], [0, 0.09], [-0.1, 0]][Math.floor(Math.random() * 4)]; this.restT = on ? 3 + Math.random() * 8 : 0.7 + Math.random() * 1.6; }
+    for (let i = 0; i < 5; i++) { const idle = i === 3 ? Math.max(0, this.rest[0]) : i === 4 ? Math.max(0, -this.rest[0]) : 0; this.lip[i] = ease(this.lip[i], talk > 0.04 ? this.lipT[i] * (i === 0 ? m : i === 3 ? 0.8 : 0.35 + 0.65 * talk) : idle, Math.min(1, dt * (talk > 0.04 ? 21 : 3.5))); }
+    { const L = this.lip; W.jaw = cl(this.jawM + (this.jawI || 0) + L[0] * 0.78 * (1 - L[3] * 0.7), 0, 1); W.pucker = L[1] * 0.75; W.smile = cl(W.smile + L[2] * 0.4, 0, 1); W.press = cl(L[3], 0, 1); W.lipUp = L[4] * 0.8; }
+    W.arc = 4 * W.blink * (1 - W.blink);
+    this.fig.turnEyes(this.gaze[0], this.gaze[1], this.near || 0, W);
     if (f && f.morphTargetInfluences) for (let i = 0; i < MORPHS.length; i++) f.morphTargetInfluences[i] = W[MORPHS[i]];
   }
 }
