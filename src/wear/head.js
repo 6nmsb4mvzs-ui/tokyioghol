@@ -188,11 +188,17 @@ const LP = [table([[0, -39.8], [2, -39.2], [5, -38.3], [8, -38.6], [12, -39.8], 
 export const LIP = { w: 24.4, up: (x) => LP[0](-abs(x), T3)[1], low: (x) => LP[1](-abs(x), T3)[1], line: (x) => LP[2](-abs(x), T3)[1] };
 
 // where the edges of a person's lids are on the round of the eye, mm above the pupil: [upper, lower]
-export function lidsOf(f) {
-  const H = headOf(f); if (H.lids) return H.lids; const R = D.ref, { C, r, d } = H.ball[0], P = H.A, o = [0, 0], T = D.tri[2], K = D.kind[2], skin = new Set(), rim = new Set();
+// the middle of the edge of the upper and of the lower lid
+let RIMS = null;
+function lidRims() {
+  if (RIMS) return RIMS; const R = D.ref, T = D.tri[2], K = D.kind[2], skin = new Set(), rim = new Set();
   for (let t = 0; t < K.length; t++) for (let k = 0; k < 3; k++) (K[t] === 1 ? rim : skin).add(T[t * 3 + k]);
-  for (let u = 0; u < 2; u++) { let b = -1, bd = 1e9; for (const i of rim) { if (!skin.has(i)) continue; const e = hypot(R[i * 3] - 30, R[i * 3 + 1] - (u ? 14.8 : 22.9)); if (e < bd) { bd = e; b = i; } } o[u] = b < 0 ? (u ? -5 : 3) : (Math.asin(max(-0.9, min(0.9, (P[b * 3 + 1] - C[1]) / r))) - Math.asin(d[1])) * r; }
-  return (H.lids = o);
+  const edge = [...rim].filter((i) => skin.has(i)), far = (i, y) => hypot(R[i * 3] - 30, R[i * 3 + 1] - y);
+  return (RIMS = [22.9, 14.8].map((y) => edge.reduce((a, b) => (far(b, y) < far(a, y) ? b : a))));
+}
+export function lidsOf(f) {
+  const H = headOf(f); if (H.lids) return H.lids; const { C, r, d } = H.ball[0], P = H.A;
+  return (H.lids = lidRims().map((b) => (Math.asin(max(-0.9, min(0.9, (P[b * 3 + 1] - C[1]) / r))) - Math.asin(d[1])) * r));
 }
 
 // ---------------------------------------------------------------- movements of the face
@@ -214,6 +220,8 @@ function moves(H) {
   // whatever the face does with a closed mouth, the lips stay on each other
   for (const m of ['smile', 'sad', 'pucker', 'press']) { const P = o[m], F = H.A.slice(); for (let i = 0; i < F.length; i++) F[i] += P[i]; const G = F.slice(); zip(F, G); for (let i = 0; i < F.length; i++) P[i] += G[i] - F[i]; }
   const E = o.blink, arc = (o.arc = new Float32Array(D.N * 3)), { C, r } = H.ball[0], P = H.A, at = (i, k) => { const x = P[i] + E[i] * k - C[0], y = P[i + 1] + E[i + 1] * k - C[1], z = P[i + 2] + E[i + 2] * k - C[2]; return [x, y, z, hypot(x, y, z)]; };
+  // the upper lid comes down as far as the lower one and no further, however narrow the eye is
+  { const [u, l] = lidRims().map((i) => i * 3 + 1), gap = P[u] - P[l], way = E[l] - E[u], k = way > 0.5 ? max(0.4, min(1.25, (gap + 0.5) / way)) : 1; for (let i = 0; i < n; i++) E[i] *= k; }
   for (let i = 0; i < n; i += 3) {
     if (!E[i] && !E[i + 1] && !E[i + 2]) continue;
     let b = at(i, 1); const a = at(i, 0); if (i < D.nb * 3 && b[3] < r + 0.5 && b[2] > 0) { const k = (r + 0.5) / b[3] - 1; for (let q = 0; q < 3; q++) E[i + q] += b[q] * k; b = at(i, 1); }
@@ -226,7 +234,7 @@ const add3 = (p, z) => [p[0], p[1], p[2] + z * (1 + Math.max(0, Math.abs(p[0]) -
 // d: detail, 0 far away (eyes and mouth are painted), 1 near by, 2 close up; uv(u, v): place in the
 // tile; neckUV(t, y): the neck's own place; Z: zones { head, neck }; morphs: keep the movements
 export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
-  const H = cur(sex), R = D.ref, T = D.tri[d], K = D.kind[d], MV = morphs ? moves(H) : null, isl = ++M.nI, HW = [['head', 1]];
+  const H = cur(sex), R = D.ref, T = D.tri[d], K = D.kind[d], MV = morphs ? moves(H) : null, LD = MV && MV.blink, isl = ++M.nI, HW = [['head', 1]];
   // the skull under hair can be drawn in a little, so that thin hair and hats lie close
   const loose = (y, z) => max(14 * sstep(78, 108, y), 11 * sstep(10, -30, z) * sstep(-6, 18, y)) / 1000;
   const keep = MV ? (i, k, s) => { const e = {}; for (const m of MORPHS) { const A = MV[m], x = A[k * 3], y = A[k * 3 + 1], z = A[k * 3 + 2]; if (x || y || z) e[m] = [x * s, y, z]; } (M.MO || (M.MO = new Map())).set(i, e); } : () => {};
@@ -238,7 +246,14 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
       let W3 = HW; if (y < -20) { const h0 = D.hw[k] / 255, n0 = D.nw[k] / 255, Y = y / 1000 + 1.6, t = sstep(1.42, 1.5, Y) * 0.75, h = lerp(h0, sstep(1.5, 1.56, Y) * 0.7, w), n = lerp(n0, t, w); W3 = [['head', h], ['neck', n], ['chest', max(0, 1 - h - n)]]; }
       let q = uv(u, headV(y / 1000 + 1.6)); if (kind === 1) { const e = LID.at(clamp01((x - 18.4) / 23.8), y > 19), t = hypot(y - e[1], z - 72); q = uv(...tile('rim', y > 19 ? 0.25 : 0.75, 0.95 - 0.5 * clamp01(t / 6))); } else if (kind === 2) q = uv(...tile('dark', 0.5, 0.5)); else if (neck) q = neckUV((s * atan2(x, z + 6)) / (2 * PI) + 0.5, y / 1000 + 1.6);
       let ao = D.ao[k] / 255; ao = kind === 2 ? 0.25 + ao * 0.5 : kind === 1 ? 0.5 + 0.5 * ao : lerp(0.42, 1, pow(ao, 0.8)); if (w > 0) ao = lerp(ao, 0.95, sstep(-105, -135, y));
-      i = M.vert({ p: at(k), uv: q, w: W3, part: neck ? Z.neck : Z.head, ao, lo: neck || D.ear[k] ? 0 : loose(y, z) }, isl); keep(i, k, s); seen.set(id, i); return i;
+      // the skin of the lids is as bright as the rest: closed it lies open to the light
+      if (kind === 0 && z > 20) { const e = hypot((abs(x) - 30.3) / 17, (y - 22) / 9.5); ao = max(ao, lerp(0.9, 0.42, sstep(0.75, 1.15, e))); }
+      // it is dark in the nose
+      if (kind === 0 && z > 58 && abs(x) < 15 && y > -27 && y < -12) ao = min(ao, max(0.05, pow(D.ao[k] / 255, 2.1) * 1.25));
+      if (kind === 0 && z > 58 && abs(x) < 6 && y > -36 && y < -25) ao = max(ao, 0.92);
+      // a lid is as round as the eye under it, also while it is folded away
+      let n; if (LD && kind === 0) { const m = hypot(LD[k * 3], LD[k * 3 + 1], LD[k * 3 + 2]), B = H.ball[s > 0 ? 0 : 1].C, f = 0.9 * sstep(1, 4, m); if (f > 0) { const a = P[k * 3] - B[0], b = P[k * 3 + 1] - B[1], c = P[k * 3 + 2] - B[2], l = hypot(a, b, c) || 1; n = [(s * a) / l, b / l, c / l, f]; } }
+      i = M.vert({ p: at(k), uv: q, w: W3, part: neck ? Z.neck : Z.head, ao, n, lo: neck || D.ear[k] ? 0 : loose(y, z) }, isl); keep(i, k, s); seen.set(id, i); return i;
     };
     for (let t = 0; t < K.length; t++) {
       const a = T[t * 3], b = T[t * 3 + 1], c = T[t * 3 + 2], kind = K[t] || ((R[a * 3 + 1] + R[b * 3 + 1] + R[c * 3 + 1]) / 3 < -103 ? 3 : 0); if (kind === 3 && !neckUV) continue; const A = vert(a, kind), B = vert(b, kind), C = vert(c, kind);
@@ -250,7 +265,7 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
     const { C, r, d: G } = H.ball[s > 0 ? 0 : 1], eb = [[s < 0 ? 'eyeL' : 'eyeR', 1]], bi = ++M.nI, br = r - 0.25, nr = d === 2 ? 11 : 5, na = d === 2 ? 28 : 12, U = [G[2], 0, -G[0]], ul = hypot(...U), u1 = U.map((v) => v / ul), v1 = [G[1] * u1[2], G[2] * u1[0] - G[0] * u1[2], -G[1] * u1[0]], rows = [];
     const O = LID.at(0.5, 1)[1] - 20;
     for (let i = 0; i <= nr; i++) {
-      const row = [], th = 1.25 * pow(i / nr, 1.15);
+      const row = [], th = 1.5 * pow(i / nr, 1.2);
       for (let j = 0; j < (i ? na : 1); j++) {
         const a = (j / na) * PI * 2, x = sin(th) * cos(a), y = sin(th) * sin(a), z = cos(th), n = [0, 1, 2].map((k) => G[k] * z + u1[k] * x + v1[k] * y), dome = 0.9 * sstep(7.2, 2, th * r), q = n.map((v, k) => C[k] + v * (br + dome)), t = (th * r) / EYE_R * 0.5;
         const k = M.vert({ p: [s * q[0] / 1000, q[1] / 1000 + 1.6, q[2] / 1000], n: [s * n[0], n[1], n[2]], uv: uv(...tile('eye', 0.5 + (i ? s * x / sin(th) : 0) * t, 0.5 - (i ? y / sin(th) : 0) * t)), w: eb, part: Z.head, ao: lerp(1, 0.6, sstep(O * 0.1, O * 1.7, n[1] * r)) * lerp(1, 0.7, sstep(6, 13, abs(n[0] - G[0]) * r)) }, bi);

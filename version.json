@@ -1,12 +1,12 @@
 {
-  "version": "0.38.0",
-  "build": 48,
+  "version": "0.39.0",
+  "build": 49,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-26",
   "notes": [
-    "Livelier eyes with depth and reflection",
-    "Smaller, softer lips that shape the words",
-    "The player's face relaxes again after a scene"
+    "Natural face proportions",
+    "Calmer eyelids, and eyes that close properly",
+    "Softer cheeks and noses"
   ]
 }

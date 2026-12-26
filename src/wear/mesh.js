@@ -115,7 +115,7 @@ export class Mesher {
       let x = 0, y = 0, z = 0;
       for (const i of e) { x += N[i * 3]; y += N[i * 3 + 1]; z += N[i * 3 + 2]; }
       const l = Math.hypot(x, y, z) || 1;
-      for (const i of e) { const f = this.N0[i]; if (f) { N[i * 3] = f[0]; N[i * 3 + 1] = f[1]; N[i * 3 + 2] = f[2]; } else { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; } }
+      for (const i of e) { const f = this.N0[i]; if (f) { const k = f.length > 3 ? f[3] : 1, g = (1 - k) / l; let a = f[0] * k + x * g, b = f[1] * k + y * g, c = f[2] * k + z * g; const d = k < 1 ? Math.hypot(a, b, c) || 1 : 1; a /= d; b /= d; c /= d; N[i * 3] = a; N[i * 3 + 1] = b; N[i * 3 + 2] = c; } else { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; } }
     }
     // whole triangles belong to one part: points on a border are doubled
     const idx = T.slice(), twin = new Map(), A = { P, UV: this.UV, SI: this.SI, SW: this.SW }, Nx = Array.from(N);

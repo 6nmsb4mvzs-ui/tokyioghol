@@ -1,5 +1,21 @@
 # Tokyo Nights: development log
 
+## v0.39.0: calmer lids, faces that are not stretched
+
+The eyelids stood out and the faces looked pulled long. Measured against real adults, the heads were too narrow for their
+height, the eyes too short (24 to 30 mm, now 29 to 34) and slanted by up to eleven degrees (now about five), and a fold ran from the
+brow down to the nose.
+
+- **Proportions.** Heads are wider and no longer drawn up (`headX`, `headY` in `bones()`, `src/wear/looks.js`). The outline runs from the
+  cheekbone to the chin without the dent that made the mouth stand out; "hollow" and "cheek" in a description do less than before.
+- **Eyes.** Longer at both corners and nearly level; men's are a little more open. The fold lies low over the lashes and stops before
+  the nose. The groove under the eye came from a negative `eyeBag`, which is why it is slightly positive now.
+- **Lids.** Their skin is as bright as the rest of the face and shaded as round as the eyeball under it, also while it is folded away
+  (`n` with a fourth value in `src/wear/mesh.js` mixes a given direction with the computed one). The painted line sits on the edge
+  only. Before, a closed eye was a dark patch, because all of this was stretched over the ball.
+- **Blinking.** The upper lid comes down to the lower one and no further, however narrow the eye is (`moves()` in `src/wear/head.js`).
+- **Nose.** The tip covers more of the nostrils, and it is dark inside them instead of outside.
+
 ## v0.38.0: eyes and mouths
 
 The eyes looked lifeless and the lips were too big and stiff.
