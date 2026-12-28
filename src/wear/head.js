@@ -24,7 +24,7 @@ function data() {
   D = { N, nb: DATA.nb, nv: DATA.nv, i16, i8, ref: R, mid: bits(DATA.mid, DATA.nv), ear: bits(DATA.ear, DATA.nv), ao: bytes(DATA.ao), hw: bytes(DATA.hw), nw: bytes(DATA.nw), tri: DATA.tri.map(u16), kind: DATA.kind.map(bytes), lash: u16(DATA.lash), teethU: u16(DATA.teethU), teethL: u16(DATA.teethL), tongue: u16(DATA.tongue), lr: [16.6, 22.6] };
   // marks: the points that show where a feature is
   const find = (ok, v) => { let k = -1, b = -1e9; for (let i = 0; i < D.nb; i++) { const x = R[i * 3], y = R[i * 3 + 1], z = R[i * 3 + 2]; if (!ok(x, y, z)) continue; const s = v(x, y, z); if (s > b) { b = s; k = i; } } return k; };
-  const m = (x) => x < 0.1; D.lips = [find((x, y, z) => m(x) && z > 81.4 && y > -48.8 && y < -47, (x, y) => -y) * 3 + 1, find((x, y, z) => m(x) && z > 81.4 && y > -51 && y < -49, (x, y) => y) * 3 + 1]; D.mark = { tip: find((x, y) => m(x) && y < 0 && y > -30, (x, y, z) => z), base: find((x, y, z) => m(x) && y < -22 && y > -34 && z > 70, (x, y, z) => -z - abs(y + 27) * 0.4), mouth: find((x, y, z) => m(x) && z > 80, (x, y) => -abs(y + 48.6)), chin: find((x, y) => m(x) && y < -66 && y > -84, (x, y, z) => z), wing: find((x, y, z) => y < -12 && y > -27 && z > 66 && x < 24, (x, y, z) => x + (z > 72 ? 2 : 0)), crown: find(m, (x, y) => y) };
+  const m = (x) => x < 0.1; D.lips = [find((x, y, z) => m(x) && z > 81.4 && y > -48.8 && y < -47, (x, y) => -y) * 3 + 1, find((x, y, z) => m(x) && z > 81.4 && y > -51 && y < -49, (x, y) => y) * 3 + 1]; D.mark = { brow: find((x, y) => m(x) && y > 34 && y < 46, (x, y) => -abs(y - 40)), tip: find((x, y) => m(x) && y < 0 && y > -30, (x, y, z) => z), base: find((x, y, z) => m(x) && y < -22 && y > -34 && z > 70, (x, y, z) => -z - abs(y + 27) * 0.4), mouth: find((x, y, z) => m(x) && z > 80, (x, y) => -abs(y + 48.6)), chin: find((x, y) => m(x) && y < -66 && y > -84, (x, y, z) => z), wing: find((x, y, z) => y < -12 && y > -27 && z > 66 && x < 24, (x, y, z) => x + (z > 72 ? 2 : 0)), crown: find(m, (x, y) => y) };
   // the edges along which the lips meet, from the middle to the corner: [upper, lower]
   { const E = new Map(), nb = new Map(), T = D.tri[2], K = D.kind[2]; for (let t = 0; t < K.length; t++) for (let k = 0; k < 3; k++) { const a = T[t * 3 + k], b = T[t * 3 + (k + 1) % 3], id = min(a, b) * 65536 + max(a, b); E.set(id, (E.get(id) || 0) + (K[t] === 2 ? 16 : K[t] ? 256 : 1)); }
     for (const [id, k] of E) if (k === 17) { const a = Math.floor(id / 65536), b = id % 65536; for (const [p, q] of [[a, b], [b, a]]) { if (!nb.has(p)) nb.set(p, []); nb.get(p).push(q); } }
@@ -33,7 +33,7 @@ function data() {
     // the tongue goes down with the lower teeth, less towards the throat
     D.tng = [...new Set(D.tongue)]; D.tup = [...new Set(D.teethU)];
     // what lies inside the cheeks: only the bag of the mouth, and the lower teeth
-    { const out = new Set(), bag = new Set(D.teethL); for (let t = 0; t < K.length; t++) for (let k = 0; k < 3; k++) (K[t] === 2 ? bag : out).add(T[t * 3 + k]); D.bag = [...bag].filter((i) => !out.has(i) && R[i * 3] > 14); }
+    { const out = new Set(), bag = new Set(D.teethL); for (let t = 0; t < K.length; t++) for (let k = 0; k < 3; k++) (K[t] === 2 ? bag : out).add(T[t * 3 + k]); D.bag = [...bag].filter((i) => !out.has(i) && R[i * 3] > 14); const tl = new Set(D.teethL); D.lining = [...bag].filter((i) => !out.has(i) && !tl.has(i)); }
     D.lipV = []; for (let i = 0; i < D.nb; i++) if (R[i * 3] < 27 && abs(R[i * 3 + 1] + 49) < 12 && R[i * 3 + 2] > 52) D.lipV.push(i); }
   return D;
 }
@@ -64,6 +64,16 @@ export const NECK = [1, 0.85];
 const RINGS = table([[1.565, 0.051, 0.05, 0.056, -0.004], [1.54, 0.0505, 0.05, 0.056, -0.004], [1.51, 0.051, 0.051, 0.056, -0.006], [1.49, 0.052, 0.052, 0.0575, -0.0085], [1.478, 0.0528, 0.0535, 0.0588, -0.009], [1.467, 0.0545, 0.0594, 0.06, -0.0105], [1.455, 0.055, 0.0632, 0.06, -0.0125], [1.44, 0.055, 0.0632, 0.06, -0.0125]]), rq = [];
 // how much of the ring there is at a height (z: at the back it begins higher up)
 const low = (y, z) => { const b = sstep(5, -45, z); return sstep(lerp(-88, -30, b), lerp(-124, -112, b), y); };
+// Seen from the side the middle of a face stands before the line from the brow to the chin, most of all
+// where the nose meets the upper lip. The stored heads fall back there. How much of what is missing goes
+// to a height (y, part of it, how far it reaches to the side):
+const MIDZ = table([[-82, 0, 24], [-72, 0.1, 24], [-62, 0.26, 23], [-54, 0.4, 22], [-46, 0.54, 21.5], [-38, 0.76, 21.5], [-30, 1, 22], [-24, 0.78, 24], [-15, 0.38, 26], [-6, 0.36, 21], [2, 0.42, 17], [10, 0.4, 12.5], [20, 0.29, 10], [30, 0.1, 10], [42, 0, 10]].reverse()), mz = [];
+function midface(P, want) {
+  const R = D.ref, at = (i) => [P[i * 3 + 1], P[i * 3 + 2]], a = at(D.mark.brow), b = at(D.mark.chin), c = at(D.mark.base), k = max(0, min(13, want - (c[1] - lerp(a[1], b[1], (a[0] - c[0]) / (a[0] - b[0])))));
+  for (let i = 0; i < D.nv * 3; i += 3) { const y = R[i + 1], z = R[i + 2]; if (z < 30 || y > 42 || y < -82) continue; MIDZ(y, mz); P[i + 2] += k * mz[1] * g(R[i], 0, mz[2]) * sstep(30, 58, z); }
+  // the inside of the cheeks keeps off the skin
+  for (const i of D.lining) if (R[i * 3 + 2] > 55) { P[i * 3 + 2] -= 0.35 + k * 0.1; P[i * 3] -= 0.4 * sstep(8, 20, R[i * 3]); }
+}
 export function headOf(f) {
   let H = MADE.get(f); if (H) return H;
   data();
@@ -73,6 +83,7 @@ export function headOf(f) {
     for (const [q, k] of [[0, 1 - fem], [1, fem]]) if (k) { for (const [r, v] of [['as', as], ['ca', ca], ['af', af]]) mixIn(P, r + q, v * k); mixIn(P, 'oldas' + q, old * k * as); mixIn(P, 'oldca' + q, old * k * (ca + af)); mixIn(P, 'child' + q, (S.child || 0) * k); }
     for (const n in S) if (!MIX[n]) mixIn(P, n, S[n]);
     if (f.seed && s) LOPSIDED.forEach((n, i) => mixIn(P, n, (rnd(seed * 3.7 + i * 11) - 0.5) * 0.2 * s));
+    midface(P, (W ? 4.2 : 4.6) * (f.child ? 0.8 : 1));
     return P;
   };
   const A = side(1), B = side(-1), R = D.ref, J = new Float32Array(D.N * 3); mixIn(J, 'xas:jaw', 1);
@@ -280,9 +291,9 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = V[j * (nx + 1) + i], b = V[j * (nx + 1) + i + 1], e = V[(j + 1) * (nx + 1) + i], f = V[(j + 1) * (nx + 1) + i + 1]; if (s > 0) M.T.push(a, e, b, b, e, f); else M.T.push(a, b, e, b, f, e); } }
     // ---- teeth, tongue, lashes
     const sheet = (L, both, f, back = 0) => { const is = ++M.nI, S2 = new Map(), v = (k) => { let i = S2.get(k); if (i === undefined) { i = M.vert({ p: add3(at(k), back), w: HW, part: Z.head, ...f(k, R[k * 3], R[k * 3 + 1], R[k * 3 + 2]) }, is); keep(i, k, s); S2.set(k, i); } return i; }; for (let t = 0; t < L.length; t += 3) { const a = v(L[t]), b = v(L[t + 1]), c = v(L[t + 2]); if (s > 0 || both) M.T.push(a, b, c); if (s < 0 || both) M.T.push(a, c, b); } };
-    sheet(D.teethU, 0, (k, x, y) => ({ n: [s * x * 0.022, 0.05, 0.9], uv: uv(...tile('teeth', 0.5 + s * x / 74, clamp01((-37 - y) / 11))), ao: lerp(0.8, 0.26, sstep(5, 24, x)) }), -0.0015);
+    sheet(D.teethU, 0, (k, x, y) => ({ n: [s * x * 0.022, 0.05, 0.9], uv: uv(...tile('teeth', 0.5 + s * x / 74, clamp01((-37 - y) / 11))), ao: lerp(0.8, 0.22, sstep(5, 22, x)) }), -0.0008);
     if (d === 2) {
-      sheet(D.teethL, 0, (k, x, y) => ({ n: [s * x * 0.022, 0.1, 0.9], uv: uv(...tile('teeth', 0.5 + s * x / 74, clamp01((y + 62) / 11))), ao: lerp(0.6, 0.24, sstep(6, 24, x)) }), -0.0015);
+      sheet(D.teethL, 0, (k, x, y) => ({ n: [s * x * 0.022, 0.1, 0.9], uv: uv(...tile('teeth', 0.5 + s * x / 74, clamp01((y + 62) / 11))), ao: lerp(0.6, 0.12, sstep(5, 18, x)) }), 0.0014);
       sheet(D.tongue, 0, (k, x, y, z) => ({ uv: uv(...tile('tongue', 0.5 + s * x / 40, 0.5)), ao: lerp(0.16, 0.5, sstep(34, 70, z)) }));
       sheet(D.lash, 1, (k, x, y, z) => { const c = D.nv * 3, dx = x - R[c], dy = y - R[c + 1], dz = z - R[c + 2], up = y > 19.2 + (x > 40 ? (x - 40) * -0.4 : 0), l = clamp01((hypot(dx, dy, dz) - D.lr[0]) / (D.lr[1] - D.lr[0])); return { n: [s * dx * 0.03, 0.3, 0.9], uv: uv(...tile(up ? 'lash' : 'lash2', clamp01((x - 17) / 28), 1 - l)), ao: 1 }; });
     }

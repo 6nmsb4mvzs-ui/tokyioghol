@@ -1,5 +1,17 @@
 # Tokyo Nights: development log
 
+## v0.40.0: faces from the side
+
+Seen from the side, the middle of the face was pushed in: the point where the nose meets the upper lip lay 3 to 9 mm behind the
+line from the brow to the chin. In real adults it lies a little in front of it. The brow of the men also stood out over a deep notch.
+
+- **Middle of the face.** `midface()` in `src/wear/head.js` measures how far that point is behind and brings it to about 2 mm in front.
+  The root and bridge of the nose, the area beside it and the lips go along by shares (`MIDZ`); lids, eyes, cheekbones and chin
+  stay where they are, so faces look the same from the front. Teenagers get a little less.
+- **Brow and forehead** stand back slightly (`browZ`, `foreZ` in `bones()`), and the tip of the nose hangs less.
+- **Teeth.** The lower ones stood 9 mm behind the lip, so one looked past them into a gap when somebody spoke at an angle. Both rows
+  now sit right behind the lips, the back teeth are darker, and the inside of the cheeks keeps off the skin.
+
 ## v0.39.0: calmer lids, faces that are not stretched
 
 The eyelids stood out and the faces looked pulled long. Measured against real adults, the heads were too narrow for their

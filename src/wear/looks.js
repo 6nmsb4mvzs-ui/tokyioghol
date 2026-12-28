@@ -13,8 +13,8 @@ export function bones(f) {
   // calm, even faces: the outline runs from the cheekbone to the chin without a dent, the mouth is closed.
   // Whoever is thin or fine in the jaw already gets less of it, children nearly nothing
   const kid = f.child ? 0.25 : 1, lean = kid * (1 - 0.85 * pos(num(s.hollow))), fine = kid * (1 - 1.6 * Math.min(0.5, neg(num(s.jaw)))), base = (o2) => { for (const q in o2) add(q, o2[q] * kid); };
-  if (W) { base({ headX: -0.14, tip: -0.32, noseX: -0.4, nose1: -0.45, nose3: -0.45, cheekBone: 0.1, browY: -0.2, lowV: -0.3, upV: -0.25, mouthZ: -0.3 }); add('square', -0.2 * fine); add('fat', -0.12 * lean); add('cheekVol', -0.12 * lean); }
-  else { base({ headX: 0.07, tip: -0.2, noseX: -0.35, nose1: -0.3, nose3: -0.45, flare: -0.35, browY: -0.3, browZ: 0.3, eyeH1: 0.12, eyeH2: 0.5, eyeH3: 0.22, lowV: -0.4, upV: -0.4, mouthZ: -0.5 }); add('square', -0.42 * fine); add('fat', -0.02 * lean); add('cheekVol', -0.1 * lean); }
+  if (W) { base({ headX: -0.14, tip: -0.18, noseX: -0.4, nose1: -0.45, nose3: -0.45, cheekBone: 0.1, browY: -0.2, foreZ: -0.2, lowV: -0.3, upV: -0.25, mouthZ: -0.3 }); add('square', -0.2 * fine); add('fat', -0.12 * lean); add('cheekVol', -0.12 * lean); }
+  else { base({ headX: 0.07, tip: -0.06, noseX: -0.35, nose1: -0.3, nose3: -0.45, flare: -0.35, browY: -0.3, browZ: 0.05, foreZ: -0.25, eyeH1: 0.12, eyeH2: 0.5, eyeH3: 0.22, lowV: -0.4, upV: -0.4, mouthZ: -0.5 }); add('square', -0.42 * fine); add('fat', -0.02 * lean); add('cheekVol', -0.1 * lean); }
   add('headY', num(s.long) * 0.2); add('rect', pos(num(s.long)) * 0.3); add('round', neg(num(s.long)) * 0.4); add('philtrum', num(s.long) * 0.2);
   add('eyeOut', 0.55 * kid - num(s.tilt) * 0.45); add('eyeX', num(s.eyeD) * 0.6); add('browA', num(s.tilt) * 0.2);
   add('cheekBone', num(s.cheek) * 0.45); add('cheekVol', num(s.hollow) * -0.35 + num(s.fat) * 0.5); add('fat', num(s.fat) * 0.55); add('cheekIn', num(s.hollow) * -0.25);
