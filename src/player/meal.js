@@ -9,11 +9,12 @@
 //
 // The dish itself (shop/serving.js) knows what is left on it.
 import * as THREE from 'three';
+import { pickWay, SIPS as HOW, BITES as BHOW, BITE_W } from './vary.js';
 import { clamp, lerp, sstep, placeHand, handFrame, armIK, chestFrame, SCALE, HIP_Y } from './ik.js';
 import { Dish, biteAxis } from '../shop/serving.js';
 import { LIPS } from './gear.js';
 
-const DUR = { take: 1.25, stow: 1.1, grab: 0.95, put: 0.9, sip: 1.95, bite: 1.7, dine: 2.7 };
+const DUR = { grab: 0.95, put: 0.9, sip: 2.15, bite: 1.8, dine: 2.7 };
 const ease = (t) => t * t * (3 - 2 * t);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _o = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _p2 = new THREE.Vector3(), _s2 = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _g = new THREE.Vector3(), _h = new THREE.Vector3();
@@ -64,7 +65,8 @@ export class Meal {
   uses(i) { const M = this.on; if (!M || (!M.held && !M.act && M.place === 'hand')) return false; if (M.way === 'dine') return M.done ? false : M.place === 'hand' ? true : i === 0; return (M.held || !!M.act) && i === M.h; }
   get lips() { return LIPS; }
   get mouthBusy() { const M = this.on, a = M && M.act; return !!a && (a.name === 'sip' || a.name === 'bite' || a.name === 'dine') && a.t > 0.3; }
-  start(M, name) { M.act = { name, t: 0, dur: DUR[name] * (name === 'dine' ? 0.92 + Math.random() * 0.25 : 1) }; if (name === 'take' || name === 'stow') this.I.say('zip'); }
+  start(M, name) { M.act = { name, t: 0, dur: DUR[name] * (name === 'dine' ? 0.92 + Math.random() * 0.25 : 1), v: 0 }; if (!this.A.fpNow) { if (name === 'sip') { M.act.v = this.sipV = pickWay([2, 1.2, 1.6, 1], this.sipV || 0); M.act.dur = HOW[M.act.v].dur; } else if (name === 'bite') { M.act.v = this.biteV = pickWay(BITE_W, this.biteV || 0); M.act.dur = BHOW[M.act.v].dur; } else if (name === 'dine') M.act.v = pickWay([2, 1.2, 1.2, 0.8]); } // (the backpack comes round for it: pack.js)
+    if (name === 'take' || name === 'stow') { const dine = M.way === 'dine', h = dine ? 1 : M.h, a = this.I.pack.begin(name, h, this.A.lastS || {}, { big: dine, carry: (Q) => (dine ? this.under(Q, this.A.lastS) : this.I.carryArm(Q, this.A.lastS, h)) }); M.act.dur = dine && name === 'take' ? a.end : a.free; M.act.grab = a.grab; } }
   // everything away at once; a glass from a table is put back on it
   stop(keep = false) {
     const M = this.on; if (!M) return; this.on = null; if (this.tools) for (const k in this.tools) this.tools[k].visible = false; if (this.bit) this.bit.visible = false; if (M.D && M.D.tools) M.D.tools.visible = true;
@@ -90,8 +92,8 @@ export class Meal {
     }
     const t0 = a.t; a.t += dt; const at = (x) => t0 < x && a.t >= x, t = a.t, I = this.I;
     switch (a.name) {
-      case 'take': if (at(0.5)) { M.vis = true; M.held = true; } break;
-      case 'stow': if (at(0.55)) M.vis = false; break;
+      case 'take': if (at(a.grab)) { M.vis = true; M.held = true; } break;
+      case 'stow': if (at(a.grab)) M.vis = false; break;
       case 'grab': if (at(0.45)) { M.held = true; M.sips = 0; if (!M.hand) this.lift(M); else if (M.way === 'hand') { M.hand.root.visible = true; M.hand.setLeft(this.piece(M)); } if (M.many > 1) this.plate(M, Math.ceil(M.left / M.per) - 1); if (M.way === 'cup') I.say('glass'); } break;
       case 'put': if (at(0.5)) { M.held = false; this.stand(M, (M.hand || M.D).root); I.say('glass'); } break;
       case 'sip': if (at(0.7) || at(1.12)) I.say('gulp'); if (at(0.8)) this.dose(M); if (at(1.2)) { M.left--; M.sips = (M.sips || 0) + 1; (M.hand || M.D).setLeft(M.left / M.n); } break;
@@ -150,16 +152,16 @@ export class Meal {
     if (!a && !M.held) return; const h = M.h, sd = h ? 1 : -1, t = a ? a.t : 0, name = a ? a.name : 'hold', mv = this.A.locoW, car = (Q) => I.carryArm(Q, s, h), top = this.topOf(M);
     const reach = (Q) => { _b.copy(M.at); _b.y += M.way === 'cup' ? M.tall * this.lowOf(M) : 0.03; this.c.root.worldToLocal(_b); this.gripOf(M, sd, _o); _o.z = 0.012; placeHand(Q, h, _o, _b.x, _b.y, _b.z, [0.9, -0.5, -0.4], [-1, 0, 0.1], 0, 0, 0); };
     const mouth = (tilt, dy = 0) => (Q) => { I.mouth(Q, s, _c); if (M.way === 'hand') { const q = this.held(M, sd, 1); _g.sub(_h).applyQuaternion(q).divideScalar(SCALE); this.gripOf(M, sd, _o); placeHand(Q, h, _o, _c.x + _g.x, _c.y + _g.y, _c.z + _g.z - 0.006, [0.9, -0.55, 0.35], [-1, 0.1, 0.05], 0, tilt, 0); return; } this.gripOf(M, sd, _o); _o.z += top; placeHand(Q, h, _o, _c.x, _c.y - 0.004 + dy, _c.z + (M.way === 'cup' ? 0.008 + Math.min(M.r, 0.045) * 0.8 : 0.018), [0.9, -0.25, 0.45], [-1, 0, 0.25], 0, tilt, 0); };
-    if (name === 'take' || name === 'stow') { I.pocketPose(P, h, name === 'take' ? t : 1.1 - t * 1.0, car); return; }
+    if (name === 'take' || name === 'stow') return;
     if (name === 'grab') { const lean = Math.sin(Math.PI * clamp(t / 0.95, 0, 1)); P.sx += M.lean ? M.lean * lean : 0.1 * lean; P.nx += 0.1 * lean; if (t < 0.42) I.blendTo(P, h, reach, t / 0.42); else if (t < 0.52) reach(P); else I.between(P, h, reach, car, (t - 0.52) / 0.43); return; }
     if (name === 'put') { const lean = Math.sin(Math.PI * clamp(t / 0.9, 0, 1)); P.sx += M.lean ? M.lean * lean : 0.1 * lean; if (t < 0.46) I.between(P, h, car, reach, t / 0.46); else if (t < 0.54) reach(P); else I.blendTo(P, h, reach, 1 - (t - 0.54) / 0.36); return; }
     if (name === 'sip') {
-      const e = 1 - M.left / M.n, up = sstep(0, 0.42, t) * (1 - sstep(1.5, 1.95, t)), tilt = (lerp(0.12, 0.45 + e * 0.75, sstep(0.4, 0.9, t)) * (1 - sstep(1.35, 1.6, t)) + 0.12);
-      I.between(P, h, car, mouth(tilt), up); const back = sstep(0.45, 0.85, t) * (1 - sstep(1.35, 1.65, t)); P.ex -= (0.1 + e * 0.2) * back; P.nx -= 0.07 * back; P.cx -= 0.03 * back; return;
+      const e = 1 - M.left / M.n, V = HOW[a.v], E = V.end, up = sstep(0, 0.58, t) * (1 - sstep(E + 0.12, E + 0.8, t)), tilt = (lerp(0.12, 0.45 + e * 0.75, sstep(0.4, 0.9, t)) * (1 - sstep(E, E + 0.25, t)) + 0.12);
+      I.between(P, h, car, mouth(tilt), up); const back = sstep(0.45, 0.85, t) * (1 - sstep(E, E + 0.3, t)) * lerp(1, V.back, 0.6), y = V.yaw * sstep(0.6, 1.1, t) * (1 - sstep(V.dur - 0.4, V.dur, t)), lk = V.look ? sstep(E + 0.35, E + 0.7, t) * (1 - sstep(V.dur - 0.35, V.dur, t)) : 0; P.ey += y * 0.6; P.ny += y * 0.4; P.nx += 0.14 * lk; P.ex += 0.18 * lk; P.ex -= (0.1 + e * 0.2) * back; P.nx -= 0.07 * back; P.cx -= 0.03 * back; return;
     }
     if (name === 'bite') {
-      const up = sstep(0, 0.35, t) * (1 - sstep(0.55, 0.95, t)); I.between(P, h, car, mouth(-0.15), up);
-      P.nx += 0.07 * sstep(0.2, 0.42, t) * (1 - sstep(0.45, 0.6, t)); const chew = sstep(0.55, 0.7, t) * (1 - sstep(1.4, 1.65, t)); P.ex += Math.sin(t * 11) * 0.018 * chew; return;
+      const up = sstep(0, 0.45, t) * (1 - sstep(0.55, 1.12, t)); I.between(P, h, car, mouth(-0.15), up);
+      const V = BHOW[a.v], over = V.down * sstep(0.05, 0.4, t) * (1 - sstep(1.2, 1.6, t)), y = V.yaw * sstep(0.7, 1.15, t) * (1 - sstep(V.dur - 0.4, V.dur, t)); P.nx += 0.07 * V.lean * sstep(0.2, 0.42, t) * (1 - sstep(0.45, 0.6, t)) + over * 0.5; P.sx += over; P.ey += y * 0.6; P.ny += y * 0.4; const chew = sstep(0.55, 0.7, t) * (1 - sstep(V.dur - 0.3, V.dur - 0.05, t)); P.ex += Math.sin(t * 11) * 0.018 * chew; return;
     }
     I.blendTo(P, h, car, s.posed ? 1 : 1 - mv * 0.5 - this.A.runK * 0.25);
   }
@@ -167,8 +169,7 @@ export class Meal {
   poseDine(P, s, M, a) {
     const I = this.I, by = M.it.by, box = M.place === 'hand', t = a ? a.t : 0;
     if (a && (a.name === 'take' || a.name === 'stow')) {
-      // the box is brought round with one hand, the other takes hold of it
-      const under = (Q) => this.under(Q, s); I.pocketPose(P, 1, a.name === 'take' ? t : 1.1 - t, under); return;
+      return;
     }
     if (M.done) { if (box) this.under(P, s); return; }
     if (!a && M.first === undefined && !box) return; M.first = 1;
@@ -181,6 +182,8 @@ export class Meal {
       if (u < 0.55) I.between(P, 0, over, at(0.012), u / 0.55); else if (u < 0.88) at(0.012 - 0.012 * Math.sin((u - 0.55) / 0.33 * Math.PI))(P); else if (u < 1.45) I.between(P, 0, at(0), mouth, (u - 0.88) / 0.57); else if (u < 1.66) mouth(P); else I.between(P, 0, mouth, over, (u - 1.66) / 0.75);
       // towards it with the head, then chewing
       const in_ = sstep(1.05, 1.45, u) * (1 - sstep(1.62, 1.9, u)); P.nx += 0.1 * in_; P.ex += 0.05 * in_; P.sx += 0.05 * in_; const chew = sstep(1.7, 1.85, u) * (1 - sstep(2.5, 2.7, u)); P.ex += Math.sin(t * 11) * 0.016 * chew;
+      // (straight on, looking up to one side or the other, sitting back a little)
+      { const y = [0, 0.34, -0.3, 0.06][a.v || 0] * chew; P.ey += y * 0.6; P.ny += y * 0.4; if (a.v) P.ex -= 0.05 * chew; if (a.v === 3) { P.sx -= 0.05 * chew; P.cx -= 0.03 * chew; } }
     }
   }
   // the hand under a box

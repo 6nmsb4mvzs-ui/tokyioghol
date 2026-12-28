@@ -3,11 +3,13 @@
 // from the jeans pocket, smoking with drags and exhaled smoke, flicked away or stubbed out).
 // Arm 1 (+X hand) holds the umbrella; arm 0 (-X hand) the phone or the cigarette.
 import * as THREE from 'three';
+import { Shift, pickWay } from './vary.js';
 import {
-  clamp, lerp, sstep, damp, env, ANKLE, Arm, armIK, armIKRoot, placeHand, chestPoint, bez, hipFrame, headFrame, handFrame,
+  clamp, lerp, sstep, damp, env, ANKLE, Arm, armIK, armIKRoot, placeHand, bez, hipFrame, headFrame, handFrame, armFK
 } from './ik.js';
 import { headPoint, FEAT } from '../wear/body.js';
 import { SUB } from '../subs/defs.js';
+import { BAGP } from './kit.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
 const T_DRAW = 1.55, T_CLOSE = 1.5, T_LIGHT = 4.4;
@@ -24,7 +26,6 @@ const FLAME_HAND = new THREE.Vector3(0.016, -0.075, 0.068);
 const PALM_HAND = new THREE.Vector3(0.0, -0.075, 0.0);
 const BAG_POCKET_L = new THREE.Vector3(-0.172, 0.02, -0.195);   // chest space (rest model y 1.24)
 const UMB_HAND = new THREE.Matrix4();
-const IDENT = new THREE.Matrix4();
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1);
@@ -45,6 +46,8 @@ export class Gear {
     // (kind: null for an ordinary cigarette, else what is smoked: 'kretek', 'joint')
     this.sm = { state: 'off', t: 0, anchor: 'none', burn: 1, heat: 0, drag: -1, dragIn: 6, flickIn: 14, wisp: 0, puff: 0, exhale: 0, stub: null, pack: false, lighter: false, flame: false, kind: null };
     this.arm0 = new Arm(); this.arm1 = new Arm(); this.armT = new Arm();
+    // the ways the phone, the cigarette and the umbrella are held (vary.js); the last breath out; eyes up from the phone now and then
+    this.pw = new Shift([2, 2, 1.2], 7, 16); this.sw = new Shift([2, 1.5, 1.2], 7, 17); this.uw = new Shift([2, 1.4, 1], 9, 22, 1.4); this.dragV = 0; this.glance = 0; this.glT = 4;
     this.mouthW = new THREE.Vector3();
     this.lipsRoot = new THREE.Vector3(); this._hq = new THREE.Quaternion();
   }
@@ -75,9 +78,13 @@ export class Gear {
       U.k = 1 - sstep(0, 0.3, t); U.o = 1 - sstep(0.25, 0.55, t); U.e = 1 - sstep(0.5, 0.75, t);
       U.anchorW = 1 - sstep(1.05, 1.2, t); U.w = 1 - sstep(1.15, 1.5, t);
     } else { U.o = 0; U.e = 0; U.k = 0; U.anchorW = 0; U.w = 0; }
+    const alone = (i) => !(i && this.umbBusy) && !(i && this.A.board.active) && !(this.A.items && (this.A.items.usesArm(i) || this.A.items.pack.on));
+    if (U.state === 'open') this.uw.update(dt, (v) => v !== 1 || s.speed < 2.4);
     // phone carry
     const H = this.ph;
     H.t += dt;
+    if (H.state === 'on') { this.pw.update(dt, (v) => !s.fp && (v !== 1 || (s.speed < 2.4 && alone(1)))); if ((this.glT -= dt) < 0) this.glT = 3 + Math.random() * 6; }
+    this.glance = damp(this.glance, H.state === 'on' && !s.fp && this.glT < (s.speed > 0.4 ? 1.7 : 1.1) ? 1 : 0, 6, dt);
     if (H.state === 'out') { H.out += dt; if (H.out > 0.8) { H.state = 'off'; H.t = 0; } }
     // smoking
     const S = this.sm;
@@ -85,8 +92,9 @@ export class Gear {
     // the first draw while lighting it, then each drag: a dose of what it is
     if (S.state === 'light' && S.t >= T_LIGHT) { S.state = 'smoke'; S.t = 0; S.dragIn = 4 + Math.random() * 3; this.drawn(); }
     if (S.state === 'smoke') {
-      if (S.drag >= 0) { const d0 = S.drag; S.drag += dt; if (d0 < 1.0 && S.drag >= 1.0) this.drawn(); if (S.drag > 2.0) { S.drag = -1; S.dragIn = 5 + Math.random() * 4; } }
+      if (S.drag >= 0) { const d0 = S.drag; S.drag += dt; if (d0 === 0) this.dragV = pickWay([1.6, 1.4, 1.2, 1], this.dragV); if (d0 < 1.0 && S.drag >= 1.0) this.drawn(); if (S.drag > 2.0) { S.drag = -1; S.dragIn = 5 + Math.random() * 4; } }
       else { S.dragIn -= dt; if (S.dragIn < 0) { if (this.A.items && this.A.items.mouthBusy) S.dragIn = 0.4; else S.drag = 0; } }
+      if (S.drag < 0) this.sw.update(dt, (v) => !s.fp && (v !== 2 || (s.speed < 0.3 && alone(1))));
       S.flickIn -= dt;
       S.burn -= dt / 80 + (S.drag > 0.55 && S.drag < 1.4 ? dt / 30 : 0);
       if (S.burn < 0.14) this.stopSmoke(s);
@@ -140,7 +148,8 @@ export class Gear {
     // through her own eyes the phone is held up a little higher and nearer the middle, where
     // the eyes can read it without the head bowed right down
     const t = this.A.t, sc = Math.sin(t * 7) * 0.006, pa = Math.sin(t * 0.7) * 0.01, f = this.A.fpW;
-    armIK(P.arm[0], -1, 0.04 + pa + 0.06 * f, sc + 0.07 * f, 0.27 + 0.03 * f, 1, -0.6, -0.4, 0, -0.1, 0.1, [0.15, 1, -0.4]);
+    // (1: in both hands, 2: lower and nearer, the elbow at the side)
+    this.pw.arm(P, 0, (Q, v) => armIK(Q.arm[0], -1, [0.04, 0.032, 0.1][v] + pa + 0.06 * f, [0, -0.045, -0.085][v] + sc + 0.07 * f, [0.27, 0.275, 0.235][v] + 0.03 * f, 1, -0.6, -0.4, 0, -0.1, 0.1, [0.15, 1, -0.4]));
   }
   // blend arm 0 between "hand in the pocket" (k = 0) and the use pose (k = 1)
   phoneBlend(P, k, useFn) {
@@ -157,12 +166,13 @@ export class Gear {
 
   umbHoldArm(P) {
     const f = this.A.fpW, runK = this.A.runK;
-    armIK(P.arm[1], 1, lerp(0.075, 0.17, f), lerp(0.01, 0.06, f) + runK * 0.03, lerp(0.25, 0.3, f), 0.8, -0.65, -0.2, 0, -0.05, 0.0, [-1, 0, 0.1]);
+    // (the shaft goes up beside the head, not through it)
+    armIK(P.arm[1], 1, lerp(this.uw.num((v) => [0.12, 0.165, 0.11][v]), 0.17, f), lerp(this.uw.num((v) => [0.01, -0.02, 0.02][v]), 0.06, f) + runK * 0.03, lerp(this.uw.num((v) => [0.25, 0.2, 0.26][v]), 0.3, f), 0.8, -0.65, -0.2, 0, -0.05, 0.0, [-1, 0, 0.1]);
   }
   umbFrontArm(P) { armIK(P.arm[1], 1, 0.17, -0.16, 0.27, 0.8, -0.7, -0.2, 0, 0.1, 0, [-1, 0.1, 0.15]); }
   umbPocketArm(P, k) {
-    chestPoint(P, this.c.stow.umb, _p.set(0, 0, 0), _b);
-    placeHand(P, 1, this.c.umb.userData.grip, _b.x, _b.y + 0.01, _b.z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0);
+    const q = this.A.items.pack; q.setBag(P); _b.setFromMatrixPosition(this.c.stowB.umb).applyQuaternion(q.Bq).add(q.Bp);
+    placeHand(P, 1, this.c.umb.userData.grip, _b.x, _b.y + 0.01, _b.z, [1, 0.45, -0.75], [-1, 0, 0], 0, -0.1, 0);
   }
 
   pose(P, s) {
@@ -181,7 +191,7 @@ export class Gear {
         else if (t < 0.7) this.umbFrontArm(P);
         else this.blendArm(P, 1, (Q) => this.umbFrontArm(Q), (Q) => this.umbPocketArm(Q), sstep(0.7, 1.1, t));
       }
-      if (U.state === 'draw' && t < 0.6 || U.state === 'close' && t > 0.8) { const lk = Math.sin(Math.PI * clamp(U.state === 'draw' ? t / 0.6 : (t - 0.8) / 0.5, 0, 1)); P.ny += 0.25 * lk; P.ey += 0.2 * lk; P.cy += 0.08 * lk; }
+      // (the body turns to the pocket with the hand: pack.js)
       // fade in/out against what the arm was doing
       this.arm1.copy(P.arm[1]); P.arm[1].copy(this.armT).blend(this.arm1, U.w);
     }
@@ -193,7 +203,9 @@ export class Gear {
       this.armT.copy(P.arm[0]);
       this.phoneBlend(P, tm.k, (Q) => this.phoneUseArm(Q));
       this.arm1.copy(P.arm[0]); P.arm[0].copy(this.armT).blend(this.arm1, w);
-      const hd = w * tm.k;
+      const two = w * tm.k * this.pw.num((v) => (v === 1 ? 1 : 0));
+      if (two > 0.01) { const t = A.t, th = Math.sin(t * 9) * 0.004 * (1 - this.glance); this.arm0.copy(P.arm[1]); armIK(P.arm[1], 1, 0.052 - Math.sin(t * 0.7) * 0.01, -0.055 + th, 0.268, 1, -0.6, -0.4, 0, -0.1, 0.1, [0.15, 1, -0.4]); P.arm[1].g = 0.42; this.arm1.copy(P.arm[1]); P.arm[1].copy(this.arm0).blend(this.arm1, two); }
+      const hd = w * tm.k * (1 - 0.85 * this.glance);
       P.nx += 0.18 * hd; P.ex += 0.25 * hd; P.ey += 0.08 * hd; P.ez += 0.06 * hd; P.cx += 0.03 * hd;
       this.phoneVis = Math.max(this.phoneVis, tm.vis);
     }
@@ -204,17 +216,18 @@ export class Gear {
 
   smokeHoldArm(P) {
     const t = this.A.t, br = Math.sin(t * 0.9) * 0.01;
-    armIK(P.arm[0], -1, 0.2, -0.02 + br, 0.12, 1, -0.7, -0.3, 0, 0.15, 0.1, [-0.5, 0, -0.8]);
+    // up beside the chest; down at the side; the elbow resting in the other hand
+    this.sw.arm(P, 0, (Q, v) => { if (v === 1) armFK(Q.arm[0], -1, 0.02 + br, 0.13, 0.24, -0.35, -0.05, 0.05); else if (v === 2) armIK(Q.arm[0], -1, 0.13, 0.075 + br, 0.2, 0.5, -1, 0.1, 0, 0.15, 0.1, [0.3, 0, -0.9]); else armIK(Q.arm[0], -1, 0.17, -0.03 + br, 0.17, 0.7, -1, -0.35, 0, 0.15, 0.1, [-0.5, 0, -0.8]); });
   }
   smokeLowArm(P) { armIK(P.arm[0], -1, 0.2, -0.32, 0.2, 1, -0.6, -0.2, 0, 0.1, 0, [-0.4, 0.2, -0.6]); }
   mouthArm(P, off, dy = 0, dz = 0) {
     headFrame(P, _p, _q);
     const L = this.lipsRoot.copy(LIPS).applyQuaternion(_q).add(_p);
-    placeHand(P, 0, off, L.x, L.y + dy, L.z + dz, [1, -0.4, -0.3], [0.2, 0.1, -1], 0, 0.1, 0);
+    placeHand(P, 0, off, L.x, L.y + dy, L.z + dz, [0.85, -0.95, 0], [0.2, 0.1, -1], 0, 0.1, 0);
   }
   bagPocketArm(P) {
-    chestPoint(P, IDENT, BAG_POCKET_L, _b);
-    placeHand(P, 0, PALM_HAND, _b.x, _b.y, _b.z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0);
+    const q = this.A.items.pack; q.setBag(P); q.pt(BAG_POCKET_L.x, BAG_POCKET_L.y - BAGP[1], BAG_POCKET_L.z - BAGP[2], _b); _b.y += Math.sin(this.sm.t * 14) * 0.006;
+    placeHand(P, 0, PALM_HAND, _b.x, _b.y, _b.z, [1, 0.45, -0.75], [-1, 0, 0], 0, -0.1, 0);
   }
   // cigarette tip in root space while it sits in the mouth
   tipRoot(P, out) {
@@ -268,7 +281,9 @@ export class Gear {
       // an ash flick now and then
       if (d < 0 && S.flickIn < 0.5) { const f = Math.max(0, Math.sin((0.5 - S.flickIn) * 25)) * sstep(0.5, 0.4, S.flickIn) * sstep(0, 0.1, S.flickIn); P.arm[0].hand.multiply(_q.setFromAxisAngle(_a.set(0, 0, 1), f * 0.25)); if (S.flickIn < 0) S.flickIn = 12 + Math.random() * 10; }
       // exhale: chin up a little
-      if (d > 1.4) { const k = Math.sin(Math.PI * sstep(1.4, 2.0, d)); P.ex -= 0.12 * k; P.nx -= 0.04 * k; }
+      // (up, to the side, past the shoulder, down)
+      if (d > 1.4) { const k = Math.sin(Math.PI * sstep(1.4, 2.0, d)), v = this.dragV, y = [0, 0.38, -0.34, 0.08][v], x = [1.3, 0.35, 0.3, -0.7][v]; P.ex -= 0.12 * x * k; P.nx -= 0.04 * x * k; P.ey += y * 0.6 * k; P.ny += y * 0.4 * k; }
+      { const w2 = this.sw.num((v) => (v === 2 ? 1 : 0)); if (w2 > 0.01 && cupFree && !s.fp) { this.arm0.copy(P.arm[1]); armIK(P.arm[1], 1, -0.075, -0.115, 0.15, 1, -0.6, 0, 0, 0, 0, [-0.1, 0.5, -0.9]); P.arm[1].g = 0.35; this.arm1.copy(P.arm[1]); P.arm[1].copy(this.arm0).blend(this.arm1, w2); } }
       if (d >= 0 && d < 1.5) { const k = Math.sin(Math.PI * sstep(0, 1.5, d)); P.nx += 0.04 * k; }
     } else if (S.state === 'flick') {
       // wind up and flick it away
@@ -320,7 +335,8 @@ export class Gear {
       if (U.k > 0.001) {
         // upright: the shaft from the fist towards a point over the head
         const grip = hand.localToWorld(_p1.copy(umb.userData.grip));
-        const top = _p2.set(0, 2.05, -0.03 + this.A.speedS * 0.03 + this.A.fpW * 0.22).applyMatrix4(c.root.matrixWorld);
+        const lx = this.A.fpNow ? 0 : this.uw.num((v) => [0.13, 0.2, 0.12][v]), lz = this.A.fpNow ? 0 : this.uw.num((v) => [0.1, -0.05, 0.2][v]);      // (against the shoulder; a little into the rain)
+        const top = _p2.set(lx, 2.05, -0.03 + lz + this.A.speedS * 0.03 + this.A.fpW * 0.22).applyMatrix4(c.root.matrixWorld);
         const want = _q1.setFromUnitVectors(UP, top.sub(grip).normalize());
         _m2.decompose(_p, _q, _s); _q.slerp(want, U.k);
         _m2.compose(_p, _q, _s);

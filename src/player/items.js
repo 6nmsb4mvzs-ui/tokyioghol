@@ -8,22 +8,24 @@
 // when the umbrella is stowed, else the -X one), and only where they make sense: a sip while
 // walking, but a bite only standing still or sitting, nothing while running or skating.
 import * as THREE from 'three';
-import { clamp, lerp, sstep, armIK, armFK, armIKRoot, placeHand, chestPoint, headFrame, neckFrame, handFrame, HIP_Y, Arm } from './ik.js';
+import { clamp, lerp, sstep, armIK, armFK, armIKRoot, placeHand, headFrame, neckFrame, handFrame, HIP_Y, Arm, chestFrame } from './ik.js';
 import { LIPS } from './gear.js';
 import { buildItemProps, DRINKS, FOODS, drinkNamed, foodNamed } from './itemprops.js';
 import { SubUse } from './subuse.js';
 import { Meal } from './meal.js';
 import { Inspect } from './inspect.js';
+import { Pack } from './pack.js';
+import { Shift, pickWay, SIPS, SIP_W, BITES, BITE_W } from './vary.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
 // durations of the actions (seconds)
-const DUR = { take: 1.25, stow: 1.1, open: 1.0, cap: 1.15, thumb: 0.65, unwrap: 1.75, sip: 1.95, bite: 1.7, crush: 0.8, recap: 0.75, toss: 0.85, check: 2.4, hpOn: 1.1, hpOff: 1.0, vend: 3.4 };
-const IDENT = new THREE.Matrix4();
+const DUR = { open: 1.0, cap: 1.15, thumb: 0.65, unwrap: 1.75, sip: 2.15, bite: 1.8, crush: 0.8, recap: 0.75, toss: 0.85, hpOn: 1.1, hpOff: 1.0, vend: 3.4 };
 // the headphones on the head (head bone space) and round the neck (neck bone space)
 const HP_HEAD = new THREE.Matrix4().compose(new THREE.Vector3(0, 0.072, -0.012), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
 const HP_NECK = new THREE.Matrix4().compose(new THREE.Vector3(0, -0.035, 0.03), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.95), new THREE.Vector3(1, 1, 1));
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), _qa = new THREE.Quaternion(), QI = new THREE.Quaternion();
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _p2 = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _m3 = new THREE.Matrix4();
 // grip points in hand space for the -X (sd -1) or +X (sd +1) hand: the palm side is -sd X
@@ -31,8 +33,6 @@ const fist = (sd, o) => o.set(-sd * 0.026, -0.078, 0.012);
 const pinch = (sd, o) => o.set(-sd * 0.036, -0.09, 0.026);
 const tip = (sd, o) => o.set(-sd * 0.01, -0.125, 0.022);
 const palmPt = (sd, o) => o.set(-sd * 0.012, -0.072, 0.004);
-// the backpack's side pocket on the hand's side, chest space
-const pocket = (sd, o) => o.set(sd * 0.172, 0.02, -0.195);
 // where a held item's origin sits in the hand: drinks in the fist, food pinched at its bottom,
 // the substances' small packs pinched (subuse.js)
 const grip = (H, sd, o) => {
@@ -58,6 +58,10 @@ export class Items {
     this.wrapVis = false;
     this.sounds = [];         // { type } for the audio: can-open, cap, gulp, bite, wrapper, crush, zip, phones, coin, beep, toss
     this.arm0 = new Arm(); this.arm1 = new Arm(); this.armB = new Arm(); this.armO = new Arm();
+    // the backpack: how things are got out of it and put back (pack.js)
+    this.pack = new Pack(A);
+    // where a held thing is carried (carryArm); how the last sip and the last bite went
+    this.cw = new Shift([2, 1.4, 1.2, 1.2], 7, 17); this.sipV = 0; this.biteV = 0;
     // the substances in the bag, and the motions for taking them
     this.sub = new SubUse(this);
     // what was bought to eat and drink (meal.js): at a table or out of the bag
@@ -70,7 +74,7 @@ export class Items {
   get mouthBusy() { const q = this.seq; if (this.meal.mouthBusy) return true; return !!q && ((q.name === 'sip' && q.t > 0.3 && q.t < q.dur - 0.3) || (q.name === 'bite' && q.t > 0.25 && q.t < 0.7) || (q.name === 'sub' && q.t > q.mouth[0] && q.t < q.mouth[1])); }
   // arm i holds something, or the action under way needs it
   usesArm(i) {
-    if (this.meal.uses(i) || this.look.uses(i)) return true;
+    if (this.pack.uses(i) || this.meal.uses(i) || this.look.uses(i)) return true;
     if (this.held && this.held.h === i) return true;
     const q = this.seq;
     return !!q && (q.h === i || (q.two && q.oh === i));
@@ -182,7 +186,9 @@ export class Items {
     const oh = 1 - h;
     const two = (name === 'open' || name === 'cap' || name === 'unwrap' || name === 'crush' || name === 'recap' || name === 'check') && !this.gearArm(oh) && !(H && H.h === oh);
     this.seq = Object.assign({ name, t: 0, dur: DUR[name], h, oh, two, ev: 0 }, extra || {});
-    if (name === 'take' || name === 'stow' || name === 'check') this.say('zip');
+    if (name === 'sip') { const v = (this.sipV = this.A.fpNow ? 0 : pickWay(SIP_W, this.sipV)); this.seq.v = v; this.seq.dur = SIPS[v].dur; } else if (name === 'bite') { const v = (this.biteV = this.A.fpNow ? 0 : pickWay(BITE_W, this.biteV)); this.seq.v = v; this.seq.dur = BITES[v].dur; }
+    // out of the backpack or into it: the whole body does it, this hand's part of it is over at `free`
+    if (name === 'take' || name === 'stow' || name === 'check') { const a = this.pack.begin(name, h, this.A.lastS || {}, { carry: H ? (Q) => this.carryArm(Q, this.A.lastS, h) : null }); this.seq.dur = name === 'check' ? a.end : a.free; this.seq.grab = a.grab; this.seq.two = false; }
     return null;
   }
   // a drink from a vending machine: coins, button, the can drops, crouch to the tray (targets in
@@ -203,7 +209,7 @@ export class Items {
   }
   // everything back in the bag at once (getting into a car, falling in the water)
   stowNow() {
-    this.meal.stop(); this.look.stop();
+    this.meal.stop(); this.look.stop(); this.pack.drop();
     const H = this.held;
     if (H && !H.empty && H.left > 0) this.toBag(H);
     if (H) H.mesh.visible = false;
@@ -218,8 +224,9 @@ export class Items {
 
   // ------------------------------------------------------------ state
   update(s, dt) {
-    this.meal.update(s, dt); this.look.update(s, dt);
+    this.pack.update(s, dt); this.meal.update(s, dt); this.look.update(s, dt);
     const q = this.seq, H = this.held;
+    if (H && !q) this.cw.update(dt, (v) => v !== 3 || (H.kind === 'drink' && !this.gearArm(1 - H.h) && s.speed < 0.3));
     // headphones: weight between neck (0) and ears (1)
     if (q && (q.name === 'hpOn' || q.name === 'hpOff')) {
       const k = sstep(0.32, 0.78, q.t);
@@ -234,18 +241,18 @@ export class Items {
       return;
     }
     // moving off cancels the actions that need her to stand still
-    if ((q.name === 'vend' && q.t < 2.2 || q.name === 'check') && s.speed > 0.6) { this.seq = null; return; }
+    if (q.name === 'vend' && q.t < 2.2 && s.speed > 0.6) { this.seq = null; return; }
     if (q.name === 'bite' && s.speed > 0.6 && q.t < 0.3) { this.seq = null; return; }
     const t0 = q.t;
     q.t += dt;
     const at = (x) => t0 < x && q.t >= x;
     switch (q.name) {
-      case 'take': if (at(0.5)) H.vis = true; break;
+      case 'take': if (at(q.grab)) H.vis = true; break;
       case 'open': case 'thumb': if (at(q.name === 'open' ? 0.55 : 0.3)) { H.open = true; this.say('can-open'); } break;
       case 'cap': if (at(0.35) || at(0.6)) this.say('cap'); if (at(0.8)) H.open = true; break;
       case 'recap': if (at(0.35)) this.say('cap'); break;
       case 'sip':
-        if (at(0.7) || at(1.12)) this.say('gulp');
+        if (at(0.7) || at(1.12) || (q.v === 1 && at(1.55))) this.say('gulp');
         if (at(1.2)) { H.left--; if (H.def.type === 'bottle') H.mesh.userData.setFill(H.left / H.full); }
         break;
       case 'unwrap':
@@ -265,7 +272,7 @@ export class Items {
         if (q.t > 0.6 && q.t < 1.5 && Math.floor(q.t * 4.5) !== Math.floor(t0 * 4.5)) this.say('chew');
         break;
       case 'crush': if (at(0.35)) { this.say('crush'); H.mesh.userData.body.scale.set(1.12, 0.8, 0.5); } break;
-      case 'stow': if (at(0.55)) { if (!H.empty && H.left > 0) this.toBag(H); H.vis = false; } break;
+      case 'stow': if (at(q.grab)) { if (!H.empty && H.left > 0) this.toBag(H); H.vis = false; } break;
       case 'toss':
         if (at(0.36)) {
           // let go: the empty flies to the bin
@@ -316,14 +323,22 @@ export class Items {
   carryArm(P, s, h) {
     const sd = h ? 1 : -1;
     if (s.fp) armIK(P.arm[h], sd, 0.13, -0.17, 0.27, 0.8, -0.65, -0.25, 0, 0, 0, [-1, 0, 0]);
-    else armIK(P.arm[h], sd, 0.13, -0.24, 0.21, 0.8, -0.65, -0.25, 0, 0, 0, [-1, 0, 0]);
+    // (3: in both hands before the belly, see pose)
+    else this.cw.arm(P, h, (Q, v) => armIK(Q.arm[h], sd, [0.13, 0.19, 0.1, 0.045][v], [-0.24, -0.27, -0.12, -0.2][v], [0.21, 0.155, 0.2, 0.23][v], 0.8, -0.65, -0.25, 0, 0, 0, [-1, 0, 0]));
+    if (this.held && this.held.kind === 'drink') this.level(P, h);
+  }
+  // the wrist keeps what is in the hand upright (its long way is the hand's z)
+  level(P, h) {
+    handFrame(P, h, _p, _q); _a.set(0, 0, 1).applyQuaternion(_q); const an = Math.acos(clamp(_a.y, -1, 1)); if (an < 0.03) return;
+    _q2.setFromUnitVectors(_a, UP); _q2.slerp(QI, 1 - Math.min(0.9, 0.62 / an));
+    const c = chestFrame(P); _qa.copy(c.q).multiply(P.arm[h].up).multiply(P.arm[h].lo).invert(); handFrame(P, h, _p, _q); P.arm[h].hand.copy(_qa).multiply(_q2).multiply(_q);
   }
   // the hand with the item's top (or its bitten corner) at the mouth; tilt tips it up
   mouthArm(P, s, h, top, tilt) {
     const sd = h ? 1 : -1;
     this.mouth(P, s, _c);
     grip(this.held, sd, _o); _o.z += top;
-    placeHand(P, h, _o, _c.x, _c.y - 0.004, _c.z + 0.012, [0.9, -0.25, 0.45], [-1, 0, 0.25], 0, tilt, 0);
+    placeHand(P, h, _o, _c.x, _c.y - 0.004, _c.z + 0.012, s.fp ? [0.9, -0.25, 0.45] : [0.85, -0.7, 0.35], [-1, 0, 0.25], 0, tilt, 0);
   }
   // blend arm i from what it is now (a) to what fn poses (b) by k
   blendTo(P, i, fn, k) {
@@ -335,13 +350,6 @@ export class Items {
   between(P, i, fa, fb, k) {
     fa(P); this.arm0.copy(P.arm[i]); fb(P); this.arm1.copy(P.arm[i]);
     P.arm[i].copy(this.arm0).blend(this.arm1, ease(clamp(k, 0, 1)));
-  }
-  // a hand into the bag's side pocket and round to the front (t 0..1.2), as it is taken out
-  pocketPose(P, h, t, carry) {
-    const sd = h ? 1 : -1; chestPoint(P, IDENT, pocket(sd, _a), _b); const x = _b.x, y = _b.y, z = _b.z;
-    const pk = (Q) => placeHand(Q, h, palmPt(sd, _o), x, y, z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0);
-    if (t < 0.45) this.blendTo(P, h, pk, t / 0.45); else if (t < 0.62) pk(P); else this.between(P, h, pk, carry, (t - 0.62) / 0.6);
-    const look = Math.sin(Math.PI * sstep(0, 0.85, t)); P.ny += sd * 0.32 * look; P.ey += sd * 0.22 * look; P.cy += sd * 0.08 * look;
   }
   // the item's grip point on hand h after posing (root space)
   itemPt(P, h, local, out) { handFrame(P, h, _p, _q); return out.copy(local).applyQuaternion(_q).add(_p); }
@@ -355,7 +363,7 @@ export class Items {
     if (q && q.name === 'sub') { this.sub.pose(P, s, q); return; }
     if (!q && !H) return;
     if (q && (q.name === 'hpOn' || q.name === 'hpOff') && !H) return;
-    if (q && q.name === 'check') { this.poseCheck(P, s, q); return; }
+    if (q && (q.name === 'check' || q.name === 'take' || q.name === 'stow')) return;   // (pack.js)
     if (q && q.name === 'vend') { this.poseVend(P, s, q); return; }
     const h = H ? H.h : q.h, sd = h ? 1 : -1, oh = 1 - h, osd = -sd;
     // how much the carry pose takes over the arm: less when walking (the arm swings), little running
@@ -367,43 +375,30 @@ export class Items {
     this.armB.copy(P.arm[h]);
     // ---- the item hand
     switch (name) {
-      case 'take': {
-        // reach back into the side pocket, then bring it round to the front
-        chestPoint(P, IDENT, pocket(sd, _a), _b);
-        const pk = (Q) => placeHand(Q, h, palmPt(sd, _o), _b.x, _b.y, _b.z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0);
-        if (t < 0.45) this.blendTo(P, h, pk, t / 0.45);
-        else if (t < 0.62) pk(P);
-        else this.between(P, h, pk, carry, (t - 0.62) / 0.6);
-        const look = Math.sin(Math.PI * sstep(0, 0.85, t));
-        P.ny += sd * 0.32 * look; P.ey += sd * 0.22 * look; P.cy += sd * 0.08 * look;
-        break;
-      }
-      case 'stow': {
-        chestPoint(P, IDENT, pocket(sd, _a), _b);
-        const pk = (Q) => placeHand(Q, h, palmPt(sd, _o), _b.x, _b.y, _b.z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0);
-        if (t < 0.5) this.between(P, h, carry, pk, t / 0.5);
-        else if (t < 0.62) pk(P);
-        else this.blendTo(P, h, pk, 1 - (t - 0.62) / 0.45);
-        const look = Math.sin(Math.PI * sstep(0.05, 0.9, t));
-        P.ny += sd * 0.3 * look; P.ey += sd * 0.2 * look;
-        break;
-      }
       case 'sip': {
         // raise, tip, two swallows with the head back, lower
-        const up = sstep(0, 0.42, t) * (1 - sstep(q.dur - 0.45, q.dur, t));
-        const tilt = lerp(0.15, 0.75, sstep(0.4, 0.9, t)) * (1 - sstep(1.35, 1.6, t)) + 0.15;
+        const V = SIPS[q.v || 0], e = V.end, up = sstep(0, 0.58, t) * (1 - sstep(e + 0.12, e + 0.8, t));
+        const tilt = lerp(0.15, V.tilt, sstep(0.4, 0.9, t)) * (1 - sstep(e, e + 0.25, t)) + 0.15;
         this.between(P, h, carry, (Q) => this.mouthArm(Q, s, h, top, tilt), up);
-        const back = sstep(0.45, 0.85, t) * (1 - sstep(1.35, 1.65, t));
-        P.ex -= 0.24 * back; P.nx -= 0.08 * back; P.cx -= 0.03 * back;
+        const back = sstep(0.45, 0.85, t) * (1 - sstep(e, e + 0.3, t)) * V.back, aft = sstep(e + 0.35, e + 0.7, t) * (1 - sstep(V.dur - 0.35, V.dur, t));
+        P.ex -= 0.24 * back; P.nx -= 0.08 * back; P.cx -= 0.03 * back; if (V.lean) { P.sx -= V.lean * back; P.hz += 0.02 * back; }
+        if (V.yaw) { const y = V.yaw * sstep(0.6, 1.1, t) * (1 - sstep(V.dur - 0.4, V.dur, t)); P.ey += y * 0.6; P.ny += y * 0.4; }
+        // a look at how much is left, the can turned round in the hand
+        if (V.look) { P.nx += 0.16 * aft; P.ex += 0.2 * aft; const a = P.arm[h].hand; a.multiply(_q2.setFromAxisAngle(_a.set(1, 0, 0), 0.12 * aft * Math.sin(t * 11))).multiply(_q2.setFromAxisAngle(_a.set(0, 0, 1), 0.14 * aft * Math.cos(t * 11))); }
+        // the mouth wiped on the back of the other hand
+        if (V.wipe && !this.gearArm(oh) && !s.fp) { const w = sstep(e + 0.15, e + 0.5, t) * (1 - sstep(V.dur - 0.38, V.dur, t)), x = lerp(-0.03, 0.035, sstep(e + 0.45, V.dur - 0.35, t)); if (w > 0) { this.mouth(P, s, _c); this.armB.copy(P.arm[oh]); placeHand(P, oh, _o.set(osd * 0.02, -0.03, 0), _c.x + osd * x, _c.y, _c.z + 0.02, [1, -0.45, 0.3], [0, -0.3, 1], 0, 0, 0); P.arm[oh].g = 0.55; this.armO.copy(P.arm[oh]); P.arm[oh].copy(this.armB).blend(this.armO, w); P.ey += osd * 0.08 * w; } }
         break;
       }
       case 'bite': {
-        const up = sstep(0, 0.35, t) * (1 - sstep(0.55, 0.95, t));
+        const V = BITES[q.v || 0], up = sstep(0, 0.45, t) * (1 - sstep(0.55, 1.12, t));
         this.between(P, h, carry, (Q) => this.mouthArm(Q, s, h, top * 0.85, -0.1), up);
         // lean in to the bite, pull back, chew
-        P.nx += 0.07 * sstep(0.2, 0.42, t) * (1 - sstep(0.45, 0.6, t));
-        const chew = sstep(0.55, 0.7, t) * (1 - sstep(1.4, 1.65, t));
+        const li = sstep(0.2, 0.42, t) * (1 - sstep(0.45, 0.6, t)), over = V.down * sstep(0.05, 0.4, t) * (1 - sstep(1.2, 1.6, t));
+        P.nx += 0.07 * V.lean * li + over * 0.5; P.sx += over;
+        const chew = sstep(0.55, 0.7, t) * (1 - sstep(V.dur - 0.3, V.dur - 0.05, t));
         P.ex += Math.sin(t * 11) * 0.018 * chew; P.nx += Math.sin(t * 5.5) * 0.008 * chew;
+        if (V.yaw) { const y = V.yaw * sstep(0.7, 1.15, t) * (1 - sstep(V.dur - 0.4, V.dur, t)); P.ey += y * 0.6; P.ny += y * 0.4; }
+        if (V.look) { const k = sstep(0.8, 1.1, t) * (1 - sstep(V.dur - 0.4, V.dur, t)); P.nx += 0.12 * k; P.ex += 0.16 * k; }
         break;
       }
       case 'open': case 'cap': case 'unwrap': case 'crush': case 'recap': case 'thumb': {
@@ -427,6 +422,8 @@ export class Items {
         break;
       }
     }
+    // ---- in both hands before the belly
+    if (!q && !s.fp && !s.posed && !this.gearArm(oh)) { const w = this.cw.num((v) => (v === 3 ? 1 : 0)) * (1 - A.locoW); if (w > 0.01) { this.itemPt(P, h, grip(H, sd, _o), _d); this.armB.copy(P.arm[oh]); placeHand(P, oh, fist(osd, _o), _d.x, _d.y - 0.012, _d.z + 0.002, [0.8, -0.65, -0.25], [-1, 0, 0.1], 0, 0, 0); P.arm[oh].g = 0.6; this.armO.copy(P.arm[oh]); P.arm[oh].copy(this.armB).blend(this.armO, w); } }
     // ---- the other hand helps
     if (q && q.two) this.poseHelper(P, s, q, h, sd, oh, osd, top);
   }
@@ -470,23 +467,6 @@ export class Items {
       default: return;
     }
     this.armO.copy(P.arm[oh]); P.arm[oh].copy(this.armB).blend(this.armO, ease(k));
-  }
-
-  // reaching into both side pockets, a look over each shoulder, the straps hitched
-  poseCheck(P, s, q) {
-    const t = q.t;
-    for (const i of [0, 1]) {
-      if (this.gearArm(i)) continue;
-      const sd = i ? 1 : -1, a = i ? 0.15 : 0.95;      // one side, then the other
-      const k = sstep(a, a + 0.35, t) * (1 - sstep(a + 0.85, a + 1.15, t));
-      chestPoint(P, IDENT, pocket(sd, _a), _b);
-      this.blendTo(P, i, (Q) => placeHand(Q, i, palmPt(sd, _o), _b.x, _b.y - 0.02 + Math.sin(t * 12) * 0.008 * k, _b.z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0), k);
-      P.ny += sd * 0.35 * k; P.ey += sd * 0.25 * k; P.cy += sd * 0.08 * k;
-    }
-    // hitch the straps at the end
-    const h2 = Math.sin(Math.PI * sstep(1.95, 2.35, t));
-    if (h2 > 0) for (const i of [0, 1]) if (!this.gearArm(i)) { this.blendTo(P, i, (Q) => armIK(Q.arm[i], i ? 1 : -1, 0.125, 0.02 + h2 * 0.05, 0.1, 0.6, -1, -0.3, 0, 0.0, -0.7, [-0.6, 0, -1]), h2); }
-    P.hy += h2 * 0.015;
   }
 
   // the vending machine: coins in, a button, the drink drops, crouch to the tray and take it

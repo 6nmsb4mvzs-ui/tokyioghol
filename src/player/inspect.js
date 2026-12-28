@@ -12,7 +12,7 @@ import { geometry, clothMaterial, tex } from './figure.js';
 import { clamp, sstep, placeHand, chestFrame, handFrame } from './ik.js';
 
 const BIG = new Set(['top', 'mid', 'outer', 'jacket', 'bottom', 'over']);
-const DUR = { take: 1.05, open: 0.5, fold: 0.4, stow: 1.1 };
+const DUR = { open: 0.5, fold: 0.4 };
 const _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), PI = Math.PI;
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -32,12 +32,14 @@ export class Inspect {
     const A = Float32Array.from(P.array), B = Float32Array.from(N.array); for (let i = 0; i < P.count; i++) { A[i * 3] -= cx; if (pair) A[i * 3] -= Math.sign(A[i * 3]) * pair; A[i * 3 + 1] -= oy; A[i * 3 + 2] = (A[i * 3 + 2] - cz) * f; const nz = B[i * 3 + 2] / f, l = Math.hypot(B[i * 3], B[i * 3 + 1], nz) || 1; B[i * 3] /= l; B[i * 3 + 1] /= l; B[i * 3 + 2] = nz / l; }
     g.setAttribute('position', new THREE.BufferAttribute(A, 3)); g.setAttribute('normal', new THREE.BufferAttribute(B, 3)); g.boundingSphere = null; g.boundingBox = null;
     const mat = clothMaterial(), mesh = new THREE.Mesh(g, mat), G = new THREE.Group(); mesh.castShadow = true; mesh.frustumCulled = false; G.add(mesh); G.visible = false; this.root.add(G);
-    const M = (this.on = { it, G, mesh, mat, big, legs, h, hx, act: 'take', t: 0, dur: DUR.take, ready: false, spin: 0, spinT: 0, side: 0, flip: 1, wait: 2.6, t0: 0, sw: 0 }); this.I.say('zip');
+    const M = (this.on = { it, G, mesh, mat, big, legs, h, hx, act: 'take', t: 0, dur: 1, grab: 0.5, ready: false, spin: 0, spinT: 0, side: 0, flip: 1, wait: 2.6, t0: 0, sw: 0 }); this.pack('take');
     paint({ t: 'item', it, S: 512, normal: false }, 2).then((r) => { if (!mat.map || M.dead) return; const t = (M.tex = tex(r.data, r.S, true)); mat.map = t; mat.emissiveMap = t; mat.roughness = 0.95 - 0.6 * r.gloss; mat.metalness = r.metal ? 0.35 : 0; mat.needsUpdate = true; M.ready = true; }).catch(() => { M.ready = true; });
     return M;
   }
   // put away: folded and back into the bag
-  stow() { const M = this.on; if (!M) return false; if (M.act === 'take' && M.t < 0.6) { M.act = 'stow'; M.t = 0.6; M.dur = DUR.stow; } else if (M.act === 'look' || M.act === 'open') { M.act = 'fold'; M.t = 0; M.dur = DUR.fold; this.I.say('cloth'); } return true; }
+  stow() { const M = this.on; if (!M) return false; if (M.act === 'take' && M.t < 0.6) { this.I.pack.drop(); this.stop(); } else if (M.act === 'look' || M.act === 'open') { M.act = 'fold'; M.t = 0; M.dur = DUR.fold; this.I.say('cloth'); } return true; }
+  // out of the backpack, and back into it (pack.js)
+  pack(name) { const M = this.on, a = this.I.pack.begin(name, 1, this.A.lastS || {}, { big: true, carry: (Q) => this.fist(Q, this.A.lastS, M) }); a.wait = () => this.on === M && !M.ready; M.dur = name === 'take' && M.big ? a.end : a.free; M.grab = a.grab; }
   stop() { const M = this.on; if (!M) return; this.on = null; M.dead = true; M.G.removeFromParent(); M.mesh.geometry.dispose(); M.mat.dispose(); if (M.tex) M.tex.dispose(); }
   get busy() { return !!this.on && this.on.act !== 'look'; }
   uses(i) { const M = this.on; return !!M && (M.big || i === 1); }
@@ -45,7 +47,7 @@ export class Inspect {
   update(s, dt) {
     const M = this.on; if (!M) return; if (s.inWater > 0 || s.car || this.A.board.active) { this.stop(); return; }
     // (the cloth is painted before it comes out)
-    if (M.act === 'take' && M.t > 0.45 && !M.ready) return;
+    if (M.act === 'take' && M.t > M.grab - 0.06 && !M.ready) return;
     M.t += dt; M.t0 += dt;
     if (M.act === 'look') {
       // held still for a while, then turned round to see the other side
@@ -54,7 +56,7 @@ export class Inspect {
       M.spin += (clamp(M.spinT, -0.9, 0.9) - M.spin) * (1 - Math.exp(-dt * 7)); if (s.speed > 0.7) this.stow(); return;
     }
     if (M.t < M.dur) return; M.t = 0;
-    if (M.act === 'take') { M.act = 'open'; M.dur = DUR.open; this.I.say('cloth'); } else if (M.act === 'open') M.act = 'look'; else if (M.act === 'fold') { M.act = 'stow'; M.dur = DUR.stow; this.I.say('zip'); } else this.stop();
+    if (M.act === 'take') { M.act = 'open'; M.dur = DUR.open; this.I.say('cloth'); } else if (M.act === 'open') M.act = 'look'; else if (M.act === 'fold') { M.act = 'stow'; this.pack('stow'); } else this.stop();
   }
   // the mouse, while it is held up in third person
   turn(dx) { if (this.on) this.on.spinT = clamp(this.on.spinT + dx * 0.006, -1, 1); }
@@ -66,7 +68,7 @@ export class Inspect {
   open(M) { return M.act === 'look' ? 1 : M.act === 'open' ? smooth(clamp(M.t / DUR.open, 0, 1)) : M.act === 'fold' ? 1 - smooth(clamp(M.t / DUR.fold, 0, 1)) : 0; }
   pose(P, s) {
     const M = this.on; if (!M) return; const I = this.I;
-    if (M.act === 'take' || M.act === 'stow') { I.pocketPose(P, 1, M.act === 'take' ? Math.min(M.t, 1.05) : 1.1 - M.t, (Q) => this.fist(Q, s, M)); return; }
+    if (M.act === 'take' || M.act === 'stow') { if (M.act === 'take' && M.t > M.grab + 0.6 && !I.pack.uses(1)) this.fist(P, s, M); return; }
     const k = this.open(M), dn = k * (s.fp ? 0.4 : 1); P.nx += 0.1 * dn; P.ex += (M.big ? 0.13 : 0.05) * dn; P.cx += 0.02 * k;
     this.spot(P, s, M); const x = _b.x, y = _b.y, z = _b.z, a = this.angle(M), fl = Math.sin(PI * clamp(M.flip, 0, 1)), sway = Math.sin(M.t0 * 1.1) * 0.006;
     if (!M.big) { I.between(P, 1, (Q) => this.fist(Q, s, M), (Q) => placeHand(Q, 1, _o.set(-0.026, -0.1, 0.026), x, y + sway, z, [0.9, -0.8, -0.1], [-0.6, -0.5, -0.4], 0, 0.1, 0), k); return; }
@@ -79,7 +81,7 @@ export class Inspect {
   angle(M) { return PI + M.side + M.spin; }
   // after the skeleton is set
   place(s) {
-    const M = this.on; if (!M) return; const P = this.A.P, G = M.G, k = this.open(M); G.visible = M.ready && !(M.act === 'take' && M.t < 0.5) && !(M.act === 'stow' && M.t > 0.55); if (!G.visible) return;
+    const M = this.on; if (!M) return; const P = this.A.P, G = M.G, k = this.open(M); G.visible = M.ready && !(M.act === 'take' && M.t < M.grab) && !(M.act === 'stow' && M.t > M.grab); if (!G.visible) return;
     handFrame(P, 1, _a, _q); _a.add(_o.set(-0.034, -0.095, 0.022).applyQuaternion(_q)); this.spot(P, s, M);
     const u = M.act === 'open' ? k + Math.sin(PI * k) * 0.06 : k, sm = M.big ? 0.24 : 0.7; G.position.copy(_a).lerp(_b, k); G.position.y += Math.sin(M.t0 * 1.1) * 0.006 * k;
     G.scale.set(sm + (1 - sm) * u, sm * 0.8 + (1 - sm * 0.8) * u, sm + 0.5 * (1 - k) * (M.big ? 1 : 0) + (1 - sm) * u);

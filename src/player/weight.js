@@ -27,8 +27,9 @@ export function push(V, tx, tz, dt, grounded, wet = 0) {
   if (!grounded) { if (t < 0.01) return; a = 2.2; }
   else {
     const along = v > 0.05 && t > 0.05 ? (V.x * tx + V.z * tz) / (v * t) : t > 0.05 ? 1 : -1;
-    // speeding up: strong at first, less the faster it already is; slowing down and turning: a firm brake
-    const go = 13.5 / (1 + Math.max(0, v - 1.6) * 0.42), brake = 11.5 + Math.min(4, v * 0.5);
+    // speeding up: the push comes as the body tips into it (a moment), then strong, less the faster
+    // it already is; slowing down and turning: a firm brake over a few steps
+    const q = Math.min(1, v / 1.1), go = (5.5 + 4.6 * q * q * (3 - 2 * q)) / (1 + Math.max(0, v - 1.4) * 0.3), brake = 9.8 + Math.min(3.4, v * 0.45);
     a = (t > v && along > 0.5 ? go : brake) * (1 - 0.22 * wet);
   }
   const k = Math.min(1, (a * dt) / d); V.x += dx * k; V.z += dz * k;

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/rng.js';
 import { buildCharacter } from './model.js';
+import { pickWay } from './vary.js';
 import { Animator } from './anim.js';
 import { SCALE } from './ik.js';
 import { Skate } from './skate.js';
@@ -44,6 +45,10 @@ export class Player {
     scene.add(this.char.root);
     scene.add(this.char.world);
     this.anim = new Animator(this.char);
+    // is there room to put the bag down and kneel: level ground ahead and behind, nothing in the way
+    this.anim.roomy = () => { const p = this.pos, s = Math.sin(this.facing), c = Math.cos(this.facing), G = (d) => Math.abs(this.col.groundAt(p.x + s * d, p.z + c * d, p.y + 0.4) - p.y) < 0.03; return this.where !== 'transit' && G(0.35) && G(0.62) && G(-0.35) && !(this.col.cast(p.x, p.y + 0.3, p.z, s, 0, c, 0.95, 0.16) < 0.95); };
+    // room in front of a seat: for legs stretched out, for bending forward
+    this.anim.ahead = (o) => { const p = this.pos, f = this.seat ? this.seat.yaw : this.facing, s = Math.sin(f), c = Math.cos(f), F = (h, d) => this.where !== 'transit' && !(this.col.cast(p.x, p.y + h, p.z, s, 0, c, d, 0.12) < d); o.legs = F(0.22, 0.78); o.trunk = F(0.6, 0.72) && F(0.9, 0.6); };
     this.wear(outfit || Object.fromEntries(Object.entries(OUTFIT0).map(([k, id]) => [k, OWN.find((o) => o.id === id)])));
     this.boardSpeed = 0;
     this.req = { board: false, phone: false, smoke: false };
@@ -129,7 +134,7 @@ export class Player {
   // one short motion in a scene that one plays oneself: act('reach', height of the thing)
   act(name, y = this.pos.y + 1) {
     const A = this.anim; if (this.script || this.seat || A.items.held || A.items.busy || A.items.meal.on || A.board.active) return;
-    A.emote = null; A.action = { name, dur: 1.15, side: 1, y: Math.min(1.6, Math.max(0.3, y - this.pos.y)) }; A.actionT = 0;
+    A.emote = null; A.action = { name, dur: 1.15, side: 1, y: Math.min(1.6, Math.max(0.3, y - this.pos.y)) }; A.action.v = A.reachV = pickWay([1.4, 1.2, 1], A.reachV); A.actionT = 0;
   }
 
   // (near: the height of the ground there, where it is known: not onto an awning or a roof)
@@ -250,7 +255,7 @@ export class Player {
       this.boardSpeed = 0;
       // stumbling out of a bail or taking a hard landing: the legs answer slowly
       const ctl = this.hardT > 0 ? 0.4 : 1;
-      const target = mlen > 0.01 ? (auto ? WALK : sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mlen) * (SFX ? 1 + SFX.speed : 1) : 0;
+      const target = this.want = mlen > 0.01 ? (auto ? WALK : sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mlen) * (SFX ? 1 + SFX.speed : 1) : 0;
       const water = this.inWater > 0 ? 0.45 : 1;
       if (auto || this.inWater > 0) {
         const k = 1 - Math.exp(-12 * ctl * dt); this.vel.x = lerp(this.vel.x, dx * target * water, k); this.vel.z = lerp(this.vel.z, dz * target * water, k);
@@ -264,7 +269,9 @@ export class Player {
         const want = Math.atan2(dx, dz);
         let d = want - this.facing;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        this.facing += d * (1 - Math.exp(-12 * ctl * (SFX ? 1 + SFX.turn : 1) * dt));
+        // (at a run the body comes round over a step or two, it does not spin on the spot)
+        const e = d * (1 - Math.exp(-12 * ctl * (SFX ? 1 + SFX.turn : 1) * dt)), mx = (11 - 5 * Math.min(1, this.speed / 6)) * dt;
+        this.facing += Math.max(-mx, Math.min(mx, e));
       }
       if (inp.pressed('Space') && !this.fall && (this.grounded || this.inWater > 0) && this.jumpT < 0) {
         if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }
@@ -519,12 +526,12 @@ export class Player {
     this.yawOff += (yt - this.yawOff) * (1 - Math.exp(-14 * dt));
     if (Math.abs(this.yawOff) < 1e-4) this.yawOff = 0;
     A.update({
-      dt, x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, vy: this.vy,
+      dt, x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, want: this.moving ? this.want : 0, vx: this.vel.x, vz: this.vel.z, vy: this.vy,
       grounded: this.grounded, landed: !!this.landed, landV: this.landV, inWater: this.inWater, depth: (this.waterY ?? -99) - this.pos.y,
       facing: this.facing + this.yawOff, heading: this.facing, yaw: this.yaw, pitch: this.pitch, fp: this.fp, umbrella: umb, moving: this.moving,
       boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke, itemReq: this.req.item,
       throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,
-      posed: !!this.seat, scene: !!this.script || !!this.shot, seat: this.seat, where: this.where, car: !!this.car, eye: this.eyeFor ? this.eyeFor() : null,
+      posed: !!this.seat, scene: !!this.script || !!this.shot, seat: this.seat, where: this.where, car: !!this.car, air: this.air, rain, eye: this.eyeFor ? this.eyeFor() : null,
       jumpPrep: this.jumpT >= 0 ? Math.min(1, this.jumpT / 0.11) : 0, slope: this.grounded && this.speed > 0.4 ? this.slope || 0 : 0, pop: this.pop || 0,
     });
     this.pop = 0;
@@ -536,7 +543,9 @@ export class Player {
     if (_sh.x || _sh.y) {
       const c = Math.cos(this.facing) * SCALE, s = Math.sin(this.facing) * SCALE;
       this.pos.x += _sh.x * c + _sh.y * s; this.pos.z += -_sh.x * s + _sh.y * c;
-      if (!this.noclip) this.col.pushOut(this.pos, this.pos.y, HEIGHT, this.rad, STEP);
+      // (a wall in the way: the body is not thrown back by it, it eases over)
+      const x = this.pos.x, z = this.pos.z; if (!this.noclip) this.col.pushOut(this.pos, this.pos.y, HEIGHT, this.rad, STEP);
+      if (this.pos.x !== x || this.pos.z !== z) A.shiftRoot(this.pos.x - x, this.pos.z - z, this.facing);
     }
     // smoke follows the night like everything else
     c.props.smoke.light = 1 - 0.72 * U.uNight.value;
@@ -638,6 +647,8 @@ export class Player {
       // way out, only ever down; the mouse is free all along)
       const ph = this.anim.gear.ph;
       if (ph.state === 'on' && ph.t > 0.3 && ph.t < 1.4 && this.pitch > -0.62) this.pitch += (-0.62 - this.pitch) * (1 - Math.exp(-5 * dt));
+      // (and into the backpack, as it comes round to the front)
+      const bg = this.anim.items.pack; if (bg.on && bg.on.T.swing && bg.on.t > bg.on.T.swing[0] + 0.3 && bg.on.t < bg.on.grab && this.pitch > -0.84) this.pitch += (-0.84 - this.pitch) * (1 - Math.exp(-5 * dt));
       // the eyes turn about the neck rather than about themselves: looking down they come a
       // little forward and drop, as the head bows over the chest
       const th = -this.pitch, kth = th > 0 ? 1 : 0.4;

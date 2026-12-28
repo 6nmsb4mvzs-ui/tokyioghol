@@ -16,7 +16,7 @@ import { buildWater } from './gfx/water.js';
 import { buildScreens } from './gfx/screens.js';
 import { Sky, TimeOfDay, Lighting } from './gfx/sky.js';
 import { CityLight, LIGHT, COVER } from './gfx/citylight.js';
-import { Climate, yearDay } from './world/climate.js';
+import { Climate, yearDay, sunHours } from './world/climate.js';
 import { SEASONS, seasonOf, groundOf } from './world/flora/season.js';
 import { Weather } from './gfx/weather.js';
 import { Renderer } from './gfx/render.js';
@@ -438,6 +438,8 @@ class Game {
       // no rain on the player indoors (a venue, a train, a bus, a car)
       const cel = this.collision.cellar = this.story.cellar || null;
       AIR.own = 1 - Math.max(TR.indoorK, TF.indoorK); AIR.out = cel || this.story.under ? 0 : AIR.own * (1 - I.indoorK);
+      // how warm it is and whether the sun is up: what the player does while standing about follows it
+      if ((this.airT = (this.airT || 0) - dt) < 0) { this.airT = 1; const T = this.tod, [up, down] = sunHours(T.day), A = this.player.air || (this.player.air = { t: 15, out: 1, day: true }); A.t = this.phone.temp(T.day, T.hours, this.weather.word); A.day = T.hours > up && T.hours < down; } if (this.player.air) this.player.air.out = AIR.out;
       this.player.update(dt, this.camera, cel ? 0 : this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK))); this.collision.cellar = null;
       if ((TF.drive || this.cycles.on || this.cycles.fallen) && !this.player.shot) TF.crash.shake(this.camera);
       TR.after(dt);

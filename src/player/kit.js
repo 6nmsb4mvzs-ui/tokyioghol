@@ -257,8 +257,23 @@ const frontAt = (x, y) => FRONT(y) - swell(metric(x, y, ...PO)) + crease(x, y);
 const pocketAt = (x, y) => { const s = metric(x, y, ...PK); return s >= 1 ? 0 : frontAt(x, y) - 0.015 * Math.min(1, (1 - s) * 7) - 0.007 * (1 - s * s); };
 const surfAt = (x, y) => Math.min(frontAt(x, y), pocketAt(x, y));
 
-// e: how far the clothes stand off the body under the straps
-export function buildBag(B, e = 0) {
+// how a shoulder strap lies over the clothes: its line from the top of the bag over the shoulder and
+// under the arm to the foot of the bag, the outside of it, and what each place hangs on.
+// e: how far the clothes stand off the body under it
+export function strapPath(sd, e = 0) {
+  const pts = [[0.082, 1.36, -0.128], [0.09, 1.398, -0.112], [0.098, 1.43, -0.07], [0.104, 1.439, -0.025], [0.108, 1.434, 0.03], [0.11, 1.412, 0.072], [0.1145, 1.365, 0.106], [0.119, 1.29, 0.131], [0.1235, 1.215, 0.13], [0.14, 1.15, 0.112], [0.162, 1.105, 0.06], [0.169, 1.08, -0.02], [0.155, 1.066, -0.09], [0.134, 1.06, -0.13]]
+    .map(([x, y, z]) => { const f = sstep(-0.1, 0.06, z), t = sstep(1.36, 1.43, y); return fitTrunk(0, [(x + e * 0.75 * f * (1 - t)) * sd, y + e * 0.42 * t, z + (e - 0.012 * sstep(1.4, 1.33, y)) * f * (1 - 0.7 * t)]); });
+  const nr = (p) => [p[0] / 0.03, Math.max(0, p[1] - 1.33) * 60, p[2] / 0.016];
+  const sw = (p) => { const y = sstep(1.0, 1.3, p[1]), c = sstep(0.055, 0.15, Math.abs(p[0])) * sstep(1.27, 1.39, p[1]) * 0.9, b = sstep(-0.085, -0.125, p[2]); return [['spine', (1 - y) * (1 - c) * (1 - b)], ['chest', y * (1 - c) * (1 - b)], [p[0] < 0 ? 'clL' : 'clR', c * (1 - b)], ['bag', b]]; };
+  return { path: through(pts, 4), nr, sw };
+}
+// off the back the straps hang and swing (pack.js): each lies along a chain of this many joints
+// (bones sL0 .. and sR0 ..), at rest straight down from a point beside the bag
+export const CHAIN = 10;
+export const chainRest = (sd, l) => [sd * 0.6, 1.4 - l, 0];
+
+// loose: with the straps on their chains, and the open corner on a bone of its own (it is pulled wide)
+export function buildBag(B, e = 0, loose = false) {
   const bw = W('bag'), N = 64, P = outline(N, ...PO), Q = outN(P), blk = palUV(PAL_I.plastic), dark = palUV(PAL_I.dark), sil = palUV(PAL_I.silver);
   // back panel, sides, front: the sides swell a little and carry the folds of a bag that is not full
   const rows = [[0, 0.02], [0.05, 0.007], [0.12, 0.001], [0.27, -0.004], [0.45, -0.0065], [0.62, -0.006], [0.8, -0.0035], [0.92, 0], [0.98, 0.0035], [1, 0.008]], zb = -0.123;
@@ -288,10 +303,11 @@ export function buildBag(B, e = 0) {
   // the shoulder straps: padded over the shoulder and down the chest, then webbing through a ladder
   // buckle and back under the arm to the foot of the bag
   for (const sd of [-1, 1]) {
-    const pts = [[0.082, 1.36, -0.128], [0.09, 1.398, -0.112], [0.098, 1.43, -0.07], [0.104, 1.439, -0.025], [0.108, 1.434, 0.03], [0.11, 1.412, 0.072], [0.1145, 1.365, 0.106], [0.119, 1.29, 0.131], [0.1235, 1.215, 0.13], [0.14, 1.15, 0.112], [0.162, 1.105, 0.06], [0.169, 1.08, -0.02], [0.155, 1.066, -0.09], [0.134, 1.06, -0.13]]
-      .map(([x, y, z]) => { const f = sstep(-0.1, 0.06, z), t = sstep(1.36, 1.43, y); return fitTrunk(0, [(x + e * 0.75 * f * (1 - t)) * sd, y + e * 0.42 * t, z + (e - 0.012 * sstep(1.4, 1.33, y)) * f * (1 - 0.7 * t)]); });
-    const path = through(pts, 4), nr = (p) => [p[0] / 0.03, Math.max(0, p[1] - 1.33) * 60, p[2] / 0.016], cut = 7.35 * 4 | 0;
-    const sw = (p) => { const y = sstep(1.0, 1.3, p[1]), c = sstep(0.055, 0.15, Math.abs(p[0])) * sstep(1.27, 1.39, p[1]) * 0.9, b = sstep(-0.085, -0.125, p[2]); return [['spine', (1 - y) * (1 - c) * (1 - b)], ['chest', y * (1 - c) * (1 - b)], [p[0] < 0 ? 'clL' : 'clR', c * (1 - b)], ['bag', b]]; };
+    let { path, nr, sw } = strapPath(sd, e); const cut = 7.35 * 4 | 0;
+    if (loose) {
+      const L = [0]; for (let i = 1; i < path.length; i++) L.push(L[i - 1] + Math.hypot(...sub(path[i], path[i - 1]))); const len = L[L.length - 1], k = sd < 0 ? 'sL' : 'sR';
+      path = L.map((l) => chainRest(sd, l)); nr = () => Z; sw = (p) => { const u = clamp01((1.4 - p[1]) / len) * (CHAIN - 1), a = Math.min(CHAIN - 2, Math.floor(u)); return [[k + a, 1 - (u - a)], [k + (a + 1), u - a]]; }; B.len = len;
+    }
     const lay = (path, d) => path.map((p, i) => { const t = norm(sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])), n0 = norm(nr(p)), n = norm(sub(n0, scl(t, dot(n0, t)))); return add(p, scl(n, d)); });
     sweep(B, lay(path.slice(0, cut + 1), 0.0015), (u) => pad(lerp(0.0255, 0.021, sstep(0.55, 1, u)) * (0.86 + 0.14 * sstep(0, 0.12, u)) * (1 - 0.35 * sstep(0.95, 1, u)), 0.0072 * (1 - 0.5 * sstep(0.93, 1, u))), nr, (l, v) => uvR(REG.STRAP, (l * 2) % 1, 0.02 + 0.96 * (1 - Math.abs(v * 2 - 1))), sw);
     const web = path.slice(cut - 1); sweep(B, lay(web, 0.0026), () => band(0.0118, 0.0011), nr, (l, v) => uvR(REG.WEB, (l * 2.4) % 1, v), sw);
@@ -307,8 +323,8 @@ export function buildBag(B, e = 0) {
     B.grid(1, S, (i, j) => { const [y, rx, rz] = prof[0], a = (j / S - 0.5) * Math.PI * 1.08, c = Math.max(0, Math.cos(a)); return { p: [px + sd * (rx - (i ? 0.003 : 0)) * Math.pow(c, 0.7), y - i * 0.02 + 0.004 * Math.abs(Math.sin(a)), pz + rz * Math.sin(a)], uv: palUV(PAL_I.hole), w: bw }; }, { dir: [-sd, 0, 0] });
   }
   // the corner of the main zip stands open: two spray cans look out
-  { const c = [0.052, 1.4, -0.178], S = 20; B.grid(2, S, (i, j) => { const a = (j / S) * TAU, k = [1, 0.8, 0.001][i], x = c[0] + 0.078 * Math.cos(a) * k, y = lipY(x); return { p: [x, y + [0.0004, 0.0045, 0.001][i], c[2] + 0.031 * Math.sin(a) * k], uv: palUV(PAL_I.hole), w: bw }; }, { dir: Y });
-    const lip = Array.from({ length: S + 1 }, (_, j) => { const a = (j / S) * TAU, x = c[0] + 0.08 * Math.cos(a); return [x, lipY(x) + 0.004, c[2] + 0.033 * Math.sin(a)]; }); sweep(B, lip, () => band(0.0055, 0.0011), (p) => norm([p[0] - c[0], 0.5, p[2] - c[2]]), (l, v) => uvR(REG.ZIP, (l * 2.2) % 1, v < 0.4 ? 0.96 : 0.04), () => bw); }
+  { const c = [0.052, 1.4, -0.178], S = 20, mw = loose ? W('mouth') : bw; B.grid(2, S, (i, j) => { const a = (j / S) * TAU, k = [1, 0.8, 0.001][i], x = c[0] + 0.078 * Math.cos(a) * k, y = lipY(x); return { p: [x, y + [0.0004, 0.0045, 0.001][i], c[2] + 0.031 * Math.sin(a) * k], uv: palUV(PAL_I.hole), w: mw }; }, { dir: Y });
+    const lip = Array.from({ length: S + 1 }, (_, j) => { const a = (j / S) * TAU, x = c[0] + 0.08 * Math.cos(a); return [x, lipY(x) + 0.004, c[2] + 0.033 * Math.sin(a)]; }); sweep(B, lip, () => band(0.0055, 0.0011), (p) => norm([p[0] - c[0], 0.5, p[2] - c[2]]), (l, v) => uvR(REG.ZIP, (l * 2.2) % 1, v < 0.4 ? 0.96 : 0.04), () => mw); }
   spray(B, [0.083, 1.3, -0.177], norm([0.12, 1, 0.02]), REG.CAN1, 0, bw); spray(B, [0.018, 1.276, -0.18], norm([-0.05, 1, -0.05]), REG.CAN2, 1, bw);
 
   // two straps hold the board: over its underside, or flat on the empty bag

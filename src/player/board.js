@@ -6,8 +6,9 @@
 // Riding stance is "regular": +X (left) foot in front, the body sideways facing -X (the
 // toe side), the board pointing along the root's +Z (the direction of travel).
 import * as THREE from 'three';
+import { Shift } from './vary.js';
 import {
-  clamp, lerp, sstep, damp, ANKLE, Pose, armFK, placeHand, chestPoint, bez, handFrame, SCALE,
+  clamp, lerp, sstep, damp, ANKLE, Arm, Pose, armFK, placeHand, chestPoint, bez, handFrame, SCALE,
 } from './ik.js';
 
 const T_MOUNT = 1.75, T_DISMOUNT = 1.65;
@@ -63,7 +64,8 @@ export class BoardCtl {
     // the body does with it (turned forward, sunk over the front knee, the arms), all on springs
     this.stage = null; this.su = 0; this.sT = 1; this.n = 0; this.rest = 0; this.vg = 1; this.pushK = 0; this.turnK = 0; this.brakeK = 0;
     this.sTurn = new Soft(); this.sDip = new Soft(); this.sArm = new Soft(); this.dip = 0; this.arm = 0;
-    this.pushFrom = new THREE.Vector3(); this.pushFoot = new THREE.Vector3(); this.pushV = 0;
+    this.pushFrom = new THREE.Vector3(); this.pushFoot = new THREE.Vector3(); this.pushV = 0; this.nMax = 4;
+    this.style = new Shift([2, 1.6, 1.2, 1.2], 5, 12, 1.2); this.calmK = 0; this.look = 0; this.A2 = new Arm(); this.A3 = new Arm();
     this.ollieT = -1; this.lift = 0; this.pitch = 0; this.wasGrounded = true;
     this.ride = new Xf(); this.free = new Xf();
     this.anchorA = 'stow'; this.anchorB = 'stow'; this.anchorW = 0;
@@ -151,7 +153,7 @@ export class BoardCtl {
     // the board rolls until it has lost some speed
     const top = s.pushTarget || 7, free = s.grounded && this.brakeK < 0.3 && o < 0 && !gk && md === 'roll', go = s.throttle && free;
     this.rest = Math.max(0, this.rest - dt); this.pushK = 0;
-    if (!this.stage) { if (go && this.rest <= 0 && v < top - (v < 3 ? 0.1 : 0.9)) { this.n = 0; this.begin('swing', v); } }
+    if (!this.stage) { if (go && this.rest <= 0 && v < top - (v < 3 ? 0.1 : 0.9)) { this.n = 0; this.nMax = 2 + Math.floor(Math.random() * 3.4); this.begin('swing', v); } }
     else {
       this.su += dt / this.sT;
       if (this.stage === 'drive') this.pushK = Math.sin(Math.PI * Math.min(1, this.su));
@@ -159,8 +161,8 @@ export class BoardCtl {
       else if (this.su >= 1) {
         const over = (this.su - 1) * this.sT;     // (the next part starts where this one ended, in the middle of a frame)
         if (this.stage === 'swing') this.begin('drive', v, over, dt);
-        else if (this.stage === 'drive') { this.n++; this.begin(go && v < top && this.n < 4 ? 'swing' : 'back', v, over, dt); }
-        else { this.stage = null; this.rest = 0.45; }
+        else if (this.stage === 'drive') { this.n++; this.begin(go && v < top && this.n < this.nMax ? 'swing' : 'back', v, over, dt); }
+        else { this.stage = null; this.rest = 0.35 + 0.5 * Math.random(); }
       }
       if (!s.grounded && this.stage) { this.stage = null; this.rest = 0.3; }
     }
@@ -168,6 +170,9 @@ export class BoardCtl {
     this.turnK = this.sTurn.to(on ? 1 : this.brakeK * 0.55, 8, dt);
     this.dip = this.sDip.to(st === 'swing' ? 0.45 + 0.4 * this.su : st === 'drive' ? 1 - 0.35 * this.su : 0, 11, dt);
     this.arm = this.sArm.to(st === 'swing' ? 0.3 : st === 'drive' ? -0.38 : 0, 7, dt);
+    // rolling along with nothing to do: loose, low arms; a hand in the pocket; a little lower on the board
+    this.style.update(dt); const calm = !st && !gk && md === 'roll' && o < 0 && s.grounded && this.brakeK < 0.1 && Math.abs(om) < 0.9 && v < 6.5 && !s.fp && !s.umbrella;
+    this.calmK = damp(this.calmK, calm ? 1 : 0, calm ? 1.6 : 7, dt); this.look = damp(this.look, calm ? Math.sin(this.t * 0.47) * sstep(0.35, 0.8, Math.sin(this.t * 0.23 + 1)) : 0, 2.5, dt);
   }
   begin(stage, v, over = 0, dt = 0) {
     this.pushFrom.copy(this.pushFoot); this.pushV = this.stage === 'drive' ? -this.vg : 0; this.stage = stage; this.su = 0;
@@ -230,6 +235,12 @@ export class BoardCtl {
     const wide = 0.35 * Math.max(gk, mk) + 0.25 * tu + 0.2 * sl;
     armFK(P.arm[1], 1, lerp(-0.25, -0.1, tk) + sw, lerp(0.45, 0.2, tk) + wb + air + wide + bal * 0.4 * (gk + mk), 0.55, 0.3, -0.05, 0.1);
     armFK(P.arm[0], -1, lerp(0.22, -0.05, tk) - sw, lerp(0.34, 0.18, tk) - wb + air + wide - bal * 0.4 * (gk + mk), 0.6, 0.2, -0.05, 0.1);
+    if (full && this.calmK > 0.01) {
+      const c = ease(this.calmK), low = this.style.num((v) => [0, 1, 0.6, 0.3][v]) * c, dn = this.style.num((v) => (v === 3 ? 1 : 0)) * c, wv = Math.sin(t * 0.9) * 0.05 * c;
+      P.hy -= 0.045 * dn; P.sx += 0.1 * dn; P.cx += 0.03 * dn; P.sy += wv; P.cy += wv * 0.8; P.hx += 0.012 * Math.sin(t * 0.7) * c; P.ey += this.look * 0.35; P.ny += this.look * 0.25; P.ex += 0.05 * c * Math.max(0, Math.sin(t * 0.31));
+      for (const i of [0, 1]) { if (low < 0.01) break; const Q = this.A2; armFK(Q, i ? 1 : -1, (i ? -0.08 : 0.06) + wv * (i ? 1 : -1), 0.17 + wb * 0.5, 0.32, 0, -0.05, 0.05); Q.g = 0.3; P.arm[i].blend(Q, low); }
+      const pk = this.style.num((v) => (v === 2 ? 1 : 0)) * c; if (pk > 0.01 && !this.A.items.usesArm(0)) { this.A2.copy(P.arm[0]); this.A.idle.arm(P, 0, 'pocket', 0, 0); this.A3.copy(P.arm[0]); P.arm[0].copy(this.A2).blend(this.A3, pk); }
+    }
     P.phone = 0; P.flash = 0;
     // the board turns under the feet (after they are placed): flip about its length, spin
     if (full && (this.flipA || this.shuvA)) xf.q.multiply(_hq.setFromEuler(_e.set(0, this.shuvA, this.flipA, 'YXZ')));

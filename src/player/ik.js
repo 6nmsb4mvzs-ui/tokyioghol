@@ -222,3 +222,9 @@ export function bez(a, b, c, t, out) {
   const u = 1 - t;
   return out.set(u * u * a.x + 2 * u * t * b.x + t * t * c.x, u * u * a.y + 2 * u * t * b.y + t * t * c.y, u * u * a.z + 2 * u * t * b.z + t * t * c.z);
 }
+// down on one knee, k 0..1; lead: the foot that stays flat in front
+export function stanceKnee(P, k, lead) {
+  const r = 1 - lead, d = lead ? 1 : -1, p = 1.12, go = (i, x, y, z, q) => { const f = 'f' + i, up = Math.sin(Math.PI * k) * (i === r ? 0.05 : 0.03); P[f + 'x'] = lerp(P[f + 'x'], x, k); P[f + 'y'] = lerp(P[f + 'y'], y, k) + up; P[f + 'z'] = lerp(P[f + 'z'], z, k); P[f + 'p'] = lerp(P[f + 'p'], q, k); P[f + 'w'] = lerp(P[f + 'w'], i ? 0.12 : -0.12, k); P['k' + i] = lerp(P['k' + i], i === lead ? 0.42 : 0.12, k); };
+  go(lead, d * 0.15, ANKLE, 0.2, 0); go(r, -d * 0.1, ANKLE * Math.cos(p) + BALL * Math.sin(p), -0.36, p);
+  P.hy -= 0.445 * k; P.hz -= 0.02 * k; P.hrx += 0.16 * k; P.sx += 0.2 * k; P.cx += 0.12 * k; P.nx += 0.02 * k; P.ex -= 0.04 * k;
+}

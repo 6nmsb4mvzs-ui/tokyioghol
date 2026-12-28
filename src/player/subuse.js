@@ -9,19 +9,17 @@
 // (the prop appears or goes back, sounds, the moment it is taken). The smoked ones (kretek,
 // joints) go through the cigarette system instead (gear.js), a dose with each drag.
 import * as THREE from 'three';
-import { clamp, sstep, armIK, armIKRoot, placeHand, chestPoint, headFrame, Arm } from './ik.js';
+import { clamp, sstep, armIK, armIKRoot, placeHand, headFrame, Arm } from './ik.js';
 import { LIPS } from './gear.js';
 import { SUB, STASHABLE, START_STASH } from '../subs/defs.js';
 import { buildSubProps } from './subprops.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
-const IDENT = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _o = new THREE.Vector3();
 const pinch = (sd, o) => o.set(-sd * 0.036, -0.09, 0.026);
 const tip = (sd, o) => o.set(-sd * 0.01, -0.125, 0.022);
 const palmPt = (sd, o) => o.set(-sd * 0.012, -0.072, 0.004);
-const pocket = (sd, o) => o.set(sd * 0.172, 0.02, -0.195);
 
 // main: [time, pose, arg] for the item hand; help: the same for the other hand;
 // head: [t0, t1, nx (nod), ex (head back -), ny (turn)] bumps; ev: [time, event];
@@ -191,7 +189,7 @@ export class SubUse {
     const I = this.I, sd = h ? 1 : -1;
     switch (name) {
       case 'rest': P.arm[h].copy(this.base); break;
-      case 'pocket': chestPoint(P, IDENT, pocket(sd, _a), _b); placeHand(P, h, palmPt(sd, _o), _b.x, _b.y, _b.z, [1, 0.1, -0.7], [-1, 0, 0], 0, -0.1, 0); break;
+      case 'pocket': I.pack.setBag(P); I.pack.pt(sd * 0.17, -0.135, -0.07, _b); placeHand(P, h, palmPt(sd, _o), _b.x, _b.y, _b.z, [1, 0.45, -0.75], [-1, 0, 0], 0, -0.1, 0); break;
       // in first person the hands come up into the lower part of the view (as with the drinks)
       case 'front':
         if (s.fp) { I.fpPt(P, s, sd * 0.07, -0.115, 0.34, _b); armIKRoot(P, P.arm[h], sd, _b.x, _b.y, _b.z, 0.8, -0.6, -0.3, 0, 0, 0, [-1, 0.2, 0.1]); }
