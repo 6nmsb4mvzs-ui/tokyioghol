@@ -57,7 +57,7 @@ export class Renderer {
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.36, 1.0);
     // (a pin-point glint on a car or a chain must not light up the whole picture; in a scene, calm: nor a sign close by)
-    { const h = this.bloom.materialHighPassFilter; h.fragmentShader = h.fragmentShader.replace('float v =', 'texel.xyz = vec3( texel.x > 0.0 ? min( texel.x, 64.0 ) : 0.0, texel.y > 0.0 ? min( texel.y, 64.0 ) : 0.0, texel.z > 0.0 ? min( texel.z, 64.0 ) : 0.0 );\n\t\t\tfloat v =').replace('vec4 outputColor', 'texel.xyz *= min( 1.0, mix( 4.0, uCalm, step( 0.01, uCalm ) ) / max( v, 1e-3 ) );\n\t\t\tvec4 outputColor').replace('void main()', 'uniform float uCalm;\n\t\tvoid main()'); this.calm = h.uniforms.uCalm = { value: 0 }; }
+    { const h = this.bloom.materialHighPassFilter; h.fragmentShader = h.fragmentShader.replace('float v =', 'texel.xyz = vec3( texel.x > 0.0 ? min( texel.x, 14.0 ) : 0.0, texel.y > 0.0 ? min( texel.y, 14.0 ) : 0.0, texel.z > 0.0 ? min( texel.z, 14.0 ) : 0.0 );\n\t\t\tfloat v =').replace('vec4 outputColor', 'texel.xyz *= min( 1.0, mix( 4.0, uCalm, step( 0.01, uCalm ) ) / max( v, 1e-3 ) );\n\t\t\tvec4 outputColor').replace('void main()', 'uniform float uCalm;\n\t\tvoid main()'); this.calm = h.uniforms.uCalm = { value: 0 }; }
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
@@ -249,7 +249,7 @@ export class Renderer {
   mood(night, room) {
     const u = this.grade.uniforms, d = (1 - night) * (1 - room), n = night * (1 - room), m = (a, b, c) => a * d + b * n + c * room;
     // (sunlit white is no lamp: by day only what is far brighter than that may glow)
-    this.bloom.threshold = m(2.6, 1, 1.05); u.uSat.value = m(0.98, 0.8, 0.84); u.uOld.value.set(m(1.025, 1.06, 1.07), m(1, 1.02, 1), m(0.93, 0.82, 0.84)); u.uLift.value.set(m(0.004, 0.0075, 0.0062), m(0.0037, 0.007, 0.0052), m(0.0024, 0.0038, 0.0032));
+    this.bloom.threshold = m(2.6, 1, 1.05); this.bloom.strength = m(0.2, 0.1, 0.13); u.uSat.value = m(0.98, 0.8, 0.84); u.uOld.value.set(m(1.025, 1.06, 1.07), m(1, 1.02, 1), m(0.93, 0.82, 0.84)); u.uLift.value.set(m(0.004, 0.0075, 0.0062), m(0.0037, 0.007, 0.0052), m(0.0024, 0.0038, 0.0032));
   }
 
   render(dt) {

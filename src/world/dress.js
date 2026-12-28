@@ -52,6 +52,12 @@ function faceFree(ctx, q, a0, y0, n0, a1, y1, n1, tol = 0.02) {
   for (const o of ctx.obs) if (r.x1 > o.x0 + tol && r.x0 < o.x1 - tol && r.z1 > o.z0 + tol && r.z0 < o.z1 - tol && r.y1 > o.y0 + tol && r.y0 < o.y1 - tol) return false;
   return true;
 }
+// how much the ground under a strip in front of a face goes up and down (the edge of a pad, a slope)
+function unevenAt(mb, q, a0, a1, n1) {
+  const f = mb.liftFn; if (!f) return 0; let lo = 1e9, hi = -1e9;
+  for (const a of [a0, (a0 + a1) / 2, a1]) for (const n of [0.05, n1 / 2, n1, n1 + 0.06]) { const y = f(q.ax + q.dx * a + q.nx * n, 0, q.az + q.dz * a + q.nz * n); if (y < lo) lo = y; if (y > hi) hi = y; }
+  return hi - lo;
+}
 function faceClaim(ctx, q, a0, y0, n0, a1, y1, n1) {
   const r = faceBox(q, a0, y0, n0, a1, y1, n1);
   ctx.busy.push(r); ctx.obs.push(r);
@@ -752,7 +758,7 @@ function wallUtilities(ctx, s, q) {
   // ground standing AC condensers along side walls
   if (!q.front && small && q.len > 3 && rng.chance(0.45)) {
     const x = clamp(rng.range(1, q.len - 1), 0.5, q.len - 0.5);
-    if (faceFree(ctx, q, x - 0.47, 0, 0, x + 0.52, 1.62, 0.48)) {
+    if (faceFree(ctx, q, x - 0.47, 0, 0, x + 0.52, 1.62, 0.48) && unevenAt(mb, q, x - 0.45, x + 0.45, 0.45) < 0.07) {
     faceClaim(ctx, q, x - 0.47, 0, 0, x + 0.52, 1.62, 0.48);
     mb.at(q.ax, 0, q.az, q.yaw);
     mb.mat(L.CONCRETE).hex('#a8a49c').box(x - 0.45, 0, 0.05, x + 0.45, 0.1, 0.45, BOX_T);

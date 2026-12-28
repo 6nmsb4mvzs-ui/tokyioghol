@@ -1,5 +1,34 @@
 # Tokyo Nights: development log
 
+## v0.41.0: light, surfaces and air
+
+The city looked flat for one reason above all: everything that did not stand in the sun got the same grey light, whether on an open
+crossing or in a lane one metre wide. By night the lamps lit only what stood right beside them. The shapes stay as they were; what
+changed is how they are lit, what they are made of and how much air lies between them.
+
+- **Indirect light** (`src/gfx/citylight.js`, new). A grid around the camera (1.25 m, four heights) knows how much sky each spot sees,
+  how much sun the street and walls around it throw back, and how much light arrives from lamps, signs and shop fronts, with colour and
+  direction. Houses and tree crowns stand in its way. It is worked out on the graphics card in small steps and used by every lit
+  material, so walls, cars, people and trees stand in the same light.
+- **Headlights** of the nearest cars are real low beams in the materials (cut-off, both lamps, houses in the way) instead of bright
+  ellipses painted on the road. Cars farther away keep the painted ones and fade over.
+- **Contact shading** (`occlusion.js`): it only takes away indirect light now, follows the depth more exactly, and adds a short shadow
+  where feet, wheels and posts touch the ground.
+- **Surfaces** (`materials.js`): joints, boards and stones have relief from what is painted darker; bare metal is metal; roughness
+  varies where hands, feet and rain would wear it. Panes mirror the sky or the skyline across the street. Wet roads draw lights out
+  into soft streaks, and only puddles are mirrors. Asphalt is darker and neutral, road paint no longer white.
+- **Rooms behind windows** are computed from the position seen from the eye. The world position is too coarse close up, which
+  frayed the frames in large panes.
+- **Air**: haze has a height and a tint from the sky, so far houses pass into it step by step. Low sun and lamps in the rain
+  can be seen in the air, in a quarter of the resolution. The sky has new colours for each time of day.
+- **Picture**: by day only what is much brighter than sunlit white may glow; by night the glow is less than half of what it was, because
+  it laid a veil over dark lanes. Edges catch a little light, so corners read without more polygons.
+- **Objects**: traffic lights, pay machines at car parks and the nets over rubbish heaps have proper shapes. Skin no longer shows through short hair
+  (`underHair()` in `src/wear/hair.js`). Outdoor units no longer stand on the edge of a raised yard with their base bent. The
+  markers in story scenes are small dots instead of blobs a metre wide.
+- **Cost**, measured without a graphics card at fixed spots: 6 to 10 percent more per picture on Low, Medium and High, about the same
+  time on the processor, slightly fewer draw calls. "Low" leaves out the relief and the skyline in the panes.
+
 ## v0.40.0: faces from the side
 
 Seen from the side, the middle of the face was pushed in: the point where the nose meets the upper lip lay 3 to 9 mm behind the

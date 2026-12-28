@@ -144,8 +144,9 @@ const VOL = /* glsl */`
       if ( uVol.y > 0.0 ) { vec2 u = ( p.xz - uRoofR.xy ) * uRoofR.z; sun += w * ( u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0 ? smoothstep( - 1.2, 1.2, p.y - uRoofR.w - texture2D( uShade, u ).r ) : 1.0 ); }
     }
     // (much more light goes on in its own direction than to the side)
+    sum = mix( sum, vec3( dot( sum, vec3( 0.3, 0.59, 0.11 ) ) ), 0.45 );
     float a = max( 0.0, dot( d, uSunD ) ); a = 0.16 + 0.5 * a * a + 1.5 * pow( a, 9.0 );
-    sum = sum * uVol.x; sum /= 1.0 + 1.6 * max( sum.r, max( sum.g, sum.b ) ); gl_FragColor = vec4( sum + uSunC * ( sun * uVol.y * a ), z );
+    sum = sum * uVol.x; sum /= 1.0 + 3.4 * max( sum.r, max( sum.g, sum.b ) ); gl_FragColor = vec4( sum + uSunC * ( sun * uVol.y * a ), z );
   }`;
 const SOFT = /* glsl */`
   precision highp float; uniform sampler2D tVol;

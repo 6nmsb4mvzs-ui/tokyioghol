@@ -522,7 +522,7 @@ class Game {
     // what the eye and the air make of the picture (gfx/occlusion.js)
     { const A = this.rnd.pic.air, T = this.tod, up = T.sunDir.y, ov = this.weather.overcast; A.day = (1 - T.night * 0.55) * (1 - (this.interiors.indoorK || 0) * 0.8); A.sun.copy(T.sunDir); A.glow.copy(T.pal.glow).multiplyScalar(0.55 * (1 - T.night) * (1 - ov)); A.haze = up > -0.1 && ov < 0.95 ? (0.0011 + 0.0016 * Math.max(0, 1 - Math.abs(up) * 2.2)) * (1 - (this.interiors.indoorK || 0)) : 0; if (A.haze < 1e-4) A.haze = 0;
       // the air itself: over a street's length it takes colour out of things and puts its own in
-      const L = this.lighting, ik = this.interiors.indoorK || 0; A.tint.copy(L.fogColor).lerp(this.sky.uniforms.uHorizon.value, 0.5 * (1 - T.night)); A.thick = (0.00085 + 0.0005 * ov + 0.0012 * this.weather.mist) * (1 - ik) * (1 - 0.25 * T.night); A.ground = this.around.at.y; A.key.copy(L.shadows.dir); A.lampV = T.night * (0.0008 + 0.0022 * Math.min(1, Math.max(ov * 0.5, U.uRain.value, this.weather.mist))) * (1 - ik); A.sunV = up > 0.03 && up < 0.75 ? 0.0011 * Math.min(1, (up - 0.03) * 12) * (1 - smoothstep(0.35, 0.75, up)) * (1 - ov) * (1 + 2 * this.weather.mist) * (1 - ik) : 0; A.sunC.copy(L.sun.color).multiplyScalar(L.sun.intensity);
+      const L = this.lighting, ik = this.interiors.indoorK || 0; A.tint.copy(L.fogColor).lerp(this.sky.uniforms.uHorizon.value, 0.5 * (1 - T.night)); A.thick = (0.00085 + 0.0005 * ov + 0.0012 * this.weather.mist) * (1 - ik) * (1 - 0.25 * T.night); A.ground = this.around.at.y; A.key.copy(L.shadows.dir); A.lampV = T.night * (0.0004 + 0.0011 * Math.min(1, Math.max(ov * 0.5, U.uRain.value, this.weather.mist))) * (1 - ik); A.sunV = up > 0.03 && up < 0.75 ? 0.0007 * Math.min(1, (up - 0.03) * 12) * (1 - smoothstep(0.35, 0.75, up)) * (1 - ov) * (1 + 2 * this.weather.mist) * (1 - ik) : 0; A.sunC.copy(L.sun.color).multiplyScalar(L.sun.intensity);
       A.keyK = up > 0.02 && L.sun.intensity > 0.2 ? 0.85 * (1 - ik) : 0; }
     // environment map for glossy surfaces, refreshed when the sky has visibly changed
     this.envT += dt; this.envCheck = (this.envCheck || 0) + dt;
@@ -546,7 +546,7 @@ class Game {
     }
     // the light that comes from all around: the open sky, sunlit streets, the lamps of the neighbourhood
     { const L = this.lighting, T = this.tod, n = U.uNight.value, K = LIGHT.uFieldK.value, sy = T.sunDir.y; this.around.update(this.camera, T.sunDir, sy > 0.02 ? L.sun.intensity : 0, n, U.uLamps.value, warm);
-      K.y = 2.6 * n; K.z = 0.42 + 0.2 * T.night; K.w = 1.3 - 0.15 * T.night; LIGHT.uFieldSun.value.copy(L.sun.color).multiplyScalar(sy > 0.02 ? L.sun.intensity * (0.35 + 0.65 * sy) * 0.42 : 0); COVER.a = 1 - 0.38 * (1 - T.night) * (1 - this.weather.overcast); LIGHT.uLampSh.value.x = T.night; }
+      K.y = 2.6 * n; K.z = 0.42 + 0.08 * T.night; K.w = 1.3 - 0.15 * T.night; LIGHT.uFieldSun.value.copy(L.sun.color).multiplyScalar(sy > 0.02 ? L.sun.intensity * (0.35 + 0.65 * sy) * 0.42 : 0); COVER.a = 1 - 0.38 * (1 - T.night) * (1 - this.weather.overcast); LIGHT.uLampSh.value.x = T.night; }
     this.camera.updateMatrixWorld();
     // trains and buses near the camera get their meshes (after the camera has moved)
     this.transit.present(this.camera);
