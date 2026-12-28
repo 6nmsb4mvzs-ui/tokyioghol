@@ -7,7 +7,7 @@
 // toe side), the board pointing along the root's +Z (the direction of travel).
 import * as THREE from 'three';
 import {
-  clamp, lerp, sstep, damp, ANKLE, Pose, armFK, placeHand, chestPoint, bez, handFrame,
+  clamp, lerp, sstep, damp, ANKLE, Pose, armFK, placeHand, chestPoint, bez, handFrame, SCALE,
 } from './ik.js';
 
 const T_MOUNT = 1.75, T_DISMOUNT = 1.65;
@@ -23,9 +23,10 @@ const GRIP = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THRE
 const NOSE_GRAB = new THREE.Vector3(0, 0, 0.3);           // board space
 const HAND_NOSE = new THREE.Vector3(-0.012, -0.08, 0);    // the same point in hand space
 
-const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _s = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _m3 = new THREE.Matrix4(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _s = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _hq = new THREE.Quaternion();
+const ZAX = new THREE.Vector3(0, 0, 1);
 const ease = (t) => t * t * (3 - 2 * t);
 // a curve from a to b in T seconds that leaves with speed va and arrives with vb
 const herm = (a, va, b, vb, T, u) => { const u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * va * T + (3 * u2 - 2 * u3) * b + (u3 - u2) * vb * T; };
@@ -43,6 +44,10 @@ class Xf {
     this.p.set(0, H, truck).applyQuaternion(_q1).add(_p1.set(x - Math.sin(yaw) * truck, lift, z - Math.cos(yaw) * truck));
     return this;
   }
+  // the ground under it is not level: everything turns with it about the point it stands on
+  lie(pitch, roll) { if (pitch || roll) { _q2.setFromEuler(_e.set(-pitch, 0, roll, 'YXZ')); this.p.applyQuaternion(_q2); this.q.premultiply(_q2); } return this; }
+  // the deck leans on its trucks: it turns about its length at the height of the axles, d under it
+  lean(a, d) { if (a) { _p1.set(0, -d, 0).applyQuaternion(this.q); this.p.add(_p1); _q2.setFromAxisAngle(ZAX, a); this.q.multiply(_q2); this.p.sub(_p1.set(0, -d, 0).applyQuaternion(this.q)); } return this; }
   toMatrix(m) { return m.compose(this.p, this.q, _s.set(1, 1, 1)); }
 }
 
@@ -64,8 +69,9 @@ export class BoardCtl {
     this.anchorA = 'stow'; this.anchorB = 'stow'; this.anchorW = 0;
     this.R = new Pose(); this.F = new Pose();
     const D = this.c.boardDim;
-    this.H = D.RIDE_Y; this.TRUCK = D.TRUCK;
-    this.kick = (z) => { const e = Math.abs(z) - 0.25; return e > 0 ? 2.1 * e * e : 0; };
+    this.H = D.RIDE_Y; this.TRUCK = D.TRUCK; this.AX = D.RIDE_Y - D.WHEEL;
+    this.kick = D.kick;
+    this.tilt = 0; this.tiltS = 0; this.face = 0; this.spin = [0, 0, 0, 0]; this.vw = [0, 0, 0, 0]; this.om = 0;      // how far the deck leans, how far the wheels have turned
     this.deckTop = D.H;
     this.stowNose = new THREE.Vector3();
     this.catchP = new THREE.Vector3();
@@ -119,12 +125,17 @@ export class BoardCtl {
     this.slK = damp(this.slK, sk ? sk.slide : 0, 10, dt);
     this.tuck = sk && sk.trick ? Math.sin(Math.PI * Math.min(1, sk.trick.k * 1.15)) : damp(this.tuck, 0, 14, dt);
     this.flipA = sk ? sk.flip : 0; this.shuvA = sk ? sk.shuv : 0;
+    // how a board turns: it leans, and leaning steers the trucks (the tighter the turn, the further)
+    const om = sk ? sk.om : 0, k = md === 'roll' && sk ? om / Math.max(v, 1.3) : 0;
+    this.tilt = damp(this.tilt, clamp(-Math.atan(k * this.TRUCK * 1.15), -0.3, 0.3), 11, dt);
+    // the wheels roll with the ground; in the air they run on and slow down
+    const roll = s.grounded && !gk ? v / (this.c.boardDim.WHEEL * SCALE) : 0; for (let i = 0; i < 4; i++) { const free = !roll || (md === 'manual' && i < 2); this.vw[i] = free ? this.vw[i] * Math.exp(-(gk ? 3 : 0.35) * dt) : roll * (this.slK > 0.4 ? 0.35 : 1); this.spin[i] = (this.spin[i] + this.vw[i] * dt) % (Math.PI * 2); }
     // a little sway over the back wheels or along a rail (just the body finding its balance)
     const sway = sk && (sk.mode === 'grind' || sk.mode === 'manual') ? Math.sin(sk.t * 1.9) * 0.16 + Math.sin(sk.t * 3.3 + 1) * 0.07 : 0;
     this.bal = damp(this.bal, sway, 6, dt);
     if (sk && sk.trick) this.flick = sk.trick.def.roll;
     // ollie: the take-off is the player's jump
-    if (!s.grounded && this.wasGrounded && s.vy > 2) this.ollieT = 0;
+    if (!s.grounded && this.wasGrounded && s.vy > 1.9) this.ollieT = 0;
     this.wasGrounded = s.grounded;
     if (this.ollieT >= 0) {
       this.ollieT += dt;
@@ -132,7 +143,7 @@ export class BoardCtl {
     }
     const o = this.ollieT;
     this.pitch = o < 0 ? damp(this.pitch, 0, 18, dt) : o < 0.09 ? 0.48 * sstep(0, 0.05, o) : lerp(0.48, 0, sstep(0.09, 0.26, o));
-    const liftT = s.grounded ? 0 : o >= 0 ? (o < 0.09 ? 0.07 : s.vy > -2.5 ? 0.15 : 0.08) : 0.04;
+    const liftT = s.grounded ? 0 : o >= 0 ? (o < 0.09 ? 0.07 : s.vy > -1.8 ? 0.13 : 0.06) : 0.04;
     this.lift = damp(this.lift, liftT, s.grounded ? 25 : 14, dt);
     // foot brake
     this.brakeK = damp(this.brakeK, (s.brake || !this.want) && v > 0.35 && s.grounded ? 1 : 0, 8, dt);
@@ -173,7 +184,8 @@ export class BoardCtl {
     // nose up on a manual or a 5-0 (about the back wheels), the deck down on the rail in a
     // boardslide, the board up under the feet while it flips
     const pitch0 = (full ? this.pitch : 0) + 0.24 * mk + 0.27 * k5;
-    const xf = this.ride.ground(bx, bz, pitch0, (full ? this.lift : 0) - 0.055 * bs + 0.13 * tu, this.H, this.TRUCK);
+    const xf = this.ride.ground(bx, bz, pitch0, (full ? this.lift : 0) - (this.H - this.deckTop) * bs + 0.13 * tu, this.H, this.TRUCK);
+    const lean = full ? this.tilt * (1 - bs) * (1 - tu) : 0; this.tiltS = lean; if (full) { if (this.sk) xf.lie(this.sk.tiltP, this.sk.tiltR); xf.lean(lean, this.AX); }
     const hipYaw = lerp(STANCE_YAW, -0.3, tk);
     const vib = Math.sin(t * 17) * 0.0025 * Math.min(1, v / 6);
     const air = full ? this.lift : 0;
@@ -207,6 +219,8 @@ export class BoardCtl {
       fx = lerp(_b.x, bx - 0.2, bk); fy = lerp(_b.y, ANKLE + 0.005, bk); fz = lerp(_b.z, bz - 0.33, bk); fw = lerp(-1.5, -0.6, bk); fc = 1 - bk; fp = -0.1 * bk;
     }
     if (full) this.pushFoot.set(fx, fy, fz);
+    // (the ground beside the board rises and falls with it)
+    if (full && this.sk && (stage || bk > 0.01)) fy += (Math.tan(this.sk.tiltP) * fz + Math.tan(this.sk.tiltR) * fx) * (stage === 'swing' ? u : stage === 'back' ? 1 - u : stage ? 1 : bk);
     if (tu > 0.01) { fy += 0.13 * tu; fc = tu > 0.2 ? 0 : fc; }
     P.foot(0, fx, fy, fz, fp, fw, fc);
     P.k0 = 0.14 + 0.1 * tu; P.k1 = 0.14 + 0.1 * tu;
@@ -346,12 +360,16 @@ export class BoardCtl {
     const c = this.c, b = c.board;
     if (this.state === 'off') { this.anchorA = this.anchorB = 'stow'; this.anchorW = 0; }
     const M = (name, out) => {
-      if (name === 'stow') return out.multiplyMatrices(c.chest.matrixWorld, c.stow.board);
+      if (name === 'stow') return out.multiplyMatrices(c.bagB.matrixWorld, c.stowB.board);
       if (name === 'hand') return out.multiplyMatrices(c.armR.hand.matrixWorld, GRIP);
       const xf = name === 'free' ? this.free : this.ride;
       xf.toMatrix(_m2); _m2.elements[12] += this.resid.x; _m2.elements[14] += this.resid.y;
-      return out.multiplyMatrices(c.root.matrixWorld, _m2);
+      // (on the ground, whatever the body leans)
+      const r = c.root.matrixWorld.elements; _m3.makeRotationY(this.face).scale(_s.setScalar(c.root.scale.x)).setPosition(r[12], r[13], r[14]); return out.multiplyMatrices(_m3, _m2);
     };
+    const on = this.anchorA === 'stow' ? this.anchorB === 'stow' || this.anchorW < 0.25 : this.anchorB === 'stow' && this.anchorW > 0.97; if (on !== (c.bag.userData.full !== false)) c.straps(on);
+    // the trucks turn the way the deck leans, both sets of wheels stay flat; the wheels roll
+    c.boardB.trucks.forEach((t, i) => t.rotation.set(0, i ? this.tiltS : -this.tiltS, -this.tiltS)); c.boardB.wheels.forEach((w, i) => { w.rotation.x = this.spin[i]; });
     M(this.anchorA, b.matrix);
     if (this.anchorW > 0.001 && this.anchorB !== this.anchorA) {
       M(this.anchorB, _m);

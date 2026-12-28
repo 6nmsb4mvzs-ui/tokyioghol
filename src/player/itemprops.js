@@ -31,20 +31,26 @@ export const FOODS = [
 export const drinkNamed = (n) => DRINKS.find((d) => d.name === n) || DRINKS[DRINKS.length - 1];
 export const foodNamed = (n) => FOODS.find((d) => d.name === n) || FOODS[0];
 
-// a label strip: the body colour, a band with the word, a few stripes
-function labelCanvas(def, w = 256, h = 128) {
+// what is printed round a can or bottle: the word on its band twice (one of them always faces out),
+// between them the small print every drink has; shaded a little so the tin looks round
+function labelCanvas(def, w = 512, h = 256) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  g.fillStyle = def.body || '#f4f6f8'; g.fillRect(0, 0, w, h);
-  g.fillStyle = def.band; g.fillRect(0, h * 0.3, w, h * 0.42);
-  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, h * 0.3, w, 3); g.fillRect(0, h * 0.72 - 3, w, 3);
-  g.fillStyle = def.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const fs = Math.min(h * 0.32, (w * 0.42) / Math.max(1, def.word.length) * 1.6);
-  g.font = `bold ${Math.round(fs)}px "Hiragino Sans", "Noto Sans JP", sans-serif`;
-  // the word twice round the can, so one of them always faces out
-  g.fillText(def.word, w * 0.25, h * 0.51); g.fillText(def.word, w * 0.75, h * 0.51);
-  if (def.hot) { g.fillStyle = '#e8402a'; g.fillRect(w * 0.44, h * 0.08, w * 0.12, h * 0.14); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const g = c.getContext('2d'), body = def.body || '#f4f6f8', jp = '"Hiragino Sans", "Noto Sans JP", sans-serif';
+  g.fillStyle = body; g.fillRect(0, 0, w, h);
+  { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(255,255,255,0.22)'); q.addColorStop(0.3, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(0,0,0,0.16)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
+  g.fillStyle = def.band; g.fillRect(0, h * 0.3, w, h * 0.4);
+  g.fillStyle = def.ink; g.globalAlpha = 0.6; g.fillRect(0, h * 0.315, w, 3); g.fillRect(0, h * 0.675, w, 3); g.globalAlpha = 1;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fs = Math.min(h * 0.27, (w * 0.4) / Math.max(1, def.word.length) * 1.35);
+  for (const x of [0.25, 0.75]) {
+    g.fillStyle = def.ink; g.font = `900 ${Math.round(fs)}px ${jp}`; g.fillText(def.word, w * x, h * 0.505, w * 0.4);
+    // a round mark above, a line of small letters below
+    g.fillStyle = def.band; g.beginPath(); g.arc(w * x, h * 0.16, h * 0.085, 0, TAU); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.beginPath(); g.arc(w * x, h * 0.16, h * 0.06, 0.6, 3.9); g.stroke();
+    g.fillStyle = def.band; g.font = 'bold 13px Arial, sans-serif'; g.fillText(def.name.toUpperCase(), w * x, h * 0.79, w * 0.36); g.font = '11px Arial, sans-serif'; g.fillText(def.type === 'can' ? '280 ml' : '500 ml', w * x, h * 0.87);
+  }
+  for (const x of [0.0, 0.5]) { const q = w * (x + 0.005); g.fillStyle = 'rgba(250,250,248,0.92)'; g.fillRect(q, h * 0.735, 46, 34); g.fillStyle = '#17171a'; for (let i = 0; i < 17; i++) if ((i * 7 + 3) % 5 < 3) g.fillRect(q + 4 + i * 2.3, h * 0.745, (i * 5) % 3 ? 1.1 : 1.9, 26); }
+  if (def.hot) { g.fillStyle = '#e8402a'; g.fillRect(w * 0.46, h * 0.08, w * 0.08, h * 0.12); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
@@ -52,13 +58,16 @@ export function buildItemProps() {
   const metal = new THREE.MeshStandardMaterial({ color: '#cfd3d8', metalness: 0.85, roughness: 0.32 });
   // ---- can: 0.066 across, 0.122 tall; label on the side, ends in bare metal
   const canLabel = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.35, roughness: 0.38 });
-  const canGeo = new THREE.CylinderGeometry(0.033, 0.033, 0.122, 16, 1);
-  canGeo.rotateX(Math.PI / 2);
+  const z = (geo) => { geo.rotateX(Math.PI / 2); return geo; }, turn = (pts, n = 24) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n), P = g.attributes.position, V = g.attributes.uv, y0 = Math.min(...pts.map((p) => p[1])), y1 = Math.max(...pts.map((p) => p[1])); for (let i = 0; i < P.count; i++) V.setY(i, (P.getY(i) - y0) / (y1 - y0)); return z(g); };
   const can = new THREE.Group();
-  const canBody = new THREE.Mesh(canGeo, [canLabel, metal, metal]);
-  const tab = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.02, 0.002), metal);
-  tab.position.set(0, 0.008, 0.0615);
-  can.add(canBody, tab);
+  const canBody = new THREE.Mesh(turn([[0.0322, -0.0535], [0.0329, -0.05], [0.033, -0.045], [0.033, 0.043], [0.0326, 0.0475], [0.0312, 0.0515]]), canLabel);
+  // the bare metal: the drawn-in foot with its hollow, the neck, the rolled rim and the lid
+  const ends = new THREE.Mesh(turn([[0, -0.052], [0.018, -0.0535], [0.0225, -0.0595], [0.0245, -0.061], [0.0262, -0.06], [0.0322, -0.0535]]), metal), lid = new THREE.Mesh(turn([[0.0312, 0.0515], [0.0277, 0.0575], [0.0275, 0.059], [0.0286, 0.06], [0.0284, 0.0612], [0.0272, 0.0612], [0.0262, 0.0596], [0.0254, 0.0572], [0.0238, 0.0572], [0.0225, 0.0584], [0, 0.0584]]), metal);
+  canBody.add(ends, lid);
+  const mouth = new THREE.Mesh(z(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0006, 16)), new THREE.MeshStandardMaterial({ color: '#9ba0a6', metalness: 0.6, roughness: 0.45 })); mouth.scale.y = 1.25; mouth.position.set(0, 0.0125, 0.0586);
+  const tab = new THREE.Mesh((() => { const q = new THREE.Shape(); q.absellipse(0, 0, 0.0072, 0.0125, 0, TAU); const a = new THREE.Path(); a.absellipse(0, -0.0055, 0.0042, 0.0036, 0, TAU, true); q.holes.push(a); return new THREE.ExtrudeGeometry(q, { depth: 0.0008, bevelEnabled: true, bevelThickness: 0.0004, bevelSize: 0.0004, bevelSegments: 1, curveSegments: 10 }); })(), metal);
+  tab.position.set(0, -0.0045, 0.0592);
+  can.add(canBody, mouth, tab);
   can.userData = { body: canBody, tab, top: 0.061, kind: 'can' };
   // ---- bottle: clear plastic body with the liquid inside, a label band and a cap
   const bottle = new THREE.Group();
@@ -66,19 +75,16 @@ export function buildItemProps() {
   const liquidM = new THREE.MeshStandardMaterial({ color: '#9a6424', roughness: 0.25, transparent: true, opacity: 0.82 });
   const bandM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 });
   const capM = new THREE.MeshStandardMaterial({ color: '#f2f2f2', roughness: 0.45 });
-  const z = (geo) => { geo.rotateX(Math.PI / 2); return geo; };
-  const bBody = new THREE.Mesh(z(new THREE.CylinderGeometry(0.031, 0.031, 0.15, 14, 1, true)), plastic);
-  bBody.position.z = -0.01;
-  const shoulder = new THREE.Mesh(z(new THREE.CylinderGeometry(0.013, 0.031, 0.04, 14, 1, true)), plastic);
-  shoulder.position.z = 0.085;
+  // (ribs to hold it by, a waist, round shoulders, a ring under the cap; a foot with five knobs)
+  const bBody = new THREE.Mesh(turn([[0.0285, -0.085], [0.0308, -0.079], [0.0312, -0.07], [0.0312, -0.062], [0.0298, -0.0585], [0.0312, -0.055], [0.0312, -0.05], [0.0298, -0.0465], [0.0312, -0.043], [0.0312, -0.037], [0.0306, -0.0355], [0.0306, 0.0265], [0.0312, 0.028], [0.0312, 0.036], [0.0296, 0.0405], [0.0312, 0.045], [0.0308, 0.058], [0.0282, 0.072], [0.0225, 0.086], [0.0163, 0.0965], [0.0132, 0.101], [0.0132, 0.1035], [0.0158, 0.1038], [0.0158, 0.1056], [0.0132, 0.106], [0.0127, 0.12]]), plastic);
   const liquid = new THREE.Mesh(z(new THREE.CylinderGeometry(0.029, 0.029, 1, 12)), liquidM);
-  const band = new THREE.Mesh(z(new THREE.CylinderGeometry(0.0316, 0.0316, 0.06, 14, 1, true)), bandM);
+  const band = new THREE.Mesh(z(new THREE.CylinderGeometry(0.0312, 0.0312, 0.06, 24, 1, true)), bandM);
   band.position.z = -0.005;
-  const cap = new THREE.Mesh(z(new THREE.CylinderGeometry(0.0135, 0.0135, 0.018, 10)), capM);
-  cap.position.z = 0.114;
-  const base = new THREE.Mesh(z(new THREE.CylinderGeometry(0.031, 0.029, 0.006, 14)), plastic);
-  base.position.z = -0.088;
-  bottle.add(bBody, shoulder, liquid, band, cap, base);
+  const cap = new THREE.Mesh((() => { const q = new THREE.CylinderGeometry(0.0146, 0.0149, 0.0165, 40, 1), P = q.attributes.position; for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) + Math.abs(P.getZ(i)) > 1e-4) { const k = 1 - 0.035 * (Math.round(Math.atan2(P.getZ(i), P.getX(i)) / TAU * 40) & 1); P.setXYZ(i, P.getX(i) * k, P.getY(i), P.getZ(i) * k); } q.computeVertexNormals(); return z(q); })(), capM);
+  cap.position.z = 0.1155;
+  const base = new THREE.Mesh((() => { const q = new THREE.SphereGeometry(0.0285, 30, 6, 0, TAU, Math.PI / 2, Math.PI / 2), P = q.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), zz = P.getZ(i), r = Math.hypot(x, zz) / 0.0285; P.setY(i, y * 0.26 * (1 + 0.42 * Math.cos(5 * Math.atan2(zz, x)) * Math.sin(Math.PI * Math.min(1, r)))); } q.computeVertexNormals(); return z(q); })(), plastic);
+  base.position.z = -0.085;
+  bottle.add(bBody, liquid, band, cap, base);
   bottle.userData = { liquid, cap, band, top: 0.122, kind: 'bottle', fill: 1 };
   // the liquid from the bottom of the bottle up to the fill level
   bottle.userData.setFill = (f) => {

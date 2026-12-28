@@ -1,5 +1,27 @@
 # Tokyo Nights: development log
 
+## v0.44.0: weight, wind and a proper board
+
+- **Gravity** (`src/player/weight.js`, new): 9.81 with the drag of the air, instead of a made-up pull almost twice as strong. A standing
+  jump lifts about 0.4 m, a running one 0.5 m over some 4 m. The legs have only so much force: it takes about a second to reach a full
+  run and 1.4 m to stop from it (it was next to nothing, both ways), longer on wet ground, slower uphill and quicker downhill. A landing
+  bends the knees by how hard it is: from 1 m hardly, from 2 to 3 m deep, with the hands down and a moment to get going again; from more
+  than 4 m the player goes down on their front. The body follows kerbs and stairs instead of jumping up with them.
+- **The board rides by the same rules** (`src/player/skate.js`): it takes on speed downhill, loses it uphill, leaves the ground over the
+  top of a bank, and turns with some inertia. It lies on slopes and kerbs with all four wheels, leans into curves while the trucks steer,
+  and the wheels turn as far as they roll.
+- **Hair** (`src/gfx/air.js`, `src/wear/loose.js`, new; `src/player/figure.js`): one gusty wind for the whole city. What hair feels is
+  that wind less one's own way, so it trails when running, swings on when stopping, comes to rest against the neck, and stirs a little
+  when standing. Every lock moves for itself, the free end the most. The same for the player, everybody in the story and the people in
+  the street; still air in rooms, cars and trains.
+- **Skateboard, backpack, umbrella, phone, spray cans** (`src/player/kit.js`, new; `src/player/skin.js`): remade to real sizes. The deck is
+  concave with seven plies, bolts, grip with wear and a scratched graphic; trucks with hanger, bushings and kingpin; wheels with a core.
+  The bag has zips, a front pocket, padded straps with buckles, net pockets and two straps that hold the board (they hang flat without
+  it), and shifts on the back; its tag swings. The umbrella has ribs, stretchers and a cord that hangs down.
+- **Cans and bottles in the hand** (`src/player/itemprops.js`): drawn-in ends, rim, ring pull; ribs, shoulders, a ridged cap, printed labels.
+- **Fixed**: in first person one looked into the collar while putting the board down.
+- Cost: 0.03 ms more per picture for the player's calculations and 19,000 more triangles, once.
+
 ## v0.43.0: things in the machines, goods on the shelves
 
 Vending machines were a flat picture of coloured blocks, and the shops were full of plain boxes with a dot on them.

@@ -8,6 +8,7 @@ import { Mesher, norm, sub, add, scl, cross, mix } from './mesh.js';
 import { TAU, TORSO, clamp01, lerp, sstep, table } from './rig.js';
 import { crownOf, headPoint, LINE } from './head.js';
 import { ZONE } from './surf.js';
+import { loose } from './loose.js';
 
 const { sin, cos, abs, min, max, PI, sqrt, atan2, hypot, floor, round, exp } = Math;
 const h = (n) => { const s = sin(n * 91.7 + 3.1) * 43758.5453; return s - floor(s); };
@@ -113,13 +114,13 @@ export function buildHair(style, sex, q, flat) {
   };
   // ---- a card along a line of points
   let nC = 0;
-  const card = (P, W, w, { kind = 0, light = 1, root = 0.62, roll = 0, out, tip = 1, rise = 0.12 } = {}) => {
-    const r1 = h(++nC * 1.31 + style.length), ns = P.length - 1, cs = q === 1 ? 2 : 1, [u0, uw] = HAIR_CARD(kind), fl = r1 > 0.5, I = [];
+  const card = (P, W, w, { kind = 0, light = 1, root = 0.62, roll = 0, out, tip = 1, rise = 0.12, free = 1 } = {}) => {
+    const r1 = h(++nC * 1.31 + style.length), ns = P.length - 1, cs = q === 1 ? 2 : 1, [u0, uw] = HAIR_CARD(kind), fl = r1 > 0.5, I = []; let len = 0; for (let i = 1; i <= ns; i++) len += hypot(...sub(P[i], P[i - 1])); const pf = h(nC * 2.17 + 0.6);
     const F = P.map((p, i) => { const T = norm(sub(P[min(ns, i + 1)], P[max(0, i - 1)])), n0 = out ? out(p, i / ns) : nrm(p), B = norm(cross(T, n0)), n1 = cross(B, T), c = cos(roll), g = sin(roll); return [add(scl(B, c), scl(n1, g)), add(scl(n1, c), scl(B, -g)), n0]; });
     M.grid(ns, cs, (i, j) => {
       const s = i / ns, u = (j / cs) * 2 - 1, wd = W * lerp(0.55, 1, sstep(0, 0.3, s)) * lerp(1, tip, sstep(0.6, 1, s)), p = add(P[i], add(scl(F[i][0], u * wd), scl(F[i][1], -rise * wd * u * u)));
       I.push(p);
-      return { p, n: norm(add(scl(F[i][2], 0.8), add(scl(F[i][1], 0.35), scl(F[i][0], u * 0.35)))), uv: [u0 + uw * (0.03 + 0.94 * (fl ? 1 - j / cs : j / cs)), 0.004 + 0.992 * s], w: w(p, s), part: part(p[1]), ao: light * lerp(root, 1, sstep(0, 0.4, s)) * (0.93 + 0.12 * r1), lo: 1 };
+      return { p, n: norm(add(scl(F[i][2], 0.8), add(scl(F[i][1], 0.35), scl(F[i][0], u * 0.35)))), uv: [u0 + uw * (0.03 + 0.94 * (fl ? 1 - j / cs : j / cs)), 0.004 + 0.992 * s], w: w(p, s), part: part(p[1]), ao: light * lerp(root, 1, sstep(0, 0.4, s)) * (0.93 + 0.12 * r1), lo: 1 + (free ? loose(len * s * free, pf) : 0) };
     }, { refRow: (i) => sub(P[i], scl(F[i][1], 0.05)) });
   };
   const resample = (L, ns) => {
@@ -203,13 +204,13 @@ export function buildHair(style, sex, q, flat) {
     if (K.length > 1) for (const lay of q ? [0, 1] : [1]) for (let i = 0; i < n; i++) {
       const r1 = h(i * 2.1 + 70 + lay * 9), r2 = h(i * 1.3 + 80 + lay * 7), sd = i % 2 ? 1 : -1, k = K.find((t) => t[0] * sd > 0), th = lerp(E2, E3, (i + r1) / n), da = norm([sd * 0.012, sin(th), cos(th)]), db = norm(sub(k, C0)), w0 = Math.acos(max(-1, min(1, dot(da, db)))), sn = sin(w0) || 1, m = q === 1 ? 8 : 4, P = [];
       for (let z = 0; z <= m; z++) { const t = z / m, D = norm(add(scl(da, sin((1 - t) * w0) / sn), scl(db, sin(t * w0) / sn))); P.push(at(D, 0.0036 + 0.0022 * lay + 0.004 * sin(min(1, t * 1.1) * PI) * (0.4 + 0.9 * r2))); }
-      card(P, (o.w / 2) * wk * tw * (0.95 + 0.4 * r2), () => [['head', 1]], { kind: floor(r1 * 2.99), light: lay ? 1 : 0.8, root: 0.75, tip: 0.7, roll: (r1 - 0.5) * 0.2 });
+      card(P, (o.w / 2) * wk * tw * (0.95 + 0.4 * r2), () => [['head', 1]], { free: 0, kind: floor(r1 * 2.99), light: lay ? 1 : 0.8, root: 0.75, tip: 0.7, roll: (r1 - 0.5) * 0.2 });
     }
     for (const [lay, off, light, n1] of q ? [[0, 0.0032, 0.74, n], [1, 0.0056, 1, round(n * 0.9)]] : [[1, 0.004, 0.95, n]]) for (let i = 0; i < n1; i++) {
       const r1 = h(i * 1.9 + lay * 40), r2 = h(i * 2.7 + 3 + lay * 11), a = -PI + ((i + 0.5 * lay + 0.3 * r1) / n1) * TAU, k = K.length > 1 ? (a < 0 ? (K[0][0] < 0 ? K[0] : K[1]) : K[0][0] < 0 ? K[1] : K[0]) : K[0];
       const da = dirOf(a, lowE(a) + 0.02), db = norm(sub(k, C0)), w0 = Math.acos(max(-1, min(1, dot(da, db)))), sn = sin(w0) || 1, from = lay * 0.14 * r2, m = q === 1 ? 9 : 4, P = [];
       for (let z = 0; z <= m; z++) { const t = lerp(from, 1, z / m), D = norm(add(scl(da, sin((1 - t) * w0) / sn), scl(db, sin(t * w0) / sn))); P.push(at(norm([D[0], D[1] + 0.05 * (r2 - 0.5) * sin(t * PI), D[2]]), off + 0.0035 * sin(min(1, t * 1.1) * PI) * (0.4 + 0.9 * r1))); }
-      card(P, (o.w / 2) * wk * tw * (0.85 + 0.4 * r2), () => [['head', 1]], { kind: floor(r1 * 2.99), light: lerp(light, 1, 0.4), root: 0.85, tip: 0.7, roll: (r1 - 0.5) * 0.2 });
+      card(P, (o.w / 2) * wk * tw * (0.85 + 0.4 * r2), () => [['head', 1]], { free: 0, kind: floor(r1 * 2.99), light: lerp(light, 1, 0.4), root: 0.85, tip: 0.7, roll: (r1 - 0.5) * 0.2 });
     }
     if (o.frame) for (const sd of [-1, 1]) for (let i = 0; i < (q === 1 ? 4 : 2); i++) { const a = sd * (0.72 + i * 0.1), r = h(i + sd * 3 + 7); grow(a, lowE(a) + 0.05 + 0.1 * r, 90 + i * 1.3 + sd, { len: max(0.05, 1.68 - o.frame) * (0.8 + 0.3 * r), wide: 0.5 + 0.3 * r, lay: 1.2, kind: i % 2 ? 3 : 1, dn: 1, mess: 0.16 }); }
     if (q === 1) for (let i = 0; i < 12; i++) { const a = -PI + ((i + h(i * 3.1 + 5)) / 12) * TAU, r = h(i * 2.2); if (abs(a) < 0.8) continue; const e = lowE(a), P = [0, 1, 2, 3, 4].map((z) => at(dirOf(a + 0.03 * z * (r - 0.5), e + 0.03 - 0.09 * z * (0.5 + 0.5 * r)), 0.002 + 0.0022 * z)); card(P, 0.0055, () => [['head', 1]], { kind: 4, light: 0.9 }); }

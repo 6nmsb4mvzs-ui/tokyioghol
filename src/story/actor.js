@@ -2,6 +2,7 @@
 // with the story's own poses on top. The player's own figure is moved the same way in a scene.
 import { INK, HAND_INK } from '../wear/ink.js';
 import * as THREE from 'three';
+import { AIR } from '../gfx/air.js';
 import { Figure, makeBones, tex, MOODS } from '../player/figure.js';
 import { posePerson, gaitOf, NB, BI, Q, OFF } from '../world/npc/pose.js';
 import { BONES, REST } from '../wear/rig.js';
@@ -109,7 +110,7 @@ export class Actor {
     posePerson(n, t, dt); this.write();
     // (where the head is now, for the next look; Kai's body is also the player's, which stands up in between)
     if (this.headP) { this.head(this.headP); const m = this.byName.head.matrixWorld.elements; this.headDn = -Math.asin(clamp(m[9] / (hypot(m[8], m[9], m[10]) || 1), -1, 1)); }
-    this.fig.hands(t, this.fingers || n.fing || this.grips()); if (!this.gone) this.fig.swing.update(dt, t);
+    this.fig.hands(t, this.fingers || n.fing || this.grips()); if (!this.gone) this.fig.swing.update(dt, t, this.pose === 'car' ? 0 : AIR.out, this.pose === 'car' ? 0 : AIR.own);
     this.express(dt, t);
   }
   // on one's back: the head rolls over to whoever speaks and back to the ceiling, a knee comes up or

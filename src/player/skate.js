@@ -7,19 +7,19 @@
 // within reach is slid or ground, the rider steering onto it in the air; a drop gets a big flip,
 // a step up an ollie, open ground a flip or a manual, never the same one twice in a row.
 import { clamp, lerp } from '../core/rng.js';
+import { G, fallen, upFor } from './weight.js';
 
-const G = 18;                    // the game's gravity
 const R = 0.32, HEIGHT = 1.7;    // the rider's body capsule (the walker's, plus the board)
 const BSTEP = 0.22;              // lower than this the body passes over (kerbs are handled here)
-const POP = 5.0;                 // ollie take-off speed (about 0.7 m of pop at speed)
+const POP = upFor(0.46);         // ollie take-off speed (the wheels nearly half a metre up)
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const COS_LOCK = Math.cos(0.62); // grinds lock within about 35 degrees of the line
 
 export const TRICKS = {
   kickflip: { dur: 0.42, roll: -1, yaw: 0 }, heelflip: { dur: 0.42, roll: 1, yaw: 0 },
-  shuvit: { dur: 0.38, roll: 0, yaw: 1 }, shuvit360: { dur: 0.48, roll: 0, yaw: 2, up: 0.3 },
+  shuvit: { dur: 0.38, roll: 0, yaw: 1 }, shuvit360: { dur: 0.48, roll: 0, yaw: 2, up: 0.18 },
   varial: { dur: 0.44, roll: -1, yaw: 1 }, inward: { dur: 0.44, roll: 1, yaw: 1 }, hardflip: { dur: 0.45, roll: -1, yaw: -1 },
-  treflip: { dur: 0.5, roll: -1, yaw: 2, up: 0.35 }, double: { dur: 0.52, roll: -2, yaw: 0, up: 0.4 },
+  treflip: { dur: 0.5, roll: -1, yaw: 2, up: 0.22 }, double: { dur: 0.52, roll: -2, yaw: 0, up: 0.26 },
 };
 // what is picked where: [trick, how often]
 const POOL = {
@@ -47,7 +47,7 @@ export class Skate {
     this.manual = null;          // { t }
     this.grind = null;           // the line being ground (see tryLock())
     this.ev = [];                // sound events: { type, k }
-    this.airT = 0; this.slope = 0;
+    this.airT = 0; this.slope = 0; this.om = 0; this.tiltP = 0; this.tiltR = 0;   // (turning rad/s; the board's pitch and roll on the ground)
     this.cands = [];
     this.t = 0; this.lockCd = 0;
     this.aim = null;             // the line a trick was started for: { c, kind, x, z }
@@ -59,7 +59,7 @@ export class Skate {
   begin() {
     const P = this.P;
     this.on = true; this.mode = 'roll'; this.v = Math.min(P.boardSpeed || 0, 4); this.heading = P.facing;
-    this.trick = null; this.manual = null; this.grind = null; this.slide = 0; this.flip = 0; this.shuv = 0;
+    this.om = 0; this.tiltP = this.tiltR = 0; this.trick = null; this.manual = null; this.grind = null; this.slide = 0; this.flip = 0; this.shuv = 0;
     this.lockCd = 0; this.aim = null; this.hold = 0;
   }
   end() { this.aim = null; this.on = false; this.mode = 'roll'; this.trick = null; this.manual = null; this.grind = null; this.slide = 0; this.flip = 0; this.shuv = 0; }
@@ -90,10 +90,18 @@ export class Skate {
         if (this.mode === 'air') rate *= 0.45;
         else if (this.mode === 'manual') rate *= 0.6;
         else if (this.slide > 0.3) rate *= 0.4;
-        this.heading = wrapA(this.heading + clamp(d, -rate * dt, rate * dt));
+        // no tighter than the wheels hold, and the weight has to go over first
+        if (this.mode !== 'air') rate = Math.min(rate, 8.5 / Math.max(this.v, 1));
+        this.om += (clamp(d * 5, -rate, rate) - this.om) * (1 - Math.exp(-9 * dt)); this.heading = wrapA(this.heading + this.om * dt);
         ride.throttle = Math.abs(d) < 1.3 && this.mode === 'roll';
-      } else ride.throttle = false;
-    } else ride.throttle = false;
+      } else { ride.throttle = false; this.om *= Math.exp(-9 * dt); this.heading = wrapA(this.heading + this.om * dt); }
+    } else { ride.throttle = false; this.om = 0; }
+    // --- how the board lies: along and across the ground, down a rail, or the way it flies
+    {
+      const g = this.grind, md = this.mode, flat = md === 'roll' || md === 'manual'; let a = 0, b = 0;
+      if (flat) { a = this.lieAt(Math.sin(this.heading), Math.cos(this.heading), 0.195, p); b = this.lieAt(Math.cos(this.heading), -Math.sin(this.heading), 0.09, p); } else if (md === 'grind' && g) a = ((g.top1 - g.top0) / g.L) * g.dir; else a = clamp((P.vy / Math.max(this.v, 2.5)) * 0.55, -0.4, 0.4);
+      const e = 1 - Math.exp(-(flat ? 20 : 9) * dt); this.tiltP += (Math.atan(a) - this.tiltP) * e; this.tiltR += (Math.atan(b) - this.tiltR) * e;
+    }
     // --- braking: the foot brake, or a powerslide when going fast
     ride.brake = brakeKey && this.mode === 'roll';
     const slideWant = brakeKey && this.mode === 'roll' && (this.v > 4.5 || (this.slide > 0.2 && this.v > 1.2));
@@ -150,7 +158,7 @@ export class Skate {
   start(name) { const def = TRICKS[name]; if (!def) return; this.trick = { name, def, t: 0, k: 0 }; this.emit('flip'); }
   doTrick() {
     const P = this.P, p = P.pos, v = this.v, inMan = this.mode === 'manual';
-    const vy0 = v < 0.8 ? 4.5 : POP + Math.min(0.6, v * 0.06);
+    const vy0 = v < 0.8 ? POP * 0.88 : POP + Math.min(0.4, v * 0.045);
     // something to slide along within reach
     const A = v > 1.4 ? this.findLine(vy0) : null;
     if (A) { this.ollie(A.vy); this.aim = A; return; }
@@ -160,7 +168,7 @@ export class Skate {
     let pool = 'open'; if (v < 0.8) pool = 'still'; else if (drop < -0.32) pool = 'gap'; else if (up > 0.07 && up > this.slope * 0.5) pool = 'up'; else if (Math.abs(this.slope) > 0.16) pool = 'bank';
     let name = this.choose(pool); if (name === 'manual' && (inMan || v < 2.4)) name = 'kickflip';
     if (name === 'manual') { this.mode = 'manual'; this.manual = { t: 0, dur: 0.9 + Math.random() * 0.9 }; this.emit('manual'); return; }
-    const D = TRICKS[name]; this.ollie(vy0 + (D && D.up || 0) + (pool === 'gap' ? 0.35 : 0) + (pool === 'up' ? Math.min(0.9, up * 1.6) : 0)); this.start(name);
+    const D = TRICKS[name]; this.ollie(vy0 + (D && D.up || 0) + (pool === 'gap' ? 0.2 : 0) + (pool === 'up' ? Math.max(0, upFor(up + 0.14) - vy0) : 0)); this.start(name);
   }
   // the best line that can be landed on from here: { c, kind, vy, x, z }
   findLine(vy0) {
@@ -169,7 +177,7 @@ export class Skate {
       let ux = c.bx - c.ax, uz = c.bz - c.az; const L = Math.hypot(ux, uz); ux /= L; uz /= L; const dot = Math.sin(this.heading) * ux + Math.cos(this.heading) * uz; if (Math.abs(dot) < 0.74) continue;
       const dir = dot > 0 ? 1 : -1, top = Math.max(c.top0, c.top1), dh = top - p.y; if (dh > 0.95 || dh < -0.5) continue;
       // popped just high enough to come down onto it, after this long
-      const vy = Math.max(vy0, Math.sqrt(2 * G * Math.max(0, dh + 0.22))); if (vy > 6.6) continue; const t = (vy + Math.sqrt(Math.max(0, vy * vy - 2 * G * dh))) / G, reach = v * t;
+      const vy = Math.max(vy0, Math.sqrt(2 * G * Math.max(0, dh + 0.22))); if (vy > 4.9) continue; const t = (vy + Math.sqrt(Math.max(0, vy * vy - 2 * G * dh))) / G, reach = v * t;
       const rx = p.x - c.ax, rz = p.z - c.az, u = rx * ux + rz * uz, lx = c.ax + ux * u - p.x, lz = c.az + uz * u - p.z, lat = Math.hypot(lx, lz); if (lat > Math.min(1.5, reach * 0.62)) continue;
       const u1 = u + dir * Math.sqrt(reach * reach - lat * lat), left = dir > 0 ? L - u1 : u1; if (!c.kerb && (left < 0.6 || (dir > 0 ? u1 < 0.05 : u1 > L - 0.05))) continue;
       const x = c.ax + ux * u1, z = c.az + uz * u1, turn = Math.abs(wrapA(Math.atan2(x - p.x, z - p.z) - this.heading)); if (turn > 0.75) continue;
@@ -203,6 +211,13 @@ export class Skate {
     return clamp((a - b) / 0.8, -0.6, 0.6);
   }
 
+  // how the ground lies under the wheels, d in front and behind (or to both sides) of the middle; a
+  // side that is not under them (a wall, a kerb's edge) does not count
+  lieAt(ux, uz, d, p) {
+    const lim = 0.02 + d * 0.62; let a = this.col.groundAt(p.x + ux * d, p.z + uz * d, p.y + 0.16) - p.y, b = this.col.groundAt(p.x - ux * d, p.z - uz * d, p.y + 0.16) - p.y;
+    if (Math.abs(a) > lim) a = Math.abs(b) > lim ? 0 : -b; if (Math.abs(b) > lim) b = -a; return (a - b) / (2 * d);
+  }
+
   // the board on the ground or in the air, in steps of 10 cm or less
   move(dt) {
     const P = this.P, p = P.pos, col = this.col;
@@ -219,12 +234,12 @@ export class Skate {
         p.x += vx * h; p.z += vz * h;
         if (air && this.hop) { const H = this.hop; p.x += H.x * h; p.z += H.z * h; if ((H.t -= h) <= 0) this.hop = null; }
         if (air) {
-          P.vy -= G * h; p.y += P.vy * h;
+          const v0 = P.vy; P.vy = fallen(v0, h); p.y += (v0 + P.vy) * 0.5 * h;
           if (P.vy > 0) {
             const c = col.ceilingAt(p.x, p.z, p.y + HEIGHT - 0.3);
             if (p.y + HEIGHT > c) { p.y = c - HEIGHT; P.vy = 0; }
           }
-          if (P.vy < 1.5 && this.tryLock()) { this.grindStep(h * (n - k - 1)); break; }
+          if (P.vy < 1.0 && this.tryLock()) { this.grindStep(h * (n - k - 1)); break; }
         }
         // the body against walls and the things it can't ride over
         const wx = p.x, wz = p.z;
@@ -244,7 +259,8 @@ export class Skate {
             if (this.v > 1.4) {
               // off a ledge: carry on through the air
               this.mode = this.mode === 'manual' ? (this.endManual(true), 'air') : 'air';
-              this.airT = 0; P.vy = Math.min(0, this.slope * this.v * 0.5); P.grounded = false;
+              const b = p.y - col.groundAt(ox - Math.sin(this.heading) * 0.4, oz - Math.cos(this.heading) * 0.4, p.y + 0.3);
+              this.airT = 0; P.vy = Math.abs(b) > 0.36 ? 0 : clamp((b / 0.4) * this.v, -3, 3.6); P.grounded = false;   // (off a bank it goes on the way the bank pointed)
             } else { p.y = g; this.emit('bump', 0.5); }
           } else {
             if (dy < -0.04 || (stairs && Math.abs(dy) > 0.02)) this.emit('bump', stairs ? 0.7 : 0.4);
@@ -275,8 +291,8 @@ export class Skate {
     const P = this.P, p = P.pos;
     const vy = P.vy;
     p.y = g; P.vy = 0; P.grounded = true; P.landV = vy; P.landed = true; this.aim = null; this.hop = null;
-    this.emit('land', clamp(-vy / 8, 0.3, 1.4));
-    this.v *= vy < -12 ? 0.65 : vy < -8 ? 0.82 : 0.96;
+    this.emit('land', clamp(-vy / 5.9, 0.3, 1.4));
+    this.v *= vy < -8.9 ? 0.65 : vy < -5.9 ? 0.82 : 0.96;
     this.mode = 'roll';
   }
 
@@ -446,8 +462,8 @@ export class Skate {
     const g = this.grind, P = this.P, p = P.pos;
     if (!g) return;
     this.grind = null; this.mode = 'air'; this.airT = 0; P.grounded = false; this.lockCd = pop ? 0.18 : 0.4;
-    if (pop) { P.vy = 4.2; this.emit('pop', 0.8); }
-    else P.vy = 0.5;
+    if (pop) { P.vy = upFor(0.36); this.emit('pop', 0.8); }
+    else P.vy = 0.35;
     if (stall) {
       // drop off the side that is lower (or away from the ledge)
       const sx = g.nx || g.uz, sz = g.nz || -g.ux;

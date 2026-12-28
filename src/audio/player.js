@@ -92,7 +92,7 @@ export class PlayerSound {
     if (P.landEvent !== this.landN) {
       this.landN = P.landEvent;
       if (!SK.on) {
-        const k = clamp(-(P.landV || 0) / 9, 0.3, 1.5);
+        const k = clamp(-(P.landV || 0) / 6.6, 0.25, 1.5);
         a.burst(450, 1, 0.16, 0.25 * k, 'lowpass', 0, d);
         this.step(this.surf, 0.9 * k);
       }

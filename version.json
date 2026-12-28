@@ -1,13 +1,13 @@
 {
-  "version": "0.43.0",
-  "build": 53,
+  "version": "0.44.0",
+  "build": 54,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-28",
   "notes": [
-    "Vending machines show real bottles and cans behind glass, with prices, a pay panel and a flap",
-    "Capsule machines, recycling bins, phone booths, postboxes and fare machines remade",
-    "Shops are stocked with printed packs, bottles, books, records and devices, with price tags",
-    "The view through a shop window shows the same goods"
+    "Jumping, falling, landing, starting and stopping follow real gravity and weight",
+    "Hair swings with the wind and with every movement, for the player and everybody else",
+    "Skateboard remade: concave deck, trucks that steer, wheels that turn, a worn graphic; it rolls down slopes by itself",
+    "Backpack, umbrella, phone, spray cans, drink cans and bottles remade in detail"
   ]
 }

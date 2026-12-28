@@ -5,6 +5,7 @@ import { buildSignAtlas, SIGNS } from './gfx/signs.js';
 import { buildDetailTexture } from './gfx/weathering.js';
 import { buildDecalAtlas } from './gfx/decals.js';
 import { U, updateWindowKinds } from './gfx/materials.js';
+import { AIR } from './gfx/air.js';
 import { generateLayout } from './world/layout.js';
 import { FIELD } from './world/geo.js';
 import { Collision } from './world/collision.js';
@@ -436,6 +437,7 @@ class Game {
       if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.bagUse.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); this.carMenu.update(dt); }
       // no rain on the player indoors (a venue, a train, a bus, a car)
       const cel = this.collision.cellar = this.story.cellar || null;
+      AIR.own = 1 - Math.max(TR.indoorK, TF.indoorK); AIR.out = cel || this.story.under ? 0 : AIR.own * (1 - I.indoorK);
       this.player.update(dt, this.camera, cel ? 0 : this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK))); this.collision.cellar = null;
       if ((TF.drive || this.cycles.on || this.cycles.fallen) && !this.player.shot) TF.crash.shake(this.camera);
       TR.after(dt);

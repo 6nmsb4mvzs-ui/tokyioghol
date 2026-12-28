@@ -313,7 +313,7 @@ export class Gear {
     const umb = c.umb;
     umb.visible = true;
     umb.userData.setShape(Math.max(0, U.o), U.e);
-    _m.multiplyMatrices(c.chest.matrixWorld, c.stow.umb);
+    _m.multiplyMatrices(c.bagB.matrixWorld, c.stowB.umb);
     if (U.anchorW > 0.001) {
       const hand = c.armR.hand;
       _m2.multiplyMatrices(hand.matrixWorld, UMB_HAND);
@@ -331,7 +331,7 @@ export class Gear {
     // into the hand bone's space (the umbrella is parented there)
     umb.matrix.copy(_m2.copy(c.armR.hand.matrixWorld).invert().multiply(_m));
     umb.matrix.decompose(umb.position, umb.quaternion, umb.scale);
-    umb.updateMatrixWorld(true);
+    umb.userData.hang(); umb.updateMatrixWorld(true);
     // phone
     if (c.phone) {
       c.phone.visible = this.phoneVis > 0.5;

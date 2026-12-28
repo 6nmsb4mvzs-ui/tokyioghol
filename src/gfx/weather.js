@@ -3,6 +3,7 @@
 // rain streaks around the camera, ground wetness and drifting cherry petals.
 import * as THREE from 'three';
 import { U } from './materials.js';
+import { blow, AIR } from './air.js';
 import { RNG, clamp, lerp } from '../core/rng.js';
 import { Climate } from '../world/climate.js';
 
@@ -241,6 +242,7 @@ export class Weather {
     U.uRain.value = this.rain;
     U.uWet.value = clamp(this.wet, 0, 1);
     U.uWind.value = 0.3 + this.overcast * 0.5 + (this.state === 'storm' ? 0.6 : 0);
+    blow(dt, U.uTime.value, U.uWind.value); U.uAir.value.set(AIR.v.x, AIR.v.y, AIR.v.z, AIR.t);
     // rain visuals
     this.rainMat.uniforms.uCam.value.copy(cam.position);
     this.rainMat.uniforms.uRainI.value = smoothstep01(this.rain);

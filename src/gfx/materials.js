@@ -5,6 +5,7 @@ import { softEdges } from './citylight.js';
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 import { skinLight, hairLight } from './skinlight.js';
+import { BLOW } from './air.js';
 import { GLSL_PARK, GLSL_PARK_HEAD } from './parkground.js';
 import { GLSL_SHOP, SHOP_KIND } from './shopglass.js';
 
@@ -49,6 +50,7 @@ export const U = {
   uRain: { value: 0 },         // rain intensity
   uTime: { value: 0 },
   uWind: { value: 0.4 },
+  uAir: { value: new THREE.Vector4(1.5, 0, 0.7, 0) },   // the wind in the street, m/s, and its running phase (air.js)
   uRefl: { value: null },
   uReflOn: { value: 0 },
   uFine: { value: 1 },       // relief of surfaces and houses mirrored in glass (off on the low preset)
@@ -956,7 +958,7 @@ const CROWD_MAIN = /* glsl */`
   {
     float ly = iA.y, ce = iA.z; int kd = (cB >> 3) & 3;
     if (kd == 1 && cPart == 0) { ly = iB.w; ce = 0.0; }
-    vPu = uv; vAo = aX.x; vHd = kd == 2 ? mix(aX.z, aX.w, cW) : 1.0; vPl = vec4(ly, ce, float(kd), float((cB >> 2) & 1)); vPt = vec3(iB.xy, iB.w);
+    vPu = uv; vAo = aX.x; vHd = kd == 2 ? min(1.0, mix(aX.z, aX.w, cW)) : 1.0; vPl = vec4(ly, ce, float(kd), float((cB >> 2) & 1)); vPt = vec3(iB.xy, iB.w);
   }`;
 // the picture's colour at a place: quarters keep half a texel to themselves
 const CROWD_F = /* glsl */`
@@ -976,7 +978,7 @@ const CROWD_F = /* glsl */`
   }`;
 function crowdVertex(s, lit) {
   s = s.replace('#include <common>', '#include <common>\n' + CROWD_V);
-  if (lit) return s.replace('#include <beginnormal_vertex>', CROWD_MAIN + '\n vec3 objectNormal = mat3(cM) * cN;').replace('#include <begin_vertex>', 'vec3 transformed = cP;');
+  if (lit) return s.replace('#include <common>\n', '#include <common>\n uniform vec4 uAir;\n' + BLOW).replace('#include <beginnormal_vertex>', CROWD_MAIN + '\n vec3 objectNormal = mat3(cM) * cN;\n if (((cB >> 3) & 3) == 2 && (cB & 4) == 0) cP += hairBlow(max(0.0, mix(aX.z, aX.w, cW) - 1.0), normalize(objectNormal), uAir.xyz, uAir.w);').replace('#include <begin_vertex>', 'vec3 transformed = cP;');
   return s.replace('#include <begin_vertex>', CROWD_MAIN + '\n vec3 transformed = cP;');
 }
 // hair: the cards of hair have soft edges and a light of their own (skinlight.js)

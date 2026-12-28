@@ -6,6 +6,7 @@ import { buildCharacter } from './model.js';
 import { Animator } from './anim.js';
 import { SCALE } from './ik.js';
 import { Skate } from './skate.js';
+import { fallen, push, pace, JUMP, HARD, DOWN } from './weight.js';
 import { U } from '../gfx/materials.js';
 import { OWN, OUTFIT0 } from '../wear/index.js';
 
@@ -14,6 +15,7 @@ export { buildCharacter };
 // the collision capsule: radius, height (she is about 1.58 m), the step she walks up
 // (slimmer inside buildings, where doorways are 0.8 m and rooms are full of furniture)
 const R = 0.32, R_IN = 0.24, HEIGHT = 1.64, STEP = 0.5;
+const DROP = 0.36;               // lower than a stair the feet step down; deeper than this she drops
 const SHOULDER = 0.35;          // third-person camera offset to the right of the head
 const WALK = 1.9, RUN = 6.2, SPRINT = 9.0;
 const CRUISE = 7.2, BOMB = 10.5;          // skateboard push targets
@@ -250,9 +252,13 @@ export class Player {
       const ctl = this.hardT > 0 ? 0.4 : 1;
       const target = mlen > 0.01 ? (auto ? WALK : sprint ? SPRINT : run ? RUN : WALK) * Math.min(1, mlen) * (SFX ? 1 + SFX.speed : 1) : 0;
       const water = this.inWater > 0 ? 0.45 : 1;
-      const accel = this.grounded ? 12 * ctl * (SFX ? 1 + SFX.accel : 1) : 3;
-      this.vel.x = lerp(this.vel.x, dx * target * water, 1 - Math.exp(-accel * dt));
-      this.vel.z = lerp(this.vel.z, dz * target * water, 1 - Math.exp(-accel * dt));
+      if (auto || this.inWater > 0) {
+        const k = 1 - Math.exp(-12 * ctl * dt); this.vel.x = lerp(this.vel.x, dx * target * water, k); this.vel.z = lerp(this.vel.z, dz * target * water, k);
+      } else {
+        // the ground under the way ahead: slower uphill, a little quicker down
+        const sl = this.grounded && this.speed > 0.4 ? this.slopeAhead() : 0; this.slope = lerp(this.slope || 0, sl, 1 - Math.exp(-7 * dt));
+        const go = target * pace(this.slope); push(this.vel, dx * go, dz * go, dt * ctl * (SFX ? 1 + SFX.accel : 1), this.grounded, U.uWet ? U.uWet.value : 0);
+      }
       if (this.fp && !auto) this.facing = this.yaw + Math.PI;
       else if (mlen > 0.01 || (auto && auto.look)) {
         const want = Math.atan2(dx, dz);
@@ -263,20 +269,26 @@ export class Player {
       if (inp.pressed('Space') && !this.fall && (this.grounded || this.inWater > 0) && this.jumpT < 0) {
         if (this.inWater > 0 && this.tryClimbOut()) { /* climbed */ }
         // from a standstill the knees bend first (a moment); on the move she just goes
-        else if (this.grounded) { if (this.speed < 1.2) this.jumpT = 0; else { this.vy = 5.2; this.grounded = false; } }
+        else if (this.grounded) { if (this.speed < 1.2) this.jumpT = 0; else { this.vy = JUMP(this.speed); this.grounded = false; } }
       }
       if (this.jumpT >= 0) {
         this.jumpT += dt;
         if (!this.grounded || this.inWater > 0) this.jumpT = -1;
-        else if (this.jumpT >= 0.09) { this.vy = 5.4; this.grounded = false; this.jumpT = -1; }
+        else if (this.jumpT >= 0.13) { this.vy = JUMP(0); this.grounded = false; this.jumpT = -1; }
       }
     }
     // --- integrate with substeps
     const sub = Math.max(1, Math.ceil((Math.hypot(this.vel.x, this.vel.z) * dt) / 0.25));
     const h = dt / sub;
+    const bx = this.pos.x, bz = this.pos.z;
     for (let k = 0; k < sub; k++) this.step(h);
-    if (this.landed && this.landV < -10.5) this.hardT = 0.35;
+    if (this.landed) this.touchDown();
     this.speed = Math.hypot(this.vel.x, this.vel.z);
+    // stopped by a wall: the way that is blocked loses its speed (the legs do not run on the spot)
+    if (this.speed > 0.4 && dt > 1e-4 && !this.noclip) {
+      const mx = (this.pos.x - bx) / dt, mz = (this.pos.z - bz) / dt, m = Math.hypot(mx, mz);
+      if (m < this.speed * 0.72) { const k = 1 - Math.exp(-16 * dt); this.vel.x = lerp(this.vel.x, mx, k); this.vel.z = lerp(this.vel.z, mz, k); this.speed = Math.hypot(this.vel.x, this.vel.z); }
+    }
     // --- animate
     this.moving = (mlen > 0.01 && !Bd.locked) || !this.grounded;
     this.animate(dt, rain);
@@ -363,6 +375,22 @@ export class Player {
     this.anim.stopEmote();
     if (st.release) st.release();
   }
+  // down on the feet: a small drop is taken by the knees, a hard one stops the legs, a very hard one
+  // puts her on hands and knees
+  touchDown() {
+    const v = this.landV; if (v > HARD || this.fall) return; const A = this.anim;
+    if (v < DOWN && !this.sk.on && this.where !== 'transit') {
+      if (A.items.held || A.items.meal.on || A.items.look.on) A.items.stowNow();
+      A.gear.stopPhone(true); if (A.gear.smoking) A.gear.stopSmoke(A.lastS || {}, 'flick');
+      this.fall = A.knock('front'); this.vel.x *= 0.2; this.vel.z *= 0.2; return;
+    }
+    const k = clamp((v - HARD) / (DOWN - HARD), 0, 1); this.hardT = 0.3 + 0.35 * k; this.vel.x *= 0.55 - 0.3 * k; this.vel.z *= 0.55 - 0.3 * k;
+  }
+  // rise per metre of the ground along the way she is going (stairs count as what they climb)
+  slopeAhead() {
+    const p = this.pos, v = this.speed || 1, ux = this.vel.x / v, uz = this.vel.z / v, d = 0.45, a = this.col.groundAt(p.x + ux * d, p.z + uz * d, p.y + STEP), b = this.col.groundAt(p.x - ux * d, p.z - uz * d, p.y + STEP);
+    if (Math.abs(a - p.y) > 0.5 || Math.abs(b - p.y) > 0.5) return 0; return clamp((a - b) / (2 * d), -0.7, 0.7);
+  }
   step(h) {
     const col = this.col;
     // (people and animals round the player are solid: walked into, not through)
@@ -405,14 +433,14 @@ export class Player {
       if (!ok) { p.x = ox; p.z = oz; g = col.groundAt(ox, oz, p.y + STEP); }
     }
     if (this.grounded) {
-      if (g >= p.y - 0.6) {
+      if (g >= p.y - DROP) {
         // a step up or down must leave room for the body: no climbing a stair edge into the
         // slab above it, no stepping off a ledge into the side of a wall
         if (g !== p.y && !this.noclip && !this.headroom(p, g, ox, oz)) {
           // (off a ledge of the ground itself: a little drop, the body clear of it by the time
           // the feet are down)
           col.banks = false;
-          const ledge = g < p.y - 0.4 && this.headroom(p, g, ox, oz);
+          const ledge = g < p.y - 0.26 && this.headroom(p, g, ox, oz);
           col.banks = true;
           if (ledge) this.grounded = false; else { p.x = ox; p.z = oz; }
         } else p.y = g;
@@ -420,13 +448,14 @@ export class Player {
       } else this.grounded = false;
     }
     if (!this.grounded) {
-      this.vy -= 18 * h;
-      p.y += this.vy * h;
+      const v0 = this.vy; this.vy = fallen(v0, h);
+      p.y += (v0 + this.vy) * 0.5 * h;
       if (this.vy > 0) {
         const c = col.ceilingAt(p.x, p.z, p.y + HEIGHT - 0.3);
         if (p.y + HEIGHT > c) { p.y = c - HEIGHT; this.vy = 0; }
       }
-      if (p.y <= g) { p.y = g; this.landV = this.vy; this.vy = 0; this.grounded = true; this.landed = true; this.landEvent = (this.landEvent || 0) + 1; }
+      // (still on the way up beside a step: the feet are carried onto it, the jump goes on)
+      if (p.y <= g && this.vy > 0.4) { this.pop = (this.pop || 0) + g - p.y; p.y = g; } else if (p.y <= g) { if (g - p.y > 0.12) this.pop = (this.pop || 0) + g - p.y; p.y = g; this.landV = this.vy; this.vy = 0; this.grounded = true; this.landed = true; this.landEvent = (this.landEvent || 0) + 1; }
     }
     const wl = col.waterLevel(p.x, p.z);
     this.waterY = wl === null ? -99 : wl;
@@ -496,8 +525,9 @@ export class Player {
       boardReq: this.req.board, phoneReq: this.req.phone, smokeReq: this.req.smoke, itemReq: this.req.item,
       throttle: !!r.throttle, brake: !!r.brake, pushTarget: r.pushTarget || CRUISE,
       posed: !!this.seat, scene: !!this.script || !!this.shot, seat: this.seat, where: this.where, car: !!this.car, eye: this.eyeFor ? this.eyeFor() : null,
-      jumpPrep: this.jumpT >= 0 ? Math.min(1, this.jumpT / 0.07) : 0,
+      jumpPrep: this.jumpT >= 0 ? Math.min(1, this.jumpT / 0.11) : 0, slope: this.grounded && this.speed > 0.4 ? this.slope || 0 : 0, pop: this.pop || 0,
     });
+    this.pop = 0;
     this.req.board = this.req.phone = this.req.smoke = false; this.req.item = null;
     this.landed = false;
     if (A.notes.length) { for (const n of A.notes) this.msgs.push(n); A.notes.length = 0; }
@@ -595,7 +625,7 @@ export class Player {
       // eyes of the animated body; vertical bob softened, a little roll from the lean
       const e = this.anim.eye;
       if (!this.fpEye || this.fpEye.distanceToSquared(e) > 4) this.fpEye = e.clone();
-      if (this.anim.board.active && !(this.where !== 'out')) {
+      if (this.anim.board.active && !this.anim.board.locked && !(this.where !== 'out')) {
         // on the board the eyes ride along level: what the hips and shoulders do in a push reaches
         // them softened, as the neck does it
         const o = this.fpOff || (this.fpOff = new THREE.Vector3().subVectors(this.fpEye, p)), k = 1 - Math.exp(-6 * dt), ky = 1 - Math.exp(-(this.grounded ? 7 : 16) * dt), gy = this.fpBase === undefined ? p.y : this.fpBase + (p.y - this.fpBase) * (1 - Math.exp(-(this.grounded ? 14 : 30) * dt));

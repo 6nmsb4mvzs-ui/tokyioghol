@@ -11,7 +11,7 @@ figures of the Japan Meteorological Agency); it can stay the same for days. Some
 and evenings, and after rain, a little fog lies over the streets.
 
 The picture leans on the games of that time: nights in olive and brown with small yellow lamps, back alleys full of
-paint and litter, people with layered hair and painted shade in their faces.
+paint and litter, people with layered hair that moves in the wind and painted shade in their faces.
 
 About 12,700 buildings can be walked into, on every floor: lifts, staircases and corridors
 lead to flats, offices, bars and studios upstairs. Shopping streets carry real names where

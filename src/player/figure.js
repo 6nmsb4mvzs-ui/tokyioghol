@@ -10,6 +10,7 @@ import { fingers } from '../wear/fingers.js';
 import { sstep, lerp } from '../wear/rig.js';
 import { softEdges } from '../gfx/citylight.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
+import { AIR, BLOW } from '../gfx/air.js';
 
 
 const bit = (z) => 1 << ZONE[z];
@@ -37,7 +38,7 @@ export function geometry(m, mask = 0, only = -1, tuck = false, under = 0, nape =
   if (only >= 0) m = part(m, only);
   const g = new THREE.BufferGeometry(), P = tuck ? Float32Array.from(m.pos) : m.pos, C = new Float32Array(m.n * 3), I = [];
   if (tuck) for (let k = 0; k < m.n; k++) if (m.lo[k] && m.lo[k] < 5) for (let x = 0; x < 3; x++) P[k * 3 + x] -= m.nor[k * 3 + x] * m.lo[k];
-  for (let k = 0; k < m.n; k++) { C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = m.ao[k]; if (m.strands) C[k * 3 + 1] = m.lo[k]; }
+  for (let k = 0; k < m.n; k++) { C[k * 3] = C[k * 3 + 1] = C[k * 3 + 2] = m.ao[k]; if (m.strands) { C[k * 3 + 1] = Math.min(1, m.lo[k]); C[k * 3 + 2] = Math.max(0, m.lo[k] - 1); } }
   for (let t = 0; t < m.idx.length; t += 3) { const z = m.part[m.idx[t]]; if (((mask >> z) & 1) || (only >= 0 ? z !== only : false)) continue;
     if (under) { let in1 = true; for (let k = 0; k < 3 && in1; k++) { const i = m.idx[t + k] * 3; in1 = (Math.abs(m.pos[i]) > 0.098 && m.pos[i + 1] > under && m.pos[i + 1] < 1.45) || (m.pos[i + 2] < -0.045 && m.pos[i + 1] > under && m.pos[i + 1] < nape); } if (in1) continue; }
     I.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
@@ -123,7 +124,10 @@ export function clothMaterial(o = {}) {
 // soft: a second drawing over the first one with only the thin edges and tips, half see-through
 export function hairMaterial(soft) {
   const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, ...(soft ? { alphaTest: 0.03, transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: 0.5 }), roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 }); if (!soft) softEdges(m);
+  m.userData.air = { value: new THREE.Vector4() };
   m.onBeforeCompile = (s) => {
+    s.uniforms.uAirIn = m.userData.air;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform vec4 uAirIn;\n' + BLOW).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_COLOR\n transformed += hairBlow(color.b, normalize(objectNormal), uAirIn.xyz, uAirIn.w);\n#endif');
     s.fragmentShader = hairLight(s.fragmentShader, '1.0')
       .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.rgb *= vColor.r;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); { vec3 hv = normalize(vViewPosition); normal = normalize(normal + hv * max(0.0, 0.3 - dot(normal, hv))); } hairT = strandDir(normal); hairC = diffuseColor.rgb;')
@@ -270,26 +274,39 @@ export const MOODS = {
   angry: { browIn: 1, squint: 0.45, sad: 0.2 }, fear: { wide: 0.8, browUp: 0.7, sad: 0.4, jaw: 0.08 }, tired: { blink: 0.3, sad: 0.2 }, high: { wide: 0.45, browUp: 0.35, smile: 0.25 }, numb: { blink: 0.38, jaw: 0.04 },
 };
 const ease = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => (v < a ? a : v > b ? b : v);
-// Hair that hangs lags behind the head: every bundle is a small weight on a spring, in the world,
-// that the head drags along; it cannot swing into the head or further out than hair does.
-const HANG = [['hairF', null, 0.05, 260, 15, 0.16], ['hairL', null, 0.13, 95, 7.5, 0.34], ['hairR', null, 0.13, 95, 7.5, 0.34], ['hairB', null, 0.13, 85, 7, 0.36], ['hairL2', 'hairL', 0.15, 60, 5.2, 0.5], ['hairR2', 'hairR', 0.15, 60, 5.2, 0.5], ['hairB2', 'hairB', 0.15, 55, 5, 0.5]];
-const hv = new THREE.Vector3(), hw = new THREE.Vector3(), hq = new THREE.Quaternion(), hd = new THREE.Vector3(), hr = new THREE.Vector3(0, -1, 0);
+// Hair that hangs: every bundle is a small weight on a springy line that the head pulls along. It
+// has its own inertia (it stays back when the head sets off and swings on when it stops), it falls,
+// and the air that goes past takes it along: the wind, and the wind of one's own running. It cannot
+// swing into the head or further out than hair does.
+// name, parent, length m, spring 1/s2, how fast it calms down 1/s, out at most, drag of the air 1/m
+const HANG = [['hairF', null, 0.05, 230, 13, 0.22, 0.1], ['hairL', null, 0.13, 92, 6.2, 0.42, 0.13], ['hairR', null, 0.13, 92, 6.2, 0.42, 0.13], ['hairB', null, 0.13, 82, 5.8, 0.5, 0.13], ['hairL2', 'hairL', 0.15, 62, 4.6, 0.62, 0.15], ['hairR2', 'hairR', 0.15, 62, 4.6, 0.62, 0.15], ['hairB2', 'hairB', 0.15, 56, 4.4, 0.7, 0.15]];
+const hv = new THREE.Vector3(), hw = new THREE.Vector3(), hq = new THREE.Quaternion(), hd = new THREE.Vector3(), hr = new THREE.Vector3(0, -1, 0), ha = new THREE.Vector3();
 export class Swing {
-  constructor(fig) { this.L = HANG.map(([n, p, l, k, c, m]) => ({ b: fig.B[n], up: p, l, k, c, m, x: new THREE.Vector3(), v: new THREE.Vector3(), on: false, n })); this.fig = fig; }
-  update(dt, t) {
-    const n = Math.max(1, Math.min(4, Math.ceil(dt / 0.018))), h = Math.min(dt, 0.08) / n; this.fig.B.head.updateWorldMatrix(true, false);
+  constructor(fig) { this.L = HANG.map(([n, p, l, k, c, m, w]) => ({ b: fig.B[n], up: p, l, k, c, m, w, x: new THREE.Vector3(), v: new THREE.Vector3(), a: new THREE.Vector3(), on: false, n })); this.fig = fig; this.air = new THREE.Vector3(); this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.on = false; this.t = Math.random() * 20; }
+  // out: how much of the wind outside reaches her (0 indoors, 1 in the street); own: how much of the
+  // wind of her own way (0 behind the windows of a car or a train)
+  update(dt, t, out = 1, own = 1) {
+    const n = Math.max(1, Math.min(4, Math.ceil(dt / 0.018))), h = Math.min(dt, 0.08) / n, H = this.fig.B.head; H.updateWorldMatrix(true, false);
+    // the way the head itself goes, and the air as she feels it
+    hv.setFromMatrixPosition(H.matrixWorld); const far = !this.on || this.pos.distanceToSquared(hv) > 1.2 || dt < 1e-5; if (far) { if (dt >= 1e-5 || !this.on) { this.vel.set(0, 0, 0); } } else { hw.copy(hv).sub(this.pos).multiplyScalar(1 / dt); this.vel.lerp(hw, 1 - Math.exp(-14 * dt)); } this.pos.copy(hv); this.on = true;
+    this.air.copy(AIR.v).multiplyScalar(out).addScaledVector(this.vel, -own); if (this.air.lengthSq() > 324) this.air.setLength(18); const A = this.air, s0 = A.length();
     for (const s of this.L) {
       // where it would hang if the head kept still: straight down, half as the head is held
       const P = s.b.parent; P.updateWorldMatrix(false, false); hv.copy(s.b.position).applyMatrix4(P.matrixWorld); P.getWorldQuaternion(hq); const sc = P.getWorldScale(hw).x || 1; if (sc < 0.01) { s.on = false; continue; }
       hd.copy(hr).applyQuaternion(hq); const g = s.n === 'hairF' ? 0.1 : 0.55; hd.x *= 1 - g; hd.z *= 1 - g; hd.y = hd.y * (1 - g) - g; hd.normalize(); const X = hv.x + hd.x * s.l, Y = hv.y + hd.y * s.l, Z = hv.z + hd.z * s.l;
-      if (!s.on || s.x.distanceToSquared(hv) > 0.25) { s.on = true; s.x.set(X, Y, Z); s.v.set(0, 0, 0); }
-      const w = 0.35 * Math.sin(t * 1.3 + X * 0.8 + s.l * 20) + 0.2 * Math.sin(t * 2.9 + Z);
-      for (let i = 0; i < n; i++) { s.v.x += ((X - s.x.x) * s.k - s.v.x * s.c + w * 0.35) * h; s.v.y += ((Y - s.x.y) * s.k - s.v.y * s.c) * h; s.v.z += ((Z - s.x.z) * s.k - s.v.z * s.c + w * 0.25) * h; s.x.addScaledVector(s.v, h); }
+      if (!s.on || far || s.x.distanceToSquared(hv) > 0.25) { s.on = true; s.x.set(X, Y, Z); s.v.copy(this.vel); s.a.copy(hv); }
+      // (the push of the air grows with its speed, a little unsteady; the line calms down against the head, not the world)
+      const w = s.w * s0 * (1 + 0.28 * Math.sin(this.t * 6.1 + s.l * 40 + s.b.position.x * 30) + 0.16 * Math.sin(this.t * 13.7 + s.l * 90)); ha.copy(hv).sub(s.a).multiplyScalar(dt > 1e-5 ? 1 / dt : 0); if (ha.lengthSq() > 400) ha.copy(this.vel); s.a.copy(hv);
+      for (let i = 0; i < n; i++) { s.v.x += ((X - s.x.x) * s.k - (s.v.x - ha.x) * s.c + A.x * w) * h; s.v.y += ((Y - s.x.y) * s.k - (s.v.y - ha.y) * s.c + A.y * w) * h; s.v.z += ((Z - s.x.z) * s.k - (s.v.z - ha.z) * s.c + A.z * w) * h; s.x.addScaledVector(s.v, h); }
       // back into the head's own directions, kept inside its limits
-      hd.copy(s.x).sub(hv).applyQuaternion(hq.invert()); const L = hd.length() || 1; let a = Math.atan2(-hd.z, -hd.y), b = Math.atan2(hd.x, -hd.y); void L;
-      const side = s.n[4] === 'L' ? -1 : s.n[4] === 'R' ? 1 : 0; a = cl(a, s.n[4] === 'B' ? -s.m * 0.12 : -s.m, s.n[4] === 'F' ? s.m * 0.25 : s.m); b = side ? cl(b * side, -s.m * 0.12, s.m) * side : cl(b, -s.m, s.m);
+      hd.copy(s.x).sub(hv).applyQuaternion(hq.invert()); const a0 = Math.atan2(-hd.z, -hd.y), b0 = Math.atan2(hd.x, -hd.y), dl = hd.length(); let a = a0, b = b0;
+      const side = s.n[4] === 'L' ? -1 : s.n[4] === 'R' ? 1 : 0; a = cl(a, s.n[4] === 'B' ? -s.m * 0.1 : -s.m, s.n[4] === 'F' ? s.m * 0.2 : s.m); b = side ? cl(b * side, -s.m * 0.1, s.m) * side : cl(b, -s.m, s.m);
+      // (it comes to rest against the neck or the cheek there instead of springing back from it)
+      if (Math.abs(a - a0) + Math.abs(b - b0) > 0.004) { s.x.set(Math.sin(b), -Math.cos(b) * Math.cos(a), -Math.cos(b) * Math.sin(a)).multiplyScalar(dl).applyQuaternion(hq.invert()).add(hv); s.v.lerp(ha, 0.6); }
       s.b.rotation.set(a, 0, b); s.b.updateMatrix(); s.b.matrixWorld.multiplyMatrices(P.matrixWorld, s.b.matrix);
     }
+    // the single locks (the shader moves them): the air in the figure's own directions
+    this.t += dt * (0.55 + 0.11 * Math.min(12, s0)); this.fig.g.getWorldQuaternion(hq).invert(); hd.copy(A).applyQuaternion(hq); for (const m of [this.fig.mats.hair, this.fig.mats.soft]) m.userData.air.value.set(hd.x, hd.y, hd.z, this.t);
   }
 }
 // The shapes a mouth goes through while somebody talks: how far the jaw drops, how much the lips

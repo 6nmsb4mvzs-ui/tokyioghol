@@ -5,6 +5,7 @@
 // Model space: feet at the origin, facing +Z, +X is the character's left.
 // "L" bones sit at -X (sd = -1), "R" bones at +X (sd = +1).
 import * as THREE from 'three';
+import { AIR } from '../gfx/air.js';
 import {
   TAU, clamp, lerp, sstep, smoother, damp, wrap, fract, wob, env, HIP_Y, UPPER, LEG_J, SHOULDER, SPINE_OFF, HEEL, DOWN, _v1, _q1, _e, qE, KEYS, Arm, Pose, _W, solve2, chainFromDirs, armFK, _T, _pa, armIK, CF, chestFrame, _pr, armIKRoot, stanceFoot, THIGH, SHIN, ANKLE, FORE, CHEST_OFF, BALL, UP, _v2, _v3, _v4, _q2, _q3, _q4, _P, _U, _L, _pd, _pc, SCALE,
 } from './ik.js';
@@ -115,9 +116,9 @@ export class Animator {
     else this.mv.lerp(_v2.set(0, 1), 1 - Math.exp(-3 * dt));
     const air = !s.grounded && s.inWater <= 0;
     this.airT = air ? this.airT + dt : 0;
-    const airOn = air && (this.airT > 0.12 || s.vy > 0.5) && !riding;
+    const airOn = air && (this.airT > 0.1 || s.vy > 0.5) && !riding;
     // take-off: the moment the feet leave the ground going up
-    if (air && this.wasGrounded && s.vy > 3) this.takeoffT = 0;
+    if (air && this.wasGrounded && s.vy > 1.8) this.takeoffT = 0;
     else if (this.takeoffT >= 0) { this.takeoffT += dt; if (this.takeoffT > 0.4 || !air) this.takeoffT = -1; }
     this.wasGrounded = !air;
     this.airW = damp(this.airW, airOn ? 1 : 0, airOn ? 14 : 22, dt);
@@ -140,12 +141,21 @@ export class Animator {
     const stam = Math.max(0, 1 + (this.fx ? this.fx.stamina : 0));
     this.tired = clamp(this.tired + (spK > 0.5 ? dt * 0.12 * stam : runK > 0.5 ? dt * 0.04 * stam : -dt * 0.05), 0, 1);
     if (s.landed) {
-      const imp = clamp((-s.landV - 1.5) / 11, 0, 1.4);
-      this.landV += imp * 2.9 + 0.3;
+      // what the knees have to take is the speed of the drop: a hop is a nod, two metres a deep squat
+      const imp = clamp((-s.landV - 0.6) / 6.6, 0, 1.25);
+      this.landK = Math.max(this.landK || 0, clamp((-s.landV - 4) / 3, 0, 1)); this.landV += imp * 3.3 + 0.18 + this.landK * 1.1;
     }
     // landing squash spring (the drop is in metres of hip travel)
-    this.landV += (-this.land * 120 - this.landV * 14) * dt;
-    this.land = Math.max(-0.02, this.land + this.landV * dt);
+    // (after a hard one the legs push up slowly)
+    this.landK = Math.max(0, (this.landK || 0) - dt * 1.5); const lk = this.landK;
+    this.landV += (-this.land * lerp(100, this.landV < 0 ? 30 : 46, lk) - this.landV * lerp(13, 10, lk)) * dt;
+    this.land = clamp(this.land + this.landV * dt, -0.02, 0.42);
+    // up and down a kerb or a stair the body follows the feet a moment later: the knee takes the step
+    const dyG = s.y - (this.prevY ?? s.y); this.prevY = s.y;
+    if (s.grounded && !riding && !air && !s.landed && Math.abs(dyG) < 0.6 && s.inWater <= 0) this.stepY = clamp((this.stepY || 0) - (Math.abs(dyG) > 0.015 ? dyG / SCALE : 0), -0.3, 0.2);
+    else if (s.pop && !riding) this.stepY = clamp((this.stepY || 0) - s.pop / SCALE, -0.34, 0.2);
+    this.stepY = damp(this.stepY || 0, 0, 5 + Math.min(9, s.speed * 1.6), dt); if (Math.abs(this.stepY) < 1e-4) this.stepY = 0;
+    this.slopeS = damp(this.slopeS || 0, !riding && !air ? s.slope || 0 : 0, 6, dt);
     // --- idle bookkeeping: weight shifts, random actions, emotes
     const still = v < 0.25 && !air && shuffle === 0 && !riding;
     this.idleT = still ? this.idleT + dt : 0;
@@ -220,6 +230,11 @@ export class Animator {
         P.arm[i].up.copy(_q1);
       }
     }
+    // a hard landing: the hands go down in front, towards the ground or onto the knees
+    if (this.land > 0.17) { const k = sstep(0.17, 0.34, this.land) * 0.85; for (const i of [0, 1]) { armIKRoot(P, Q.arm[i], i ? 1 : -1, (i ? 1 : -1) * 0.2, 0.42, 0.34, 0.6, -0.6, -0.5, 0, 0, 0.1); P.arm[i].blend(Q.arm[i], k); } }
+    if (this.stepY) { P.hy += this.stepY; const d = Math.max(0, -this.stepY); P.sx += d * 0.5; P.hrx += d * 0.35; }
+    // uphill the body leans into the slope, downhill it sits back over the heels
+    if (Math.abs(this.slopeS) > 0.004) { const a = clamp(this.slopeS, -0.6, 0.6), k = a > 0 ? 0.34 : 0.2; P.hrx += a * k * 0.45; P.sx += a * k * 0.6; P.nx -= a * k * 0.6; P.hy -= Math.abs(a) * 0.045; if (a < 0) P.hz += a * 0.03; }
     // weight transfer when starting and stopping
     if (Math.abs(this.accL) > 1e-4) {
       const a = this.accL;
@@ -267,7 +282,7 @@ export class Animator {
     // first person: the upper back rounds a touch when looking down (the neck does the rest)
     if (s.fp) { const pc = clamp(-s.pitch, -0.6, 1.0); P.sx += pc * 0.05; P.cx += pc * 0.07; }
     // lean into turns, and with acceleration
-    const leanT = air ? 0 : B.riding ? clamp(-turnRate * v * 0.032, -0.38, 0.38) : clamp(-turnRate * v * 0.022, -0.3, 0.3);
+    const leanT = air ? 0 : B.riding ? clamp(-turnRate * v * 0.05, -0.4, 0.4) : clamp(-turnRate * v * 0.022, -0.3, 0.3);
     if (B.riding) { P.ny += clamp(turnRate * 0.06, -0.15, 0.15); P.ey += clamp(turnRate * 0.08, -0.2, 0.2); }
     // (on a bicycle: the lean is the bike's, and the hands go back to the grips wherever the
     // shoulders went)
@@ -327,7 +342,7 @@ export class Animator {
       }
     }
     if (s.itemReq) this.note(this.items.tryStart(s.itemReq, s));
-    if (s.speed > 3.6 || s.inWater > 0 || !s.grounded && s.vy < -6) {
+    if (s.speed > 3.6 || s.inWater > 0 || !s.grounded && s.vy < -4.6) {
       G.stopPhone(true);
       if (G.smoking) G.stopSmoke(s, 'flick');
     }
@@ -491,13 +506,13 @@ export class Animator {
   }
 
   poseAir(P, s) {
-    const up = clamp(s.vy / 5, -1, 1), t = this.t, at = this.airT, fall = sstep(0.7, 1.4, at) * sstep(-6, -12, s.vy);
+    const up = clamp(s.vy / 3.2, -1, 1), t = this.t, at = this.airT, fall = sstep(0.45, 0.9, at) * sstep(-4.6, -8, s.vy);
     // rising: one knee up; at the top of a jump the knees tuck; falling: legs reach down for
     // the landing; long falls: flail
     const k = sstep(0.3, -0.6, up);
     // the push-off: legs straight under the body, toes pointed, for a moment after take-off
     const ext = this.takeoffT >= 0 ? 1 - sstep(0.04, 0.2, this.takeoffT) : 0;
-    const tuck = (1 - ext) * Math.max(0, 1 - Math.abs(s.vy) / 3.4) * sstep(0.1, 0.28, at) * (1 - fall);
+    const tuck = (1 - ext) * Math.max(0, 1 - Math.abs(s.vy) / 2.4) * sstep(0.1, 0.28, at) * (1 - fall);
     const fl = Math.sin(t * 9), fl2 = Math.cos(t * 9);
     P.hx = 0; P.hz = 0; P.hy = 0.05 + ext * 0.03 - tuck * 0.03;
     P.hrx = lerp(0.12, 0, k) + tuck * 0.1; P.hry = 0; P.hrz = 0;
@@ -805,7 +820,7 @@ export class Animator {
     c.root.position.set(s.x, s.y + L * (1 - this.soleK) * SCALE, s.z);
     const rd = this.rideW > 0, tilt = rd ? this.rider.tilt(_q1) : qE(_q1, 0, 0, this.lean);
     c.root.quaternion.setFromEuler(_e.set(0, s.facing, 0)).multiply(tilt);
-    const tiltI = this.board.active || rd ? tilt.identity() : tilt.invert();
+    this.board.face = s.facing; const tiltI = rd ? tilt.identity() : tilt.invert();
     // keep planted feet reachable: lower the hips when a contact foot is too far
     const qh = qE(this._qh, P.hrx, P.hry, P.hrz);
     const hip = this._hip.set(P.hx, HIP_Y + P.hy + (on ? L * this.soleK : 0), P.hz);
@@ -877,7 +892,7 @@ export class Animator {
     c.head.scale.setScalar(s.fp ? 0.001 : 1);
     c.fig.hands(this.t || 0, P.fingers || null);
     c.fig.life.update(dt, this.t || 0);
-    if (!s.fp) c.fig.swing.update(dt, this.t || 0);
+    if (!s.fp) c.fig.swing.update(dt, this.t || 0, AIR.out, AIR.own);
     // hair: a damped spring driven by vertical bounce, speed and turning
     const hy = hip.y;
     const vy = (hy - this.prevHipY) / Math.max(dt, 1e-3);
@@ -902,6 +917,15 @@ export class Animator {
       };
       go(this.sw[0], c.pend, _q2.copy(qh).multiply(c.torso.quaternion).multiply(c.chest.quaternion), -1.2, 0.03, -0.16, 0.16, 0.35);
       go(this.sw[1], c.hang, _q2.copy(qh), -0.7, 0.6, -0.02, 0.5, 0.8);
+      // the backpack hangs from its straps: a step pushes it up a moment later than the body, setting
+      // off leaves it behind, stopping throws it against the back; in free fall it floats up
+      const air0 = !s.grounded && s.inWater <= 0, G = this.bagS || (this.bagS = { y: 0, vy: 0, x: 0, vx: 0, z: 0, vz: 0 }), a0 = clamp((s.speed - (this.sp0 ?? s.speed)) / Math.max(dt, 1e-3), -16, 16), aF = this.aFw = damp(this.aFw || 0, a0, 14, dt), aV = clamp(ay * (air0 ? 0 : 1), -30, 30) - (air0 ? 9.8 : 0), h = sd; this.sp0 = s.speed;
+      if (s.landed) { G.vy += s.landV * 0.11; G.vx -= s.landV * 0.12; }
+      G.vy += (-G.y * 300 - G.vy * 13 - aV * 0.62) * h; G.y += G.vy * h; if (Math.abs(G.y) > 0.016) { G.y = clamp(G.y, -0.016, 0.016); G.vy *= -0.2; }
+      const back = clamp(-(P.hrx + P.sx + P.cx) * 0.25, 0, 0.08); G.vx += ((back - G.x) * 150 - G.vx * 8 + aF * 0.55 - aV * 0.16) * h; G.x += G.vx * h; if (G.x < 0) { G.x = 0; G.vx *= -0.25; } else if (G.x > 0.13) { G.x = 0.13; G.vx = 0; }
+      G.vz += ((clamp(turnRate * 0.018, -0.05, 0.05) - G.z) * 130 - G.vz * 7) * h; G.z = clamp(G.z + G.vz * h, -0.06, 0.06);
+      c.bagB.position.y = 0.15 + G.y; qE(c.bagB.quaternion, G.x, 0, G.z);
+      go(this.sw[2] || (this.sw[2] = [0, 0, 0, 0]), c.tagB, _q2.copy(qh).multiply(c.torso.quaternion).multiply(c.chest.quaternion).multiply(c.bagB.quaternion), -1.1, 1.1, -0.9, 0.03, 1);
     }
     // props
     c.root.updateMatrixWorld(true);
