@@ -47,6 +47,7 @@ export class PlayerSound {
     const fl = I ? I.surface() : null;
     if (fl) return fl;
     if (g.transit && g.transit.ride) return 'vinyl';
+    if (g.metro && g.metro.room) return g.metro.room.kind === 's' ? 'stone' : 'tile';
     const base = col.baseHeight(p.x, p.z);
     if (p.y > base + 0.06) {
       col.groundAt(p.x, p.z, p.y + 0.1);

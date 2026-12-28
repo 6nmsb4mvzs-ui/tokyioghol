@@ -7,7 +7,7 @@ import {
   KONBINI, STATIONS, COMPANIES, DISTRICTS,
 } from '../world/data.js';
 import { drawAd, ADS, PORTRAIT, WIDE } from './ads.js';
-import { RAIL_LINES, SUBWAYS } from '../world/geo.js';
+import { RAIL_LINES } from '../world/geo.js';
 import { drawGlyphs, GLYPH_ROWS } from './glyphs.js';
 import { drawEmblems, EMBLEM_ROWS } from './emblems.js';
 import { loadOwnSigns } from './ownsigns.js';
@@ -351,22 +351,6 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
       add('stationbig', rb, 'stationbig_' + s.id);
     }
   }
-  // subway entrance signs: line roundel + station name
-  for (const l of SUBWAYS) {
-    l.stations.forEach((jp, k) => {
-      const w = 256, h = 96;
-      const rc = begin(w, h);
-      ctx.fillStyle = '#f4f4f2'; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = l.color; ctx.beginPath(); ctx.arc(48, 48, 34, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(48, 48, 22, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = l.color; hText(ctx, l.jp.slice(0, 1), 48, 49, 26, 30, GOTHIC);
-      ctx.fillStyle = '#111';
-      hText(ctx, jp, 168, 40, 36, 150, GOTHIC);
-      hText(ctx, 'SUBWAY', 168, 76, 18, 150, LATIN, '700');
-      ctx.restore();
-      add('subway', rc, 'subway_' + l.id + '_' + k);
-    });
-  }
   // big station building sign (green line, white text)
   for (const s of STATIONS) {
     const w = 512, h = 112;
@@ -538,18 +522,6 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
     add('taxi', rc5);
   }
   // --- subway entrance sign (a generic mark, not any real operator's)
-  {
-    const rc = begin(320, 128);
-    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(0, 0, 320, 128);
-    ctx.fillStyle = '#1a6ad0'; ctx.beginPath(); ctx.arc(64, 64, 50, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(64, 64, 34, 0.6, Math.PI * 2 - 0.6); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.fillRect(40, 58, 48, 12);
-    ctx.fillStyle = '#1a1a1a'; hText(ctx, '地下鉄', 214, 48, 46, 190, GOTHIC);
-    hText(ctx, 'SUBWAY', 214, 96, 26, 190, LATIN, '700');
-    ['#e8382e', '#f0a020', '#2aa04a', '#8a4ad0'].forEach((c, k) => { ctx.fillStyle = c; ctx.fillRect(140 + k * 42, 116, 36, 8); });
-    ctx.restore();
-    add('subway', rc);
-  }
   // --- footbridge name plates
   for (const t of ['中央歩道橋', '駅前歩道橋', '北口歩道橋', '本町歩道橋', '新町歩道橋', '桜橋歩道橋']) {
     const rc = begin(320, 72);
@@ -663,6 +635,29 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
       ctx.fillStyle = '#444'; for (let i = 0; i < 2; i++) hText(ctx, ['始発 5:20 ・ 終電 24:40', '4–5 分間隔  every 4–5 min'][i], w / 2, 256 + i * 17, 12, w - 20, GOTHIC);
       ctx.restore(); add('trammap', rc, 'trammap');
     }
+    // the underground: name boards for the walls behind the tracks (two faces, the next station on the
+    // right or on the left), the boards over the ways in, a strip of every line and the map of all three
+    for (const l of transit.metro ? transit.metro.lines : []) {
+      const disc = (x, y, r, code, sub) => { ctx.fillStyle = l.color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.74, 0, 7); ctx.fill(); ctx.fillStyle = '#16181a'; hText(ctx, code, x, sub ? y - r * 0.2 : y + 1, r * (sub ? 0.66 : 1), r * 1.3, LATIN, '800'); if (sub) hText(ctx, sub, x, y + r * 0.34, r * 0.6, r * 1.2, LATIN, '800'); };
+      l.st.forEach((st, k) => {
+        const no = String(k + 1).padStart(2, '0'), prev = l.st[k - 1], next = l.st[k + 1];
+        for (const f of [0, 1]) {
+          const w = 512, h = 138, rc = begin(w, h, 0.5), R = f ? prev : next, Lf = f ? next : prev; ctx.fillStyle = '#f7f6f1'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = l.color; ctx.fillRect(0, 100, w, 38); disc(50, 50, 38, l.code, no);
+          ctx.fillStyle = '#15171a'; hText(ctx, st.name.jp, 290, 38, 50, 330, GOTHIC); hText(ctx, st.name.name, 290, 80, 27, 330, LATIN, '700'); ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.font = `700 19px ${LATIN}`;
+          if (Lf) { ctx.textAlign = 'left'; ctx.fillText('◀ ' + Lf.name.name, 12, 120); } if (R) { ctx.textAlign = 'right'; ctx.fillText(R.name.name + ' ▶', w - 12, 120); } ctx.textAlign = 'center'; ctx.restore(); add('metronb', rc, 'metronb_' + st.id + '_' + f);
+        }
+        const w = 448, h = 100, rc = begin(w, h, 0.52); ctx.fillStyle = '#22272c'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = l.color; ctx.fillRect(0, h - 10, w, 10); disc(46, 45, 34, l.code, no); ctx.fillStyle = '#fff'; hText(ctx, st.name.jp + '駅', 262, 31, 36, 330, GOTHIC); hText(ctx, st.name.name + ' Station', 262, 68, 22, 330, LATIN, '700'); ctx.restore(); add('metroent', rc, 'metroent_' + st.id);
+      });
+      const w = 1030, h = 100, n = l.st.length, rc = begin(w, h, 0.62); ctx.fillStyle = '#f7f6f1'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = l.color; ctx.fillRect(56, 27, w - 112, 12);
+      l.st.forEach((st, k) => { const x = 56 + (w - 112) * k / (n - 1); ctx.fillStyle = '#fff'; ctx.strokeStyle = l.color; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, 33, 13, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#15171a'; hText(ctx, String(k + 1), x, 34, 13, 20, LATIN, '800'); hText(ctx, st.name.jp, x, 62, 17, (w - 112) / (n - 1) - 6, GOTHIC); hText(ctx, st.name.name, x, 82, 13, (w - 112) / (n - 1) - 6, LATIN, '700'); }); ctx.restore(); add('metroline', rc, 'metroline_' + l.id);
+    }
+    if (transit.metro) {
+      const w = 760, h = 226, rc = begin(w, h, 0.8), P = transit.metro.stations, x0 = Math.min(...P.map((q) => q.x)), x1 = Math.max(...P.map((q) => q.x)), z0 = Math.min(...P.map((q) => q.z)), z1 = Math.max(...P.map((q) => q.z)), X = (x) => 60 + (x - x0) / (x1 - x0) * (w - 130), Z = (z) => 42 + (z - z0) / (z1 - z0) * (h - 66);
+      ctx.fillStyle = '#f7f6f1'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#2b3136'; ctx.fillRect(0, 0, w, 22); ctx.fillStyle = '#fff'; hText(ctx, '地下鉄路線図   UNDERGROUND MAP', w / 2, 12, 14, w - 30, GOTHIC); ctx.lineJoin = 'round';
+      for (const l of transit.metro.lines) { ctx.strokeStyle = l.color; ctx.lineWidth = 6; ctx.beginPath(); l.st.forEach((q, i) => (i ? ctx.lineTo(X(q.x), Z(q.z)) : ctx.moveTo(X(q.x), Z(q.z)))); ctx.stroke(); }
+      for (const l of transit.metro.lines) l.st.forEach((q) => { ctx.fillStyle = '#fff'; ctx.strokeStyle = l.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X(q.x), Z(q.z), 4.6, 0, 7); ctx.fill(); ctx.stroke(); }); ctx.fillStyle = '#15171a'; const had = new Set(); for (const q of P) { if (had.has(q.name.name)) continue; had.add(q.name.name); hText(ctx, q.name.name, X(q.x), Z(q.z) - 10, 10.5, 90, LATIN, '700'); }
+      transit.metro.lines.forEach((l, i) => { ctx.fillStyle = l.color; ctx.beginPath(); ctx.arc(w - 118, h - 48 + i * 17, 6.5, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; hText(ctx, l.code, w - 118, h - 47.5 + i * 17, 9, 12, LATIN, '800'); ctx.fillStyle = '#15171a'; hText(ctx, l.name, w - 62, h - 47 + i * 17, 11, 90, LATIN, '700'); }); ctx.restore(); add('metromap', rc, 'metromap');
+    }
     // the yellow exit sign over the platform ends
     {
       const w = 256, h = 72;
@@ -675,7 +670,7 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
       add('exit', rc, 'exitsign');
     }
     // the destination displays of the trains, one per service leg
-    for (const r of [...transit.trains, ...transit.trams]) {
+    for (const r of [...transit.trains, ...transit.trams, ...(transit.metros || [])]) {
       if (r.freight) continue;
       r.legs.forEach((L, i) => {
         const rd = begin(512, 80, 0.6);

@@ -19,7 +19,9 @@ import { onCrossing } from './xings.js';
 import { buildSpecialStatic, shrub, flowerBed } from './specials.js';
 import { parkDetail } from './park/site.js';
 import { pocketPark } from './park/pocket.js';
-import { buildLinesStatic, placeSubwayEntrances } from './lines.js';
+import { buildLinesStatic } from './lines.js';
+import { planMetro } from './metro/plan.js';
+import { pavementRing } from './metro/street.js';
 import { buildTransit } from './transit/network.js';
 import { tramRoad, tramLines, tramStatic, tramDetail, bedOf } from './tram/build.js';
 import { routeStop } from './transit/stops.js';
@@ -30,7 +32,7 @@ import { scooter, parking } from './vehicles.js';
 import { parkedCar, meetCar } from './traffic/mix.js';
 
 import { pole, span, drop, facadePoint, blockAt, catenary, hung } from './cables.js';
-import { FB, footbridge, subwayEntrance, standSign, facadeUplights } from './modern.js';
+import { FB, footbridge, standSign, facadeUplights } from './modern.js';
 import { slopeDetail, stepsZone } from './slopes.js';
 import { stairStatic, stairNear } from './stairs.js';
 import { skatepark } from './sites.js';
@@ -52,7 +54,6 @@ const LAMP_DT = {
   industrial: [0.85, lin('#ffb060')], port: [0.95, lin('#ffb060')], seaside: [0.8, lin('#ffe2c0')], alt: [0.85, null],
   suburb: [0.7, lin('#ffe6c4')], shotengai: [0.8, lin('#ffd49a')],
 };
-const SUBWAY_DT = { office: 0.25, towers: 0.3, neon: 0.25, mixed: 0.12, upscale: 0.2, entertainment: 0.15, alt: 0.08, shotengai: 0.06 };
 export { LAYER_REFLECT };
 
 const DIRTY_DT = { alt: 1, shotengai: 1, oldtown: 1, entertainment: 1, residential: 1, mixed: 1 };
@@ -154,7 +155,7 @@ export class World {
   static plan(city) {
     if (city.transit) return;
     if (!city.footbridges) World.prototype.planFootbridges.call({ city, onBridgeXZ: World.prototype.onBridgeXZ });
-    if (!city.subwayEntrances) city.subwayEntrances = placeSubwayEntrances(city);
+    if (!city.metro) planMetro(city);
     buildTransit(city);
     const lbe = city.transit.lanesByEdge = new Map();
     for (const ln of city.transit.busLanes) { let a = lbe.get(ln.e.id); if (!a) lbe.set(ln.e.id, (a = [])); a.push(ln); }
@@ -656,7 +657,7 @@ export class World {
     // sidewalk ring, curbstone band, bevel and curb face, all cut at the same points along
     // the kerb where the street bends (no cracks between them)
     const [o2, b2, s2, i2] = bendOutlines([outer, bev, stone, inner], T.liftS);
-    mb.mat(swL, 0, fl).white().outlineRing(s2, i2, CURB, 3);
+    mb.mat(swL, 0, fl).white(); if (blk.metro) pavementRing(mb, s2, i2, CURB, 3, blk.metro.map((e) => e.hole)); else mb.outlineRing(s2, i2, CURB, 3);
     mb.mat(L.CONCRETE, 0, fl).hex('#c4c0b8').outlineRing(b2, s2, CURB, 2);
     mb.hex('#b8b4ac').outlineSlope(o2, b2, CURB - 0.04, CURB);
     mb.mat(L.CONCRETE, 0, cut).hex('#a8a49c').outlineWalls(o2, -0.06, CURB - 0.04, 2);
@@ -1449,19 +1450,6 @@ export class World {
         const [x, z] = pos(a + n * 0.3, sw - 1.0);
         const [bx0, bz0] = pos(a, sw - 1.95), [bx1, bz1] = pos(a + n * 0.6, sw - 0.05);
         if (okAt(x, z, n * 0.32) && !this.hitsBuilding(Math.min(bx0, bx1), Math.min(bz0, bz1), Math.max(bx0, bx1), Math.max(bz0, bz1), 0, 1.2)) { bikeRack(ctx, x, z, yawAlong, n, prng); take(x, z, n * 0.32); }
-      }
-      // subway entrances on wide pavements of the busy districts
-      if (e.kind === 'arterial' && sw >= 4.6 && len > 30 && SUBWAY_DT[dt] && prng.chance(nearSt ? 0.4 : SUBWAY_DT[dt])) {
-        const a = prng.chance(0.5) ? sd.a0 + prng.range(6, 10) : sd.a1 - prng.range(6, 10);
-        const o = sw - 1.6;
-        const pts = [-2.6, 0, 2.6].map((t) => pos(a + t, o));
-        if (pts.every(([x, z]) => okAt(x, z, 1.3))) {
-          const [x, z] = pts[1];
-          const flip = prng.chance(0.5) ? 0 : Math.PI;
-          // local +x along the pavement; open end towards the nearer corner
-          ctx.withLift(this.city.terrain.liftG, () => subwayEntrance(ctx, x, z, yawOut + flip, prng));
-          for (const [px, pz] of pts) take(px, pz, 1.4);
-        }
       }
       // lightbox signs at shop fronts in the nightlife districts
       if ((dt === 'entertainment' || dt === 'neon') && sw >= 2.4) {

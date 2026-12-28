@@ -32,6 +32,8 @@ const KINDS = {
   washer: { n: 2, range: 11, ref: 1.2, roll: 1.4, gain: 0.4 },
   arcade: { n: 2, range: 26, ref: 3, roll: 1.3, gain: 0.22 },
   bass: { n: 1, range: 45, ref: 4, roll: 1.1, gain: 0.55 },
+  // the underground's escalators
+  escal: { n: 2, range: 18, ref: 1.8, roll: 1.4, gain: 0.3 },
 };
 // kinds whose sound the venue's music replaces once the player is inside
 const MUSICAL = { arcade: 1, bass: 1 };
@@ -155,6 +157,7 @@ export class Audio {
     else if (kind === 'ac') { noise(this.noise, [this.bp(420, 0.9)], 0.5); noise(this.brown, [this.lp(160)], 0.5); osc(50, 0.05); }
     else if (kind === 'hum') { osc(100, 0.06); osc(200, 0.03); osc(300, 0.014); osc(400, 0.006); }
     else if (kind === 'fridge') { noise(this.brown, [this.lp(170)], 0.45); osc(50, 0.035); osc(100, 0.03, 'triangle'); noise(this.noise, [this.bp(2300, 4)], 0.006); }
+    else if (kind === 'escal') { noise(this.brown, [this.lp(300)], 0.5); osc(98, 0.02, 'triangle'); noise(this.noise, [this.bp(1500, 3)], 0.02); }
     else if (kind === 'aircon') { noise(this.noise, [this.bp(800, 0.7)], 0.28); noise(this.brown, [this.lp(220)], 0.3); }
     else if (kind === 'washer') { noise(this.brown, [this.lp(180)], 0.35); gated(42, 0.05, 'sine', 0.55, 0.05); noise(this.noise, [this.bp(600, 1.2)], 0.04); }
     else if (kind === 'arcade') {
@@ -219,6 +222,7 @@ export class Audio {
     let shots = I && I.sounds.length ? I.sounds.splice(0) : null;
     const St = g.street;
     if (St && St.sounds.length) { const ss = St.sounds.splice(0); shots = shots ? shots.concat(ss) : ss; }
+    if (g.metro && g.metro.sounds.length) { const ss = g.metro.sounds.splice(0); shots = shots ? shots.concat(ss) : ss; }
     if (!this.ctx || this.ctx.state !== 'running') return;
     const c = this.ctx, now = c.currentTime;
     const p = g.player.pos;
@@ -233,7 +237,7 @@ export class Audio {
     const hk = g.player.anim.items.hp.w * 0.5, ok = Math.max(ik, tk, ck, hk);
     this.outF.frequency.setTargetAtTime(mufF(ok), now, 0.12);
     this.outG.gain.setTargetAtTime(mufG(ok), now, 0.12);
-    this.verbIn.gain.setTargetAtTime(ik * (inV && (inV.kind === 'lobby' || inV.kind === 'atrium' || inV.kind === 'walkup') ? 0.5 : 0.28), now, 0.2);
+    this.verbIn.gain.setTargetAtTime(ik * (inV && (inV.kind === 'lobby' || inV.kind === 'atrium' || inV.kind === 'walkup') ? 0.5 : g.metro && g.metro.under ? 0.46 : 0.28), now, 0.2);
     this.room.gain.setTargetAtTime(ik * 0.018, now, 0.3);
     this.music.update(inV && ik > 0.01 ? styleFor(inV.kind, inV.variant, inV.theme && inV.theme.mode) : null, ik);
     if (shots) for (const s of shots) this.oneShot(s, g);
@@ -330,6 +334,8 @@ export class Audio {
         // a two-note door chime in the convenience store
         if (s.kind === 'konbini') { T(1568, 1568, 0.7, 0.045, 'sine', 0.05); T(3136, 3136, 0.3, 0.008, 'sine', 0.05); T(1319, 1319, 1.1, 0.045, 'sine', 0.4); T(2638, 2638, 0.4, 0.008, 'sine', 0.4); }
         break;
+      // a ticket gate: two short beeps and the flaps
+      case 'gate': T(1760, 1760, 0.09, 0.03, 'square'); T(2093, 2093, 0.12, 0.028, 'square', 0.11); B(420, 1.2, 0.12, 0.09, 'bandpass', 0.05); break;
       case 'auto-close': B(520, 0.6, 0.7, 0.06, 'lowpass'); B(190, 1, 0.1, 0.08, 'lowpass', 0.62); break;
       case 'slide-open': case 'slide-close': {
         // a wooden frame rattling in its track
@@ -383,7 +389,7 @@ export class Audio {
     if (g.camera) this.listen(g.camera);
     const p = g.camera ? g.camera.position : g.player.pos;
     const ems = (g.world && g.world.emitters) || [];
-    const iems = g.interiors ? g.interiors.emitters() : [];
+    const iems = g.metro && g.metro.under ? g.metro.emit : g.interiors ? g.interiors.emitters() : [];
     // every half second, hand each kind's voices to its nearest emitters (a voice keeps its
     // emitter while that stays among the nearest, so sources don't jump around)
     this.scanT -= dt;
@@ -424,7 +430,7 @@ export class Audio {
         const e = v.em;
         let m = 0, lv = v.lvl || 0;
         if (e) {
-          if (e.vid === undefined) m = ik;
+          if (e.under) m = 1 - ik; else if (e.vid === undefined) m = ik;
           else if (e.vid === this.insideId) { m = 0.6 * (1 - Math.min(1, ik * 2)); if (MUSICAL[k]) lv *= 1 - ik; }
           else m = 1;
         }

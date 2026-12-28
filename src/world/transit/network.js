@@ -13,6 +13,7 @@
 import { Path } from './path.js';
 import { linePath, smooth } from './track.js';
 import { tramServices } from '../tram/route.js';
+import { metroServices } from '../metro/plan.js';
 import { railLift } from '../xings.js';
 import { RAIL } from '../layout.js';
 import { mayTurn } from '../traffic/lanes.js';
@@ -28,6 +29,7 @@ export const STOCK = {
   kaigan:  { cars: 4, carLen: 19, floor: 0.58, half: 1.42, h: 2.38, vmax: 17, acc: 0.8, dec: 0.9, doors: 3, style: 'private' },
   bayside: { cars: 4, carLen: 12, floor: 0.85, half: 1.42, h: 2.3, vmax: 15, acc: 0.9, dec: 1.0, doors: 2, style: 'agt' },
   freight: { cars: 9, carLen: 15, floor: 1.1, half: 1.45, h: 2.6, vmax: 13, acc: 0.35, dec: 0.6, doors: 0, style: 'freight' },
+  metro:   { cars: 4, carLen: 18, floor: 1.0, half: 1.36, h: 2.3, vmax: 19, acc: 0.95, dec: 1.0, doors: 4, style: 'commuter' },
   tram:    { cars: 2, carLen: 9.75, floor: 0.32, half: 1.2, h: 2.2, vmax: 11.5, acc: 1.15, dec: 1.25, doors: 2, style: 'tram' },
   bus:     { cars: 1, carLen: 10.6, floor: 0.38, half: 1.24, h: 2.15, vmax: 11, acc: 1.1, dec: 1.6, doors: 2, style: 'bus' },
 };
@@ -663,8 +665,8 @@ export function buildTransit(city) {
   }
   // stops by block, for the street furniture
   for (const q of busStops) if (q.blk) (q.blk.busStops || (q.blk.busStops = [])).push(q);
-  const trams = tramServices(city, STOCK.tram, stopName);
-  const T = { trains, trams, buses, tram: city.tram, all: [...trains, ...trams, ...buses], busStops, busLanes: [...lanes.values()], why };
+  const trams = tramServices(city, STOCK.tram, stopName), metros = metroServices(city, STOCK.metro);
+  const T = { trains, trams, buses, metros, tram: city.tram, metro: city.metro, all: [...trains, ...trams, ...metros, ...buses], busStops, busLanes: [...lanes.values()], why };
   city.transit = T;
   return T;
 }

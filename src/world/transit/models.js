@@ -44,6 +44,9 @@ export const LIVERY = {
   bayside: { body: '#f2f4f6', band: '#22b8c4', band2: '#1b7fa8', seat: '#2a8aa0', prio: '#c0607a', floor: '#9a9ea4', end: '#f2f4f6', cab: '#14202a' },
 };
 
+// the underground: bare steel, a deep band under the windows in the colour of the line
+export const metroLivery = (col) => ({ body: '#c3c7c9', band: col, band2: '#2b2f33', seat: col, prio: '#6a7f94', floor: '#8b8d8c', end: '#c3c7c9', cab: '#1a1d20', face: '#c3c7c9' });
+
 // A passenger car. o: { len (body), half, floor, ceil, doors [x centres], dw, dh, liv, cab:
 // 'F' | 'R' | null (driving cab at +x with head / tail lights lit), style }
 export function passengerCar(o) {
@@ -133,14 +136,16 @@ export function passengerCar(o) {
   }
   // --- roof (outside) and ceiling (inside)
   {
-    const arc = agt ? 0.22 : 0.3, n = 6;
+    // (over a driving cab it ends where the front leans back to, closed with the body's colour)
+    const arc = agt ? 0.22 : 0.3, n = 6, xr = o.cab ? Lh - 0.45 : Lh;
     const P = [];
     for (let i = 0; i <= n; i++) { const t = i / n, a = -1 + 2 * t; P.push([a * W, top + arc * (1 - a * a)]); }
     ext.mat(L.ROOF_METAL, 0, 0).hex(agt ? '#d8dce0' : '#8c9298');
     for (let i = 0; i < n; i++) {
       const [z0, y0] = P[i], [z1, y1] = P[i + 1];
-      q(ext, [-Lh, y0, z0], [Lh, y0, z0], [Lh, y1, z1], [-Lh, y1, z1], 0, 1, (z0 + z1) / 2);
+      q(ext, [-Lh, y0, z0], [xr, y0, z0], [xr, y1, z1], [-Lh, y1, z1], 0, 1, (z0 + z1) / 2);
     }
+    if (o.cab) { ext.mat(L.PAINT, 0, 0).hex(C.body); for (let i = 0; i < n; i++) { const [z0, y0] = P[i], [z1, y1] = P[i + 1]; q(ext, [xr, top - 0.02, z0], [xr, top - 0.02, z1], [xr, y1, z1], [xr, y0, z0], 1, 0, 0); } }
     // ceiling: flat centre panel with the light strips, coved sides
     int.mat(L.I_CEILING, 0, 0, 1).hex('#f0f0ec');
     const cy = top - 0.1;
@@ -234,7 +239,7 @@ export function passengerCar(o) {
     for (const sd of [-1, 1]) zPanel(ext, xb, Lh - 0.35, winY0 - 0.2, winY0 - 0.06, sd * (W + 0.004), sd);
     // the nose: a raked front with a black glass band, lights and the destination display
     const xf = Lh - 0.35, xn = Lh;
-    ext.mat(L.PAINT, 0, 0).hex(agt ? C.body : C.cab);
+    ext.mat(L.PAINT, 0, 0).hex(agt ? C.body : C.face || C.cab);
     q(ext, [xf, skirt, -W], [xf, skirt, W], [xn, skirt + 0.2, W - 0.05], [xn, skirt + 0.2, -W + 0.05], 1, 0, 0);
     q(ext, [xn, skirt + 0.2, -W + 0.05], [xn, skirt + 0.2, W - 0.05], [xn, winY0, W - 0.08], [xn, winY0, -W + 0.08], 1, 0, 0);
     ext.hex(agt ? C.band : C.cab);
@@ -243,11 +248,16 @@ export function passengerCar(o) {
     q(ext, [xf + 0.12, winY1 + 0.25, -W + 0.1], [xf + 0.12, winY1 + 0.25, W - 0.1], [xf - 0.1, top, W - 0.1], [xf - 0.1, top, -W + 0.1], 1, 0.6, 0);
     // side cheeks of the nose
     for (const sd of [-1, 1]) {
-      ext.hex(agt ? C.body : C.cab);
+      ext.hex(agt ? C.body : C.face || C.cab);
       q(ext, [xf, skirt, sd * W], [xn, skirt + 0.2, sd * (W - 0.05)], [xn, winY0, sd * (W - 0.08)], [xf, winY0, sd * W], 0, 0, sd);
       ext.hex(C.body);
       q(ext, [xf, winY0, sd * W], [xn, winY0, sd * (W - 0.08)], [xf + 0.12, winY1 + 0.25, sd * (W - 0.1)], [xf, winY1 + 0.25, sd * W], 0, 0, sd);
       q(ext, [xf, winY1 + 0.25, sd * W], [xf + 0.12, winY1 + 0.25, sd * (W - 0.1)], [xf - 0.1, top, sd * (W - 0.1)], [xf - 0.35, top, sd * W], 0, 0, sd);
+    }
+    // (the underground's: the line's colour across the front, body-coloured pillars beside the screen)
+    if (C.face) {
+      ext.hex(C.band); q(ext, [xn + 0.006, winY0 - 0.24, -W + 0.08], [xn + 0.006, winY0 - 0.24, W - 0.08], [xn + 0.006, winY0 - 0.04, W - 0.08], [xn + 0.006, winY0 - 0.04, -W + 0.08], 1, 0, 0);
+      ext.hex(C.face); for (const sd of [-1, 1]) q(ext, [xn + 0.008, winY0 - 0.04, sd * (W - 0.08)], [xn + 0.008, winY0 - 0.04, sd * (W - 0.24)], [xf + 0.128, winY1 + 0.25, sd * (W - 0.24)], [xf + 0.128, winY1 + 0.25, sd * (W - 0.1)], 1, 0.3, 0);
     }
     // windscreen glass over the dark band (a little in front)
     gl.mat(0).hex('#5a6a74').alpha(0.4);

@@ -395,7 +395,8 @@ export class Interiors {
         this.arrived = null;
       }
     }
-    const want = inV ? depth : 0;
+    // (down in the underground: as far in as somebody there is, world/metro/system.js)
+    const M = this.g.metro, want = inV ? depth : M ? M.k : 0;
     if (this.g.player) this.g.player.indoors = !!inV;
     this.indoorK += (want - this.indoorK) * (1 - Math.exp(-6 * (this._dt || 0.016)));
     if (Math.abs(this.indoorK - want) < 0.002) this.indoorK = want;
@@ -781,6 +782,9 @@ export class Interiors {
       }
       for (const st of B.seats) if (!st.npc) offer({ act: 'sit', st, label: st.label }, st.cx, st.y + 0.5, st.cz, 1.1);
     }
+    // the machines, maps and benches of an underground station
+    const T = !best && this.g.metro ? this.g.metro.things() : null;
+    if (T) { for (const it of T.items) offer({ act: it.act, it, label: it.label }, it.x, it.y, it.z, it.r || 1.1); for (const st of T.seats) if (!st.npc) offer({ act: 'sit', st, label: st.label }, st.cx, st.y + 0.5, st.cz, 1.1); }
     this.focus = best;
   }
   // E pressed: returns a short text to show (or null)

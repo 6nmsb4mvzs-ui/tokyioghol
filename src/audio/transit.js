@@ -80,14 +80,15 @@ export class TransitSound {
     const L = g.camera ? g.camera.position : g.player.pos;
     const ride = T.ride ? T.ride.v : null;
     const inside = T.indoorK;
-    const venue = A.indoorK || 0;
+    // (the underground's trains are only heard down there, and nothing of the street's is)
+    const down = !!(g.metro && (g.metro.seen || g.metro.ride)), venue = down ? 0 : A.indoorK || 0;
     // hand the voices to the nearest vehicles (the one ridden always)
     this.scanT -= dt;
     if (this.scanT <= 0) {
       this.scanT = 0.4;
       const near = [];
       for (const v of T.vehicles) {
-        if (!v.head) continue;
+        if (!v.head || (v.route.kind === 'metro') !== down) continue;
         const d = v === ride ? -1 : this.nearPoint(v, L.x, L.z, this._p || (this._p = {}));
         if (d < HEAR) near.push([d, v]);
       }
@@ -126,6 +127,7 @@ export class TransitSound {
         mot = (acc ? 0.05 : brk ? 0.035 : 0.004) * (v.route.freight ? 0.3 : 1);
         roar = 0.04 + Math.pow(vk, 1.4) * 0.3; roarF = 700 + vk * 700; band = f1 * 2;
         if (v.route.freight) rum *= 1.5;
+        if (down) { roar *= 1.5; rum *= 1.2; }
         if (tram) { f1 = 130 + v.v * 38; band = f1 * 2; rum *= 0.6; roar *= 0.7; }
       }
       vo.o1.frequency.setTargetAtTime(f1, now, 0.15); vo.o2.frequency.setTargetAtTime(f1 * 2.01, now, 0.15);
@@ -183,7 +185,7 @@ export class TransitSound {
   // a one-shot at a vehicle (the point of it nearest the listener, or its doors)
   event(e, g, L, ride) {
     const A = this.A, v = e.v;
-    if (!v || !v.head) return;
+    if (!v || !v.head || (v.route.kind === 'metro') !== !!(g.metro && (g.metro.seen || g.metro.ride))) return;
     const p = {};
     const d = v === ride ? 0 : this.nearPoint(v, L.x, L.z, p);
     if (v === ride) { p.x = L.x; p.y = L.y; p.z = L.z; }
@@ -295,7 +297,7 @@ export class TransitSound {
     const info = T.rideInfo();
     if (!info) return;
     const key = v.id + ':' + v.leg + ':' + v.next;
-    const bus = v.route.kind !== 'train' && v.route.kind !== 'metro';
+    const bus = v.route.kind === 'bus' || v.route.kind === 'tram';
     if (!info.at && info.eta < (bus ? 16 : 26) && info.next && !this.said.has('n' + key)) {
       this.said.add('n' + key);
       this.chime();

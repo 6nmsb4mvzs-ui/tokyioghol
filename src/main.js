@@ -42,6 +42,7 @@ import { Bag } from './shop/bag.js';
 import { Updater } from './ui/updater.js';
 import { Audio } from './audio/audio.js';
 import { Interiors } from './world/interiors/manager.js';
+import { Metro } from './world/metro/system.js';
 import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
 import { Cycles } from './world/cycles.js';
@@ -169,6 +170,8 @@ class Game {
     this.interiors = new Interiors(this);
     // trains and buses running their routes (the player can ride them)
     this.transit = new Transit(this);
+    // the stations, stairs and tunnels of the underground
+    this.metro = new Metro(this);
     // road traffic, and the cars parked at the kerb the player can drive
     this.traffic = new Traffic(this);
     this.cycles = new Cycles(this);
@@ -322,7 +325,8 @@ class Game {
   }
   saveState() {
     if (!this.player || !this.started) return;
-    const at = this.story && this.story.standing(), p = at || this.player.pos, I = this.interiors;
+    // (somebody below comes back at the head of the nearest stair)
+    const at = this.story && this.story.standing(), up = !at && this.metro && this.metro.under ? this.metro.out(this.player.pos) : null, p = at || up || this.player.pos, I = this.interiors;
     // inside a venue the height and the venue are kept too (a room on an upper floor)
     const venue = !at && I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
     const car = this.traffic ? this.traffic.save() : null;
@@ -388,6 +392,7 @@ class Game {
 
   // exact: the spot given (a venue's door from the map), else the nearest street corner
   travel(x, z, exact = false) {
+    if (this.metro) this.metro.up();
     if (this.interiors && this.interiors.seated) this.interiors.standUp(this.player);
     if (this.transit) this.transit.leave();
     if (this.traffic) this.traffic.leave();
@@ -430,17 +435,17 @@ class Game {
       const I = this.interiors, TR = this.transit, TF = this.traffic;
       // the trains and buses move first, carrying a rider with them; then the player's car
       // and the traffic
-      TR.update(dt);
+      TR.update(dt); this.metro.update(dt);
       TF.update(dt);
       if (!warm) this.cycles.update(dt);
       // the selection wheels take their keys (and the mouse, while one is open) first
       if (!warm) { if (!this.lift.isOpen && !this.checkout.active) this.wheel.update(dt); this.bagUse.update(dt); this.lift.update(dt); this.rail.update(dt); this.checkout.update(dt); this.carMenu.update(dt); }
       // no rain on the player indoors (a venue, a train, a bus, a car)
-      const cel = this.collision.cellar = this.story.cellar || null;
+      const cel = this.collision.cellar = this.story.cellar || null; this.collision.under = this.metro.under;
       AIR.own = 1 - Math.max(TR.indoorK, TF.indoorK); AIR.out = cel || this.story.under ? 0 : AIR.own * (1 - I.indoorK);
       // how warm it is and whether the sun is up: what the player does while standing about follows it
       if ((this.airT = (this.airT || 0) - dt) < 0) { this.airT = 1; const T = this.tod, [up, down] = sunHours(T.day), A = this.player.air || (this.player.air = { t: 15, out: 1, day: true }); A.t = this.phone.temp(T.day, T.hours, this.weather.word); A.day = T.hours > up && T.hours < down; } if (this.player.air) this.player.air.out = AIR.out;
-      this.player.update(dt, this.camera, cel ? 0 : this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK))); this.collision.cellar = null;
+      this.player.update(dt, this.camera, cel ? 0 : this.weather.rain * (1 - Math.max(I.indoorK, TR.indoorK, TF.indoorK))); this.collision.cellar = null; this.collision.under = false;
       if ((TF.drive || this.cycles.on || this.cycles.fallen) && !this.player.shot) TF.crash.shake(this.camera);
       TR.after(dt);
       TF.after(dt);
@@ -488,6 +493,7 @@ class Game {
       // no rain inside the car either
       TR.dryBox(this.weather);
       TF.dryBox(this.weather);
+      this.metro.dryBox(this.weather);
       // nor in the rooms of the story that lie under the ground
       if (this.story.under && !this.story.view && this.weather.rainMat) { const u = this.weather.rainMat.uniforms; u.uDryMin.value.setScalar(-1e9); u.uDryMax.value.setScalar(1e9); }
       this.signalTime += dt;
@@ -518,8 +524,8 @@ class Game {
     this.lightT -= dt;
     if (this.lightT <= 0 || warm) {
       this.lightT = 0.15;
-      const ind = this.interiors.activeLights(), trl = this.transit.activeLights(), tfl = this.traffic.activeLights(), stl = this.story.lights();
-      this.rnd.updateLights(this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, trl.length || tfl.length || stl.length ? ind.concat(trl, tfl, own ? [] : stl) : ind);
+      const ind = this.interiors.activeLights(), trl = this.transit.activeLights(), tfl = this.traffic.activeLights(), stl = this.story.lights(), mtl = this.metro.activeLights(), deep = this.metro.deep;
+      this.rnd.updateLights(deep ? [] : this.world.activeLights(), this.camera, U.uNight.value, U.uLamps.value, deep ? mtl.concat(trl) : trl.length || tfl.length || stl.length || mtl.length ? ind.concat(trl, tfl, mtl, own ? [] : stl) : ind);
     }
     this.rnd.fadeLights(warm ? 1 : dt);
     this.signals.update(this.world.signals, this.signalTime, this.camera.position);
@@ -576,14 +582,21 @@ class Game {
     this.flora.update(this.camera, this.world.vis.fogCut, this.lighting.shadows);
     // (the room itself: its own lamps, no sun, no rain, no sky)
     if (own) { const c = this._cam1 || (this._cam1 = new THREE.PerspectiveCamera()); c.copy(this.camera, false); if (eye) eye.back(c); c.layers.disable(LAYER_VIEW); this.rnd.second = { cam: c, plane: eye ? eye.plane : null, lights: this.story.lights(), begin: () => { this.roomLight(true); if (eye) { eye.dark(); eye.veil.visible = true; } }, end: () => { this.roomLight(false); if (eye) eye.veil.visible = false; } }; } else this.rnd.second = null;
-    if (!own || eye) this.rnd.renderReflection(this.world);
-    this.rnd.render(dt); if (eye) { this.camera.copy(this._cam0, false); this.camera.updateMatrixWorld(); }
+    const deep = this.metro.deep && !own; if (deep) this.below(true); else if (!own || eye) this.rnd.renderReflection(this.world);
+    if (this.metro.eye && !deep) this.water.sea.visible = false; this.rnd.render(dt); this.water.sea.visible = true; if (deep) this.below(false); if (eye) { this.camera.copy(this._cam0, false); this.camera.updateMatrixWorld(); }
     this.perc.end();
     this.hud.update(dt);
     if (this.audio) this.audio.update(dt, this);
     void S;
   }
 
+  // down in the underground: nothing of the city is in the picture, no sun, no shadows of it
+  below(on) {
+    const L = this.lighting, S = this._below || (this._below = { hid: [] }), sm = this.rnd.r.shadowMap;
+    if (!on) { for (const m of S.hid) m.visible = true; L.sun.intensity = S.sun; sm.autoUpdate = S.auto; return; }
+    S.hid.length = 0; S.sun = L.sun.intensity; S.auto = sm.autoUpdate; L.sun.intensity = 0; sm.autoUpdate = false;
+    for (const m of [this.world.group, this.sky.mesh, this.weather.rainMesh, this.weather.petals, this.weather.flakes, this.weather.dropMesh, this.water.sea, this.water.ponds, this.water.parks && this.water.parks.isObject3D ? this.water.parks : null, this.traffic.group, this.cycles.group, this.wildlife.group, this.parkLife.group, this.flora.group, this.screens, this.signals.mesh, this.interiors.group]) if (m && m.visible) { m.visible = false; S.hid.push(m); }
+  }
   // the light for the rooms of the story, and back
   roomLight(on) {
     const L = this.lighting, h = L.hemi, S = this._out || (this._out = { a: new THREE.Color(), b: new THREE.Color(), hid: [] }); if (on) { S.a.copy(h.color); S.b.copy(h.groundColor); S.sun = L.sun.intensity; L.sun.intensity = 0; lampHue(h, 1); S.hid.length = 0; for (const m of [this.sky.mesh, this.weather.rainMesh, this.weather.petals, this.weather.flakes, this.weather.dropMesh]) if (m && m.visible) { m.visible = false; S.hid.push(m); } } else { h.color.copy(S.a); h.groundColor.copy(S.b); L.sun.intensity = S.sun; for (const m of S.hid) m.visible = true; }

@@ -49,12 +49,12 @@ export class Collision {
     let near = r;
     for (let k = 0; k < 16; k++) {
       const dx = DIRS[k * 2], dz = DIRS[k * 2 + 1];
-      if (this.baseHeight(x + dx * near, z + dz * near) <= top) continue;
+      if (this.baseHeight(x + dx * near, z + dz * near, top) <= top) continue;
       let a = 0, b = near;
-      for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (this.baseHeight(x + dx * m, z + dz * m) > top) b = m; else a = m; }
+      for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (this.baseHeight(x + dx * m, z + dz * m, top) > top) b = m; else a = m; }
       if (b < near - 1e-3) { near = b; this.bx = -dx; this.bz = -dz; }
     }
-    if (near >= r - 2e-3 || this.baseHeight(x, z) > top) return 0;
+    if (near >= r - 2e-3 || this.baseHeight(x, z, top) > top) return 0;
     return r - near;
   }
   addBodyList(list) { if (!this.bodyLists.includes(list)) this.bodyLists.push(list); }
@@ -139,12 +139,14 @@ export class Collision {
   // the block slabs open up over water, the shore band and curved roads
   slabCut(x, z) { return this.cellar ? false : this.city.slabCut(x, z); }
 
-  // base terrain height (in deep water: where a swimmer's feet are)
-  baseHeight(x, z) {
+  // base terrain height (in deep water: where a swimmer's feet are); y: at which height one asks,
+  // for there is no ground in the stairs and halls of the underground, only their own floors
+  baseHeight(x, z, y) {
     if (this.only !== null) return -1e3;
     // (while the player is in a room of the story, there is nothing but that room: { y, cols })
     if (this.cellar) return this.cellar.y;
     const city = this.city;
+    if (y !== undefined && city.metro && city.metro.open(x, z, y)) return -1e3;
     const pk = city.parks && city.parkAt(x, z); if (pk) return pk.map.y(x, z);
     const ws = city.waterSD(x, z);
     const cs = city.coastSD(x, z);
@@ -198,7 +200,7 @@ export class Collision {
   }
   // water surface at a point (null = dry land or a bridge / pier above it)
   waterLevel(x, z) {
-    if (this.cellar) return null;
+    if (this.cellar || this.under) return null;
     if (this.only !== null) return null;
     const city = this.city;
     const pk = city.parks && city.parkAt(x, z); if (pk) return pk.over(x, z) ? null : pk.map.water(x, z);
@@ -240,7 +242,7 @@ export class Collision {
 
   // highest walkable surface under the point at or below maxY
   groundAt(x, z, maxY, r = 0.18) {
-    let g = this.baseHeight(x, z);
+    let g = this.baseHeight(x, z, maxY);
     this.gHit = null;   // the collider the ground is on (null: the terrain)
     const cols = this.query(x - r, z - r, x + r, z + r);
     const cut = this.slabCut(x, z);
@@ -384,7 +386,7 @@ export class Collision {
       if (t >= 0 && t < best) best = t;
     }
     // ground under the start (the camera keeps its radius above it)
-    const gy = this.baseHeight(ox, oz) + Math.max(r, 0.05);
+    const gy = this.baseHeight(ox, oz, oy) + Math.max(r, 0.05);
     if (dy < -1e-4 && oy > gy) { const t = (gy - oy) / dy; if (t < best) best = t; }
     // rising ground further along: a retaining wall, a bank, the lot above it (looked for a
     // radius ahead and to both sides, so the sphere stays clear of its face)
@@ -393,7 +395,7 @@ export class Collision {
       const ux = dx / h, uz = dz / h, q = Math.max(r, 0.05), lift = Math.min(q, 0.12);
       const hit = (t) => {
         const x = ox + dx * t, z = oz + dz * t, y = oy + dy * t - lift;
-        return this.baseHeight(x + ux * q, z + uz * q) > y || (r > 0 && (this.baseHeight(x - uz * q, z + ux * q) > y || this.baseHeight(x + uz * q, z - ux * q) > y));
+        return this.baseHeight(x + ux * q, z + uz * q, y) > y || (r > 0 && (this.baseHeight(x - uz * q, z + ux * q, y) > y || this.baseHeight(x + uz * q, z - ux * q, y) > y));
       };
       if (!hit(0)) for (let t = 0, u; t < best; t = u) {
         u = Math.min(best, t + 0.22);
@@ -404,7 +406,7 @@ export class Collision {
         break;
       } else {
         // (already beside it: only what stands in the way of the centre counts)
-        for (let t = 0; t <= best; t += 0.1) if (this.baseHeight(ox + dx * t, oz + dz * t) > oy + dy * t) { best = Math.max(0, t - 0.1 - q); break; }
+        for (let t = 0; t <= best; t += 0.1) if (this.baseHeight(ox + dx * t, oz + dz * t, oy + dy * t) > oy + dy * t) { best = Math.max(0, t - 0.1 - q); break; }
       }
     }
     return best;
@@ -420,7 +422,7 @@ export class Collision {
     return false;
   }
   clearance(x, y, z, maxR) {
-    let best = Math.min(maxR, Math.max(0, y - this.baseHeight(x, z)));
+    let best = Math.min(maxR, Math.max(0, y - this.baseHeight(x, z, y)));
     const cut = this.slabCut(x, z);
     for (const c of this.query(x - maxR, z - maxR, x + maxR, z + maxR)) {
       if ((cut && c.m === 9) || camSkip(c)) continue;
@@ -430,9 +432,9 @@ export class Collision {
     // (and to the ground where it stands higher than the point: a retaining wall)
     if (this.only === null) for (let k = 0; k < 8; k++) {
       const ax = DIRS[k * 2], az = DIRS[k * 2 + 1];
-      if (this.baseHeight(x + ax * best, z + az * best) <= y) continue;
+      if (this.baseHeight(x + ax * best, z + az * best, y) <= y) continue;
       let a = 0, b = best;
-      for (let i = 0; i < 4; i++) { const m = (a + b) / 2; if (this.baseHeight(x + ax * m, z + az * m) > y) b = m; else a = m; }
+      for (let i = 0; i < 4; i++) { const m = (a + b) / 2; if (this.baseHeight(x + ax * m, z + az * m, y) > y) b = m; else a = m; }
       best = a;
     }
     return best;

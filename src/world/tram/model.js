@@ -42,7 +42,7 @@ export function tramSection(color, front) {
     }
   }
   // roof with rounded edges, the boxes and the pantograph on it
-  const cols = [-1, -0.92, -0.72, -0.4, 0, 0.4, 0.72, 0.92, 1], roofY = (a) => { const k = Math.abs(a), e = k > 0.7 ? (k - 0.7) / 0.3 : 0; return top + 0.23 * Math.sqrt(1 - e * e) + 0.03 * (1 - k); };
+  const cols = [-1, -0.92, -0.72, -0.4, 0, 0.4, 0.72, 0.92, 1], roofY = (a) => { const k = Math.abs(a), e = k > 0.7 ? (k - 0.7) / 0.3 : 0; return top + 0.23 * Math.sqrt(Math.max(0, 1 - e * e)) + 0.03 * (1 - k); };
   const arc = cols.map((a) => [a * W, roofY(a)]), NA = cols.length - 1;
   const xr = Lh - 1.35;
   ext.mat(L.PAINT).hex('#cfcabd');

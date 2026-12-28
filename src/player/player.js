@@ -467,7 +467,7 @@ export class Player {
     const wl = col.waterLevel(p.x, p.z);
     this.waterY = wl === null ? -99 : wl;
     this.inWater = wl !== null && p.y < wl ? 1 : 0;
-    if (p.y < -20 && !col.cellar) {
+    if (p.y < (col.under ? -60 : -20) && !col.cellar) {
       const sp = this.safeSpot ? this.safeSpot(p.x, p.z) : { x: p.x, z: p.z };
       this.teleport(sp.x, sp.z);
     }
@@ -479,11 +479,11 @@ export class Player {
     if (g > y + STEP + 0.01) return false;
     const dx = x - ox, dz = z - oz, d = Math.hypot(dx, dz);
     if (d < 1e-5 || g <= y + 0.01) return true;
-    const col = this.col, b = col.baseHeight(x, z);
+    const col = this.col, b = col.baseHeight(x, z, y);
     if (b < g - 1e-3) return true; // standing on a collider (stairs, platforms)
     // (and from the last of some steps onto the ground they lead up to: the slope under them
     // does not count)
-    if (y > col.baseHeight(ox, oz) + 0.02) return true;
+    if (y > col.baseHeight(ox, oz, y) + 0.02) return true;
     const back = col.baseHeight(x - (dx / d) * 0.6, z - (dz / d) * 0.6);
     return (b - back) / 0.6 <= 0.9;
   }

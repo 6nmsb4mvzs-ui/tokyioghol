@@ -1,4 +1,4 @@
-// The railway lines besides the loop (data in geo.js RAIL_LINES / SUBWAYS):
+// The railway lines besides the loop (data in geo.js RAIL_LINES), and the street side of the underground:
 // - elevated lines (Chūō Line, Bayside Transit): viaduct deck, tracks or guideway,
 //   parapets, piers that keep off streets, curved roads and water edges, catenary,
 //   stations with side platforms, canopies and stairs down to the street;
@@ -15,7 +15,7 @@ import { RNG } from '../core/rng.js';
 import { SEA } from './geo.js';
 import { lin } from './kit.js';
 import { bench, streetLamp } from './props.js';
-import { closedGate } from './modern.js';
+import { entranceStreet } from './metro/street.js';
 import { boardKey } from './transit/boards.js';
 import { crossRoadSD, railLift } from './xings.js';
 
@@ -107,7 +107,7 @@ export function buildLinesStatic(city, ctx) {
       if (l.yard) yard(city, ctx, l);
     }
   }
-  for (const e of city.subwayEntrances || []) subwayEntrance(ctx, e);
+  for (const e of city.subwayEntrances || []) entranceStreet(ctx, e);
 }
 
 // ------------------------------------------------------------------ elevated viaduct
@@ -978,105 +978,4 @@ function wagon(ctx, F, kind, len, YR, rng, cols) {
   mb.reset();
   const p = F.p(-h + 1.4, 0), q = F.p(h - 1.4, 0);
   ctx.seg(p[0], p[1], q[0], q[1], 0, top, 1.4);
-}
-
-// ------------------------------------------------------------------ subway entrances
-// placed on the pavement of a nearby block, at its inner edge (by the building fronts)
-export function placeSubwayEntrances(city) {
-  const out = [];
-  for (const line of city.geo.subways) {
-    line.stations.forEach((jp, k) => {
-      const t = line.pts[k];
-      if (!t) return;
-      let best = null;
-      for (const blk of city.blocks) {
-        if (blk.type !== 'urban') continue;
-        if (blk.x1 < t[0] - 90 || blk.x0 > t[0] + 90 || blk.z1 < t[1] - 90 || blk.z0 > t[1] + 90) continue;
-        for (const side of ['n', 's', 'w', 'e']) {
-          const sw = blk.sw[side];
-          if (sw < 3.8) continue;
-          const horiz = side === 'n' || side === 's';
-          const a0 = (horiz ? blk.x0 : blk.z0) + 12, a1 = (horiz ? blk.x1 : blk.z1) - 12;
-          if (a1 - a0 < 8) continue;
-          const a = Math.max(a0 + 3.5, Math.min(a1 - 3.5, horiz ? t[0] : t[1]));
-          // across: centre 1.25 m in from the inner edge of the pavement
-          const inward = side === 'n' || side === 'w' ? 1 : -1;
-          const edge = side === 'n' ? blk.z0 : side === 's' ? blk.z1 : side === 'w' ? blk.x0 : blk.x1;
-          const c = edge + inward * (sw - 1.3);
-          const x = horiz ? a : c, z = horiz ? c : a;
-          if (city.blockedAt(x, z, 4)) continue;
-          if (out.some((e) => Math.hypot(e.x - x, e.z - z) < 30)) continue;
-          if ((city.footbridges || []).some((fb) => Math.hypot(fb.x - x, fb.z - z) < 20)) continue;
-          if (city.allStations.some((s) => Math.hypot(s.x - x, s.z - z) < 40)) continue;
-          const d = Math.hypot(x - t[0], z - t[1]);
-          if (d < 80 && (!best || d < best.d)) best = { d, x, z, horiz, out: -inward, line, k, jp, blk };
-        }
-      }
-      if (best) out.push(best);
-    });
-  }
-  return out;
-}
-
-function subwayEntrance(ctx, e) {
-  const mb = ctx.mb, sb = ctx.sb;
-  // local frame: x along the kerb, z across, +z towards the road
-  const F = e.horiz ? new LF(e.x, e.z, 1, 0) : new LF(e.x, e.z, 0, 1);
-  // with dir (1,0): +o = (0, 1) world +z; with dir (0,1): +o = (-1, 0) world -x
-  const roadSide = e.horiz ? e.out : -e.out;
-  const L2 = 3.2, W2 = 1.15, Hc = 2.6;
-  const R = roadSide; // +R side faces the road
-  F.use(mb);
-  // granite parapet walls on the two long sides and the closed end, glass above
-  mb.mat(L.STONE_PATH).hex('#8a8880');
-  mb.box(-L2, 0, -W2, L2, 1.0, -W2 + 0.18, { tile: 1 });
-  mb.box(-L2, 0, W2 - 0.18, L2, 1.0, W2, { tile: 1 });
-  mb.box(-L2, 0, -W2, -L2 + 0.18, 1.0, W2, { tile: 1 });
-  mb.mat(L.F_GLASS_SILVER, 0, F_GLASS).hex('#c8d4dc');
-  mb.box(-L2, 1.0, -W2 + 0.06, L2 - 0.4, Hc - 0.1, -W2 + 0.1);
-  mb.box(-L2, 1.0, W2 - 0.1, L2 - 0.4, Hc - 0.1, W2 - 0.06);
-  mb.box(-L2 + 0.06, 1.0, -W2, -L2 + 0.1, Hc - 0.1, W2);
-  // posts and the flat roof with a line-colour fascia
-  mb.mat(L.METAL).hex('#8a9298');
-  for (const a of [-L2, L2 - 0.3]) for (const o of [-W2, W2 - 0.12]) mb.box(a, 1.0, o, a + 0.12, Hc, o + 0.12);
-  mb.mat(L.ROOF_METAL).hex('#b8bec4').box(-L2 - 0.2, Hc, -W2 - 0.2, L2 + 0.4, Hc + 0.2, W2 + 0.2, { bottom: true });
-  mb.mat(L.PAINT).hex(e.line.color).box(-L2 - 0.22, Hc + 0.02, -W2 - 0.22, L2 + 0.42, Hc + 0.14, W2 + 0.22, { top: false, bottom: false });
-  // the stair going down: steps fading into the dark below, a lit wall at the turn
-  const n = 9;
-  for (let k = 0; k < n; k++) {
-    const a1 = L2 - 0.2 - k * 0.62, a0 = a1 - 0.62;
-    const v = Math.max(0, 1 - k / (n - 1));
-    const g = Math.round(24 + 150 * v * v);
-    const col = '#' + [g, g, Math.round(g * 0.97)].map((c) => c.toString(16).padStart(2, '0')).join('');
-    mb.mat(L.CONCRETE, 0, F_GROUND).hex(col).box(a0, 0.01, -W2 + 0.18, a1, 0.16, W2 - 0.18, { sides: 0 });
-    mb.mat(L.TACTILE).hex(k < 3 ? '#c8a818' : '#3a3420').box(a1 - 0.08, 0.161, -W2 + 0.2, a1, 0.165, W2 - 0.2, { sides: 0 });
-  }
-  mb.mat(L.WHITE, 0.6, 0, 0).hex('#40444a').box(-L2 + 0.18, 0.16, -W2 + 0.18, -L2 + 0.22, 1.0, W2 - 0.18);
-  // a handrail down the middle
-  mb.mat(L.METAL).hex('#c0c6cc').beam(L2 - 0.2, 1.0, 0, -L2 + 0.5, 0.95, 0, 0.05, 0.05);
-  for (const x of [L2 - 0.3, 0, -L2 + 0.6]) mb.box(x - 0.02, 0.1, -0.02, x + 0.02, 0.99, 0.02);
-  // closed: a folding gate across the top of the stair
-  closedGate(mb, L2 - 0.1, -W2 + 0.18, W2 - 0.18, 0, 2.1);
-  mb.reset();
-  // sign box on a pole at the open end, kerb side, and a roundel board on the roof
-  const sgn = SIGN_BY_KEY['subway_' + e.line.id + '_' + e.k];
-  const px = L2 + 0.6, po = R * (W2 - 0.2);
-  F.use(mb).mat(L.METAL).hex('#5a5e62').box(px - 0.05, 0, po - 0.05, px + 0.05, 2.4, po + 0.05);
-  mb.mat(L.WHITE).hex('#e8e8e4').box(px - 0.08, 2.4, po - 0.72, px + 0.08, 2.92, po + 0.72);
-  mb.reset();
-  if (sgn) {
-    sb.at(F.ox, 0, F.oz, F.yaw).mat(0, 1.8, 0, 0.05).white();
-    sb.sign(px + 0.085, 2.66, po, 1.36, 0.5, Math.PI / 2, sgn, false);
-    sb.sign(px - 0.085, 2.66, po, 1.36, 0.5, -Math.PI / 2, sgn, false);
-    sb.sign(0, Hc + 0.55, R * (W2 + 0.186), 2.2, 0.82, R > 0 ? 0 : Math.PI, sgn, false);
-    sb.reset();
-    F.use(mb).mat(L.METAL).hex('#5a5e62').box(-1.1, Hc + 0.2, R * (W2 + 0.15) - 0.03, 1.1, Hc + 0.96, R * (W2 + 0.15) + 0.03);
-    mb.reset();
-  }
-  F.light(ctx, 0, Hc - 0.2, 0, lin('#f0f4ff'), 1.2, 6, 0.05, { pool: 2.5, halo: 0.3, haloI: 0.3 });
-  // solid to the player: the whole stair hall up to the gate, and the sign pole
-  F.col(ctx, -L2 - 0.1, 0, -W2 - 0.1, L2 - 0.05, Hc + 0.2, W2 + 0.1);
-  const [x, z] = F.p(px, po);
-  ctx.box(x - 0.1, 0, z - 0.1, x + 0.1, 2.9, z + 0.1);
-  void streetLamp; void bench;
 }

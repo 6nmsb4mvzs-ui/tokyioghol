@@ -208,7 +208,8 @@ export class HUD {
   travelTo(p) {
     const g = this.g;
     if (g.story && g.story.noTravel) { this.show(null); this.note('Not now.'); return; }
-    const v = p.venue && p.venue.approach;
+    // (to the underground: the head of the nearest of its stairs)
+    const me = g.player.pos, v = p.ent ? p.ent.reduce((a, b) => (Math.hypot(b.x - me.x, b.z - me.z) < Math.hypot(a.x - me.x, a.z - me.z) ? b : a)) : p.venue && p.venue.approach;
     g.travel(v ? v.x : p.x, v ? v.z : p.z, !!v);
     // (one arrives looking at the door)
     if (v && v.yaw !== undefined) { g.player.facing = v.yaw; g.player.yaw = v.yaw - Math.PI; }

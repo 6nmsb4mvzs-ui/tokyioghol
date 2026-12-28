@@ -12,6 +12,8 @@ export function makeWaterMaterial(deep = '#0c1a20') {
     uSunDirW: { value: new THREE.Vector3(0, 1, 0) },
     uSunColW: { value: new THREE.Color(1, 1, 1) },
     uSkyCol: { value: new THREE.Color(0.3, 0.4, 0.6) },
+    // (the stairs of the underground near the camera go down through the sheet: none of it there)
+    uCut: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, -1, -1)) },
   };
   return new THREE.ShaderMaterial({
     uniforms,
@@ -25,7 +27,7 @@ export function makeWaterMaterial(deep = '#0c1a20') {
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uRefl; uniform float uReflOn; uniform float uTime; uniform float uRain; uniform float uNight;
-      uniform vec3 uFogColor; uniform float uFogDensity; uniform vec3 uDeep; uniform vec3 uSunDirW; uniform vec3 uSunColW; uniform vec3 uSkyCol;
+      uniform vec3 uFogColor; uniform float uFogDensity; uniform vec3 uDeep; uniform vec3 uSunDirW; uniform vec3 uSunColW; uniform vec3 uSkyCol; uniform vec4 uCut[8];
       varying vec3 vW; varying vec4 vR;
       float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -47,6 +49,7 @@ export function makeWaterMaterial(deep = '#0c1a20') {
       }
       void main() {
         vec2 p = vW.xz;
+        for (int k = 0; k < 8; k++) if (all(greaterThan(p, uCut[k].xy)) && all(lessThan(p, uCut[k].zw))) discard;
         float e = 0.15;
         float h0 = hgt(p);
         vec3 n = normalize(vec3(hgt(p - vec2(e, 0.0)) - hgt(p + vec2(e, 0.0)), 0.6, hgt(p - vec2(0.0, e)) - hgt(p + vec2(0.0, e))));

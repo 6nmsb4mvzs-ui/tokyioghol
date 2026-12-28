@@ -13,7 +13,7 @@ import { makeCityMaterial, makeInteriorMaterial } from '../../gfx/materials.js';
 import { signalState, greenLeft } from '../phases.js';
 import { tramSection, TRAM_LEN } from '../tram/model.js';
 import { STOCK } from './network.js';
-import { passengerCar, doorLeaves, busModel, busDoorLeaves, freightLoco, containerWagon, LIVERY } from './models.js';
+import { passengerCar, doorLeaves, busModel, busDoorLeaves, freightLoco, containerWagon, LIVERY, metroLivery } from './models.js';
 import { lin } from '../kit.js';
 import { MeshBuilder, F_ALWAYS } from '../../gfx/builder.js';
 import { SIGN_BY_KEY } from '../../gfx/signs.js';
@@ -56,6 +56,10 @@ function buildModels(net) {
   car('chuo', LIVERY.chuo, { len: 19.5, half: STOCK.chuo.half, floor: STOCK.chuo.floor, ceil: 2.18, dw: 1.3, dh: 1.86, nd: 4, panto: true });
   car('kaigan', LIVERY.kaigan, { len: 18.5, half: STOCK.kaigan.half, floor: STOCK.kaigan.floor, ceil: 2.15, dw: 1.3, dh: 1.84, nd: 3, panto: true });
   car('bayside', LIVERY.bayside, { len: 11.6, half: STOCK.bayside.half, floor: STOCK.bayside.floor, ceil: 2.1, dw: 1.2, dh: 1.9, nd: 2, style: 'agt' });
+  for (const r of net.metros || []) car('metro' + r.code, metroLivery(r.color), { len: 17.5, half: STOCK.metro.half, floor: STOCK.metro.floor, ceil: 2.15, dw: 1.3, dh: 1.84, nd: 4 });
+  // (their outside takes the lamplight like the walls of a room, a little less of it low down)
+  const lamplit = (g) => { const a = g.attributes.aData, p = g.attributes.position; for (let i = 0; i < a.count; i++) if (a.getY(i) <= 0) a.setW(i, 0.55 + 0.45 * Math.min(1, Math.max(0, (p.getY(i) - 0.5) / 1.2))); };
+  for (const k in M) if (k.startsWith('metro')) for (const g of new Set([M[k].ext, M[k].lod, M[k].door && M[k].door.g])) if (g && g.attributes.aData) lamplit(g);
   for (const r of net.trams) for (const f of [true, false]) {
     const def = tramSection(r.color, f);
     M['tram' + r.code + ':' + (f ? 'F' : 'R')] = { def, ext: def.ext, int: def.int, glass: def.glass, lod: def.lod, door: doorLeaves(def, { door: '#d9d3c5' }, { low: true, out: 0.028, clear: true }), pax: true };
@@ -156,9 +160,9 @@ export class Transit {
       } else if (r.kind === 'tram') {
         for (const f of ['F', 'R']) v.cars.push({ key: 'tram' + r.code + ':' + f, orient: f === 'F' ? 1 : -1, len: TRAM_LEN, gap: r.stock.carLen - TRAM_LEN, axF: 2.6, axR: -2.6 });
       } else {
-        const m = LINE_MODEL[r.lineId], cl = r.stock.carLen;
-        const body = m === 'bayside' ? 11.6 : m === 'kaigan' ? 18.5 : 19.5;
-        const ax = body / 2 - (m === 'bayside' ? 2.2 : 3.2);
+        const m = r.kind === 'metro' ? 'metro' + r.code : LINE_MODEL[r.lineId], cl = r.stock.carLen;
+        const body = r.kind === 'metro' ? 17.5 : m === 'bayside' ? 11.6 : m === 'kaigan' ? 18.5 : 19.5;
+        const ax = body / 2 - (m === 'bayside' ? 2.2 : r.kind === 'metro' ? 2.75 : 3.2);
         for (let k = 0; k < r.stock.cars; k++) {
           const cab = k === 0 ? 'F' : k === r.stock.cars - 1 ? 'R' : 'M';
           v.cars.push({ key: m + ':' + cab, orient: k === r.stock.cars - 1 ? -1 : 1, len: body, gap: cl - body, axF: ax, axR: -ax });
@@ -535,13 +539,15 @@ export class Transit {
         s.group.add(m); s.meshes.push(m);
         return m;
       };
-      s.ext = add(M.ext, this.mats.ext, { cast: true, recv: true });
+      // (the underground's trains only ever stand in lamplight: the material of rooms outside too)
+      const down = c.key.startsWith('metro'), out = down ? this.mats.int : this.mats.ext;
+      s.ext = add(M.ext, out, { cast: !down, recv: !down });
       s.int = add(M.int, this.mats.int);
       s.glass = add(M.glass, this.mats.glass, { order: 3 });
       if (M.door) {
         const g = M.door.g.clone();
         s.doorBase = M.door.g.attributes.position.array;
-        s.doors = add(g, this.mats.ext, { cast: false, recv: true });
+        s.doors = add(g, out, { cast: false, recv: !down });
         s.openL = -1; s.openR = -1;
       }
       this.group.add(s.group);
@@ -586,7 +592,7 @@ export class Transit {
   takeLod(c) {
     const pl = this.pool(c.key);
     let m = pl.lod.pop();
-    if (!m) { m = new THREE.Mesh(c.model.lod, this.mats.ext); m.matrixAutoUpdate = false; m.castShadow = false; m.receiveShadow = false; m.userData.key = c.key; this.group.add(m); }
+    if (!m) { m = new THREE.Mesh(c.model.lod, c.key.startsWith('metro') ? this.mats.int : this.mats.ext); m.matrixAutoUpdate = false; m.castShadow = false; m.receiveShadow = false; m.userData.key = c.key; this.group.add(m); }
     m.visible = true;
     c.lodM = m;
   }
@@ -607,7 +613,8 @@ export class Transit {
     this.presentCrossings(cam);
     const cx = cam.position.x, cz = cam.position.z;
     for (const v of this.vehicles) {
-      const dv = Math.hypot(v.head ? v.head.x - cx : 0, v.head ? v.head.z - cz : 0) - v.len;
+      // (a train of the underground: only for somebody down there)
+      const dv = v.route.kind === 'metro' && !(this.g.metro && this.g.metro.seen) ? Infinity : Math.hypot(v.head ? v.head.x - cx : 0, v.head ? v.head.z - cz : 0) - v.len;
       for (const c of v.cars) {
         if (c.swap && c.full && c.full.key !== c.key) this.dropFull(c);
         if (c.swap && c.lodM && c.lodM.userData.key !== c.key) this.dropLod(c);

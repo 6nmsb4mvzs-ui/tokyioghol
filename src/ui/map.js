@@ -23,6 +23,7 @@ const LOOP = { name: 'Loop Line', jp: '環状線', color: '#6abf3a' };
 export const LAYERS = [
   { id: 'home', name: 'Your home', icon: 'home', col: '#ff4f9a', on: true },
   { id: 'station', name: 'Stations', icon: 'train', col: '#f4f6fa', on: true },
+  { id: 'metro', name: 'Underground', icon: 'metro', col: '#d9c2ff', on: true },
   { id: 'tram', name: 'Tram stops', icon: 'tram', col: '#ff8f6b', on: true },
   { id: 'landmark', name: 'Landmarks', icon: 'landmark', col: '#ffcf8a', on: true },
   { id: 'club', name: 'Clubs', icon: 'club', col: '#ff5cb8', on: true },
@@ -143,9 +144,9 @@ export class CityMap {
     }
     x.strokeStyle = '#4a4438'; x.lineWidth = 4.5 * MS;
     for (const p of city.piers || []) { x.beginPath(); x.moveTo(X(p.sx), Z(p.sz)); x.lineTo(X(p.ex), Z(p.ez)); x.stroke(); }
-    // subways: dashed and faint (underground)
-    x.setLineDash([9, 9]); x.globalAlpha = 0.5; x.lineWidth = 2.6;
-    for (const sw of geo.subways) { x.strokeStyle = sw.color; line(sw.pts); }
+    // the underground lines: dashed, below everything else that runs
+    x.setLineDash([9, 7]); x.globalAlpha = 0.8; x.lineWidth = 3;
+    for (const l of city.metro ? city.metro.lines : []) { const Q = l.way, pts = []; for (let i = 0; i < Q.pts.length; i += 3) pts.push(Q.pts[i]); pts.push(Q.pts[Q.pts.length - 1]); x.strokeStyle = l.color; line(pts); }
     x.setLineDash([]); x.globalAlpha = 1;
     // the railways in their lines' colours, on a dark casing
     const rail = (pts, col, w, closed) => {
@@ -189,6 +190,12 @@ export class CityMap {
       const ln = { name: 'Tram ' + q.line.code, color: q.line.color }, m = P.find((o) => o.tram && o.short === q.name.name && Math.hypot(o.x - q.x, o.z - q.z) < 90);
       if (m) { m.lines.push(ln); m.pts.push(q); continue; }
       P.push({ layer: 'tram', icon: 'tram', name: q.name.name, short: q.name.name, jp: q.name.jp, kind: 'Tram stop', x: q.x, z: q.z, tram: true, lines: [ln], pts: [q] });
+    }
+    // the underground's stations, with the stairs down to them (where two lines meet: one place)
+    for (const q of city.metro ? city.metro.stations : []) {
+      const ln = { name: q.line.name, color: q.line.color, code: q.line.code }, ent = q.ent.map((e) => ({ x: e.F.wx(-1.6, 0), z: e.F.wz(-1.6, 0), n: e.n + 1, col: q.line.color })), m = P.find((o) => o.layer === 'metro' && o.short === q.name.name);
+      if (m) { m.lines.push(ln); m.pts.push({ x: q.x, z: q.z }); m.ent.push(...ent); continue; }
+      P.push({ layer: 'metro', icon: 'metro', name: q.name.name, short: q.name.name, jp: q.name.jp + '駅', kind: 'Underground station', x: q.x, z: q.z, lines: [ln], pts: [{ x: q.x, z: q.z }], ent, named: true });
     }
     // landmarks
     const lm = (wx, wz, name, jp) => P.push({ layer: 'landmark', icon: 'landmark', name, short: name, jp, kind: 'Landmark', x: wx, z: wz });
@@ -283,7 +290,7 @@ export class CityMap {
         if (!q.head) continue;
         const [ax, az] = toS(q.head.x, q.head.z), [bx, bz] = toS(q.tail.x, q.tail.z);
         if (Math.max(ax, bx) < -20 || Math.min(ax, bx) > W + 20 || Math.max(az, bz) < -20 || Math.min(az, bz) > H + 20) continue;
-        if ((q.route.kind === 'bus' && !on.bus) || (q.route.kind === 'tram' && !on.tram)) continue;
+        if ((q.route.kind === 'bus' && !on.bus) || (q.route.kind === 'tram' && !on.tram) || (q.route.kind === 'metro' && !on.metro)) continue;
         const w = Math.max(4 * dpr, (q.route.kind === 'bus' ? 2.6 : 3.2) * k);
         x.strokeStyle = 'rgba(0,0,0,0.8)'; x.lineWidth = w + 3 * dpr;
         x.beginPath(); x.moveTo(ax, az); x.lineTo(bx, bz); x.stroke();
@@ -310,17 +317,18 @@ export class CityMap {
     for (const p of this.byRank) {
       if (!on[p.layer]) continue;
       // zoomed far out: the stations, landmarks and clubs only
-      if (far && p.layer !== 'station' && p.layer !== 'landmark' && p.layer !== 'club' && p.layer !== 'home') continue;
+      if (far && p.layer !== 'metro' && p.layer !== 'station' && p.layer !== 'landmark' && p.layer !== 'club' && p.layer !== 'home') continue;
       const [sx, sy] = toS(p.x, p.z);
       if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
       const L = p.layer;
       if (L === 'home') { take(sx - 17 * dpr, sy - 40 * dpr, sx + 17 * dpr, sy + 4 * dpr, p); drawn.push({ p, x: sx, y: sy - 21 * dpr, r: 20 * dpr }); labels.unshift({ p, x: sx, y: sy + 5 * dpr, big: true, force: true }); continue; }
-      if (L === 'station') {
-        const R = (z < 0.3 ? 7 : 9) * dpr;
+      if (L === 'metro' && z >= 0.9) this.stairs(x, p, toS, Math.min(7, 3 + z * 1.6) * dpr);
+      if (L === 'station' || L === 'metro') {
+        const R = (L === 'metro' ? z < 0.3 ? 5.5 : 7.5 : z < 0.3 ? 7 : 9) * dpr;
         this.station(x, sx, sy, R, p, dpr);
         take(sx - R, sy - R, sx + R, sy + R, p);
         drawn.push({ p, x: sx, y: sy, r: R + 3 * dpr });
-        labels.push({ p, x: sx, y: sy + R + 4 * dpr, big: true });
+        if (L === 'station' || z >= 0.7) labels.push({ p, x: sx, y: sy + R + 4 * dpr, big: L === 'station' });
         continue;
       }
       if (L === 'bus' && z < 0.75) continue;
@@ -435,8 +443,12 @@ export class CityMap {
     x.fillStyle = '#f4f6fa'; x.beginPath(); x.arc(sx, sy, R - 1.6 * dpr, 0, Math.PI * 2); x.fill();
     const k = (R * 1.2) / 24 / 1;
     x.save(); x.translate(sx - 12 * k, sy - 12 * k); x.scale(k, k);
-    x.lineWidth = 2.2; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#10131c'; x.stroke(iconPath('train'));
+    x.lineWidth = 2.2; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#10131c'; x.stroke(iconPath(p.layer === 'metro' ? 'metro' : 'train'));
     x.restore();
+  }
+  // the stairs down to an underground station: small marks in the line's colour
+  stairs(x, p, at, s) {
+    for (const e of p.ent) { const [a, b] = at(e.x, e.z); x.fillStyle = e.col; x.strokeStyle = 'rgba(8,10,16,0.9)'; x.lineWidth = s * 0.22; x.beginPath(); x.rect(a - s, b - s, s * 2, s * 2); x.fill(); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = s * 0.3; x.beginPath(); x.moveTo(a - s * 0.6, b - s * 0.5); x.lineTo(a - s * 0.1, b - s * 0.5); x.lineTo(a - s * 0.1, b + 0.02 * s); x.lineTo(a + s * 0.4, b + 0.02 * s); x.lineTo(a + s * 0.4, b + s * 0.55); x.lineTo(a + s * 0.7, b + s * 0.55); x.stroke(); }
   }
   // the mark of the player's home: a big pin with a house in it and a ring going out from its foot
   homeMark(x, sx, sy, dpr) {
@@ -503,12 +515,12 @@ export class CityMap {
   // the departures at a station (from each of an interchange's platforms) or a stop
   departures(p) {
     const T = this.g.transit;
-    if (!T || !['station', 'bus', 'tram'].includes(p.layer)) return null;
+    if (!T || !['station', 'bus', 'tram', 'metro'].includes(p.layer)) return null;
     const rows = [], seen = new Set();
     for (const q of p.pts || [p]) {
-      let best = null, bd = p.layer === 'station' ? 150 : 30;
+      let best = null, bd = p.layer === 'station' ? 150 : p.layer === 'metro' ? 60 : 30;
       for (const w of T.waitPoints()) {
-        if (!!w.bus !== (p.layer === 'bus') || (w.r.kind === 'tram') !== (p.layer === 'tram')) continue;
+        if (!!w.bus !== (p.layer === 'bus') || (w.r.kind === 'tram') !== (p.layer === 'tram') || (w.r.kind === 'metro') !== (p.layer === 'metro')) continue;
         const sx = w.bus ? w.x : w.st.x ?? w.x, sz = w.bus ? w.z : w.st.z ?? w.z;
         const d = Math.hypot(q.x - sx, q.z - sz);
         if (d < bd) { bd = d; best = w; }
@@ -528,7 +540,7 @@ export class CityMap {
       // a name starting with it, then a word in the name, then the kind of place, then anywhere
       let s = n.startsWith(q) ? 3 : n.includes(' ' + q) ? 2.5 : k.startsWith(q) || k.includes(' ' + q) ? 2.2 : n.includes(q) || (p.jp && p.jp.includes(q)) ? 1 : 0;
       if (!s) continue;
-      if (p.layer === 'station' || p.layer === 'district') s += 0.6;
+      if (p.layer === 'station' || p.layer === 'district') s += 0.6; if (p.layer === 'metro') s += 0.5;
       if (p.layer === 'landmark') s += 0.4; if (p.layer === 'home') s += 3;
       out.push([s - Math.hypot(p.x - me.x, p.z - me.z) / 4000, p]);
     }
