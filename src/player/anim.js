@@ -909,13 +909,13 @@ export class Animator {
     // that cannot swing into it. Steps and turns set them going
     {
       const sd = Math.min(dt, 0.033), push = clamp(ay * 0.012, -0.5, 0.5) * (s.grounded ? 1 : 0.4), side = clamp(turnRate * 0.06, -0.35, 0.35);
-      const go = (W, bone, q, x0, x1, z0, z1, k) => {
-        const g = _v2.set(0, -1, 0).applyQuaternion(_q1.copy(q).invert()), tx = Math.atan2(-g.z, -g.y) - Math.abs(push) * k, tz = Math.atan2(g.x, -g.y) + side + push * k * 0.6;
-        W[1] += ((tx - W[0]) * 70 - W[1] * 5.5) * sd; W[0] += W[1] * sd; if (W[0] > x1) { W[0] = x1; W[1] *= -0.25; } else if (W[0] < x0) { W[0] = x0; W[1] = 0; }
+      const go = (W, bone, q, x0, x1, z0, z1, k, c1 = 5.5, far = 9) => {
+        const g = _v2.set(0, -1, 0).applyQuaternion(_q1.copy(q).invert()), tx = Math.atan2(-g.z, -g.y) - Math.abs(push) * k, tz = Math.atan2(g.x, -g.y) + side + push * k * 0.6; x0 = Math.max(x0, tx - far);
+        W[1] += ((tx - W[0]) * 70 - W[1] * c1) * sd; W[0] += W[1] * sd; if (W[0] > x1) { W[0] = x1; W[1] *= -0.25; } else if (W[0] < x0) { W[0] = x0; W[1] = 0; }
         W[3] += ((tz - W[2]) * 70 - W[3] * 5) * sd; W[2] += W[3] * sd; if (W[2] < z0) { W[2] = z0; W[3] *= -0.25; } else if (W[2] > z1) { W[2] = z1; W[3] = 0; }
         qE(bone.quaternion, W[0], 0, W[2]);
       };
-      go(this.sw[0], c.pend, _q2.copy(qh).multiply(c.torso.quaternion).multiply(c.chest.quaternion), -1.2, 0.03, -0.16, 0.16, 0.35);
+      go(this.sw[0], c.pend, _q2.copy(qh).multiply(c.torso.quaternion).multiply(c.chest.quaternion), -1.2, 0.03, -0.16, 0.16, 0.3, 9, 0.16);      // (it rubs on the cloth: never far from where it would hang)
       go(this.sw[1], c.hang, _q2.copy(qh), -0.7, 0.6, -0.02, 0.5, 0.8);
       // the backpack hangs from its straps: a step pushes it up a moment later than the body, setting
       // off leaves it behind, stopping throws it against the back; in free fall it floats up
