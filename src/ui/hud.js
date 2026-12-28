@@ -155,7 +155,7 @@ export class HUD {
       } else {
         const si = T.stopInfo(this.g.player.pos);
         if (si && si.rows.length) {
-          html = `<div class="tag">${si.bus ? 'Bus stop' : 'Platform'} · departures</div>`
+          html = `<div class="tag">${si.bus ? 'Bus stop' : si.tram ? 'Tram stop' : 'Platform'} · departures</div>`
             + `<div class="hd"><span class="en">${esc(si.name)}</span><span class="jp">${esc(si.jp)}</span></div>`
             + si.rows.slice(0, 5).map((r) => `<div class="rw">${chip(r)}<span class="ds">${r.closed ? esc(r.name) + ' · ' + esc(r.dest) : 'for ' + esc(r.dest)}</span><span class="tm${r.now ? ' now' : ''}">${r.now ? 'boarding' : tm(r.eta)}</span></div>`).join('');
         }

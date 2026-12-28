@@ -11,12 +11,14 @@
 // curves, stop at shelters on the kerb, and turn round at the ends of their routes by
 // going round a block (no U-turns).
 import { Path } from './path.js';
+import { linePath, smooth } from './track.js';
+import { tramServices } from '../tram/route.js';
 import { railLift } from '../xings.js';
 import { RAIL } from '../layout.js';
+import { mayTurn } from '../traffic/lanes.js';
 
 const TO_LOOP = 2.4;            // track offsets from the viaduct / corridor axis
 const DECK = RAIL.y;            // top of the elevated decks (absolute)
-const STEP = 2;                 // path sampling (m)
 
 // rolling stock per service: car count and length, the floor above the rail top, the body
 // half width (keeps a hand's breadth off the platform edges) and running figures
@@ -26,23 +28,10 @@ export const STOCK = {
   kaigan:  { cars: 4, carLen: 19, floor: 0.58, half: 1.42, h: 2.38, vmax: 17, acc: 0.8, dec: 0.9, doors: 3, style: 'private' },
   bayside: { cars: 4, carLen: 12, floor: 0.85, half: 1.42, h: 2.3, vmax: 15, acc: 0.9, dec: 1.0, doors: 2, style: 'agt' },
   freight: { cars: 9, carLen: 15, floor: 1.1, half: 1.45, h: 2.6, vmax: 13, acc: 0.35, dec: 0.6, doors: 0, style: 'freight' },
+  tram:    { cars: 2, carLen: 9.75, floor: 0.32, half: 1.2, h: 2.2, vmax: 11.5, acc: 1.15, dec: 1.25, doors: 2, style: 'tram' },
   bus:     { cars: 1, carLen: 10.6, floor: 0.38, half: 1.24, h: 2.15, vmax: 11, acc: 1.1, dec: 1.6, doors: 2, style: 'bus' },
 };
 
-const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-
-// ------------------------------------------------------------------ line geometry
-// centre-line frame of a line at track position u (straight on past the ends)
-function frameOf(pts, S, u) {
-  const n = pts.length;
-  let k;
-  if (u <= 0) k = 0;
-  else if (u >= S[n - 1]) k = n - 2;
-  else { let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= u) lo = m; else hi = m; } k = lo; }
-  const a = pts[k], b = pts[k + 1], l = S[k + 1] - S[k] || 1e-6, t = (u - S[k]) / l;
-  const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
-  return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, tx, tz };
-}
 // rail top height along a line
 function railTop(city, line) {
   const T = city.terrain;
@@ -50,35 +39,6 @@ function railTop(city, line) {
   // ground: rails on their ballast over the graded surface, let into the road at crossings
   return (x, z, tx, tz) => T.s(x, z) + railLift(city, x, z, tx, tz);
 }
-// moving average of the heights over +-w metres (smooths the dips at level crossings)
-function smoothY(pts, w) {
-  const n = pts.length / 3, k = Math.max(1, Math.round(w / STEP));
-  const y = new Float64Array(n);
-  for (let i = 0; i < n; i++) y[i] = pts[3 * i + 1];
-  for (let i = 0; i < n; i++) {
-    let s = 0, c = 0;
-    for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) { s += y[j]; c++; }
-    pts[3 * i + 1] = Math.max(y[i] - 0.05, s / c);
-  }
-}
-
-// A path along a line from u0 to u1 (either way) at the lateral offset o(u) on the left
-// normal of the +u direction. Returns a Path with u[] recorded.
-function linePath(city, line, u0, u1, o, yAt, smoothW = 0) {
-  const pts = [], us = [];
-  const dir = u1 >= u0 ? 1 : -1, n = Math.max(2, Math.ceil(Math.abs(u1 - u0) / STEP) + 1);
-  for (let i = 0; i < n; i++) {
-    const u = u0 + (u1 - u0) * (i / (n - 1));
-    const f = frameOf(line.pts, line.s, u);
-    const off = o(u);
-    const x = f.x + f.tz * off, z = f.z - f.tx * off;
-    pts.push(x, yAt(x, z, f.tx, f.tz), z); us.push(u);
-  }
-  if (smoothW) smoothY(pts, smoothW);
-  void dir;
-  return new Path(pts, false, us);
-}
-
 // ------------------------------------------------------------------ train services
 function loopServices(city) {
   const R = city.rail, P = R.pts, n = P.length;
@@ -245,7 +205,7 @@ function astar(city, a, b, inE, goalE = null) {
     if (cur.n === b && (goalE ? cur.e === goalE : cur.e)) return cur;
     if (cur.g > (best.get(key(cur.n, cur.e)) ?? Infinity)) continue;
     for (const e of cur.n.edges) {
-      if (e === cur.e || !busOK(e)) continue;
+      if (e === cur.e || !busOK(e) || (cur.e && !mayTurn(cur.e, cur.n, e))) continue;
       const nx = other(e, cur.n);
       let g = cur.g + e.len * BUS_KINDS[e.road.kind];
       if (cur.e) {
@@ -300,8 +260,8 @@ function laneLine(e, from) {
   return { ax: x, az: from.z + d * (from.wz / 2 + 0.5), bx: x, bz: to.z - d * (to.wz / 2 + 0.5), dx: 0, dz: d };
 }
 
-// kerbed ground a bus body must stay off: the blocks (pavements included) and the raised
-// medians of the wide arterials; pen(x, z) = how deep a point is inside one
+// kerbed ground a bus body must stay off: the blocks (pavements included), the raised medians
+// of the wide arterials and the tram's track bed; pen(x, z) = how deep a point is inside one
 function busObstacles(city) {
   if (city._busObst) return city._busObst;
   const C = 32, G = new Map();
@@ -314,15 +274,16 @@ function busObstacles(city) {
   for (const e of city.edges) {
     const r = e.road;
     if (r.kind !== 'arterial' || r.w < 20) continue;
-    const a = e.a, b = e.b;
+    // (the tram's track bed, with its platforms, runs on past the streets without lights)
+    const a = e.a, b = e.b, hw = r.tram ? 4.6 : 1, gap = (n) => (!r.tram ? 6.5 : n.signal ? 6 : 0);
     if (r.axis === 'x') {
       const lo = a.x < b.x ? a : b, hi = a.x < b.x ? b : a;
-      const m0 = lo.x + lo.wx / 2 + 6.5, m1 = hi.x - hi.wx / 2 - 6.5;
-      if (m1 > m0) add({ x0: m0, x1: m1, z0: r.c - 1, z1: r.c + 1 });
+      const m0 = lo.x + lo.wx / 2 + gap(lo), m1 = hi.x - hi.wx / 2 - gap(hi);
+      if (m1 > m0) add({ x0: m0, x1: m1, z0: r.c - hw, z1: r.c + hw });
     } else {
       const lo = a.z < b.z ? a : b, hi = a.z < b.z ? b : a;
-      const m0 = lo.z + lo.wz / 2 + 6.5, m1 = hi.z - hi.wz / 2 - 6.5;
-      if (m1 > m0) add({ x0: r.c - 1, x1: r.c + 1, z0: m0, z1: m1 });
+      const m0 = lo.z + lo.wz / 2 + gap(lo), m1 = hi.z - hi.wz / 2 - gap(hi);
+      if (m1 > m0) add({ x0: r.c - hw, x1: r.c + hw, z0: m0, z1: m1 });
     }
   }
   const pen = (x, z) => {
@@ -651,7 +612,7 @@ function busRoutes(city, why = null) {
     const far = route.wpNodes[route.wpNodes.length - 1];
     const fs = path.nearest(far.x, far.z).s;
     route.turnS = fs;
-    route.signals = signalStops(marks);
+    route.legs[0].signals = signalStops(marks);
     out.push(route);
   }
   return out;
@@ -669,13 +630,13 @@ function pullIn(q) {
 }
 
 // stop lines of the signalled junctions along a bus route: { s (where the bus front waits),
-// n (node), ax (axis of the road the bus is on) }
+// ns (nodes), ax (axis of the road the bus is on) }
 function signalStops(marks) {
   const out = [];
   for (const M of marks) {
     const to = other(M.e, M.from);
     if (!to.signal || M.i1 <= M.i0) continue;
-    out.push({ s: M.s1 - 6.6, n: to, ax: M.e.road.axis });
+    out.push({ s: M.s1 - 6.6, ns: [to], ax: M.e.road.axis });
   }
   return out;
 }
@@ -702,7 +663,8 @@ export function buildTransit(city) {
   }
   // stops by block, for the street furniture
   for (const q of busStops) if (q.blk) (q.blk.busStops || (q.blk.busStops = [])).push(q);
-  const T = { trains, buses, busStops, busLanes: [...lanes.values()], why };
+  const trams = tramServices(city, STOCK.tram, stopName);
+  const T = { trains, trams, buses, tram: city.tram, all: [...trains, ...trams, ...buses], busStops, busLanes: [...lanes.values()], why };
   city.transit = T;
   return T;
 }

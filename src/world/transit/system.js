@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import { LAYER_SHADOW_FAR } from '../../gfx/shadows.js';
 import { makeCityMaterial, makeInteriorMaterial } from '../../gfx/materials.js';
-import { signalState } from '../signals.js';
+import { signalState, greenLeft } from '../phases.js';
+import { tramSection, TRAM_LEN } from '../tram/model.js';
 import { STOCK } from './network.js';
 import { passengerCar, doorLeaves, busModel, busDoorLeaves, freightLoco, containerWagon, LIVERY } from './models.js';
 import { lin } from '../kit.js';
@@ -55,6 +56,10 @@ function buildModels(net) {
   car('chuo', LIVERY.chuo, { len: 19.5, half: STOCK.chuo.half, floor: STOCK.chuo.floor, ceil: 2.18, dw: 1.3, dh: 1.86, nd: 4, panto: true });
   car('kaigan', LIVERY.kaigan, { len: 18.5, half: STOCK.kaigan.half, floor: STOCK.kaigan.floor, ceil: 2.15, dw: 1.3, dh: 1.84, nd: 3, panto: true });
   car('bayside', LIVERY.bayside, { len: 11.6, half: STOCK.bayside.half, floor: STOCK.bayside.floor, ceil: 2.1, dw: 1.2, dh: 1.9, nd: 2, style: 'agt' });
+  for (const r of net.trams) for (const f of [true, false]) {
+    const def = tramSection(r.color, f);
+    M['tram' + r.code + ':' + (f ? 'F' : 'R')] = { def, ext: def.ext, int: def.int, glass: def.glass, lod: def.lod, door: doorLeaves(def, { door: '#d9d3c5' }, { low: true, out: 0.028, clear: true }), pax: true };
+  }
   for (const r of net.buses) {
     const def = busModel(r.color);
     M['bus:' + r.id] = { def, ext: def.ext, int: def.int, glass: def.glass, lod: def.lod, door: busDoorLeaves(def), pax: true, bus: true };
@@ -118,9 +123,9 @@ export class Transit {
     this.clock = 0;
     this.lightL = { x: 0, y: -999, z: 0, r: 1, g: 1, b: 1, i: 0, range: 9, thr: 0, indoor: true, always: true, off: true, pri: 0.3 };
     this.stats = { full: 0, lod: 0, cols: 0 };
-    for (const r of [...this.net.trains, ...this.net.buses]) {
+    for (const r of this.net.all) {
       const st = r.stock;
-      for (const leg of r.legs) leg.vlim = speedLimits(leg.path, st.vmax, r.kind === 'bus' ? 1.3 : r.freight ? 0.5 : 0.75, st.dec * 0.8);
+      for (const leg of r.legs) leg.vlim = speedLimits(leg.path, st.vmax, r.kind === 'bus' ? 1.3 : r.kind === 'tram' ? 1 : r.freight ? 0.5 : 0.75, st.dec * 0.8);
       this.spawn(r);
     }
     this.setupCrossings();
@@ -148,6 +153,8 @@ export class Transit {
         v.cars.push({ key: 'loco:F', orient: 1, len: 14.8, gap: 0.4, axF: 5.6, axR: -5.6 });
         for (let k = 0; k < r.stock.cars - 2; k++) v.cars.push({ key: 'wagon:' + ((k * 7 + 3) % 4), orient: 1, len: 14.4, gap: 0.6, axF: 5.4, axR: -5.4 });
         v.cars.push({ key: 'loco:R', orient: -1, len: 14.8, gap: 0.4, axF: 5.6, axR: -5.6 });
+      } else if (r.kind === 'tram') {
+        for (const f of ['F', 'R']) v.cars.push({ key: 'tram' + r.code + ':' + f, orient: f === 'F' ? 1 : -1, len: TRAM_LEN, gap: r.stock.carLen - TRAM_LEN, axF: 2.6, axR: -2.6 });
       } else {
         const m = LINE_MODEL[r.lineId], cl = r.stock.carLen;
         const body = m === 'bayside' ? 11.6 : m === 'kaigan' ? 18.5 : 19.5;
@@ -191,17 +198,21 @@ export class Transit {
       const stop = L.stops[v.next];
       let lim = stop ? this.ahead(P, v.s, stop.s) : P.total - v.s - 1;
       if (!r.closed && !stop) lim = P.total - v.s - 1;
-      // signals (buses), other vehicles, the player on the way
-      if (r.kind === 'bus') {
-        for (const sg of r.signals) {
+      // signals (buses and trams), other vehicles, the player on the way
+      const road = r.kind === 'bus' || r.kind === 'tram';
+      if (road) {
+        for (const sg of L.signals) {
           const d = this.ahead(P, v.s, sg.s);
           if (d < -0.5 || d > 70) continue;
-          const S = signalState(sg.n, this.g.signalTime || 0)[sg.ax];
-          // red (or a yellow that leaves room to stop) holds the bus at the stop line
-          if (S === 'r' || (S === 'y' && d > (v.v * v.v) / (2 * st.dec) + 1)) lim = Math.min(lim, d);
+          for (const n of sg.ns) {
+            const S = signalState(n, this.g.signalTime || 0)[sg.ax];
+            // red (or a yellow that leaves room to stop) holds it at the stop line; from a stand it
+            // sets off only when the green lasts until it is across
+            if (S === 'r' || (S === 'y' && d > (v.v * v.v) / (2 * st.dec) + 1) || (r.kind === 'tram' && S === 'g' && v.v < 2 && d < 3 && greenLeft(n, sg.ax, this.g.signalTime || 0) < Math.sqrt(2 * (sg.len + v.len) / st.acc) - 3)) { lim = Math.min(lim, d); break; }
+          }
         }
         // a level crossing ringing (or its barrier not yet up): wait short of it
-        if (r.xstops) for (const xs of r.xstops) {
+        if (L.xstops) for (const xs of L.xstops) {
           const d = this.ahead(P, v.s, xs.s);
           if (d < -0.5 || d > 80) continue;
           if (xs.X.on || xs.X.k > 0.02) lim = Math.min(lim, d);
@@ -210,14 +221,14 @@ export class Transit {
       if (v.blockT <= 0) {
         v.blockT = 0.4; v.blockS = this.blockAhead(v, P); v.termHold = stop && v.next === L.stops.length - 1 && this.termHeld(v);
         // cars in the road ahead (the ambient traffic and the player's car)
-        v.carS = r.kind === 'bus' && this.g.traffic ? this.g.traffic.aheadOnPath(P, v.s, st.half || 1.25, 45) : Infinity;
+        v.carS = road && this.g.traffic ? this.g.traffic.aheadOnPath(P, v.s, st.half || 1.25, 45) : Infinity;
       }
-      if (v.termHold) lim = Math.min(lim, this.ahead(P, v.s, stop.s) - r.term.hold);
+      if (v.termHold) lim = Math.min(lim, this.ahead(P, v.s, stop.s) - (r.term.hold.length ? r.term.hold[v.leg] : r.term.hold));
       if (v.blockS < Infinity) lim = Math.min(lim, v.blockS - (v.s - v.blockAt));
       if (v.carS < Infinity) lim = Math.min(lim, v.carS - 2.5 - (v.s - v.blockAt));
       if (near) {
         const pd = this.playerAhead(v, P);
-        if (pd < lim) { lim = pd; if (pd < 40 && v.v > 2 && v.horn <= 0) { v.horn = 6; this.sounds.push({ type: r.kind === 'bus' ? 'busHorn' : 'trainHorn', v }); } }
+        if (pd < lim) { lim = pd; if (pd < 40 && v.v > 2 && v.horn <= 0) { v.horn = 6; this.sounds.push({ type: r.kind === 'bus' ? 'busHorn' : r.kind === 'tram' ? 'tramBell' : 'trainHorn', v }); } }
       }
       v.horn -= dt;
       // speed: what the curve allows, what stopping in time allows
@@ -250,7 +261,7 @@ export class Transit {
       const T = v.hold;
       if (v.t >= 0.9 && v.t < T - 4 && v.doorWant === 0 && !v.closing) { v.doorWant = 1; this.sounds.push({ type: r.kind === 'bus' ? 'busDoor' : 'doorOpen', v }); }
       // the departure melody, then the door chime
-      if (r.kind !== 'bus' && !v.melody && v.t >= T - 11) { v.melody = true; this.sounds.push({ type: 'melody', v, stop }); }
+      if (r.kind !== 'bus' && r.kind !== 'tram' && !v.melody && v.t >= T - 11) { v.melody = true; this.sounds.push({ type: 'melody', v, stop }); }
       if (v.t >= T - 3.5 && !v.closing) {
         // someone in the doorway: the doors wait
         if (this.playerInDoor(v)) { v.t = T - 4; }
@@ -285,7 +296,7 @@ export class Transit {
     v.state = 'dwell'; v.t = 0; v.closing = false; v.melody = false;
     v.doorSide = stop.side || 1;
     const term = !r.closed && (v.next === 0);
-    v.hold = r.kind === 'bus' ? 11 : term ? 38 : 24;
+    v.hold = r.kind === 'bus' ? 11 : r.kind === 'tram' ? (term ? 30 : 16) : term ? 38 : 24;
     v.atStop = stop;
     this.sounds.push({ type: r.kind === 'bus' ? 'busStop' : 'arrive', v, stop });
   }
@@ -303,7 +314,7 @@ export class Transit {
     v.blockAt = v.s;
     let best = Infinity;
     const r = v.route, bus = r.kind === 'bus';
-    const tol = bus ? 1.5 : 1.6, gap = bus ? 4 : 28;
+    const tol = bus ? 1.5 : r.kind === 'tram' ? 1 : 1.6, gap = bus ? 4 : r.kind === 'tram' ? 5 : 28;
     for (const w of this.vehicles) {
       if (w === v || !w.head) continue;
       if (bus ? w.route.kind !== 'bus' : w.route.lineId !== r.lineId) continue;
@@ -331,7 +342,7 @@ export class Transit {
     const nl = (v.leg + 1) % r.legs.length;
     for (const w of this.vehicles) {
       if (w === v || w.route !== r) continue;
-      if (w.leg === nl && w.s < w.len + r.term.clear) return true;
+      if (w.leg === nl && w.s < w.len + (r.term.clear.length ? r.term.clear[nl] : r.term.clear)) return true;
       if (w.leg === v.leg && w.s > v.s) return true;
     }
     return false;
@@ -406,14 +417,14 @@ export class Transit {
       });
       // bus routes across the line: the bus front waits short of the barrier
       const h = X.span / 2 + 12, ax = X.x - X.dx * h, az = X.z - X.dz * h, bx = X.x + X.dx * h, bz = X.z + X.dz * h;
-      for (const r of this.net.buses) {
-        const P = r.legs[0].path, segs = P.closed ? P.n : P.n - 1;
+      for (const r of [...this.net.buses, ...this.net.trams]) for (const L of r.legs) {
+        const P = L.path, segs = P.closed ? P.n : P.n - 1;
         for (let i = 0; i < segs; i++) {
           const j = (i + 1) % P.n;
           const t = segX(P.x[i], P.z[i], P.x[j], P.z[j], ax, az, bx, bz);
           if (t < 0) continue;
           const sc = P.s[i] + (P.s[i + 1] - P.s[i]) * t;
-          (r.xstops || (r.xstops = [])).push({ X, s: sc - (X.line.half + 4.2) });
+          (L.xstops || (L.xstops = [])).push({ X, s: sc - (X.line.half + 4.2) });
         }
       }
     }
@@ -663,7 +674,8 @@ export class Transit {
     // the ends
     for (const x of [x0 - wallR + 0.02, x1 + wallR - 0.02]) seg(x, -Wi, x, Wi, F - 0.4, F + 2.3, wallR);
     // seats (walls the player does not climb on to): the benches of a train, the bus seats
-    if (!c.model.bus) {
+    if (D.segs) for (const [ax, az, bx, bz] of D.segs) seg(ax, az, bx, bz, F, F + 0.95, 0.22);
+    else if (!c.model.bus) {
       const xs = [x0 + 0.1, ...D.doors.flatMap((d) => [d.x0 - 0.12, d.x1 + 0.12]), x1 - 0.1];
       for (let k = 0; k < xs.length; k += 2) for (const sd of [-1, 1]) if (xs[k + 1] - xs[k] > 0.8) seg(xs[k] + 0.25, sd * (Wi - 0.25), xs[k + 1] - 0.25, sd * (Wi - 0.25), F, F + 0.95, 0.25);
     } else {
@@ -929,7 +941,7 @@ export class Transit {
         t += d / avg;
         if (leg === li && k === si && (guard > 0 || v.state === 'run')) break;
         if (leg === li && k === si && v.state !== 'run') { t = Math.max(0, v.hold - v.t) * 0; break; }
-        t += r.kind === 'bus' ? 12 : 26;
+        t += r.kind === 'bus' ? 12 : r.kind === 'tram' ? 17 : 26;
         s = stop.s;
         if (!r.closed && k === L.stops.length - 1) { leg = (leg + 1) % r.legs.length; s = v.len + 2; k = 1; continue; }
         k = r.closed ? (k + 1) % L.stops.length : k + 1;
@@ -946,7 +958,7 @@ export class Transit {
 Transit.prototype.waitPoints = function () {
   if (this._wp) return this._wp;
   const out = [];
-  for (const r of [...this.net.trains, ...this.net.buses]) {
+  for (const r of this.net.all) {
     if (r.freight) continue;
     const v0 = this.vehicles.find((v) => v.route === r);
     const len = v0 ? v0.len : 60;
@@ -991,7 +1003,7 @@ Transit.prototype.stopInfo = function (p) {
     return { code: w.r.code, color: w.r.color, name: w.r.kind === 'bus' ? w.r.code + ' bus' : w.r.name, closed: w.r.closed && w.r.kind !== 'bus', dest: this.destOf(w), eta: dwell ? 0 : this.eta(w.r, w.li, w.si), now: !!dwell };
   });
   rows.sort((a, b) => a.eta - b.eta);
-  return { name: nm.name || '', jp: nm.jp || '', bus: best.bus, rows };
+  return { name: nm.name || '', jp: nm.jp || '', bus: best.bus, tram: best.r.kind === 'tram', rows };
 };
 // the vehicle the player rides: { title, color, code, next, jp, eta, at }
 Transit.prototype.rideInfo = function () {

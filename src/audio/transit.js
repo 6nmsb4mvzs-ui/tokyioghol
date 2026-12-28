@@ -105,7 +105,7 @@ export class TransitSound {
     for (const vo of this.voices) {
       const v = vo.v;
       if (!v) { vo.out.gain.setTargetAtTime(0, now, 0.4); continue; }
-      const bus = v.route.kind === 'bus', st = v.stock, vk = Math.min(1, v.v / st.vmax);
+      const bus = v.route.kind === 'bus', tram = v.route.kind === 'tram', st = v.stock, vk = Math.min(1, v.v / st.vmax);
       const own = v === ride;
       if (own) { P.x = L.x; P.y = L.y - 0.8; P.z = L.z; } else this.nearPoint(v, L.x, L.z, P);
       A.place(vo.pan, P.x, P.y, P.z);
@@ -126,6 +126,7 @@ export class TransitSound {
         mot = (acc ? 0.05 : brk ? 0.035 : 0.004) * (v.route.freight ? 0.3 : 1);
         roar = 0.04 + Math.pow(vk, 1.4) * 0.3; roarF = 700 + vk * 700; band = f1 * 2;
         if (v.route.freight) rum *= 1.5;
+        if (tram) { f1 = 130 + v.v * 38; band = f1 * 2; rum *= 0.6; roar *= 0.7; }
       }
       vo.o1.frequency.setTargetAtTime(f1, now, 0.15); vo.o2.frequency.setTargetAtTime(f1 * 2.01, now, 0.15);
       vo.mf.frequency.setTargetAtTime(band, now, 0.2);
@@ -136,7 +137,7 @@ export class TransitSound {
       // inside: the own car dull and near; others through its walls (and a venue's)
       const m = own ? 0.45 : Math.max(inside * 0.85, venue);
       vo.muf.frequency.setTargetAtTime(mufF(m), now, 0.15);
-      vo.pan.refDistance = own ? 3 : bus ? 6 : 12;
+      vo.pan.refDistance = own ? 3 : bus ? 6 : tram ? 7 : 12;
       vo.out.gain.setTargetAtTime((own ? 0.5 : 0.9) * (1 - 0.5 * (own ? 0 : Math.max(inside, venue))), now, 0.3);
       // wheels over the rail joints: each car's two bogies, two axles each
       if (!bus && v.v > 1.5) {
@@ -166,14 +167,14 @@ export class TransitSound {
   clacks(v, pan, own, dist) {
     const A = this.A, sp = Math.max(2, v.v);
     const gain = own ? 0.22 : 0.3 * Math.max(0.2, 1 - dist / 160);
-    const offs = [];
+    const offs = [], tram = v.route.kind === 'tram';
     if (own) offs.push(0);
     else { let o = 0; for (const c of v.cars) { offs.push(o); o += (c.len || 20) + (c.gap || 0.5); } }
     for (const o of offs) {
-      for (const b of [1.5, 15.3]) for (const a of [0, 2.1]) {
+      for (const b of tram ? [1.5, 6.7] : [1.5, 15.3]) for (const a of tram ? [0, 1.2] : [0, 2.1]) {
         const t = (o + b + a) / sp;
         if (t > 3) continue;
-        A.burst(own ? 380 : 460, 1.4, 0.05, gain * (a ? 0.85 : 1), 'bandpass', t, pan);
+        A.burst((own ? 380 : 460) * (tram ? 1.5 : 1), 1.4, tram ? 0.035 : 0.05, gain * (a ? 0.85 : 1) * (tram ? 0.55 : 1), 'bandpass', t, pan);
         if (own) A.burst(120, 0.8, 0.08, gain * 0.8, 'lowpass', t, pan);
       }
     }
@@ -219,6 +220,10 @@ export class TransitSound {
         B(600, 0.7, 1.1, 0.05, 'lowpass');
         break;
       case 'busHorn': Tn(415, 415, 0.35, 0.07, 'square'); Tn(523, 523, 0.35, 0.05, 'square'); break;
+      case 'tramBell':
+        // two strikes of the foot gong
+        for (const at of [0, 0.24]) { for (const [f, k, d2] of [[1046, 1, 1.1], [2510, 0.45, 0.6], [4180, 0.2, 0.3]]) Tn(f, f * 0.998, d2, 0.075 * k, 'sine', at); B(5200, 1, 0.02, 0.06, 'bandpass', at); }
+        break;
       case 'melody': this.melody(e.stop, e.v, pan); life = 9; break;
       case 'step-in': B(700, 1.2, 0.08, 0.12, 'bandpass'); B(2400, 2, 0.04, 0.05, 'bandpass', 0.01); break;
       default: break;
@@ -290,8 +295,8 @@ export class TransitSound {
     const info = T.rideInfo();
     if (!info) return;
     const key = v.id + ':' + v.leg + ':' + v.next;
-    const bus = v.route.kind === 'bus';
-    if (!info.at && info.eta < 26 && info.next && !this.said.has('n' + key)) {
+    const bus = v.route.kind !== 'train' && v.route.kind !== 'metro';
+    if (!info.at && info.eta < (bus ? 16 : 26) && info.next && !this.said.has('n' + key)) {
       this.said.add('n' + key);
       this.chime();
       setTimeout(() => this.say([
@@ -314,8 +319,8 @@ export class TransitSound {
     this.said.add(key);
     this.chime();
     setTimeout(() => this.say([
-      ['まもなく、電車がまいります。黄色い線の内側までお下がりください。', 'ja-JP'],
-      [`A train for ${r.dest} is now approaching. Please stand behind the yellow line.`, 'en-US'],
+      [`まもなく、${info.tram ? '市電' : '電車'}がまいります。黄色い線の内側までお下がりください。`, 'ja-JP'],
+      [`${info.tram ? 'The tram' : 'A train'} for ${r.dest} is now approaching. Please stand behind the yellow line.`, 'en-US'],
     ]), 900);
   }
 }

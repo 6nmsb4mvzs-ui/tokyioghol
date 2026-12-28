@@ -25,7 +25,7 @@ import { meetCar, patrolCar } from './mix.js';
 import { neonOf, neonNow } from './neon.js';
 import { LOTS, KERBS } from './sites.js';
 import { Crash } from './crash.js';
-import { RANK, drivable, other, laneOffsets, turnOf, Heap } from './lanes.js';
+import { RANK, drivable, other, laneOffsets, turnOf, mayTurn, Heap } from './lanes.js';
 
 const LIVE_R = 250, SLEEP_R = 330;       // set up within this of the player, put away beyond
 const APART = 380;                       // between two meets
@@ -247,7 +247,7 @@ export class Meets {
     for (const from of rnd() < 0.5 ? [e.a, e.b] : [e.b, e.a]) {
       if (!drivable(e, from) || laneOffsets(e.road).length < 2) continue;
       const to = other(e, from), out = []; let n = to, inE = e, d = 0;
-      while (d < 380) { const q = n.edges.find((x) => x !== inE && drivable(x, n) && RANK[x.road.kind] >= 2 && turnOf(inE, n, x) === 'S'); if (!q) break; out.push(q); d += q.len; n = other(q, n); inE = q; }
+      while (d < 380) { const q = n.edges.find((x) => x !== inE && drivable(x, n) && RANK[x.road.kind] >= 2 && turnOf(inE, n, x) === 'S' && mayTurn(inE, n, x)); if (!q) break; out.push(q); d += q.len; n = other(q, n); inE = q; }
       for (let k = 0; k < 4; k++) {
         const L = out.slice(0, Math.max(0, out.length - k)); let m = to, last = e; for (const x of L) { m = other(x, m); last = x; }
         const home = T.net.route(m, last, from, 5000);

@@ -28,15 +28,19 @@ const BOX_BG = ['#ffffff', '#fff6d0', '#ffe14a', '#d8262e', '#1d4fbf', '#0f8f4f'
 export const SIGNS = {};   // kind -> array of {u0,v0,u1,v1,aspect}
 export const SIGN_BY_KEY = {}; // unique key -> entry (station names etc.)
 
+// Rows of signs of about the same height; what is left at the end of a row is used by later ones
 class Packer {
-  constructor(w, h) { this.w = w; this.h = h; this.x = 0; this.y = 0; this.row = 0; }
+  constructor(w, h) { this.w = w; this.h = h; this.rows = []; this.end = 0; }
   alloc(w, h) {
-    if (this.x + w > this.w) { this.x = 0; this.y += this.row + 2; this.row = 0; }
-    if (this.y + h > this.h) return null;
-    const r = { x: this.x, y: this.y, w, h };
-    this.x += w + 2;
-    this.row = Math.max(this.row, h);
-    return r;
+    let b = null;
+    for (const r of this.rows) if (h <= r.h && r.x + w <= this.w && h > r.h * 0.5 && (!b || r.h < b.h)) b = r;
+    if (!b) {
+      if (this.end + h > this.h) for (const r of this.rows) if (h <= r.h && r.x + w <= this.w && (!b || r.h < b.h)) b = r;
+      if (!b) { if (this.end + h > this.h) return null; b = { y: this.end, h, x: 0 }; this.rows.push(b); this.end += h + 2; }
+    }
+    const o = { x: b.x, y: b.y, w, h };
+    b.x += w + 2;
+    return o;
   }
 }
 
@@ -111,7 +115,7 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
   const begin = (w, h, sc = SC) => {
     const rc = pk.alloc(Math.ceil(w * sc), Math.ceil(h * sc));
     if (!rc) throw new Error('sign atlas full');
-    pk.used = rc.y + rc.h;
+    pk.used = pk.end - 2;
     ctx.save(); ctx.translate(rc.x, rc.y); ctx.scale(sc, sc);
     return rc;
   };
@@ -639,6 +643,26 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
         if (!SIGN_BY_KEY['station_' + id]) SIGN_BY_KEY['station_' + id] = e;
       }
     }
+    // tram stops: the name in both scripts, the line's number and colour
+    for (const q of transit.tram.stops) {
+      const w = 336, h = 118, rc = begin(w, h, 0.5), c = q.line.color;
+      ctx.fillStyle = '#f7f5ee'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = c; ctx.fillRect(0, h - 20, w, 20);
+      ctx.beginPath(); ctx.arc(48, 49, 34, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; hText(ctx, q.line.code, 48, 52, 50, 50, LATIN, '800');
+      ctx.fillStyle = '#16181a'; hText(ctx, q.name.jp, 206, 38, 46, 230, GOTHIC); hText(ctx, q.name.name, 206, 78, 24, 230, LATIN, '700');
+      ctx.restore(); add('tramstop', rc, 'tramstop_' + q.id);
+    }
+    // the tram map in the timetable frames: the four lines as a grid, the stops as dots
+    {
+      const w = 300, h = 284, rc = begin(w, h, 0.62), X = (x) => 26 + (x + 1476) / 2760 * 248, Z = (z) => 44 + (z + 1290) / 2720 * 200;
+      ctx.fillStyle = '#f7f5ee'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#2c3230'; ctx.fillRect(0, 0, w, 30); ctx.fillStyle = '#fff'; hText(ctx, '市電路線図  TRAM MAP', w / 2, 16, 18, w - 20, GOTHIC);
+      for (const l of transit.tram.lines) {
+        const q = transit.tram.stops.filter((s) => s.line === l), a = q[0], b = q[q.length - 1]; ctx.strokeStyle = l.color; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(X(a.x), Z(a.z)); ctx.lineTo(X(b.x), Z(b.z)); ctx.stroke();
+        for (const s of q) { ctx.fillStyle = '#fff'; ctx.strokeStyle = s.x2 ? '#16181a' : l.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X(s.x), Z(s.z), s.x2 ? 7.5 : 5, 0, 7); ctx.fill(); ctx.stroke(); }
+        ctx.fillStyle = l.color; ctx.beginPath(); ctx.arc(l.axis === 'x' ? 12 : X(a.x), l.axis === 'x' ? Z(a.z) : 40, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; hText(ctx, l.code, l.axis === 'x' ? 12 : X(a.x), l.axis === 'x' ? Z(a.z) + 1 : 41, 13, 14, LATIN, '800');
+      }
+      ctx.fillStyle = '#444'; for (let i = 0; i < 2; i++) hText(ctx, ['始発 5:20 ・ 終電 24:40', '4–5 分間隔  every 4–5 min'][i], w / 2, 256 + i * 17, 12, w - 20, GOTHIC);
+      ctx.restore(); add('trammap', rc, 'trammap');
+    }
     // the yellow exit sign over the platform ends
     {
       const w = 256, h = 72;
@@ -651,7 +675,7 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
       add('exit', rc, 'exitsign');
     }
     // the destination displays of the trains, one per service leg
-    for (const r of transit.trains) {
+    for (const r of [...transit.trains, ...transit.trams]) {
       if (r.freight) continue;
       r.legs.forEach((L, i) => {
         const rd = begin(512, 80, 0.6);
@@ -672,7 +696,7 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
     }
   }
 
-  if (parks) { const rc = pk.alloc(W - 2, 178); if (!rc) throw new Error('sign atlas full'); pk.used = rc.y + rc.h; drawParkSigns(ctx, parks, rc, add); }
+  if (parks) { const rc = pk.alloc(W - 2, 178); if (!rc) throw new Error('sign atlas full'); pk.used = pk.end - 2; drawParkSigns(ctx, parks, rc, add); }
 
   await tick(0.9);
 

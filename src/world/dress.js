@@ -1053,6 +1053,7 @@ function dressRoad(e, d, city, ch) {
     }
     for (let i = 0; i < nL; i++) {
       const [x, z] = along(e.s0 + rng.range(1, len - 1), rng.range(-r.w / 2 + 0.3, r.w / 2 - 0.3));
+      if (r.tram && city.tramAt(x, z, -7.2)) continue;
       if (!inCh(x, z) || isRiver(x, z)) continue;
       d.dm.white();
       const k = rng.range(0.36, 0.62);
@@ -1063,7 +1064,7 @@ function dressRoad(e, d, city, ch) {
   // manholes on the carriageway
   const step = r.kind === 'lane' ? 22 : 28;
   for (let s = e.s0 + rng.range(4, step * 0.6); s < e.s1 - 4; s += rng.range(step * 0.7, step * 1.3)) {
-    const off = r.kind === 'arterial' ? rng.pick([-6.3, -2.8, 2.8, 6.3]) * Math.min(1, r.w / 20) : rng.range(-0.8, 0.8);
+    const off = r.tram ? rng.pick([-9.8, -6.3, 6.3, 9.8]) : r.kind === 'arterial' ? rng.pick([-6.3, -2.8, 2.8, 6.3]) * Math.min(1, r.w / 20) : rng.range(-0.8, 0.8);
     const [x, z] = along(s, off);
     if (!inCh(x, z) || isRiver(x, z)) continue;
     const big = r.kind !== 'lane' || rng.chance(0.4);
@@ -1074,7 +1075,7 @@ function dressRoad(e, d, city, ch) {
   const nW = Math.max(1, Math.floor(len / 18));
   for (let i = 0; i < nW; i++) {
     const s = e.s0 + rng.range(2, len - 2);
-    const [x, z] = along(s, rng.range(-r.w / 2 + 1, r.w / 2 - 1));
+    const [x, z] = along(s, r.tram ? rng.sign() * rng.range(6.8, r.w / 2 - 1.6) : rng.range(-r.w / 2 + 1, r.w / 2 - 1));
     if (!inCh(x, z) || isRiver(x, z)) continue;
     const kind = rng.pick(['apatch', 'apatch', 'crack', 'oil', 'oil', 'puddle']);
     const w = kind === 'apatch' ? rng.range(1.5, 4) : rng.range(1.2, 2.6);

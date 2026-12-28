@@ -51,7 +51,7 @@ import { Garage } from './garage.js';
 import { Yards } from './yards.js';
 import { lampAt, packDamage, unpackDamage } from './damage.js';
 import { signalState } from '../signals.js';
-import { LaneNet, laneOffsets, drivable, other, turnOf, RANK } from './lanes.js';
+import { LaneNet, laneOffsets, drivable, other, turnOf, mayTurn, RANK } from './lanes.js';
 import { carPick, buildCar, buildStep, dropLevel, wheelGeo, wheelFar, caliperGeo, wheelMatrix, linear, RIM_NAMES } from './models.js';
 import { roadCar, parkedCar, known } from './mix.js';
 import { Vehicle } from './drive.js';
@@ -759,7 +759,7 @@ export class Traffic {
       for (const e of n.edges) {
         if (e === inE || !drivable(e, n)) continue;
         const t = inE ? turnOf(inE, n, e) : 'S';
-        if (t === 'U') continue;
+        if (t === 'U' || (inE && !mayTurn(inE, n, e))) continue;
         const w = (t === 'S' ? 3 : t === 'L' ? 1.4 : 1.1) * (RANK[e.road.kind] === 1 ? 0.35 : 1);
         opts.push([e, w]); tot += w;
       }
@@ -987,9 +987,12 @@ export class Traffic {
     if (!inBox) {
       if (R.inner) { /* a few metres after the last junction: that one's light governs */ }
       else if (R.rule === 'signal' && !car.rush) {
-        const st = signalState(node, this.g.signalTime || 0)[R.axis];
-        if (st === 'r') return 0;
-        if (st === 'y' && dStop > v * v / (2 * 4.5) + 0.3) return 0;
+        const S = signalState(node, this.g.signalTime || 0), st = S[R.axis];
+        // (a green arrow: right turns go, the oncoming traffic stands)
+        if (!(C.turn === 'R' && (R.axis === 'x' ? S.arrX : S.arrZ))) {
+          if (st === 'r') return 0;
+          if (st === 'y' && dStop > v * v / (2 * 4.5) + 0.3) return 0;
+        }
       } else if (R.rule === 'stop' && car.stopT < 0.7 && !car.rush) { this.why = 'stop'; return 0; }
       // (a siren, or somebody racing up to it: they hold back)
       if (!car.rush && node.callT > this.clock - 0.5 && !R.inner) { this.why = 'light'; return 0; }
@@ -1108,7 +1111,7 @@ export class Traffic {
     const dStop = C ? this.distTo(car, kR, R.stopS) - S.zMax : Infinity;
     // (the light changed while we were still short of the line, and there is room to stop)
     if (C && !U && car.granted === C && R.rule === 'signal' && !R.inner && car.upTo >= 1 && dStop > 0.5) {
-      const st = signalState(C.node, this.g.signalTime || 0)[R.axis];
+      const S1 = signalState(C.node, this.g.signalTime || 0), st = C.turn === 'R' && (R.axis === 'x' ? S1.arrX : S1.arrZ) ? 'g' : S1[R.axis];
       if ((st === 'r' && dStop > v * v / (2 * 5.5) + 0.5) || (st === 'y' && dStop > v * v / (2 * 4.5) + 0.3)) {
         car.granted = null; car.chain.length = 0; this.release(car);
       }
@@ -1391,10 +1394,11 @@ export class Traffic {
       }
     }
     if (g.transit) for (const b of g.transit.vehicles) {
-      if (b.route.kind !== 'bus' || !b.head || !b.tail) continue;
+      const tram = b.route.kind === 'tram';
+      if ((b.route.kind !== 'bus' && !tram) || !b.head || !b.tail) continue;
       if (Math.abs(b.head.x - P.pos.x) > SIM_R + 30 || Math.abs(b.head.z - P.pos.z) > SIM_R + 30) continue;
       const vx = b.head.dx * b.v, vz = b.head.dz * b.v;
-      for (let k = 0; k < 4; k++) { const t = (k + 0.5) / 4; this.mover(b.tail.x + (b.head.x - b.tail.x) * t, b.tail.z + (b.head.z - b.tail.z) * t, 1.35, vx, vz, 'bus', null); }
+      for (let k = 0, n = tram ? 8 : 4; k < n; k++) { const t = (k + 0.5) / n; this.mover(b.tail.x + (b.head.x - b.tail.x) * t, b.tail.z + (b.head.z - b.tail.z) * t, 1.35, vx, vz, 'bus', null); }
     }
     // cars knocked out of their lane, or on their way back into it
     for (const B of this.crash.B) if (B.kind !== 'mine' && !B.gone) { const S = B.S, f0 = Math.sin(B.yaw), f1 = Math.cos(B.yaw), r = B.wreck ? S.hw - 0.1 : S.hw + 0.05; for (let k = 0; k < 4; k++) { const z = S.zMin + r + (S.zMax - S.zMin - 2 * r) * k / 3; this.mover(B.x + f0 * z, B.z + f1 * z, r, B.vx, B.vz, 'car', B.o); } }

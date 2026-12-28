@@ -22,6 +22,7 @@
 import { monthOf } from '../climate.js';
 import * as THREE from 'three';
 import { Nav, BODY, STEP } from './nav.js';
+import { signalState } from '../phases.js';
 import { NPCRender } from './render.js';
 import { NB, posePerson, fk, compose } from './pose.js';
 import { pickKnock, FALL_T, KNOCK_T, along as knockAlong } from './falls.js';
@@ -1699,14 +1700,7 @@ export class People {
     p.yawT = Math.atan2(-sd.nx + sd.tx * (sT - p.xs0) * 0.6, -sd.nz + sd.tz * (sT - p.xs0) * 0.6);
     if (p.l <= x.fromL - x.D) this.endCross(p, true);
   }
-  signalOf(x) { return this.signalState(x.node); }
-  signalState(n) {
-    // (the same timing the lamps use)
-    const t = this.g.signalTime ?? 0;
-    const cyc = n.scramble ? 90 : 60, ph = (t + n.phase) % cyc;
-    if (n.scramble) { const on = ph >= 60 && ph < 84; return { pedX: on, pedZ: on, flash: ph >= 80 && ph < 84 }; }
-    return { pedX: ph >= 30 && ph < 52, pedZ: ph < 22, flash: (ph >= 18 && ph < 22) || (ph >= 48 && ph < 52) };
-  }
+  signalOf(x) { return signalState(x.node, this.g.signalTime ?? 0); }
   endCross(p, over) {
     const nav = this.nav, x = p.xg;
     if (x) x.users = Math.max(0, x.users - 1);

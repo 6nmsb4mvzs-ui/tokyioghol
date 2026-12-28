@@ -11,6 +11,8 @@ import { planBuilding, settleSigns } from './buildings.js';
 import { planVenues } from './interiors/plan.js';
 import { findBridges } from './banks.js';
 import { onCrossing } from './xings.js';
+import { planSignals } from './phases.js';
+import { planTram } from './tram/plan.js';
 
 export const ROAD_W = { arterial: 24, street: 8, lane: 4.4, alley: 2.7 };
 
@@ -1009,9 +1011,10 @@ function buildGraph(city) {
     const hasX = sig.some((r) => r.axis === 'x'), hasZ = sig.some((r) => r.axis === 'z');
     n.signal = hasX && hasZ && n.edges.length >= 3;
     n.major = n.roads.some((r) => r.kind === 'arterial');
-    n.phase = hashF(Math.round(n.x), Math.round(n.z), 5) * 60;
     n.scramble = Math.abs(n.x - SCRAMBLE.x) < 1 && Math.abs(n.z - SCRAMBLE.z) < 1;
   }
+  planTram(city);
+  city.signals = planSignals(city);
 }
 
 // ---------------------------------------------------------------- chunk index

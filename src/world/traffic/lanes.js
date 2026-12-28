@@ -7,7 +7,9 @@
 // Japan drives on the left: heading +x keeps to -z, heading +z keeps to +x. Arterials of
 // 20 m and more have two lanes each way (the kerb lane beyond is for the buses and the
 // kerbside); narrower arterials and streets one; the narrow lanes are one-way (offset 0);
-// alleys carry no traffic.
+// alleys carry no traffic. Along the avenues with a tram the tracks take the middle of the road:
+// the two lanes lie outside them, nobody turns right across the tracks from the avenue, and the
+// narrow streets that meet it without a light only turn left into it and out of it.
 import { Path } from '../transit/path.js';
 import { hashF } from '../../core/rng.js';
 
@@ -16,10 +18,11 @@ const COST = { arterial: 1, street: 1.3, lane: 3.5 };
 const STEP = 4;
 export const other = (e, n) => (e.a === n ? e.b : e.a);
 
+const AVENUE_LANES = [2.8, 6.35], TRAM_LANES = [6.35, 9.8];
 // lane centre offsets from the centre line (toward the left of travel), inner lane first
 export function laneOffsets(r) {
   if (r.kind === 'arterial') {
-    if (r.w >= 20) return [2.8, 6.35];
+    if (r.w >= 20) return r.tram ? TRAM_LANES : AVENUE_LANES;
     return [Math.min(r.w / 2 - 2.25, r.w / 4 + 0.6)];
   }
   if (r.kind === 'street') return [Math.max(1.6, r.w / 4)];
@@ -45,6 +48,15 @@ export function turnOf(a, n, b) {
   if (dot > 0.5) return 'S';
   if (dot < -0.5) return 'U';
   return cr < 0 ? 'L' : 'R';
+}
+
+// may a car that arrives at junction n on edge a go on along edge b?
+export function mayTurn(a, n, b) {
+  const t = turnOf(a, n, b);
+  if (t === 'U') return false;
+  if (a.road.tram && t === 'R') return false;
+  if (!n.signal && t !== 'L' && !(t === 'S' && a.road.tram) && n.roads.some((r) => r.tram)) return false;
+  return true;
 }
 
 export class LaneNet {
@@ -191,7 +203,7 @@ export class LaneNet {
         let g = cur.g + e.len * COST[e.road.kind];
         if (cur.e) {
           const t = turnOf(cur.e, cur.n, e);
-          if (t === 'U') continue;
+          if (!mayTurn(cur.e, cur.n, e)) continue;
           if (t === 'R') g += 25; else if (t === 'L') g += 12;
         }
         const k = key(nx, e);

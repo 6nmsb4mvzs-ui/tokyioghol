@@ -9,28 +9,28 @@ import { L } from '../../gfx/textures.js';
 
 const FWD = new THREE.Vector3();
 // quad with its front toward `w` (wx, wy, wz)
-function q(mb, a, b, c, d, wx, wy, wz) {
+export function q(mb, a, b, c, d, wx, wy, wz) {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
   const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
   if (nx * wx + ny * wy + nz * wz >= 0) mb.quad(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
   else mb.quad(a[0], a[1], a[2], d[0], d[1], d[2], c[0], c[1], c[2], b[0], b[1], b[2]);
 }
 // vertical panel in a plane z = const, facing +z (f > 0) or -z
-function zPanel(mb, x0, x1, y0, y1, z, f) {
+export function zPanel(mb, x0, x1, y0, y1, z, f) {
   if (x1 - x0 < 1e-3 || y1 - y0 < 1e-3) return;
   if (f > 0) mb.wallT(x0, z, x1, z, y0, y1, 2, 2); else mb.wallT(x1, z, x0, z, y0, y1, 2, 2);
 }
 // vertical panel in a plane x = const, facing +x (f > 0) or -x
-function xPanel(mb, z0, z1, y0, y1, x, f) {
+export function xPanel(mb, z0, z1, y0, y1, x, f) {
   if (z1 - z0 < 1e-3 || y1 - y0 < 1e-3) return;
   if (f > 0) mb.wallT(x, z1, x, z0, y0, y1, 2, 2); else mb.wallT(x, z0, x, z1, y0, y1, 2, 2);
 }
 // a vertical pole (stanchion) from y0 to y1
-function pole(mb, x, z, y0, y1, r = 0.018) { mb.cyl(x, y0, z, r, r, y1 - y0, 6, 0); }
+export function pole(mb, x, z, y0, y1, r = 0.018) { mb.cyl(x, y0, z, r, r, y1 - y0, 6, 0); }
 // a horizontal bar along x
-function barX(mb, x0, x1, y, z, r = 0.016) { mb.xcyl(x0, x1, y, z, r, 6, false); }
+export function barX(mb, x0, x1, y, z, r = 0.016) { mb.xcyl(x0, x1, y, z, r, 6, false); }
 // a wheel (or wheel pair) across z, centred at (x, y) on the side z
-function wheel(mb, x, y, z, r, w) {
+export function wheel(mb, x, y, z, r, w) {
   mb.at(x, 0, z, Math.PI / 2);
   mb.xcyl(-w / 2, w / 2, y, 0, r, 12, true);
   mb.reset();
@@ -370,7 +370,7 @@ export function doorLeaves(car, liv, o = {}) {
     for (const sd of [-1, 1]) {
       for (const lr of [-1, 1]) {
         const a = lr < 0 ? d.x0 : d.x0 + hw, b = lr < 0 ? d.x0 + hw : d.x1;
-        const z0 = sd * (W - 0.02) - t / 2, z1 = z0 + t;
+        const z0 = sd * (W + (o.out ?? -0.02)) - t / 2, z1 = z0 + t;
         const n0 = mb.n;
         mb.mat(L.PAINT, 0, 0).hex(liv.door || '#bcc2c8');
         // leaf frame around the window
@@ -381,9 +381,9 @@ export function doorLeaves(car, liv, o = {}) {
         mb.box(wb, glassH0, z0, b, glassH1, z1, { top: false });
         // the dark rubber edge where the leaves meet
         mb.hex('#1a1a1a').box(lr < 0 ? b - 0.03 : a, F, z0 - 0.005, lr < 0 ? b : a + 0.03, F + dh, z1 + 0.005);
-        // pane (opaque dark glass on the door: it is drawn with the city material)
-        mb.mat(L.F_GLASS_DARK, 0, F_GLASS).hex('#6a7a84');
-        mb.box(wa, glassH0, z0 + 0.012, wb, glassH1, z1 - 0.012, { top: false, sides: 5 });
+        // pane (opaque dark glass on the door: it is drawn with the city material; the tram's is clear)
+        if (!o.clear) mb.mat(L.F_GLASS_DARK, 0, F_GLASS).hex('#6a7a84')
+          .box(wa, glassH0, z0 + 0.012, wb, glassH1, z1 - 0.012, { top: false, sides: 5 });
         for (let k = n0; k < mb.n; k++) { slide.push(lr * hw * 0.96); side.push(sd); }
       }
     }

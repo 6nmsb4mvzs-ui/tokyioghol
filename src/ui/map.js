@@ -23,6 +23,7 @@ const LOOP = { name: 'Loop Line', jp: '環状線', color: '#6abf3a' };
 export const LAYERS = [
   { id: 'home', name: 'Your home', icon: 'home', col: '#ff4f9a', on: true },
   { id: 'station', name: 'Stations', icon: 'train', col: '#f4f6fa', on: true },
+  { id: 'tram', name: 'Tram stops', icon: 'tram', col: '#ff8f6b', on: true },
   { id: 'landmark', name: 'Landmarks', icon: 'landmark', col: '#ffcf8a', on: true },
   { id: 'club', name: 'Clubs', icon: 'club', col: '#ff5cb8', on: true },
   { id: 'bar', name: 'Bars', icon: 'bar', col: '#b98cff', on: true },
@@ -155,6 +156,8 @@ export class CityMap {
         x.stroke();
       }
     };
+    // the tram lines in the streets: thinner than the railways
+    if (city.tram) for (const t of city.tram.tracks) if (t.from === undefined) { const P = t.path, pts = []; for (let i = 0; i < P.n; i += 4) pts.push([P.x[i], P.z[i]]); rail(pts, t.line.color, 2.2); }
     for (const l of city.lines) rail(l.pts, l.color || '#e8803a', 3.2);
     for (const t of city._tunnels || []) {
       const l = t.line, pts = l.pts.filter((p, i) => l.s[i] >= t.s0 && l.s[i] <= t.s1);
@@ -180,6 +183,12 @@ export class CityMap {
     if (T) for (const q of T.busStops) {
       const nm = q.name || {};
       P.push({ layer: 'bus', icon: 'bus', name: (nm.name || 'Bus stop'), short: nm.name, jp: nm.jp || '', kind: 'Bus stop', x: q.x, z: q.z, bus: true });
+    }
+    // tram stops: one place where two lines cross
+    for (const q of city.tram ? city.tram.stops : []) {
+      const ln = { name: 'Tram ' + q.line.code, color: q.line.color }, m = P.find((o) => o.tram && o.short === q.name.name && Math.hypot(o.x - q.x, o.z - q.z) < 90);
+      if (m) { m.lines.push(ln); m.pts.push(q); continue; }
+      P.push({ layer: 'tram', icon: 'tram', name: q.name.name, short: q.name.name, jp: q.name.jp, kind: 'Tram stop', x: q.x, z: q.z, tram: true, lines: [ln], pts: [q] });
     }
     // landmarks
     const lm = (wx, wz, name, jp) => P.push({ layer: 'landmark', icon: 'landmark', name, short: name, jp, kind: 'Landmark', x: wx, z: wz });
@@ -274,7 +283,7 @@ export class CityMap {
         if (!q.head) continue;
         const [ax, az] = toS(q.head.x, q.head.z), [bx, bz] = toS(q.tail.x, q.tail.z);
         if (Math.max(ax, bx) < -20 || Math.min(ax, bx) > W + 20 || Math.max(az, bz) < -20 || Math.min(az, bz) > H + 20) continue;
-        if (q.route.kind === 'bus' && !on.bus) continue;
+        if ((q.route.kind === 'bus' && !on.bus) || (q.route.kind === 'tram' && !on.tram)) continue;
         const w = Math.max(4 * dpr, (q.route.kind === 'bus' ? 2.6 : 3.2) * k);
         x.strokeStyle = 'rgba(0,0,0,0.8)'; x.lineWidth = w + 3 * dpr;
         x.beginPath(); x.moveTo(ax, az); x.lineTo(bx, bz); x.stroke();
@@ -315,14 +324,14 @@ export class CityMap {
         continue;
       }
       if (L === 'bus' && z < 0.75) continue;
-      const R = (L === 'landmark' ? 9 : L === 'bus' ? 6 : 8) * dpr;
+      const R = (L === 'landmark' ? 9 : L === 'bus' ? 6 : L === 'tram' ? 7 : 8) * dpr;
       const badge = (tierB || L === 'landmark') && free(sx - R, sy - R, sx + R, sy + R);
       if (badge) {
         const b = this.badge(L, R / dpr, dpr);
         x.drawImage(b, sx - b.width / 2, sy - b.height / 2);
         take(sx - R, sy - R, sx + R, sy + R, p);
         drawn.push({ p, x: sx, y: sy, r: R + 2 * dpr });
-        if (L === 'landmark' || (tierL && (p.named || L === 'bus'))) labels.push({ p, x: sx, y: sy + R + 3 * dpr });
+        if (L === 'landmark' || (tierL && (p.named || L === 'bus' || L === 'tram'))) labels.push({ p, x: sx, y: sy + R + 3 * dpr });
       } else {
         dots.push(sx, sy, LAYER[L].col);
         drawn.push({ p, x: sx, y: sy, r: 4 * dpr, dot: true });
@@ -494,12 +503,12 @@ export class CityMap {
   // the departures at a station (from each of an interchange's platforms) or a stop
   departures(p) {
     const T = this.g.transit;
-    if (!T || (p.layer !== 'station' && p.layer !== 'bus')) return null;
+    if (!T || !['station', 'bus', 'tram'].includes(p.layer)) return null;
     const rows = [], seen = new Set();
     for (const q of p.pts || [p]) {
-      let best = null, bd = p.layer === 'bus' ? 30 : 150;
+      let best = null, bd = p.layer === 'station' ? 150 : 30;
       for (const w of T.waitPoints()) {
-        if (!!w.bus !== (p.layer === 'bus')) continue;
+        if (!!w.bus !== (p.layer === 'bus') || (w.r.kind === 'tram') !== (p.layer === 'tram')) continue;
         const sx = w.bus ? w.x : w.st.x ?? w.x, sz = w.bus ? w.z : w.st.z ?? w.z;
         const d = Math.hypot(q.x - sx, q.z - sz);
         if (d < bd) { bd = d; best = w; }

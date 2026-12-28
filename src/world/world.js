@@ -21,6 +21,7 @@ import { parkDetail } from './park/site.js';
 import { pocketPark } from './park/pocket.js';
 import { buildLinesStatic, placeSubwayEntrances } from './lines.js';
 import { buildTransit } from './transit/network.js';
+import { tramRoad, tramLines, tramStatic, tramDetail, bedOf } from './tram/build.js';
 import { routeStop } from './transit/stops.js';
 import { buildRailStatic, buildRailDetail } from './rail.js';
 import { dressChunkJob } from './dress.js';
@@ -374,6 +375,8 @@ export class World {
     B.ground.setLift(T.liftS, { tess: true });
     for (const br of ch.bridges) if (br.sea) this.seaBridgeStatic(B.shell, br); else bridgeStatic(this.city, B.shell, br, (c) => this.addLifted(c));
     for (const v of ch.verges) vergeStatic(this.city, B.ground, v);
+    B.fine.setLift(T.liftS, { tess: true });
+    tramStatic(this.city, ch, B, (c) => this.addLifted(c));
     // blocks: pavements and yards over the block's patch, lots as flat pads
     for (const blk of ch.blocks) this.blockGround(B.ground, blk, F_RIVERCUT | F_WALKCUT);
     // buildings on their pads: shells, then the frames and lattices of their far-visible signs
@@ -443,13 +446,14 @@ export class World {
         const spans = this.city.bridges.filter((b) => b.road === r).sort((p, q) => p.a0 - q.a0);
         for (const b of spans) { if (b.a0 > a) mb.flat(a, r.c - r.w / 2, Math.min(b.a0, s1), r.c + r.w / 2, 0, 8); a = Math.max(a, b.a1); }
         if (a < s1) mb.flat(a, r.c - r.w / 2, s1, r.c + r.w / 2, 0, 8);
-      } else mb.flat(s0, r.c - r.w / 2, s1, r.c + r.w / 2, 0, 8);
+      } else if (!r.tram) mb.flat(s0, r.c - r.w / 2, s1, r.c + r.w / 2, 0, 8);
     } else {
       s0 = Math.min(a.z, b.z) + (Math.min(a.z, b.z) === a.z ? a.wz : b.wz) / 2;
       s1 = Math.max(a.z, b.z) - (Math.max(a.z, b.z) === a.z ? a.wz : b.wz) / 2;
       if (s1 <= s0) return;
-      mb.flat(r.c - r.w / 2, s0, r.c + r.w / 2, s1, 0, 8);
+      if (!r.tram) mb.flat(r.c - r.w / 2, s0, r.c + r.w / 2, s1, 0, 8);
     }
+    if (r.tram) tramRoad(this.city, mb, mk, r, s0, s1, fl, (c) => this.addLifted(c), !(cut & F_RIVERCUT));
     e.s0 = s0; e.s1 = s1;
     // markings
     const Y = 0.012;
@@ -463,7 +467,8 @@ export class World {
       for (let s = s0 + 2; s < s1 - 2; s += dash + gap) stripe(s, Math.min(s + dash, s1 - 2), off - w / 2, off + w / 2, color);
     };
     mk.mat(L.WHITE, 0, fl);
-    if (r.kind === 'arterial') {
+    if (r.tram) tramLines(this.city, r, s0, s1, stripe, dashed);
+    else if (r.kind === 'arterial') {
       // median handled as raised strip
       mb.mat(L.CONCRETE, 0, fl).hex('#b8b4ac');
       const m0 = s0 + 6.5, m1 = s1 - 6.5;
@@ -500,7 +505,7 @@ export class World {
     // bus lanes: the kerb lane of an arterial a bus route runs, a solid line and バス専用
     const T = this.city.transit;
     const lanes = T && T.lanesByEdge && T.lanesByEdge.get(e.id);
-    if (lanes) {
+    if (lanes && !r.tram) {
       const txt = SIGN_BY_KEY['roadtext_バス専用'];
       for (const ln of lanes) {
         const d = r.axis === 'x' ? ln.A.dx : ln.A.dz;            // heading along the axis
@@ -537,7 +542,7 @@ export class World {
         const sl = sEdge + dir * 6.5;
         // approaching vehicles drive toward the node (heading -dir along the axis), on the left
         const appr = r.axis === 'x' ? (dir === 1 ? 1 : -1) : (dir === 1 ? -1 : 1);
-        const o0 = appr > 0 ? 0.2 : -r.w / 2 + 0.5, o1 = appr > 0 ? r.w / 2 - 0.5 : -0.2;
+        const o0 = appr > 0 ? 0.2 : -r.w / 2 + 0.5, o1 = appr > 0 ? r.w / 2 - 0.5 : -0.2;   // (the tram stops at it too)
         stripe(Math.min(sl, sl + dir * 0.45), Math.max(sl, sl + dir * 0.45), o0, o1, '#d2d2cc');
         this.crossings.push({ n, road: r, s: (c0 + c1) / 2, axis: r.axis });
       } else if (r.kind === 'lane' && n.roads.some((q) => q !== r && (q.kind === 'street' || q.kind === 'arterial' || q.axis !== r.axis))) {
@@ -575,6 +580,15 @@ export class World {
     if (n.wx <= 0 || n.wz <= 0) return;
     const fl = F_GROUND | cut;
     mb.reset().white().mat(n.roads.every((r) => r.kind === 'alley') ? L.ASPHALT_LIGHT : L.ASPHALT, 0, fl);
+    // (a street without a light ends at the avenue's tram tracks: they go on past its mouth)
+    const tr = !n.signal && n.roads.find((r) => r.tram);
+    if (tr) {
+      const X = tr.axis === 'x', t0 = X ? n.x - n.wx / 2 : n.z - n.wz / 2, t1 = X ? n.x + n.wx / 2 : n.z + n.wz / 2;
+      tramRoad(this.city, mb, mk, tr, t0, t1, fl, (c) => this.addLifted(c), !(cut & F_RIVERCUT));
+      mk.reset().mat(L.WHITE, 0, fl).hex('#cbcbc4');
+      for (const o of [-4.8, 4.8]) for (const [a, b, k] of bedOf(this.city, tr, t0, t1)) if (k !== 'road') { if (X) mk.flat(a, tr.c + o - 0.075, b, tr.c + o + 0.075, 0.012, 4); else mk.flat(tr.c + o - 0.075, a, tr.c + o + 0.075, b, 0.012, 4); }
+      return;
+    }
     mb.flat(n.x - n.wx / 2, n.z - n.wz / 2, n.x + n.wx / 2, n.z + n.wz / 2, n.roads.every((r) => r.kind === 'alley') ? -0.004 : 0, 8);
     if (n.scramble) {
       // diagonal zebra crossings
@@ -973,6 +987,7 @@ export class World {
     ctx.setLift(liftW);
     for (const blk of ch.blocks) { if (blk.type === 'pocketpark') yield* this.pocketPark(blk, ctx, ctx.rng = new RNG(blk.seed)); else this.blockDetail(blk, ctx); yield; }
     for (const n of ch.nodes) { this.nodeDetail(n, ctx); yield; }
+    ctx.setLift(T.liftS); tramDetail(city, ch, ctx); yield;
     ctx.setLift(null);
     for (const e of ch.edges) if (e.stair) stairNear(ctx, e);
     ctx.setLift(T.liftS, { tess: true });
@@ -1535,6 +1550,7 @@ export class World {
   parkCar(x, z, yaw, kind, prng) {
     const a = prng.int(0, 1000), b = prng.int(0, 1000);
     if (this.city.onCarLot && this.city.onCarLot(x, z, 7)) return;   // (the way in and out of a car park or a dealer's yard)
+    if (this.city.tramAt(x, z)) return;                              // (nobody parks on the avenues with a tram: their kerb lane is driven)
     const key = Math.round(x * 2) + ',' + Math.round(z * 2);
     if (this.parked.has(key)) return;
     const d = this.city.districtAt(x, z);
@@ -1735,6 +1751,7 @@ export class World {
           mb.at(hxw, 5.25, hzw, yaw).mat(L.METAL).hex('#3a3e44').box(-1.0, 0, -0.18, 1.0, 0.5, 0.0);
           mb.hex('#111').box(-1.2, 0.48, -0.25, 1.2, 0.52, 0.05);
           for (const lx of [-0.65, 0, 0.65]) mb.hex('#1a1a1a').zcyl(lx, 0.25, 0.0, 0.012, 0.17, 12, false);
+          if (n.sg && n.sg['a' + (alongX ? 'x' : 'z')]) mb.hex('#3a3e44').box(0.42, -0.46, -0.16, 0.88, 0, 0.0).hex('#111').box(0.4, -0.02, -0.22, 0.9, 0.02, 0.06);
           mb.reset();
           ctx.signals.push({ kind: 'car', x: hxw, y: 5.5 + (ctx.liftFn ? ctx.liftFn(hxw, 5.5, hzw) : 0), z: hzw, yaw, node: n, axis: alongX ? 'x' : 'z' });
         }
