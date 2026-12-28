@@ -30,8 +30,11 @@ const skyFrag = /* glsl */`
     float y = d.y;
     // base gradient
     float t = pow(clamp(y, 0.0, 1.0), 0.45);
-    vec3 col = mix(uHorizon, uZenith, t);
-    if (y < 0.0) col = mix(uHorizon, uGround, clamp(-y * 6.0, 0.0, 1.0));
+    // a low sun warms its own side of the horizon; the side behind one's back stays cool
+    float low = smoothstep(0.42, 0.04, uSunDir.y) * smoothstep(-0.22, -0.02, uSunDir.y) * (1.0 - uOvercast), az0 = dot(normalize(d.xz + 1e-5), normalize(uSunDir.xz + 1e-5)) * 0.5 + 0.5;
+    vec3 hor = mix(uHorizon, mix(uHorizon * 0.62 + uZenith * 0.34, uHorizon * 0.78 + uGlowCol * 0.42, az0 * az0), low);
+    vec3 col = mix(hor, uZenith, t);
+    if (y < 0.0) col = mix(hor, uGround, clamp(-y * 6.0, 0.0, 1.0));
     // sun glow + disc
     float sd = max(dot(d, uSunDir), 0.0);
     col += uGlowCol * pow(sd, 6.0) * 0.35 * (1.0 - uOvercast * 0.8);
@@ -75,17 +78,19 @@ const skyFrag = /* glsl */`
       float crest = mix(0.55, 0.2, smoothstep(0.45, 0.25, abs(fa)));
       haze = mix(crest, 0.97, 1.0 - smoothstep(0.0, prof, y)) * uFuji;
     }
-    // clouds on a virtual plane
-    if (y > 0.0) {
-      vec2 cp = d.xz / (y + 0.08) * 1.8 + vec2(uTime * 0.004, uTime * 0.0017);
-      float n = fbm(cp);
-      float cov = mix(0.62, 0.25, uCloud);
-      float c = smoothstep(cov, cov + 0.28, n);
-      float shade = 0.65 + 0.35 * smoothstep(0.3, 0.9, fbm(cp * 1.7 + 3.0));
-      vec3 ccol = mix(uHorizon * 1.1, vec3(1.0), 0.35) * shade;
-      ccol += uGlowCol * pow(sd, 3.0) * 0.6;
-      ccol = mix(ccol, uCityGlow * 0.9 + uZenith * 0.6, uNightS);
-      col = mix(col, ccol, c * smoothstep(0.0, 0.12, y) * 0.92);
+    // clouds on a virtual plane: heaps with a bright side towards the sun and a grey foot, thin streaks high above
+    if (y > 0.012) {
+      vec2 wind = vec2(uTime * 0.004, uTime * 0.0017), cp = d.xz / (y + 0.1) * 1.35 + wind, sd2 = normalize(uSunDir.xz + 1e-5) * 0.16;
+      float f = fbm(cp * 2.9 + 7.3), n = fbm(cp) * 0.8 + f * 0.24, m = fbm(cp + sd2) * 0.8 + f * 0.24;
+      float cov = mix(0.66, 0.24, uCloud), c = smoothstep(cov, cov + 0.17, n), deep = smoothstep(cov + 0.08, cov + 0.42, n);
+      float lit = clamp(0.62 + (n - m) * 4.2 - deep * 0.34, 0.0, 1.0);
+      vec3 top = mix(vec3(1.0, 0.985, 0.96) * mix(1.05, 0.62, uOvercast), uGlowCol * 1.15 + uHorizon * 0.25, low), foot = mix(uZenith * 0.42 + uHorizon * 0.34, uZenith * 0.5 + uHorizon * 0.3, low) * mix(1.0, 0.86, uOvercast);
+      vec3 cc = mix(foot, top, lit) + uGlowCol * pow(sd, 7.0) * (1.0 - deep) * 0.7 * (1.0 - uOvercast);
+      cc = mix(cc, uCityGlow * (0.55 + 0.75 * lit) * mix(1.15, 0.6, y) + uZenith * 0.6, uNightS);
+      float ci = fbm(vec2(cp.x * 0.5 + cp.y * 0.3, cp.y * 2.6 - cp.x * 0.7) * 0.7 + 31.0); ci = smoothstep(0.46, 0.8, ci) * 0.24 * (1.0 - uNightS * 0.8) * (1.0 - uOvercast);
+      col = mix(col, mix(top, hor, 0.25), ci * smoothstep(0.03, 0.3, y));
+      // (near the horizon one looks through more air than cloud)
+      col = mix(col, mix(hor, cc, smoothstep(0.02, 0.32, y) * 0.85 + 0.15), c * smoothstep(0.012, 0.13, y) * 0.95);
     }
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -134,11 +139,11 @@ const dull = (h, k = 0.5) => { const c = C(h), l = 0.2126 * c.r + 0.7152 * c.g +
 const KEYS = [
   { e: -18, zen: C('#050608'), hor: C('#1b1a17'), sun: C('#000000'), glow: C('#000000'), hemiS: raw(0.285, 0.272, 0.192), hemiG: raw(0.125, 0.108, 0.07), fog: C('#12120f') },
   { e: -8, zen: C('#0b0f1c'), hor: C('#2c2830'), sun: C('#3a2a40'), glow: C('#3a2038'), hemiS: raw(0.27, 0.262, 0.215), hemiG: raw(0.118, 0.104, 0.076), fog: C('#1e1d20') },
-  { e: -2, zen: C('#1c2a58'), hor: C('#80607e'), sun: C('#ff8a5a'), glow: C('#d87a64'), hemiS: raw(0.25, 0.25, 0.27), hemiG: raw(0.1, 0.082, 0.07), fog: C('#5a4466') },
-  { e: 3, zen: C('#3a5a9a'), hor: C('#f0b494'), sun: C('#ffa060'), glow: C('#f0a070'), hemiS: dull('#9a9fb4'), hemiG: C('#4a3a30'), fog: C('#a8949a') },
-  { e: 12, zen: C('#4a7ac0'), hor: C('#e8d0b8'), sun: C('#ffe0b0'), glow: C('#ffd0a0'), hemiS: dull('#b8c4dc'), hemiG: C('#6a6050'), fog: C('#c8ccd4') },
-  { e: 35, zen: C('#3a72c8'), hor: C('#c4d8ec'), sun: C('#fff4e4'), glow: C('#fff0d8'), hemiS: dull('#c8d2e2'), hemiG: C('#7a7466'), fog: C('#b8c8dc') },
-  { e: 90, zen: C('#2c68c8'), hor: C('#bcd4ee'), sun: C('#ffffff'), glow: C('#fff8ec'), hemiS: dull('#ccd6e6'), hemiG: C('#80786a'), fog: C('#b4c6dc') },
+  { e: -2, zen: C('#1f3158'), hor: C('#8c6a6c'), sun: C('#ff8f58'), glow: C('#dc8258'), hemiS: raw(0.25, 0.25, 0.27), hemiG: raw(0.1, 0.082, 0.07), fog: C('#5c4d54') },
+  { e: 3, zen: C('#4870a4'), hor: C('#efc39a'), sun: C('#ffaa62'), glow: C('#f4ae6a'), hemiS: dull('#9a9fb4'), hemiG: C('#4a3a30'), fog: C('#ada092') },
+  { e: 12, zen: C('#4a7ac0'), hor: C('#e6d6c0'), sun: C('#ffe4bb'), glow: C('#ffd0a0'), hemiS: dull('#b8c4dc'), hemiG: C('#6a6050'), fog: C('#c8ccd4') },
+  { e: 35, zen: C('#3a72c8'), hor: C('#c4d8ec'), sun: C('#fff6ea'), glow: C('#fff0d8'), hemiS: dull('#c8d2e2'), hemiG: C('#7a7466'), fog: C('#b8c8dc') },
+  { e: 90, zen: C('#2c68c8'), hor: C('#bcd4ee'), sun: C('#fffbf5'), glow: C('#fff8ec'), hemiS: dull('#ccd6e6'), hemiG: C('#80786a'), fog: C('#b4c6dc') },
 ];
 function samplePal(e, out) {
   let i = 0;
@@ -234,7 +239,7 @@ export class Lighting {
     this.hemi.color.copy(p.hemiS).lerp(grey, ov * 0.6 * day);
     // light bouncing between close facades keeps shaded lanes readable by day
     this.hemi.groundColor.copy(p.hemiG).lerp(p.hemiS, 0.3 * day);
-    this.hemi.intensity = lerp(0.6, 1.8, day) * (1 - ov * 0.25);
+    this.hemi.intensity = lerp(0.4, 1.8, day) * (1 - ov * 0.25);
     // fog: denser in rain; tinted by city glow at night
     this.fogColor.copy(p.fog);
     const rainFog = K.rain.setRGB(0.32, 0.34, 0.37).multiplyScalar(lerp(0.12, 1, day));
@@ -262,6 +267,6 @@ export class Lighting {
     U.uLamps.value = Math.min(1, tod.lamps + ov * 0.45);
     U.uOcc.value = tod.occ;
     U.uOffice.value = tod.office;
-    renderer.toneMappingExposure = lerp(1.05, 0.95, day) * (1 + ov * 0.15 * day);
+    renderer.toneMappingExposure = lerp(1.05, 0.85, day) * (1 + ov * 0.22 * day);
   }
 }

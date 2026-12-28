@@ -1716,7 +1716,7 @@ export class World {
         if (twins.some((m) => { const ax = Math.abs(x - m.x), az = Math.abs(z - m.z); return (ax < m.wx / 2 + 0.3 && az < m.wz / 2 + 0.3) || (m.id < n.id && Math.abs(ax - m.wx / 2 - 1.2) < 2.6 && Math.abs(az - m.wz / 2 - 1.2) < 2.6); })) return;
         if (this.city.blockedAt(x, z, 1) || this.hitsBuilding(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, 6)) return;
         const mb = ctx.mb;
-        mb.reset().mat(L.METAL).hex('#8a9096').cyl(x, 0, z, 0.1, 0.09, 5.8, 6, 1);
+        mb.reset().mat(L.METAL).hex('#b4b8b6').cyl(x, 0, z, 0.085, 0.07, 5.8, 8, 1).cyl(x, 0, z, 0.13, 0.13, 0.05, 8, 1);
         ctx.box(x - 0.12, 0, z - 0.12, x + 0.12, 5.8, z + 0.12);
         // vehicle head on a horizontal arm over the road (left-hand traffic: head over the approaching lanes)
         // corner i serves traffic approaching along one axis
@@ -1731,7 +1731,7 @@ export class World {
         // (the head is 2.4 m wide along the arm: no arm where it would reach into a building)
         const hw = alongX ? [0.3, 1.25] : [1.25, 0.3];
         if (!this.hitsBuilding(Math.min(x, hxw) - hw[0], Math.min(z, hzw) - hw[1], Math.max(x, hxw) + hw[0], Math.max(z, hzw) + hw[1], 5.0, 6.0)) {
-          mb.beam(x, 5.6, z, hxw, 5.6, hzw, 0.1, 0.1);
+          mb.beam(x, 5.6, z, hxw, 5.6, hzw, 0.075, 0.075);
           mb.at(hxw, 5.25, hzw, yaw).mat(L.METAL).hex('#3a3e44').box(-1.0, 0, -0.18, 1.0, 0.5, 0.0);
           mb.hex('#111').box(-1.2, 0.48, -0.25, 1.2, 0.52, 0.05);
           for (const lx of [-0.65, 0, 0.65]) mb.hex('#1a1a1a').zcyl(lx, 0.25, 0.0, 0.012, 0.17, 12, false);
@@ -1754,9 +1754,11 @@ export class World {
       // tactile paving + extra lamps at big crossings
       if (n.major) {
         for (const [ox, oz] of corners) {
-          const x = n.x + ox * 1.05, z = n.z + oz * 1.05;
+          const x = n.x + ox * 1.05, z = n.z + oz * 1.05, sx = Math.sign(ox), sz = Math.sign(oz);
           if (this.city.waySD(x, z) < 1.3) continue;
-          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff').flat(x - 0.9, z - 0.9, x + 0.9, z + 0.9, 0.012, 0.6);
+          // two rows of studded slabs, one before each crossing
+          const X0 = n.x + sx * (n.wx / 2 + 0.45), Z0 = n.z + sz * (n.wz / 2 + 0.45), strip = (a, b, c, d) => ctx.mb.flat(Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), 0.012, 0.6);
+          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff'); strip(X0, Z0, X0 + sx * 0.6, Z0 + sz * 2.4); strip(X0 + sx * 0.6, Z0, X0 + sx * 2.4, Z0 + sz * 0.6);
         }
       }
     } else if (n.roads.length >= 2 && n.roads.every((r) => r.kind === 'lane' || r.kind === 'alley' || r.kind === 'street')) {

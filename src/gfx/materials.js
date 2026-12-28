@@ -1,6 +1,7 @@
 // Shared materials: the whole city renders with a handful of programs that all
 // read the same global uniforms (time of day, wetness, reflections ...).
 import './shadows.js';
+import './citylight.js';
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 import { skinLight, hairLight } from './skinlight.js';
@@ -29,6 +30,14 @@ export function updateWindowKinds() {
 
 export const HOLES = 16;
 
+// what each layer is made of: x = how far it is bare metal, y = how deep its relief is (metres between
+// the darkest and the brightest of its picture: joints, grooves and dents are painted darker)
+const SURF = LAYER_META.map((m) => { const n = m.name, is = (r) => r.test(n);
+  return new THREE.Vector2(is(/^(METAL|GRATING|ROOF_METAL|DOOR_STEEL|I_METAL|LOUVER)$/) ? 0.4 : is(/CORRUGATED|F_TIN|SHUTTER|CHAINLINK|GRILLE|F_COPPER/) ? 0.35 : 0,
+    is(/WHITE|FOLIAGE|BLOSSOM|WATER|SHOJI|I_GOODS|I_DRINKS|I_CLOTHES|I_BOTTLES|I_BOOKS|I_SHOES|I_MENU|I_CAMO|I_WALLPAPER|SOLAR|CHAINLINK|GRASS|I_TERRAZZO|I_MARBLE|G_/) ? 0 : is(/TACTILE/) ? 0.007 : is(/BRICK|STONE|BLOCK|ROOF_TILE|MACHIYA|LATTICE|CEDAR|TIMBER|WAINSCOT|MOSAIC/) ? 0.016 : is(/ASPHALT|GRAVEL|DIRT|SAND/) ? 0.006 : is(/SIDEWALK|PLAZA|TILE|PANEL|WOOD|BOARDS|HERRING/) ? 0.009 : 0.007);
+});
+while (SURF.length < NL) SURF.push(new THREE.Vector2());
+
 export const U = {
   uAlbedoArr: { value: null },
   uEmissiveArr: { value: null },
@@ -54,7 +63,7 @@ export const U = {
   uFogDensity: { value: 0.0012 },
   uFogColor: { value: new THREE.Color() },
   uSignBoost: { value: 1 },
-  uGrid: { value: GRID },
+  uGrid: { value: GRID }, uSurf: { value: SURF },
   uDetail: { value: null },     // world-space weathering map (see weathering.js)
   uWeathering: { value: 1 },
   // Open storefronts and doors: F_PLUG faces are discarded inside these world boxes (slots of
@@ -197,7 +206,7 @@ function cityCompile(shader, material) {
       uniform sampler2DArray uAlbedoArr; uniform sampler2DArray uEmissiveArr;
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
       uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uCutTex; uniform vec4 uCutRect; uniform float uFadeFar; uniform float uFadeClose;
-      uniform vec3 uGrid[${NL}]; uniform float uOffice; uniform sampler2D uDetail; uniform float uWeathering;
+      uniform vec3 uGrid[${NL}]; uniform vec2 uSurf[${NL}]; uniform float uOffice; uniform sampler2D uDetail; uniform float uWeathering;
       uniform vec3 uHoleMin[${HOLES}]; uniform vec3 uHoleMax[${HOLES}]; uniform vec3 uInAmb; uniform float uSnow;
       ${park ? GLSL_PARK_HEAD : ''}
       #ifdef INTERIOR
@@ -209,6 +218,20 @@ function cityCompile(shader, material) {
       ${GLSL_UTIL}
       ${park ? GLSL_PARK : ''}
       ${GLSL_PERC_F}
+      #ifndef INTERIOR
+      // what a pane mirrors: the sky, or the houses across the street (the map of the roofs, citylight.js)
+      uniform sampler2D uRoofs; uniform vec4 uRoofR; uniform vec3 uFogColor;
+      vec3 skyline(vec3 p, vec3 r, vec3 sky, vec3 amb) {
+        float t = 2.5, hit = 0.0; vec3 q = p;
+        for (int i = 0; i < 13; i++) { q = p + r * t; float h = texture2D(uRoofs, (q.xz - uRoofR.xy) * uRoofR.z).r + uRoofR.w - q.y; if (h > 0.0) { hit = smoothstep(0.0, 1.5, h + 0.3); break; } t = t * 1.24 + 1.6; }
+        if (hit <= 0.0) return sky;
+        // a wall with rows of windows, some of them lit in the evening, paler with the distance
+        vec2 w = vec2((q.x + q.z) / 2.7, q.y / 3.1), c = floor(w), f = fract(w); float px = fwidth(w.y) + fwidth(w.x), far_ = smoothstep(0.35, 0.9, px), win = step(0.22, f.x) * step(f.x, 0.78) * step(0.3, f.y) * step(f.y, 0.82), k = h12(floor(q.xz / 17.0) + 3.1);
+        win = mix(win, 0.3, far_); vec3 wall = mix(vec3(0.34, 0.32, 0.29), vec3(0.62, 0.6, 0.56), k) * amb * 0.45; wall *= 1.0 - 0.72 * win; float on = mix(step(h12(c + 11.0), 0.38 * uOcc), 0.38 * uOcc, far_);
+        wall += win * on * uNight * mix(vec3(0.55, 0.4, 0.22), vec3(0.4, 0.44, 0.5), step(0.7, h12(c + 5.0)));
+        return mix(sky, mix(wall, uFogColor, 1.0 - exp(-t * 0.006)), hit);
+      }
+      #endif
       // Curtains and blinds of a window cell: how much of the pane they cover at this point.
       float drapeCover(vec2 cell, vec2 loc) {
         float hb = h12(cell + 5.5);
@@ -392,7 +415,7 @@ function cityCompile(shader, material) {
       vec2 wCf = vTUv * max(wGrid.xy, vec2(1.0));
       vec3 wDpx = dFdx(vWPos), wDpy = dFdy(vWPos);
       vec2 wDux = dFdx(wCf), wDuy = dFdy(wCf);
-      float glassM = 0.0, paneH = 0.0;
+      float glassM = 0.0, paneH = 0.0, wornM = 0.5, metalM = vData.y <= 0.0 ? uSurf[int(vData.x + 0.5)].x : 0.0;
       vec3 roomDay = vec3(0.0), winMul = vec3(1.0);
       if (wGrid.x > 0.5 && vData.y <= 0.0) {
         // the building's colour (vertex colour, applied after this) is for the painted wall only:
@@ -501,7 +524,7 @@ function cityCompile(shader, material) {
         vec4 d1 = texture2D(uDetail, tu * 0.59);
         vec4 d2 = texture2D(uDetail, tu * 0.107 + 0.37);
         vec4 d3 = texture2D(uDetail, tu * 0.0175 + 0.71);
-        float blot = d2.g * 0.6 + d3.a * 0.4;
+        float blot = d2.g * 0.6 + d3.a * 0.4; wornM = d2.g * 0.55 + d1.r * 0.2 + d3.a * 0.25;
         float g1 = 1.0 + (d1.r - 0.5) * 0.34 * k * (1.0 - smoothstep(25.0, 80.0, dist));
         vec3 dirtTint = vec3(0.76, 0.72, 0.64);
         float dirt = smoothstep(0.5, 0.82, blot) * 0.5;
@@ -530,7 +553,7 @@ function cityCompile(shader, material) {
         damp = smoothstep(0.0, 0.55, uWet);
         float n1 = vnoise(vWPos.xz * 0.19) * 0.55 + vnoise(vWPos.xz * 0.61) * 0.3 + vnoise(vWPos.xz * 2.3) * 0.15;
         // small patches in the low spots, only while it rains and for a while after
-        puddle = smoothstep(0.75, 0.785, n1 + 0.06 * uWet) * smoothstep(0.35, 0.85, uWet)${park ? ' * hard' : ''};
+        puddle = smoothstep(0.735, 0.79, n1 + 0.06 * uWet) * smoothstep(0.35, 0.85, uWet)${park ? ' * hard' : ''};
         ${park ? 'damp *= 0.35 + 0.65 * hard;' : ''}
         diffuseColor.rgb *= mix(1.0, 0.8, damp) * mix(1.0, 0.82, puddle);
       } else if (uWet > 0.0 && !INSIDE) {
@@ -558,12 +581,24 @@ function cityCompile(shader, material) {
       }`)
     .replace('#include <roughnessmap_fragment>', `
       float roughnessFactor = mix(roughness, 0.08, gloss);
+      // nothing is worn evenly: hands, feet and rain polish some places and dull others
+      if (gloss < 0.7) roughnessFactor = clamp(roughnessFactor + (wornM - 0.5) * 0.3 * (1.0 - metalM * 0.3) - metalM * 0.34, 0.1, 1.0);
       if ((fl & 1) != 0) roughnessFactor = max(roughnessFactor, 0.72);   // dry streets are matte
-      roughnessFactor = mix(roughnessFactor, 0.62, damp * 0.6);
+      // (soaked asphalt fills up: smoother, but only the puddles are a mirror)
+      roughnessFactor = mix(roughnessFactor, 0.5, damp * 0.75);
       roughnessFactor = mix(roughnessFactor, 0.2, puddle);
       roughnessFactor = mix(roughnessFactor, mix(0.03, 0.2, paneH), glassM);
       roughnessFactor = mix(roughnessFactor, 0.03, shopM);`)
+    .replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalM * (1.0 - glassM) * (1.0 - shopM);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${park ? '' : `// the relief of joints, boards and stones: what is darker in the picture lies deeper
+      { float dz = distance(vWPos, cameraPosition), dep = uSurf[int(vData.x + 0.5)].y * (1.0 - smoothstep(16.0, 34.0, dz)) * (1.0 - glassM) * (1.0 - shopM) * (1.0 - puddle);
+        if (dep > 0.0003 && vData.y <= 0.0) {
+          const vec3 LU = vec3(0.3, 0.55, 0.15); vec2 gx = dFdx(vTUv), gy = dFdy(vTUv); float h0 = dot(tA.rgb, LU);
+          vec2 dh = (vec2(dot(textureGrad(uAlbedoArr, vec3(vTUv + gx, vData.x), gx, gy).rgb, LU), dot(textureGrad(uAlbedoArr, vec3(vTUv + gy, vData.x), gx, gy).rgb, LU)) - h0) * dep * 2.2;
+          vec3 wn = normalize(vWNrm), r1 = cross(wDpy, wn), r2 = cross(wn, wDpx); float dt = dot(wDpx, r1); vec3 gr = (dt < 0.0 ? -1.0 : 1.0) * (dh.x * r1 + dh.y * r2);
+          float ad = abs(dt), glen = length(gr); gr *= min(1.0, 0.9 * ad / max(glen, 1e-9)); normal = normalize(normal - mat3(viewMatrix) * (gr / max(ad, 1e-9)));
+        } }`}
       // panes are never perfectly flat or aligned: each catches the sky a little differently
       if (glassM > 0.0) {
         vec2 tilt = vec2(h12(floor(wCf) + 13.1), h12(floor(wCf) + 29.7)) - 0.5;
@@ -591,24 +626,32 @@ function cityCompile(shader, material) {
       if ((fl & 1) != 0 && uReflOn > 0.5 && damp > 0.001) {
         vec2 rip = vec2(vnoise(vWPos.xz * 3.1 + uTime * 0.7 * uRain), vnoise(vWPos.zx * 2.7 - uTime * 0.6 * uRain)) - 0.5;
         vec4 rc = vReflCoord;
-        rc.xy += rip * (0.012 + 0.035 * uRain + 0.05 * (1.0 - puddle)) * rc.w;
-        vec3 refl = texture2DProj(uRefl, rc).rgb;
+        vec2 rq = rc.xy / rc.w + rip * (0.012 + 0.035 * uRain) * puddle; vec3 refl = vec3(0.0);
+        if (puddle > 0.01) refl = texture2D(uRefl, rq).rgb;
+        // between the puddles the rough stones draw every light out into a long soft streak
+        if (puddle < 0.99) { vec3 st = vec3(0.0); float wj = h12(floor(vWPos.xz * 90.0)) - 0.5; for (int i = 0; i < 5; i++) st += min(texture2D(uRefl, rq + vec2(wj * 0.012, (float(i) - 1.6 + wj) * 0.05), 3.2).rgb, vec3(3.0)); refl = mix(st * 0.2, refl, puddle); }
         float ndv = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
         float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-        // a faint sheen on damp asphalt, a real mirror only in the puddles (softer by day)
-        float k = (damp * 0.03 * (1.0 - puddle) + puddle * 0.5 * mix(0.6, 1.0, uNight)) * mix(0.35, 1.0, fres) * (1.0 + uPRefl);
+        float k = (damp * 0.13 * (1.0 - puddle) + puddle * 0.5 * mix(0.6, 1.0, uNight)) * mix(0.35, 1.0, fres) * (1.0 + uPRefl);
         outgoingLight = outgoingLight * (1.0 - k * 0.6) + refl * k;
       }
       // glass: stronger sky reflection than a plain dielectric (dark rooms behind the panes)
       if (glassM > 0.0) {
         float gv = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
         float gf = 0.2 + 0.8 * pow(1.0 - gv, 4.0);
-        outgoingLight = outgoingLight * (1.0 - gf * 0.5 * glassM) + radiance * gf * glassM * mix(1.1, 1.7, paneH);
+        #ifndef INTERIOR
+          vec3 gR = normalize((vec4(reflect(-geometryViewDir, normal), 0.0) * viewMatrix).xyz);
+          vec3 gM = skyline(vWPos + normalize(vWNrm) * 0.8, gR, clOpen * mix(1.0, 1.25, paneH), clAmb);
+          outgoingLight = outgoingLight * (1.0 - gf * 0.6 * glassM) + gM * gf * glassM;
+        #endif
       }
       if (shopM > 0.0) {
         float gv = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
         float gf = 0.05 + 0.75 * pow(1.0 - gv, 4.0);
-        outgoingLight = outgoingLight * (1.0 - gf * shopM) + radiance * gf * shopM;
+        #ifndef INTERIOR
+          vec3 gR = normalize((vec4(reflect(-geometryViewDir, normal), 0.0) * viewMatrix).xyz);
+          outgoingLight = outgoingLight * (1.0 - gf * shopM) + skyline(vWPos + normalize(vWNrm) * 0.8, gR, clOpen, clAmb) * gf * shopM;
+        #endif
       }
       #include <opaque_fragment>`);
 }
@@ -744,7 +787,7 @@ export function makeGlowMaterial(detail = true) {
           mv.xy += (uv * 2.0 - 1.0) * aGlow.w * uPHalo;
           mv.z += aGlow.w * 0.5;
         } else {
-          vI *= 0.5 * (1.0 + uWet * 0.25);
+          vI *= 0.32 * (1.0 + uWet * 0.25);
         }
         vDist = length(mv.xyz);
         gl_Position = projectionMatrix * mv;

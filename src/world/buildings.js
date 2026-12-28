@@ -2510,9 +2510,11 @@ function parkingDetail(b, ctx, rng) {
   F.box(ctx, 0.33, 0, -0.37, 0.47, 3.2, -0.23);
   F.use(ctx.sb).mat(0, 2.2, F_ALWAYS, 0).white().sign(0.4, 2.6, -0.24, 1.6, 0.8, 0, e, true);
   ctx.sb.reset();
-  F.use(mb).mat(L.PAINT).hex('#e8c020').box(F.W - 1.2, 0, -0.6, F.W - 0.6, 1.5, -0.2);
-  F.box(ctx, F.W - 1.2, 0, -0.6, F.W - 0.6, 1.5, -0.2);
-  mb.mat(L.WHITE, 1.6, F_ALWAYS).hex('#e0f0ff').box(F.W - 1.15, 1.0, -0.21, F.W - 0.65, 1.35, -0.19);
+  // pay machine: a grey steel cabinet on a plinth, yellow head under a small roof, screen, keys, slots
+  { const a = F.W - 1.18, c = F.W - 0.66, m = (a + c) / 2; F.use(mb).mat(L.CONCRETE).hex('#c8c6c0').box(a - 0.08, 0, -0.62, c + 0.08, 0.1, -0.14);
+    mb.mat(L.PAINT).hex('#c9ccca').rbox(a, 0.1, -0.56, c, 1.16, -0.2, 0.03, 1, 0.02); mb.hex('#d3ab26').rbox(a, 1.16, -0.56, c, 1.44, -0.19, 0.03, 1, 0.02); mb.mat(L.METAL).hex('#8c9092').box(a - 0.05, 1.46, -0.62, c + 0.05, 1.5, -0.06);
+    mb.mat(L.WHITE, 0.55, F_ALWAYS).hex('#bcd4e6').box(m - 0.17, 0.95, -0.2, m + 0.06, 1.1, -0.192, { sides: 4, top: false }); mb.mat(L.WHITE).hex('#26292c').box(m - 0.2, 0.62, -0.2, m + 0.2, 0.9, -0.194, { sides: 4, top: false }); mb.hex('#e9e9e4').box(m + 0.1, 0.95, -0.2, m + 0.2, 1.1, -0.192, { sides: 4, top: false }).box(m - 0.17, 1.24, -0.19, m + 0.17, 1.36, -0.184, { sides: 4, top: false });
+    mb.mat(L.METAL).hex('#d8dadb').box(m - 0.15, 0.8, -0.194, m - 0.02, 0.815, -0.188).box(m + 0.05, 0.68, -0.194, m + 0.16, 0.84, -0.186).box(m - 0.15, 0.66, -0.194, m - 0.02, 0.74, -0.184); mb.reset(); F.box(ctx, a, 0, -0.6, c, 1.5, -0.2); }
   mb.reset();
   F.light(ctx, F.W / 2, 4, -F.D / 2, lin('#e8f0ff'), 1.4, 12, 0.1, { pool: Math.min(F.W, F.D) * 0.45, halo: 0 });
 }

@@ -9,6 +9,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { U, INDOOR_DECAY } from './materials.js';
 import { LAYER_REFLECT } from '../world/world.js';
 import { ScenePicture } from './occlusion.js';
+import { LIGHT } from './citylight.js';
 import { GRADE_UNIFORMS, GRADE_VERT, GRADE_FRAG, TrailPass } from './perception.js';
 
 // the colour grade, which is also the perception pass (see perception.js)
@@ -38,8 +39,8 @@ export class Renderer {
     this.reflPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.18);
     this.reflCam = new THREE.PerspectiveCamera();
     this.reflCam.layers.set(LAYER_REFLECT); this.reflCam.isMirror = true;
-    this.reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 0 });
-    this.reflRT.texture.generateMipmaps = false;
+    // (with its smaller copies: wet stones between the puddles mirror softly)
+    this.reflRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 0, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.dummyRefl = new THREE.DataTexture(new Uint8Array([10, 12, 18, 255]), 1, 1);
     this.dummyRefl.needsUpdate = true;
     U.uRefl.value = this.dummyRefl;
@@ -52,7 +53,7 @@ export class Renderer {
     const size = this.r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false });
     this.composer = new EffectComposer(this.r, rt); this.pic = new ScenePicture(size.x, size.y);
-    this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { const P = this.pic.rt, S = this.second; if (S) this.twice(r, P, S); else one(r, w, P, dt, mask); this.pic.finish(r, S ? S.cam : camera, b, dt, !!S); }; }
+    this.renderPass = new RenderPass(scene, camera); { const one = this.renderPass.render.bind(this.renderPass); this.renderPass.render = (r, w, b, dt, mask) => { const P = this.pic.rt, S = this.second; LIGHT.uShare.value = 1; if (S) this.twice(r, P, S); else one(r, w, P, dt, mask); LIGHT.uShare.value = 0; this.pic.finish(r, S ? S.cam : camera, b, dt, !!S); }; }
     this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.36, 1.0);
     // (a pin-point glint on a car or a chain must not light up the whole picture; in a scene, calm: nor a sign close by)

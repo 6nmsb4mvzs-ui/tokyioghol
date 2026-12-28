@@ -25,10 +25,10 @@ import { U } from './materials.js';
 export const GRADE_UNIFORMS = () => ({
   tDiffuse: { value: null },
   uTime: { value: 0 },
-  uVignette: { value: 0.32 },
-  uGrain: { value: 0.024 },
+  uVignette: { value: 0.22 },
+  uGrain: { value: 0.05 },
   uSat: { value: 1 }, uOld: { value: new THREE.Vector3(1, 1, 1) }, uLift: { value: new THREE.Vector3() },
-  uCA: { value: 0.0012 },
+  uCA: { value: 0.0006 },
   uTint: { value: new THREE.Vector3(1, 1, 1) },
   uWetLens: { value: 0 },
   // perception (neutral values)
@@ -212,7 +212,9 @@ export const GRADE_FRAG = /* glsl */`
     col *= uTint * mix(uOld, vec3(1.0), smoothstep(1.2, 4.0, l));
     col += uLift * (1.0 - smoothstep(0.0, 0.32, l));
     col *= 1.0 - (uVignette + uPVig) * smoothstep(0.08, 0.7, r2 * 1.6);
-    col += (h12(vUv * 1931.0 + fract(uTime) * 91.0) - 0.5) * (uGrain + uPGrain) * (0.4 + 0.6 * (1.0 - smoothstep(0.0, 0.5, l)));
+    // (in proportion to the light: a fixed amount would drown the dark half of a night in snow)
+    col *= 1.0 + (h12(vUv * 1931.0 + fract(uTime) * 91.0) - 0.5) * (uGrain * (1.0 - 0.6 * smoothstep(0.2, 1.0, l)));
+    col += (h12(vUv * 1931.0 + fract(uTime) * 91.0) - 0.5) * uPGrain * (0.4 + 0.6 * (1.0 - smoothstep(0.0, 0.5, l)));
     // trails: what was just seen lingers (the last frames, kept at half resolution)
     if (uTrailAmt > 0.001) {
       vec3 h = texture2D(tHist, vUv).rgb;

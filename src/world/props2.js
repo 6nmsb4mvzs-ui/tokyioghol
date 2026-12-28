@@ -48,17 +48,29 @@ export function utilityCabinet(ctx, x, z, yaw, rng) {
 }
 
 // Garbage collection point: bags piled under a green crow net, or a folding mesh cage
+// A net thrown over a heap: it lies on the bags (B: x, z, radius, height of each), hangs in folds
+// between them and ends in an uneven hem on the ground
+export function drape(mb, B, col, seed = 1) {
+  let X0 = 9, X1 = -9, Z0 = 9, Z1 = -9; for (const [x, z, r] of B) { X0 = Math.min(X0, x - r); X1 = Math.max(X1, x + r); Z0 = Math.min(Z0, z - r); Z1 = Math.max(Z1, z + r); }
+  const m = 0.13, nx = 12, nz = 9, w = X1 - X0 + 2 * m, d = Z1 - Z0 + 2 * m, wob = (i, j) => { const v = Math.sin(i * 12.99 + j * 78.23 + seed * 3.7) * 43758.5; return v - Math.floor(v) - 0.5; };
+  const at = (i, j) => { const e = i === 0 || j === 0 || i === nx || j === nz, x = X0 - m + w * i / nx + wob(i, j) * (e ? 0.1 : 0.05), z = Z0 - m + d * j / nz + wob(j, i + 40) * (e ? 0.1 : 0.05); let h = 0.012; for (const [bx, bz, r, H] of B) { const q = Math.hypot(x - bx, z - bz) / (r * 1.18); if (q < 1) h = Math.max(h, H * Math.sqrt(1 - q * q * q) + 0.012); else if (q < 1.7) h = Math.max(h, H * 0.3 * (1.7 - q) * (1.7 - q)); } return [x, e ? 0.012 : h + wob(i, j + 9) * 0.022, z]; };
+  const P = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) P.push(at(i, j)); const g = (i, j) => P[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))];
+  mb.mat(L.NETTING).hex(col); mb.grow(P.length, nx * nz * 6); const b = mb.n;
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const p = g(i, j), a = g(i + 1, j), c = g(i - 1, j), u = g(i, j + 1), v = g(i, j - 1), dx = (a[1] - c[1]) / Math.max(0.02, a[0] - c[0]), dz = (u[1] - v[1]) / Math.max(0.02, u[2] - v[2]), l = Math.hypot(dx, 1, dz); mb.vert(p[0], p[1], p[2], -dx / l, 1 / l, -dz / l, p[0] * 0.8, (p[2] + p[1]) * 0.8); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = b + j * (nx + 1) + i, c = a + nx + 1; mb.tri(a, c, a + 1); mb.tri(a + 1, c, c + 1); }
+}
+
 export function garbagePoint(ctx, x, z, yaw, rng) {
   const mb = ctx.mb;
   mb.at(x, 0, z, yaw);
   if (rng.chance(0.5)) {
-    const n = rng.int(3, 8);
+    const n = rng.int(4, 7), B = [];
     for (let i = 0; i < n; i++) {
-      const bx = rng.range(-0.6, 0.6), bz = rng.range(-0.35, 0.35);
+      const bx = -0.5 + 1.0 * (i % 4) / 3 + rng.range(-0.08, 0.08), bz = i < 4 ? rng.range(-0.22, 0) : rng.range(0.1, 0.26); B.push([bx, bz, 0.25, 0.42 + rng.range(-0.05, 0.08)]);
       mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex(rng.pick(['#e8ecee', '#dfe6ea', '#f0f0e8', '#c8d8e8']));
-      mb.blob(bx, 0.22, bz, 0.26, 0.24, 0.24, 6, 4, 0.25, i + 3);
+      mb.blob(bx, 0.19, bz, 0.24, 0.2, 0.23, 8, 5, 0.18, i + 3);
     }
-    mb.mat(L.NETTING).hex(rng.chance(0.7) ? '#3a8a4a' : '#e8c020').blob(0, 0.15, 0, 0.95, 0.42, 0.6, 7, 4, 0.12, 9);
+    drape(mb, B, rng.chance(0.6) ? '#5c7a62' : rng.chance(0.6) ? '#4d6a8a' : '#b8a550', n + Math.round(x));
   } else {
     mb.mat(L.CHAINLINK, 0, F_CUTOUT).hex('#c8d0c8').box(-0.8, 0.02, -0.45, 0.8, 0.95, 0.45);
     mb.mat(L.METAL).hex('#3a7a4a').box(-0.82, 0.95, -0.47, 0.82, 1.0, 0.47);

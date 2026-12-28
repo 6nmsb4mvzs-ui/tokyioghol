@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildCut, geoFlags, CUTS } from '../wear/index.js';
 import { geometry, clothMaterial, tex } from '../player/figure.js';
 import { paint } from '../wear/painter.js';
+import { LIGHT } from '../gfx/citylight.js';
 import { poseForPicture } from '../shop/serving.js';
 
 const W = 220, H = 264, YAW = { shoes: 0.95, bag: 0.5, hat: 0.55, glasses: 0.45, belt: 0.35, neck: 0.2, pend: 0.08, hip: -1.45, wrist: -0.95, ring: -0.8, ear: -1.15, face: 0.25, arms: -0.6 };
@@ -62,9 +63,9 @@ export class Thumbs {
   shoot(cv) {
     const C = this.cam;
     const R = this.r, old = R.getRenderTarget(), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), sh = R.shadowMap.enabled, tm = R.toneMapping, ac = R.autoClear;
-    R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(this.rt); R.setClearColor(0x000000, 0); R.autoClear = true; R.render(this.scene, C);
+    const fw = LIGHT.uField.value.w; LIGHT.uField.value.w = 0; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(this.rt); R.setClearColor(0x000000, 0); R.autoClear = true; R.render(this.scene, C);
     R.readRenderTargetPixels(this.rt, 0, 0, W * 2, H * 2, this.buf);
-    R.setRenderTarget(old); R.setClearColor(cc, ca); R.toneMapping = tm; R.autoClear = ac; R.shadowMap.autoUpdate = true; void sh;
+    LIGHT.uField.value.w = fw; R.setRenderTarget(old); R.setClearColor(cc, ca); R.toneMapping = tm; R.autoClear = ac; R.shadowMap.autoUpdate = true; void sh;
     // half floats, twice the size, upside down → the canvas
     const x = cv.getContext('2d'), I = x.createImageData(W, H), B = this.buf, S = W * 2, half = THREE.DataUtils.fromHalfFloat, D8 = I.data;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {

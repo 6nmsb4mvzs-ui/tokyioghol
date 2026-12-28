@@ -680,6 +680,9 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
   const gh = EMBLEM_ROWS + drawGlyphs(ctx, W, H, pk.used + 8 + EMBLEM_ROWS, tradeWords());
   const mine = await loadOwnSigns();
   if (typeof window !== 'undefined') { window.__atlasUsed = pk.used; window.__glyphRows = gh; }
+  // the colour each of them throws on the street (its mean colour)
+  { const k = 16, c = document.createElement('canvas'), w = c.width = W / k, h = c.height = H / k, x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'medium'; x.drawImage(canvas, 0, 0, w, h); const D = x.getImageData(0, 0, w, h).data;
+    for (const l of Object.values(SIGNS)) for (const e of l) { let r = 0, g = 0, b = 0, n = 0; const x0 = Math.floor(e.u0 * w), x1 = Math.max(x0 + 1, Math.floor(e.u1 * w)), y0 = Math.floor((1 - e.v1) * h), y1 = Math.max(y0 + 1, Math.floor((1 - e.v0) * h)); for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const q = (j * w + i) * 4; r += (D[q] / 255) ** 2.2; g += (D[q + 1] / 255) ** 2.2; b += (D[q + 2] / 255) ** 2.2; n++; } e.tone = [r / n || 0, g / n || 0, b / n || 0]; } }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.userData.glyphV = 1 - (pk.used + 8) / H;      // the letters lie below this v (materials.js)

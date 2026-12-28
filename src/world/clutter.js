@@ -3,6 +3,7 @@
 // bars, rubbish bags, cardboard, outdoor AC units, water tanks, benches, pallets and
 // drums. Each lot gets items that suit the building on it. Everything sits on the
 // road edge just outside the lot line, so it never ends up inside a building.
+import { drape } from './props2.js';
 import { RNG, hashF } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
 import { F_SWAY } from '../gfx/builder.js';
@@ -233,18 +234,13 @@ export function frontClutter(city, blk, sd, e, sw, pos, yawOut, ctx, take, free)
           const [x, z] = at(0, 0.8);
           if (!ok(x, z, 0.6)) return;
           mb.at(x, 0, z, yawOut + rng.range(-0.3, 0.3));
-          const k = rng.int(3, 8);
+          const k = rng.int(3, 7), B = [];
           for (let j = 0; j < k; j++) {
-            const lx = rng.range(-0.45, 0.45), lz = rng.range(-0.25, 0.25), s = rng.range(0.7, 1.1);
-            mb.mat(L.WHITE_GLOSS).hex(rng.pick(['#e4e8ec', '#c8d8e8', '#d8dcd8', '#2a2c30', '#e8e0c8'])).blob(lx, 0.2 * s + (j > 4 ? 0.25 : 0), lz, 0.28 * s, 0.24 * s, 0.26 * s, 6, 4, 0.25, j * 7 + Math.round(x));
+            const lx = -0.36 + 0.72 * (j % 3) / 2 + rng.range(-0.07, 0.07), lz = j < 3 ? rng.range(-0.2, -0.02) : rng.range(0.1, 0.24), s = rng.range(0.75, 1.05); B.push([lx, lz, 0.27 * s, 0.42 * s]);
+            mb.mat(L.WHITE_GLOSS).hex(rng.pick(['#dfe3e6', '#c8d4e0', '#d4d8d4', '#34363a', '#e0d9c4'])).blob(lx, 0.19 * s, lz, 0.25 * s, 0.21 * s, 0.24 * s, 8, 5, 0.18, j * 7 + Math.round(x));
           }
-          if (rng.chance(0.6)) {
-            // (the net lies over them, its hem on the ground)
-            const h = k > 5 ? 0.66 : 0.46, a = 0.46, b = 0.24, A = 0.76, B = 0.54;
-            mb.mat(L.NETTING).hex('#3a8a4a').quad(-a, h, b, a, h, b, a, h, -b, -a, h, -b);
-            mb.quad(-A, 0.02, B, A, 0.02, B, a, h, b, -a, h, b).quad(A, 0.02, -B, -A, 0.02, -B, -a, h, -b, a, h, -b);
-            mb.quad(A, 0.02, B, A, 0.02, -B, a, h, -b, a, h, b).quad(-A, 0.02, -B, -A, 0.02, B, -a, h, b, -a, h, -b);
-          }
+          // (the net lies over them, its hem on the ground)
+          if (rng.chance(0.6)) drape(mb, B, rng.chance(0.6) ? '#5c7a62' : '#4d6a8a', k + Math.round(z));
           mb.reset();
           take(x, z, 0.6);
           ctx.turned(x, z, yawOut, 0.6, 0.42, 0, 0.55);

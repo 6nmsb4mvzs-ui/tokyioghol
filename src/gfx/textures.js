@@ -350,15 +350,15 @@ def('PAINT', { tile: 4 }, (p) => {
 // --- ground
 def('ASPHALT', { tile: 8 }, (p) => {
   const r = p.rng;
-  groundTex(p, '#4a4b4f', { speck: 16000, lo: 0.66, hi: 1.38, size: 2.2, gloss: 25 });
-  dots(p, 2600, ['#7a7b7e', '#88898c', '#6c6d70', '#9a9890'], 0.5, 1.4);
+  groundTex(p, '#626364', { speck: 16000, lo: 0.84, hi: 1.17, size: 2.2, gloss: 25 });
+  dots(p, 1500, ['#74736f', '#7e7c78', '#4c4b4a', '#857f76'], 0.4, 0.9);
   weather(p, { mottle: 0.16, grain: 0.12, dirt: 0.3, streak: 0, tint: [0.72, 0.72, 0.74], protect: false });
   // patched trenches: darker, newer asphalt with a sealed seam
   for (let i = 0; i < 3; i++) {
     const x = r.next() * S, y = r.next() * S, w = r.range(40, 170), h = r.range(26, 110);
     p.a.fillStyle = 'rgba(46,47,50,0.5)'; p.a.fillRect(x, y, w, h);
     p.gloss(x, y, w, h, 30);
-    p.a.fillStyle = 'rgba(110,110,112,0.35)';
+    p.a.fillStyle = 'rgba(96,95,93,0.22)';
     for (let k = 0; k < w * h / 30; k++) p.a.fillRect(x + r.next() * w, y + r.next() * h, 1.2, 1.2);
     p.a.strokeStyle = 'rgba(20,20,22,0.35)'; p.a.lineWidth = 2; p.a.strokeRect(x, y, w, h);
   }
@@ -374,8 +374,8 @@ def('ASPHALT', { tile: 8 }, (p) => {
   blots(p, 7, 0.3);
 });
 def('ASPHALT_LIGHT', { tile: 8 }, (p) => {
-  groundTex(p, '#606166', { speck: 12000, lo: 0.72, hi: 1.32, size: 2.2, gloss: 20 });
-  dots(p, 2200, ['#8a8b8e', '#9a9a98', '#7a7b7e'], 0.5, 1.4);
+  groundTex(p, '#777776', { speck: 12000, lo: 0.86, hi: 1.15, size: 2.2, gloss: 20 });
+  dots(p, 1300, ['#8a8884', '#928f89', '#605f5d'], 0.4, 0.9);
   weather(p, { mottle: 0.15, grain: 0.12, dirt: 0.28, streak: 0, tint: [0.74, 0.74, 0.76], protect: false });
   cracks(p, 8, { a: 0.45, long: true });
   blots(p, 5, 0.22);
@@ -393,15 +393,13 @@ def('SIDEWALK_RED', { tile: 2.4 }, (p) => {
   dots(p, 30, ['#d8cfc8', '#3a3030'], 1.2, 3, 0.6);
 });
 def('TACTILE', { tile: 0.6 }, (p) => {
-  p.rect(0, 0, S, S, '#d9b228', 60);
-  p.a.fillStyle = '#e8c33a';
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-    p.a.beginPath(); p.a.arc(64 + x * 128, 64 + y * 128, 34, 0, Math.PI * 2); p.a.fill();
-    p.a.fillStyle = 'rgba(255,255,255,0.25)'; p.a.beginPath(); p.a.arc(58 + x * 128, 58 + y * 128, 14, 0, Math.PI * 2); p.a.fill();
-    p.a.fillStyle = '#e8c33a';
+  // four concrete tiles of 30 cm with five by five studs, worn pale on top, dirt between them
+  const r = p.rng, T = S / 2; p.rect(0, 0, S, S, '#a8872a', 30);
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+    p.rect(i * T + 4, j * T + 4, T - 8, T - 8, shade('#c39d33', r.range(0.94, 1.05)), 35);
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) { const cx = i * T + 28 + x * 50, cy = j * T + 28 + y * 50; for (const [q, c] of [[17, '#8f7224'], [15, '#cba63c'], [11, '#d9b751']]) { p.a.fillStyle = c; p.a.beginPath(); p.a.arc(cx, cy, q, 0, Math.PI * 2); p.a.fill(); } }
   }
-  p.a.strokeStyle = '#a8861c'; p.a.lineWidth = 6; p.a.strokeRect(0, 0, S, S);
-  weather(p, { mottle: 0.1, grain: 0.1, dirt: 0.4, streak: 0, tint: [0.7, 0.68, 0.62], protect: false });
+  weather(p, { mottle: 0.12, grain: 0.12, speck: 0.06, dirt: 0.4, streak: 0, tint: [0.72, 0.7, 0.66], protect: false });
 });
 def('CONCRETE', { tile: 4 }, (p) => {
   const r = p.rng;
@@ -474,7 +472,7 @@ def('WOOD', { tile: 2 }, (p) => {
   weather(p, { mottle: 0.12, grain: 0.08, dirt: 0.3, streak: 0.2, tint: [0.72, 0.68, 0.62], protect: false });
 });
 def('METAL', { tile: 2 }, (p) => {
-  groundTex(p, '#8d9196', { speck: 3000, lo: 0.92, hi: 1.08, size: 2, gloss: 150 });
+  groundTex(p, '#b9bcbe', { speck: 3000, lo: 0.92, hi: 1.08, size: 2, gloss: 150 });
   weather(p, { mottle: 0.08, grain: 0.06, dirt: 0.28, streak: 0.35, tint: [0.75, 0.7, 0.64], protect: false });
   scratches(p, 70, 0.18);
   rustSpots(p, 5, { min: 2, max: 8 });
