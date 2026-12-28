@@ -37,6 +37,8 @@ export class Weather {
     this.auto = true;
     this.climate = new Climate((Math.random() * 4294967296) >>> 0);
     this.now = null; this.last = null; this.haste = 0;
+    this.fog = 0;                           // thin fog near the ground (Climate.fog)
+    this.lent = null;                       // since when a scene of the story has the weather
     // rain streaks
     const N = 9000;
     const pos = new Float32Array(N * 2 * 3);
@@ -201,13 +203,20 @@ export class Weather {
     if (instant) { Object.assign(this, { clouds: this.target.clouds, overcast: this.target.overcast, rain: this.target.rain, mist: this.target.mist, snow: this.target.snow }); this.wet = WET[name]; if (name === 'snow') this.cover = Math.max(this.cover, 0.8); }
   }
   // chosen by hand: there in a few seconds (until the climate's next change, or for good)
-  choose(name) { this.set(name); this.haste = 8; }
+  choose(name) { this.set(name); this.haste = 8; this.lent = null; }
+  // a scene sets the weather; some hours later the climate takes over again
+  lend(name, tod) { this.auto = false; this.set(name, true); this.fog = this.fogWish(tod); this.lent = tod.day * 24 + tod.hours; }
+  // how much thin fog there should be now
+  fogWish(tod) { return Math.max(this.auto && this.now && this.state === this.now[1] ? this.climate.fog(tod.day, tod.hours) : 0, this.state === 'mist' ? 0.55 + 0.45 * this.target.mist : 0); }
+  // the word for it
+  get word() { return this.fog > 0.4 && (this.state === 'clear' || this.state === 'cloudy') ? 'mist' : this.state; }
   // the weather the climate has for this day and hour (at once: the start of the game)
   follow(tod, instant = false) {
     const p = this.climate.at(tod.day, tod.hours);
     if (p === this.now && !instant) return;
     this.now = p;
     this.set(p[1], instant, p[2]);
+    if (instant) this.fog = this.fogWish(tod);
   }
 
   update(dt, cam, tod, petalAmt, pixelRatio, leafAmt = 0) {
@@ -216,9 +225,11 @@ export class Weather {
     this.last = t;
     if (jump > 0.2) { this.haste = 8; if (this.rain < 0.05) this.wet = Math.max(0, this.wet - jump * 0.6); if (this.snow < 0.1) this.cover = Math.max(0, this.cover - jump * 0.07); }
     this.haste = Math.max(0, this.haste - dt);
-    if (this.auto) this.follow(tod); else this.now = null;
+    if (!this.auto && this.lent !== null && (t - this.lent > 4 || t < this.lent)) { this.auto = true; this.lent = null; }
+    if (this.auto) { this.lent = null; this.follow(tod); } else this.now = null;
     const k = 1 - Math.exp(-dt / (this.haste > 0 ? 1.5 : 45));
     for (const key of ['clouds', 'overcast', 'rain', 'mist', 'snow']) this[key] = lerp(this[key], this.target[key], k);
+    this.fog = lerp(this.fog, this.fogWish(tod), k);
     // ground wetness follows rain, dries slowly (faster by day)
     // (puddles go first, then the damp: about an hour on the clock by day, two at night)
     if (this.rain > 0.05) this.wet = Math.min(1, this.wet + dt * this.rain * (this.haste > 0 ? 0.3 : 0.03));

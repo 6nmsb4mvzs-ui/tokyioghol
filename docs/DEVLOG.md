@@ -1,5 +1,21 @@
 # Tokyo Nights: development log
 
+## v0.42.0: a little fog
+
+- **When** (`Climate.fogs()` and `fog()` in `src/world/climate.js`): every day has its own chance, worked out from the same seed as the
+  weather, so the days themselves stay as they were. Fog comes at the end of a cool, damp night (more often in spring and autumn and
+  after a rainy day), over wet streets once the rain has gone, and on some calm evenings. It takes a good part of an hour to come up
+  and to go, the sun dries it up within two to three hours after sunrise, and there is none in storms or snow. Over 40 simulated years:
+  7 percent of all hours, mostly between 3 and 8 in the morning, never on a sunny noon.
+- **Where**: thicker by the water and in parks, thinner between the houses of the centre, none indoors. It lies on the ground and thins
+  out upwards, so from a roof one looks down on it.
+- **How** (`src/gfx/occlusion.js`): the pass that already gathers light in the air also gathers the fog, in slowly drifting banks, a
+  sixteenth of the picture's points. What is close stays clear. At night it takes on the light of the lamps and signs around it, low
+  sun shows in it. "Low" draws one even layer instead. Cost, measured without a graphics card: 1 to 2 percent while there is fog.
+- Cars switch their lamps on in it, and the clock and the phone say so once it is thick enough to notice.
+- **Fixed**: weather set by a story scene stayed until the next one, for days. The city's own weather takes over again after four hours,
+  as the phone already claimed. Weather picked in the settings still stays.
+
 ## v0.41.0: light, surfaces and air
 
 The city looked flat for one reason above all: everything that did not stand in the sun got the same grey light, whether on an open

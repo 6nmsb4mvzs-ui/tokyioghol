@@ -19,7 +19,7 @@ export class StartScreen {
   open() {
     const g = this.g, P = g.player.pos; this.on = true; document.body.classList.add('title'); g.hud.show('start'); this.menu();
     // over the roofs, turned to where the city is
-    const S = g.story, first = !S.begun && !S.st.free; if (first) { g.tod.hours = 4.4; g.weather.auto = false; g.weather.set('rain', true); }
+    const S = g.story, first = !S.begun && !S.st.free; if (first) { g.tod.hours = 4.4; g.weather.lend('rain', g.tod); }
     this.eye = this.spot(P.x, P.z); g.envT = 99; g.lightT = 0;
   }
   // a place in the air near (x, z) with a wide view

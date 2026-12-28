@@ -163,7 +163,7 @@ export class Traffic {
     this.rng = new RNG(90210);
     this.clock = 0; this.frame = 0; this.spawnT = 0; this.candT = 0; this.cands = []; this.cap = 0; this.target = 0;
     this.fillT = 3;
-    this.hour = 12; this.rain = 0; this.wet = false;
+    this.hour = 12; this.rain = 0; this.fog = 0; this.wet = false;
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4();
     this.camX = 0; this.camZ = 0;
     this.stats = { cars: 0, full: 0, lod: 0, parked: 0, rigs: 0, cols: 0, ms: 0, msP: 0, builds: 0 };
@@ -1293,7 +1293,7 @@ export class Traffic {
     // indicators: the turn at the next junction, from 35 m out
     const k = car.plan[car.pi].conn ? car.pi : car.pi + 1, C = car.plan[k];
     car.ind = C && C.conn && C.turn !== 'S' && this.distTo(car, k, 0) < 35 ? (C.turn === 'L' ? 1 : -1) : 0;
-    car.lightsOn = U.uLamps.value > car.thr || this.rain > 0.35;
+    car.lightsOn = U.uLamps.value > car.thr || this.rain > 0.35 || this.fog > 0.3;
     this.place(car, dt);
   }
   advance(car, ds) {
@@ -1511,7 +1511,7 @@ export class Traffic {
     // (waiting on a line: the engine may turn, the car may not)
     if (this.pin && this.pin.V === V) { const q = this.pin; V.x = q.x; V.y = q.y; V.z = q.z; V.yaw = q.yaw; V.u = V.w = V.r = 0; V.beta = 0; V.place(); }
     const lm = V.lightMode || 'auto';
-    V.lightsOn = lm === 'on' || (lm === 'auto' && (U.uLamps.value > 0.08 || this.rain > 0.3));
+    V.lightsOn = lm === 'on' || (lm === 'auto' && (U.uLamps.value > 0.08 || this.rain > 0.3 || this.fog > 0.3));
     // the camera turns with the car
     // (in a slide it looks more where the car is going than where it points)
     const cy = V.yaw + V.camB;
@@ -1722,7 +1722,7 @@ export class Traffic {
     const g = this.g, P = g.player, px = P.pos.x, pz = P.pos.z;
     this.clock += dt; this.frame++;
     this.hour = g.tod ? g.tod.hours : 12;
-    this.rain = g.weather ? g.weather.rain || 0 : 0;
+    this.rain = g.weather ? g.weather.rain || 0 : 0; this.fog = g.weather ? g.weather.fog || 0 : 0;
     this.wet = U.uWet.value > 0.3 || this.rain > 0.2 || U.uSnow.value > 0.3;
     this.takeSpots();
     this.runBuilds(this.fillT > 0 ? 10 : 2.5);
@@ -1898,7 +1898,7 @@ export class Traffic {
   }
   // the car a scene of the story is played in (story/ride.js): the real thing, whoever is near
   presentRide(Q, R, d, night, blink) {
-    const c = Q.car, on = Q.engK > 0.3; Q.lit = on && (night || this.rain > 0.3 || U.uLamps.value > 0.08);
+    const c = Q.car, on = Q.engK > 0.3; Q.lit = on && (night || this.rain > 0.3 || this.fog > 0.3 || U.uLamps.value > 0.08);
     R.M.used[0] = this.clock; R.g.visible = d < LOD_R; this.poseRig(R, Q.m || c.m, 0, c.steer, Q.lit, Q.eng > 0 || night);
     this.addWheels(c.mw, Q.pick, c.steer, c.spin, true); this.carLamps(c.m, Q.S, on && c.braking, c.ind, false, blink);
     if (night && Q.lit) this.carGlow(c.m, Q.S, d, on && c.braking, 1.15, 2, d < 2.2);

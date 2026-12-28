@@ -13,6 +13,7 @@ const DAYS = [ // [fine, cloudy, rain, snow] in % of the days of the month
 ];
 const THUNDER = [0.2, 0.2, 0.5, 1.1, 1.6, 1.2, 2.5, 3.2, 2.5, 0.8, 0.4, 0.2];      // days a month
 const FOG = [0, 0, 0, 0.4, 0.2, 0.1, 0.1, 0, 0.1, 0.1, 0.4, 0];
+const DEW = [0.3, 0.3, 0.4, 0.5, 0.45, 0.35, 0.22, 0.22, 0.4, 0.55, 0.55, 0.4];      // how often a dry night ends in thin fog
 const CLOUD = [4.3, 5.4, 6.2, 6.7, 7.4, 8.5, 8.0, 7.4, 7.8, 7.1, 5.9, 4.7];        // mean cover in tenths
 const LEN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const FIRST = 90;            // the first of April, counted from the first of January
@@ -28,7 +29,7 @@ export function sunHours(d) {
 }
 
 export class Climate {
-  constructor(seed) { this.seed = seed >>> 0; this.types = []; this.plans = new Map(); }
+  constructor(seed) { this.seed = seed >>> 0; this.types = []; this.plans = new Map(); this.banks = new Map(); }
   r(d, k) { // a random number 0..1 for day d
     let h = (this.seed ^ Math.imul(d + 1, 0x9e3779b1) ^ Math.imul(k + 7, 0x85ebca6b)) >>> 0;
     h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0;
@@ -46,7 +47,7 @@ export class Climate {
     return this.types[d];
   }
   // a day of snow, asked for (the season chosen by hand)
-  snowOn(d) { this.type(d); this.types[d] = 'n'; this.plans.delete(d); }
+  snowOn(d) { this.type(d); this.types[d] = 'n'; this.plans.delete(d); this.banks.clear(); }
   // the day's weather, hour by hour: [from, state, how much of it 0..1]
   plan(d) {
     let P = this.plans.get(d);
@@ -89,5 +90,29 @@ export class Climate {
     let q = P[0];
     for (const p of P) if (p[0] <= h) q = p;
     return q;
+  }
+  // Thin fog near the ground, when there is a reason for it: at the end of a cool, damp night, over
+  // the wet streets once the rain has gone, and on some calm evenings. [from, to, how much], in hours
+  // of day d (past 24: on into the next).
+  fogs(d) {
+    let F = this.banks.get(d);
+    if (F) return F;
+    if (this.banks.size > 40) this.banks.clear();
+    const [up, down] = sunHours(d), m = monthOf(d), r = (k) => this.r(d, k), P = this.plan(d), wet = (s) => s === 'rain' || s === 'drizzle' || s === 'storm';
+    F = [];
+    if (r(60) < DEW[m] * (d > 0 && this.type(d - 1) === 'r' ? 1.5 : 1)) F.push([up - 1.4 - r(61) * 1.4, up + 1 + r(62) * 1.6, 0.45 + r(63) * 0.55]);
+    for (let i = 1; i < P.length; i++) if (wet(P[i - 1][1]) && !wet(P[i][1]) && r(64) < 0.65) F.push([P[i][0] - 0.3, P[i][0] + 1.3 + r(65) * 1.9, 0.45 + r(66) * 0.5]);
+    if (r(67) < 0.12 + DEW[m] * 0.45) { const a = down + 1 + r(68) * 4.5; F.push([a, a + 1.2 + r(69) * 1.8, 0.35 + r(70) * 0.45]); }
+    this.banks.set(d, F);
+    return F;
+  }
+  // how much of it there is at this hour (0..1): it comes and goes slowly, the sun dries it up, wind
+  // and heavy rain leave none
+  fog(d, h) {
+    const s = this.at(d, h)[1]; if (s === 'storm' || s === 'snow') return 0;
+    let k = 0; const e = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    for (const [D, H] of [[d, h], [d - 1, h + 24]]) if (D >= 0) for (const [a, b, n] of this.fogs(D)) if (H > a && H < b) k = Math.max(k, n * e((H - a) / (b - a) / 0.35) * e((b - H) / (b - a) / 0.4));
+    const [up, down] = sunHours(d), sun = e((h - up - 1.2) / 1.6) * e((down + 0.4 - h) / 1.4);
+    return k * (1 - sun * (s === 'clear' ? 1 : 0.45)) * (s === 'rain' ? 0.35 : 1);
   }
 }

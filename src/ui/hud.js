@@ -38,8 +38,8 @@ export class HUD {
     const clock = g.tod.label();
     if (clock !== this.clockTxt) { this.clockTxt = clock; $('clock').textContent = clock; }
     const night = g.tod.night > 0.5;
-    const w = WEATHER[g.weather.state] || ['', 'cloud'];
-    const wk = g.weather.state + (night ? 'n' : '');
+    const w = WEATHER[g.weather.word] || ['', 'cloud'];
+    const wk = g.weather.word + (night ? 'n' : '');
     if (wk !== this.wKey) { this.wKey = wk; $('weather').innerHTML = (w[1] === 'clear' ? (night ? '☾' : '☀︎') : svgIcon(w[1], 14)) + '<span>' + w[0] + '</span>'; }
     const d = g.city.districtAt(p.x, p.z);
     if (d !== this.lastDistrict) {

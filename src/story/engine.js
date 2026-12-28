@@ -183,7 +183,7 @@ export class Story {
   // ---------------------------------------------------------------- the sky, words on black
   *do_time(s) {
     if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.65; } if (this.D.on && this.D.stage) this.back(this.D.stage); const g = this.g; let d = calOf(this.cur); if (d !== null) { if (s.day === undefined) { let past = 0, h0 = -1; for (const q of MISSIONS[this.cur].steps) { if (q.t !== 'time') continue; if (q.day !== undefined) past = q.day; else if (q.h < h0) past++; h0 = q.h; if (q === s) break; } d += past; } else d += s.day; }
-    if (d !== null) g.tod.day = d; g.tod.hours = s.h % 24; const w = SKY[s.sky] || 'clear'; g.weather.auto = false; g.weather.set(w, true); if (w === 'snow') g.weather.cover = max(g.weather.cover, 0.8); else if (!this.snowy()) g.weather.cover = 0; g.envT = 99; g.lightT = 0; this.skyT = 0; yield 0.7;
+    if (d !== null) g.tod.day = d; g.tod.hours = s.h % 24; const w = SKY[s.sky] || 'clear'; g.weather.lend(w, g.tod); if (w === 'snow') g.weather.cover = max(g.weather.cover, 0.8); else if (!this.snowy()) g.weather.cover = 0; g.envT = 99; g.lightT = 0; this.skyT = 0; yield 0.7;
     // what follows says who lifts the curtain
     const nx = this.after(this.L, this.Li + 1); if (nx === 'play') { yield 0.2; this.ui.black(false, 1); }
   }
@@ -384,7 +384,7 @@ export class Story {
     const g = this.g, D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 1); yield 1.2; } if (D.on && D.stage) this.back(D.stage); D.closeAll(); this.fx('off', 0); this.voice.stop(); this.snd.music('alexsong', { vol: 1.1 });
     const N = ['kai', 'mio', 'moth', 'alex', 'yuna', 'jun', 'nene', 'hina', 'tomoe', 'fumi', 'akari', 'mother', 'father', 'aunt', 'endo', 'mori', 'ara', 'kurose'].filter((k) => CAST[k]).map((k) => '<p>' + CAST[k].name + '</p>').join(''); let end = false;
     this.ui.credits('<h1>Tokyo Nights</h1><h2>&nbsp;</h2>' + N + '<h2>&nbsp;</h2><p>findahelpline.com lists free and private help in most countries.</p><h2>&nbsp;</h2>', 44, () => { end = true; }); this.skip = false; let t = 0; while (!end) { t += this.dt; if (t > 3 && this.skip) break; yield; } this.skip = false; this.ui.credits(null); this.snd.music('off');
-    g.tod.day += 1; g.tod.hours = 6.4; g.weather.set('clear', true); const H = g.city.home && g.city.home.entrance.approach; if (H) g.player.teleport(H.x, H.z, H.y); yield 1.5; this.ui.black(false, 3);
+    g.tod.day += 1; g.tod.hours = 6.4; g.weather.lend('clear', g.tod); const H = g.city.home && g.city.home.entrance.approach; if (H) g.player.teleport(H.x, H.z, H.y); yield 1.5; this.ui.black(false, 3);
   }
   // ---------------------------------------------------------------- people who go with one
   join(id) { if (this.comp.some((c) => c.id === id)) return; const a = this.D.get(id); if (!a) return; for (const T of this.D.stages.values()) T.who = T.who.filter((w) => w !== id); a.T = null; const c = { id, a, side: this.comp.length % 2 ? -1 : 1, k: this.comp.length }; this.comp.push(c); a.clear(); a.take('stand'); if (a.gone) this.beside(c, true); a.show(!this.D.on); a.ground = (x, z, y) => { const g = this.g.collision.groundAt(x, z, y + 0.7); return isFinite(g) && abs(g - y) < 1.2 ? g : y; }; }

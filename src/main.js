@@ -316,7 +316,7 @@ class Game {
     if (isFinite(st.hours)) T.hours = clampN(st.hours, 0, 23.999);
     if (Number.isInteger(st.day) && st.day >= 0) T.day = st.day;
     if (Number.isInteger(st.wx)) W.climate = new Climate(st.wx);
-    if (st.weather && Number.isInteger(st.wx)) { W.auto = false; W.set(st.weather, true); } else W.follow(T, true);
+    if (st.weather && Number.isInteger(st.wx)) { if (st.lent) W.lend(st.weather, T); else { W.auto = false; W.set(st.weather, true); } } else W.follow(T, true);
     if (st.snow > 0 && st.snow <= 1) W.cover = Math.max(W.cover, st.snow);
   }
   saveState() {
@@ -325,7 +325,7 @@ class Game {
     // inside a venue the height and the venue are kept too (a room on an upper floor)
     const venue = !at && I && I.inside && I.indoorK > 0.5 ? I.inside.id : null;
     const car = this.traffic ? this.traffic.save() : null;
-    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, snow: Math.round(this.weather.cover * 100) / 100, car, bikes: this.cycles ? this.cycles.save() : undefined })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('tokyo.state', JSON.stringify({ x: p.x, y: p.y, z: p.z, venue, hours: this.tod.hours, day: this.tod.day, wx: this.weather.climate.seed, weather: this.weather.auto ? null : this.weather.state, lent: this.weather.lent !== null || undefined, snow: Math.round(this.weather.cover * 100) / 100, car, bikes: this.cycles ? this.cycles.save() : undefined })); } catch (e) { /* ignore */ }
   }
 
   applyPreset(name) {
@@ -351,7 +351,7 @@ class Game {
     this.world.nearRadius = S.draw;
     this.world.vis.setQuality(S.preset, S.draw);
     this.flora.setQuality(S.preset);
-    U.uFadeFar.value = S.draw; U.uFine.value = S.preset === 'low' ? 0 : 1;
+    U.uFadeFar.value = S.draw; U.uFine.value = S.preset === 'low' ? 0 : 1; this.rnd.pic.banks = S.preset !== 'low';
     this.world.closeRadius = Math.round(clampN(S.draw * 0.46, 80, 135));
     U.uFadeClose.value = this.world.closeRadius;
     this.tod.speed = (1 / 600) * S.timeSpeed;
@@ -522,7 +522,11 @@ class Game {
     // what the eye and the air make of the picture (gfx/occlusion.js)
     { const A = this.rnd.pic.air, T = this.tod, up = T.sunDir.y, ov = this.weather.overcast; A.day = (1 - T.night * 0.55) * (1 - (this.interiors.indoorK || 0) * 0.8); A.sun.copy(T.sunDir); A.glow.copy(T.pal.glow).multiplyScalar(0.55 * (1 - T.night) * (1 - ov)); A.haze = up > -0.1 && ov < 0.95 ? (0.0011 + 0.0016 * Math.max(0, 1 - Math.abs(up) * 2.2)) * (1 - (this.interiors.indoorK || 0)) : 0; if (A.haze < 1e-4) A.haze = 0;
       // the air itself: over a street's length it takes colour out of things and puts its own in
-      const L = this.lighting, ik = this.interiors.indoorK || 0; A.tint.copy(L.fogColor).lerp(this.sky.uniforms.uHorizon.value, 0.5 * (1 - T.night)); A.thick = (0.00085 + 0.0005 * ov + 0.0012 * this.weather.mist) * (1 - ik) * (1 - 0.25 * T.night); A.ground = this.around.at.y; A.key.copy(L.shadows.dir); A.lampV = T.night * (0.0004 + 0.0011 * Math.min(1, Math.max(ov * 0.5, U.uRain.value, this.weather.mist))) * (1 - ik); A.sunV = up > 0.03 && up < 0.75 ? 0.0007 * Math.min(1, (up - 0.03) * 12) * (1 - smoothstep(0.35, 0.75, up)) * (1 - ov) * (1 + 2 * this.weather.mist) * (1 - ik) : 0; A.sunC.copy(L.sun.color).multiplyScalar(L.sun.intensity);
+      const L = this.lighting, ik = this.interiors.indoorK || 0; A.tint.copy(L.fogColor).lerp(this.sky.uniforms.uHorizon.value, 0.5 * (1 - T.night)); A.thick = (0.00085 + 0.0005 * ov + 0.0012 * this.weather.mist) * (1 - ik) * (1 - 0.25 * T.night); A.ground = this.around.at.y; A.key.copy(L.shadows.dir); A.lampV = T.night * (0.0004 + 0.0011 * Math.min(1, Math.max(ov * 0.5, U.uRain.value, this.weather.mist))) * (1 - ik); A.sunV = up > 0.03 && up < 0.75 ? 0.0007 * Math.min(1, (up - 0.03) * 12) * (1 - smoothstep(0.35, 0.75, up)) * (1 - ov) * (1 + 2 * this.weather.mist + 1.2 * this.weather.fog) * (1 - ik) : 0; A.sunC.copy(L.sun.color).multiplyScalar(L.sun.intensity);
+      // thin fog: thicker by the water, among trees and on low ground than between the houses of the centre
+      const W = this.weather; if (W.fog > 0.005 && ik < 1) { if ((this.fogT = (this.fogT || 0) - dt) <= 0 || warm) { const p = this.camera.position, C = this.city; this.fogT = 0.7; this.fogAt = 0.72 + 0.4 * Math.max(0, 1 - Math.max(0, C.waterSD(p.x, p.z)) / 110) + (C.parkAt && C.parkAt(p.x, p.z) ? 0.28 : 0); }
+        this.fogK = warm || !this.fogK ? this.fogAt : this.fogK + (this.fogAt - this.fogK) * (1 - Math.exp(-dt / 5)); A.fog = W.fog * this.fogK * (1 - ik); } else { A.fog = 0; this.fogK = 0; this.fogT = 0; }
+      { const n = T.night, d = 1 - n; A.fogC.setRGB(Math.max(A.tint.r, 0.11 * d + 0.021 * n), Math.max(A.tint.g, 0.12 * d + 0.0192 * n), Math.max(A.tint.b, 0.135 * d + 0.0175 * n)); A.fogL = 0.55 * n; } A.drift.x += dt * (0.004 + 0.008 * U.uWind.value); A.drift.y += dt * 0.0035; if (A.drift.x > 4096) A.drift.x = 0;
       A.keyK = up > 0.02 && L.sun.intensity > 0.2 ? 0.85 * (1 - ik) : 0; }
     // environment map for glossy surfaces, refreshed when the sky has visibly changed
     this.envT += dt; this.envCheck = (this.envCheck || 0) + dt;

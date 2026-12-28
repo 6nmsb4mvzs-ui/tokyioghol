@@ -76,7 +76,7 @@ const BLUR = /* glsl */`
 
 const JOIN = /* glsl */`
   precision highp float; varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tEye; uniform vec2 uAO; uniform float uK; uniform float uDay;
-  uniform vec3 uGlow; uniform vec3 uSunV; uniform float uHaze; uniform vec3 uAir; uniform vec4 uAirK; uniform vec3 uUpV; uniform float uEdge; uniform ivec2 uFull; uniform sampler2D tVol; uniform vec3 uVolN;
+  uniform vec3 uGlow; uniform vec3 uSunV; uniform float uHaze; uniform vec3 uAir; uniform vec4 uAirK; uniform vec3 uUpV; uniform float uEdge; uniform ivec2 uFull; uniform sampler2D tVol; uniform vec3 uVolN; uniform vec3 uMist; uniform vec3 uMistC;
   ${DEPTH}
   float near1( ivec2 t ) { return 1.0 / lin( texelFetch( tDepth, clamp( t, ivec2( 0 ), uFull - 1 ), 0 ).r ); }
   void main() {
@@ -113,9 +113,14 @@ const JOIN = /* glsl */`
       if ( uHaze > 0.0 ) { float a = max( 0.0, dot( v, uSunV ) ); a *= a; a *= a; c.rgb += uGlow * ( a * 0.75 + a * a * a * 0.5 ) * ( 1.0 - exp( - max( 0.0, z - 12.0 ) * uHaze ) ); }
     }
     if ( uVolN.z > 0.0 ) {
-      vec2 h = vUv * uVolN.xy - 0.5, i = floor( h ), f = h - i; vec4 s = vec4( 0.0 ); float zz = min( z, 80.0 );
-      for ( int k = 0; k < 4; k ++ ) { ivec2 o = ivec2( k & 1, k >> 1 ); vec4 t = texelFetch( tVol, clamp( ivec2( i ) + o, ivec2( 0 ), ivec2( uVolN.xy ) - 1 ), 0 ); float q = mix( 1.0 - f.x, f.x, float( o.x ) ) * mix( 1.0 - f.y, f.y, float( o.y ) ) / ( 0.02 + abs( min( t.a, 80.0 ) - zz ) / zz ) + 1e-4; s += vec4( t.rgb * q, q ); }
-      c.rgb += s.rgb / s.a;
+      vec2 h = vUv * uVolN.xy - 0.5, i = floor( h ), f = h - i; vec4 s = vec4( 0.0 ); float zz = min( z, 300.0 ), sw = 0.0;
+      for ( int k = 0; k < 4; k ++ ) { ivec2 o = ivec2( k & 1, k >> 1 ); ivec2 u = clamp( ivec2( i ) + o, ivec2( 0 ), ivec2( uVolN.xy ) - 1 ); float there = min( lin( texelFetch( tDepth, min( u * 4 + 2, uFull - 1 ), 0 ).r ), 300.0 ), q = mix( 1.0 - f.x, f.x, float( o.x ) ) * mix( 1.0 - f.y, f.y, float( o.y ) ) / ( 0.02 + abs( there - zz ) / zz ) + 1e-4; s += texelFetch( tVol, u, 0 ) * q; sw += q; }
+      s /= sw; c.rgb = c.rgb * s.a + s.rgb;
+    }
+    // the fog where the picture is made with less: one even layer
+    if ( uMist.x > 0.0 ) {
+      vec3 v = vec3( ( vUv * 2.0 - 1.0 + uProj.zw ) * uProj.xy, - 1.0 ); float k = length( v ), d = max( 0.0, min( z * k, 210.0 ) - 6.0 ), y = d * dot( v / k, uUpV ) * uMist.y;
+      c.rgb = mix( c.rgb, uMistC, 1.0 - exp( - d * uMist.x * uMist.z * min( abs( y ) > 1e-3 ? ( 1.0 - exp( - y ) ) / y : 1.0, 4.0 ) ) );
     }
     if ( uDay > 0.0 ) {
       float e = mix( 1.0, texture2D( tEye, vec2( 0.5 ) ).r, uDay ), l = max( dot( c.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-5 );
@@ -124,35 +129,47 @@ const JOIN = /* glsl */`
     gl_FragColor = vec4( c.rgb, 1.0 );
   }`;
 
-// light one can see in the air: sunlight between the houses while it comes in low, and the glow around
-// lamps and signs at night, more of it in rain and mist (a sixteenth of the picture's points, then smoothed)
+// light one can see in the air: sunlight between the houses while it comes in low, the glow around
+// lamps and signs at night, more of it in rain and mist, and thin fog that lies on the ground in slowly
+// drifting banks (a sixteenth of the picture's points, then smoothed). rgb: what the air adds, a: what it lets through
 const VOL = /* glsl */`
   precision highp float; uniform ivec2 uFull; uniform mat4 uCamW; uniform vec4 uVol; uniform vec3 uSunC; uniform vec3 uSunD;
   uniform sampler2D uFieldA; uniform sampler2D uFieldB; uniform vec4 uField; uniform vec4 uFieldK; uniform sampler2D uShade; uniform vec4 uRoofR;
+  uniform vec4 uFog; uniform vec3 uFogC; uniform vec2 uDrift;       // how thick, how fast it thins upwards, ground if unknown, light of lamps in it
   ${DEPTH}
+  float hash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+  float cloud( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hash( i ), hash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hash( i + vec2( 0.0, 1.0 ) ), hash( i + 1.0 ), f.x ), f.y ); }
   void main() {
     ivec2 t = min( ivec2( gl_FragCoord.xy ) * 4 + 2, uFull - 1 ); float z = lin( texelFetch( tDepth, t, 0 ).r );
-    vec3 v = vec3( ( ( vec2( t ) + 0.5 ) / vec2( uFull ) * 2.0 - 1.0 + uProj.zw ) * uProj.xy, - 1.0 ); float k = length( v ), len = min( z * k, uVol.z ); vec3 d = mat3( uCamW ) * ( v / k ), o = uCamW[ 3 ].xyz, sum = vec3( 0.0 );
+    vec3 v = vec3( ( ( vec2( t ) + 0.5 ) / vec2( uFull ) * 2.0 - 1.0 + uProj.zw ) * uProj.xy, - 1.0 ); float k = length( v ), len = min( z * k, uFog.x > 0.0 ? 210.0 : uVol.z ); vec3 d = mat3( uCamW ) * ( v / k ), o = uCamW[ 3 ].xyz, sum = vec3( 0.0 ), fog = vec3( 0.0 ); float clear = 1.0; int n = uFog.x > 0.0 ? 18 : 12;
     float turn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), sun = 0.0;
-    for ( int i = 0; i < 12; i ++ ) {
-      float s = ( float( i ) + turn ) / 12.0; vec3 p = o + d * ( len * s * s ); float w = 2.0 * s * len / 12.0;
-      if ( uVol.x > 0.0 ) {
+    for ( int i = 0; i < n; i ++ ) {
+      float s = ( float( i ) + turn ) / float( n ), far_ = len * s * s; vec3 p = o + d * far_, lamp = vec3( 0.0 ); float w = 2.0 * s * len / float( n ), up = p.y - uFog.z;
+      if ( uVol.x > 0.0 || uFog.x > 0.0 ) {
         vec2 u = ( p.xz - uField.xy ) * uField.z; if ( u.x > 0.01 && u.x < 0.99 && u.y > 0.01 && u.y < 0.99 ) {
           vec2 g = vec2( u.x, u.y * 0.25 ); float h = p.y - uFieldK.x - texture2D( uFieldB, g ).w, l = clamp( h < 5.0 ? ( h - 1.2 ) / 3.8 : h < 13.0 ? 1.0 + ( h - 5.0 ) / 8.0 : 2.0 + ( h - 13.0 ) / 17.0, 0.0, 3.0 ), j = min( floor( l ), 2.0 );
-          g.y += j * 0.25; sum += mix( texture2D( uFieldA, g ).rgb, texture2D( uFieldA, g + vec2( 0.0, 0.25 ) ).rgb, l - j ) * ( w * exp( - max( 0.0, h - 14.0 ) * 0.06 ) ); }
+          g.y += j * 0.25; lamp = mix( texture2D( uFieldA, g ).rgb, texture2D( uFieldA, g + vec2( 0.0, 0.25 ) ).rgb, l - j ) * exp( - max( 0.0, h - 14.0 ) * 0.06 ); up = h; if ( far_ < uVol.z ) sum += lamp * w; }
       }
       if ( uVol.y > 0.0 ) { vec2 u = ( p.xz - uRoofR.xy ) * uRoofR.z; sun += w * ( u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0 ? smoothstep( - 1.2, 1.2, p.y - uRoofR.w - texture2D( uShade, u ).r ) : 1.0 ); }
+      if ( uFog.x > 0.0 ) {
+        float bank = cloud( p.xz * 0.017 + uDrift + vec2( p.y * 0.03, 0.0 ) ) * 0.65 + cloud( p.xz * 0.061 - uDrift * 1.7 + vec2( 0.0, p.y * 0.09 ) ) * 0.35;
+        float thick = uFog.x * exp( - max( up, 0.0 ) * uFog.y ) * ( 0.3 + 1.5 * smoothstep( 0.28, 0.72, bank ) ) * smoothstep( - 4.0, - 1.0, up ) * smoothstep( 1.5, 14.0, far_ ), q = exp( - thick * w );
+        lamp = mix( lamp, vec3( dot( lamp, vec3( 0.3, 0.59, 0.11 ) ) ), 0.35 ) * uFog.w; lamp /= 1.0 + 2.2 * max( lamp.r, max( lamp.g, lamp.b ) );
+        fog += clear * ( 1.0 - q ) * ( uFogC + lamp ); clear *= q;
+      }
     }
     // (much more light goes on in its own direction than to the side)
     sum = mix( sum, vec3( dot( sum, vec3( 0.3, 0.59, 0.11 ) ) ), 0.45 );
     float a = max( 0.0, dot( d, uSunD ) ); a = 0.16 + 0.5 * a * a + 1.5 * pow( a, 9.0 );
-    sum = sum * uVol.x; sum /= 1.0 + 3.4 * max( sum.r, max( sum.g, sum.b ) ); gl_FragColor = vec4( sum + uSunC * ( sun * uVol.y * a ), z );
+    sum = sum * uVol.x; sum /= 1.0 + 3.4 * max( sum.r, max( sum.g, sum.b ) ); gl_FragColor = vec4( sum + uSunC * ( sun * uVol.y * a ) + fog, clear );
   }`;
 const SOFT = /* glsl */`
-  precision highp float; uniform sampler2D tVol;
-  void main() { ivec2 t = ivec2( gl_FragCoord.xy ), n = textureSize( tVol, 0 ) - 1; vec4 c = texelFetch( tVol, t, 0 ), s = vec4( 0.0 );
-    for ( int j = - 2; j <= 2; j ++ ) for ( int i = - 2; i <= 2; i ++ ) { if ( abs( i * j ) == 4 ) continue; vec4 q = texelFetch( tVol, clamp( t + ivec2( i, j ), ivec2( 0 ), n ), 0 ); float w = 1.0 / ( 0.05 + abs( min( q.a, 80.0 ) - min( c.a, 80.0 ) ) / min( c.a, 80.0 ) ); s += vec4( q.rgb * w, w ); }
-    gl_FragColor = vec4( s.rgb / s.a, c.a ); }`;
+  precision highp float; uniform sampler2D tVol; uniform ivec2 uFull;
+  ${DEPTH}
+  float deep( ivec2 t ) { return min( lin( texelFetch( tDepth, min( t * 4 + 2, uFull - 1 ), 0 ).r ), 300.0 ); }
+  void main() { ivec2 t = ivec2( gl_FragCoord.xy ), n = textureSize( tVol, 0 ) - 1; float z = deep( t ), sw = 0.0; vec4 s = vec4( 0.0 );
+    for ( int j = - 2; j <= 2; j ++ ) for ( int i = - 2; i <= 2; i ++ ) { if ( abs( i * j ) == 4 ) continue; ivec2 u = clamp( t + ivec2( i, j ), ivec2( 0 ), n ); float w = 1.0 / ( 0.05 + abs( deep( u ) - z ) / z ); s += texelFetch( tVol, u, 0 ) * w; sw += w; }
+    gl_FragColor = s / sw; }`;
 
 // how much the shade is to be lifted, following the picture with a little delay (one single point)
 const EYE = /* glsl */`
@@ -172,6 +189,7 @@ const mat = (frag, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexS
 const small = (n = 4, format = THREE.RGFormat) => { const t = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, format, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); t.texture.generateMipmaps = false; return t; };
 
 const _v = new THREE.Vector3();
+const FOGGY = 0.0098, THIN = 1 / 11;            // the thickest fog: per metre at the ground, and how it thins out upwards
 
 export class ScenePicture {
   constructor(w, h) {
@@ -183,11 +201,11 @@ export class ScenePicture {
     this.blur = mat(BLUR, { tAO: { value: null }, uDir: { value: new THREE.Vector2() } });
     this.join = mat(JOIN, { ...D, tScene: { value: this.rt.texture }, tAO: { value: this.a.texture }, uAO: { value: new THREE.Vector2() }, uK: { value: 0 }, tEye: { value: null }, uDay: { value: 0 }, uGlow: { value: new THREE.Color() }, uSunV: { value: new THREE.Vector3() }, uHaze: { value: 0 }, uAir: { value: new THREE.Color() }, uAirK: { value: new THREE.Vector4() }, uUpV: { value: new THREE.Vector3() }, uEdge: { value: 0.2 }, uFull: { value: new THREE.Vector2() } });
     this.va = small(4, THREE.RGBAFormat); this.vb = small(4, THREE.RGBAFormat); this.volume = true;
-    this.vol = mat(VOL, { ...D, uFull: { value: new THREE.Vector2() }, uCamW: { value: new THREE.Matrix4() }, uVol: { value: new THREE.Vector4(0, 0, 70, 0) }, uSunC: { value: new THREE.Color() }, uSunD: { value: new THREE.Vector3() }, uFieldA: LIGHT.uFieldA, uFieldB: LIGHT.uFieldB, uField: LIGHT.uField, uFieldK: LIGHT.uFieldK, uShade: LIGHT.uShade, uRoofR: LIGHT.uRoofR });
-    this.soft = mat(SOFT, { tVol: { value: this.va.texture } }); Object.assign(this.join.uniforms, { tVol: { value: this.vb.texture }, uVolN: { value: new THREE.Vector3() } });
+    this.vol = mat(VOL, { ...D, uFull: { value: new THREE.Vector2() }, uCamW: { value: new THREE.Matrix4() }, uVol: { value: new THREE.Vector4(0, 0, 70, 0) }, uSunC: { value: new THREE.Color() }, uSunD: { value: new THREE.Vector3() }, uFieldA: LIGHT.uFieldA, uFieldB: LIGHT.uFieldB, uField: LIGHT.uField, uFieldK: LIGHT.uFieldK, uShade: LIGHT.uShade, uRoofR: LIGHT.uRoofR, uFog: { value: new THREE.Vector4() }, uFogC: { value: new THREE.Color() }, uDrift: { value: new THREE.Vector2() } });
+    this.soft = mat(SOFT, { ...D, uFull: this.vol.uniforms.uFull, tVol: { value: this.va.texture } }); Object.assign(this.join.uniforms, { tVol: { value: this.vb.texture }, uVolN: { value: new THREE.Vector3() }, uMist: { value: new THREE.Vector3() }, uMistC: { value: this.vol.uniforms.uFogC.value } }); this.banks = true;
     this.eye = mat(EYE, { tScene: { value: this.rt.texture }, tEye: { value: null }, uStep: { value: 1 } });
     // the air and the eye of this frame (main.js): how much of it is day, towards the sun, its glow, haze per metre
-    this.air = { day: 0, sun: new THREE.Vector3(0, 1, 0), glow: new THREE.Color(), haze: 0, tint: new THREE.Color(), thick: 0, from: 25, fall: 1 / 60, ground: 0, key: new THREE.Vector3(0, 1, 0), keyK: 0, lampV: 0, sunV: 0, sunC: new THREE.Color() }; this.edge = 0.2;
+    this.air = { day: 0, sun: new THREE.Vector3(0, 1, 0), glow: new THREE.Color(), haze: 0, tint: new THREE.Color(), thick: 0, from: 25, fall: 1 / 60, ground: 0, key: new THREE.Vector3(0, 1, 0), keyK: 0, lampV: 0, sunV: 0, sunC: new THREE.Color(), fog: 0, fogL: 0, fogC: new THREE.Color(), drift: new THREE.Vector2() }; this.edge = 0.2;
     this.setSize(w, h);
   }
   setSize(w, h) {
@@ -207,8 +225,10 @@ export class ScenePicture {
       const B = this.blur.uniforms; B.tAO.value = this.a.texture; B.uDir.value.set(1 / this.w, 0); this.pass(r, this.blur, this.b);
       B.tAO.value = this.b.texture; B.uDir.value.set(0, 1 / this.h); this.pass(r, this.blur, this.a);
     }
-    const seen = this.on && this.volume && !own && LIGHT.uField.value.w > 0 && (A.lampV > 0 || A.sunV > 0); J.uVolN.value.z = seen ? 1 : 0;
-    if (seen) { const V = this.vol.uniforms; V.uCamW.value.copy(cam.matrixWorld); V.uVol.value.set(A.lampV, A.sunV, 70, 0); V.uSunC.value.copy(A.sunC); V.uSunD.value.copy(A.sun); this.pass(r, this.vol, this.va); this.pass(r, this.soft, this.vb); }
+    const fog = own || A.fog < 0.01 ? 0 : A.fog * FOGGY, banks = fog > 0 && this.banks, seen = this.volume && !own && LIGHT.uField.value.w > 0 && (banks || (this.on && (A.lampV > 0 || A.sunV > 0))); J.uVolN.value.z = seen ? 1 : 0;
+    J.uMist.value.set(seen && banks ? 0 : fog * 1.4, THIN, Math.exp(-Math.max(0, cam.matrixWorld.elements[13] - A.ground) * THIN));
+    J.uMistC.value.copy(A.fogC);
+    if (seen) { const V = this.vol.uniforms; V.uCamW.value.copy(cam.matrixWorld); V.uVol.value.set(this.on ? A.lampV : 0, this.on ? A.sunV : 0, 70, 0); V.uFog.value.set(banks ? fog : 0, THIN, A.ground, A.fogL); V.uDrift.value.copy(A.drift); V.uSunC.value.copy(A.sunC); V.uSunD.value.copy(A.sun); this.pass(r, this.vol, this.va); this.pass(r, this.soft, this.vb); }
     J.uDay.value = own ? 0 : A.day; J.uHaze.value = own ? 0 : A.haze; J.uEdge.value = this.on ? this.edge : 0;
     J.uSunV.value.copy(A.sun).transformDirection(cam.matrixWorldInverse); J.uGlow.value.copy(A.glow); J.uUpV.value.set(0, 1, 0).transformDirection(cam.matrixWorldInverse); J.uAir.value.copy(A.tint);
     J.uAirK.value.set(own ? 0 : A.thick, A.from, A.fall, Math.exp(-Math.max(0, cam.matrixWorld.elements[13] - A.ground - 10) * A.fall));

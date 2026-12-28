@@ -7,7 +7,8 @@ apartment corridors and stairwells, elevated and ground-level stations, a river
 and canals lined with cherry trees, big parks, shrines, beaches,
 promenades, quays and a container port. An hour takes ten minutes, the sun follows
 the date, and the weather is as sunny and as wet as in the real Tokyo, month by month (after the
-figures of the Japan Meteorological Agency); it can stay the same for days.
+figures of the Japan Meteorological Agency); it can stay the same for days. Some mornings
+and evenings, and after rain, a little fog lies over the streets.
 
 The picture leans on the games of that time: nights in olive and brown with small yellow lamps, back alleys full of
 paint and litter, people with layered hair and painted shade in their faces.
