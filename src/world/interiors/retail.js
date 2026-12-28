@@ -6,6 +6,7 @@
 // Order on the floor: the way in stays free, the till goes to the back (or by the door where
 // people only pass through), the remembered thing gets its place, then the fitting rooms, the
 // walls, the window, and islands with walkways between them in what is left.
+import { PRINT, cell } from '../../gfx/prints.js';
 import { L } from '../../gfx/textures.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
 import { writeWord } from '../../gfx/glyphs.js';
@@ -180,12 +181,14 @@ function hero(ib, C, x, y, z, s = 1) {
 }
 // a phone on a stand, a tablet or an open laptop
 function device(ib, x, y, z, k) {
-  const mb = ib.mb, scr = ib.rng.pick(['#5a8af0', '#e87a5a', '#3ac0a0', '#a06ae8', '#f0c050']);
-  const lean = (w, h, yy, zz, dz) => { ib.m(L.METAL, 0, F_GLASS).hex('#c8c8cc'); mb.softBox(x - w / 2, yy, zz - 0.008, x + w / 2, yy + 0.008, zz + 0.0, 0.003, 63, 1, 1); ib.m(L.PAINT).hex('#141416'); mb.quad(x - w / 2, yy, zz + 0.002, x + w / 2, yy, zz + 0.002, x + w / 2, yy + h, zz - dz, x - w / 2, yy + h, zz - dz); ib.m(L.METAL).hex('#b8b8bc'); mb.quad(x + w / 2, yy, zz - 0.004, x - w / 2, yy, zz - 0.004, x - w / 2, yy + h, zz - dz - 0.006, x + w / 2, yy + h, zz - dz - 0.006); ib.m(L.WHITE, 1.0, F_ALWAYS).hex(scr); const e = 0.006, f = (q) => zz + 0.003 - dz * q; mb.quad(x - w / 2 + e, yy + e, f(e / h), x + w / 2 - e, yy + e, f(e / h), x + w / 2 - e, yy + h - e, f(1 - e / h), x - w / 2 + e, yy + h - e, f(1 - e / h)); };
+  const mb = ib.mb;
+  const lean = (w, h, yy, zz, dz) => { ib.m(L.METAL, 0, F_GLASS).hex('#c8c8cc'); mb.softBox(x - w / 2, yy, zz - 0.008, x + w / 2, yy + 0.008, zz + 0.0, 0.003, 63, 1, 1); ib.m(L.PAINT).hex('#141416'); mb.quad(x - w / 2, yy, zz + 0.002, x + w / 2, yy, zz + 0.002, x + w / 2, yy + h, zz - dz, x - w / 2, yy + h, zz - dz); ib.m(L.METAL).hex('#b8b8bc'); mb.quad(x + w / 2, yy, zz - 0.004, x - w / 2, yy, zz - 0.004, x - w / 2, yy + h, zz - dz - 0.006, x + w / 2, yy + h, zz - dz - 0.006); const tall = h > w, [u0, v0, u1, v1] = cell('scr', tall ? 6 : ib.rng.pick([0, 2, 3, 7, 7])), um = (u0 + u1) / 2, uh = tall ? (u1 - u0) * 0.24 : (u1 - u0) / 2; ib.m(L[PRINT.scr.name], 0.8, F_ALWAYS).hex('#ffffff'); const e = 0.006, f = (q) => zz + 0.003 - dz * q; mb.quad(x - w / 2 + e, yy + e, f(e / h), x + w / 2 - e, yy + e, f(e / h), x + w / 2 - e, yy + h - e, f(1 - e / h), x - w / 2 + e, yy + h - e, f(1 - e / h), um - uh, v0, um + uh, v1); };
   if (k === 0) { ib.m(L.METAL, 0, F_GLASS).hex('#d8d8dc'); mb.softBox(x - 0.155, y, z - 0.02, x + 0.155, y + 0.012, z + 0.2, 0.004, 31, 1, 1); ib.m(L.PAINT).hex('#26262a'); mb.quad(x - 0.13, y + 0.0125, z + 0.1, x + 0.13, y + 0.0125, z + 0.1, x + 0.13, y + 0.0125, z + 0.01, x - 0.13, y + 0.0125, z + 0.01); lean(0.31, 0.2, y + 0.012, z - 0.016, 0.06); }
   else { ib.m(L.METAL, 0, F_GLASS).hex('#e0e0e2'); mb.lathe(x, y, z, [[0.045, 0], [0.045, 0.006], [0.01, 0.012], [0.008, 0.06]], 12); if (k === 1) lean(0.074, 0.15, y + 0.03, z + 0.03, 0.05); else lean(0.2, 0.26, y + 0.02, z + 0.04, 0.09); }
 }
 
+// which printed sheets the packets on the hooks come from, by what the shop sells
+const HOOKS = { tech: ['tech', 'tech', 'box'], audio: ['tech', 'disc'], toy: ['tech', 'bag', 'tech'], fig: ['tech', 'mag'], game: ['tech', 'disc'], sweets: ['bag'], snack: ['bag'], food: ['bag'], drug: ['box', 'care'], cosm: ['care'], pet: ['bag'], paper: ['book', 'box'], home: ['box', 'care'], home2: ['box'], kitchen: ['box'], tackle: ['box', 'tech'], street: ['disc', 'tech'], mix: ['tech', 'bag', 'box', 'care'], mixed: ['tech', 'bag', 'box', 'care'] };
 // ================================================================ along the walls
 // name: { w, d, h (0: hangs on the wall), f(ib, x, z, a, C, w, k) }, back at z = 0
 const hh = (C, m = 2.1) => Math.min(m, C.H - 0.35);
@@ -286,19 +289,19 @@ const WALL = {
     p.solid(-w / 2, 0, 0, w / 2, 0.12 + m * 0.36, 0.35); p.take(-w / 2, 0, w / 2, 0.36); p.item(0, 1.2, 0.7, { label: 'Look at the sneakers', text: say(C, 'Every pair in its own clear box with a certificate and a price in six figures.'), r: 1.1 }); p.end();
   } },
   peg: { w: 1.5, d: 0.3, f(ib, x, z, a, C, w, k) {
-    const p = ib.at(x, z, a), rng = ib.rng, top = hh(C, 2.25), mb = ib.mb;
+    const PEG = C.mode === 'manga' || C.mode === 'figures' ? HOOKS.fig : HOOKS[C.stock] || HOOKS.mixed; const p = ib.at(x, z, a), rng = ib.rng, top = hh(C, 2.25), mb = ib.mb;
     ib.m(L.PAINT).hex(C.dark ? '#3a3a3e' : '#ece8de'); mb.softBox(-w / 2 + 0.02, 0.5, 0, w / 2 - 0.02, top, 0.02, 0.008, 31, 1, 1);
     // a low shelf under it, then hooks in rows with packs on them
     ib.m(C.woodL).hex(C.shelf); mb.softBox(-w / 2 + 0.02, 0.44, 0, w / 2 - 0.02, 0.47, 0.3, 0.008, 63, 1, 1); mb.box(-w / 2 + 0.03, 0, 0, w / 2 - 0.03, 0.07, 0.26, { sides: 15 }); W.stock(ib, C.wearShop ? 'street' : C.stock, -w / 2 + 0.05, w / 2 - 0.05, 0.07, 0.27, 0.36);
     for (let y = 0.62; y < top - 0.2; y += 0.34) {
       let xx = -w / 2 + 0.12;
       while (xx < w / 2 - 0.1) {
-        const c = rng.pick(W.BRIGHT), c2 = rng.pick(['#f4f2ea', '#26282c', ...W.BRIGHT]), n = rng.int(1, 3), ph = rng.range(0.16, 0.26), pw = rng.range(0.09, 0.14), kd = C.wearShop ? rng.int(0, 1) : 2;
+        const c = rng.pick(W.BRIGHT), c2 = rng.pick(['#f4f2ea', '#26282c', ...W.BRIGHT]), n = rng.int(1, 3), ph = rng.range(0.16, 0.26), pw = rng.range(0.09, 0.14), kd = C.wearShop ? rng.int(0, 1) : 2, sh = rng.int(0, PEG.length - 1), pk = rng.int(0, 15);
         for (let i = 0; i < n && xx < w / 2 - 0.1; i++, xx += pw + 0.035) {
           ib.m(L.METAL).hex('#c8c8c4'); mb.rod(xx, y + ph + 0.02, 0.02, xx, y + ph + 0.028, 0.16, 0.004, 0.004, 4);
           if (kd === 0) W.cap(ib, xx + 0.03, y + ph - 0.09, 0.1, c);
           else if (kd === 1) { ib.m(L.I_LEATHER).hex(c); mb.pad(xx - 0.045, y + 0.02, 0.06, xx + 0.045, y + ph, 0.13, 0.03, { k: 1 }); }
-          else { ib.m(L.PAINT).hex(c2); mb.softBox(xx - pw / 2, y, 0.1, xx + pw / 2, y + ph, 0.112, 0.004, 31, 1, 1); ib.m(L.PAINT, 0, F_GLASS).hex(c); mb.pad(xx - pw * 0.36, y + ph * 0.12, 0.108, xx + pw * 0.36, y + ph * 0.66, 0.145, 0.014, { k: 1, bottom: false }); }
+          else if (PEG[sh] === 'bag') { mb.half = true; W.pouch(ib, xx, y, 0.105, pw, ph, c, c2, { k: pk, fat: 0.13 }); mb.half = false; } else { ib.m(L.PAINT).hex(c2); mb.box(xx - pw / 2, y, 0.098, xx + pw / 2, y + ph, 0.103, { sides: 10, bottom: true }); ib.m(L[PRINT[PEG[sh]].name]).hex('#ffffff'); mb.quad(xx - pw / 2, y, 0.1035, xx + pw / 2, y, 0.1035, xx + pw / 2, y + ph, 0.1035, xx - pw / 2, y + ph, 0.1035, ...cell(PEG[sh], pk)); if (PEG[sh] === 'tech') { ib.gl.mat(0).hex('#f0f6f8').alpha(0.16); ib.gl.pad(xx - pw * 0.36, y + ph * 0.1, 0.104, xx + pw * 0.36, y + ph * 0.6, 0.135, 0.014, { k: 1, bottom: false }); } }
         }
         xx += 0.03; if (kd === 0) xx += 0.08;
       }
@@ -320,7 +323,7 @@ const WALL = {
   niche: { w: 1.4, d: 0.34, f(ib, x, z, a, C, w) {
     const p = ib.at(x, z, a), top = hh(C, 2.25), t = 0.08, cols = 2, rows = C.hero === 'jewel' || C.hero === 'watch' ? 3 : 2, y0 = 0.62, s = (w - t) / cols, v = (top - y0 - t) / rows, col = C.panel, ly = C.panelL;
     ib.m(ly).hex(col); ib.mb.softBox(-w / 2, 0, 0, w / 2, y0, 0.3, 0.012, 63, 1, 1); for (let i = 0; i <= cols; i++) ib.mb.softBox(-w / 2 + i * s, y0, 0, -w / 2 + i * s + t, top, 0.3, 0.01, 63, 1, 1); for (let j = 0; j <= rows; j++) ib.mb.softBox(-w / 2, y0 + j * v, 0, w / 2, y0 + j * v + t, 0.302, 0.01, 63, 1, 1);
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const x0 = -w / 2 + i * s + t, x1 = x0 + s - t, yy = y0 + j * v + t; glowQ(ib, C.nicheGlow, 0.85, x0, yy, x1, yy + v - t, 0.01); ib.m(L.WHITE, 2, F_ALWAYS).hex(C.light); ib.mb.box(x0 + 0.03, yy + v - t - 0.006, 0.12, x1 - 0.03, yy + v - t, 0.15, { sides: 0, top: false, bottom: true }); if (C.hero === 'jewel' || C.hero === 'watch') { for (const e of [-0.13, 0.13]) hero(ib, C, (x0 + x1) / 2 + e, yy, 0.15); } else hero(ib, C, (x0 + x1) / 2, yy, 0.16); }
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const x0 = -w / 2 + i * s + t, x1 = x0 + s - t, yy = y0 + j * v + t; glowQ(ib, C.nicheGlow, 0.22, x0, yy, x1, yy + v - t, 0.01); ib.m(L.WHITE, 2, F_ALWAYS).hex(C.light); ib.mb.box(x0 + 0.03, yy + v - t - 0.006, 0.12, x1 - 0.03, yy + v - t, 0.15, { sides: 0, top: false, bottom: true }); if (C.hero === 'jewel' || C.hero === 'watch') { for (const e of [-0.13, 0.13]) hero(ib, C, (x0 + x1) / 2 + e, yy, 0.15); } else hero(ib, C, (x0 + x1) / 2, yy, 0.16); }
     p.solid(-w / 2, 0, 0, w / 2, top, 0.3); p.take(-w / 2, 0, w / 2, 0.32); p.light(0, 1.5, 0.55, C.light, 0.35, 2.2, { grp: 'lamp' }); p.item(0, 1.3, 0.65, { label: 'Look closer', text: say(C, pick(ib, ['One object to a niche, lit from above like something in a museum.', 'There is no price on it, which tells you the price.'])), r: 1.0 }); p.end();
   } },
   ebony: { w: 1.4, d: 0.46, f(ib, x, z, a, C, w, k) {
@@ -384,7 +387,7 @@ const WALL = {
     W.shelves(ib, x, z, a, w, h, 0.32, { col: C.oak, layer: L.WOOD, rows: Math.round(h / 0.33), base: 0.08, text: k % 2 ? pick(ib, ['Spines in alphabetical order, more or less. Somebody has hidden their favourite behind the dictionaries.', 'You tilt your head to read the titles until your neck hurts.']) : say(C, 'You take one down and read the first page standing up. Nobody minds.'), label: 'Browse the books',
       fill: (y, gap, row, x0, x1, d) => {
         if ((row + k) % 3 === 0) { W.spines(ib, x0 + 0.005, x1 - 0.15, y, d - 0.05, gap - 0.05, rng); W.cover(ib, x1 - 0.08, y, d - 0.05, 0.13, Math.min(0.2, gap - 0.03), rng, 0.04); }
-        else { ib.m(L.I_BOOKS).hex('#ffffff'); const b = (row + k) & 3, v = [0, 0.25, 0.5, 0.75][b]; ib.mb.quad(x0 + 0.004, y, d - 0.07, x1 - 0.004, y, d - 0.07, x1 - 0.004, y + Math.min(0.28, gap - 0.035), d - 0.07, x0 + 0.004, y + Math.min(0.28, gap - 0.035), d - 0.07, u + row, v + 0.01, u + row + w, v + 0.24); ib.m(L.PAINT).hex('#e8dfc8'); ib.mb.quad(x0 + 0.004, y + Math.min(0.28, gap - 0.035), d - 0.07, x1 - 0.004, y + Math.min(0.28, gap - 0.035), d - 0.07, x1 - 0.004, y + Math.min(0.28, gap - 0.035), 0.05, x0 + 0.004, y + Math.min(0.28, gap - 0.035), 0.05); }
+        else W.spines(ib, x0 + 0.005, x1 - 0.004, y, d - 0.05, Math.min(0.26, gap - 0.04), rng, (row + k) % 3 === 1 ? { run: rng.int(9, 17) } : {});
       } }).end();
   } },
   plush: { w: 1.4, d: 0.42, f(ib, x, z, a, C, w, k) { W.shelves(ib, x, z, a, w, hh(C, 2.1), 0.42, { col: C.shelf, layer: C.woodL, rows: 5, base: 0.12, lit: C.light, label: 'Squeeze one', text: say(C, pick(ib, ['It squeaks. The one next to it looks jealous.', 'Forty identical faces and still you find the one that looks at you.'])), fill: (y, gap, row, x0, x1, d) => { const s = Math.min(0.25, gap / 1.3), n = Math.floor((x1 - x0) / (s * 0.74)); const c = pick(ib, ['#f2d48a', '#e8b0b8', '#a8c8e8', '#f4f0e6', '#b08a62', '#b8d8a8']); for (let i = 0; i < n; i++) W.plush(ib, x0 + (i + 0.5) * (x1 - x0) / n, y, d * 0.55, s, ib.rng, i % 5 < 3 ? c : null); } }).end(); } },
@@ -415,7 +418,7 @@ const WALL = {
   cosm: { w: 1.4, d: 0.42, f(ib, x, z, a, C, w, k) {
     const acc = C.look.accent || '#c83a5a', top = hh(C, 2.0);
     W.shelves(ib, x, z, a, w, Math.min(1.72, top), 0.4, { col: '#ffffff', rows: 5, base: 0.35, kind: 'cosm', lit: '#fff8f4', back: '#fdf6f4', backGlow: 0.5, label: 'Try a tester', text: k % 2 ? pick(ib, ['The back of your hand now has five shades of pink on it.', 'It says "glass skin". You look at your reflection in the glass.']) : say(C, 'Testers in a row, each with its little mirror.') }).end();
-    const p = ib.at(x, z, a); if (C.H > 2.25) { ib.m(L.PAINT).hex('#ffffff'); ib.mb.softBox(-w / 2, 1.72, 0, w / 2, Math.min(2.25, C.H - 0.15), 0.4, 0.02, 63, 1, 1); glowQ(ib, k % 2 ? acc : shade(acc, 1.5), 0.8, -w / 2 + 0.03, 1.76, w / 2 - 0.03, Math.min(2.21, C.H - 0.19), 0.402); ib.m(L.WHITE, 0.9, F_ALWAYS).hex('#fff4ee'); const cy = (1.76 + Math.min(2.21, C.H - 0.19)) / 2; if (k % 2) plate(ib.mb, disc2(-0.3, cy, 0.14, 16), 0, 0.404); else text(ib, C.name, 0, cy - 0.05, 0.405, { glow: 0.9, col: lum(acc) > 150 ? '#26262a' : '#ffffff', face: C.sign.face, size: 0.13, maxW: w - 0.2 }); } p.end();
+    const p = ib.at(x, z, a); if (C.H > 2.25) { ib.m(L.PAINT).hex('#ffffff'); ib.mb.softBox(-w / 2, 1.72, 0, w / 2, Math.min(2.25, C.H - 0.15), 0.4, 0.02, 63, 1, 1); glowQ(ib, k % 2 ? acc : shade(acc, 1.5), 0.5, -w / 2 + 0.03, 1.76, w / 2 - 0.03, Math.min(2.21, C.H - 0.19), 0.402); ib.m(L.WHITE, 0.9, F_ALWAYS).hex('#fff4ee'); const cy = (1.76 + Math.min(2.21, C.H - 0.19)) / 2; text(ib, k % 2 ? ['Skincare', 'Make-up', 'Hair care', 'Fragrance'][(k >> 1) & 3] : C.name, 0, cy - 0.05, 0.405, { glow: 0.9, col: lum(acc) > 150 ? '#26262a' : '#ffffff', face: C.sign.face, size: 0.13, maxW: w - 0.2 }); } p.end();
   } },
   glasses: { w: 1.4, d: 0.22, f(ib, x, z, a, C, w, k) {
     const p = ib.at(x, z, a), top = hh(C, 2.1), n = Math.floor((top - 0.85) / 0.19); ib.m(L.PAINT).hex('#ffffff'); ib.mb.softBox(-w / 2, 0.0, 0, w / 2, 0.78, 0.3, 0.014, 63, 1, 1); ib.m(C.woodL).hex(C.shelf); ib.mb.softBox(-w / 2, 0.78, 0, w / 2, top, 0.03, 0.01, 31, 1, 1);
@@ -428,7 +431,7 @@ const WALL = {
   } },
   tins: { w: 1.4, d: 0.36, f(ib, x, z, a, C, w, k) { W.shelves(ib, x, z, a, w, hh(C, 2.05), 0.36, { col: C.oak, layer: L.WOOD, rows: 6, base: 0.14, kind: C.stock === 'incense' ? 'incense' : 'tea', label: 'Look at the tins', text: k % 2 ? 'Uji, Yame, Shizuoka, Sayama. The best one is in the smallest tin.' : say(C, 'Tea by the hundred grams, weighed on brass scales.') }).end(); } },
   sake: { w: 1.4, d: 0.36, f(ib, x, z, a, C, w, k) { W.shelves(ib, x, z, a, w, hh(C, 2.05), 0.36, { col: C.oak, layer: L.WOOD, rows: 4, base: 0.14, kind: 'sake', label: 'Look at the bottles', text: k % 2 ? 'Junmai, ginjō, daiginjō. The labels get plainer as the prices go up.' : say(C, 'Sake from every prefecture, brushed names on thick paper.') }).end(); } },
-  fridge: { w: 1.9, min: 1.3, d: 0.78, f: (ib, x, z, a, C, w) => P.fridgeWall(ib, x, z, a, w, hh(C, 2.05), 0.72, C.mode === 'meat' || C.mode === 'fish' ? { header: '#f4f4f4' } : {}) },
+  fridge: { w: 1.9, min: 1.3, d: 0.78, f: (ib, x, z, a, C, w) => { const fh = hh(C, 2.05), cool = C.mode === 'meat' || C.mode === 'fish', hd = cool ? '#e4eef2' : pick(ib, ['#2a6aa8', '#2a7a5a', '#dfe8ec', '#b8342e']); P.fridgeWall(ib, x, z, a, w, fh, 0.72, { header: hd }); ib.at(x, z, a); text(ib, cool ? 'KEPT COLD' : pick(ib, ['COLD DRINKS', 'TEA  WATER  JUICE', 'ICE COLD', 'COLD DRINKS']), 0, fh - 0.17, 0.724, { glow: lum(hd) < 130 ? 0.8 : 0, col: lum(hd) < 130 ? '#ffffff' : '#24405a', face: 'heavy', size: 0.11, maxW: w - 0.3 }); } },
   vegtiers: { w: 1.5, d: 0.78, f(ib, x, z, a, C, w) { produce(ib, x, z, a, w, 0.76, 3, C); } },
   pots: { w: 1.4, d: 0.38, f(ib, x, z, a, C, w, k) { W.shelves(ib, x, z, a, w, hh(C, 1.9), 0.38, { col: C.oak, layer: L.WOOD, rows: 5, base: 0.14, kind: 'pot', label: 'Look at the pottery', text: k % 2 ? 'Bowls with a thumbprint left in the glaze on purpose.' : say(C, 'Ash glaze, iron glaze, a crackle like ice. You hold one in both hands without meaning to.') }).end(); } },
 };
@@ -515,7 +518,7 @@ const MID = {
   gondolaoak: { w: 1.6, d: 0.8, big: 1, f(ib, x, z, a, C, k) { gondola(ib, x, z, a, C, 1.6, 1.15, C.wearShop || C.mode === 'stack' ? 'wear' : 'home2', { oak: 1, k }); } },
   gondolatall: { w: 1.7, d: 0.88, big: 1, f(ib, x, z, a, C, k) { gondola(ib, x, z, a, C, 1.7, Math.min(1.95, C.H - 0.5), C.stock, { rail: '#ffe000', k, pops: 1 }); } },
   gondolabook: { w: 1.6, d: 0.72, big: 1, f(ib, x, z, a, C, k) {
-    for (const s of [0, PI]) W.shelves(ib, x, z, a + s, 1.6, 1.38, 0.34, { col: C.oak, layer: L.WOOD, rows: 4, base: 0.1, text: s ? false : say(C, 'Paperbacks two deep. The ones people actually want are on the bottom shelf.'), label: 'Browse the books', fill: (y, gap, row, x0, x1, d) => { if (row === 3) for (let xx = x0 + 0.1; xx < x1 - 0.05; xx += 0.17) W.cover(ib, xx, y, d - 0.05, 0.145, Math.min(0.21, gap - 0.02), ib.rng, 0.04); else { ib.m(L.I_BOOKS).hex('#ffffff'); const g = Math.min(0.27, gap - 0.035), v = ((row + k) & 3) * 0.25, u = k + row * 0.7; ib.mb.quad(x0, y, d - 0.05, x1, y, d - 0.05, x1, y + g, d - 0.05, x0, y + g, d - 0.05, u, v + 0.01, u + 1.6, v + 0.24); ib.m(L.PAINT).hex('#e8dfc8'); ib.mb.quad(x0, y + g, d - 0.05, x1, y + g, d - 0.05, x1, y + g, 0.02, x0, y + g, 0.02); } } }).end();
+    for (const s of [0, PI]) W.shelves(ib, x, z, a + s, 1.6, 1.38, 0.34, { col: C.oak, layer: L.WOOD, rows: 4, base: 0.1, text: s ? false : say(C, 'Paperbacks two deep. The ones people actually want are on the bottom shelf.'), label: 'Browse the books', fill: (y, gap, row, x0, x1, d) => { if (row === 3) for (let xx = x0 + 0.1; xx < x1 - 0.05; xx += 0.17) W.cover(ib, xx, y, d - 0.05, 0.145, Math.min(0.21, gap - 0.02), ib.rng, 0.04); else W.spines(ib, x0 + 0.005, x1 - 0.004, y, d - 0.05, Math.min(0.26, gap - 0.04), ib.rng, (row + k) % 2 ? { run: ib.rng.int(8, 16) } : {}); } }).end();
   } },
   plinth: { w: 0.7, d: 0.7, f(ib, x, z, a, C, k) {
     const p = ib.at(x, z, a), h = [0.92, 0.72, 1.05][k % 3], s = 0.27; ib.m(C.panelL).hex(C.plinth); if (C.soft || k % 2) round(ib, s + 0.03, h, C.plinth, C.panelL); else ib.mb.softBox(-s, 0, -s, s, h, s, 0.02, 63, 1, 1);

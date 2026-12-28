@@ -2,6 +2,7 @@
 import { L } from '../gfx/textures.js';
 import { F_ALWAYS } from '../gfx/builder.js';
 import { SIGN_BY_KEY, SIGNS } from '../gfx/signs.js';
+import { PRINT } from '../gfx/prints.js';
 import { RAIL } from './layout.js';
 import { SEA } from './geo.js';
 import { Frame, lin } from './kit.js';
@@ -322,6 +323,16 @@ function buildStation(city, ctx, st) {
     sb.sign(x, 0.9, -12.98, 1.1, 2.2, 0, e);
   }
   sb.reset();
+  // fare machines between the posters
+  for (const x of [-25.75, -20.25, 23.75]) {
+    if (!dry(x - 1.4, x + 1.4, -13.2)) continue;
+    for (let k = -1; k <= 1; k++) {
+      const c = x + k * 0.8, y = 0.14, z = -12.5, [u0, v0, u1, v1] = PRINT.small.ticket;
+      use().mat(L.PAINT).hex('#c4cacf'); box(c - 0.38, y, -13.0, c + 0.38, y + 1.72, z);
+      mb.mat(L.PAINT).hex('#1c7a58').box(c - 0.38, y + 1.5, z, c + 0.38, y + 1.72, z + 0.03, { bottom: true }).hex('#26282c').box(c - 0.3, y + 0.5, z, c + 0.02, y + 0.66, z + 0.02, { bottom: true });
+      mb.mat(L[PRINT.small.name], 0.28, F_ALWAYS).hex('#ffffff').quad(c - 0.36, y + 0.9, z + 0.004, c + 0.36, y + 0.9, z + 0.004, c + 0.36, y + 1.44, z + 0.004, c - 0.36, y + 1.44, z + 0.004, u0, v0, u1, v1);
+    }
+  }
   // ticket gates (gaps between machines)
   use().mat(L.METAL).hex('#c8ccd0');
   for (const sg of [-1, 1]) {

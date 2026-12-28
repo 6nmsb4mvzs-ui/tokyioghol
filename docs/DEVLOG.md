@@ -1,5 +1,28 @@
 # Tokyo Nights: development log
 
+## v0.43.0: things in the machines, goods on the shelves
+
+Vending machines were a flat picture of coloured blocks, and the shops were full of plain boxes with a dot on them.
+
+- **Printed goods** (`src/gfx/prints.js`, new): fifteen sheets of packaging drawn at start-up: cans, bottle sleeves, wine and sake
+  labels, snack bags, cartons, flat packs, electronics, chilled food, care and medicine, book covers, magazines, records, screens, book
+  spines and price strips. All designs and names are our own. `cell(sheet, i)` gives one design; the rest of the game only points at them.
+- **Vending machines** (`src/world/vending.js`, new): a steel cabinet with a recessed, lit case, bottles and cans standing in rows, price
+  buttons under each one, a panel for coins, notes and cards, a picture and a flap. From close by the goods are modelled; further off they
+  are flat pictures of the same goods. The glow at night was so strong that nothing inside could be seen; it is now about a third.
+- **Small street things** (`src/world/smalls.js`, new): capsule machines outside toy, comic, game and discount shops; recycling bins with
+  labels; phone booths with a phone, a shelf and directories; postboxes with slots and collection times; crates that hold fruit, books,
+  records or boxes depending on the shop; food samples as dishes. Stations have fare machines on the back wall.
+- **Shelves** (`src/world/interiors/packs.js`, new, `wares.js`, `parts.js`): goods stand in runs of the same thing, some two high, the odd
+  one pushed back or missing, with a price strip on every board. Fridges are lit from the sides of the doors. Televisions, laptops and
+  tablets show a picture. Books have printed spines and covers. Hooks carry packs that fit the shop.
+- **Lit cases** (cameras, watches, jewellery, figures): the back used to be a white lamp and the goods dark specks in front of it. Now the
+  lamp sits at the top and the back is in its light.
+- **Through the window** (`src/gfx/shopglass.js`): rooms that are not furnished yet show the same printed goods, and the yellow card with a
+  black bar on the pane became a sheet with opening hours.
+- Cost, measured without a graphics card against 0.42.0: streets the same within the spread of the measurement (-4 to +6 percent), inside
+  shops 5 to 16 percent more per picture.
+
 ## v0.42.0: a little fog
 
 - **When** (`Climate.fogs()` and `fog()` in `src/world/climate.js`): every day has its own chance, worked out from the same seed as the

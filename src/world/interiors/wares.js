@@ -6,6 +6,11 @@
 import { L } from '../../gfx/textures.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
 import { shade } from './furn.js';
+import { can, bottle, carton, pouch, jar, like, tub, onigiri, sandwich, bento, milk, cover, spines, tags, backing, tone } from './packs.js';
+import { PRINT, cell, tagCell } from '../../gfx/prints.js';
+export { backing };
+
+export { can, bottle, carton, pouch, jar, cover, spines };
 
 const PI = Math.PI, FAB = L.I_FABRIC;
 const BRIGHT = ['#e23b2e', '#f2b21c', '#2f7fd6', '#3aa655', '#f4f2ec', '#e86aa0', '#7a4fc0', '#1fa7a0', '#f07a28', '#26282c'];
@@ -35,28 +40,6 @@ export function archShape(w, h, y0 = 0, n = 12) {
 }
 export const disc2 = (cx, cy, r, n = 14) => Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * PI * 2) * r, cy + Math.sin((i / n) * PI * 2) * r]);
 
-export function can(ib, x, y, z, r, h, col, top = '#c8c8c4') {
-  ib.m(L.PAINT, 0, F_GLASS).hex(col); ib.mb.lathe(x, y, z, [[r * 0.92, 0], [r, h * 0.06], [r, h * 0.92], [r * 0.86, h]], 8, { caps: 0 });
-  ib.m(L.METAL).hex(top); ib.mb.disc(x, y + h, z, r * 0.86, 8);
-}
-export function bottle(ib, x, y, z, r, h, col, o = {}) {
-  const mb = ib.mb, sh = o.sh ?? 0.56, nk = o.neck ?? 0.36;
-  ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(col); mb.lathe(x, y, z, [[r * 0.9, 0], [r, h * 0.04], [r, h * sh], [r * nk, h * (sh + 0.18)], [r * nk, h * 0.92]], o.seg ?? 8, { caps: 0 });
-  ib.m(L.PAINT).hex(o.cap || '#2a2a2c'); mb.lathe(x, y, z, [[r * nk * 1.2, h * 0.88], [r * nk * 1.2, h]], 7);
-  if (o.label) { ib.m(L.PAINT).hex(o.label); mb.lathe(x, y, z, [[r * 1.02, h * 0.12], [r * 1.02, h * (sh - 0.08)]], o.seg ?? 8, { caps: 0 }); }
-}
-export function carton(ib, x, y, z, w, h, d, col, col2) {
-  ib.m(L.PAINT).hex(col); ib.mb.softBox(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, 0.003, 31, 1, 1);
-  if (col2) { ib.m(L.PAINT).hex(col2); ib.mb.quad(x - w * 0.42, y + h * 0.3, z + d / 2 + 0.001, x + w * 0.42, y + h * 0.3, z + d / 2 + 0.001, x + w * 0.42, y + h * 0.62, z + d / 2 + 0.001, x - w * 0.42, y + h * 0.62, z + d / 2 + 0.001); }
-}
-export function pouch(ib, x, y, z, w, h, col, col2) {
-  ib.m(L.PAINT, 0, F_GLASS).hex(col); ib.mb.lathe(x, y, z, [[w * 0.4, 0], [w * 0.5, h * 0.2], [w * 0.5, h * 0.75], [w * 0.46, h]], 8, { sz: 0.42, caps: 0 });
-  if (col2) { ib.m(L.PAINT).hex(col2); plate(ib.mb, disc2(x, y + h * 0.48, w * 0.26, 9), 0, z + w * 0.215); }
-}
-export function jar(ib, x, y, z, r, h, col, lid) {
-  ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(col); ib.mb.lathe(x, y, z, [[r * 0.9, 0], [r, h * 0.08], [r, h * 0.72], [r * 0.8, h * 0.8]], 9, { caps: 0 });
-  ib.m(L.PAINT).hex(lid); ib.mb.lathe(x, y, z, [[r * 0.86, h * 0.78], [r * 0.86, h * 0.96], [r * 0.8, h]], 9);
-}
 export function bowl(ib, x, y, z, r, h, col, inner) {
   ib.m(L.WHITE_GLOSS).hex(col); ib.mb.lathe(x, y, z, [[r * 0.45, 0], [r * 0.5, h * 0.1], [r * 0.92, h * 0.6], [r, h], [r * 0.93, h], [r * 0.6, h * 0.3], [0.001, h * 0.18]], 11, { caps: 0 });
   void inner;
@@ -184,26 +167,6 @@ export function knife(ib, x, y, z, len, rng, up = false) {
   ib.m(L.WOOD).hex(rng.pick(['#a87848', '#4a2e1c', '#26221e', '#c89a68']));
   if (up) mb.rod(x + h * 0.1, y, z + 0.004, x + h * 0.1, y + 0.13, z + 0.004, 0.013, 0.015, 7); else mb.rod(x, y + h * 0.6, z + 0.004, x - 0.13, y + h * 0.6, z + 0.004, 0.013, 0.015, 7);
 }
-// a record sleeve or a book cover, its foot at (x, y), leaning back by k
-export function cover(ib, x, y, z, w, h, rng, lean = 0.03, d = 0.006) {
-  const mb = ib.mb, c = rng.pick([...BRIGHT, ...EARTH]), c2 = rng.pick(BRIGHT), k = rng.int(0, 4), z1 = z + d;
-  // (a leaning plate: the bottom stands forward)
-  const Q = (x0, y0, x1, y1, e) => { const zz = (yy) => z1 - lean * ((yy - y) / h) + e; mb.quad(x0, y0, zz(y0), x1, y0, zz(y0), x1, y1, zz(y1), x0, y1, zz(y1)); };
-  ib.m(L.PAINT).hex(c); Q(x - w / 2, y, x + w / 2, y + h, 0); ib.m(L.PAINT).hex('#f0ece2'); mb.quad(x - w / 2, y + h, z1 - lean, x + w / 2, y + h, z1 - lean, x + w / 2, y + h, z - lean, x - w / 2, y + h, z - lean); mb.quad(x + w / 2, y, z1, x + w / 2, y, z, x + w / 2, y + h, z - lean, x + w / 2, y + h, z1 - lean); mb.quad(x - w / 2, y, z, x - w / 2, y, z1, x - w / 2, y + h, z1 - lean, x - w / 2, y + h, z - lean);
-  ib.m(L.PAINT).hex(c2);
-  if (k === 0) Q(x - w * 0.38, y + h * 0.16, x + w * 0.38, y + h * 0.62, 0.001);
-  else if (k === 1) { const n = 12, b = (mb.grow(n, (n - 2) * 3), mb.n); for (const [a, e] of disc2(x, y + h * 0.46, Math.min(w, h) * 0.3, n)) mb.vert(a, e, z1 - lean * ((e - y) / h) + 0.001, 0, 0, 1, 0, 0); for (let i = 1; i < n - 1; i++) mb.tri(b, b + i, b + i + 1); }
-  else if (k === 2) { Q(x - w * 0.5, y, x + w * 0.5, y + h * 0.34, 0.001); }
-  else if (k === 3) for (let i = 0; i < 3; i++) Q(x - w * 0.5, y + h * (0.12 + i * 0.2), x + w * 0.5, y + h * (0.2 + i * 0.2), 0.001);
-  ib.m(L.PAINT).hex(k === 2 ? c2 : '#f4f2ea'); Q(x - w * 0.34, y + h * 0.78, x + w * (rng.chance(0.5) ? 0.34 : 0.1), y + h * 0.86, 0.001);
-}
-// a run of books on edge from x0 to x1
-export function spines(ib, x0, x1, y, zf, h, rng, o = {}) {
-  const mb = ib.mb;
-  // sets of one series stand together: one body, its volumes marked by thin joints and a title band
-  if (o.run) { for (let x = x0; x < x1 - 0.03;) { const n = rng.int(3, o.run + 3), w = Math.min(x1 - x, n * 0.024), hh = h * rng.range(0.84, 1), c = rng.pick(o.pal || [...EARTH, ...BRIGHT]), z = zf - rng.range(0, 0.012); ib.m(L.PAINT).hex(c); mb.box(x, y, zf - 0.16, x + w - 0.003, y + hh, z, { sides: 14 }); ib.m(L.PAINT).hex(shade(c, 0.45)); for (let i = 1; i < n; i += 2) { const q = x + i * 0.024; if (q < x + w - 0.008) mb.quad(q - 0.0012, y, z + 0.0006, q + 0.0012, y, z + 0.0006, q + 0.0012, y + hh, z + 0.0006, q - 0.0012, y + hh, z + 0.0006); } ib.m(L.PAINT).hex('#f4f0e4'); mb.quad(x + 0.002, y + hh * 0.7, z + 0.0005, x + w - 0.005, y + hh * 0.7, z + 0.0005, x + w - 0.005, y + hh * 0.88, z + 0.0005, x + 0.002, y + hh * 0.88, z + 0.0005); x += w; } return; }
-  for (let x = x0; x < x1 - 0.015;) { const w = Math.min(x1 - x, rng.range(0.018, 0.044)), hh = h * rng.range(0.78, 1), c = rng.pick(o.pal || [...EARTH, ...BRIGHT]); ib.m(L.PAINT).hex(c); mb.box(x, y, zf - 0.16, x + w - 0.002, y + hh, zf - rng.range(0, 0.02), { sides: 14 }); x += w; }
-}
 export function deck(ib, x, y, z, rng) {
   // a skateboard deck hanging upright, its graphic to the front
   const mb = ib.mb, c = rng.pick(BRIGHT), c2 = rng.pick(BRIGHT), w = 0.1, h = 0.8, P = rr(x - w, y, x + w, y + h, 0.095, 5);
@@ -214,61 +177,97 @@ export function deck(ib, x, y, z, rng) {
   ib.m(L.METAL).hex('#8a8a88'); for (const yy of [0.17, 0.23, h - 0.23, h - 0.17]) for (const s of [-1, 1]) plate(mb, disc2(x + s * 0.02, y + yy, 0.005, 6), 0, z + 0.0152);
 }
 
+// a bag or a box lying flat with its print up, w wide and d deep, turned by a
+export function flatPack(ib, x, y, z, w, d, k, a = 0, sheet = 'bag') {
+  const mb = ib.mb, c = Math.cos(a), s = Math.sin(a), X = (p, q) => x + p * c + q * s, Z = (p, q) => z - p * s + q * c, hw = w / 2, hd = d / 2, t = 0.018, [u0, v0, u1, v1] = cell(sheet, k), ly = L[PRINT[sheet].name];
+  (ib.lit ? ib.m(ly, ib.lit, F_ALWAYS) : ib.m(ly)).hex('#ffffff'); mb.quad(X(-hw, hd), y + t * 0.6, Z(-hw, hd), X(hw, hd), y + t * 0.6, Z(hw, hd), X(hw, 0), y + t, Z(hw, 0), X(-hw, 0), y + t, Z(-hw, 0), u0, v0, u1, (v0 + v1) / 2); mb.quad(X(-hw, 0), y + t, Z(-hw, 0), X(hw, 0), y + t, Z(hw, 0), X(hw, -hd), y + t * 0.6, Z(hw, -hd), X(-hw, -hd), y + t * 0.6, Z(-hw, -hd), u0, (v0 + v1) / 2, u1, v1);
+  (ib.lit ? ib.m(L.PAINT, ib.lit, F_ALWAYS) : ib.m(L.PAINT)).hex(shade(tone(sheet, k), 0.7)); mb.quad(X(-hw, hd), y - 0.004, Z(-hw, hd), X(hw, hd), y - 0.004, Z(hw, hd), X(hw, hd), y + t * 0.6, Z(hw, hd), X(-hw, hd), y + t * 0.6, Z(-hw, hd)); for (const e of [-1, 1]) { const A = [X(e * hw, e * hd), y - 0.004, Z(e * hw, e * hd)], B = [X(e * hw, -e * hd), y - 0.004, Z(e * hw, -e * hd)]; mb.quad(...A, ...B, B[0], y + t * 0.6, B[2], A[0], y + t * 0.6, A[2]); }
+}
 // ---------------------------------------------------------------- products by the shelf
 // Each entry makes one product line: { w: the width it takes, h: its height, f(x, y, z) }, z being the
 // front edge of the shelf less a little.
+// one of the designs ds of a sheet, else the nearest to a colour of the shop's palette, else any
+const des = (sheet, rng, ds, pal) => (ds ? rng.pick(ds) : pal ? like(sheet, rng.pick(pal), rng.int(0, 2)) : rng.int(0, PRINT[sheet].n - 1));
+// what is in the drinks bottles, by their label
+const LIQUID = ['#a8b848', '#c08030', '#8a4a1c', '#d8b850', '#e4f2f8', '#dfe8f0', '#2a1410', '#f0e070', '#f4d8c0', '#e8d890', '#d8b48c', '#2a1a12', '#f0901c', '#d86a24', '#f4f4f0', '#f0c0cc'];
+// goods do not stand quite in line: how far back this one is
+const hz = (x, y) => { const s = Math.sin(x * 91.7 + y * 47.3) * 9631.7; return (s - Math.floor(s)) * 0.012; };
 const P1 = {
-  can: (rng) => { const r = 0.034, h = rng.range(0.1, 0.13), c = rng.pick(BRIGHT); return { w: r * 2 + 0.008, h, f: (ib, x, y, z) => can(ib, x, y, z - r, r, h, c) }; },
-  bottle: (rng, pal, o = {}) => { const r = rng.range(0.026, 0.038), h = rng.range(0.17, 0.25), c = rng.pick(pal || ['#3a6a3a', '#e8c040', '#c8e0e8', '#7a3a1c', '#d84a2a', '#f4f4f0']), l = rng.pick(['#f4f2ea', ...BRIGHT]), cp = rng.pick(['#e23b2e', '#f4f4f0', '#2a2a2c', '#c8a050']); return { w: r * 2 + 0.012, h, f: (ib, x, y, z) => bottle(ib, x, y, z - r, r, h, c, { label: l, cap: cp, ...o }) }; },
-  box: (rng, pal) => { const w = rng.range(0.07, 0.17), h = rng.range(0.1, 0.24), c = rng.pick(pal || BRIGHT), c2 = rng.pick(['#f4f2ea', '#26282c', ...BRIGHT]); return { w: w + 0.006, h, f: (ib, x, y, z) => carton(ib, x, y, z - 0.05, w, h, 0.1, c, c2) }; },
-  pouch: (rng, pal) => { const w = rng.range(0.12, 0.17), h = rng.range(0.16, 0.23), c = rng.pick(pal || BRIGHT), c2 = rng.pick(['#f4f2ea', ...BRIGHT]); return { w: w + 0.008, h, f: (ib, x, y, z) => pouch(ib, x, y, z - 0.05, w, h, c, c2) }; },
-  jar: (rng, pal) => { const r = rng.range(0.032, 0.05), h = rng.range(0.08, 0.15), c = rng.pick(pal || ['#c86a2a', '#8a2a2a', '#e8c060', '#5a7a3a', '#e8e0c8', '#4a2a1c']), l = rng.pick(['#c8a050', '#f4f2ea', '#c82820', '#2a2a2c']); return { w: r * 2 + 0.01, h, f: (ib, x, y, z) => jar(ib, x, y, z - r, r, h, c, l) }; },
-  tin: (rng) => { const r = rng.range(0.04, 0.055), h = rng.range(0.1, 0.17), c = rng.pick(['#3a5a3a', '#8a2a2a', '#c8a050', '#1c2a4a', '#e8dcc0', '#5a3a2a', '#2a2a2c']); return { w: r * 2 + 0.012, h, f: (ib, x, y, z) => { can(ib, x, y, z - r, r, h, c, c); ib.m(L.PAINT).hex('#f0e8d4'); plate(ib.mb, rr(x - r * 0.55, y + h * 0.28, x + r * 0.55, y + h * 0.68, 0.006, 1), 0, z + 0.002); } }; },
-  pump: (rng) => { const r = rng.range(0.03, 0.04), h = rng.range(0.17, 0.24), c = rng.pick(['#f4f4f0', '#e8b0b8', '#a8d0e0', '#c8b0e0', '#b8d8a0', '#e8d8b0', '#2a4a8a']); return { w: r * 2 + 0.012, h, f: (ib, x, y, z) => { bottle(ib, x, y, z - r, r, h * 0.92, c, { sh: 0.62, neck: 0.3, label: '#ffffff', cap: '#f4f4f0' }); ib.m(L.PAINT).hex('#f4f4f0'); ib.mb.softBox(x - 0.01, y + h * 0.9, z - r - 0.012, x + 0.01, y + h * 0.95, z - r + 0.035, 0.004, 63, 1, 1); } }; },
-  compact: (rng) => { const r = rng.range(0.026, 0.036), h = 0.045, c = rng.pick(PALE), l = rng.pick(['#c8a050', '#2a2a2c', '#f4f2ea', '#e8b0b8']); return { w: r * 2 + 0.014, h, f: (ib, x, y, z) => jar(ib, x, y, z - r, r, h, c, l) }; },
+  can: (rng, pal, o, ds) => { const long = rng.chance(0.4), r = long ? 0.033 : 0.0265, h = long ? 0.122 : 0.104, k = des('can', rng, ds, pal), top = rng.chance(0.8) ? '#d4d4d0' : '#c8a860'; return { w: r * 2 + 0.006, h, c: tone('can', k), f: (ib, x, y, z) => can(ib, x, y, z - r, r, h, '#ffffff', top, { k }) }; },
+  tinned: (rng, pal, o, ds) => { const r = 0.037, h = rng.pick([0.055, 0.082, 0.11]), k = des('wide', rng, ds || [4, 7, 14], pal), c = tone('wide', k); return { w: r * 2 + 0.006, h: h * (h < 0.07 ? 2 : 1), c, f: (ib, x, y, z) => { for (let i = 0; i < (h < 0.07 ? 2 : 1); i++) { ib.m(L.METAL).hex('#c8c8c4'); ib.mb.lathe(x, y + i * h, z - r, [[r, 0], [r, h * 0.05], [r * 0.96, h * 0.07], [r * 0.96, h * 0.93], [r, h * 0.95], [r, h], [r * 0.93, h], [r * 0.93, h * 0.94]], 9, { caps: 0 }); ib.mb.disc(x, y + (i + 0.94) * h, z - r, r * 0.93, 9); ib.m(L[PRINT.wide.name]).hex('#ffffff'); ib.mb.wrap(x, y + i * h, z - r, [[r * 0.975, h * 0.09], [r * 0.975, h * 0.91]], 7, cell('wide', k)); } } }; },
+  bottle: (rng, pal, o = {}, ds) => { const big = rng.chance(0.2), r = big ? 0.044 : 0.031, h = big ? 0.29 : rng.pick([0.205, 0.215, 0.225]), k = des('bot', rng, ds, o && o.pal ? pal : null), c = LIQUID[k], cp = rng.pick(['#f4f4f0', '#f4f4f0', '#e23b2e', '#3a8a4a', '#2a62b0']); return { w: r * 2 + 0.006, h, c, f: (ib, x, y, z) => bottle(ib, x, y, z - r, r, h, c, { sheet: 'bot', k, cap: cp, sh: 0.62, neck: 0.42 }) }; },
+  sauce: (rng, pal, o, ds) => { const r = 0.03, h = rng.range(0.19, 0.24), k = des('liq', rng, ds || [14, 15, 6, 14], null), c = k === 15 ? '#e8c848' : '#2a1610'; return { w: r * 2 + 0.008, h, c, f: (ib, x, y, z) => bottle(ib, x, y, z - r, r, h, c, { sheet: 'liq', k, cap: k === 15 ? '#e8b020' : '#c8281c', sh: 0.58, neck: 0.34 }) }; },
+  box: (rng, pal, o, ds) => { const h = rng.range(0.15, 0.23), w = h * rng.range(0.68, 0.76), k = des('box', rng, ds, pal), d = rng.range(0.045, 0.07); return { w: w + 0.004, h, c: tone('box', k), f: (ib, x, y, z) => carton(ib, x, y, z - d / 2 - hz(x, y), w, h, d, '#ffffff', null, { sheet: 'box', k }) }; },
+  flat: (rng, pal, o, ds) => { const w = rng.range(0.13, 0.2), h = w * rng.range(0.52, 0.6), k = des('wide', rng, ds, pal), n = h < 0.09 ? 2 : 1; return { w: w + 0.005, h: h * n, c: tone('wide', k), f: (ib, x, y, z) => { for (let i = 0; i < n; i++) carton(ib, x, y + i * h, z - 0.05 - hz(x, y + i), w, h, 0.1, '#ffffff', null, { sheet: 'wide', k }); } }; },
+  onigiri: (rng) => { const k = rng.int(0, 3); return { w: 0.092, h: 0.09, c: '#e8e6de', n: rng.int(2, 4), f: (ib, x, y, z) => onigiri(ib, x, y, z - 0.024 - hz(x, y), 0.086, k) }; },
+  sandwich: (rng) => { const k = rng.int(4, 5); return { w: 0.112, h: 0.09, c: '#e8d4b0', n: rng.int(2, 4), f: (ib, x, y, z) => sandwich(ib, x, y, z - hz(x, y), 0.105, 0.088, k) }; },
+  bento: (rng) => { const k = rng.int(6, 8); return { w: 0.205, h: 0.12, c: '#2a2422', n: rng.int(1, 3), f: (ib, x, y, z) => bento(ib, x, y + 0.002, z, 0.195, 0.17, k) }; },
+  salad: () => ({ w: 0.15, h: 0.1, c: '#4a8a3a', n: 2, f: (ib, x, y, z) => bento(ib, x, y + 0.002, z, 0.14, 0.14, 15, 0.4) }),
+  noodle: (rng, pal, o, ds) => { const k = rng.pick(ds || [9, 10, 11]), h = rng.pick([0.105, 0.115]); return { w: 0.1, h, c: tone('fresh', k), f: (ib, x, y, z) => tub(ib, x, y, z - 0.05, 0.047, h, k, k === 10 ? '#e8f0f8' : '#f4ead0') }; },
+  milk: () => ({ w: 0.076, h: 0.2, c: '#f4f4f4', n: 4, f: (ib, x, y, z) => milk(ib, x, y, z - 0.036, 0.07, 0.2) }),
+  dessert: (rng) => { const k = rng.pick([13, 14, 14]); return { w: 0.08, h: 0.07, c: tone('fresh', k), n: 4, f: (ib, x, y, z) => tub(ib, x, y, z - 0.038, 0.037, 0.068, k, k === 13 ? '#f0d080' : '#e8ecf4') }; },
+  book: (rng) => { const mag = rng.chance(0.4), h = mag ? 0.26 : rng.pick([0.15, 0.19]), sheet = mag ? 'mag' : 'book', w = h * PRINT[sheet].ar, k = rng.int(0, 15); return { w: w + 0.012, h, c: tone(sheet, k), n: 1, f: (ib, x, y, z) => cover(ib, x, y, z - 0.03, w, h, ib.rng, 0.04, 0.014, { sheet, k }) }; },
+  pouch: (rng, pal, o, ds) => { const h = rng.range(0.17, 0.245), w = h * rng.range(0.72, 0.8), k = des('bag', rng, ds, pal); return { w: w * 0.98, h, c: tone('bag', k), f: (ib, x, y, z) => pouch(ib, x, y, z - w * 0.2 - 0.004 - hz(x, y), w, h, '#ffffff', null, { k }) }; },
+  jar: (rng, pal, o, ds) => { const r = rng.range(0.032, 0.045), h = rng.range(0.09, 0.14), c = rng.pick(pal || ['#c86a2a', '#8a2a2a', '#e8c060', '#5a7a3a', '#e8e0c8', '#4a2a1c']), l = rng.pick(['#c8a050', '#f4f2ea', '#c82820', '#2a2a2c']), sheet = ds ? 'care' : 'wide', k = des(sheet, rng, ds || [4, 5, 11, 12, 10], null); return { w: r * 2 + 0.008, h, c, f: (ib, x, y, z) => jar(ib, x, y, z - r, r, h, c, l, { sheet, k }) }; },
+  tin: (rng, pal, o, ds) => { const r = rng.range(0.038, 0.05), h = rng.range(0.11, 0.16), c = rng.pick(['#3a5a3a', '#8a2a2a', '#c8a050', '#1c2a4a', '#e8dcc0', '#5a3a2a', '#2a2a2c']), k = rng.pick(ds || [10, 11, 14]); return { w: r * 2 + 0.01, h, c, f: (ib, x, y, z) => { ib.m(L.METAL, 0, F_GLASS).hex(c); ib.mb.lathe(x, y, z - r, [[r, 0], [r, h * 0.78], [r * 1.02, h * 0.78], [r * 1.02, h * 0.985], [r * 0.97, h]], 10); ib.m(L[PRINT.box.name]).hex('#ffffff'); ib.mb.wrap(x, y, z - r, [[r * 1.008, h * 0.1], [r * 1.008, h * 0.7]], 4, cell('box', k), { arc: Math.min(2.2, h * 0.6 / r * 0.72) }); } }; },
+  pump: (rng, pal, o, ds) => { const r = rng.range(0.031, 0.037), h = rng.range(0.18, 0.23), k = rng.pick(ds || [3, 4, 5, 9, 12, 13, 10]), c = tone('care', k); return { w: r * 2 + 0.01, h, c, f: (ib, x, y, z) => { bottle(ib, x, y, z - r, r, h * 0.9, shade(c, 0.96), { sh: 0.66, neck: 0.32, k, sheet: 'care', cap: '#f4f4f0' }); ib.m(L.PAINT).hex('#f4f4f0'); ib.mb.softBox(x - 0.01, y + h * 0.9, z - r - 0.012, x + 0.01, y + h * 0.95, z - r + 0.035, 0.004, 63, 1, 1); } }; },
+  compact: (rng) => { const r = rng.range(0.026, 0.034), h = 0.045, k = rng.pick([0, 1, 14, 7, 6]), c = tone('care', k), l = rng.pick(['#c8a050', '#2a2a2c', '#f4f2ea', '#e8b0b8']); return { w: r * 2 + 0.012, h, c, f: (ib, x, y, z) => jar(ib, x, y, z - r, r, h, c, l, { k }) }; },
   lipstick: (rng) => { const c = rng.pick(['#b82a3a', '#d86a6a', '#8a1a2a', '#e88a8a', '#c84a6a', '#a85a4a']), b = rng.pick(['#1c1c1e', '#c8a050', '#f4f2ea']); return { w: 0.03, h: 0.08, f: (ib, x, y, z) => { ib.m(L.PAINT, 0, F_GLASS).hex(b); ib.mb.lathe(x, y, z - 0.012, [[0.011, 0], [0.011, 0.045]], 7); ib.m(L.PAINT).hex(c); ib.mb.lathe(x, y + 0.045, z - 0.012, [[0.007, 0], [0.007, 0.02], [0.002, 0.032]], 6); } }; },
-  serum: (rng, pal) => { const r = rng.range(0.018, 0.026), h = rng.range(0.1, 0.16), c = rng.pick(pal || PALE), l = rng.pick(['#c8a050', '#2a2a2c', '#ffffff']); return { w: r * 2 + 0.012, h, f: (ib, x, y, z) => bottle(ib, x, y, z - r, r, h, c, { sh: 0.6, neck: 0.5, cap: l, seg: 8 }) }; },
+  serum: (rng, pal) => { const r = rng.range(0.018, 0.026), h = rng.range(0.1, 0.16), k = rng.pick([0, 1, 2, 3, 6, 14]), c = pal ? rng.pick(pal) : tone('care', k), l = rng.pick(['#c8a050', '#2a2a2c', '#ffffff']); return { w: r * 2 + 0.012, h, c, f: (ib, x, y, z) => bottle(ib, x, y, z - r, r, h, c, { sh: 0.6, neck: 0.5, cap: l, seg: 8, sheet: 'care', k }) }; },
+  care: (rng, pal, o, ds) => { const h = rng.range(0.09, 0.15), w = h * 0.62, k = rng.pick(ds || [0, 1, 2, 3, 6, 8, 11, 14]); return { w: w + 0.006, h, c: tone('care', k), f: (ib, x, y, z) => carton(ib, x, y, z - w * 0.4, w, h, w * 0.7, '#ffffff', null, { sheet: 'care', k }) }; },
   bowls: (rng) => { const r = rng.range(0.055, 0.08), h = r * 0.75, c = rng.pick(EARTH), n = rng.int(1, 3); return { w: r * 2 + 0.015, h: h * (1 + n * 0.35), f: (ib, x, y, z) => { for (let i = 0; i < n; i++) bowl(ib, x, y + i * h * 0.35, z - r, r, h, c); } }; },
   cup: (rng) => { const r = rng.range(0.032, 0.045), h = rng.range(0.07, 0.1), c = rng.pick(EARTH); return { w: r * 2 + 0.02, h, f: (ib, x, y, z) => { ib.m(L.WHITE_GLOSS).hex(c); ib.mb.lathe(x, y, z - r, [[r * 0.8, 0], [r, h * 0.2], [r, h], [r * 0.9, h], [r * 0.85, h * 0.3]], 10, { caps: 0 }); } }; },
   vase: (rng) => { const h = rng.range(0.12, 0.26), c = rng.pick(EARTH), k = rng.int(0, 3); return { w: h * 0.66 + 0.02, h, f: (ib, x, y, z) => vase(ib, x, y, z - h * 0.33, h, c, k) }; },
   basket: (rng) => { const c = rng.pick(['#c8a878', '#e8dcc8', '#8a8a86', '#e8a0a8', '#a8c8c0']); return { w: 0.24, h: 0.13, f: (ib, x, y, z) => { ib.m(L.I_SLATS).hex(c); ib.mb.lathe(x, y, z - 0.1, [[0.085, 0], [0.11, 0.12], [0.1, 0.13], [0.08, 0.02]], 12, { caps: 0, sz: 0.85 }); } }; },
   pens: (rng) => { const c = rng.pick(BRIGHT), q = [0, 1, 2, 3, 4].map(() => [rng.range(-0.022, 0.022), rng.range(-0.022, 0.022), rng.pick(BRIGHT)]); return { w: 0.1, h: 0.17, f: (ib, x, y, z) => { ib.m(L.PAINT).hex('#e8e4dc'); ib.mb.lathe(x, y, z - 0.04, [[0.034, 0], [0.036, 0.09], [0.032, 0.09], [0.03, 0.01]], 9, { caps: 0 }); for (const [a, b, d] of q) { ib.m(L.PAINT).hex(d); ib.mb.rod(x + a * 0.7, y + 0.01, z - 0.04 + b * 0.7, x + a * 1.5, y + 0.16, z - 0.04 + b * 1.5, 0.0045, 0.004, 5); } void c; } }; },
   notes: (rng) => { const c = rng.pick([...EARTH, ...BRIGHT]), n = rng.int(3, 7); return { w: 0.16, h: 0.12, f: (ib, x, y, z) => { for (let i = 0; i < n; i++) { ib.m(L.PAINT).hex(i % 3 === 2 ? shade(c, 1.2) : c); ib.mb.softBox(x - 0.073, y + i * 0.013, z - 0.21, x + 0.073, y + i * 0.013 + 0.012, z - 0.005, 0.002, 31, 1, 1); } } }; },
-  toybox: (rng) => { const w = rng.range(0.13, 0.2), h = rng.range(0.18, 0.26), c = rng.pick(BRIGHT), c2 = rng.pick(BRIGHT), c3 = rng.pick(BRIGHT); return { w: w + 0.008, h, f: (ib, x, y, z) => { carton(ib, x, y, z - 0.05, w, h, 0.1, c); ib.m(L.WHITE_GLOSS, 0, F_GLASS).hex(shade(c2, 0.6)); plate(ib.mb, rr(x - w * 0.36, y + h * 0.12, x + w * 0.36, y + h * 0.7, 0.012, 2), 0, z + 0.001); ib.m(L.PAINT).hex(c3); plate(ib.mb, disc2(x, y + h * 0.5, w * 0.16, 9), 0, z + 0.002); plate(ib.mb, [[x - w * 0.14, y + h * 0.15], [x + w * 0.14, y + h * 0.15], [x + w * 0.2, y + h * 0.38], [x - w * 0.2, y + h * 0.38]], 0, z + 0.002); } }; },
+  toybox: (rng, pal, o, ds) => { const h = rng.range(0.17, 0.27), w = h * rng.range(0.86, 1.05), k = des('tech', rng, ds || [8, 9, 10, 11, 12, 13, 14], pal), d = rng.range(0.07, 0.12); return { w: w + 0.006, h, c: tone('tech', k), n: rng.int(1, 3), f: (ib, x, y, z) => carton(ib, x, y, z - d / 2 - hz(x, y), w, h, d, '#ffffff', null, { sheet: 'tech', k }) }; },
   plushie: (rng) => { const s = rng.range(0.15, 0.2), c = rng.pick(['#f2d48a', '#e8b0b8', '#a8c8e8', '#f4f0e6', '#b08a62', '#b8d8a8', '#8a8a92']); return { w: s * 0.72, h: s * 1.2, f: (ib, x, y, z) => plush(ib, x, y, z - s * 0.35, s, ib.rng, c) }; },
   fig: (rng) => { const h = rng.range(0.16, 0.24); return { w: h * 0.62, h, one: true, f: (ib, x, y, z) => figure(ib, x, y, z - h * 0.24, h, ib.rng) }; },
-  game: (rng) => { const c = rng.pick(BRIGHT); return { w: 0.03, h: 0.18, run: rng.int(4, 9), f: (ib, x, y, z) => { ib.m(L.PAINT).hex(ib.rng.chance(0.6) ? c : ib.rng.pick(BRIGHT)); ib.mb.box(x - 0.013, y, z - 0.14, x + 0.013, y + 0.18, z, { sides: 14 }); } }; },
-  techbox: (rng) => { const w = rng.range(0.14, 0.3), h = rng.range(0.14, 0.26), c = rng.pick(['#f4f4f2', '#1c1c20', '#26282c', '#e8e8ea', '#2a4a8a', '#c8282a']), c2 = rng.pick(['#3a7ae0', '#5ad08a', '#e8542a', '#a8a8ac', '#f2c84a']); return { w: w + 0.01, h, f: (ib, x, y, z) => { carton(ib, x, y, z - 0.07, w, h, 0.14, c); ib.m(L.PAINT).hex(c2); plate(ib.mb, rr(x - w * 0.3, y + h * 0.24, x + w * 0.3, y + h * 0.72, 0.01, 2), 0, z + 0.001); } }; },
+  game: (rng) => { const k = rng.int(0, 15), h = 0.142; return { w: 0.128, h, c: tone('disc', k), n: 1, f: (ib, x, y, z) => cover(ib, x, y, z - 0.03, 0.124, h, ib.rng, 0.02, 0.012, { sheet: 'disc', k }) }; },
+  cases: (rng) => { const n = rng.int(6, 14), row = 3; return { w: n * 0.0148 + 0.004, h: 0.15, c: '#2a2a2e', n: 1, f: (ib, x, y, z) => { const mb = ib.mb; for (let i = 0; i < n; i++) { const a = x - n * 0.0074 + i * 0.0148, k = row * 16 + ib.rng.int(0, 15); ib.m(L[PRINT.spine.name], 0, F_GLASS).hex('#ffffff'); mb.quad(a, y, z - 0.006, a + 0.0138, y, z - 0.006, a + 0.0138, y + 0.145, z - 0.006, a, y + 0.145, z - 0.006, ...cell('spine', k)); ib.m(L.PAINT).hex('#3a3c42'); mb.quad(a, y + 0.145, z - 0.006, a + 0.0138, y + 0.145, z - 0.006, a + 0.0138, y + 0.145, z - 0.13, a, y + 0.145, z - 0.13); } } }; },
+  techbox: (rng, pal, o, ds) => { const h = rng.range(0.13, 0.24), w = h * rng.range(0.94, 1.12), k = des('tech', rng, ds || [0, 0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 6, 7, 15], pal), d = rng.range(0.06, 0.14); return { w: w + 0.008, h, c: tone('tech', k), n: rng.int(1, 3), f: (ib, x, y, z) => carton(ib, x, y, z - d / 2 - hz(x, y), w, h, d, '#ffffff', null, { sheet: 'tech', k }) }; },
   shoebox: (rng) => { const c = rng.pick(['#e8642a', '#26282c', '#2a4a8a', '#c8282a', '#e8e4dc', '#b08a62']); return { w: 0.33, h: 0.13, f: (ib, x, y, z) => { for (let i = 0; i < 2; i++) { carton(ib, x, y + i * 0.128, z - 0.12, 0.32, 0.125, 0.22, c); ib.m(L.PAINT).hex('#f4f2ec'); plate(ib.mb, rr(x - 0.14, y + i * 0.128 + 0.03, x - 0.04, y + i * 0.128 + 0.09, 0.004, 1), 0, z - 0.009); } } }; },
-  sake: (rng) => { const r = 0.046, h = rng.range(0.32, 0.4), c = rng.pick(['#3a5a34', '#5a3a1c', '#2a4a6a', '#c8dcd8', '#24302a']), l = rng.pick(['#f4f0e4', '#e8dcc0', '#c82a20', '#1c1c1e', '#e8c860']); return { w: r * 2 + 0.014, h, f: (ib, x, y, z) => bottle(ib, x, y, z - r, r, h, c, { sh: 0.58, neck: 0.32, label: l, cap: rng.pick(['#c8a050', '#1c1c1e', '#c8c8c8']) }) }; },
+  sake: (rng, pal, o, ds) => { const k = rng.pick(ds || [0, 1, 2, 3, 4, 5, 6, 7]), wine = k >= 8 && k < 12, r = wine ? 0.038 : k > 11 ? 0.041 : 0.045, h = wine ? 0.31 : rng.range(0.3, 0.37), c = ['#3a5a34', '#4a2e18', '#e0ecec', '#a8cce0', '#5a3a1c', '#2c4a30', '#e8e8e0', '#5a2040', '#24301c', '#5a6a2c', '#1c2418', '#e0a0a0', '#b8701c', '#d8ecf0'][k], cp = rng.pick(['#c8a050', '#1c1c1e', '#c8281c']); return { w: r * 2 + 0.01, h, c, f: (ib, x, y, z) => bottle(ib, x, y, z - r, r, h, c, { sh: wine ? 0.62 : 0.56, neck: 0.32, sheet: 'liq', k, cap: cp }) }; },
+  wine: (rng, pal, o) => P1.sake(rng, pal, o, [8, 9, 10, 11]),
+  spirit: (rng, pal, o) => P1.sake(rng, pal, o, [12, 13]),
   folded: (rng, pal) => { const c = rng.pick(pal || EARTH), n = rng.int(2, 4); return { w: 0.33, h: 0.2, one: true, f: (ib, x, y, z) => { for (let i = 0; i < n; i++) { ib.m(FAB).hex(i % 2 ? shade(c, 1.08) : c); ib.mb.pad(x - 0.148, y + i * 0.042, z - 0.3, x + 0.148, y + i * 0.042 + 0.042, z - 0.01, 0.018, { k: 1 }); } } }; },
   caps: (rng, pal) => { const c = rng.pick(pal || BRIGHT); return { w: 0.21, h: 0.12, one: true, f: (ib, x, y, z) => cap(ib, x, y, z - 0.15, c) }; },
   bagc: (rng, pal) => { const c = rng.pick(pal || ['#1c1a1a', '#8a5a34', '#c8a888', '#8a2a2a']), k = bagKind(rng); return { w: 0.34, h: 0.26, one: true, f: (ib, x, y, z) => bag(ib, x, y, z - 0.11, c, k, { s: 0.9 }) }; },
   shoec: (rng, pal) => { const c = rng.pick(pal || ['#1c1a1a', '#6a4426', '#e8e0d0', '#8a2a2a']); return { w: 0.32, h: 0.12, one: true, f: (ib, x, y, z) => shoe(ib, x, y, z - 0.09, c, { side: true, sole: '#2a1e16' }) }; },
-  candy: (rng) => { const c = rng.pick(BRIGHT); return { w: 0.17, h: 0.18, f: (ib, x, y, z) => { ib.m(L.PAINT).hex(c); ib.mb.lathe(x, y, z - 0.08, [[0.068, 0.004], [0.07, 0.11], [0.001, 0.13]], 9, { caps: 0 }); ib.gl.mat(0).hex('#eef6f8').alpha(0.24); ib.gl.lathe(x, y, z - 0.08, [[0.074, 0], [0.076, 0.14], [0.058, 0.155]], 10, { caps: 0 }); ib.m(L.PAINT).hex('#c82820'); ib.mb.lathe(x, y + 0.152, z - 0.08, [[0.062, 0], [0.06, 0.022]], 10); } }; },
+  candy: (rng) => { const c = rng.pick(BRIGHT); return { w: 0.17, h: 0.18, f: (ib, x, y, z) => { for (let i = 0; i < 16; i++) { const a = i * 2.4, k = 0.05 + (i % 2) * 0.004; ib.m(L.PAINT, 0, F_GLASS).hex(i % 3 ? c : shade(c, 1.35)); ib.mb.blob(x + Math.cos(a) * k, y + 0.016 + (i >> 2) * 0.026, z - 0.08 + Math.sin(a) * k, 0.017, 0.014, 0.017, 5, 3, 0, 1); } ib.m(L.PAINT).hex(shade(c, 0.7)); ib.mb.lathe(x, y, z - 0.08, [[0.05, 0.004], [0.05, 0.1], [0.001, 0.112]], 8, { caps: 0 }); ib.m(L[PRINT.tag.name]).hex('#ffffff'); { const u = tagCell(Math.round(x * 13) & 3); ib.mb.quad(x - 0.035, y + 0.045, z - 0.0015, x + 0.035, y + 0.045, z - 0.0015, x + 0.035, y + 0.095, z - 0.0015, x - 0.035, y + 0.095, z - 0.0015, ...u); } ib.gl.mat(0).hex('#eef6f8').alpha(0.24); ib.gl.lathe(x, y, z - 0.08, [[0.074, 0], [0.076, 0.14], [0.058, 0.155]], 10, { caps: 0 }); ib.m(L.PAINT).hex('#c82820'); ib.mb.lathe(x, y + 0.152, z - 0.08, [[0.062, 0], [0.06, 0.022]], 10); } }; },
   reel: (rng) => { const c = rng.pick(['#1c1c20', '#c8a050', '#c82a2a', '#2a5aa8']); return { w: 0.13, h: 0.13, f: (ib, x, y, z) => { ib.m(L.METAL, 0, F_GLASS).hex(c); ib.mb.tube([[x - 0.035, y + 0.055, z - 0.06], [x + 0.03, y + 0.055, z - 0.06]], (q) => (q > 0.2 && q < 0.8 ? 0.034 : 0.05), 10); ib.mb.rod(x + 0.03, y + 0.055, z - 0.06, x + 0.055, y + 0.09, z - 0.02, 0.005, 0.005, 5); } }; },
   burner: (rng) => { const c = rng.pick(['#b08a3a', '#3a4a3a', '#6a6a66']); return { w: 0.14, h: 0.12, f: (ib, x, y, z) => { ib.m(L.METAL, 0, F_GLASS).hex(c); ib.mb.lathe(x, y, z - 0.07, [[0.03, 0], [0.05, 0.02], [0.06, 0.06], [0.045, 0.085], [0.056, 0.1]], 11, { caps: 0 }); } }; },
 };
+// What stands on the shelves of a shop: product, or product:designs (the prints of gfx/prints.js).
 export const STOCK = {
-  food: ['can', 'box', 'pouch', 'bottle', 'jar', 'pouch', 'box'], drinks: ['can', 'bottle', 'bottle'], drug: ['box', 'pump', 'bottle', 'box', 'jar', 'pouch'], cosm: ['serum', 'compact', 'lipstick', 'serum', 'pump', 'box'],
-  home: ['bowls', 'basket', 'pump', 'cup', 'jar', 'box', 'notes'], mix: ['pouch', 'toybox', 'box', 'box', 'can', 'bottle', 'techbox', 'pouch', 'candy'], paper: ['pens', 'notes', 'notes', 'box', 'jar', 'pens'],
-  tech: ['techbox', 'techbox', 'box'], toy: ['toybox', 'plushie', 'toybox', 'fig'], fig: ['fig', 'toybox', 'fig'], game: ['game', 'game', 'toybox'], tackle: ['reel', 'box', 'jar', 'pouch'], spray: ['spray'],
-  tea: ['tin', 'tin', 'cup', 'pouch'], sake: ['sake'], pot: ['bowls', 'cup', 'vase', 'bowls'], incense: ['burner', 'box', 'tin', 'vase'], sweets: ['box', 'candy', 'pouch', 'tin'], dagashi: ['candy', 'pouch', 'box', 'candy'],
+  food: ['tinned', 'box:0,1,3,4', 'pouch:0,1,2,3,4,7,8,9', 'sauce', 'jar', 'pouch:10,11,14', 'flat:4,6,7,2', 'noodle', 'box:14,3,12'], drinks: ['can', 'bottle', 'bottle', 'can'], snack: ['pouch:0,1,2,3,4,5,6,7,8,9,15', 'pouch:0,1,2,3,9', 'box:0,1,2', 'flat:2,3,10', 'noodle'],
+  drug: ['box:5,6,7,8,9', 'pump', 'box:5,6,7,8', 'care', 'jar:1,7,14', 'flat:0,1,9', 'box:13,9', 'pump:9,10,12,13'], cosm: ['serum', 'compact', 'lipstick', 'serum', 'pump:0,1,3,5', 'care', 'care'],
+  home: ['bowls', 'basket', 'pump:9,12,13', 'cup', 'flat:0,1,8,9,13', 'box:13,15', 'notes'], mix: ['pouch', 'toybox', 'box', 'flat', 'can', 'bottle', 'techbox', 'pouch', 'candy', 'noodle', 'pump'], paper: ['pens', 'notes', 'notes', 'flat:14', 'pens', 'book'],
+  tech: ['techbox', 'techbox', 'flat:15'], toy: ['toybox', 'plushie', 'toybox', 'fig'], fig: ['fig', 'toybox:8,14', 'fig'], game: ['game', 'cases', 'cases', 'toybox:4'], tackle: ['reel', 'box:14', 'jar', 'pouch:12'], spray: ['spray'],
+  tea: ['tin', 'tin', 'cup', 'box:10', 'flat:5'], sake: ['sake'], wine: ['wine', 'wine', 'spirit'], pot: ['bowls', 'cup', 'vase', 'bowls'], incense: ['burner', 'box:11,15', 'tin:11', 'vase'], sweets: ['box:1,2,12', 'candy', 'flat:11,12,2', 'pouch:7,5', 'tin'], dagashi: ['candy', 'pouch:5,6,9,3,15', 'box:0,1,2', 'candy', 'flat:10,2'],
   shoebox: ['shoebox'], fold: ['folded'], wear: ['folded', 'folded', 'bagc', 'caps', 'shoec'], street: ['folded', 'caps', 'folded', 'shoebox'], bagshoe: ['bagc', 'shoec'], home2: ['vase', 'bowls', 'basket', 'cup', 'notes', 'folded'],
-  audio: ['techbox', 'game'], pet: ['pouch', 'can', 'pouch', 'jar'], kitchen: ['bowls', 'cup', 'jar', 'burner'],
+  audio: ['techbox:0,1', 'game', 'cases'], pet: ['pouch:12,13', 'tinned', 'pouch:12,13', 'jar'], kitchen: ['bowls', 'cup', 'jar', 'burner'], fresh: ['onigiri', 'onigiri', 'sandwich', 'bento', 'salad', 'dessert'], dairy: ['milk', 'dessert', 'dessert', 'milk'], liquor: ['sake', 'wine', 'spirit'], beer: ['can:8,9,8,9,15', 'can:9'], books: ['book'], behind: ['box:0,5,6,7,10', 'flat:3,15', 'can:2,3', 'box:2,8,9'],
 };
 P1.spray = (rng) => { const c = rng.pick([...BRIGHT, '#8ad04a', '#5a2a8a', '#c8b8a0', '#e8d0b0', '#4ab8e8']); return { w: 0.07, h: 0.19, f: (ib, x, y, z) => { can(ib, x, y, z - 0.032, 0.031, 0.155, '#c8c8c8', '#a8a8a4'); ib.m(L.PAINT).hex(c); ib.mb.lathe(x, y, z - 0.032, [[0.032, 0.03], [0.032, 0.12]], 8, { caps: 0 }); ib.mb.lathe(x, y + 0.15, z - 0.032, [[0.018, 0], [0.018, 0.03], [0.012, 0.035]], 8); } }; };
+// what is put two high where there is room for it
+const PILE = new Set(['box', 'flat', 'tinned', 'can', 'techbox', 'toybox', 'noodle', 'cases', 'game', 'notes', 'shoebox', 'folded']);
 // products along a shelf from x0 to x1 at height y, their fronts at zf; gap: the height free above it
+// o: { pal, sparse, deep: how far back the row goes }
 export function stock(ib, kind, x0, x1, y, zf, gap, o = {}) {
-  const rng = ib.rng, list = STOCK[kind] || STOCK.food;
-  let x = x0 + 0.01, guard = 0;
-  while (x < x1 - 0.05 && guard++ < 40) {
-    const q = P1[rng.pick(list)](rng, o.pal);
-    if (q.h > gap - 0.01 || x + q.w > x1) { if (guard > 30) break; continue; }
-    let n = q.run || (q.one ? 1 : rng.int(2, q.w < 0.09 ? 5 : 3));
-    if (o.sparse) n = Math.max(1, Math.round(n * 0.6));
-    for (; n > 0 && x + q.w <= x1; n--) { q.f(ib, x + q.w / 2, y, zf); x += q.w; }
-    x += o.sparse ? rng.range(0.05, 0.16) : 0.008;
+  const rng = ib.rng, mb = ib.mb, list = Array.isArray(kind) ? kind : STOCK[kind] || STOCK.food;
+  let x = x0 + 0.006, guard = 0;
+  while (x < x1 - 0.045 && guard++ < 60) {
+    const [name, ds] = rng.pick(list).split(':'), q = P1[name](rng, o.pal, o, ds ? ds.split(',').map(Number) : null);
+    if (q.h > gap - 0.008 || x + q.w > x1) { if (guard > 45) break; continue; }
+    let n = q.run || q.n || (q.one ? 1 : rng.int(2, q.w < 0.09 ? 5 : 3)); if (o.sparse) n = Math.max(1, Math.round(n * 0.6));
+    const xs = x; let gone = 0, up = PILE.has(name) && !o.sparse && q.h * 2 + 0.012 < gap && rng.chance(0.8) ? 1 : 0;
+    for (; n > 0 && x + q.w <= x1; n--) { if (!q.one && !o.sparse && !gone && n > 1 && rng.chance(0.045)) { gone = 1; q.f(ib, x + q.w / 2, y, zf - 0.075); } else { q.f(ib, x + q.w / 2, y, zf); if (up && (n > 1 || rng.chance(0.6))) q.f(ib, x + q.w / 2, y + q.h + 0.001, zf - 0.004); } x += q.w; }
+    // the ones behind them: their tops in shade, so one looks at a full shelf and not at the wall
+    if (q.c && mb.half && !o.sparse && o.deep !== 0) {
+      const zb = zf - (o.deep || 0.26), z1 = zf - Math.min(0.13, q.w * 0.95 + 0.012), yt = y + q.h * (up ? 1.93 : 0.93); if (z1 - zb > 0.03) { ib.m(L.PAINT, ib.lit ? ib.lit * 0.4 : 0, ib.lit ? F_ALWAYS : 0).hex(shade(q.c, 0.68)); mb.quad(xs + 0.004, y, z1, x - 0.004, y, z1, x - 0.004, yt, z1, xs + 0.004, yt, z1); mb.quad(xs + 0.004, y, zb, xs + 0.004, y, z1, xs + 0.004, yt, z1, xs + 0.004, yt, zb); mb.quad(x - 0.004, y, z1, x - 0.004, y, zb, x - 0.004, yt, zb, x - 0.004, yt, z1); mb.quad(xs + 0.004, yt, z1, x - 0.004, yt, z1, x - 0.004, yt, zb, xs + 0.004, yt, zb); }
+    }
+    x += o.sparse ? rng.range(0.05, 0.16) : 0.005;
   }
 }
 
@@ -280,14 +279,14 @@ export function shelves(ib, x, z, a, w, h, d, o = {}) {
   const n = o.rows ?? Math.max(2, Math.round((h - base) / 0.38)), gap = (h - base - t) / n;
   if (o.metal) { ib.m(L.METAL).hex(o.metal); for (const s of [-1, 1]) for (const zz of [0.02, d - 0.02]) mb.rod(s * (hw - 0.012), 0, zz, s * (hw - 0.012), h, zz, 0.011, 0.011, 6); }
   else { ib.m(ly).hex(col); for (const s of [-1, 1]) mb.softBox(s > 0 ? hw - t : -hw, 0, 0, s > 0 ? hw : -hw + t, h, d, 0.006, 63, 1, 1); if (base > 0.05) mb.box(-hw + t, 0, 0, hw - t, base, d - 0.04, { sides: 4, top: false }); }
-  if (o.back !== false) { ib.m(o.backGlow ? L.WHITE : ly, o.backGlow || 0, o.backGlow ? F_ALWAYS : 0).hex(o.back || col); mb.quad(-hw + t, base, 0.008, hw - t, base, 0.008, hw - t, h - t, 0.008, -hw + t, h - t, 0.008); }
+  if (o.back !== false) { if (!o.backGlow && ly !== L.PAINT) { ib.m(ly).hex(o.back || col); mb.quad(-hw + t, base, 0.008, hw - t, base, 0.008, hw - t, h - t, 0.008, -hw + t, h - t, 0.008); } else for (let k = 0; k < n; k++) backing(ib, -hw + t, hw - t, base + k * gap + t, base + (k + 1) * gap, 0.008, shade(o.back || col, o.backGlow ? 0.94 : 1)); }
   for (let k = 0; k <= n; k++) {
     const y = k === n ? h - t : base + k * gap;
     ib.m(ly).hex(col); mb.softBox(-hw + (o.metal ? 0 : t), y, 0.004, hw - (o.metal ? 0 : t), y + t, d - 0.004, 0.006, 63, 1, 1);
-    if (o.rail) { ib.m(L.PAINT).hex(o.rail); mb.quad(-hw + t, y + 0.002, d + 0.001, hw - t, y + 0.002, d + 0.001, hw - t, y + t - 0.002, d + 0.001, -hw + t, y + t - 0.002, d + 0.001); }
+    if (o.rail && k < n) { ib.m(L.PAINT).hex(o.rail); mb.quad(-hw + t, y - 0.021, d, hw - t, y - 0.021, d, hw - t, y - 0.016, d + 0.001, -hw + t, y - 0.016, d + 0.001); tags(ib, -hw + t, hw - t, y + t - 0.001, d + 0.003, o.tag ?? (ib.rng.chance(0.25) ? 1 : 0), 0.037, ib.rng.next()); } else if (o.tag !== undefined && k < n) tags(ib, -hw + t, hw - t, y + t - 0.001, d + 0.002, o.tag, 0.03, ib.rng.next());
     if (k === n) break;
     if (o.lit) { ib.m(L.WHITE, 1.3, F_ALWAYS).hex(o.lit); mb.box(-hw + t, y + gap - 0.012, d - 0.05, hw - t, y + gap - 0.002, d - 0.03, { sides: 0, top: false, bottom: true }); }
-    mb.half = o.back !== false; if (o.fill) o.fill(y + t, gap - t, k, -hw + t, hw - t, d); else stock(ib, o.kind || 'food', -hw + t + 0.01, hw - t - 0.01, y + t, d - 0.03, gap - t, { pal: o.pal, sparse: o.sparse }); mb.half = false;
+    mb.half = o.back !== false; if (o.fill) o.fill(y + t, gap - t, k, -hw + t, hw - t, d); else stock(ib, o.kind || 'food', -hw + t + 0.01, hw - t - 0.01, y + t, d - 0.022, gap - t, { pal: o.pal, sparse: o.sparse, deep: d - 0.04 }); mb.half = false;
   }
   p.solid(-hw, 0, 0, hw, h, d); p.take(-hw, 0, hw, d);
   if (o.text !== false) p.item(0, Math.min(1.25, h * 0.8), d + 0.35, { label: o.label || 'Look at the shelf', text: o.text || 'Rows of the same thing in slightly different colours, all facing the front.', r: Math.max(1, hw), ...o.item });
@@ -301,9 +300,10 @@ export function showcase(ib, x, z, a, w, h, o = {}) {
   if (base > 0.35) { ib.m(L.METAL, 0, F_GLASS).hex(fr); for (const s of [-1, 1]) mb.rod(s * 0.05, base * 0.72, d + 0.012, s * 0.05, base * 0.72 - 0.14, d + 0.012, 0.005, 0.005, 5); ib.m(ly).hex(shade(o.col || '#e8e8e4', 0.7)); mb.box(-0.002, 0.07, d, 0.002, base - 0.02, d + 0.001, { sides: 4, top: false }); }
   ib.m(L.METAL, 0, F_GLASS).hex(fr); for (const s of [-1, 1]) for (const zz of [0.012, d - 0.012]) mb.rod(s * (hw - 0.012), base, zz, s * (hw - 0.012), h, zz, 0.01, 0.01, 6);
   ib.m(ly).hex(o.col || '#e8e8e4'); mb.softBox(-hw - 0.01, h, 0, hw + 0.01, h + 0.05, d + 0.01, 0.01, 63, 1, 1);
-  glowQ(ib, o.back || '#f4f4f8', o.backGlow ?? 0.55, -hw + 0.02, base, hw - 0.02, h, 0.008);
   ib.m(L.WHITE, 1.8, F_ALWAYS).hex(o.lightCol || '#fff6e8'); mb.box(-hw + 0.04, h - 0.012, d * 0.4, hw - 0.04, h - 0.002, d * 0.4 + 0.03, { sides: 0, top: false, bottom: true });
-  const n = o.rows ?? Math.max(2, Math.round((h - base) / 0.36)), step = o.step ?? 0.18, m = Math.max(1, Math.floor((w - 0.1) / step));
+  const n = o.rows ?? Math.max(2, Math.round((h - base) / 0.36)), step = o.step ?? 0.18, m = Math.max(1, Math.floor((w - 0.1) / step)), bc = shade(o.back || '#e4e0d8', 0.84);
+  // (the back is in the light of the lamp above it: bright at the top of each shelf, dim at the foot)
+  for (let k = 0; k < n; k++) backing(ib, -hw + 0.02, hw - 0.02, base + k * (h - base) / n, base + (k + 1) * (h - base) / n, 0.008, bc);
   for (let k = 0; k < n; k++) {
     const y = base + 0.004 + k * (h - base) / n;
     if (k) { ib.gl.mat(0).hex('#dfeef2').alpha(0.26); ib.gl.softBox(-hw + 0.02, y - 0.008, 0.02, hw - 0.02, y, d - 0.03, 0.002, 63, 1, 1); }

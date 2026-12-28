@@ -3,6 +3,8 @@ import { L } from '../gfx/textures.js';
 import { F_ALWAYS, F_SWAY, F_GLASS } from '../gfx/builder.js';
 import { SIGNS } from '../gfx/signs.js';
 import { lin } from './kit.js';
+import { cabinet, goods, plan as vendPlan, seedOf, bare as bareIB } from './vending.js';
+import { bins, phoneBox, postbox } from './smalls.js';
 import { perch, perchAt } from './wildlife/spots.js';
 import { bicycle as drawBicycle, ridden, parked } from './bike.js';
 import { openAir, squeeze } from './near.js';
@@ -148,16 +150,12 @@ export function vending(ctx, x, z, yaw, count = 1) {
   for (let k = 0; k < count; k++) { const o = (k - (count - 1) / 2) * 1.05; spots.push([mx + o * Math.cos(yaw), mz - o * Math.sin(yaw)]); }
   if (spots.some((p) => had.some((q) => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < 0.81))) return;
   had.push(...spots);
-  const mb = ctx.mb, sb = ctx.sb, rng = ctx.rng;
-  for (let k = 0; k < count; k++) {
-    const ox = (k - (count - 1) / 2) * 1.05;
-    const e = SIGNS.vending[Math.floor(rng.next() * SIGNS.vending.length)];
-    const body = rng.pick(['#d8262e', '#1d5fbf', '#efefef', '#18a050', '#2a2a2a', '#f2a01a']);
-    mb.at(x, 0, z, yaw).mat(L.PAINT, 0, F_GLASS).hex(body).rbox(ox - 0.5, 0, -0.8, ox + 0.5, 1.83, 0.0, 0.05, 1, 0.04);
-    mb.mat(L.METAL).hex('#2a2a2a').box(ox - 0.47, 0, -0.78, ox + 0.47, 0.08, 0.02, { sides: 4 });
-    mb.mat(L.WHITE, 2.4, F_ALWAYS).hex('#f4f8ff').box(ox - 0.42, 1.83, -0.6, ox + 0.42, 1.9, -0.05);
-    sb.at(x, 0, z, yaw).mat(0, 1.6, F_ALWAYS, 0).white().sign(ox, 0.05, 0.004, 0.91, 1.73, 0, e, false);
-  }
+  const mb = ctx.mb;
+  // (the drinks in the lit case are modelled in the close tier: they are noted down for it here)
+  const row = { x, y: ctx.liftFn ? ctx.liftFn(x, 0, z) : 0, z, yaw, m: [] }, ib = bareIB(mb);
+  mb.at(x, 0, z, yaw);
+  for (let k = 0; k < count; k++) { const ox = (k - (count - 1) / 2) * 1.05, q = vendPlan(seedOf(x, z, k)); cabinet(ib, ox, q); row.m.push([ox, q]); }
+  if (ctx.chunk) (ctx.chunk.vends || (ctx.chunk.vends = [])).push(row); else for (const [ox, q] of row.m) goods(ib, ox, q);
   mb.reset();
   // the outer sides of the row take stickers and tags
   {
@@ -271,12 +269,7 @@ export function bench(mb, x, z, yaw) {
 
 export function trashBins(mb, x, z, yaw) {
   if (mb.ctx && !mb.ctx.room(x, z, 0.4)) return;
-  mb.at(x, 0, z, yaw).mat(L.PAINT);
-  const cols = ['#2a6bd8', '#e0e0e0', '#2aa060'];
-  cols.forEach((c, i) => {
-    mb.hex(c).cyl((i - 1) * 0.42, 0, 0, 0.18, 0.2, 0.85, 8, 1);
-    mb.hex('#222').cyl((i - 1) * 0.42, 0.85, 0, 0.21, 0.21, 0.04, 8, 1);
-  });
+  mb.at(x, 0, z, yaw); bins(bareIB(mb), seedOf(x, z, 1));
   perch(mb, 'bins', x, 0.89, z, yaw, 0.63, 0.21);
   mb.reset();
   segL(mb, x, z, yaw, -0.42, 0, 0.42, 0, 0.21, 0.89);
@@ -323,20 +316,14 @@ export function guardrail(mb, x0, z0, x1, z1) {
 
 export function phoneBooth(ctx, x, z, yaw) {
   const mb = ctx.mb;
-  mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#e0e0dc').box(-0.5, 0, -0.5, 0.5, 0.15, 0.5);
-  mb.mat(L.WHITE_GLOSS, 0, F_GLASS).hex('#a8c8c0').box(-0.48, 0.15, -0.48, 0.48, 2.2, 0.48, { top: false });
-  mb.mat(L.PAINT).hex('#2a8a5a').box(-0.52, 2.2, -0.52, 0.52, 2.4, 0.52);
-  mb.mat(L.WHITE, 2, 0, 0.3).hex('#ffffff').box(-0.3, 2.18, -0.3, 0.3, 2.2, 0.3, { top: false, bottom: true });
-  mb.mat(L.PAINT).hex('#3aa86a').box(-0.2, 1.0, -0.46, 0.2, 1.5, -0.3);
+  mb.at(x, 0, z, yaw); phoneBox(bareIB(mb));
   mb.reset();
   { const s = Math.sin(yaw), c = Math.cos(yaw); ctx.spot(x - s * 0.53, 2.3, z - c * 0.53, -s, -c, 0.9, 0.16, 'box'); }
   ctx.box(x - 0.52, 0, z - 0.52, x + 0.52, 2.4, z + 0.52);
 }
 
 export function mailbox(mb, x, z, yaw) {
-  mb.at(x, 0, z, yaw).mat(L.PAINT).hex('#d0201e').cyl(0, 0, 0, 0.08, 0.08, 0.7, 6, 1);
-  mb.box(-0.25, 0.7, -0.22, 0.25, 1.35, 0.22);
-  mb.hex('#111').box(-0.15, 1.15, 0.22, 0.15, 1.2, 0.23, { sides: 4 });
+  mb.at(x, 0, z, yaw); postbox(bareIB(mb));
   mb.reset();
   post(mb, x, z, 0.25, 1.35);
 }

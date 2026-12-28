@@ -428,6 +428,29 @@ export class MeshBuilder {
     }
     return this;
   }
+  // A printed sleeve round the axis (cx, cz): the design uv = [u0, v0, u1, v1] covers the half toward
+  // +z and once more the half behind (cans, cups), or only o.arc radians of the front (a paper label).
+  // prof: [[radius, y, how far up the design 0..1], ...]; o.turn: turned by hand on the shelf
+  wrap(cx, cy, cz, prof, seg, uv, o = {}) {
+    const n = prof.length, [u0, v0, u1, v1] = uv, sx = o.sx ?? 1, sz = o.sz ?? 1, arc = o.arc ?? Math.PI, a0 = Math.PI / 2 - arc / 2 + (o.turn || 0), T = [];
+    for (let k = 0; k <= seg; k++) T.push([a0 + (k / seg) * arc, 1 - k / seg]);
+    if (!o.arc && this.half) { T.unshift([a0 - 0.5, 1]); T.push([a0 + arc + 0.5, 0]); }
+    const m = T.length, laps = !o.arc && !this.half ? 2 : 1, y0 = prof[0][1], yh = prof[n - 1][1] - y0 || 1;
+    this.grow(n * m * laps, (n - 1) * (m - 1) * laps * 6);
+    for (let lap = 0; lap < laps; lap++) {
+      const base = this.n;
+      for (let i = 0; i < n; i++) {
+        const [r, y, f] = prof[i], a = prof[Math.max(0, i - 1)], b = prof[Math.min(n - 1, i + 1)], v = v0 + (v1 - v0) * (f ?? (y - y0) / yh);
+        let dr = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dr, dy) || 1; dr /= l; dy /= l;
+        for (const [t0, u] of T) {
+          const t = t0 + lap * Math.PI, c = Math.cos(t), s = Math.sin(t), nl = Math.hypot(dy * c / sx, dr, dy * s / sz) || 1;
+          this.vert(cx + c * r * sx, cy + y, cz + s * r * sz, dy * c / sx / nl, -dr / nl, dy * s / sz / nl, u0 + (u1 - u0) * u, v);
+        }
+      }
+      for (let i = 0; i < n - 1; i++) for (let k = 0; k < m - 1; k++) { const p = base + i * m + k; this.tri(p, p + m, p + 1); this.tri(p + 1, p + m, p + m + 1); }
+    }
+    return this;
+  }
   // A tapering round rod between two points (chair legs, lamp arms), with a cap at the b end
   rod(ax, ay, az, bx, by, bz, r0, r1 = r0, seg = 7, cap = true) {
     let tx = bx - ax, ty = by - ay, tz = bz - az;

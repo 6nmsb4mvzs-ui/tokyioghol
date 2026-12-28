@@ -932,7 +932,7 @@ export class World {
     const ctx = new BuildCtx(mb, sb, gb, rng);
     ctx.signals = [];
     ctx.rides = [];
-    ctx.chunk = ch;
+    ctx.chunk = ch; ch.vends = null;
     ctx.flora = this.flora ? new Batch() : null;
     const city = ctx.city = this.city, T = city.terrain;
     // the walkable surface: kerbed blocks and lot pads stand a kerb over the terrain lift

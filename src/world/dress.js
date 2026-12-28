@@ -9,6 +9,7 @@ import { RNG, clamp, hashF, hashInt, valueNoise } from '../core/rng.js';
 import { faceSegments, forEachWindow, rowAt } from './facade.js';
 import { DTYPES } from './data.js';
 import { Frame, shellsAround } from './kit.js';
+import { goods as vendGoods, bare as bareIB } from './vending.js';
 import { ivyPatch, vines, weed, potPlant, planterBox, card } from './green.js';
 
 const CURB = 0.14;
@@ -110,6 +111,8 @@ export function* dressChunkJob(ch, d, city) {
   lift(null);
   spotArt(ch, d, city);
   yield;
+  // what stands in the lit cases of the drinks machines
+  if (ch.vends) { const ib = bareIB(d.mb); for (const v of ch.vends) { d.mb.at(v.x, v.y, v.z, v.yaw); for (const [ox, q] of v.m) vendGoods(ib, ox, q); d.mb.reset(); yield; } }
   lift(T.liftG, { top: 8.5 });
   pierArt(ch, d, city);
   lift(null);

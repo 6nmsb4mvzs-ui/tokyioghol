@@ -9,6 +9,7 @@
 import { L, LAYER_META } from '../../gfx/textures.js';
 import { F_ALWAYS } from '../../gfx/builder.js';
 import * as P from './parts.js';
+import { ticketM } from './dishes.js';
 import { coreStyle, coreFill, hallStyle, hallFill } from './cores.js';
 import { variantName, FRONT_T } from './plan.js';
 import { RNG } from '../../core/rng.js';
@@ -849,17 +850,7 @@ function koagari(ib, s, kw, z0, z1) {
   wp.end();
 }
 // meal ticket machine, back at z = 0
-function ticketMachine(ib, x, z, a) {
-  const p = ib.at(x, z, a);
-  bx(ib, L.PAINT, '#e8e8e4', -0.38, 0, 0, 0.38, 1.7, 0.55, { sides: 15 });
-  ib.m(L.I_MENU, 0.5, F_ALWAYS).hex('#ffffff'); P.faceZ(ib.mb, -0.33, 0.95, 0.33, 1.6, 0.553, 0, 0.5, 1, 1);
-  bx(ib, L.PAINT, '#2a2a2a', -0.3, 0.75, 0.55, 0.3, 0.88, 0.6);
-  glow(ib, '#40e080', 1.2, 0.18, 0.79, 0.6, 0.26, 0.84, 0.603, { sides: 4 });
-  p.solid(-0.38, 0, 0, 0.38, 1.7, 0.55);
-  p.take(-0.38, 0, 0.38, 0.6);
-  p.item(0, 1.2, 0.9, { label: 'Ticket machine', text: 'Buttons with photos of ramen: shoyu, miso, a spicy one in red. Hand the ticket over at the counter.', r: 0.9 });
-  p.end();
-}
+function ticketMachine(ib, x, z, a) { ticketM(ib, x, z, a, { look: { accent: '#c8402a' }, c: {} }); }
 function waterJug(ib, x, z, a) {
   const p = ib.at(x, z, a);
   bx(ib, L.WOOD, '#6a4a30', -0.3, 0, 0, 0.3, 0.9, 0.38, { sides: 15 });

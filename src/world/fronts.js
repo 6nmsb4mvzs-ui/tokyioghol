@@ -7,12 +7,16 @@
 // frame: window frames, x: what is added on the street side (EXTRA below) }. In place of a
 // colour: 'bg' the board's, 'ink' its lettering, 'soft' the paler of the two, 'deep' the darker.
 import { L } from '../gfx/textures.js';
+import { F_GLASS } from '../gfx/builder.js';
+import { PRINT, cell } from '../gfx/prints.js';
 import { hashInt } from '../core/rng.js';
 import { signOf } from './shopsigns.js';
 import { writeText, writeWord, writeDown } from '../gfx/glyphs.js';
 import { writeEmblem, emblemOf } from '../gfx/emblems.js';
 import { Frame, isClear, claim } from './kit.js';
 import { chochin } from './props.js';
+import { bare as bareIB } from './vending.js';
+import { gacha, GACHA_W, crateGoods, sampleDish } from './smalls.js';
 
 const D = (m, low, frame, x = '') => ({ m, low, frame, x: x.split(' ').filter(Boolean) });
 const GROUPS = {
@@ -136,7 +140,7 @@ const EXTRA = {
       if (beer) for (let k = 0; k < up; k++) { mb.mat(L.PAINT).hex(['#d8a01c', '#b8341e', '#2a5a9a'][(e.h >>> (i + k)) % 3]).box(x - 0.23, k * 0.31, 0.1, x + 0.23, k * 0.31 + 0.3, 0.46, { bottom: true }); mb.mat(L.PAINT).hex('#2c2018').box(x - 0.19, k * 0.31 + 0.3, 0.14, x + 0.19, k * 0.31 + 0.306, 0.42); }
       else {
         mb.mat(L.WOOD).hex('#a88458').box(x - 0.26, 0, 0.12, x + 0.26, 0.44, 0.5).box(x - 0.27, 0.44, 0.08, x + 0.27, 0.62, 0.56, { bottom: true });
-        for (let k = 0; k < 5; k++) mb.mat(L.PAINT).hex([e.col.bg, e.col.soft, '#c8583a', '#e0b84a', '#5a8a5a', '#4a6a9a'][(e.h >>> (k + i)) % 6]).box(x - 0.23 + k * 0.094, 0.6, 0.14, x - 0.15 + k * 0.094, 0.72 + ((e.h >>> k) & 1) * 0.05, 0.5);
+        crateGoods(bareIB(mb), CRATE[e.v.theme && e.v.theme.id] || CRATE[e.v.kind] || ['bags', 'boxes'][(e.h >>> i) & 1], x - 0.235, x + 0.235, 0.115, 0.525, 0.62, (e.h >>> (i * 2)) & 0xffff);
       }
     }
     mb.reset();
@@ -147,6 +151,11 @@ const EXTRA = {
     const mb = e.ctx.mb; e.F.use(mb).mat(L.METAL).hex('#8a8e92'); for (const x of [a + 0.04, a + 1.23]) mb.box(x, 0, 0.3, x + 0.03, 1.42, 0.33).box(x, 0, 0.1, x + 0.03, 0.04, 0.54); mb.box(a + 0.04, 1.4, 0.3, a + 1.26, 1.43, 0.33, { bottom: true });
     const pal = ['#8a4a2a', '#4a5a3a', '#c8a05a', '#2a3a5a', '#7a2a30', '#d8c8a8', '#3a3a3c']; for (let i = 0; i < 13; i++) { const x = a + 0.12 + i * 0.086, len = 0.62 + ((e.h >>> i) & 3) * 0.09; mb.mat(L.I_FABRIC).hex(pal[(e.h >>> (i + 3)) % 7]).box(x, 1.36 - len, 0.13, x + 0.045, 1.34, 0.5, { bottom: true }); mb.mat(L.METAL).hex('#8a8e92').box(x + 0.015, 1.34, 0.305, x + 0.03, 1.405, 0.325); }
     mb.reset();
+  },
+  // capsule machines
+  gacha(e) {
+    const n = Math.min(4, Math.floor((e.free() - 0.05) / GACHA_W)), w = n * GACHA_W + 0.04, a = n > 1 ? e.at(w) : null; if (a === null || !tryBox(e, a, 0, a + w, 1.48, 0.46, true)) return;
+    const mb = e.ctx.mb; e.F.use(mb); gacha(bareIB(mb), a + w / 2, 0.43, n, e.h); mb.reset();
   },
   // cloth banners on poles
   flags(e) {
@@ -166,7 +175,9 @@ const EXTRA = {
   posters(e) {
     for (const x of [e.x0 + 0.02, e.x1 - 0.44]) {
       if (x + 0.42 > e.d0 - 0.1 && x < e.d1 + 0.1 || !tryBox(e, x, 1.05, x + 0.42, 1.68, 0.06)) continue;
-      const mb = e.ctx.mb, sb = e.ctx.sb, k = x === e.x0 + 0.02 ? 0 : 1; e.F.use(mb).mat(L.PAINT).hex(k ? e.col.bg : '#f6f2e6').box(x, 1.05, 0, x + 0.42, 1.67, 0.03, { bottom: true }); mb.reset();
+      const mb = e.ctx.mb, sb = e.ctx.sb, k = x === e.x0 + 0.02 ? 0 : 1; const pr = POSTER[e.v.theme && e.v.theme.id];
+      if (pr) { const C = PRINT[pr], u = cell(pr, (e.h >>> 5) + k * 5), h = Math.min(0.6, 0.4 / (C.ar || 1)), y = 1.67 - h; e.F.use(mb).mat(L.METAL).hex('#3a3c40').box(x, y - 0.012, 0, x + 0.42, 1.68, 0.022, { bottom: true }).mat(L[C.name], 0, F_GLASS).hex('#ffffff').quad(x + 0.012, y, 0.024, x + 0.408, y, 0.024, x + 0.408, 1.668, 0.024, x + 0.012, 1.668, 0.024, ...u); mb.reset(); continue; }
+      e.F.use(mb).mat(L.PAINT).hex(k ? e.col.bg : '#f6f2e6').box(x, 1.05, 0, x + 0.42, 1.67, 0.03, { bottom: true }); mb.reset();
       e.F.use(sb).mat(0, 0.15, 0, 0.2).hex(k ? e.col.ink : e.col.deep); if (e.em) writeEmblem(sb, e.em, x + 0.21, 1.44, 0.037, 0.32); writeText(sb, ['NEW IN', 'TODAY', 'UPSTAIRS', 'SEASON', 'SET MENU', 'SALE'][['restaurant', 'cafe', 'food'].includes(e.v.kind) ? (k ? 4 : 1) : (k ? 5 : (e.h >>> 9) & 1 ? 0 : 3)], x + 0.21, 1.14, 0.037, { face: 'heavy', size: 0.12, maxW: 0.36 }); sb.reset();
     }
   },
@@ -192,8 +203,8 @@ const EXTRA = {
   case(e) {
     const a = e.at(0.95); if (a === null || !tryBox(e, a, 0, a + 0.95, 1.6, 0.4, true)) return;
     const mb = e.ctx.mb; e.F.use(mb).mat(L.WOOD).hex('#5a4030').box(a, 0, 0, a + 0.95, 0.72, 0.36).box(a, 1.5, 0, a + 0.95, 1.56, 0.36, { bottom: true }).box(a, 0.72, 0, a + 0.03, 1.5, 0.36).box(a + 0.92, 0.72, 0, a + 0.95, 1.5, 0.36);
-    mb.mat(L.WHITE, 0.7, 0, 0.15).hex('#fff0d4').box(a + 0.03, 0.72, 0, a + 0.92, 1.5, 0.02); mb.mat(L.WOOD).hex('#c8a47a').box(a + 0.03, 1.1, 0.02, a + 0.92, 1.12, 0.3, { bottom: true });
-    const food = ['#c8743a', '#e0c060', '#8a4a2a', '#d8d0b8', '#b83a2a', '#6a8a4a']; for (const y of [0.72, 1.12]) for (let i = 0; i < 4; i++) { const x = a + 0.15 + i * 0.215; mb.mat(L.WHITE_GLOSS).hex('#f4f2ec').box(x - 0.08, y, 0.08, x + 0.08, y + 0.02, 0.26); mb.mat(L.PAINT).hex(food[(e.h >>> (i + (y > 1 ? 4 : 0))) % 6]).box(x - 0.05, y + 0.02, 0.11, x + 0.05, y + 0.075, 0.23); }
+    mb.mat(L.WHITE, 0.5, 0, 0.15).hex('#f0dcb8').box(a + 0.03, 0.72, 0, a + 0.92, 1.5, 0.02); mb.mat(L.WOOD).hex('#c8a47a').box(a + 0.03, 1.1, 0.02, a + 0.92, 1.12, 0.3, { bottom: true });
+    const ib = bareIB(mb); for (const [q, y] of [0.72, 1.12].entries()) for (let i = 0; i < 4; i++) sampleDish(ib, a + 0.15 + i * 0.215, y, 0.17, (e.h >>> (i + q * 4)) % 8);
     mb.reset();
   },
 };
@@ -203,7 +214,12 @@ export const TALLY = {};
 
 // How far what stands before the shop reaches out (dress.js keeps the pavement clear of its
 // own things that far). 0: nothing stands there.
-const STAND = new Set(['trees', 'bench', 'aboard', 'crates', 'rack', 'flags', 'case']);
+const STAND = new Set(['trees', 'bench', 'aboard', 'crates', 'rack', 'flags', 'case', 'gacha']);
+// before these shops stand capsule machines, if there is room; and what lies in the crates of which shop
+// whose posters are a printed sheet (gfx/prints.js) and not a word on a card
+const POSTER = { bookstore: 'book', manga: 'book', zines: 'mag', animegoods: 'book', records: 'disc', cds: 'disc', hardcore: 'disc', cosmetics: 'mag', clothing: 'mag', boutique: 'mag', vintage: 'mag', hairsalon: 'mag', nailsalon: 'mag', retrogames: 'disc', toyshop: 'book', discount: 'mag' };
+const GACHA = /^(animegoods|retrogames|toyshop|manga|discount|electronics|arcade|hundred|bookstore|dagashi|pachinko)$/;
+const CRATE = { greengrocer: 'fruit', supermarket: 'fruit', records: 'discs', cds: 'discs', hardcore: 'discs', bookstore: 'books', manga: 'books', zines: 'books', stationery: 'boxes', animegoods: 'boxes', retrogames: 'boxes', toyshop: 'boxes', kitchenware: 'boxes', pharmacy: 'boxes', liquor: 'cans', discount: 'bags', dagashi: 'bags' };
 export const reach = (v) => { const q = frontOf(v); return q && q.design.x.some((k) => STAND.has(k)) ? 0.64 : 0; };
 
 // Dress the front of venue v, whose board hangs from height `top` upward.
@@ -216,4 +232,5 @@ export function dressFront(ctx, b, v, top) {
   e.free = () => Math.max(gaps[0][1] - gaps[0][0], gaps[1][1] - gaps[1][0]);
   e.at = (w) => { const g = gaps[0][1] - gaps[0][0] >= gaps[1][1] - gaps[1][0] ? 0 : 1, r = gaps[g]; if (r[1] - r[0] < w) return null; const a = g ? r[1] - w : r[0]; if (g) r[1] -= w + 0.15; else r[0] += w + 0.15; return a; };
   for (const k of q.design.x) { const n = (b.busy || []).length, t = TALLY[k] || (TALLY[k] = [0, 0]); if (STAND.has(k)) ctx.stand(() => EXTRA[k](e)); else EXTRA[k](e); t[1]++; if ((b.busy || []).length > n) t[0]++; }
+  if (GACHA.test((v.theme && v.theme.id) || v.kind) && q.h % 3) ctx.stand(() => EXTRA.gacha(e));
 }

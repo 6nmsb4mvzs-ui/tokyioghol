@@ -2,9 +2,12 @@
 // clinic chairs, gym kit, game tables, stages, studios, workshops, shop fittings for special
 // goods. Same conventions as parts.js: each part in its own frame (IB.at), x across it
 // (centred), z from its back (0) toward its front (+z), y up from the floor.
+import { PRINT, cell, tagCell } from '../../gfx/prints.js';
+import { gacha as gachaRow, GACHA_W } from '../smalls.js';
 import { L } from '../../gfx/textures.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
 import * as FN from './furn.js';
+import * as W from './wares.js';
 import { PI, faceZ, discZ, ringZ, signZ, chair, stool, table } from './parts.js';
 
 const { shade, latheZ } = FN;
@@ -579,11 +582,13 @@ export function aquarium(ib, x, z, a, w = 1.2, h = 0.6, y = 0.75) {
 // a grid of TVs on a wall facing +z (electronics stores), all showing the same picture
 export function tvWall(ib, x, z, a, w, rows = 3, y = 0.9) {
   const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, n = Math.max(1, Math.floor(w / 0.9)), tw = w / n;
-  const cols = rng.pick([['#3a8a4a', '#8ac8e8', '#e8d8a0'], ['#e86a3a', '#f0c060', '#2a3a6a'], ['#2a6ad8', '#e8eef4', '#5ab84a']]);
+  // (a shop shows a few channels: the big ones below one picture, those above another)
+  const cols = ['#4a7aa8', '#8ab0c8'], ch = [rng.int(0, 5), rng.int(0, 5), rng.int(0, 5)];
   for (let j = 0; j < rows; j++) for (let k = 0; k < n; k++) {
-    const sw = tw * (j === 0 ? 0.95 : 0.8), sh = sw * 0.58, cx = -w / 2 + tw * (k + 0.5), cy = y + j * 0.62;
-    bx(ib, L.PAINT, '#151515', cx - sw / 2, cy, 0.02, cx + sw / 2, cy + sh, 0.06, { sides: 15, bottom: true });
-    for (let q = 0; q < 3; q++) { ib.m(L.WHITE, 1.2, F_ALWAYS).hex(cols[q]); faceZ(mb, cx - sw / 2 + 0.015, cy + 0.015 + (sh - 0.03) * q / 3, cx + sw / 2 - 0.015, cy + 0.015 + (sh - 0.03) * (q + 1) / 3, 0.061, 0, 0, 1, 1); }
+    const sw = tw * (j === 0 ? 0.95 : 0.8), sh = sw * 0.57, cx = -w / 2 + tw * (k + 0.5), cy = y + j * 0.62, e = 0.012, i = rng.chance(0.75) ? ch[j] : rng.int(0, 5);
+    ib.m(L.PAINT, 0, F_GLASS).hex('#141416'); mb.softBox(cx - sw / 2, cy, 0.03, cx + sw / 2, cy + sh, 0.075, 0.006, 63, 1, 1); ib.m(L.METAL).hex('#5a5c60'); mb.box(cx - 0.12, cy + sh * 0.3, 0, cx + 0.12, cy + sh * 0.7, 0.03, { sides: 11 });
+    ib.m(L[PRINT.scr.name], 0.85, F_ALWAYS).hex('#ffffff'); faceZ(mb, cx - sw / 2 + e, cy + e * 1.6, cx + sw / 2 - e, cy + sh - e, 0.0765, ...cell('scr', i));
+    if (j === 0) { ib.m(L.PAINT).hex('#f4f2ea'); mb.box(cx - 0.09, cy - 0.075, 0.04, cx + 0.09, cy - 0.01, 0.044, { sides: 15 }); ib.m(L.P_TAG).hex('#ffffff'); faceZ(mb, cx - 0.082, cy - 0.07, cx + 0.082, cy - 0.015, 0.046, ...tagCell(k + ch[0])); }
   }
   p.item(0, y + 0.6, 0.6, { label: 'Television wall', text: 'Forty screens showing the same penguin, slightly out of sync.', r: Math.max(1.2, w / 2) });
   p.light(0, y + 0.8, 0.6, cols[1], 0.7, 4);
@@ -591,21 +596,19 @@ export function tvWall(ib, x, z, a, w, rows = 3, y = 0.9) {
 }
 // glass display cabinet (figures, cameras, bags), back at z = 0, lit inside
 export function glassCabinet(ib, x, z, a, w = 1.0, h = 1.9, kind = 'figures', o = {}) {
-  const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, hw = w / 2, d = 0.42;
+  const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, hw = w / 2, d = 0.42, n = Math.max(2, Math.round((h - 0.4) / 0.38)), sh = (h - 0.4) / n;
   bx(ib, L.PAINT, o.col || '#e8e8e4', -hw, 0, 0, hw, 0.35, d, { sides: 15 });
   ib.m(L.METAL).hex('#c8c8c4'); mb.box(-hw, 0.35, 0, -hw + 0.03, h, d); mb.box(hw - 0.03, 0.35, 0, hw, h, d); mb.box(-hw, h - 0.03, 0, hw, h, d, { sides: 15, bottom: true });
-  ib.m(L.WHITE, 0.6, F_ALWAYS).hex(o.back || '#f4f4f8'); faceZ(mb, -hw + 0.03, 0.35, hw - 0.03, h - 0.03, 0.01, 0, 0, 1, 1);
-  const n = Math.max(2, Math.round((h - 0.4) / 0.38));
+  ib.m(L.WHITE, 1.4, F_ALWAYS).hex('#fff6e8'); mb.box(-hw + 0.05, h - 0.042, d * 0.5, hw - 0.05, h - 0.031, d * 0.5 + 0.03, { sides: 0, top: false, bottom: true });
   for (let s = 0; s < n; s++) {
-    const y = 0.35 + s * (h - 0.4) / n;
-    ib.gl.mat(0).hex('#e8f0f4').alpha(0.22); ib.gl.quad(-hw + 0.03, y, d - 0.02, hw - 0.03, y, d - 0.02, hw - 0.03, y, 0.02, -hw + 0.03, y, 0.02);
-    for (let xx = -hw + 0.12; xx < hw - 0.1; xx += rng.range(0.14, 0.24)) {
-      const c = rng.pick(kind === 'cameras' ? ['#1a1a1a', '#c8c8c8', '#2a2a2a'] : kind === 'bags' ? ['#8a6a3a', '#1a1a1a', '#c8a888', '#8a2a2a', '#e8dcc8'] : kind === 'watches' ? ['#c8a050', '#c8c8c8', '#1a1a1a'] : ['#ff8ad8', '#29d8ff', '#f4f4f0', '#e8c020', '#ff5a5a', '#8a5ab8', '#5ab84a']);
-      ib.m(kind === 'cameras' || kind === 'watches' ? L.METAL : L.WHITE_GLOSS).hex(c);
-      if (kind === 'figures') { mb.box(xx - 0.035, y, d / 2 - 0.035, xx + 0.035, y + 0.02, d / 2 + 0.035); mb.blob(xx, y + 0.1, d / 2, 0.035, 0.08, 0.03, 6, 4, 0.1, s * 17 + Math.round(xx * 50)); mb.blob(xx, y + 0.2, d / 2, 0.035, 0.035, 0.035, 6, 4, 0, s); }
-      else if (kind === 'cameras') { mb.box(xx - 0.07, y, d / 2 - 0.035, xx + 0.07, y + 0.08, d / 2 + 0.035); mb.cyl(xx, y + 0.04, d / 2 + 0.035, 0.03, 0.03, 0.05, 8, 1); }
-      else if (kind === 'bags') { mb.rbox(xx - 0.09, y, d / 2 - 0.05, xx + 0.09, y + 0.16, d / 2 + 0.05, 0.02, 1, 0.01, true); mb.beam(xx - 0.05, y + 0.16, d / 2, xx + 0.05, y + 0.16, d / 2, 0.01, 0.08); xx += 0.1; }
-      else mb.cyl(xx, y + 0.02, d / 2, 0.03, 0.03, 0.01, 10, 1);
+    const y = 0.352 + s * sh; W.backing(ib, -hw + 0.03, hw - 0.03, y, y + sh, 0.01, FN.shade(o.back || '#e8e4dc', 0.84));
+    if (s) { ib.gl.mat(0).hex('#dfeef2').alpha(0.24); ib.gl.softBox(-hw + 0.03, y - 0.008, 0.02, hw - 0.03, y, d - 0.03, 0.002, 63, 1, 1); }
+    for (let xx = -hw + 0.12; xx < hw - 0.1; xx += kind === 'bags' ? 0.3 : kind === 'cameras' ? 0.17 : 0.13) {
+      const gx = xx + rng.range(0, 0.03), gz = d * 0.5 + rng.range(-0.03, 0.03);
+      if (kind === 'figures') W.figure(ib, gx, y, gz, Math.min(sh - 0.05, rng.range(0.18, 0.28)), rng);
+      else if (kind === 'cameras') W.camera(ib, gx, y, gz, rng);
+      else if (kind === 'bags') W.bag(ib, Math.min(gx + 0.05, hw - 0.16), y, gz, rng.pick(['#8a6a3a', '#26221f', '#c8a888', '#8a2a2a', '#e8dcc8']), rng.pick(['flap', 'top']), { s: 0.72 });
+      else W.watch(ib, gx, y, gz, rng);
     }
   }
   ib.gl.mat(0).hex('#e8f0f4').alpha(0.14); faceZ(ib.gl, -hw + 0.03, 0.35, hw - 0.03, h - 0.03, d, 0, 0, 1, 1);
@@ -628,14 +631,7 @@ export function niche(ib, x, z, a, y, kind = 'bag', col = '#e8dcc8') {
 // a stand of gacha (capsule toy) machines, back at z = 0
 export function gacha(ib, x, z, a, n = 4) {
   const p = ib.at(x, z, a), mb = ib.mb, rng = ib.rng, w = n * 0.42, hw = w / 2;
-  for (let j = 0; j < 2; j++) for (let k = 0; k < n; k++) {
-    const cx = -hw + 0.21 + k * 0.42, y0 = j * 0.75;
-    bx(ib, L.PAINT, rng.pick(['#f4f4f0', '#e8457a', '#29a8ff', '#f0c020']), cx - 0.19, y0, 0.0, cx + 0.19, y0 + 0.42, 0.4, { sides: 15 });
-    ib.m(L.METAL).hex('#c8c8c8'); mb.cyl(cx, y0 + 0.2, 0.41, 0.05, 0.05, 0.02, 8, 1);
-    ib.gl.mat(0).hex('#e8f0f4').alpha(0.25); faceZ(ib.gl, cx - 0.17, y0 + 0.42, cx + 0.17, y0 + 0.73, 0.38, 0, 0, 1, 1);
-    for (let q = 0; q < 6; q++) { ib.m(L.WHITE_GLOSS).hex(rng.pick(['#ff8ad8', '#29d8ff', '#f8d020', '#f4f4f0', '#5ab84a', '#ff5a5a'])); mb.blob(cx + rng.range(-0.12, 0.12), y0 + 0.47 + rng.range(0, 0.15), rng.range(0.08, 0.32), 0.045, 0.045, 0.045, 6, 4, 0, q + k * 7); }
-    bx(ib, L.PAINT, '#e8e4dc', cx - 0.19, y0 + 0.73, 0.0, cx + 0.19, y0 + 0.75, 0.4);
-  }
+  gachaRow(ib, 0, 0.41, Math.max(1, Math.floor(w / GACHA_W)), rng.int(0, 9999)); void mb;
   p.solid(-hw, 0, 0, hw, 1.5, 0.42); p.take(-hw, 0, hw, 0.42);
   p.item(0, 1.0, 0.75, { label: 'Turn a gacha', text: rng.pick(['300 yen. The capsule rolls out: a tiny cat in a teacup. The one you wanted was the dog.', 'Clunk-clunk. A miniature bowl of ramen with a magnet on the back.']), r: 1.0 });
   p.end();

@@ -8,7 +8,12 @@
 // What the fragment knows: vTUv.x runs in half bays from the left end of the front (two bays to
 // a texture repeat), floor(vTUv.y) is the number that makes the place its own, and vData.w - 2
 // is how many bays the front is wide (+0.5: a shop is let behind a lobby's glass).
+import { L } from './textures.js';
+
 export const SHOP_KIND = { G_SHOP: 2, G_RESTAURANT: 3, G_KONBINI: 4, G_LOBBY: 5, G_WOODSHOP: 6, G_APT_ENTRANCE: 7, G_GRILLE: 8 };
+
+// the number of a texture layer, written into the shader
+const n = (name) => L[name].toFixed(1);
 
 export const GLSL_SHOP = /* glsl */`
   // the nearest box so far: distance, face normal, what it is made of, its near corner
@@ -24,22 +29,40 @@ export const GLSL_SHOP = /* glsl */`
     return h < 1.0 ? vec3(0.78, 0.17, 0.13) : h < 2.0 ? vec3(0.92, 0.52, 0.16) : h < 3.0 ? vec3(0.94, 0.8, 0.3) : h < 4.0 ? vec3(0.3, 0.5, 0.26)
       : h < 5.0 ? vec3(0.17, 0.34, 0.62) : h < 6.0 ? vec3(0.93, 0.91, 0.86) : h < 7.0 ? vec3(0.47, 0.3, 0.19) : h < 8.0 ? vec3(0.45, 0.68, 0.78) : vec3(0.86, 0.6, 0.62);
   }
-  // goods on a shelf: q metres along and up, rh the height of a row, k how far the detail has
-  // blurred into its average (0 sharp .. 1 average)
-  vec3 sGoods(vec2 q, float sd, float rh, float sat, float k) {
-    float row = floor(q.y / rh), fy = q.y - row * rh;
-    float hr = h12(vec2(row * 3.7, sd));
-    float w = mix(0.06, 0.17, hr), ix = q.x / w + hr * 9.0, it = floor(ix), fx = ix - it;
-    float run = floor(it / (2.0 + floor(4.0 * h12(vec2(sd, row + 9.0)))));
-    float hc = h12(vec2(run + 0.5, row * 7.3 + sd)), hl = h12(vec2(run * 1.7, row + sd + 4.0));
-    vec3 c = mix(vec3(0.35 + 0.6 * hl), sHue(hc) * (0.62 + 0.45 * hl), sat);
-    vec3 avg = mix(vec3(0.5, 0.45, 0.4), sHue(hr) * 0.7, 0.3 * sat);
-    float tall = rh * (0.42 + 0.42 * h12(vec2(run, row + sd * 1.3)));
-    float lab = step(0.25, fx) * step(fx, 0.8) * step(tall * 0.3, fy) * step(fy, tall * 0.62);
-    c = mix(c, mix(vec3(0.95), sHue(hc + 0.4), 0.35), lab * 0.7) * (0.8 + 0.4 * smoothstep(0.0, 0.5, fx));
-    if (fy > tall || fx < 0.07) c = vec3(0.13, 0.12, 0.11);
-    if (fy < 0.028) c = mix(vec3(0.82, 0.8, 0.76), vec3(0.95, 0.85, 0.3), step(0.012, fy) * step(0.6, fract(q.x * 2.3)));
-    return mix(c, avg * 0.8, k);
+  // one design of a printed sheet of 4 x 4 (gfx/prints.js)
+  vec3 sPrint(float layer, float i, vec2 uv, float lod) { return textureLod(uAlbedoArr, vec3((mod(i, 4.0) + clamp(uv.x, 0.02, 0.98)) * 0.25, 1.0 - (floor(mod(i, 16.0) / 4.0) + 1.0 - clamp(uv.y, 0.02, 0.98)) * 0.25, layer), lod).rgb; }
+  // goods on a shelf: q metres along and up, rh the height of a row, sort what is sold (0 groceries,
+  // 1 drinks in a cabinet, 2 books and magazines), px metres a pixel covers there, k how far the
+  // detail has blurred into its average (0 sharp .. 1 average)
+  vec3 sGoods(vec2 q, float sd, float rh, float sort, float px, float k) {
+    float row = floor(q.y / rh), fy = q.y - row * rh - 0.03, h0 = h12(vec2(row * 3.7, sd)), h1 = h12(vec2(sd + 2.0, row * 5.1));
+    float layer = ${n('P_BOX')}, ar = 0.72, tall = 0.2 + 0.05 * h1;
+    if (sort > 1.5) { layer = h0 < 0.5 ? ${n('P_BOOK')} : ${n('P_MAG')}; ar = 0.72; tall = 0.22; }
+    else if (sort > 0.5) { layer = h0 < 0.7 ? ${n('P_BOT')} : ${n('P_CAN')}; ar = h0 < 0.7 ? 0.38 : 0.55; tall = h0 < 0.7 ? 0.21 : 0.125; }
+    else if (h0 < 0.3) { layer = ${n('P_BAG')}; ar = 0.72; tall = 0.2 + 0.06 * h1; }
+    else if (h0 < 0.45) { layer = ${n('P_WIDE')}; ar = 1.7; tall = 0.11 + 0.04 * h1; }
+    else if (h0 < 0.62) { layer = ${n('P_CARE')}; ar = 0.95; tall = 0.13; }
+    tall = min(tall, rh - 0.07); float w = tall * ar;
+    float ix = q.x / w + h1 * 9.0, it = floor(ix), fx = ix - it, run = floor(it / (2.0 + floor(3.0 * h1)));
+    float id = floor(16.0 * h12(vec2(run + 0.5, row * 7.3 + sd))), lod = clamp(log2(max(px * 128.0 / w, 1.0)), 0.0, 5.0);
+    vec2 uv = vec2(fx, fy / tall); vec3 c;
+    if (sort > 0.5 && sort < 1.5 && h0 < 0.7) {
+      // bottles: the sleeve, the neck and the cap
+      float nk = abs(fx - 0.5); vec3 liquid = sPrint(layer, id, vec2(0.5, 0.06), 4.0);
+      c = uv.y < 0.66 ? sPrint(layer, id, vec2(0.22 + 0.56 * fx, (uv.y - 0.08) / 0.55), lod) : uv.y < 0.92 ? liquid * 0.9 : vec3(0.85);
+      if (uv.y > 0.66 && nk > mix(0.44, 0.15, smoothstep(0.66, 0.86, uv.y))) c = vec3(0.42, 0.44, 0.45);
+      c *= 0.72 + 0.4 * sin(fx * 3.14);
+    } else { bool tin = sort > 0.5 && sort < 1.5; c = sPrint(layer, id, tin ? vec2(0.22 + 0.56 * fx, uv.y) : uv, lod); if (tin) c *= 0.72 + 0.4 * sin(fx * 3.14); }
+    // the next one stands close; over them the shade of the board above
+    vec3 gap = sort > 0.5 && sort < 1.5 ? vec3(0.4, 0.42, 0.43) : vec3(0.11, 0.1, 0.09);
+    float e = clamp(px / w, 0.012, 0.3); c = mix(gap, c, smoothstep(0.0, e, fx - 0.02) * smoothstep(0.0, e, 0.99 - fx));
+    if (uv.y > 1.0 || h12(vec2(it, row + sd * 2.0)) < 0.05) c = gap * (1.5 - 1.1 * clamp(fy / rh, 0.0, 1.0));
+    c *= 1.0 - 0.35 * smoothstep(rh * 0.55, rh, fy);
+    vec3 avg = mix(gap, textureLod(uAlbedoArr, vec3(0.5, 0.5, layer), 8.0).rgb, 0.6);
+    c = mix(c, avg, k * 0.75);
+    // the edge of the board with its price tags
+    if (fy < 0.0) c = textureLod(uAlbedoArr, vec3(q.x / 0.3 + h0, 0.995 - 0.115 * clamp(-fy / 0.03, 0.0, 1.0), ${n('P_TAG')}), clamp(log2(max(px * 512.0 / 0.3, 1.0)), 0.0, 4.5)).rgb * 0.92;
+    return c;
   }
   // clothes on a rail
   vec3 sCloth(vec2 q, float sd, float k) {
@@ -135,7 +158,7 @@ export const GLSL_SHOP = /* glsl */`
     }
     // --- what it is made of
     vec3 h = ro + rd * bT, col;
-    float blur = smoothstep(0.02, 0.07, px * (1.0 + bT * 0.12));
+    float blur = smoothstep(0.02, 0.07, px * (1.0 + bT * 0.12)), pg = px * (1.0 + bT * 0.12) / max(0.3, abs(dot(rd, bN)) / length(rd));
     vec3 trim = mix(vec3(0.5), sHue(b * 3.0), 0.55) * (0.45 + 0.5 * d);
     vec3 woodC = c < 0.4 ? vec3(0.55, 0.38, 0.23) : c < 0.75 ? vec3(0.36, 0.23, 0.14) : vec3(0.68, 0.54, 0.37);
     vec3 wallC = food ? (b < 0.4 ? vec3(0.78, 0.66, 0.48) : b < 0.7 ? vec3(0.62, 0.42, 0.28) : vec3(0.83, 0.8, 0.72))
@@ -166,15 +189,16 @@ export const GLSL_SHOP = /* glsl */`
       }
     } else {
       vec2 q = bN.x != 0.0 ? h.zy : bN.y != 0.0 ? h.xz : h.xy;
+      if (bN.x < 0.0) q.x = -q.x;
       q.y -= bN.y != 0.0 ? 0.0 : FY;
-      if (bM < 1.5) col = bN.y != 0.0 ? vec3(0.75, 0.73, 0.7) : sGoods(q, sd + floor(bO.x * 1.3) + bN.x * 3.0, wood ? 0.32 : 0.42, wood ? 0.5 : 0.85, blur);
+      if (bM < 1.5) col = bN.y != 0.0 ? vec3(0.75, 0.73, 0.7) : sGoods(q, sd + floor(bO.x * 1.3) + bN.x * 3.0, wood ? 0.28 : 0.31, wood ? 2.0 : 0.0, pg, blur);
       else if (bM < 2.5) { col = bN.y != 0.0 ? vec3(0.8, 0.78, 0.74) : mix(woodC, trim, step(0.55, d)); if (bN.y == 0.0) col = sWood(q.yx, col); if (h.y > FY + 0.93 && bN.y == 0.0) col = vec3(0.82, 0.8, 0.77); }
       else if (bM < 3.5) col = sWood(q, woodC * 1.15);
       else if (bM < 4.5) col = vec3(0.1, 0.095, 0.09);
       else if (bM < 5.5) col = lobby ? mix(vec3(0.3), trim, 0.35) : vec3(0.8, 0.78, 0.75);
       else if (bM < 6.5) {
         // lit cabinets: glass doors, bottles and boxes behind them
-        col = sGoods(vec2(q.x, q.y), sd + 21.0, 0.36, 0.9, blur) * 1.25; lamp = 0.22;
+        col = sGoods(vec2(q.x, q.y), sd + 21.0, 0.27, 1.0, pg, blur) * 1.15; lamp = 0.22;
         float dr = fract(q.x / 0.75); if (dr < 0.05 || dr > 0.95) { col = vec3(0.7, 0.72, 0.74); lamp = 0.0; }
       }
       else if (bM < 7.5) col = bN.y != 0.0 ? vec3(0.4) : sCloth(vec2(bN.x != 0.0 ? h.z : h.x, h.y - bO.y), sd + floor(bO.z), blur);
@@ -183,7 +207,7 @@ export const GLSL_SHOP = /* glsl */`
         // the menu on paper strips
         float it = floor(q.x / 0.24), fx = fract(q.x / 0.24); col = h12(vec2(it, sd)) < 0.78 && fx > 0.12 && fx < 0.88 ? vec3(0.93, 0.88, 0.74) * (1.0 - 0.65 * step(0.5, vnoise(vec2(fx * 5.0 + it * 7.0, q.y * 34.0))) * step(0.3, fx) * step(fx, 0.7)) : wallC * 0.8;
       }
-      else if (bM < 11.5) col = bN.y != 0.0 ? vec3(0.8) : sGoods(vec2(q.x * 0.7, q.y), sd + 33.0, 0.3, 0.7, blur);
+      else if (bM < 11.5) col = bN.y != 0.0 ? vec3(0.8) : sGoods(q, sd + 33.0, 0.3, 2.0, pg, blur);
       else if (bM < 12.5) col = sWood(q.yx, woodC * 1.1) * (0.75 + 0.25 * step(0.1, fract(q.x / 0.16)));
       else if (bM < 13.5) col = wallC * 1.08;
       else if (bM < 14.5) { col = abs(fract((h.x - bO.x) / 0.95) - 0.5) > 0.44 ? vec3(0.25) : vec3(0.42, 0.5, 0.54); lamp = 0.12 * step(col.r, 0.43); }

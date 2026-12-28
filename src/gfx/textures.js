@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
 import { weather, drips, rust, cracks, patches, peel, units, formwork, woodGrain, scratches, rustSpots } from './weathering.js';
 import { houseLayers } from './houselayers.js';
+import { printLayers } from './prints.js';
 
 const S = 512;     // albedo layer resolution
 const ES = 256;    // emissive layer resolution
@@ -744,7 +745,14 @@ def('G_SHOP', { bays: 2, floors: 1 }, (p) => {
     p.e.globalAlpha = 1;
     p.gloss(x, y, w, h, PANE);
     // window stickers / posters
-    if (r.chance(0.6)) { const c = r.pick(['#e8382e', '#ffd21f', '#1d6fd8', '#ffffff']); p.rect(x + 12, y + h - 120, 50, 70, c, 60); p.rect(x + 16, y + h - 112, 42, 10, '#111'); }
+    if (r.chance(0.6)) {
+      // a sheet with the opening hours and under it the small stickers of the ways to pay
+      const c = p.a, col = r.pick(['#b8342e', '#1c5c94', '#2a7048']), qx = x + 12, qy = y + h - 158, F = '"Hiragino Sans","Noto Sans CJK JP","Yu Gothic",sans-serif';
+      p.rect(qx, qy, 56, 74, '#f6f4ec', 70); p.rect(qx, qy, 56, 17, col, 70); c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#ffffff'; c.font = `700 11px ${F}`; c.fillText('営業時間', qx + 28, qy + 9, 50); c.fillStyle = '#26262a'; c.font = `800 12px "Helvetica Neue",Arial,sans-serif`; c.fillText('OPEN', qx + 28, qy + 27, 50); c.font = `700 11px "Helvetica Neue",Arial,sans-serif`; c.fillText('10:00 - 20:00', qx + 28, qy + 41, 50);
+      c.fillStyle = col; c.font = `600 9px ${F}`; c.fillText('定休日 水曜', qx + 28, qy + 55, 50); c.fillStyle = '#8a8880'; for (let k = 0; k < 2; k++) c.fillRect(qx + 7, qy + 63 + k * 4, 42 - k * 12, 1);
+      for (let k = 0; k < 4; k++) { p.rect(qx + k * 14.4, qy + 80, 12.5, 9, ['#1c4a8a', '#f4f4f0', '#3a9a5a', '#d8dade'][k], 90); p.rect(qx + 2 + k * 14.4, qy + 83, 8, 2, k % 2 ? '#c8402a' : '#f4f4f0'); }
+    }
     p.rect(x, y, w, 6, '#888', 150);
     p.rect(x + w / 2 - 2, y, 4, h, '#777', 150);
     p.e.fillStyle = '#000'; p.e.fillRect(x + w / 2 - 3, y, 6, h); p.e.fillRect(x, y, w, 7);
@@ -1480,6 +1488,9 @@ def('I_SHOES', { tile: 1 }, (p) => {
     p.rect(0, y0 + 118, S, 10, '#2a2a2a', 20);
   }
 });
+
+// what is printed on the goods (prints.js)
+printLayers({ S, def, rng: (k) => new RNG(k * 7919 + 17) });
 
 // furniture and fittings (interiors/furn.js): clean, light and fine grained, so the vertex
 // colour is the colour you see
