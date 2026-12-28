@@ -8,6 +8,7 @@ import { paint } from '../wear/painter.js';
 import { MORPHS, useFace, headOf, lidsOf } from '../wear/head.js';
 import { fingers } from '../wear/fingers.js';
 import { sstep, lerp } from '../wear/rig.js';
+import { softEdges } from '../gfx/citylight.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
 
 
@@ -121,7 +122,7 @@ export function clothMaterial(o = {}) {
 // hair: thin cards cut out softly, the same light on both sides, a shine that runs across the strands
 // soft: a second drawing over the first one with only the thin edges and tips, half see-through
 export function hairMaterial(soft) {
-  const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, ...(soft ? { alphaTest: 0.03, transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: 0.5, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 });
+  const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, ...(soft ? { alphaTest: 0.03, transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: 0.5 }), roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 }); if (!soft) softEdges(m);
   m.onBeforeCompile = (s) => {
     s.fragmentShader = hairLight(s.fragmentShader, '1.0')
       .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.rgb *= vColor.r;')

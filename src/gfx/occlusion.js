@@ -30,7 +30,8 @@ const AO = /* glsl */`
     vec3 a = at( t + ivec2( 1, 0 ) ) - p, b = p - at( t - ivec2( 1, 0 ) ), c = at( t + ivec2( 0, 1 ) ) - p, e = p - at( t - ivec2( 0, 1 ) ), V = - normalize( p );
     // (the first column and row have no neighbour before them)
     vec3 n = normalize( cross( t.x < 1 || ( t.x < uFull.x - 1 && abs( a.z ) < abs( b.z ) ) ? a : b, t.y < 1 || ( t.y < uFull.y - 1 && abs( c.z ) < abs( e.z ) ) ? c : e ) ); if ( dot( n, p ) > 0.0 ) n = - n;
-    float turn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), turn2 = fract( turn * 7.13 + 0.37 ), ao = 1.0, near = 1.0;
+    // (sixteen different turns that repeat every four points: exactly what the blur afterwards evens out)
+    ivec2 pt = ivec2( gl_FragCoord.xy ); float turn = float( ( ( ( pt.x + pt.y ) & 3 ) << 2 ) + ( pt.x & 3 ) ) / 16.0, turn2 = float( ( pt.y - pt.x ) & 3 ) / 4.0, ao = 1.0, near = 1.0;
     // how far around: a good two arms' length, less for what is right before the eye
     float R = min( 2.3, 0.12 + z * 0.34 ), px = 0.5 * float( uFull.y ) / ( uProj.y * z ), pr = R * px;
     if ( pr > 3.0 ) {
@@ -52,13 +53,13 @@ const AO = /* glsl */`
       ao = mix( clamp( sum / float( SLICES ), 0.0, 1.0 ), 1.0, smoothstep( 60.0, 115.0, z ) ); ao = pow( ao, 1.35 );
     }
     // the last hand's breadth of a shadow, where a shoe or a tyre stands on the ground: finer than the shadow map
-    if ( uKey.w > 0.0 && z < 26.0 ) {
-      float s = 0.0, L = 0.05 + z * 0.02; vec3 q = p + n * ( 0.004 + z * 0.0016 );
+    if ( uKey.w > 0.0 && z < 18.0 ) {
+      float s = 0.0, L = min( 0.05 + z * 0.02, 0.2 ); vec3 q = p + n * ( 0.004 + z * 0.0016 );
       for ( int i = 0; i < 7; i ++ ) {
-        vec3 r = q + uKey.xyz * L * ( float( i ) + 0.4 + 0.6 * turn ) / 7.0; vec2 m = ( r.xy / ( r.z * uProj.xy ) - uProj.zw ) * 0.5 + 0.5; if ( r.z < 0.05 || m.x < 0.0 || m.y < 0.0 || m.x > 1.0 || m.y > 1.0 ) break;
-        float d = r.z - at( ivec2( m * vec2( uFull ) ) ).z; if ( d > 0.004 + z * 0.0012 && d < 0.09 + z * 0.02 ) s = max( s, 1.0 - float( i ) * 0.1 );
+        vec3 r = q + uKey.xyz * L * ( float( i ) + 0.4 + 0.6 * fract( turn + turn2 * 0.25 ) ) / 7.0; vec2 m = ( r.xy / ( r.z * uProj.xy ) - uProj.zw ) * 0.5 + 0.5; if ( r.z < 0.05 || m.x < 0.0 || m.y < 0.0 || m.x > 1.0 || m.y > 1.0 ) break;
+        float d = r.z - at( ivec2( m * vec2( uFull ) ) ).z; if ( d > 0.004 + z * 0.0012 && d < 0.09 + z * 0.008 ) s = max( s, 1.0 - float( i ) * 0.1 );
       }
-      near = 1.0 - s * uKey.w * ( 1.0 - smoothstep( 14.0, 26.0, z ) );
+      near = 1.0 - s * uKey.w * ( 1.0 - smoothstep( 9.0, 18.0, z ) );
     }
     gl_FragColor = vec4( ao, z, near, 1.0 );
   }`;
@@ -83,7 +84,8 @@ const JOIN = /* glsl */`
     vec4 c = texture2D( tScene, vUv ); float z = lin( texture2D( tDepth, vUv ).r ), share = clamp( c.a, 0.0, 1.0 );
     if ( uK > 0.0 && z < 118.0 ) {
       // the four nearest spots of the small picture that lie on the same surface
-      vec2 h = vUv * uAO - 0.5, i = floor( h ), f = h - i, s = vec2( 0.0 ); float w = 0.0;
+      // (each of its points was taken at an even point of this one)
+      vec2 h = floor( gl_FragCoord.xy ) * 0.5, i = floor( h ), f = h - i, s = vec2( 0.0 ); float w = 0.0;
       for ( int k = 0; k < 4; k ++ ) { vec2 o = vec2( float( k & 1 ), float( k >> 1 ) ); vec3 t = texture2D( tAO, ( i + o + 0.5 ) / uAO ).rgb;
         float q = mix( 1.0 - f.x, f.x, o.x ) * mix( 1.0 - f.y, f.y, o.y ) * ( 1.0 / ( 0.004 + abs( t.g - z ) / z ) ) + 1e-4; s += t.rb * q; w += q; }
       s /= w; float hi = 1.0 - smoothstep( 1.0, 2.4, max( c.r, max( c.g, c.b ) ) );

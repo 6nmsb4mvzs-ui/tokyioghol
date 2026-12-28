@@ -9,7 +9,7 @@ import { buildHead, useFace } from './head.js';
 import { hand } from './hands.js';
 import { FACES } from './face.js';
 import { buildCut, buildHoodUp, CUTS } from './shapes.js';
-import { buildHair, HAIR } from './hair.js';
+import { buildHair, underHair, HAIR } from './hair.js';
 
 const f32 = (a) => (a instanceof Float32Array ? a : new Float32Array(a));
 // under a raised hood: the fringe and what falls in front of the ears
@@ -29,7 +29,7 @@ function underHood(m) {
 function buildFace(i) {
   const f = FACES[i], M = new Mesher(); useFace(f); buildHead(M, f.sex, 1, (u, v) => [u, v], { head: ZONE.head, neck: ZONE.neck }, true, null); useFace(null);
   for (const sd of [-1, 1]) hand(M, f.sex, sd, 1, SKIN_UV.hand, 0, false, f.nail);
-  const m = M.finish(f.sex), N = new Float32Array(m.n * 3); return { ...m, move: [m.morph.blink || N, m.morph.jaw || N.slice()] };
+  const m = M.finish(f.sex); underHair(f.sex, m.pos); const N = new Float32Array(m.n * 3); return { ...m, move: [m.morph.blink || N, m.morph.jaw || N.slice()] };
 }
 // j: { kind: 'body' | 'cut' | 'hood' | 'hair' | 'prop' | 'face', id, flags, q: 1 close by }
 export function crowdMesh(j) {

@@ -14,7 +14,7 @@ import { LAYER_VIEW } from './world/visibility.js';
 import { buildWater } from './gfx/water.js';
 import { buildScreens } from './gfx/screens.js';
 import { Sky, TimeOfDay, Lighting } from './gfx/sky.js';
-import { CityLight, LIGHT } from './gfx/citylight.js';
+import { CityLight, LIGHT, COVER } from './gfx/citylight.js';
 import { Climate, yearDay } from './world/climate.js';
 import { SEASONS, seasonOf, groundOf } from './world/flora/season.js';
 import { Weather } from './gfx/weather.js';
@@ -136,7 +136,7 @@ class Game {
     this.screens = buildScreens(this.city, this.scene, this.atlas);
     this.sky = new Sky(this.scene);
     this.tod = new TimeOfDay();
-    this.lighting = new Lighting(this.scene); this.around = new CityLight(this.rnd.r, this.city, this.world);
+    this.lighting = new Lighting(this.scene); this.around = new CityLight(this.rnd.r, this.city, this.world); this.around.flora = this.flora;
     // the sun's shadow map draws layer 0 plus the meshes the visibility system marks as casters
     this.lighting.shadows.quality(this.settings.preset);
     this.weather = new Weather(this.scene);
@@ -351,7 +351,7 @@ class Game {
     this.world.nearRadius = S.draw;
     this.world.vis.setQuality(S.preset, S.draw);
     this.flora.setQuality(S.preset);
-    U.uFadeFar.value = S.draw;
+    U.uFadeFar.value = S.draw; U.uFine.value = S.preset === 'low' ? 0 : 1;
     this.world.closeRadius = Math.round(clampN(S.draw * 0.46, 80, 135));
     U.uFadeClose.value = this.world.closeRadius;
     this.tod.speed = (1 / 600) * S.timeSpeed;
@@ -546,7 +546,7 @@ class Game {
     }
     // the light that comes from all around: the open sky, sunlit streets, the lamps of the neighbourhood
     { const L = this.lighting, T = this.tod, n = U.uNight.value, K = LIGHT.uFieldK.value, sy = T.sunDir.y; this.around.update(this.camera, T.sunDir, sy > 0.02 ? L.sun.intensity : 0, n, U.uLamps.value, warm);
-      K.y = 2.6 * n; K.z = 0.42 + 0.2 * T.night; K.w = 1.3 - 0.15 * T.night; LIGHT.uFieldSun.value.copy(L.sun.color).multiplyScalar(sy > 0.02 ? L.sun.intensity * (0.35 + 0.65 * sy) * 0.42 : 0); LIGHT.uLampSh.value.x = T.night; }
+      K.y = 2.6 * n; K.z = 0.42 + 0.2 * T.night; K.w = 1.3 - 0.15 * T.night; LIGHT.uFieldSun.value.copy(L.sun.color).multiplyScalar(sy > 0.02 ? L.sun.intensity * (0.35 + 0.65 * sy) * 0.42 : 0); COVER.a = 1 - 0.38 * (1 - T.night) * (1 - this.weather.overcast); LIGHT.uLampSh.value.x = T.night; }
     this.camera.updateMatrixWorld();
     // trains and buses near the camera get their meshes (after the camera has moved)
     this.transit.present(this.camera);

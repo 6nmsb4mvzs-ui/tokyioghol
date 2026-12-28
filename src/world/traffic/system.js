@@ -38,6 +38,7 @@
 import * as THREE from 'three';
 import { WORK } from '../../core/work.js';
 import { LAYER_SHADOW_FAR } from '../../gfx/shadows.js';
+import { LIGHT } from '../../gfx/citylight.js';
 import { makeCityMaterial, makeInteriorMaterial, makeSignMaterial, makeGlowMaterial, U } from '../../gfx/materials.js';
 import { vehicleMat } from '../transit/system.js';
 import { carPaint, carCabin, cabinLight } from './paint.js';
@@ -166,7 +167,6 @@ export class Traffic {
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4();
     this.camX = 0; this.camZ = 0;
     this.stats = { cars: 0, full: 0, lod: 0, parked: 0, rigs: 0, cols: 0, ms: 0, msP: 0, builds: 0 };
-    this.headL = { x: 0, y: -999, z: 0, r: 1, g: 0.93, b: 0.8, i: 2.4, range: 20, thr: 0, indoor: true, always: true, off: true, pri: 0.15 };
     this.cabL = { x: 0, y: -999, z: 0, r: 1, g: 0.85, b: 0.6, i: 0.5, range: 2.6, thr: 0, indoor: true, always: true, off: true, pri: 0.3 };
     this.prepEdges();
     this.setupInstances();
@@ -536,8 +536,25 @@ export class Traffic {
       const len = pool > 1 ? 9 : 6, hw = pool > 1 ? 3.4 : 2.6;
       _v.set(0, 0, zf + len).applyMatrix4(m);
       const gy = this.T.s(_v.x, _v.z);
-      if (Math.abs(gy - _v.y) < 1.5) this.glowQuad(_v.x, gy + 0.06, _v.z, -fz * hw, fx * hw, fx * len, fz * len, 1.0, 0.92, 0.75, 0.275 * nl * k, 2, 0);
+      const H = this.addHead(d, (pool > 1 ? 5.8 : 4.4) * nl * k, Math.abs(gy - _v.y) < 1.5 ? 0.24 * nl * k : 0); H.gx = _v.x; H.gy = gy + 0.06; H.gz = _v.z; H.ax = -fz * hw; H.az = fx * hw; H.bx = fx * len; H.bz = fz * len;
+      _v.set(nl === 1 ? (lit(F, 1) ? F.x : -F.x) : 0, F.y, zf - 0.05).applyMatrix4(m); H.x = _v.x; H.y = _v.y; H.z = _v.z; H.dx = fx; H.dy = e[9]; H.dz = fz; H.w = nl === 1 ? 0.05 : F.x;
     }
+  }
+  // what the headlights throw on the street: the nearest ones are real light on all there is in front
+  // of them (gfx/citylight.js), farther away it is a painted pool, one passes softly into the other
+  addHead(d, s, q) { const L = this.heads || (this.heads = []), H = L[this.hn] || (L[this.hn] = {}); this.hn++; H.d = d; H.s = s; H.q = q; return H; }
+  addBeam([x, y, z, ax, az, bx, bz, , , , i]) {
+    const l = Math.hypot(bx, bz) || 1, H = this.addHead(Math.hypot(x - this.camX, z - this.camZ), i * 15, i); H.gx = x; H.gy = y; H.gz = z; H.ax = ax; H.az = az; H.bx = bx; H.bz = bz;
+    H.x = x - bx * 1.03; H.y = y + 0.75; H.z = z - bz * 1.03; H.dx = bx / l; H.dy = 0; H.dz = bz / l; H.w = 0.05;
+  }
+  beams() {
+    const V = LIGHT.uHead.value, n = this.hn, M = Math.min(6, (this.g.rnd ? this.g.rnd.quality.lights : 12) >> 1), L = (this.heads || []).slice(0, n).sort((a, b) => a.d - b.d), R = L.length > M ? Math.min(46, L[M].d) : 46, k = U.uNight.value; let c = 0;
+    for (const H of L) {
+      const w = smooth((R - H.d) / Math.max(4, R * 0.3));
+      if (w > 0.003 && c < M) { V[c * 2].set(H.x, H.y, H.z, H.s * w * k); V[c * 2 + 1].set(H.dx, H.dy, H.dz, H.w); c++; }
+      if (w < 0.99 && H.q > 0) this.glowQuad(H.gx, H.gy, H.gz, H.ax, H.az, H.bx, H.bz, 1.0, 0.92, 0.75, H.q * (1 - w), 2, 0);
+    }
+    LIGHT.uHeadN.value = c;
   }
 
   // the floor lighting of a tuned car: tubes under its sills, their light on the ground
@@ -1770,18 +1787,10 @@ export class Traffic {
     W.rainMat.uniforms.uDryMin.value.set(x0, V.y - 1, z0);
     W.rainMat.uniforms.uDryMax.value.set(x1, V.y + S.h + 0.05, z1);
   }
-  // the headlights' light on the street, the cabin light
+  // the cabin light, the lights of a meet
   activeLights() {
     const out = this._al || (this._al = []);
     out.length = 0;
-    const V = this.drive;
-    if (V && V.lightsOn) {
-      V.local(0, 0.9, V.S.zMax + 6, _v);
-      const H = this.headL; H.x = _v.x; H.y = _v.y; H.z = _v.z; H.off = false;
-      out.push(H);
-    }
-    const Q = this.aboard;
-    if (Q && Q.lit) { const H = this.headL; _v.set(0, 0.9, Q.S.zMax + 6).applyMatrix4(Q.car.m); H.x = _v.x; H.y = _v.y; H.z = _v.z; H.off = false; out.push(H); }
     this.meets.lights(out);
     const W = this.drive || this.mine;
     if (W && (W.door > 0.05 || (this.drive && U.uNight.value > 0.3))) {
@@ -1844,7 +1853,7 @@ export class Traffic {
     const blink = (this.clock * 1.5) % 1 < 0.55;
     for (const I of this.insts) I.count = 0;
     this.gn = 0;
-    if (night && this.g.cycles) this.g.cycles.glow((...a) => this.glowQuad(...a));
+    this.hn = 0; if (night && this.g.cycles) this.g.cycles.glow((...a) => (a[11] === 2 ? this.addBeam(a) : this.glowQuad(...a)));
     let nFull = 0, nLod = 0;
     for (const list of [this.cars, this.meets.actors]) for (const c of list) {
       const d = Math.hypot(c.x - cx, c.z - cz), pop = c.S.D.pop && c.lightsOn;
@@ -1878,6 +1887,7 @@ export class Traffic {
       if (!I.count) continue;
       for (const a of [I.instanceMatrix, I.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, I.count * a.itemSize); a.needsUpdate = true; }
     }
+    this.beams();
     const G = this.glow.geometry;
     G.setDrawRange(0, this.gn * 6);
     if (this.gn) {

@@ -350,7 +350,7 @@ def('PAINT', { tile: 4 }, (p) => {
 // --- ground
 def('ASPHALT', { tile: 8 }, (p) => {
   const r = p.rng;
-  groundTex(p, '#626364', { speck: 16000, lo: 0.84, hi: 1.17, size: 2.2, gloss: 25 });
+  groundTex(p, '#5a5a57', { speck: 16000, lo: 0.84, hi: 1.17, size: 2.2, gloss: 25 });
   dots(p, 1500, ['#74736f', '#7e7c78', '#4c4b4a', '#857f76'], 0.4, 0.9);
   weather(p, { mottle: 0.16, grain: 0.12, dirt: 0.3, streak: 0, tint: [0.72, 0.72, 0.74], protect: false });
   // patched trenches: darker, newer asphalt with a sealed seam
@@ -374,7 +374,7 @@ def('ASPHALT', { tile: 8 }, (p) => {
   blots(p, 7, 0.3);
 });
 def('ASPHALT_LIGHT', { tile: 8 }, (p) => {
-  groundTex(p, '#777776', { speck: 12000, lo: 0.86, hi: 1.15, size: 2.2, gloss: 20 });
+  groundTex(p, '#6f6e6b', { speck: 12000, lo: 0.86, hi: 1.15, size: 2.2, gloss: 20 });
   dots(p, 1300, ['#8a8884', '#928f89', '#605f5d'], 0.4, 0.9);
   weather(p, { mottle: 0.15, grain: 0.12, dirt: 0.28, streak: 0, tint: [0.74, 0.74, 0.76], protect: false });
   cracks(p, 8, { a: 0.45, long: true });

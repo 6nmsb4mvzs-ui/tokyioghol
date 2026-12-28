@@ -72,6 +72,16 @@ function skullMap(sex, ears) {
     return lerp(lerp(T[i * n + k], T[(i + 1) * n + k], fu), lerp(T[i * n + k + 1], T[(i + 1) * n + k + 1], fu), fv);
   };
 }
+// A head with a shape of its own under hair made for the usual one: above the hairline it goes no
+// farther out than that one does, or skin would come through at the crown.
+const USUAL = [];
+export function underHair(sex, pos) {
+  const R = USUAL[sex] || (USUAL[sex] = skullMap(sex, 0));
+  for (let i = 0; i < pos.length; i += 3) {
+    const y = pos[i + 1]; if (y < 1.6) continue; const x = pos[i], z = pos[i + 2] - C0[2], l = LINE(atan2(abs(x), z)), k = sstep(l + 0.002, l + 0.014, y); if (k <= 0) continue;
+    const r = hypot(x, y - C0[1], z), m = R([x / r, (y - C0[1]) / r, z / r]) - 0.0008; if (r > m) { const q = lerp(1, m / r, k); pos[i] = x * q; pos[i + 1] = C0[1] + (y - C0[1]) * q; pos[i + 2] = C0[2] + z * q; }
+  }
+}
 // Which bone carries a point: the skull at the root, then the hanging hair of its side (rig.js:
 // hairF fringe, hairL, hairR, hairB and the lower halves of the last three). free: 0 root .. 1 tip
 const HB = (a, y, free, fringe) => {

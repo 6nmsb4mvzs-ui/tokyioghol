@@ -14,6 +14,7 @@ import { SPECIES, PLANTS, growTree, farTree, K } from './grow.js';
 import { PAL, NPAL, paletteData, groundOf } from './season.js';
 import { LAYER_VIEW, LAYER_REFLECT } from '../visibility.js';
 import { LAYER_SHADOW, LAYER_SHADOW_FAR, castsRound } from '../../gfx/shadows.js';
+import { softEdges } from '../../gfx/citylight.js';
 import { yearDay } from '../climate.js';
 
 export const FU = {
@@ -132,9 +133,8 @@ function patch(shader, depth) {
 void INDOOR_DECAY;
 
 export function floraMaterials() {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true,
-    // (the soft leaf edges only choose samples: the picture itself stays opaque)
-    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  // (the soft leaf edges only choose samples: the picture itself stays opaque)
+  const m = softEdges(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.4 }));
   m.onBeforeCompile = (s) => patch(s, false); m.customProgramCacheKey = () => 'flora';
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   d.onBeforeCompile = (s) => patch(s, true); d.customProgramCacheKey = () => 'floraD';
@@ -183,7 +183,7 @@ export class Field {
 const NEAR = { low: 0.62, medium: 0.8, high: 1, ultra: 1.35 };
 export class Flora {
   constructor(scene) {
-    const B = book(); this.scene = scene; this.group = new THREE.Group(); this.group.name = 'flora'; scene.add(this.group);
+    const B = book(); this.shapes = B.shapes; this.ver = 0; this.scene = scene; this.group = new THREE.Group(); this.group.name = 'flora'; scene.add(this.group);
     FU.uLeaf.value = leafTexture(); const far = farTexture(B.shots); FU.uFar.value = far; FU.uFarN.value.set(FAR.cols, far.userData.rows);
     this.pal = new Float32Array(NPAL * 32); const t = new THREE.DataTexture(this.pal, 8, NPAL, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; FU.uPal.value = t;
     this.mats = floraMaterials(); this.batches = new Set(); this.q = 1; this.dirty = true; this.day = null; this.last = null; /* a day of the year a scene holds on to */ this.fix = null;
@@ -201,7 +201,7 @@ export class Flora {
     this.group.add(m); return { m, g: q, cap: 0, n: 0, a: null, b: null };
   }
   setQuality(preset) { this.q = NEAR[preset] || 1; this.dirty = true; }
-  mount(b) { if (b.q && !(b instanceof Batch)) { for (const x of b.list) this.mount(x); return b; } if (!b.n) return b; b.seal(); this.batches.add(b); this.dirty = true; return b; }
+  mount(b) { if (b.q && !(b instanceof Batch)) { for (const x of b.list) this.mount(x); return b; } if (!b.n) return b; b.seal(); this.batches.add(b); this.dirty = true; this.ver++; return b; }
   drop(b) { if (this.batches.delete(b)) this.dirty = true; }
   // the season (day of the game's calendar, counted on through the day)
   season(tod) {

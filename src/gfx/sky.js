@@ -139,11 +139,11 @@ const dull = (h, k = 0.5) => { const c = C(h), l = 0.2126 * c.r + 0.7152 * c.g +
 const KEYS = [
   { e: -18, zen: C('#050608'), hor: C('#1b1a17'), sun: C('#000000'), glow: C('#000000'), hemiS: raw(0.285, 0.272, 0.192), hemiG: raw(0.125, 0.108, 0.07), fog: C('#12120f') },
   { e: -8, zen: C('#0b0f1c'), hor: C('#2c2830'), sun: C('#3a2a40'), glow: C('#3a2038'), hemiS: raw(0.27, 0.262, 0.215), hemiG: raw(0.118, 0.104, 0.076), fog: C('#1e1d20') },
-  { e: -2, zen: C('#1f3158'), hor: C('#8c6a6c'), sun: C('#ff8f58'), glow: C('#dc8258'), hemiS: raw(0.25, 0.25, 0.27), hemiG: raw(0.1, 0.082, 0.07), fog: C('#5c4d54') },
-  { e: 3, zen: C('#4870a4'), hor: C('#efc39a'), sun: C('#ffaa62'), glow: C('#f4ae6a'), hemiS: dull('#9a9fb4'), hemiG: C('#4a3a30'), fog: C('#ada092') },
-  { e: 12, zen: C('#4a7ac0'), hor: C('#e6d6c0'), sun: C('#ffe4bb'), glow: C('#ffd0a0'), hemiS: dull('#b8c4dc'), hemiG: C('#6a6050'), fog: C('#c8ccd4') },
-  { e: 35, zen: C('#3a72c8'), hor: C('#c4d8ec'), sun: C('#fff6ea'), glow: C('#fff0d8'), hemiS: dull('#c8d2e2'), hemiG: C('#7a7466'), fog: C('#b8c8dc') },
-  { e: 90, zen: C('#2c68c8'), hor: C('#bcd4ee'), sun: C('#fffbf5'), glow: C('#fff8ec'), hemiS: dull('#ccd6e6'), hemiG: C('#80786a'), fog: C('#b4c6dc') },
+  { e: -2, zen: C('#1c3558'), hor: C('#8f7468'), sun: C('#ff8f58'), glow: C('#dc8258'), hemiS: raw(0.25, 0.25, 0.27), hemiG: raw(0.1, 0.082, 0.07), fog: C('#5a5050') },
+  { e: 3, zen: C('#437ea6'), hor: C('#eec79c'), sun: C('#ffaa62'), glow: C('#f4ae6a'), hemiS: dull('#98a5b0'), hemiG: C('#4a3a30'), fog: C('#ada092') },
+  { e: 12, zen: C('#4085bc'), hor: C('#e6d6c0'), sun: C('#ffe4bb'), glow: C('#ffd0a0'), hemiS: dull('#b4c7d8'), hemiG: C('#6a6050'), fog: C('#c6ced2') },
+  { e: 35, zen: C('#317cc4'), hor: C('#c4d8ec'), sun: C('#fff6ea'), glow: C('#fff0d8'), hemiS: dull('#c8d2e2'), hemiG: C('#7a7466'), fog: C('#b8c8dc') },
+  { e: 90, zen: C('#2672c2'), hor: C('#bcd4ee'), sun: C('#fffbf5'), glow: C('#fff8ec'), hemiS: dull('#ccd6e6'), hemiG: C('#80786a'), fog: C('#b4c6dc') },
 ];
 function samplePal(e, out) {
   let i = 0;

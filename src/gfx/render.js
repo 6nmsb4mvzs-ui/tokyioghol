@@ -248,7 +248,8 @@ export class Renderer {
   // the colour of the picture: by day nearly as it is, at night olive and worn, in a room brown
   mood(night, room) {
     const u = this.grade.uniforms, d = (1 - night) * (1 - room), n = night * (1 - room), m = (a, b, c) => a * d + b * n + c * room;
-    u.uSat.value = m(0.98, 0.8, 0.84); u.uOld.value.set(m(1.025, 1.06, 1.07), m(1, 1.02, 1), m(0.93, 0.82, 0.84)); u.uLift.value.set(m(0.004, 0.0075, 0.0062), m(0.0037, 0.007, 0.0052), m(0.0024, 0.0038, 0.0032));
+    // (sunlit white is no lamp: by day only what is far brighter than that may glow)
+    this.bloom.threshold = m(2.6, 1, 1.05); u.uSat.value = m(0.98, 0.8, 0.84); u.uOld.value.set(m(1.025, 1.06, 1.07), m(1, 1.02, 1), m(0.93, 0.82, 0.84)); u.uLift.value.set(m(0.004, 0.0075, 0.0062), m(0.0037, 0.007, 0.0052), m(0.0024, 0.0038, 0.0032));
   }
 
   render(dt) {

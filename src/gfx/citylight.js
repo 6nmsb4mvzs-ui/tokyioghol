@@ -20,7 +20,7 @@ const M = 512, WIDE = M * CELL;                       // the map of the roofs re
 const S = 256;                                        // how high the shade stands, coarser
 const E = 65;                                         // the lie of the land
 const LEVELS = [1.2, 5, 13, 30];                      // metres above the ground
-const MAXL = 5120, MAXB = 6144;
+const MAXL = 5120, MAXB = 6144, MAXT = 4096;
 
 const blank = (n) => { const t = new THREE.DataTexture(new Uint8Array(n), 1, 1); t.needsUpdate = true; return t; };
 // shared by all lit materials
@@ -32,7 +32,16 @@ export const LIGHT = {
   uRoofs: { value: blank([0, 0, 0, 0]) }, uRoofR: { value: new THREE.Vector4(0, 0, 1 / WIDE, 0) },
   uShade: { value: blank([0, 0, 0, 0]) },                      // up to which height a spot lies in the houses' shade
   uShare: { value: 0 },                                         // 1 while the main picture is drawn
+  uHead: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uHeadN: { value: 0 },   // headlights close by: place and strength, direction and half the gap between the lamps
 };
+
+// Leaves and hair spend their own alpha on soft edges (it chooses the samples), so they cannot say how
+// much of their light comes from all around: one value for all of them, set with every picture.
+export const COVER = { a: 1 };
+export function softEdges(m) {
+  Object.assign(m, { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.ZeroFactor });
+  Object.defineProperty(m, 'blendAlpha', { configurable: true, enumerable: true, get: () => (LIGHT.uShare.value > 0 ? COVER.a : 1), set() {} }); return m;
+}
 
 // ------------------------------------------------------------------- what the materials do with it
 const C = THREE.ShaderChunk;
@@ -52,6 +61,20 @@ C.lights_pars_begin += /* glsl */`
 		lamp = a.rgb * exp( - max( 0.0, h - 30.0 ) * 0.07 ); sky = mix( a.a, 1.0, smoothstep( 32.0, 75.0, h ) ); side = vec3( b.x, ( 1.0 - min( 1.0, length( b.xy ) ) ) * 0.8 + 0.1, b.y ); sun = b.z;
 		return w;
 	}
+	uniform vec4 uHead[ 12 ]; uniform float uHeadN;
+	// the low beams of the cars around: a wide lobe cut off above the lamps, houses stand in its way
+	float headLight( vec3 p, vec3 n ) {
+		float e = 0.0;
+		for ( int i = 0; i < 6; i ++ ) {
+			if ( float( i ) >= uHeadN ) break; vec4 a = uHead[ i * 2 ], b = uHead[ i * 2 + 1 ]; vec3 v = p - a.xyz; float z = dot( v, b.xyz ); if ( z <= 0.03 || z > 44.0 ) continue;
+			float x = max( 0.0, abs( v.x * b.z - v.z * b.x ) - b.w ) / ( z + 0.2 ), y = ( v.y - b.y * z ) / ( z + 0.05 ), d2 = dot( v, v ), s = max( 0.0, - dot( n, v ) / sqrt( d2 ) );
+			float k = a.w * exp( - x * x * 5.0 ) * ( 0.05 + 0.95 * smoothstep( 0.045, - 0.03, y ) ) * exp( min( 0.0, y ) * 1.7 ) * ( 1.14 * s / ( s + 0.14 ) ) / ( 1.0 + d2 / 26.0 ) * smoothstep( 44.0, 24.0, z ) * smoothstep( 0.0, 0.6, z );
+			if ( k < 0.004 ) continue;
+			if ( z > 3.0 && texture2D( uRoofs, ( a.xz - uRoofR.xy ) * uRoofR.z ).r + uRoofR.w < a.y + 2.0 ) for ( int j = 1; j < 4; j ++ ) { vec3 q = a.xyz + v * ( float( j ) * 0.27 ); if ( texture2D( uRoofs, ( q.xz - uRoofR.xy ) * uRoofR.z ).r + uRoofR.w > q.y + 1.2 ) { k = 0.0; break; } }
+			e += k;
+		}
+		return e;
+	}
 #endif`;
 C.lights_fragment_end = /* glsl */`
 #if defined( STANDARD ) && ! defined( INTERIOR ) && defined( RE_IndirectDiffuse )
@@ -61,6 +84,7 @@ C.lights_fragment_end = /* glsl */`
 	vec3 clAmb = irradiance;      // (and the light on the walls across)
 	{
 		vec3 clN = normalize( ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz ), clP = cameraPosition + ( vec4( geometryPosition, 0.0 ) * viewMatrix ).xyz, clL, clS; float clV, clB;
+		if ( uHeadN > 0.0 ) reflectedLight.directDiffuse += headLight( clP, clN ) * vec3( 1.0, 0.91, 0.75 ) * BRDF_Lambert( material.diffuseContribution );
 		float clW = cityLight( clP, clN, clV, clL, clS, clB );
 		if ( clW > 0.0 ) {
 			// a wall sees only the half of the sky in front of it: the grid counts the half behind it as closed
@@ -104,6 +128,7 @@ need('opaque_fragment', 'gl_FragColor.a = clShare;');
 C.common += /* glsl */`
 #if defined( STANDARD )
 	uniform float uShare; uniform vec2 uLampSh; float uLampShare() { return uLampSh.x; }
+	uniform sampler2D uRoofs; uniform vec4 uRoofR;
 #endif`;
 LIGHT.uLampSh = { value: new THREE.Vector2(0, 0) };
 
@@ -128,9 +153,12 @@ const HEAD = /* glsl */`
   float roof( vec2 p ) { return texture( tRoof, ( p - uRoof.xy ) * uRoof.z ).r; }
   float land( vec2 p ) { return texture( tRoof, ( p - uRoof.xy ) * uRoof.z ).g; }`;
 // the land first, then every house as a box over it
-const LAND = `${HEAD} uniform sampler2D tLand; layout( location = 0 ) out vec4 o; void main() { float h = texture( tLand, vUv * ${((E - 1) / E).toFixed(6)} + ${(0.5 / E).toFixed(6)} ).r; o = vec4( h, h, 0.0, 1.0 ); }`;
+const LAND = `${HEAD} uniform sampler2D tLand; layout( location = 0 ) out vec4 o; void main() { float h = texture( tLand, vUv * ${((E - 1) / E).toFixed(6)} + ${(0.5 / E).toFixed(6)} ).r; o = vec4( h, h, 0.0, - 999.0 ); }`;
 const BOXV = 'in vec4 box; in vec2 top; uniform vec4 uRoof; out float vH; out float vG; void main() { vec2 p = mix( box.xy, box.zw, position.xy ); vH = top.x; vG = top.y; gl_Position = vec4( ( p - uRoof.xy ) * uRoof.z * 2.0 - 1.0, 0.0, 1.0 ); }';
-const BOXF = 'precision highp float; in float vH; in float vG; layout( location = 0 ) out vec4 o; void main() { o = vec4( vH, - 999.0, 1.0, 1.0 ); }';
+const BOXF = 'precision highp float; in float vH; in float vG; layout( location = 0 ) out vec4 o; void main() { o = vec4( vH, - 999.0, 0.0, - 999.0 ); }';
+// the crown of a tree: how thick it is here, and its top
+const TREEV = 'in vec4 at; uniform vec4 uRoof; out vec2 vQ; out float vT; void main() { vQ = position.xy * 2.0 - 1.0; vT = at.w; gl_Position = vec4( ( at.xy + vQ * at.z - uRoof.xy ) * uRoof.z * 2.0 - 1.0, 0.0, 1.0 ); }';
+const TREEF = 'precision highp float; in vec2 vQ; in float vT; layout( location = 0 ) out vec4 o; void main() { float d = dot( vQ, vQ ); if ( d > 1.0 ) discard; o = vec4( - 999.0, - 999.0, 1.0 - d * d, vT ); }';
 // up to which height a spot lies in the shade
 const SHADE = `${HEAD} uniform vec3 uSun; layout( location = 0 ) out vec4 o;
   void main() { vec2 p = uRoof.xy + vUv / uRoof.z, d = normalize( uSun.xz + vec2( 1e-5 ) ); float k = uSun.y / max( length( uSun.xz ), 1e-3 ), s = - 999.0, t = 1.6;
@@ -154,7 +182,10 @@ const SKY = `${HEAD} uniform sampler2D tShade; uniform float uSunK; uniform vec3
         if ( hit > 0.0 && hit < 45.0 ) { vec2 c = p + d * max( 0.5, hit - 2.6 ); sun += max( 0.0, dot( - d, sd ) ) * 0.9 * ( 0.5 * lit( c, y + 1.0 ) + 0.5 * lit( c, y + hit * 0.45 ) ) / ( 1.0 + hit * 0.045 ); }
       }
     }
-    o = vec4( sky / 12.0, sun / 12.0 * uSunK, 0.0, 1.0 );
+    // under the crowns of the trees: less sky, and hardly a sunny spot on the ground
+    float cov = 0.0;
+    for ( int i = 0; i < 7; i ++ ) { float a = float( i ) * 1.0471976; vec4 c = texture( tRoof, ( p + ( i == 6 ? vec2( 0.0 ) : 3.6 * vec2( cos( a ), sin( a ) ) ) - uRoof.xy ) * uRoof.z ); float h = max( 0.5, c.a - g ); cov += c.b * ( 1.0 - smoothstep( 0.35 * h, h, uLevel ) ) * ( i == 6 ? 2.0 : 1.0 ); }
+    cov /= 8.0; o = vec4( sky / 12.0 * ( 1.0 - 0.72 * cov ), sun / 12.0 * uSunK * ( 1.0 - 0.8 * cov ), 0.0, 1.0 );
   }`;
 // one lamp: a round patch around it, darker with the distance, nothing behind a house
 const LAMPV = `in vec4 at; in vec4 tint; uniform vec2 uAt; uniform float uLevel; out vec2 vP; flat out vec4 vAt; flat out vec3 vC;
@@ -194,6 +225,8 @@ export class CityLight {
     const quad = (n, A) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const [k, s] of A) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0; return g; };
     const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; const s = new THREE.Scene(); s.matrixWorldAutoUpdate = false; s.add(o); return s; };
     this.gBox = quad(MAXB, [['box', 4], ['top', 2]]); this.sBox = mesh(this.gBox, mat(BOXF, G, { vertexShader: BOXV, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide }));
+    this.gTree = quad(MAXT, [['at', 4]]); this.sTree = mesh(this.gTree, mat(TREEF, G, { vertexShader: TREEV, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide }));
+    this.flora = null; this.fv = -1; this.wood = 0;
     this.gLamp = quad(MAXL, [['at', 4], ['tint', 4]]); this.sLamp = mesh(this.gLamp, mat(LAMPF, G, { vertexShader: LAMPV, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide }));
     this.cam = new THREE.Camera();
     // the houses in squares, so that only those around are looked at
@@ -227,15 +260,23 @@ export class CityLight {
     const B = this.gBox.attributes.box, H = this.gBox.attributes.top; let n = 0;
     for (let i = Math.floor(X / 64) - 1; i <= Math.floor((X + WIDE) / 64) + 1; i++) for (let j = Math.floor(Z / 64) - 1; j <= Math.floor((Z + WIDE) / 64) + 1; j++) { const L = this.grid.get(i * 4096 + j); if (L) for (let k = 0; k < L.length && n < MAXB; k += 5, n++) { const w = Math.min(0.35, (L[k + 2] - L[k]) * 0.2); B.setXYZW(n, L[k] + w, L[k + 1] + w, L[k + 2] - w, L[k + 3] - w); H.setXY(n, L[k + 4] - o.y, 0); } }
     B.clearUpdateRanges(); H.clearUpdateRanges(); B.addUpdateRange(0, n * 4); H.addUpdateRange(0, n * 2); B.needsUpdate = H.needsUpdate = true; this.gBox.instanceCount = n;
+    this.trees(o);
     this.G.uRoof.value.set(X, Z, 1 / WIDE, 0); this.G.uAt.value.set(o.x - SIZE / 2, o.z - SIZE / 2);
   }
+  // the trees that stand there by now
+  trees(o) {
+    const F = this.flora, A = this.gTree.attributes.at, h = SIZE / 2 + 12; let n = 0; if (!F) return;
+    for (const b of F.batches) { if (Math.abs(b.x - o.x) > h + b.r || Math.abs(b.z - o.z) > h + b.r) continue; for (const [id, a] of b.m) { const S = F.shapes[id]; if (!S.tree) continue; for (let i = 0; i < a.length && n < MAXT; i += 8, n++) A.setXYZW(n, a[i], a[i + 2], S.R * a[i + 4] * 0.95, a[i + 1] + a[i + 7] - o.y); } }
+    A.clearUpdateRanges(); A.addUpdateRange(0, n * 4); A.needsUpdate = true; this.gTree.instanceCount = n; this.wood = n;
+  }
   draw(s, m, to, row = -1) { const r = this.r; if (row >= 0) { to.viewport.set(0, row * N, N, N); to.scissor.set(0, row * N, N, N); to.scissorTest = true; } else { to.viewport.set(0, 0, to.width, to.height); to.scissorTest = false; } r.setRenderTarget(to); if (s) r.render(s, this.cam); else { this.q.material = m; this.q.render(r); } }
-  roofs() { this.draw(null, this.mLand, this.roof); this.draw(this.sBox, null, this.roof); }
+  roofs() { this.draw(null, this.mLand, this.roof); this.draw(this.sBox, null, this.roof); if (this.wood) this.draw(this.sTree, null, this.roof); }
   lamps() {
     const L = this.world.activeLights(), o = this.to, A = this.gLamp.attributes.at, T = this.gLamp.attributes.tint, k = this.lampK, h = SIZE / 2; let n = 0;
     for (const l of L) {
       if (n >= MAXL) break; const f = l.always ? 1 : Math.min(1, (k - l.thr) / 0.06); if (!(f > 0)) continue; const R = Math.min(26, l.range * 1.7); if (Math.abs(l.x - o.x) > h + R || Math.abs(l.z - o.z) > h + R) continue;
-      const i = l.i * Math.min(2.2, l.k || 1) * f * (l.always ? 0.8 : 1); A.setXYZW(n, l.x, l.y - 0.15 - o.y, l.z, R); T.setXYZW(n, l.r * i, l.g * i, l.b * i, 0); n++;
+      const i = l.i * Math.min(2.2, l.k || 1) * f * (l.always ? 0.8 : l.range >= 12 ? 2.6 : 1);   // (the lamps on poles light the street by themselves: hardly any painted pool under them)
+      A.setXYZW(n, l.x, l.y - 0.15 - o.y, l.z, R); T.setXYZW(n, l.r * i, l.g * i, l.b * i, 0); n++;
     }
     if (!this.boards) this.signs();
     const q = h + 46; for (let i = Math.floor((o.x - q) / 64); i <= Math.floor((o.x + q) / 64); i++) for (let j = Math.floor((o.z - q) / 64); j <= Math.floor((o.z + q) / 64); j++) { const B = this.boards.get(i * 4096 + j); if (B) for (let m = 0; m < B.length && n < MAXL; m += 8) { const R = B[m + 3]; if (Math.abs(B[m] - o.x) > h + R || Math.abs(B[m + 2] - o.z) > h + R) continue; const f = Math.min(1, (k - B[m + 7]) / 0.1); if (!(f > 0)) continue; A.setXYZW(n, B[m], B[m + 1] - o.y, B[m + 2], R); T.setXYZW(n, B[m + 4] * f, B[m + 5] * f, B[m + 6] * f, 0); n++; } }
@@ -254,7 +295,9 @@ export class CityLight {
   update(cam, sunDir, sunI, night, lamps, now) {
     const G = this.G, p = cam.position, far = Math.max(Math.abs(p.x - this.at.x), Math.abs(p.z - this.at.z)), hop = far > 90; this.lampOn = night > 0.03;
     if (hop || !this.steps.length || now) {
-      const all = hop || far > 14 || now, sk = sunDir.y > 0.02 && sunI > 0.05 ? 1 : 0, sun = sk !== G.uSunK.value || (sk && this.sunAt.angleTo(sunDir) > 0.02);
+      // (trees that have been loaded since then)
+      const F = this.flora, tn = performance.now(); let grown = false; if (F && F.ver !== this.fv && tn - (this.tF || 0) > 2500) { grown = true; this.fv = F.ver; this.tF = tn; }
+      const all = hop || far > 14 || now || grown, sk = sunDir.y > 0.02 && sunI > 0.05 ? 1 : 0, sun = sk !== G.uSunK.value || (sk && this.sunAt.angleTo(sunDir) > 0.02);
       const v = this.world.lightsVersion || 0, lk = this.lampOn ? Math.round(lamps * 40) / 40 + 0.0125 : -1, dirty = this.lampOn && this.world.dirtyLights, lm = lk !== this.lampK || (this.lampOn && (dirty || v !== this.ver));
       if (all || sun || lm) {
         // (while the streets around are still being loaded the lamps change with every piece: not each time)

@@ -476,26 +476,26 @@ export class World {
       mk.mat(L.WHITE, 0, fl);
       const half = r.w / 2;
       if (r.w >= 20) {
-        dashed(4.6, 0.15, '#e8e8e4');
-        dashed(-4.6, 0.15, '#e8e8e4');
-        dashed(8.1, 0.15, '#e8e8e4');
-        dashed(-8.1, 0.15, '#e8e8e4');
-      } else dashed(0, 0.15, '#e8e8e4');
-      stripe(s0 + 1, s1 - 1, half - 0.5, half - 0.35, '#e8e8e4');
-      stripe(s0 + 1, s1 - 1, -half + 0.35, -half + 0.5, '#e8e8e4');
+        dashed(4.6, 0.15, '#cbcbc4');
+        dashed(-4.6, 0.15, '#cbcbc4');
+        dashed(8.1, 0.15, '#cbcbc4');
+        dashed(-8.1, 0.15, '#cbcbc4');
+      } else dashed(0, 0.15, '#cbcbc4');
+      stripe(s0 + 1, s1 - 1, half - 0.5, half - 0.35, '#cbcbc4');
+      stripe(s0 + 1, s1 - 1, -half + 0.35, -half + 0.5, '#cbcbc4');
     } else if (r.kind === 'street') {
       if (hashF(r.id, 3) < 0.3) stripe(s0 + 1, s1 - 1, -0.08, 0.08, '#e8c23a');
-      else dashed(0, 0.15, '#e8e8e4');
-      stripe(s0 + 1, s1 - 1, r.w / 2 - 0.45, r.w / 2 - 0.3, '#e8e8e4');
-      stripe(s0 + 1, s1 - 1, -r.w / 2 + 0.3, -r.w / 2 + 0.45, '#e8e8e4');
+      else dashed(0, 0.15, '#cbcbc4');
+      stripe(s0 + 1, s1 - 1, r.w / 2 - 0.45, r.w / 2 - 0.3, '#cbcbc4');
+      stripe(s0 + 1, s1 - 1, -r.w / 2 + 0.3, -r.w / 2 + 0.45, '#cbcbc4');
     } else if (r.kind === 'lane') {
       const green = hashF(r.id, 9) < 0.25;
       if (green) {
         stripe(s0 + 1, s1 - 1, r.w / 2 - 1.0, r.w / 2 - 0.15, '#4a8a4a');
         stripe(s0 + 1, s1 - 1, -r.w / 2 + 0.15, -r.w / 2 + 1.0, '#4a8a4a');
       }
-      stripe(s0 + 1, s1 - 1, r.w / 2 - 1.05, r.w / 2 - 0.92, '#e8e8e4');
-      stripe(s0 + 1, s1 - 1, -r.w / 2 + 0.92, -r.w / 2 + 1.05, '#e8e8e4');
+      stripe(s0 + 1, s1 - 1, r.w / 2 - 1.05, r.w / 2 - 0.92, '#cbcbc4');
+      stripe(s0 + 1, s1 - 1, -r.w / 2 + 0.92, -r.w / 2 + 1.05, '#cbcbc4');
     }
     // bus lanes: the kerb lane of an arterial a bus route runs, a solid line and バス専用
     const T = this.city.transit;
@@ -507,7 +507,7 @@ export class World {
         const off = (r.axis === 'x' ? -d : d) * ln.o;              // lane centre from the road's centre line
         const sg = Math.sign(off), inner = off - sg * 1.75;
         mk.mat(L.WHITE, 0, fl);
-        stripe(s0 + 7, s1 - 7, Math.min(inner, inner + sg * 0.3), Math.max(inner, inner + sg * 0.3), '#ececea');
+        stripe(s0 + 7, s1 - 7, Math.min(inner, inner + sg * 0.3), Math.max(inner, inner + sg * 0.3), '#d2d2cc');
         if (!txt) continue;
         sb.reset().white().mat(0, 0, F_GROUND);
         const len = 4.4, wid = 1.5, yy = Y + 0.002;
@@ -532,19 +532,19 @@ export class World {
         // zebra stripes run along the road direction
         const c0 = sEdge + dir * 1.0, c1 = sEdge + dir * 5.0;
         mk.mat(L.WHITE, 0, fl);
-        for (let o = -r.w / 2 + 0.5; o < r.w / 2 - 0.4; o += 0.9) stripe(Math.min(c0, c1), Math.max(c0, c1), o, o + 0.45, '#ececea');
+        for (let o = -r.w / 2 + 0.5; o < r.w / 2 - 0.4; o += 0.9) stripe(Math.min(c0, c1), Math.max(c0, c1), o, o + 0.45, '#d2d2cc');
         // stop line on the approaching (left-hand traffic) half
         const sl = sEdge + dir * 6.5;
         // approaching vehicles drive toward the node (heading -dir along the axis), on the left
         const appr = r.axis === 'x' ? (dir === 1 ? 1 : -1) : (dir === 1 ? -1 : 1);
         const o0 = appr > 0 ? 0.2 : -r.w / 2 + 0.5, o1 = appr > 0 ? r.w / 2 - 0.5 : -0.2;
-        stripe(Math.min(sl, sl + dir * 0.45), Math.max(sl, sl + dir * 0.45), o0, o1, '#ececea');
+        stripe(Math.min(sl, sl + dir * 0.45), Math.max(sl, sl + dir * 0.45), o0, o1, '#d2d2cc');
         this.crossings.push({ n, road: r, s: (c0 + c1) / 2, axis: r.axis });
       } else if (r.kind === 'lane' && n.roads.some((q) => q !== r && (q.kind === 'street' || q.kind === 'arterial' || q.axis !== r.axis))) {
         // 止まれ marking + stop line on the approaching half
         const sl = sEdge + dir * 1.5;
         mk.mat(L.WHITE, 0, fl);
-        stripe(Math.min(sl, sl + dir * 0.4), Math.max(sl, sl + dir * 0.4), -r.w / 2 + 0.3, r.w / 2 - 0.3, '#ececea');
+        stripe(Math.min(sl, sl + dir * 0.4), Math.max(sl, sl + dir * 0.4), -r.w / 2 + 0.3, r.w / 2 - 0.3, '#d2d2cc');
         const t = SIGN_BY_KEY['roadtext_止まれ'];
         // (a block too short for the lettering at both ends has it at one)
         if (t && hashF(n.id, r.id) < 0.8 && (dir === 1 || s1 - s0 > 13)) {
@@ -578,7 +578,7 @@ export class World {
     mb.flat(n.x - n.wx / 2, n.z - n.wz / 2, n.x + n.wx / 2, n.z + n.wz / 2, n.roads.every((r) => r.kind === 'alley') ? -0.004 : 0, 8);
     if (n.scramble) {
       // diagonal zebra crossings
-      mk.reset().mat(L.WHITE, 0, fl).hex('#ececea');
+      mk.reset().mat(L.WHITE, 0, fl).hex('#d2d2cc');
       const hw = n.wx / 2 - 1.5, hz = n.wz / 2 - 1.5;
       for (const sgn of [1, -1]) {
         const len = Math.hypot(hw * 2, hz * 2);
@@ -1164,7 +1164,7 @@ export class World {
           for (let k = 0; k < rng.int(3, 9); k++) {
             const [x, z] = pos(a0 + k * 0.65, sw - 0.9);
             if (!free(x, z, 0.35) || city.blockedAt(x, z, 1.1) || this.onBridgeXZ(x, z)) continue;
-            bicycle(ctx.mb, x, z, yawOut + Math.PI / 2 + rng.range(-0.15, 0.15), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0', '#e8c020']));
+            bicycle(ctx.mb, x, z, yawOut + Math.PI / 2 + rng.range(-0.15, 0.15), rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#cbcbc4', '#e8c020']));
             take(x, z, 0.5);
           }
         }

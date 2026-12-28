@@ -1,7 +1,7 @@
 // Shared materials: the whole city renders with a handful of programs that all
 // read the same global uniforms (time of day, wetness, reflections ...).
 import './shadows.js';
-import './citylight.js';
+import { softEdges } from './citylight.js';
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 import { skinLight, hairLight } from './skinlight.js';
@@ -51,6 +51,7 @@ export const U = {
   uWind: { value: 0.4 },
   uRefl: { value: null },
   uReflOn: { value: 0 },
+  uFine: { value: 1 },       // relief of surfaces and houses mirrored in glass (off on the low preset)
   uReflP: { value: 0 },      // the picture mirrored in a park's lake (0 none … 1)
   uReflMat: { value: new THREE.Matrix4() },
   uCutTex: { value: null },    // geography cut: R inland water, G shore, B curved roads, A street-grid coverage
@@ -205,7 +206,7 @@ function cityCompile(shader, material) {
     .replace('#include <common>', `#include <common>
       uniform sampler2DArray uAlbedoArr; uniform sampler2DArray uEmissiveArr;
       uniform float uNight; uniform float uLamps; uniform float uOcc; uniform float uWet; uniform float uTime; uniform float uRain;
-      uniform sampler2D uRefl; uniform float uReflOn; uniform sampler2D uCutTex; uniform vec4 uCutRect; uniform float uFadeFar; uniform float uFadeClose;
+      uniform sampler2D uRefl; uniform float uReflOn; uniform float uFine; uniform sampler2D uCutTex; uniform vec4 uCutRect; uniform float uFadeFar; uniform float uFadeClose;
       uniform vec3 uGrid[${NL}]; uniform vec2 uSurf[${NL}]; uniform float uOffice; uniform sampler2D uDetail; uniform float uWeathering;
       uniform vec3 uHoleMin[${HOLES}]; uniform vec3 uHoleMax[${HOLES}]; uniform vec3 uInAmb; uniform float uSnow;
       ${park ? GLSL_PARK_HEAD : ''}
@@ -220,11 +221,15 @@ function cityCompile(shader, material) {
       ${GLSL_PERC_F}
       #ifndef INTERIOR
       // what a pane mirrors: the sky, or the houses across the street (the map of the roofs, citylight.js)
-      uniform sampler2D uRoofs; uniform vec4 uRoofR; uniform vec3 uFogColor;
+      uniform vec3 uFogColor;
       vec3 skyline(vec3 p, vec3 r, vec3 sky, vec3 amb) {
-        float t = 2.5, hit = 0.0; vec3 q = p;
-        for (int i = 0; i < 13; i++) { q = p + r * t; float h = texture2D(uRoofs, (q.xz - uRoofR.xy) * uRoofR.z).r + uRoofR.w - q.y; if (h > 0.0) { hit = smoothstep(0.0, 1.5, h + 0.3); break; } t = t * 1.24 + 1.6; }
+        if (uFine < 0.5) return sky; float t = 2.5, t0 = 0.5, hit = 0.0; vec3 q = p;
+        for (int i = 0; i < 13; i++) { q = p + r * t; float h = texture2D(uRoofs, (q.xz - uRoofR.xy) * uRoofR.z).r + uRoofR.w - q.y; if (h > 0.0) { hit = smoothstep(0.0, 1.5, h + 0.3); break; } t0 = t; t = t * 1.24 + 1.6; }
         if (hit <= 0.0) return sky;
+        // where exactly the wall begins
+        #define SKYH(m) (texture2D(uRoofs, (p.xz + r.xz * (m) - uRoofR.xy) * uRoofR.z).r + uRoofR.w - p.y - r.y * (m))
+        float h0 = SKYH(t0), h1 = SKYH(t); for (int i = 0; i < 3; i++) { float m = (t0 + t) * 0.5, hm = SKYH(m); if (hm > 0.0) { t = m; h1 = hm; } else { t0 = m; h0 = hm; } }
+        for (int i = 0; i < 2; i++) { float m = mix(t0, t, clamp(h0 / min(h0 - h1, -1e-4), 0.02, 0.98)), hm = SKYH(m); if (hm > 0.0) { t = m; h1 = hm; } else { t0 = m; h0 = hm; } } t = mix(t0, t, clamp(h0 / min(h0 - h1, -1e-4), 0.0, 1.0)); q = p + r * t;
         // a wall with rows of windows, some of them lit in the evening, paler with the distance
         vec2 w = vec2((q.x + q.z) / 2.7, q.y / 3.1), c = floor(w), f = fract(w); float px = fwidth(w.y) + fwidth(w.x), far_ = smoothstep(0.35, 0.9, px), win = step(0.22, f.x) * step(f.x, 0.78) * step(0.3, f.y) * step(f.y, 0.82), k = h12(floor(q.xz / 17.0) + 3.1);
         win = mix(win, 0.3, far_); vec3 wall = mix(vec3(0.34, 0.32, 0.29), vec3(0.62, 0.6, 0.56), k) * amb * 0.45; wall *= 1.0 - 0.72 * win; float on = mix(step(h12(c + 11.0), 0.38 * uOcc), 0.38 * uOcc, far_);
@@ -413,7 +418,8 @@ function cityCompile(shader, material) {
       vec4 tEw = texture(uEmissiveArr, vec3(vTUv, vData.x));
       vec3 wGrid = INSIDE ? vec3(0.0) : uGrid[int(vData.x + 0.5)];
       vec2 wCf = vTUv * max(wGrid.xy, vec2(1.0));
-      vec3 wDpx = dFdx(vWPos), wDpy = dFdy(vWPos);
+      // (from the position seen from the eye: far more exact close up than the one in the world)
+      vec3 wDpx = -(vec4(dFdx(vViewPosition), 0.0) * viewMatrix).xyz, wDpy = -(vec4(dFdy(vViewPosition), 0.0) * viewMatrix).xyz;
       vec2 wDux = dFdx(wCf), wDuy = dFdy(wCf);
       float glassM = 0.0, paneH = 0.0, wornM = 0.5, metalM = vData.y <= 0.0 ? uSurf[int(vData.x + 0.5)].x : 0.0;
       vec3 roomDay = vec3(0.0), winMul = vec3(1.0);
@@ -442,8 +448,10 @@ function cityCompile(shader, material) {
         float wU = max(length(dPdu), 0.3), wV = max(length(dPdv), 0.3);
         float office = wGrid.z;
         float dep = wU * mix(0.9, 1.5, h12(cell + 7.7));
-        vec3 R = normalize(vWPos - cameraPosition);
-        vec3 rd = vec3(dot(R, dPdu) / (wU * wU), dot(R, dPdv) / (wV * wV), -dot(R, normalize(vWNrm)) / dep);
+        vec3 R = -normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
+        // (which way the wall runs is taken from its normal: the measured width then cancels out behind the pane)
+        vec3 wNu = normalize(vWNrm), wTv = normalize(vec3(0.0, 1.0, 0.0) - wNu * wNu.y), wTu = cross(wTv, wNu); if (dot(wTu, dPdu) < 0.0) wTu = -wTu;
+        vec3 rd = abs(wNu.y) < 0.9 ? vec3(dot(R, wTu) / wU, dot(R, wTv) / wV, -dot(R, wNu) / dep) : vec3(dot(R, dPdu) / (wU * wU), dot(R, dPdv) / (wV * wV), -dot(R, wNu) / dep);
         // far away the room shrinks to a few pixels: fade to its average look
         float cellPx = 1.0 / max(max(length(wDux), length(wDuy)), 1e-5);
         bool frosted = office < 0.5 && h12(cell + 88.8) < 0.1;
@@ -592,10 +600,12 @@ function cityCompile(shader, material) {
     .replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalM * (1.0 - glassM) * (1.0 - shopM);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${park ? '' : `// the relief of joints, boards and stones: what is darker in the picture lies deeper
-      { float dz = distance(vWPos, cameraPosition), dep = uSurf[int(vData.x + 0.5)].y * (1.0 - smoothstep(16.0, 34.0, dz)) * (1.0 - glassM) * (1.0 - shopM) * (1.0 - puddle);
+      { float dz = distance(vWPos, cameraPosition), dep = uFine * uSurf[int(vData.x + 0.5)].y * (1.0 - smoothstep(14.0, 28.0, dz)) * (1.0 - glassM) * (1.0 - shopM) * (1.0 - puddle);
         if (dep > 0.0003 && vData.y <= 0.0) {
-          const vec3 LU = vec3(0.3, 0.55, 0.15); vec2 gx = dFdx(vTUv), gy = dFdy(vTUv); float h0 = dot(tA.rgb, LU);
-          vec2 dh = (vec2(dot(textureGrad(uAlbedoArr, vec3(vTUv + gx, vData.x), gx, gy).rgb, LU), dot(textureGrad(uAlbedoArr, vec3(vTUv + gy, vData.x), gx, gy).rgb, LU)) - h0) * dep * 2.2;
+          const vec3 LU = vec3(0.3, 0.55, 0.15); vec2 gx = dFdx(vTUv), gy = dFdy(vTUv), sz = vec2(textureSize(uAlbedoArr, 0).xy); float lv = max(0.0, 0.5 * log2(max(dot(gx * sz, gx * sz), dot(gy * sz, gy * sz))) - 0.6);
+          // three plain samples of one blur level: steady, and far cheaper than the slanted ones the colour needs
+          float h0 = dot(textureLod(uAlbedoArr, vec3(vTUv, vData.x), lv).rgb, LU);
+          vec2 dh = (vec2(dot(textureLod(uAlbedoArr, vec3(vTUv + gx, vData.x), lv).rgb, LU), dot(textureLod(uAlbedoArr, vec3(vTUv + gy, vData.x), lv).rgb, LU)) - h0) * dep * 2.4;
           vec3 wn = normalize(vWNrm), r1 = cross(wDpy, wn), r2 = cross(wn, wDpx); float dt = dot(wDpx, r1); vec3 gr = (dt < 0.0 ? -1.0 : 1.0) * (dh.x * r1 + dh.y * r2);
           float ad = abs(dt), glen = length(gr); gr *= min(1.0, 0.9 * ad / max(glen, 1e-9)); normal = normalize(normal - mat3(viewMatrix) * (gr / max(ad, 1e-9)));
         } }`}
@@ -638,7 +648,7 @@ function cityCompile(shader, material) {
       // glass: stronger sky reflection than a plain dielectric (dark rooms behind the panes)
       if (glassM > 0.0) {
         float gv = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
-        float gf = 0.2 + 0.8 * pow(1.0 - gv, 4.0);
+        float gf = mix(0.2, 0.1, uNight) + 0.8 * pow(1.0 - gv, 4.0);
         #ifndef INTERIOR
           vec3 gR = normalize((vec4(reflect(-geometryViewDir, normal), 0.0) * viewMatrix).xyz);
           vec3 gM = skyline(vWPos + normalize(vWNrm) * 0.8, gR, clOpen * mix(1.0, 1.25, paneH), clAmb);
@@ -787,7 +797,7 @@ export function makeGlowMaterial(detail = true) {
           mv.xy += (uv * 2.0 - 1.0) * aGlow.w * uPHalo;
           mv.z += aGlow.w * 0.5;
         } else {
-          vI *= 0.32 * (1.0 + uWet * 0.25);
+          vI *= 0.13 * (1.0 + uWet * 0.25);
         }
         vDist = length(mv.xyz);
         gl_Position = projectionMatrix * mv;
@@ -971,7 +981,7 @@ function crowdVertex(s, lit) {
 }
 // hair: the cards of hair have soft edges and a light of their own (skinlight.js)
 export function makeCrowdMaterial(hair = false) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide, ...(hair ? { alphaTest: 0.5, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } : {}) });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide, ...(hair ? { alphaTest: 0.5 } : {}) }); if (hair) softEdges(m);
   m.onBeforeCompile = (s) => {
     for (const k in U) s.uniforms[k] = U[k];
     Object.assign(s.uniforms, CROWD);
