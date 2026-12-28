@@ -203,7 +203,7 @@ Project layout:
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision, and visibility culling (`visibility.js`: distance, LOD, frustum and occlusion; `batches.js`: the static city in a few large buffers)
 - `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), the theme catalogue (`themes.js`), room and door building (`build.js`), real names and where they may stand (`brands.js`, `names.js`, `place.js`), upper floors (`floors.js`, `cores.js`), furniture and goods (`furn.js`, `wares.js`, `dishes.js`, `parts.js`, `tradekit.js`, `workkit.js`), rooms by trade (`homes.js`, `retail.js`, `nightlife.js`, `dining.js`, `trades.js`, `works.js`) and the run-time manager (`manager.js`)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer, shadows (`shadows.js`), indirect light of the city (`citylight.js`), contact shading and exposure (`occlusion.js`), automatic resolution (`pace.js`)
-- `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`), camera and input
+- `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`, with the feet in `gait.js`, the backpack in `pack.js`, standing about in `idles.js` and the variants in `vary.js`), camera and input
 - `src/ui/`: HUD, map, menus, update checker
 - `src/audio/`: procedural soundscape and the venues' synthesized background music (`music.js`)
 - `macos/`: launcher and installer scripts; `Tokyo Nights.app` is the double-click launcher

@@ -1,13 +1,13 @@
 {
-  "version": "0.44.0",
-  "build": 54,
+  "version": "0.45.0",
+  "build": 55,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-28",
   "notes": [
-    "Jumping, falling, landing, starting and stopping follow real gravity and weight",
-    "Hair swings with the wind and with every movement, for the player and everybody else",
-    "Skateboard remade: concave deck, trucks that steer, wheels that turn, a worn graphic; it rolls down slopes by itself",
-    "Backpack, umbrella, phone, spray cans, drink cans and bottles remade in detail"
+    "Setting off, running, sprinting and stopping flow into each other; feet stay where they are put down",
+    "Four ways to get at the backpack, with the whole body: turned to the side, over the shoulder, swung to the front, set down on the ground",
+    "Idle animations that come by themselves and fit the moment, for the player and people in the street",
+    "Several ways to sit, lean, jump, land, drink, eat, carry, phone, smoke, hold the umbrella and stand on the board"
   ]
 }

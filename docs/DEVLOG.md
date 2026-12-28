@@ -1,5 +1,31 @@
 # Tokyo Nights: development log
 
+## v0.45.0: in between, and never quite the same twice
+
+The player went from standing to running within a frame, took things out of the backpack with one arm while the rest stood still, and did
+everything in exactly one way.
+
+- **Feet** (`src/player/gait.js`, new): a foot on the ground stays where it is while the body goes over it, and is lifted and put down where
+  the next step needs it. Setting off, the body leans ahead and one foot pushes; a few short steps carry it into the run, and from the run
+  into the sprint. Stopping, the body leans back against its own speed and comes to rest over the last step. Turning on the spot takes steps.
+- **Backpack** (`src/player/pack.js`, new; the loose bag with hanging straps in `model.js`, `kit.js`): four ways to get at it, all with the
+  whole body: bent and turned down to the side pocket; over the shoulder into the top while the other hand pushes from below; one arm out
+  of the strap and the bag swung round to the front; the bag taken off and set down beside one knee. Which one it is depends on what is
+  wanted, on the speed and on chance. The board stays strapped to it. Food, clothes, umbrella and board all go this way, and back in.
+- **Standing about** (`src/player/idles.js`, new; `src/wear/idles.js`): nine ways to stand (hands in the pockets, arms crossed, thumbs on the
+  straps ...) that change now and then, and about forty small things in between: a yawn, a stretch, a lace tied, the hands on the knees after
+  a run, a look over the shoulder, a kick at nothing. Cold, rain, night, music and being out of breath decide what is likely. They come by
+  themselves; there is no menu for it. People in the street have seventeen new ones as well.
+- **More than one way** (`src/player/vary.js`, new): six ways to sit on a chair or bench and four on the ground, five to lean, four at a
+  railing, four jumps and four landings, five sips, four bites, four ways to carry something, three to hold the phone, the cigarette and the
+  umbrella, three to reach for something, four to stand on the board. The one just seen does not come again at once. Tired, cold or
+  wet, the body holds itself differently.
+- **Nothing jumps** (`src/player/soft.js`, new): where one animation takes the arms or the trunk over from another, the body goes on from
+  where it was and is led over in a third of a second. Before, a hand could be half a metre further on from one frame to the next.
+- **Fixed**: the body hopped up 4 cm at each running step as the foot left the ground; open cans were held at a slant; the shaft of the
+  umbrella went through the head.
+- Cost: none that can be measured (0.15 to 0.26 ms per picture for the player, as before).
+
 ## v0.44.0: weight, wind and a proper board
 
 - **Gravity** (`src/player/weight.js`, new): 9.81 with the drag of the air, instead of a made-up pull almost twice as strong. A standing
