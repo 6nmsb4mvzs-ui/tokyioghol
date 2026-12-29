@@ -124,6 +124,9 @@ C.opaque_fragment = /* glsl */`
 	gl_FragColor.a = clShare;
 #endif`);
 need('opaque_fragment', 'gl_FragColor.a = clShare;');
+// People are soft: the light that edges of stone and metal catch (occlusion.js) would draw the seams of
+// their polygons on faces and shirts. They say so by the sign of that share
+export const NO_EDGE = '#include <opaque_fragment>\n#if defined( OPAQUE ) && defined( STANDARD )\n if ( uShare > 0.5 ) gl_FragColor.a = - max( clShare, 0.004 );\n#endif';
 // (at night the lamps have no shadows of their own: their light is partly dimmed as well)
 C.common += /* glsl */`
 #if defined( STANDARD )

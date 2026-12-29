@@ -14,9 +14,9 @@ import { makeCrowdMaterial, makeCrowdDepth, CROWD } from '../../gfx/materials.js
 import { LAYER_REFLECT } from '../visibility.js';
 import { fitScore } from './look.js';
 
-// layers: 0 man, 1 woman, 2-5 tattooed (two sets, man and woman), 6-21 faces, 22 hair, then sheets
+// layers: 0 man, 1 woman, 2-5 tattooed (two sets, man and woman), 6 on the faces, then hair, then sheets
 // of four small pieces (shoes, hats, ...), then one layer per garment
-const FACE0 = 6, HAIR_L = 22, SMALL0 = 23;
+const FACE0 = 6, HAIR_L = FACE0 + FACES.length, SMALL0 = HAIR_L + 1;
 // how many of each kind hang in the closet (at full size)
 const LARGE = [
   [['tee', 'boxy', 'ls'], 9], [['tank'], 3], [['baby', 'lsfit', 'corset'], 8], [['shirt', 'shirtc', 'shirtss'], 5], [['knit', 'knitc', 'crew', 'vestk'], 5], [['hoodie', 'hoodc'], 3], [['vest'], 1],
@@ -220,7 +220,7 @@ export class Closet {
     for (const d of D) {
       const k = d.e.kind, fine = (k === 'cut' && !jewel(d.e.id)) || k === 'hair' || k === 'hood' || k === 'body' ? this.mesh(k, d.e.id, d.e.flags, d.e.sex, 1) : null, o = { ...d, e: fine && fine.ok ? fine : d.e };
       L.dc.push(o);
-      if (d.face && f.ok && this.base[FACE0 + L.face]) { L.dc.push({ ...d, e: f, mask: d.mask & ~HEADS, bits: (d.bits & ~2) | 256, own: 1 }); if (o.mask & HANDS) L.dc[L.dc.length - 1].mask |= HANDS; o.mask |= HEADS | HANDS; }
+      if (d.face && f.ok && this.base[FACE0 + L.face]) { L.dc.push({ ...d, e: f, mask: d.mask & ~HEADS, bits: (d.bits & ~2) | 256, own: 1 }); if (o.mask & HANDS) L.dc[L.dc.length - 1].mask |= HANDS; o.mask |= HEADS | HANDS; o.bits |= 512; }
     }
     return L.dc;
   }
@@ -237,6 +237,6 @@ export class Closet {
     }
   }
   // is everything painted that the first people need?
-  get full() { return this.handles.every((h) => h.ready || !h.it) && !!this.base[HAIR_L] && !!this.base[FACE0 + 15]; }
+  get full() { return this.handles.every((h) => h.ready || !h.it) && !!this.base[HAIR_L] && FACES.every((f, i) => this.base[FACE0 + i]); }
 }
 export { HAIR };

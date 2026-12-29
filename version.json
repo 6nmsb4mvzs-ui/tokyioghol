@@ -1,13 +1,13 @@
 {
-  "version": "0.46.0",
-  "build": 56,
+  "version": "0.47.0",
+  "build": 57,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-29",
   "notes": [
-    "Four tram lines along the avenues across the whole map, with stops, and trams to ride",
-    "Three underground lines with 25 stations and 97 entrances: walk down from the street, take a train, come up somewhere else",
-    "Avenues rebuilt with tracks in the middle; traffic lights work together along each avenue and with the trams",
-    "Lines, stops and stairs on the map and the phone, with the next departures"
+    "Faces in the streets have more contrast: colour in the skin, shade under cheekbones, brows and jaw",
+    "Make-up in many styles, from none to dark lips and eyeliner",
+    "Eight new faces and a wider range of skin tones",
+    "No more thin light lines on faces, necks and shirts; necks run cleanly into the collar"
   ]
 }

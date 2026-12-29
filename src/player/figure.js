@@ -8,7 +8,7 @@ import { paint } from '../wear/painter.js';
 import { MORPHS, useFace, headOf, lidsOf } from '../wear/head.js';
 import { fingers } from '../wear/fingers.js';
 import { sstep, lerp } from '../wear/rig.js';
-import { softEdges } from '../gfx/citylight.js';
+import { softEdges, NO_EDGE } from '../gfx/citylight.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
 import { AIR, BLOW } from '../gfx/air.js';
 
@@ -113,7 +113,7 @@ export function clothMaterial(o = {}) {
     s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin, uPupil; uniform vec4 uEye; float skK = 0.0, eyeK = 0.0, eyeUp = 9.0, eyeLow = 9.0; vec2 eyeP = vec2(0.0); vec3 eyeT = vec3(0.0), eyeB = vec3(0.0);').replace('#include <map_fragment>', '#include <map_fragment>\n' + EYE_MAP), 'skK')
       .replace('#include <color_fragment>', '#ifdef USE_COLOR\n skK = min(uSkin, 1.0) * (1.0 - eyeK);\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.72, 1.0, 1.08)), skK);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.68;')
       .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(mix(roughnessFactor, 0.3, mK), 0.16, eyeK);')
-      .replace('#include <lights_fragment_end>', EYE_SHINE)
+      .replace('#include <lights_fragment_end>', EYE_SHINE).replace('#include <opaque_fragment>', NO_EDGE)
       .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
   m.customProgramCacheKey = () => 'cloth';

@@ -1,7 +1,7 @@
 // Shared materials: the whole city renders with a handful of programs that all
 // read the same global uniforms (time of day, wetness, reflections ...).
 import './shadows.js';
-import { softEdges } from './citylight.js';
+import { softEdges, NO_EDGE } from './citylight.js';
 import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 import { skinLight, hairLight } from './skinlight.js';
@@ -957,7 +957,7 @@ const CROWD_MAIN = /* glsl */`
   if (((int(iA.w + 0.5) >> cPart) & 1) != 0) { vec4 h = texelFetch(uBones, ivec2(1, cRow), 0); cP = vec3(texelFetch(uBones, ivec2(0, cRow), 0).w, h.w - 3.0, texelFetch(uBones, ivec2(2, cRow), 0).w); }
   {
     float ly = iA.y, ce = iA.z; int kd = (cB >> 3) & 3;
-    if (kd == 1 && cPart == 0) { ly = iB.w; ce = 0.0; }
+    if (kd == 1 && (cPart == 0 || (cPart == 1 && (cB & 256) != 0))) { ly = iB.w; ce = 0.0; }
     vPu = uv; vAo = aX.x; vHd = kd == 2 ? min(1.0, mix(aX.z, aX.w, cW)) : 1.0; vPl = vec4(ly, ce, float(kd), float((cB >> 2) & 1)); vPt = vec3(iB.xy, iB.w);
   }`;
 // the picture's colour at a place: quarters keep half a texel to themselves
@@ -993,7 +993,9 @@ export function makeCrowdMaterial(hair = false) {
         vWPos = transformed; vWNrmI = objectNormal;
         if (uPBreath > 0.0005) { mvPosition.xyz += mat3(viewMatrix) * percBreath(vWPos); gl_Position = projectionMatrix * mvPosition; }
         // (what is worn underneath counts as a little further away: it does not look through)
-        if ((int(iB.z + 0.5) & 2) != 0) { vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - ((int(iB.z + 0.5) & 8) != 0 ? 0.012 : 0.008), 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w; }`);
+        // (nor does the neck of a head close by look through a collar; the body's own neck only fills what that one leaves open)
+        bool cNk = int(aX.y + 0.5) == 1;
+        if ((cB & 2) != 0 || ((cB & 256) != 0 && cNk)) { vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - ((cB & 8) != 0 ? 0.012 : 0.008) * ((cB & 256) != 0 ? smoothstep(1.5, 1.475, position.y) : 1.0) - ((cB & 512) != 0 && cNk ? 0.007 * smoothstep(1.46, 1.49, position.y) : 0.0), 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w; }`);
     s.fragmentShader = (hair ? hairLight(s.fragmentShader, '1.0').replace(/vMapUv/g, 'vPu').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); hairT = strandDir(normal); hairC = diffuseColor.rgb;') : skinLight(s.fragmentShader, 'gSkin'))
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uWet; uniform float uTime; uniform vec3 uInAmb; varying vec3 vWPos; varying vec3 vWNrmI; float gSkin = 0.0;
@@ -1025,6 +1027,7 @@ export function makeCrowdMaterial(hair = false) {
         diffuseColor.rgb *= cK == 1 ? pow(vec3(vAo), vec3(0.55, 1.05, 1.2)) : vec3(vAo);
         if (!cIn && uWet > 0.0) { float w = smoothstep(0.05, 0.6, uWet) * (0.35 + 0.65 * clamp(vWNrmI.y, 0.0, 1.0)); if (cK == 0 || cK == 2) diffuseColor.rgb *= 1.0 - 0.28 * w; cRough = mix(cRough, 0.5, w * 0.6); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cRough;')
+      .replace('#include <opaque_fragment>', hair ? '#include <opaque_fragment>' : NO_EDGE)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cMetal * 0.6;')
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = diffuseColor.rgb * cGlow;
         // at night a lit street throws light back from all sides: without it dark clothes are a hole in the picture

@@ -16,7 +16,9 @@ const rich = (c, k) => { const L = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; retur
 const DK = [26, 17, 19];
 
 // f: { sex, shape (bones, see head.js), iris, brow [thickness, lift], browCol, lash 0..1, shadow: [colour, strength],
-//      lip: [colour, strength], blush, age, tired, stubble 0..1, stache, goatee, mole, pierce: [..], ink: [..], freckles }
+//      lip: [colour, strength], blush, age, tired, stubble 0..1, stache, goatee, mole, pierce: [..], ink: [..], freckles,
+//      depth (how strong the shade of the bones is painted), sun (0..1: how much of it the skin has had),
+//      rouge: [colour, strength, place: 0 apples of the cheeks, 1 high under the eyes, 2 along the cheekbone], glow }
 // Places are millimetres on the plain head (head.js): X from the middle of the face, Y from the
 // height 1.6 m. The head itself throws the shades; the paint is only what skin has: blood under
 // it, grain, hairs, make-up. h: a third picture, how high things stand (pores, folds of the lips).
@@ -30,19 +32,37 @@ export function paintFace(f, S) {
   const both = (fn) => { fn(1); fn(-1); }, two = (fn) => { fn(c, 1); fn(m, 0); }, span = (a, b, n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(lerp(a, b, i / n)));
   const softG = (g, x, y, rx, ry, col, a, rot = 0) => { const p = U(x, y), G = g.createRadialGradient(0, 0, 0, 0, 0, 1); for (let k = 0; k <= 6; k++) G.addColorStop(k / 6, css(col, a * Math.pow(0.5 + 0.5 * Math.cos((Math.PI * k) / 6), 1.25))); g.save(); g.translate(...p); g.rotate(rot); g.scale(rx * (Math.abs(x) > 24 ? at(x) : ppx), ry * ppy); g.fillStyle = G; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); };
   const soft = (x, y, rx, ry, col, a, rot) => softG(c, x, y, rx, ry, col, a, rot);
-  const red = [212, 112, 100], rose = [220, 134, 122], deep = [120, 60, 48], brown = [178, 122, 92], pale = [240, 204, 178], olive = [196, 160, 124], lash = f.lash || 0, [shc, sha] = f.shadow || [brown, 0], bc = f.browCol ? rgb(f.browCol) : [38, 28, 26], bl = f.blush || 0, tired = f.tired || 0, age = f.age || 0;
+  // the same on the side of the head, where millimetres from the middle run out: angle round it, height, size in both
+  const side = (a, y, ra, ry, col, k) => { const p = skullUV(a, y / 1000 + 1.6), q = skullUV(a + Math.sign(a) * ra * 0.5, y / 1000 + 1.6), G = c.createRadialGradient(0, 0, 0, 0, 0, 1); for (let i = 0; i <= 6; i++) G.addColorStop(i / 6, css(col, k * Math.pow(0.5 + 0.5 * Math.cos((Math.PI * i) / 6), 1.25))); c.save(); c.translate(p[0] * S, p[1] * S); c.scale(Math.abs(q[0] - p[0]) * 2 * S, ry * ppy); c.fillStyle = G; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); };
+  const red = [212, 112, 100], rose = [220, 134, 122], deep = [120, 60, 48], brown = [178, 122, 92], pale = [240, 204, 178], olive = [196, 160, 124], lash = f.lash || 0, [shc, sha] = f.shadow || [brown, 0], bc = f.browCol ? rgb(f.browCol) : [38, 28, 26], bl = f.blush || 0, tired = f.tired || 0, age = f.age || 0, sun = f.sun || 0;
 
-  // ---- blood under the skin: cheeks, nose, chin, ears, round the nostrils and on the lids; paler brow
-  soft(0, 62, 62, 34, pale, 0.3); soft(0, 40, 70, 20, olive, 0.12); both((s) => { soft(s * 38, -12, 32, 26, red, 0.08 + bl * 0.16, s * -0.35); soft(s * 30, -6, 16, 13, rose, 0.09 + bl * 0.12); soft(s * 13, -20, 6, 8, red, 0.2); soft(s * 21, -34, 9, 14, olive, 0.14); });
-  soft(0, -14, 12, 13, red, 0.15 + bl * 0.1); soft(0, -4, 7, 16, pale, 0.18); soft(0, -72, 20, 11, red, 0.12); soft(0, -64, 24, 5, olive, 0.2); soft(0, -33, 14, 7, rose, 0.1);
-  { const u = 0.5 * S; void u; both((s) => { const e = headU(s * 1.6) * S, v = headV(1.6) * S, G = c.createRadialGradient(0, 0, 0, 0, 0, 1); G.addColorStop(0, css(red, 0.42)); G.addColorStop(0.6, css(red, 0.24)); G.addColorStop(1, css(red, 0)); c.save(); c.translate(e, v); c.scale(S * 0.05, S * 0.17); c.fillStyle = G; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); }); }
-  both((s) => { soft(s * (ex + 1), 27, 16, 6.5, [198, 142, 116], 0.14); soft(s * (ex + 2), 25.4, 12, 1.5, deep, 0.1); soft(s * (ex - 2), 10.5, 14, 5, [176, 118, 108], 0.07 + 0.42 * tired); soft(s * 21, 13, 5, 6, [168, 112, 106], 0.16 + 0.3 * tired); soft(s * (ex + 5), 3, 15, 6, pale, 0.18); });
-  if (!W) { soft(0, -74, 36, 18, [150, 128, 118], 0.12); both((s) => soft(s * 44, -52, 24, 24, [150, 128, 118], 0.1)); }
+  // ---- blood under the skin: cheeks, nose, chin, ears, round the nostrils and on the lids. The brow is
+  // yellower and paler, the middle of the face redder, the chin and the jaw duller: three zones
+  soft(0, 58, 60, 28, pale, 0.3); soft(0, 40, 70, 22, olive, 0.2); both((s) => { soft(s * 38, -12, 31, 25, red, 0.17 + bl * 0.2, s * -0.35); soft(s * 31, -7, 17, 13, rose, 0.13 + bl * 0.16); soft(s * 13, -20, 6, 8, red, 0.27); soft(s * 21, -36, 9, 13, olive, 0.22); soft(s * 40, -52, 20, 18, olive, 0.2); });
+  soft(0, -14, 12, 13, red, 0.25 + bl * 0.12 + sun * 0.12); soft(0, -4, 6, 15, pale, 0.16); soft(0, -73, 19, 11, red, 0.17); soft(0, -64, 24, 5, olive, 0.26); soft(0, -33, 14, 7, rose, 0.12);
+  if (sun) { const tan = [186, 116, 78]; soft(0, 44, 48, 22, tan, 0.3 * sun); soft(0, -6, 17, 22, tan, 0.3 * sun); both((s) => { soft(s * 36, -8, 27, 20, tan, 0.36 * sun); soft(s * 30, 36, 24, 10, tan, 0.16 * sun); }); }
+  both((s) => { const e = headU(s * 1.6) * S, v = headV(1.6) * S, G = c.createRadialGradient(0, 0, 0, 0, 0, 1); G.addColorStop(0, css(red, 0.5)); G.addColorStop(0.6, css(red, 0.3)); G.addColorStop(1, css(red, 0)); c.save(); c.translate(e, v); c.scale(S * 0.05, S * 0.17); c.fillStyle = G; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); });
+  both((s) => { soft(s * (ex + 1), 27, 16, 6.5, [186, 122, 100], 0.24); soft(s * (ex + 2), 25.4, 12, 1.5, deep, 0.16); soft(s * (ex - 2), 10.5, 14, 5, [166, 104, 100], 0.13 + 0.42 * tired); soft(s * 21, 13, 5, 6, [156, 98, 96], 0.24 + 0.3 * tired); soft(s * (ex + 5), 3, 15, 6, pale, 0.2); });
+  if (!W) { soft(0, -74, 36, 18, [140, 116, 108], 0.2); both((s) => soft(s * 44, -52, 24, 24, [140, 116, 108], 0.17)); }
   // shade that follows the bones, as a painter lays it: the sockets, both sides of the nose, under the
-  // cheekbones, the temples, under the lip and along the jaw; a little light on what stands out
-  { const k = f.child ? 0.25 : W ? 0.36 : 0.58, um = [124, 80, 62], lit = [246, 216, 190];
-    both((s) => { soft(s * 17, 22, 8, 12, um, 0.44 * k); soft(s * 29, 28, 17, 7, um, 0.24 * k); soft(s * 43, 21, 9, 9, um, 0.22 * k); soft(s * 29, 9, 16, 5, um, 0.1 * k); for (const [y, a] of [[10, 0.3], [0, 0.26], [-9, 0.24]]) soft(s * 10.5, y, 5, 9, um, a * k); soft(s * 14, -21, 5, 6, um, 0.26 * k); soft(s * 47, -27, 18, 25, um, 0.38 * k, s * -0.5); soft(s * 41, -40, 17, 19, um, 0.2 * k, s * -0.4); soft(s * 62, 38, 14, 24, um, 0.26 * k); soft(s * 46, -66, 26, 9, um, 0.32 * k, s * 0.5); soft(s * 26, -45, 5, 8, um, 0.2 * k); soft(s * 42, -5, 15, 7, lit, 0.2 * k, s * 0.25); });
-    soft(0, -62.5, 13, 3.6, um, 0.4 * k); soft(0, -30, 9, 3, um, 0.12 * k); soft(0, -86, 26, 6, um, 0.24 * k); soft(0, 6, 3.6, 22, lit, 0.42 * k); soft(0, -14, 5, 5, lit, 0.3 * k); soft(0, 48, 26, 12, lit, 0.2 * k); soft(0, -74, 9, 6, lit, 0.22 * k); }
+  // cheekbones, the temples, the side of the face, under the lip and along the jaw, on the neck under
+  // the chin and where the hair begins; a little light on what stands out
+  { const k = (f.child ? 0.3 : W ? 0.62 : 0.86) * (f.depth || 1), um = [112, 66, 50], cool = [122, 78, 62], lit = [252, 220, 190];
+    both((s) => {
+      soft(s * 17, 22.5, 7.5, 11, um, 0.5 * k); soft(s * 29, 28.5, 17, 5.5, um, 0.3 * k); soft(s * 43, 21, 9, 9, um, 0.26 * k); soft(s * 29, 9, 16, 4.5, um, 0.13 * k);
+      for (const [y, a] of [[11, 0.34], [2, 0.3], [-7, 0.28]]) soft(s * 10.5, y, 4.6, 8.5, um, a * k);
+      soft(s * 14.5, -20, 4, 6, um, 0.34 * k); soft(s * 18, -31, 4, 9, um, 0.15 * k, s * -0.45);
+      for (const [a, y, ra, ry, q] of [[0.5, -40, 0.24, 15, 0.13], [0.62, -31, 0.32, 15, 0.16], [0.82, -24, 0.4, 15, 0.13], [1.05, -18, 0.46, 14, 0.07]]) side(s * a, y, ra, ry, um, q * k); side(s * 1.12, 36, 0.46, 36, cool, 0.32 * k); side(s * 1.3, -30, 0.62, 46, cool, 0.24 * k); side(s * 0.8, -76, 0.7, 13, cool, 0.34 * k); soft(s * 26, -45, 5, 8, um, 0.24 * k);
+      soft(s * 43, -3, 14, 6, lit, 0.36 * k, s * 0.3); soft(s * 33, 41, 13, 3.6, lit, 0.2 * k, s * 0.12); soft(s * 2.6, -36, 1.6, 5, um, 0.14 * k);
+    });
+    soft(0, -62.5, 12.5, 3.6, um, 0.5 * k); soft(0, -29, 9, 2.8, um, 0.26 * k); soft(0, -88, 30, 6.5, cool, 0.4 * k); soft(0, 7, 3.2, 21, lit, 0.5 * k); soft(0, -13.5, 4, 4, lit, 0.42 * k); soft(0, 47, 24, 11, lit, 0.24 * k); soft(0, -74, 8, 5.5, lit, 0.3 * k);
+    // the neck lies in the shade of the jaw, the brow in that of the hair
+    { const v0 = Math.floor(headV(1.523) * S), v1 = Math.floor(0.785 * S), n = 48, X = (i) => Math.round(skullUV(lerp(-1.7, 1.7, i / n), 1.51)[0] * S); for (let i = 0; i < n; i++) { const q = 0.42 * k * sstep(1.65, 0.7, Math.abs(lerp(-1.7, 1.7, (i + 0.5) / n))), G = c.createLinearGradient(0, v0, 0, v1); if (q <= 0) continue; G.addColorStop(0, css(cool, 0)); G.addColorStop(0.2, css(cool, q)); G.addColorStop(0.52, css(cool, q * 0.55)); G.addColorStop(1, css(cool, 0)); c.fillStyle = G; c.fillRect(X(i), v0, X(i + 1) - X(i), v1 - v0); } }
+    for (let i = 0; i <= 24; i++) { const a = lerp(-1.25, 1.25, i / 24), q = skullUV(a, LINE(a) - 0.004), G = c.createRadialGradient(q[0] * S, q[1] * S, 0, q[0] * S, q[1] * S, S * 0.045); G.addColorStop(0, css(um, 0.1 * k)); G.addColorStop(1, css(um, 0)); c.fillStyle = G; c.fillRect(q[0] * S - S * 0.05, q[1] * S - S * 0.05, S * 0.1, S * 0.1); }
+    // powder that catches the light: cheekbones, bridge of the nose, over the upper lip
+    if (f.glow) { const G = [255, 232, 210]; both((s) => { soft(s * 45, 0, 13, 4.5, G, 0.5 * f.glow, s * 0.38); soft(s * 19.5, 17, 3, 3, G, 0.4 * f.glow); }); soft(0, 8, 2.2, 18, G, 0.45 * f.glow); soft(0, -38, 5, 1.6, G, 0.45 * f.glow); }
+  }
+  if (f.rouge) { const [rc, ra0, at0 = 0] = f.rouge, C = rgb(rc), ra = ra0 * 0.8; both((s) => { if (at0 === 1) { side(s * 0.42, 1, 0.34, 11, C, ra * 0.36); side(s * 0.46, -3, 0.5, 17, C, ra * 0.36); } else if (at0 === 2) { side(s * 0.76, 1, 0.34, 11, C, ra * 0.4); side(s * 0.58, -7, 0.36, 13, C, ra * 0.4); side(s * 0.46, -13, 0.3, 13, C, ra * 0.26); } else { side(s * 0.42, -11, 0.32, 13, C, ra * 0.42); side(s * 0.54, -8, 0.46, 19, C, ra * 0.32); } }); if (at0 === 1) soft(0, -9, 14, 7, C, ra * 0.3); }
   if (f.bruise) {
     const B = f.bruise > 1 ? [[126, 128, 62], [172, 146, 66], [112, 84, 92]] : [[84, 40, 72], [150, 58, 72], [54, 26, 56]];
     soft(ex, ey - 1, 25, 19, B[1], 0.62); soft(ex + 3, ey - 6, 19, 10, B[0], 0.75); soft(ex, ey + 11, 17, 6, B[2], 0.6); soft(47, -18, 19, 15, B[0], 0.5, 0.4); soft(-50, -46, 17, 13, B[f.bruise > 1 ? 1 : 0], 0.46); soft(-40, 48, 13, 7, B[1], 0.42);
@@ -59,7 +79,7 @@ export function paintFace(f, S) {
   // ---- hair of the face: single short strokes, no solid shapes
   const hair = (x, y, ang, len, wd, a, col) => { const p = U(x, y), dx = Math.sin(ang) * len * ppx, dy = -Math.cos(ang) * len * ppy; for (const g of h ? [c, m, h] : [c, m]) { g.strokeStyle = g === c ? css(col, a) : g === m ? `rgba(0,0,0,${a * 0.9})` : `rgba(255,255,255,${a * 0.2})`; g.lineWidth = Math.max(0.5, wd * ppx); g.lineCap = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[0] + dx * 0.5 + dy * 0.05, p[1] + dy * 0.5, p[0] + dx, p[1] + dy); g.stroke(); } };
   const beard = (n, pick, len, wd, a, ang) => { for (let i = 0; i < n; i++) { const x = ((i * 0.7548776662 + 0.31) % 1 - 0.5) * 130 + (R() - 0.5) * 2, y = -24 - ((i * 0.5698402910 + 0.17) % 1) * 78 + (R() - 0.5) * 2; if (R() < pick(x, y) && onFace(x, y)) hair(x, y, ang(x, y) + (R() - 0.5) * 0.8, len * (0.6 + 0.8 * R()), wd, a * (0.5 + 0.7 * R()), bc); } };
-  const lipIn = (x, y) => Math.abs(x) < LIP.w + 1 && y < LIP.up(x) + 1.4 && y > LIP.low(x) - 1.2, jaw = (x, y) => { const ax = Math.abs(x); if (lipIn(x, y)) return 0; return ax < 26 ? (y < -61 ? 1 : y > LIP.up(x) && y < -29 ? 0.85 : ax < 6 ? 0.5 : 0.3) : sstep(-26 - (ax - 26) * 0.3, -48 - (ax - 26) * 0.1, y); };
+  const lipIn = (x, y) => Math.abs(x) < LIP.w + 1 && y < LIP.up(x) + 1.4 && y > LIP.low(x) - 1.2, jaw = (x, y) => { const ax = Math.abs(x); if (lipIn(x, y)) return 0; return ax < 26 ? (y < -61 ? 1 : y > LIP.up(x) && y < -29 ? 0.85 : ax < 6 ? 0.5 : 0.3) : sstep(-26 - (ax - 26) * 0.3, -48 - (ax - 26) * 0.1, y) * sstep(-86, -74, y) * sstep(68, 56, ax); };
   if (!W || f.stubble) { const st = Math.max(f.stubble || 0, W ? 0 : 0.1); soft(0, -76, 34, 18, [96, 84, 86], st * 0.3); soft(0, -36, 19, 5, [96, 84, 86], st * 0.26); both((s) => soft(s * 40, -56, 18, 20, [96, 84, 86], st * 0.2)); if (st > 0.2) beard(Math.min(12000, S * 14 * st), jaw, 0.8, 0.11, 0.5, (x) => Math.PI - x * 0.006); }
   if (f.stache) { soft(0, -35, 19, 4, bc, 0.35); beard(9000, (x, y) => (Math.abs(x) < 24 && y < -29 - Math.abs(x) * 0.16 && y > -39.5 - Math.abs(x) * 0.3 ? 1 : 0), 4, 0.22, 0.75, (x) => Math.PI - x * 0.05); }
   if (f.goatee) { soft(0, -70, 13, 12, bc, 0.3); beard(9000, (x, y) => (Math.abs(x) < 14 - Math.max(0, -78 - y) * 0.3 && y < -60.5 && y > -92 ? 1 : 0), 4.5, 0.22, 0.75, (x) => Math.PI + x * 0.03); }
@@ -82,7 +102,7 @@ export function paintFace(f, S) {
   both((s) => {
     const N = 16, upL = (d, w = 0) => span(0, 1, N, (t) => { const e = LID.at(t, 1); return [s * (e[0] + w * t * t * t), e[1] + d * (0.45 + 0.55 * t)]; }), loL = (d) => span(0, 1, N, (t) => { const e = LID.at(t, 0); return [s * e[0], e[1] - d]; }), open = [...upL(0), ...loL(0).reverse()];
     // powder on the lids and round them
-    if (sha) { const A = Math.min(0.9, sha); soft(s * (ex + 1), 26, 14, 5, shc, A); soft(s * (ex + 9), 24.5, 9, 5, shc, A * 0.7, s * -0.35); if (sha > 0.6) { soft(s * (ex + 1), 12.6, 13, 3.6, shc, sha * 0.5); soft(s * ex, 20, 20, 11, shc, sha * 0.22); } }
+    if (sha) { const A = Math.min(0.9, sha), dk = mixc(shc, [40, 22, 22], 0.5); soft(s * (ex + 1), 27, 16, 7, shc, A * 0.7); soft(s * (ex + 1), 25.6, 13, 4, shc, A); soft(s * (ex + 9), 24.8, 9, 5, dk, A * 0.55, s * -0.35); soft(s * (ex + 6), 14, 8, 2.6, dk, A * 0.35, s * 0.2); if (sha > 0.6) { soft(s * (ex + 1), 12.6, 13, 3.6, shc, sha * 0.5); soft(s * ex, 20, 20, 11, shc, sha * 0.22); } }
     // the eye itself, for those who are far away (near by a real eyeball lies here)
     poly(m, open); m.fillStyle = '#000'; m.fill(); c.save(); poly(c, open); c.fillStyle = css([214, 204, 198]); c.fill(); c.clip(); ballPic(U(s * LID.pupil[0], LID.pupil[1]), ppx, ppy, 1); { const p = U(s * ex, 23.4), G = c.createLinearGradient(0, p[1], 0, p[1] + 5 * ppy); G.addColorStop(0, 'rgba(30,16,14,.6)'); G.addColorStop(1, 'rgba(30,16,14,0)'); c.fillStyle = G; c.fillRect(p[0] - 16 * ppx, p[1] - 2, 32 * ppx, 5 * ppy + 2); } c.restore();
     // the dark roots of the lashes along the upper lid, with a wing if it is drawn on; below only a hint
@@ -92,14 +112,14 @@ export function paintFace(f, S) {
     if (fine) for (let i = 0; i < (W ? 26 : 12); i++) { const t = 0.3 + 0.62 * ((i + R() * 0.8) / (W ? 26 : 12)), e = LID.at(t, 0); hair(s * e[0], e[1] - 0.35, s * (Math.PI - 0.25 - 0.75 * (t - 0.3)), (0.9 + 0.8 * R()) * (0.7 + 0.8 * lash), 0.13, 0.22 + 0.4 * lash, DK); }
     // the brow: single hairs that turn from upright to flat, denser in the middle, over a faint shade
     const [bt, lift] = f.brow || [W ? 1.7 : 2.4, 0], BY = (t) => (W ? 34.2 : 32.2) + lift * 0.8 + (W ? 3.8 : 2.4) * Math.sin(Math.pow(t, 1.25) * Math.PI * 0.86) - 1.4 * t, BX = (t) => lerp(12.5, W ? 47 : 49, t), H = (t) => bt * 1.3 * Math.min(1, 0.62 + t * 1.8) * (1 - Math.pow(Math.max(0, t - 0.35) / 0.65, 1.7) * 0.8);
-    for (let i = 0; i <= 8; i++) { const t = i / 8; soft(s * BX(t), BY(t), 5, H(t) * 1.7, bc, 0.26 * (1 - t * 0.35)); soft(s * BX(t), BY(t), 5, H(t) * 1.7, bc, 0); softG(m, s * BX(t), BY(t), 5, H(t) * 1.7, [0, 0, 0], 0.2); }
-    const nb = fine ? 380 : 130; for (let i = 0; i < nb; i++) { const t = Math.min(1, Math.pow(R(), 0.92)), o = (R() + R() - 1) * H(t) * 1.05, lie = lerp(0.15, 1.5, Math.min(1, t * 2.6)) + (o > 0 ? 0.35 : -0.25) * Math.min(1, t * 3) + (R() - 0.5) * 0.35; hair(s * BX(t), BY(t) + o - 0.8, s * lie, lerp(3.6, 4.6, t) * (0.6 + 0.6 * R()), fine ? 0.24 : 0.42, 0.42 + 0.4 * R(), bc); }
+    for (let i = 0; i <= 8; i++) { const t = i / 8; soft(s * BX(t), BY(t), 5, H(t) * 1.7, bc, 0.36 * (1 - t * 0.35)); softG(m, s * BX(t), BY(t), 5, H(t) * 1.7, [0, 0, 0], 0.2); }
+    const nb = fine ? 380 : 130; for (let i = 0; i < nb; i++) { const t = Math.min(1, Math.pow(R(), 0.92)), o = (R() + R() - 1) * H(t) * 1.05, lie = lerp(0.15, 1.5, Math.min(1, t * 2.6)) + (o > 0 ? 0.35 : -0.25) * Math.min(1, t * 3) + (R() - 0.5) * 0.35; hair(s * BX(t), BY(t) + o - 0.8, s * lie, lerp(3.6, 4.6, t) * (0.6 + 0.6 * R()), fine ? 0.24 : 0.44, 0.52 + 0.4 * R(), bc); }
   });
 
   // ---- lips: hardly more than the skin itself with more blood in it. The colour grows from the edge
   // towards the line between them, the upper one lies in shade, the lower one catches the light.
   // Only lipstick has an edge
-  const [lc0, la0] = f.lip || [W ? [196, 104, 96] : [186, 104, 92], W ? 0.54 : 0.5], hard = la0 > 0.7, la = la0 * (hard ? 0.92 : 0.86), lc = hard ? rich(rgb(lc0), 1) : mixc(rgb(lc0), [188, 112, 98], 0.3), N = 26, inn = (u, d) => Math.min(d * (1 - Math.pow(Math.abs(u), 5)) + 0.5 * Math.pow(Math.abs(u), 5), 9);
+  const [lc0, la0] = f.lip || [W ? [188, 88, 84] : [172, 90, 80], W ? 0.62 : 0.56], hard = la0 > 0.7, la = la0 * (hard ? 0.92 : 0.86), lc = hard ? rich(rgb(lc0), 1) : mixc(rgb(lc0), [188, 112, 98], 0.3), N = 26, inn = (u, d) => Math.min(d * (1 - Math.pow(Math.abs(u), 5)) + 0.5 * Math.pow(Math.abs(u), 5), 9);
   const up = (d) => span(-1, 1, N, (u) => { const x = u * LIP.w * 0.97; return [x, Math.max(LIP.line(x), LIP.up(x) - inn(u, d))]; }), lo = (d) => span(-1, 1, N, (u) => { const x = u * LIP.w * 0.97; return [x, Math.min(LIP.line(x), LIP.low(x) + inn(u, d))]; });
   two((g, col) => { if (!col && !hard) return; const n = hard ? 5 : 11, d0 = hard ? 0.1 : -0.5, d1 = hard ? 1 : 5.4; for (let k = 0; k < n; k++) { const d = d0 + (d1 - d0) * Math.pow(k / (n - 1), 1.35); curve(g, [...up(d), ...lo(d).slice(1, -1).reverse()], true); g.fillStyle = col ? css(lc, 1 - Math.pow(1 - la, 1.25 / n)) : 'rgba(0,0,0,.3)'; g.fill(); } });
   soft(0, -45.4, 17, 2.8, mixc(lc, [96, 34, 34], 0.5), W ? 0.12 + la * 0.3 : 0.12); both((s) => { soft(s * 5, -53.4, 7, 2.3, mixc(lc, [255, 226, 210], 0.6), 0.34); soft(s * 4.6, -39.2, 5, 1.1, pale, 0.34); }); soft(0, -57, 12, 2.2, mixc(lc, brown, 0.5), 0.2);
@@ -212,6 +232,10 @@ export function paintSkin(sex, S, o = {}) {
   c.fillStyle = css(SKIN_REF); c.fillRect(0, 0, S, S); m.fillStyle = '#fff'; m.fillRect(0, 0, S, S);
   const soft = (x, y, rx, ry, col, a) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, css(col, a)); g.addColorStop(0.5, css(col, a * 0.55)); g.addColorStop(1, css(col, 0)); c.save(); c.translate(x * S, y * S); c.scale(rx * S, ry * S); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); };
   const tx = (t) => 0.5 * t, ty = (y) => 0.5 * ((1.5 - y) / 0.75), ly = (y) => ((1.03 - y) / 1.0) * 0.86, ay = (y) => 0.5 + 0.5 * ((1.44 - y) / 0.6);
+  // the throat lies in the shade of the jaw, as in the pictures of the faces
+  for (let i = 0; i < 40; i++) { const a0 = Math.abs((i + 0.5) / 40 - 0.5) * TAU, q = (sex ? 0.21 : 0.27) * sstep(1.75, 0.7, a0); if (q <= 0) continue; const G = c.createLinearGradient(0, 0.755 * S, 0, 0.85 * S); G.addColorStop(0, css([122, 78, 62], q)); G.addColorStop(0.2, css([122, 78, 62], q)); G.addColorStop(0.6, css([122, 78, 62], q * 0.3)); G.addColorStop(1, css([122, 78, 62], 0)); c.fillStyle = G; const x0 = Math.round((0.25 + 0.25 * i / 40) * S), x1 = Math.round((0.25 + 0.25 * (i + 1) / 40) * S); c.fillRect(x0, 0.753 * S, x1 - x0, 0.1 * S); }
+  // round the neck the shoulders lie in its shade
+  { const G = c.createLinearGradient(0, ty(1.485) * S, 0, ty(1.43) * S); G.addColorStop(0, css(sh, 0.2)); G.addColorStop(1, css(sh, 0)); c.fillStyle = G; c.fillRect(0, 0, 0.5 * S, ty(1.43) * S); }
   // collar bones, chest, back, belly
   for (const s of [-1, 1]) { soft(tx(0.5 + s * 0.09), ty(1.425), 0.045, 0.006, hi, 0.5); soft(tx(0.5 + s * 0.09), ty(1.415), 0.045, 0.007, sh, 0.35); soft(tx(0.5 + s * 0.085), ty(1.27), 0.04, 0.02, sh, sex ? 0 : 0.2); soft(tx(s > 0 ? 0.09 : 0.91), ty(1.3), 0.03, 0.05, sh, 0.22); }
   soft(tx(0.5), ty(1.2), 0.008, 0.12, sh, 0.2); soft(tx(0.5), ty(1.07), 0.006, 0.01, sh, 0.6); soft(0.002, ty(1.2), 0.01, 0.2, sh, 0.35); soft(0.498, ty(1.2), 0.01, 0.2, sh, 0.35);
@@ -271,15 +295,28 @@ export function paintHair(S) {
 }
 
 // the faces of the people in the streets
+// (the numbers are used in world/npc/look.js: who gets which)
 export const FACES = [
-  // women
-  { sex: 1, eye: 0, lash: 0.35, blush: 0.25 }, { sex: 1, eye: 1, lash: 0.8, shadow: [[58, 40, 52], 0.75], lip: [[120, 40, 52], 0.85], brow: [1.3, 1.5], pierce: ['nose'] },
-  { sex: 1, eye: 2, size: 1.12, lash: 1, shadow: [[214, 150, 140], 0.45], lip: [[222, 120, 126], 0.7], blush: 0.5, iris: [104, 72, 48], brow: [1.6, 1], browCol: '8a6248' }, { sex: 1, eye: 3, lash: 0.2, mole: [17, -30], full: 1.1 },
-  { sex: 1, eye: 1, lash: 0.9, shadow: [[24, 20, 26], 0.95], lip: [[38, 20, 28], 0.95], brow: [1.1, 2.5], pierce: ['septum', 'lip1'], ink: [['star', 38, 6, 3.2]] }, { sex: 1, eye: 0, freckles: 1, lash: 0.25, blush: 0.4, browCol: '6a4a34', iris: [86, 106, 92] },
-  { sex: 1, eye: 2, lash: 0.6, shadow: [[96, 130, 190], 0.55], lip: [[232, 140, 160], 0.8], full: 1.2, brow: [1.2, 1.5] }, { sex: 1, eye: 3, age: 0.9, lash: 0.1, lip: [[176, 90, 88], 0.5], brow: [1.7, -1] },
-  // men
-  { sex: 0, eye: 0 }, { sex: 0, eye: 3, stubble: 0.6, brow: [3, -1] }, { sex: 0, eye: 1, brow: [2.6, 0], pierce: ['brow'], lash: 0.15 }, { sex: 0, eye: 3, goatee: 1, stache: 1, stubble: 0.4, brow: [3.2, -1] },
-  { sex: 0, eye: 1, lash: 0.7, shadow: [[30, 24, 30], 0.7], pierce: ['lip', 'nose'], brow: [2, 0.5] }, { sex: 0, eye: 2, blush: 0.15, brow: [2.4, 0.5], mole: [-22, -8] }, { sex: 0, eye: 0, stubble: 0.9, brow: [3.4, -0.6], age: 0.35 }, { sex: 0, eye: 3, age: 1, stubble: 0.35, brow: [2.6, -1.5], browCol: '77706a' },
+  // women: 0 a little of everything, 1 plum, 2 peach, 3 bare, 4 black, 5 bare with freckles, 6 blue and pink, 7 older
+  { sex: 1, eye: 0, lash: 0.6, blush: 0.2, shadow: [[158, 100, 76], 0.42], rouge: [[222, 112, 100], 0.42], lip: [[186, 70, 72], 0.66], glow: 0.35 },
+  { sex: 1, eye: 1, lash: 0.85, shadow: [[78, 40, 56], 0.72], rouge: [[150, 74, 78], 0.4, 2], lip: [[112, 28, 44], 0.88], brow: [1.5, 1.5], pierce: ['nose'], depth: 1.15 },
+  { sex: 1, eye: 2, size: 1.12, lash: 1, shadow: [[206, 112, 88], 0.55], rouge: [[236, 120, 104], 0.62, 1], lip: [[216, 84, 86], 0.74], blush: 0.3, iris: [104, 72, 48], brow: [1.8, 1], browCol: '7a5238', glow: 0.7 },
+  { sex: 1, eye: 3, lash: 0.3, mole: [17, -30], full: 1.1, blush: 0.35, brow: [2, 0], sun: 0.25 },
+  { sex: 1, eye: 1, lash: 0.95, shadow: [[24, 20, 26], 0.95], rouge: [[120, 70, 74], 0.34, 2], lip: [[38, 18, 26], 0.95], brow: [1.3, 2.5], pierce: ['septum', 'lip1'], ink: [['star', 38, 6, 3.2]], depth: 1.2 },
+  { sex: 1, eye: 0, freckles: 1.2, lash: 0.35, blush: 0.6, browCol: '5e3e2a', iris: [86, 106, 92], sun: 0.5 },
+  { sex: 1, eye: 2, lash: 0.8, shadow: [[74, 104, 168], 0.6], rouge: [[232, 112, 136], 0.55], lip: [[200, 84, 108], 0.74], full: 1.1, brow: [1.4, 1.5], glow: 0.6 },
+  { sex: 1, eye: 3, age: 0.9, lash: 0.3, lip: [[164, 56, 60], 0.72], rouge: [[206, 104, 92], 0.34], brow: [1.8, -1], browCol: '4e4440', tired: 0.25 },
+  // men: 8 plain, 9 dark stubble, 10 out in the sun, 11 goatee, 12 eyeliner, 13 fresh, 14 unshaven, 15 older
+  { sex: 0, eye: 0, blush: 0.2, brow: [2.8, 0] }, { sex: 0, eye: 3, stubble: 0.8, brow: [3.3, -1], depth: 1.1 }, { sex: 0, eye: 1, brow: [2.9, 0], pierce: ['brow'], lash: 0.15, sun: 0.7 }, { sex: 0, eye: 3, goatee: 1, stache: 1, stubble: 0.5, brow: [3.4, -1], sun: 0.3 },
+  { sex: 0, eye: 1, lash: 0.8, shadow: [[34, 24, 30], 0.75], pierce: ['lip', 'nose'], brow: [2.2, 0.5], depth: 1.1, tired: 0.3 }, { sex: 0, eye: 2, blush: 0.55, brow: [2.6, 0.5], mole: [-22, -8], depth: 0.85 }, { sex: 0, eye: 0, stubble: 1, brow: [3.6, -0.6], age: 0.35, tired: 0.4, depth: 1.1 }, { sex: 0, eye: 3, age: 1, stubble: 0.4, brow: [2.8, -1.5], browCol: '6c645e', sun: 0.5, tired: 0.3 },
+  // more women: 16 red lips and a drawn wing, 17 blush high under the eyes, 18 warm brown with a light mouth, 19 bare after sport, 20 older with red lips
+  { sex: 1, eye: 1, lash: 0.95, shadow: [[150, 106, 84], 0.34], rouge: [[204, 98, 88], 0.3, 2], lip: [[182, 26, 38], 0.92], brow: [1.9, 0.9], glow: 0.45, mole: [-15, -58] },
+  { sex: 1, eye: 0, size: 1.1, lash: 0.7, shadow: [[214, 116, 110], 0.5], rouge: [[232, 92, 88], 0.75, 1], lip: [[206, 58, 66], 0.76], brow: [1.9, 0.2], browCol: '5a3c30', glow: 0.5 },
+  { sex: 1, eye: 1, lash: 0.9, shadow: [[104, 62, 44], 0.75], rouge: [[176, 92, 66], 0.55, 2], lip: [[158, 80, 66], 0.8], brow: [2.1, 1.2], sun: 0.6, depth: 1.15, glow: 0.7 },
+  { sex: 1, eye: 3, lash: 0.25, blush: 0.9, sun: 0.8, brow: [2.2, 0.2], depth: 1.05 },
+  { sex: 1, eye: 0, age: 1.1, lash: 0.45, shadow: [[128, 96, 92], 0.4], rouge: [[210, 96, 92], 0.42], lip: [[172, 38, 48], 0.86], brow: [1.6, 0], browCol: '7a6e68' },
+  // more men: 21 moustache and tan, 22 long night, 23 older with a grey moustache
+  { sex: 0, eye: 2, stache: 1, stubble: 0.55, sun: 0.9, brow: [3.5, -0.2], depth: 1.1 }, { sex: 0, eye: 1, tired: 1, stubble: 0.35, brow: [2.4, 0.4], browCol: '4a3428', depth: 1.15, mole: [30, -34] }, { sex: 0, eye: 0, age: 1.2, stache: 1, stubble: 0.5, brow: [3.2, -0.8], browCol: '8e8780', sun: 0.4 },
 ].map((f, i) => { // everybody has bones of their own
   const R = rng(911 + i * 37), v = (k) => +((R() + R() - 1) * k).toFixed(2), W = f.sex;
   const eu = f.freckles ? 0.8 : Math.max(0, Math.min(0.55, 0.17 + v(0.38)));

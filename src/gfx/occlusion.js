@@ -81,7 +81,7 @@ const JOIN = /* glsl */`
   float near1( ivec2 t ) { return 1.0 / lin( texelFetch( tDepth, clamp( t, ivec2( 0 ), uFull - 1 ), 0 ).r ); }
   void main() {
     // (alpha: how much of the light here comes from all around, see citylight.js)
-    vec4 c = texture2D( tScene, vUv ); float z = lin( texture2D( tDepth, vUv ).r ), share = clamp( c.a, 0.0, 1.0 );
+    vec4 c = texture2D( tScene, vUv ); float z = lin( texture2D( tDepth, vUv ).r ), share = min( abs( c.a ), 1.0 );
     if ( uK > 0.0 && z < 118.0 ) {
       // the four nearest spots of the small picture that lie on the same surface
       // (each of its points was taken at an even point of this one)
@@ -94,9 +94,9 @@ const JOIN = /* glsl */`
       c.rgb *= mix( vec3( 1.0 ), dim, uK * max( share, 0.12 * hi ) ) * mix( 1.0, s.y, ( 1.0 - share ) * hi );
     }
     // edges as if they were broken by a finger's breadth: they catch a little light, inner corners lose
-    // some (planes stay planes in 1 / distance, so only bends are found)
+    // some (planes stay planes in 1 / distance, so only bends are found). Not on people: c.a < 0
     ivec2 rim = min( ivec2( gl_FragCoord.xy ), uFull - 1 - ivec2( gl_FragCoord.xy ) );
-    if ( uEdge > 0.0 && z < 24.0 && z > 0.5 && min( rim.x, rim.y ) >= 4 ) {
+    if ( uEdge > 0.0 && c.a >= 0.0 && z < 24.0 && z > 0.5 && min( rim.x, rim.y ) >= 4 ) {
       float pa = uProj.y * 2.0 / float( uFull.y ), i0 = 1.0 / z; int o = int( clamp( 0.011 * i0 / pa + 0.5, 1.0, 4.0 ) ); ivec2 t = ivec2( gl_FragCoord.xy );
       vec2 k = ( 2.0 * i0 - vec2( near1( t + ivec2( o, 0 ) ) + near1( t - ivec2( o, 0 ) ), near1( t + ivec2( 0, o ) ) + near1( t - ivec2( 0, o ) ) ) ) * z / ( pa * float( o ) );
       vec2 q = abs( k ); q = smoothstep( 0.35, 1.5, q ) * ( 1.0 - smoothstep( 4.0, 9.0, q ) ) * sign( k ); float e = clamp( q.x + q.y, - 1.0, 1.0 ) * ( 1.0 - smoothstep( 9.0, 24.0, z ) );

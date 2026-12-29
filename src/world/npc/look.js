@@ -28,7 +28,8 @@ function vary(r, h, k = 0.06) {
 // a skin tone as the shader wants it: how much of each colour of the painted skin is kept
 const toneOf = (c) => { const q = flesh([c >> 16, (c >> 8) & 255, c & 255]); return [16, 8, 0].reduce((o, s, i) => o | (Math.min(255, Math.round((q[i] / SKIN_REF[i] / 1.25) * 255)) << s), 0); };
 
-const SKIN = [['#e9c6ae', 3], ['#e2bb9d', 4], ['#d9ad8c', 4], ['#cf9e7c', 3], ['#c2906e', 2], ['#b58058', 0.8], ['#98694a', 0.5], ['#784e38', 0.35], ['#5a3a2a', 0.25], ['#eed3c4', 0.8]];
+// from very fair to very dark; most lie in the warm middle, only a few are pale
+const SKIN = [['#ebcab6', 0.7], ['#e6c0a4', 2.2], ['#dfb493', 3.6], ['#d6a580', 4.2], ['#ca9570', 3.4], ['#bd8660', 2.2], ['#ab7350', 1.2], ['#8f5e41', 0.7], ['#714832', 0.45], ['#543526', 0.3]];
 const HAIR_NAT = [['#1b1716', 6], ['#281e19', 4], ['#3a2a20', 2.5], ['#54392a', 1.2], ['#735038', 0.5]];
 const HAIR_DYE = [['#96693f', 3], ['#c09a62', 2], ['#dfcb9c', 1.4], ['#ebe5d8', 1], ['#bdb6b0', 0.9], ['#8a2f28', 1], ['#d98aa8', 0.8], ['#4058a8', 0.6], ['#6a4c9a', 0.6], ['#3e7a56', 0.35], ['#d27a3c', 0.5]];
 const HAIR_OLD = [['#8f8d8a', 3], ['#b4b2ae', 3], ['#d6d4d0', 2], ['#2a2420', 1.5], ['#5a4a3e', 1]];
@@ -199,7 +200,8 @@ function harmony(e, on) {
 }
 const AGE_SC = { teen: [0.9, 0.975], young: [0.915, 1.0], adult: [0.915, 0.995], older: [0.87, 0.95] };
 const SKIRTS = { mini: 1, pleat: 1, midi: 1, maxi: 1 }, BARE = { mini: 1, pleat: 1, hot: 1, shorts: 1, jorts: 1, mdress: 1 }, TALL = { knee: 1, furb: 1, boots: 1 };
-const FACES_F = [0, 1, 2, 3, 4, 5, 6], FACES_M = [8, 9, 10, 11, 12, 13, 14];
+// (faces: wear/face.js; the bare ones are for the young, who wear no make-up)
+const FACES_F = [0, 0, 1, 2, 3, 4, 5, 6, 16, 16, 17, 18, 18, 19], FACES_M = [8, 9, 10, 11, 12, 13, 14, 21, 22], BARE_F = [3, 5, 19], YOUNG_M = [8, 13], OLD_F = [7, 20], OLD_M = [15, 23, 14];
 
 // ---------------------------------------------------------------- one person
 // closet: what there is to wear; r: a random source () => [0, 1); style: a style or null;
@@ -272,9 +274,8 @@ export function makeLook(closet, r, style, o = {}) {
   const c1 = vary(r, age === 'older' && r() < 0.8 ? pick(r, HAIR_OLD) : dyed ? pick(r, HAIR_DYE) : pick(r, HAIR_NAT), 0.05);
   const c2 = dyed && r() < 0.35 ? vary(r, pick(r, r() < 0.5 ? HAIR_NAT : HAIR_DYE), 0.05) : c1;
   let face;
-  if (sex) face = age === 'older' ? 7 : st.goth && r() < st.goth ? one(r, [1, 4]) : st.quiet ? one(r, [0, 3, 5]) : style === 'y2k' ? one(r, [2, 6, 1, 2]) : one(r, FACES_F);
-  else face = age === 'older' ? 15 : st.goth && r() < st.goth ? one(r, [12, 10]) : st.quiet ? one(r, [8, 9, 13, 14]) : age === 'teen' ? one(r, [8, 13, 12]) : one(r, FACES_M);
-  if (age === 'older' && !sex && r() < 0.35) face = 14;
+  if (sex) face = age === 'older' ? one(r, OLD_F) : age === 'teen' ? one(r, BARE_F) : st.goth && r() < st.goth ? one(r, [1, 4]) : st.quiet ? one(r, [0, 0, 3, 5, 16, 18]) : style === 'y2k' ? one(r, [2, 6, 1, 17]) : one(r, FACES_F);
+  else face = age === 'older' ? one(r, OLD_M) : age === 'teen' ? one(r, YOUNG_M) : st.goth && r() < st.goth ? one(r, [12, 10]) : st.quiet ? one(r, [8, 9, 13, 14, 21, 22]) : one(r, FACES_M);
 
   // earrings where hair and hood leave them to be seen, piercings on faces that have none painted
   if (r() < J[4] * (sex ? 1 : 0.6)) take('ear');

@@ -1,5 +1,23 @@
 # Tokyo Nights: development log
 
+## v0.47.0: colour and shade in the faces
+
+The people in the streets looked pale and much alike. Their faces now have contrast where a real face has it.
+
+- **Skin** (`src/wear/face.js`): blood under the skin at the cheeks, nose, chin and ears, a cooler jaw on men, and sun on some. Shade under the
+  cheekbones, beside the nose, in the eye sockets, at the temples, under the hair and under the jaw. Brows and lashes are denser.
+- **Make-up** (`rouge`, `glow` and the eye shadow of `paintFace`): blush at three places, eye shadow that darkens outwards, liner, lips from
+  bare to red, plum and black. It follows the style somebody dresses in. Girls who are still young wear none (`BARE_F` in `look.js`).
+- **More faces**: 24 instead of 16, among them moustaches, tired and older people. Skin tones cover a wider range, the palest are rarer (`SKIN`).
+- **Places on the cheek** (`REF` in `src/wear/head.js`): the way from millimetres to the picture was wrong for the outer cheek, so whatever was
+  painted there ended up beside the ear. It now follows the surface of the head.
+- **No drawn seams**: the light that edges of stone and metal catch (`occlusion.js`) also drew thin lines along the polygons of faces, necks and
+  shirts. People are left out of it (`NO_EDGE` in `citylight.js`: the sign of the light share in the alpha channel).
+- **Neck**: the head of somebody close by ended in a jagged line above the collar and took its colour from the picture of the body. It now runs down
+  into the collar in the colours of the face, also for people further away.
+- The player and the people of the story are painted the same way.
+- Cost: the same draw calls and triangles; about 11 MB more graphics memory for the eight new faces.
+
 ## v0.46.0: tram, underground, and lights that work together
 
 Two new networks over the whole map, and a street network that keeps moving around them.

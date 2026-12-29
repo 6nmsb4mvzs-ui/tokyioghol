@@ -113,11 +113,13 @@ const ZC = -12, NA = 72, NY = 100, Y0 = -142, Y1 = 146;
 const FU = table([[PI, 0.5], [2.5, 0.478], [1.9, 0.445], [1.5, 0.405], [1.15, 0.35], [0.8, 0.268], [0.4, 0.142], [0, 0], [-0.4, -0.142]]), T2 = [], fu = (a) => FU(abs(a), T2)[1];
 const angle = (u) => { let lo = 0, hi = PI; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (fu(m) < u) lo = m; else hi = m; } return (lo + hi) / 2; };
 const ANG = Array.from({ length: NA + 1 }, (_, i) => angle((i / NA) * 0.5));
-function radii(P) {
+// (cheeks: with the skin in front of the ears, which counts as part of them in the data)
+function radii(P, cheeks) {
+  const CHEEK = fu(1.42) * 2 * NA;
   const T = new Float32Array((NA + 1) * (NY + 1)), I = D.tri[2], K = D.kind[2], step = (Y1 - Y0) / NY, col = new Float32Array(D.nb), row = new Float32Array(D.nb), rad = new Float32Array(D.nb); let top = 0;
   for (let i = 0; i < D.nb; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2] - ZC; rad[i] = hypot(x, z); col[i] = D.mid[i] ? (z > 0 ? 0 : NA) : fu(atan2(x, z)) * 2 * NA; row[i] = (y - Y0) / step; top = max(top, y); }
   for (let t = 0; t < K.length; t++) {
-    if (K[t]) continue; const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2]; if (D.ear[a] || D.ear[b] || D.ear[c]) continue;
+    if (K[t]) continue; const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2]; if ((D.ear[a] || D.ear[b] || D.ear[c]) && !(cheeks && max(col[a], col[b], col[c]) < CHEEK)) continue;
     let ca = col[a], cb = col[b], cc = col[c]; const y0 = row[a], y1 = row[b], y2 = row[c], hi = max(ca, cb, cc), lo = min(ca, cb, cc); if (hi - lo > NA * 0.5) { const f = rad[a] < 12 ? 0 : rad[b] < 12 ? 1 : 2; if (f === 0) ca = (cb + cc) / 2; else if (f === 1) cb = (ca + cc) / 2; else cc = (ca + cb) / 2; }
     const det = (cb - ca) * (y2 - y0) - (cc - ca) * (y1 - y0); if (abs(det) < 1e-9) continue;
     for (let j = max(0, Math.ceil(min(y0, y1, y2) - 1e-3)); j <= min(NY, Math.floor(max(y0, y1, y2) + 1e-3)); j++) for (let i = max(0, Math.ceil(min(ca, cb, cc) - 1e-3)); i <= min(NA, Math.floor(max(ca, cb, cc) + 1e-3)); i++) {
@@ -172,15 +174,25 @@ function earOf(H) {
 
 // ---------------------------------------------------------------- the picture of the head
 // the upper four fifths: the skin, the face gets most of the space; below: eyeball, lashes, teeth
-let refT = null; const refTab = () => { data(); return refT || (refT = radii(D.ref)); };
-const refAngle = (X, Y) => { const T = refTab(), x = abs(X); let lo = 0, hi = 1.75; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (radius(T, m, Y) * sin(m) < x) lo = m; else hi = m; } return sign(X) * lo; };
+// REF: for every height and every millimetre from the middle of the face the angle round the skull, out to
+// where the head is widest there
+let REF = null; const RX = 90;
+const refTab = () => {
+  if (REF) return REF; data(); const T = radii(D.ref, 1), A = new Float32Array((NY + 1) * (RX + 1)), wide = new Float32Array(NY + 1), n = 170;
+  for (let j = 0; j <= NY; j++) { const y = Y0 + j * (Y1 - Y0) / NY; let x0 = 0, a0 = 0, k = 1; for (let i = 1; i <= n && k <= RX; i++) { const a = (i / n) * 1.5, x = radius(T, a, y) * sin(a); while (k <= RX && k <= x) { A[j * (RX + 1) + k] = lerp(a0, a, (k - x0) / max(1e-6, x - x0)); k++; } if (x > x0) { x0 = x; a0 = a; } } wide[j] = x0; for (; k <= RX; k++) A[j * (RX + 1) + k] = min(1.75, a0 + (k - x0) * 0.03); }
+  return (REF = { A, wide });
+};
+const row = (Y) => { const r = min(NY - 1e-4, max(0, ((Y - Y0) / (Y1 - Y0)) * NY)); return [r | 0, r - (r | 0)]; };
+const refAngle = (X, Y) => { const { A } = refTab(), x = min(RX - 1e-4, abs(X)), i = x | 0, u = x - i, [j, v] = row(Y), o = j * (RX + 1) + i, q = o + RX + 1; return sign(X) * ((A[o] * (1 - u) + A[o + 1] * u) * (1 - v) + (A[q] * (1 - u) + A[q + 1] * u) * v); };
 export const FACE_H = 0.8;
 export const HEAD_V = [1.735, 1.488];
+// where the picture of a face goes on down the neck of somebody close by (from 85 mm below the plain height)
+export const NECK_V = [0.7256, 0.79];
 const FV = table([[1.75, 0], [1.735, 0.004], [1.68, 0.06], [1.66, 0.1], [1.648, 0.1444], [1.522, 0.7], [1.51, 0.742], [1.488, 0.8], [1.47, 0.8]]), T3 = [];
 export const headU = (a) => 0.5 + sign(a) * fu(polar(a));
 export const headV = (y) => (y < 1.648 && y > 1.522 ? 0.1444 + (1.648 - y) * (0.5556 / 0.126) : FV(y, T3)[1]);
 // is there face at a place (else it lies beyond the side of the head)
-export const onFace = (X, Y) => { const T = refTab(); return abs(X) < radius(T, 1.5, Y) * 0.97; };
+export const onFace = (X, Y) => { const { wide } = refTab(), [j, v] = row(Y); return abs(X) < lerp(wide[j], wide[j + 1], v) * 0.97; };
 export const FACE_PPM = [0, 0.5556 / 126];     // of the picture's height per mm of face
 export const faceUV = (X, Y) => [0.5 + sign(X) * fu(refAngle(X, Y)), headV(Y / 1000 + 1.6)];
 // the same by the true angle round the skull
@@ -243,9 +255,9 @@ function moves(H) {
 
 const add3 = (p, z) => [p[0], p[1], p[2] + z * (1 + Math.max(0, Math.abs(p[0]) - 0.012) * 260)];
 // d: detail, 0 far away (eyes and mouth are painted), 1 near by, 2 close up; uv(u, v): place in the
-// tile; neckUV(t, y): the neck's own place; Z: zones { head, neck }; morphs: keep the movements
+// tile; neckUV(t, y): the neck's own place, 1 (and always for the plain head of somebody far away): it takes the lower edge of the face's picture; Z: zones { head, neck }; morphs: keep the movements
 export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
-  const H = cur(sex), R = D.ref, T = D.tri[d], K = D.kind[d], MV = morphs ? moves(H) : null, LD = MV && MV.blink, isl = ++M.nI, HW = [['head', 1]];
+  const H = cur(sex), R = D.ref, T = D.tri[d], K = D.kind[d], MV = morphs ? moves(H) : null, LD = MV && MV.blink, isl = ++M.nI, HW = [['head', 1]], down = neckUV === 1 || (!d && !!neckUV);
   // the skull under hair can be drawn in a little, so that thin hair and hats lie close
   const loose = (y, z) => max(14 * sstep(78, 108, y), 11 * sstep(10, -30, z) * sstep(-6, 18, y)) / 1000;
   const keep = MV ? (i, k, s) => { const e = {}; for (const m of MORPHS) { const A = MV[m], x = A[k * 3], y = A[k * 3 + 1], z = A[k * 3 + 2]; if (x || y || z) e[m] = [x * s, y, z]; } (M.MO || (M.MO = new Map())).set(i, e); } : () => {};
@@ -255,7 +267,7 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
       const id = k * 8 + kind; let i = seen.get(id); if (i !== undefined) return i;
       const x = R[k * 3], y = R[k * 3 + 1], z = R[k * 3 + 2], w = low(y, z), a = D.mid[k] ? (z > ZC ? 0 : PI) : atan2(x, z - ZC), u = 0.5 + s * fu(a), neck = kind === 3;
       let W3 = HW; if (y < -20) { const h0 = D.hw[k] / 255, n0 = D.nw[k] / 255, Y = y / 1000 + 1.6, t = sstep(1.42, 1.5, Y) * 0.75, h = lerp(h0, sstep(1.5, 1.56, Y) * 0.7, w), n = lerp(n0, t, w); W3 = [['head', h], ['neck', n], ['chest', max(0, 1 - h - n)]]; }
-      let q = uv(u, headV(y / 1000 + 1.6)); if (kind === 1) { const e = LID.at(clamp01((x - 18.4) / 23.8), y > 19), t = hypot(y - e[1], z - 72); q = uv(...tile('rim', y > 19 ? 0.25 : 0.75, 0.95 - 0.5 * clamp01(t / 6))); } else if (kind === 2) q = uv(...tile('dark', 0.5, 0.5)); else if (neck) q = neckUV((s * atan2(x, z + 6)) / (2 * PI) + 0.5, y / 1000 + 1.6);
+      let q = uv(u, down && y < -85 ? lerp(NECK_V[0], NECK_V[1], 1 - pow(1 - clamp01((-85 - y) / 62), 1.6)) : headV(y / 1000 + 1.6)); if (kind === 1) { const e = LID.at(clamp01((x - 18.4) / 23.8), y > 19), t = hypot(y - e[1], z - 72); q = uv(...tile('rim', y > 19 ? 0.25 : 0.75, 0.95 - 0.5 * clamp01(t / 6))); } else if (kind === 2) q = uv(...tile('dark', 0.5, 0.5)); else if (neck) q = down ? q : neckUV((s * atan2(x, z + 6)) / (2 * PI) + 0.5, y / 1000 + 1.6);
       let ao = D.ao[k] / 255; ao = kind === 2 ? 0.25 + ao * 0.5 : kind === 1 ? 0.5 + 0.5 * ao : lerp(0.42, 1, pow(ao, 0.8)); if (w > 0) ao = lerp(ao, 0.95, sstep(-105, -135, y));
       // the skin of the lids is as bright as the rest: closed it lies open to the light
       if (kind === 0 && z > 20) { const e = hypot((abs(x) - 30.3) / 17, (y - 22) / 9.5); ao = max(ao, lerp(0.9, 0.42, sstep(0.75, 1.15, e))); }
@@ -264,7 +276,7 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
       if (kind === 0 && z > 58 && abs(x) < 6 && y > -36 && y < -25) ao = max(ao, 0.92);
       // a lid is as round as the eye under it, also while it is folded away
       let n; if (LD && kind === 0) { const m = hypot(LD[k * 3], LD[k * 3 + 1], LD[k * 3 + 2]), B = H.ball[s > 0 ? 0 : 1].C, f = 0.9 * sstep(1, 4, m); if (f > 0) { const a = P[k * 3] - B[0], b = P[k * 3 + 1] - B[1], c = P[k * 3 + 2] - B[2], l = hypot(a, b, c) || 1; n = [(s * a) / l, b / l, c / l, f]; } }
-      i = M.vert({ p: at(k), uv: q, w: W3, part: neck ? Z.neck : Z.head, ao, n, lo: neck || D.ear[k] ? 0 : loose(y, z) }, isl); keep(i, k, s); seen.set(id, i); return i;
+      i = M.vert({ p: at(k), uv: q, w: W3, part: neck && (d || !down) ? Z.neck : Z.head, ao, n, lo: neck || D.ear[k] ? 0 : loose(y, z) }, isl); keep(i, k, s); seen.set(id, i); return i;
     };
     for (let t = 0; t < K.length; t++) {
       const a = T[t * 3], b = T[t * 3 + 1], c = T[t * 3 + 2], kind = K[t] || ((R[a * 3 + 1] + R[b * 3 + 1] + R[c * 3 + 1]) / 3 < -103 ? 3 : 0); if (kind === 3 && !neckUV) continue; const A = vert(a, kind), B = vert(b, kind), C = vert(c, kind);
@@ -302,7 +314,7 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
   if (!d && neckUV) {
     const k = NECK[sex ? 1 : 0], Y = [1.548, 1.52, 1.497, 1.474, 1.444];
     M.grid(4, 14, (i, j) => {
-      const y = Y[i], a = -PI + (j / 14) * 2 * PI; RINGS(y, rq); const e = i < 3 ? 0.002 : 0.0008, h = sstep(1.5, 1.56, y) * 0.7, n = sstep(1.42, 1.5, y) * 0.75;
+      const y = Y[i], a = -PI + (j / 14) * 2 * PI; RINGS(y, rq); const e = [0.013, 0.008, 0.004, 0.0012, 0.0008][i], h = sstep(1.5, 1.56, y) * 0.7, n = sstep(1.42, 1.5, y) * 0.75;
       return { p: ringPt(0, y, rq[4], rq[1] * k - e, rq[1] * k - e, rq[2] * k - e, rq[3] * k - e, a), uv: neckUV(j / 14, y), w: [['head', h], ['neck', n], ['chest', max(0, 1 - h - n)]], part: Z.neck, ao: 0.93 };
     }, { ref: [0, 1.5, -0.004] });
   }
