@@ -648,14 +648,15 @@ export class Transit {
     const D = c.model.def;
     const out = c.cols || (c.cols = []);
     let n = 0;
-    const seg = (ax, az, bx, bz, y0, y1, r) => {
+    const seg = (ax, az, bx, bz, y0, y1, r, floor = false) => {
       let q = out[n];
-      if (!q) { q = out[n] = { t: 2, m: 0, veh: c, ax: 0, az: 0, bx: 0, bz: 0, x0: 0, x1: 0, z0: 0, z1: 0, y0: 0, y1: 0, r: 0, live: false }; }
+      if (!q) { q = out[n] = { t: 2, m: 0, veh: c, ax: 0, az: 0, bx: 0, bz: 0, x0: 0, x1: 0, z0: 0, z1: 0, y0: 0, y1: 0, r: 0, live: false, sl: false, ga: 0, gb: 0 }; }
       n++;
       _v.set(ax, y0, az).applyMatrix4(c.m); const wax = _v.x, way = _v.y, waz = _v.z;
       _v.set(bx, y0, bz).applyMatrix4(c.m); const wbx = _v.x, wby = _v.y, wbz = _v.z;
       const lo = Math.min(way, wby), hi = Math.max(way, wby);
-      // (a floor segment's top follows the lower end on a slope: never a step to trip on)
+      // (a floor's top runs from end to end on a slope, where the feet are: groundAt)
+      q.sl = floor; q.ga = way + (y1 - y0); q.gb = wby + (y1 - y0);
       q.ax = wax; q.az = waz; q.bx = wbx; q.bz = wbz; q.r = r;
       q.y0 = lo + 0 * hi; q.y1 = lo + (y1 - y0);
       q.x0 = Math.min(wax, wbx) - r; q.x1 = Math.max(wax, wbx) + r; q.z0 = Math.min(waz, wbz) - r; q.z1 = Math.max(waz, wbz) + r;
@@ -671,9 +672,9 @@ export class Transit {
     const zs = [-Wi + 0.3, -Wi * 0.36, Wi * 0.36, Wi - 0.3];
     const fl = D.steps ? [[D.steps[0].x1, x1, F]] : [[x0, x1, F]];
     if (D.steps) fl.push([x0, D.steps[0].x1, D.steps[0].y]);
-    for (const [a, b, y] of fl) for (const z of zs) seg(a + 0.3, z, b - 0.3, z, y - 0.3, y, 0.33);
+    for (const [a, b, y] of fl) for (const z of zs) seg(a + 0.3, z, b - 0.3, z, y - 0.3, y, 0.33, true);
     // the doorway sills: walkable across the wall line where the doors are
-    for (const d of D.doors) for (const sd of [-1, 1]) { if (D.doors[0].left && sd > 0) continue; seg(d.x0 + 0.25, sd * (D.half - 0.05), d.x1 - 0.25, sd * (D.half - 0.05), F - 0.3, F, 0.25); }
+    for (const d of D.doors) for (const sd of [-1, 1]) { if (D.doors[0].left && sd > 0) continue; seg(d.x0 + 0.25, sd * (D.half - 0.05), d.x1 - 0.25, sd * (D.half - 0.05), F - 0.3, F, 0.25, true); }
     // side walls, open where the doors are open on that side
     const wallR = 0.12;
     for (const sd of [-1, 1]) {
@@ -796,6 +797,11 @@ export class Transit {
     const prev = this.ride;
     this.ride = this.findRide();
     if (prev && !this.ride && this.g.player.seat && this.g.player.seat.transit) this.ride = prev;   // seated: stays aboard
+    // (nobody leaves a moving car with its doors shut: back onto its floor, unless taken elsewhere)
+    else if (prev && !this.ride && prev.v.door < 0.05 && prev.v.v > 0.5 && !this.g.player.noclip) {
+      const D = prev.c.model.def, q = this.g.player.pos; _mi.copy(prev.c.m).invert(); _v.copy(q).applyMatrix4(_mi);
+      if (Math.abs(_v.x) < D.x1 + 2 && Math.abs(_v.z) < D.inner + 2 && _v.y > D.floor - 3 && _v.y < D.floor + 3) { _v.set(Math.min(D.x1 - 0.5, Math.max(D.x0 + 0.5, _v.x)), D.floor, Math.min(D.inner - 0.35, Math.max(0.35 - D.inner, _v.z))).applyMatrix4(prev.c.m); q.copy(_v); this.g.player.vy = 0; this.g.player.grounded = true; this.ride = prev; }
+    }
     const P = this.g.player;
     if (this.ride && !prev) this.sounds.push({ type: 'step-in', v: this.ride.v });
     // indoors: rain off, the street muffled, a short camera boom, a lit car

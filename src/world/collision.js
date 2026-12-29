@@ -251,7 +251,9 @@ export class Collision {
         if (c.y1 > maxY || c.body || c.soft) continue;
         const d = segDistSq(x, z, c.ax, c.az, c.bx, c.bz);
         if (d > (c.r + r) * (c.r + r)) continue;
-        if (c.y1 > g) { g = c.y1; this.gHit = c; }
+        let top = c.y1;
+        if (c.sl) { const ux = c.bx - c.ax, uz = c.bz - c.az; top = c.ga + (c.gb - c.ga) * clampv(((x - c.ax) * ux + (z - c.az) * uz) / (ux * ux + uz * uz || 1), 0, 1); if (top > maxY) continue; }
+        if (top > g) { g = top; this.gHit = c; }
         continue;
       }
       if (x < c.x0 - r || x > c.x1 + r || z < c.z0 - r || z > c.z1 + r) continue;

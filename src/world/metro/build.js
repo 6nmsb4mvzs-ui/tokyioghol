@@ -429,6 +429,10 @@ function trackUV(ib, v, u0, u1) {
 // The stairs and the escalator from the concourse to the platform (s: which of the two)
 export const ESC = { z0: 0.95, z1: 1.95 };
 export const innerFrame = (st, s) => { const F = st.F0; return new Frame(F.wx(s * IN.top, 0), F.wz(s * IN.top, 0), F.yaw + (s > 0 ? PI : 0), F.oy); };
+// a piece of tiled wall under a slope (its joints stay level): x from a to b at z, facing n
+function clad(mb, z, n, a, b, y0, ya, yb, t) {
+  if (n < 0) { [a, b, ya, yb] = [b, a, yb, ya]; } mb.grow(4, 6); const i = mb.vert(a, y0, z, 0, 0, n, n * a / t, y0 / t); mb.vert(b, y0, z, 0, 0, n, n * b / t, y0 / t); mb.vert(b, yb, z, 0, 0, n, n * b / t, yb / t); mb.vert(a, ya, z, 0, 0, n, n * a / t, ya / t); mb.tri(i, i + 1, i + 2); mb.tri(i, i + 2, i + 3);
+}
 function innerStair(ib, st, s, A) {
   const S = INNER, fr = innerFrame(st, s), p = ib.at(s * IN.top, 0, s > 0 ? PI : 0, 0), mb = ib.mb, w = IN.wide, H = G.DROP, Zs = [-w + 0.12, 0.62], Ze = [ESC.z0, ESC.z1], K = G.RISE / G.RUN;
   flights(ib, p, S.parts, Zs[0], Zs[1], A, { F: fr });
@@ -446,7 +450,7 @@ function innerStair(ib, st, s, A) {
   };
   side(-w, Zs[0], Y, 0.12); side(Zs[1], Ze[0], eY, 0.32); side(Ze[1], w, eY, 0.32);
   // outer cladding of the closed block under them, and its face under the top
-  ib.m(layer(A.wall)).hex(A.dado || A.col); for (const z of [-w - 0.004, w + 0.004]) { const n = 12; for (let i = 0; i < n; i++) { const a = S.len * i / n, b = S.len * (i + 1) / n, ya = Math.min(CEIL, Y(a) - 0.05), yb = Math.min(CEIL, Y(b) - 0.05); if (z > 0) mb.quad(a, -H, z, b, -H, z, b, yb, z, a, ya, z, a / 2, 0, b / 2, 1.5); else mb.quad(b, -H, z, a, -H, z, a, ya, z, b, yb, z, b / 2, 0, a / 2, 1.5); } }
+  ib.m(layer(A.wall)).hex(A.dado || A.col); for (const z of [-w - 0.004, w + 0.004]) { const n = 12; for (let i = 0; i < n; i++) { const a = S.len * i / n, b = S.len * (i + 1) / n, ya = Math.min(CEIL, Y(a) - 0.05), yb = Math.min(CEIL, Y(b) - 0.05); clad(mb, z, z > 0 ? 1 : -1, a, b, -H, ya, yb, A.tile); } }
   mb.wallT(0, -w, 0, w, -H, CEIL, A.tile, A.tile); fr.box(ib.cc, -0.05, -H, -w, 0.3, CEIL, w); fr.box(ib.cc, 0, -H, -w, 5.2, -3.2 + 0.6, w);
   { const q = ib.at(s * IN.top + s * 0.02, 0, s * PI / 2, YP); lineBoard(ib, st); q.end(); ib.at(s * IN.top, 0, s > 0 ? PI : 0, 0); }
   // the escalator's plates, skirts and the plate over its machinery
