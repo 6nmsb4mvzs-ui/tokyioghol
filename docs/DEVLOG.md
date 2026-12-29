@@ -1,5 +1,25 @@
 # Tokyo Nights: development log
 
+## v0.48.0: arms and hands stay outside
+
+In many pictures a hand went through the jacket, a forearm through the other forearm, or an arm through the thighs. That is over for the people
+in the streets, the characters of the story and the player: all of them now share one step between the pose and the picture.
+
+- **The step** (`src/wear/clear.js`, new): whatever a pose asks for, the hands, the forearms and the elbows are kept outside the trunk, the head,
+  the legs and the other arm. What is inside is moved to the surface, the elbow gives way, the hand tilts. Two arms that meet lie on one another,
+  and the one in front stays in front. The way out grows and goes at the speed the hand itself has, so nothing jumps.
+- **How big somebody is** comes from what they wear: every garment is measured once (`outline`), an outfit is the widest of its pieces (`merge`),
+  and the result bends along with the hips, the spine, the chest and the legs. A down jacket needs more room than a shirt.
+- **Hands that belong somewhere stay there**: in a pocket, on the steering wheel or a handlebar, in a hand-over. There only the elbow gives.
+- **Poses that asked for the impossible** were corrected: hands clasped in front, one hand round the other wrist, the hand on the hip, crossed
+  arms, sitting on the ground with the arms round the knees, squatting, hands on the thighs on a chair (`idles.js`, `vary.js`, `pose.js`,
+  `story/poses.js`). Running and walking, the hands now pass beside the hips (`anim.js`).
+- **Backpack**: when the bag comes to the front, the hand waits until it is there before it opens it (`pack.js`).
+- Measured on the drawn bodies, about 38,000 pictures of 323 scenes with people and 6,000 of 182 scenes with the player. A hand more than 1 cm in
+  the body: people 42 % before, 0.5 % now; player 13 % before, 0.3 % now. A hand more than 1 cm in the other arm: people 6.6 % before, 0.1 % now;
+  player 8.6 % before, 1 to 2 % now, nearly all of it fingers that rest on a sleeve. What is left are single pictures within fast movements.
+- Cost: about 14 millionths of a second per person nearer than 26 m, none further away.
+
 ## v0.47.0: colour and shade in the faces
 
 The people in the streets looked pale and much alike. Their faces now have contrast where a real face has it.
