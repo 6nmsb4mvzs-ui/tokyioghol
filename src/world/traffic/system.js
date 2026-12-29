@@ -639,8 +639,9 @@ export class Traffic {
     if (!E) E = this.cands[this.cands.length - 1];
     const e = E.e;
     let from = this.rng.next() < 0.5 ? e.a : e.b;
-    if (!drivable(e, from)) from = other(e, from);
-    if (!drivable(e, from)) return false;
+    const no = (f) => !drivable(e, f) || this.net.traps.has(e, other(e, f));
+    if (no(from)) from = other(e, from);
+    if (no(from)) return false;
     const R = this.net.run(e, from, Math.floor(this.rng.next() * E.nl));
     if (R.total < 8) return false;
     const s = 3 + this.rng.next() * (R.total - 6);
@@ -721,7 +722,7 @@ export class Traffic {
       const dest = this.rng.next() < 0.5 ? E.e.a : E.e.b;
       if (Math.hypot(dest.x - n.x, dest.z - n.z) < 160) continue;
       seg = this.net.route(n, inE, dest, 2500);
-      if (seg && !seg.length) seg = null;
+      if (seg && (!seg.length || this.net.traps.has(seg[seg.length - 1], dest))) seg = null;
     }
     if (!seg) seg = this.wander(n, inE, 5);
     if (!seg.length) return false;
@@ -759,7 +760,7 @@ export class Traffic {
       for (const e of n.edges) {
         if (e === inE || !drivable(e, n)) continue;
         const t = inE ? turnOf(inE, n, e) : 'S';
-        if (t === 'U' || (inE && !mayTurn(inE, n, e))) continue;
+        if (t === 'U' || (inE && !mayTurn(inE, n, e)) || this.net.traps.has(e, other(e, n))) continue;
         const w = (t === 'S' ? 3 : t === 'L' ? 1.4 : 1.1) * (RANK[e.road.kind] === 1 ? 0.35 : 1);
         opts.push([e, w]); tot += w;
       }

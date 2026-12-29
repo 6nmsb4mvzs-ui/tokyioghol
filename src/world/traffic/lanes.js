@@ -59,9 +59,20 @@ export function mayTurn(a, n, b) {
   return true;
 }
 
+// the ways of driving a street that lead nowhere (a dead end, a junction where no turn is
+// allowed, or streets that only lead to those): traffic never takes them
+function traps(city) {
+  const key = (e, n) => e.id * 2 + (n === e.b ? 1 : 0), bad = new Set(), Q = [];
+  const look = (e, n) => { if (!RANK[e.road.kind] || bad.has(key(e, n)) || !drivable(e, other(e, n))) return; if (n.edges.some((q) => q !== e && drivable(q, n) && mayTurn(e, n, q) && !bad.has(key(q, other(q, n))))) return; bad.add(key(e, n)); Q.push([e, n]); };
+  for (const e of city.edges || []) { look(e, e.a); look(e, e.b); }
+  while (Q.length) { const [e, n] = Q.pop(), m = other(e, n); for (const q of m.edges) if (q !== e) look(q, m); }
+  return { has: (e, n) => bad.has(key(e, n)), size: bad.size };
+}
+
 export class LaneNet {
   constructor(city, xings = []) {
     this.city = city;
+    this.traps = traps(city);
     this.T = city.terrain;
     this.xings = xings;
     this.runs = new Map();
