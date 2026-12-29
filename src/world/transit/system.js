@@ -667,7 +667,7 @@ export class Transit {
       out.length = n;
       return out;
     }
-    const F = D.floor, Wi = D.inner, x0 = D.x0, x1 = D.x1, top = D.top;
+    const F = D.floor, Wi = D.inner, x0 = D.x0, x1 = D.x1;
     // floor strips (the bus has a raised rear deck)
     const zs = [-Wi + 0.3, -Wi * 0.36, Wi * 0.36, Wi - 0.3];
     const fl = D.steps ? [[D.steps[0].x1, x1, F]] : [[x0, x1, F]];

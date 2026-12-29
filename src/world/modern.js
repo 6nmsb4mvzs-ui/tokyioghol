@@ -1,7 +1,6 @@
 // Modern Tokyo street infrastructure: pedestrian footbridges over the arterials, subway
 // entrances, standing lightbox signs, architectural uplights on office facades.
 import { L } from '../gfx/textures.js';
-import { F_GLASS, F_ALWAYS } from '../gfx/builder.js';
 import { SIGNS } from '../gfx/signs.js';
 import { Frame, lin } from './kit.js';
 import { stairsMesh } from './buildings.js';

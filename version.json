@@ -1,13 +1,13 @@
 {
-  "version": "0.45.0",
-  "build": 55,
+  "version": "0.46.0",
+  "build": 56,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-28",
+  "released": "2026-12-29",
   "notes": [
-    "Setting off, running, sprinting and stopping flow into each other; feet stay where they are put down",
-    "Four ways to get at the backpack, with the whole body: turned to the side, over the shoulder, swung to the front, set down on the ground",
-    "Idle animations that come by themselves and fit the moment, for the player and people in the street",
-    "Several ways to sit, lean, jump, land, drink, eat, carry, phone, smoke, hold the umbrella and stand on the board"
+    "Four tram lines along the avenues across the whole map, with stops, and trams to ride",
+    "Three underground lines with 25 stations and 97 entrances: walk down from the street, take a train, come up somewhere else",
+    "Avenues rebuilt with tracks in the middle; traffic lights work together along each avenue and with the trams",
+    "Lines, stops and stairs on the map and the phone, with the next departures"
   ]
 }

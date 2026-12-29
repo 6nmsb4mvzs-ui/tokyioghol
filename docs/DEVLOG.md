@@ -1,5 +1,32 @@
 # Tokyo Nights: development log
 
+## v0.46.0: tram, underground, and lights that work together
+
+Two new networks over the whole map, and a street network that keeps moving around them.
+
+- **Tram** (`src/world/tram/`, new): four lines on the avenues that cross the whole island, laid out as a grid, so that one change gets
+  one anywhere: 1 Nishi-Kaigan to Tsukiji, 2 Akabane to Gotanda, 3 Kita-Futō to Tennōzu, 4 Kōenji to Kiba; about 10 km of double track
+  and 25 stops. The avenues were rebuilt for it: two tracks in the middle with their own paving (grass where there is room), stops on
+  islands with shelters, railings and boards, wire on poles, a bridge over the railway in Shinjuku, and a turnback at each end.
+- **Underground** (`src/world/metro/`, new): Sakura Line, Akane Line and Fuji Line, about 12 km of tunnel, 25 stations, changing at
+  Shibuya and Tokyo, and 97 stairs in the pavements. All of it is there to be walked: from the street down, along the corridor, through
+  the gates, past shops, machines and maps, by stairs or escalator to the platform with its doors, into a train, and up again somewhere
+  else. The ground is cut open at each stair; under it there are rooms, not pictures. Only what is near is built, piece by piece.
+- **Lights** (`src/world/phases.js`, new; `signals.js`): each avenue has its own green wave, planned over the whole network at once, with
+  times that follow the width of the crossing. Trams get their own signal and their stop falls into the red, so that a car seldom waits
+  for them for long. Turning right across the tracks has a green arrow. A crossing is cleared before the next side starts.
+- **Traffic** (`src/world/traffic/lanes.js`, `system.js`): cars choose their way ahead over several crossings, keep off the tracks, leave
+  crossings free, and no longer drive into streets they cannot get out of (208 such ways were found). On the avenues they stand 29 to
+  43 % of the time instead of 51 to 55 %.
+- **People** (`src/world/npc/riders.js`, new): they come down the stairs, wait on the platforms and at the stops, let others out first, sit
+  or hold on inside, and get off again; the same in trains and buses. How many there are follows the hour.
+- **Maps**: lines, stations, stops and stairs are drawn on the map and on the phone, and a station's card shows its next departures.
+- **Sound** (`src/audio/transit.js`): the tram's bell, motor and wheels, trains in the tunnel, doors, escalators, the echo of the halls.
+- **Fixed**: standing in a vehicle on a slope, one sank into the floor and could fall out of it; the floor now follows the slope. Saving
+  or travelling by the map while below comes out at the nearest stair.
+- Cost: 30 to 60 more draw calls on the avenues and up to 2 ms more calculation per picture beside a tram line on the test machine
+  (11.3 instead of 9.0 ms in Tennōzu, the same in Ginza and Shibuya); loading takes about a tenth longer.
+
 ## v0.45.0: in between, and never quite the same twice
 
 The player went from standing to running within a frame, took things out of the backpack with one arm while the rest stood still, and did

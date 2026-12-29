@@ -14,7 +14,6 @@ import { SIGN_BY_KEY } from '../gfx/signs.js';
 import { RNG } from '../core/rng.js';
 import { SEA } from './geo.js';
 import { lin } from './kit.js';
-import { bench, streetLamp } from './props.js';
 import { entranceStreet } from './metro/street.js';
 import { boardKey } from './transit/boards.js';
 import { crossRoadSD, railLift } from './xings.js';

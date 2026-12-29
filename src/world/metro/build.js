@@ -4,13 +4,13 @@
 // platform, v across it, y over the concourse floor); interiors/build.js has the builders.
 import * as THREE from 'three';
 import { L } from '../../gfx/textures.js';
-import { F_ALWAYS, F_GLASS, MeshBuilder } from '../../gfx/builder.js';
+import { F_ALWAYS, MeshBuilder } from '../../gfx/builder.js';
 import { SIGN_BY_KEY, SIGNS } from '../../gfx/signs.js';
 import { writeText } from '../../gfx/glyphs.js';
 import { Frame } from '../kit.js';
 import { cutAll, polyUp, segParts, areaOf } from '../clip.js';
 import { IB, makeMeshes } from '../interiors/build.js';
-import { vendingIn, exitSign, extinguisher, trashBin, clock, faceZ, signZ } from '../interiors/parts.js';
+import { vendingIn, extinguisher, trashBin, clock, faceZ, signZ } from '../interiors/parts.js';
 import { G, IN, stairOf, frameAt, spread } from './plan.js';
 
 const PI = Math.PI, YP = -G.DROP, WALL = G.TO + G.SIDE, ENDU = G.PL + 2, DOORH = 1.32;
@@ -385,6 +385,8 @@ function* platform(ib, st, A, mats) {
     const p = ib.at(x, 0, s > 0 ? -PI / 2 : PI / 2, YP); ib.m(L.PAINT).hex('#7d8386'); mb.box(-0.5, 0, 0, 0.5, 2.05, 0.03, { sides: 15 }); ib.m(L.METAL).hex('#c0c4c6'); mb.box(0.32, 0.95, 0.03, 0.42, 1.05, 0.07, { sides: 15 }); text(ib, 'Staff Only', 0, 1.55, 0.034, { size: 0.11, col: '#e8eaea' }); p.end();
     for (const v of [-1, 1]) { const a = v * w, b = v * W; ib.m(L.METAL).hex('#a9adaf'); mb.box(x - 0.03, YP + 1.1, Math.min(a, b), x + 0.03, YP + 1.16, Math.max(a, b), { sides: 15, bottom: true }); for (let i = 0; i <= 4; i++) mb.box(x - 0.012, YP, a + (b - a) * i / 4 - 0.012, x + 0.012, YP + 1.1, a + (b - a) * i / 4 + 0.012, { sides: 15 }); ib.solid(Math.min(x, x + s * 0.3), YP - 1, Math.min(v * w, v * WALL), Math.max(x, x + s * 0.3), CEIL, Math.max(v * w, v * WALL)); }
   }
+  // the corners over each mouth, where the lining of the tunnel slants under its roof
+  for (const s of [-1, 1]) for (const v of [-1, 1]) { const x = s * E, z = v * WALL, c = [x, RY + G.TUN - 0.74, z], d = [x, CEIL, v * (WALL - 0.74)], e = [x, CEIL, z], [m, n] = v === -s ? [d, e] : [e, d]; ib.m(L.I_CONCRETE).hex('#6a665f'); mb.quad(...c, ...m, ...n, ...n, 0, 0, 0.3, 0.3); }
   // where the line ends: the tunnel is walled up behind a buffer stop
   if (st.k === 0 || st.k === line.st.length - 1) {
     const s = st.k === 0 ? -du : du, x = s * E;

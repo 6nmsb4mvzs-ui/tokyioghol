@@ -49,6 +49,12 @@ again. You can still walk up to them where they usually are, and in bars and sho
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
 customers, and there are guests in bars and restaurants.
 
+**Tram and underground.** Four tram lines run along the avenues and three underground lines below the
+whole map. Board a tram at its stop in the middle of the street. For the underground, look for the stairs
+in the pavement with the station's name over them: down, through the gates, on to the platform, and get in when
+the doors open. Stand or sit down with **E**, and get off where you like. The map and the phone show the lines, the
+stops, the stairs and the next departures.
+
 **Cars.** Over 100 models after real ones, each with its own body, lights, wheels, cabin and engine:
 Japanese sports cars and their drift versions (Silvia, Skyline GT-R, AE86, RX-7, Supra, Chaser, …),
 luxury cars, supercars, old-timers, Kei cars, vans, trucks and taxis. Power, weight and driven wheels
@@ -171,7 +177,7 @@ the spot, clothes are taken out and looked at.
 bench within reach, a flip on open ground.
 
 **The map.** Stations (one marker per interchange, ringed in its lines' colours),
-bars, clubs, convenience stores, game centres and landmarks are shown by default;
+bars, clubs, convenience stores, game centres and landmarks are shown by default, with the tram and underground lines;
 cafés, restaurants, shops, entertainment (karaoke, cinemas, pachinko, live houses,
 lounges and the like), services (clinics, salons, gyms, banks, post offices),
 laundries and bus stops can be switched on in the sidebar. Click a place for its card (what it is, the area, how far, the next
@@ -201,6 +207,7 @@ Open `game/index.html` in a browser to test. To publish an update, raise `build`
 Project layout:
 
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision, and visibility culling (`visibility.js`: distance, LOD, frustum and occlusion; `batches.js`: the static city in a few large buffers)
+- `src/world/transit/`, `src/world/tram/`, `src/world/metro/`: trains, buses, trams and the underground (`plan.js` where the lines run, `build.js` what is built, `system.js` what moves); `src/world/phases.js`: the timing of the traffic lights
 - `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), the theme catalogue (`themes.js`), room and door building (`build.js`), real names and where they may stand (`brands.js`, `names.js`, `place.js`), upper floors (`floors.js`, `cores.js`), furniture and goods (`furn.js`, `wares.js`, `dishes.js`, `parts.js`, `tradekit.js`, `workkit.js`), rooms by trade (`homes.js`, `retail.js`, `nightlife.js`, `dining.js`, `trades.js`, `works.js`) and the run-time manager (`manager.js`)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer, shadows (`shadows.js`), indirect light of the city (`citylight.js`), contact shading and exposure (`occlusion.js`), automatic resolution (`pace.js`)
 - `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`, with the feet in `gait.js`, the backpack in `pack.js`, standing about in `idles.js` and the variants in `vary.js`), camera and input
