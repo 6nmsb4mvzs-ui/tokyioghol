@@ -94,10 +94,10 @@ export class Idles {
       case 'pockets': case 'pocket': this.pocketed(P, i, t); break;
       case 'straps': case 'strap': armIK(a, sd, 0.2, 0.0 + br + (way === 'strap' ? -0.02 : 0), 0.125, 0.75, -1, -0.15, 0, -0.05, -0.55, [-0.5, 0.15, -0.9]); a.g = 0.8; break;
       case 'cross': if (i === side) { armIK(a, sd, -0.098, -0.012 + br, 0.205, 1, -0.7, 0.2); this.turn(P, i, -0.72, 0.3, -0.62, -0.5, -0.1, -0.86); a.g = 0.34; } else { armIK(a, sd, -0.085, -0.052 + br, 0.145, 1, -0.7, 0.2); this.turn(P, i, -0.8, 0.12, -0.58, -0.4, 0.1, -0.9); a.g = 0.15; } break;
-      case 'hip': armIK(a, sd, 0.178, -0.2, 0.05, 1, 0.05, -0.6, -0.6, 0.5, -0.5); a.g = 0.35; break;
-      case 'clasp': armIK(a, sd, 0.03, -0.3 - i * 0.022 + br, 0.185, 1, -0.05, -0.5, 0.1, 0.1, -0.25); a.g = 0.45; break;
+      case 'hip': armIK(a, sd, 0.185, -0.17, 0.02, 1, 0.05, -0.6, -0.6, 0.5, -1.1); a.g = 0.35; break;
+      case 'clasp': armIK(a, sd, 0.045, -0.215 - i * 0.024 + br, 0.225 + i * 0.012, 1, -0.3, -0.3, 0.1, 0.1, -0.28); a.g = 0.45; break;
       // one hand round the other wrist
-      case 'wrist': if (i === side) armIK(a, sd, -0.03, -0.235 + br, 0.195, 1, -0.2, -0.4, 0.1, 0.05, 0.05); else armIK(a, sd, 0.05, -0.29 + br, 0.18, 1, 0, -0.5, -0.1, 0.05, 0); a.g = i === side ? 0.62 : 0.3; break;
+      case 'wrist': if (i === side) armIK(a, sd, -0.035, -0.195 + br, 0.235, 1, -0.3, -0.35, 0.1, 0.05, 0.05); else armIK(a, sd, 0.06, -0.235 + br, 0.205, 1, -0.25, -0.35, -0.1, 0.05, 0); a.g = i === side ? 0.62 : 0.3; break;
       default:
     } void mv;
   }
@@ -110,7 +110,7 @@ export class Idles {
   pocketed(P, i, t) {
     const sd = i ? 1 : -1, a = P.arm[i], f = 'f' + i, leg = Math.atan2(P[f + 'z'] - P.hz, HIP_Y + P.hy - P[f + 'y']);
     hipFrame(P, _p, _q); _v.set(sd * 0.146, -0.022 + 0.004 * Math.sin(t * 0.7 + i), 0.026).applyQuaternion(_q).add(_p); armIKRoot(P, a, sd, _v.x, _v.y, _v.z, 1, 0.1, -0.75, 0, 0, 0);
-    const c = chestFrame(P); _r.copy(c.q).multiply(a.up).multiply(a.lo).invert(); a.hand.copy(_r).multiply(_q).multiply(qE(_e, 0.1 - leg * 0.8, sd * 0.25, -sd * 0.24)); a.g = 0.3;
+    const c = chestFrame(P); _r.copy(c.q).multiply(a.up).multiply(a.lo).invert(); a.hand.copy(_r).multiply(_q).multiply(qE(_e, 0.1 - leg * 0.8, sd * 0.25, -sd * 0.24)); a.g = 0.3; a.p = 1;
   }
   pose(P, s) {
     const A = this.A, mv = A.locoW;

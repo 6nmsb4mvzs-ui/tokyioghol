@@ -61,7 +61,7 @@ export class Pack {
     if (v === 'side') { grab = kind === 'check' ? 1.5 : 0.7; T.reach = [0, 0.4]; T.out = [grab + 0.1, grab + 0.62]; free = T.out[1]; end = free + 0.12; } else if (v === 'over') { grab = 0.86; T.reach = [0, 0.5]; T.out = [grab + 0.12, grab + 0.78]; free = T.out[1]; end = free + 0.1; } else if (kind === 'wear') { T.on = [0, 0.95]; end = 1; free = 0; } else {
       if (!sl) { T.off = [0, 0.64]; T.swing = [0.4, 1.14]; } else T.swing = [0.02, 0.76];
       e = T.swing[1]; if (v === 'ground') { T.down = [e - 0.28, e + 0.62]; e = T.down[1] - 0.08; }
-      T.zip = kind === 'stow' ? [e - 0.12, e + 0.1] : [e - 0.12, e + 0.26]; e = T.zip[1];
+      { const q = v === 'ground' ? -0.12 : 0.06; T.zip = [e + q, e + q + (kind === 'stow' ? 0.22 : 0.38)]; } e = T.zip[1];      // (in front: once the bag has come round)
       const d = kind === 'check' ? 1.9 : kind === 'take' ? (v === 'ground' ? 0.95 : 0.7) : 0.46; T.dig = [e, e + d]; grab = e + (kind === 'stow' ? 0.3 : d * 0.8); T.out = [T.dig[1] - 0.06, T.dig[1] + 0.4]; free = T.out[1]; e = T.dig[1] + 0.1;
       if (kind !== 'take') { T.close = [T.dig[1] + 0.02, T.dig[1] + 0.36]; e = T.close[1] - 0.06; }
       if (v === 'ground') { T.rise = [e, e + 0.85]; e = T.rise[1] - 0.3; }
@@ -196,7 +196,7 @@ export class Pack {
     if (T.swing) {
       add(0, from);
       if (T.off && !from) { add(0.22, (P) => this.atStrap(P, h)); add(0.4, (P) => this.elbowBack(P, h)); add(0.6, (P) => this.behind(P, h)); add(0.86, (P) => this.free(P, h)); } else if (T.off) { add(0.36, (P) => this.elbowBack(P, h)); add(0.6, (P) => this.behind(P, h)); add(0.95, from); } else add(T.swing[0] + 0.3, from || ((P) => this.free(P, h)));
-      const z = T.down ? T.down[1] - 0.12 : T.swing[1] - 0.06; if (T.down) add(T.swing[1] - 0.05, from || ((P) => this.free(P, h))); add(z - 0.2, (P) => this.round(P, h));
+      const z = T.down ? T.down[1] - 0.12 : T.swing[1] + 0.06; if (T.down) add(T.swing[1] - 0.05, from || ((P) => this.free(P, h))); add(z - 0.2, (P) => this.round(P, h));
       if (a.kind === 'stow') { add(z, (P) => this.hover(P, h)); add(T.dig[0] + 0.14, st()); add(a.grab + 0.06, st()); add(T.close[0] + 0.02, (P) => this.zip(P, h, 1)); add(T.close[1], (P) => this.zip(P, h, 0)); add(T.close[1] + 0.2, (P) => this.round(P, h)); add(T.close[1] + 0.42, null); } else {
         add(z, (P) => this.zip(P, h, 0)); add(T.zip[1] - 0.02, (P) => this.zip(P, h, 1)); add(T.dig[0] + 0.14, st()); add(T.dig[1], st());
         if (T.close) { add(T.close[0] + 0.06, (P) => this.zip(P, h, 1)); add(T.close[1], (P) => this.zip(P, h, 0)); add(T.close[1] + 0.2, (P) => this.round(P, h)); add(T.close[1] + 0.42, null); } else add(a.free, to);

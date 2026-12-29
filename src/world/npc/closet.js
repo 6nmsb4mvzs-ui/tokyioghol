@@ -13,6 +13,7 @@ import { INK } from '../../wear/ink.js';
 import { makeCrowdMaterial, makeCrowdDepth, CROWD } from '../../gfx/materials.js';
 import { LAYER_REFLECT } from '../visibility.js';
 import { fitScore } from './look.js';
+import { merge, OUTLINE } from '../../wear/clear.js';
 
 // layers: 0 man, 1 woman, 2-5 tattooed (two sets, man and woman), 6 on the faces, then hair, then sheets
 // of four small pieces (shoes, hats, ...), then one layer per garment
@@ -151,7 +152,7 @@ export class Closet {
     e = { key, kind, id, flags, sex, m: null, count: 0, hide: [0, 0], over: [0, 0], lift: [0, 0], long: [false, false], ok: false };
     this.meshes.set(key, e);
     paint({ t: 'mesh', kind, id, flags, sex, q }, q ? 0 : 1).then((r) => {
-      Object.assign(e, { hide: r.hide, over: r.over, lift: r.lift, long: r.long, ok: true }); this.ver++;
+      Object.assign(e, { hide: r.hide, over: r.over, lift: r.lift, long: r.long, vol: r.vol, ok: true }); this.ver++;
       if (!this.gl) return;
       const g = new THREE.InstancedBufferGeometry(), A = (n, a, k, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, k, norm));
       A('position', r.pos, 3); A('normal', r.nor, 3); A('position2', r.pos2, 3); A('normal2', r.nor2, 3); A('uv', r.uv, 2); A('aSi', r.si, 4); A('aSw', r.sw, 4); A('aX', r.aux, 4);
@@ -190,6 +191,8 @@ export class Closet {
     const hood = hooded && !W.hat ? this.mesh('hood', '') : null; if (hood) all.push(hood);
     L.dv = this.ver; L.whole = all.every((e) => e.ok);
     if (!L.whole) return (L.ds = D);
+    // how wide they are in all of it, for the arms that must not go through it
+    L.vol = merge([body, ...['top', 'outer', 'bottom', 'arms'].map((k) => M[k])].map((e) => e && e.vol && (e.vol[s] || e.vol[0]))); L.vol[OUTLINE - 1] = hood ? 0.026 : W.hat ? 0.01 : 0;
     let hide = 0, lift = 0;
     for (const k in W) { hide |= W[k].mesh.hide[s]; lift = Math.max(lift, W[k].mesh.lift[s]); }
     L.lift = lift;

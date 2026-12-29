@@ -15,6 +15,7 @@ import { NB, BI, PARENT, REST, SHX, HPX } from '../../wear/rig.js';
 import { fallAt, FALL_T, stepAt, along } from './falls.js';
 import { moves, MK } from './moves.js';
 import { idleAt, pickIdle, IDLE_T, Springs } from '../../wear/idles.js';
+import { Clear, clearArms } from '../../wear/clear.js';
 
 const TAU = Math.PI * 2, { sin, cos, max, min, abs, exp, sqrt, atan2, PI } = Math;
 const clamp = (v, a, b) => (!(v > a) ? a : v > b ? b : v);
@@ -235,10 +236,12 @@ export function posePerson(n, t, dt) {
       addF(0, w, -0.12, ANKLE + 0.01, 0.6, -0.35, -0.3, 0); addF(1, w, 0.14, ANKLE, 0.33, 0, 0.15, 1);
     } else {
       addV(0, -0.12, 0, 0, w); addV(1, 0.3, 0, 0, w); addV(2, 0.22, 0, 0, w); addV(3, -0.1, 0, 0, w); addV(4, -0.25, 0, 0, w);
-      addF(0, w, -0.1, ANKLE, 0.33, 0, -0.1, 1); addF(1, w, 0.1, ANKLE, 0.35, 0, 0.1, 1);
+      addF(0, w, -0.072, ANKLE, 0.33, 0, -0.04, 1); addF(1, w, 0.072, ANKLE, 0.35, 0, 0.06, 1);
     }
-    armW += w;
-    for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1; ARM[i].mix(gv === 2 ? armTo(TMP, sd, i ? 0.12 : 0.05, -0.27, i ? 0.24 : 0.22, 1, -0.4, -0.3, 0.25, 0.1, -0.2, 0.3) : gv ? armTo(TMP, sd, 0.24, -0.36, -0.2, 0.6, 0, -1, -0.4, -1.1, 0, 0.05) : armTo(TMP, sd, i ? 0.02 : 0.05, i ? -0.12 : -0.15, 0.4, 1, -0.5, 0, 0.1, 0.1, -0.5, 0.45), w / armW); }
+    armW += w; if (!gv) trunk(oy, oz, legK);
+    // (round the outside of the knees, one hand holds the other wrist in front of the shins)
+    const round = (sd, i) => { inChest(0, i ? 0.27 * legK : 0.33 * legK, i ? 0.355 : 0.33); return armTo(TMP, sd, i ? -0.005 : 0.015, tc[0], tc[1], 1, -0.1, -0.1, 0, 0.1, -0.35, 0.4); };
+    for (let i = 0; i < 2; i++) { const sd = i ? 1 : -1; ARM[i].mix(gv === 2 ? armTo(TMP, sd, i ? 0.12 : 0.05, -0.27, i ? 0.24 : 0.22, 1, -0.4, -0.3, 0.25, 0.1, -0.2, 0.3) : gv ? armTo(TMP, sd, 0.24, -0.36, -0.2, 0.6, 0, -1, -0.4, -1.1, 0, 0.05) : round(sd, i), w / armW); }
   }
 
   // ---- what the upper body does besides
@@ -250,9 +253,9 @@ export function posePerson(n, t, dt) {
   w = smoothW(K.i_cross) * (1 - busy) * still;
   if (w > 0.002) { ARM[0].mix(armTo(TMP, -1, -0.09, 0.0, 0.2, 1, -0.6, 0.1, -0.2, 0, -0.1, 0.3), w); ARM[1].mix(armTo(TMP, 1, -0.1, -0.045, 0.175, 1, -0.55, 0.15, 0.1, 0.1, 0, 0.4), w); addV(1, -0.03, 0, 0, w); }
   w = smoothW(K.i_hip) * (1 - busy) * still;
-  if (w > 0.002) { const i = rnd01(s0, 31) < 0.5 ? 0 : 1; ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.2, -0.2, 0.05, 1, 0, -0.55, -0.5, 0.5, -0.5, 0.35), w); addV(0, 0, 0, (i ? 1 : -1) * 0.03, w); }
+  if (w > 0.002) { const i = rnd01(s0, 31) < 0.5 ? 0 : 1; ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.19, -0.17, 0.02, 1, 0.05, -0.6, -0.6, 0.5, -1.1, 0.3), w); addV(0, 0, 0, (i ? 1 : -1) * 0.03, w); }
   w = smoothW(K.i_clasp) * (1 - busy) * still;
-  if (w > 0.002) for (let i = 0; i < 2; i++) ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.045, -0.31 - i * 0.02, 0.17, 1, 0.1, -0.5, 0.1, 0.15, -0.25, 0.45), w);
+  if (w > 0.002) for (let i = 0; i < 2; i++) ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.05, -0.235 - i * 0.022, 0.215 + i * 0.012, 1, -0.25, -0.35, 0.1, 0.15, -0.3, 0.45), w);
   w = smoothW(K.i_strap) * (1 - busy);
   if (w > 0.002) ARM[1].mix(armTo(TMP, 1, 0.125, 0.02, 0.17, 1, -0.7, -0.1, 0.4, -0.2, 0, 0.75), w);
   w = smoothW(K.i_hair) * (1 - busy) * still;
@@ -418,14 +421,21 @@ export function posePerson(n, t, dt) {
     rot(L.lo, -A.e, A.t * 0.6 * sd, 0); rot(L.hand, A.hx, (A.t + A.r) * 0.4 * sd, A.hz * sd); if (A.r) roll(L.lo, A.r * 0.6 * sd);
   }
   if (n.pins) { chestAt(ox, hipY, oz); n.pinFn(n, PIN, t, dt); for (let i = 0; i < 2; i++) if (n.pins[i].w > 0.002) pinArm(n.pins[i], ARM[i], SIDE[i], SIDE[i].sd); }
+  if (S && !((n.dCam || 0) > CLEAR_R)) {
+    // nothing of an arm inside the body or the other arm (a hand in a pocket may be)
+    const hl = n.heldH || 0, rh = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.sip || 0) + (K.mix || 0) + (K.pour || 0) + (K.give || 0), 0, 1);
+    CO.t = t; CO.n = n.dCam > 12 ? 3 : 6; for (let i = 0; i < 2; i++) { CO.g[i] = ARM[i].g; CO.pin[i] = n.pins ? (n.pins[i].fix || 0) * n.pins[i].w : 0; CO.free[i] = sstep(0.55, 0.96, ARM[i].p); CO.held[i] = CO.hold[i] = hl & (i + 1) ? 1 : 0; } CO.held[1] = CO.held[1] || rh > 0.4 ? 1 : 0; CO.hold[1] = max(CO.hold[1], rh);
+    clearArms(n.clr || (n.clr = new Clear()), Q, OFF, S, n.L ? n.L.vol : n.vol, dt, CO);
+  }
   for (let i = 0; i < 2; i++) {
-    const L = SIDE[i], g = ARM[i].g, k = -L.sd, A = ARM[i];
+    const L = SIDE[i], g = ARM[i].g, k = -L.sd, A = ARM[i], ly = n.clr ? n.clr.lies[i] : 0;
     rot(L.f1, 0, 0, k * (0.12 + g * 1.25)); rot(L.f2, 0, 0, k * (0.15 + g * 1.4)); rot(L.i1, 0, 0, k * (0.06 + g * 1.1)); rot(L.i2, 0, 0, k * (0.1 + g * 1.3));
-    rot(L.t1, lerp(lerp(0.24, -0.1, sstep(0.42, 0.7, g)), -0.4, A.p), 0, k * (0.1 + g * 0.5)); rot(L.t2, 0, 0, k * (0.15 + g * 0.6 + A.p * 0.4));
+    rot(L.t1, lerp(lerp(0.24, -0.1, sstep(0.42, 0.7, g)), -0.4, A.p), 0, k * (0.1 + g * 0.5 - ly * 0.4)); rot(L.t2, 0, 0, k * (0.15 + g * 0.6 + A.p * 0.4));
   }
   return n;
 }
 const ss = [0, 0];
+const CO = { g: [0, 0], free: [0, 0], held: [0, 0], hold: [0, 0], pin: [0, 0] }, CLEAR_R = 26; // (metres from the camera: further off nobody sees it)
 
 // ---------------------------------------------------------------- hands that stay where they are
 // Whoever has n.pins gets the hands put at places in their own frame (metres of the rig, from the

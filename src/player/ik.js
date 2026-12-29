@@ -42,11 +42,11 @@ export const KEYS = ['hx', 'hy', 'hz', 'hrx', 'hry', 'hrz', 'sx', 'sy', 'sz', 'c
   // the shoulder girdles moved off rest (left, right: y up, z forward; metres)
   'u0y', 'u0z', 'u1y', 'u1z'];
 // an arm: shoulder, elbow and wrist rotations, and g, how far the fingers curl (0 = relaxed,
-// 1 = a fist, below 0 = opening out flat)
+// 1 = a fist, below 0 = opening out flat); p: how far the hand is in a pocket
 export class Arm {
-  constructor() { this.up = new THREE.Quaternion(); this.lo = new THREE.Quaternion(); this.hand = new THREE.Quaternion(); this.g = 0.15; }
-  copy(o) { this.up.copy(o.up); this.lo.copy(o.lo); this.hand.copy(o.hand); this.g = o.g; return this; }
-  blend(o, w) { this.up.slerp(o.up, w); this.lo.slerp(o.lo, w); this.hand.slerp(o.hand, w); this.g += (o.g - this.g) * w; }
+  constructor() { this.up = new THREE.Quaternion(); this.lo = new THREE.Quaternion(); this.hand = new THREE.Quaternion(); this.g = 0.15; this.p = 0; }
+  copy(o) { this.up.copy(o.up); this.lo.copy(o.lo); this.hand.copy(o.hand); this.g = o.g; this.p = o.p; return this; }
+  blend(o, w) { this.up.slerp(o.up, w); this.lo.slerp(o.lo, w); this.hand.slerp(o.hand, w); this.g += (o.g - this.g) * w; this.p += (o.p - this.p) * w; }
 }
 export class Pose {
   constructor() { for (const k of KEYS) this[k] = 0; this.arm = [new Arm(), new Arm()]; }
@@ -99,7 +99,7 @@ export function chainFromDirs(Ud, Ld, bendFwd, qUp) {
 
 // arm by forward kinematics: x swing (+back), z abduction (+out), elbow bend, twist (+ palm up)
 export function armFK(arm, sd, x, z, elbow, twist = 0, hx = 0, hz = 0, y = 0) {
-  qE(arm.up, x, y * sd, z * sd);
+  qE(arm.up, x, y * sd, z * sd); arm.p = 0;
   qE(arm.lo, -elbow, twist * 0.6 * sd, 0);
   qE(arm.hand, hx, twist * 0.4 * sd, hz * sd);
 }
@@ -109,7 +109,7 @@ export function armFK(arm, sd, x, z, elbow, twist = 0, hx = 0, hz = 0, y = 0) {
 export const _T = new THREE.Vector3(), _P = new THREE.Vector3(), _U = new THREE.Vector3(), _L = new THREE.Vector3();
 export const _pa = new THREE.Vector3(), _pd = new THREE.Vector3(), _pc = new THREE.Vector3();
 export function armIK(arm, sd, tx, ty, tz, px, py, pz, twist = 0, hx = 0, hz = 0, palm = null) {
-  _T.set(tx * sd, ty, tz); _P.set(px * sd, py, pz).normalize();
+  _T.set(tx * sd, ty, tz); _P.set(px * sd, py, pz).normalize(); arm.p = 0;
   solve2(SHOULDER[sd < 0 ? 0 : 1], _T, _P, UPPER, FORE, _U, _L);
   const bend = chainFromDirs(_U, _L, true, arm.up);
   let tw = twist * sd;

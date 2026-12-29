@@ -10,6 +10,8 @@ import {
   TAU, clamp, lerp, sstep, smoother, damp, wrap, fract, wob, env, HIP_Y, UPPER, LEG_J, SHOULDER, SPINE_OFF, HEEL, DOWN, _v1, _q1, _e, qE, KEYS, Arm, Pose, _W, solve2, chainFromDirs, armFK, _T, _pa, armIK, CF, chestFrame, _pr, armIKRoot, stanceFoot, THIGH, SHIN, ANKLE, FORE, CHEST_OFF, BALL, UP, _v2, _v3, _v4, _q2, _q3, _q4, _P, _U, _L, _pd, _pc, SCALE,
 } from './ik.js';
 import { fallAt, FALL_T } from '../world/npc/falls.js';
+import { Clear, clearArms } from '../wear/clear.js';
+import { BI, REST } from '../wear/rig.js';
 import { BoardCtl } from './board.js';
 import { Gear } from './gear.js';
 import { Items } from './items.js';
@@ -21,6 +23,10 @@ import { Shift, pickWay, JUMPS, JUMP_W, LANDS, LAND_W, CHAIR_W, GROUND_W, chair,
 // emotes that are a way of standing or sitting somewhere: the hands stay free for the phone, a
 // cigarette, a drink or food
 const POSED = new Set(['sit', 'chair', 'lean', 'rail']);
+// the pose as the arms are looked at (apply): bone by bone, the hips off rest, how each hand is
+const BQ = new Float32Array(REST.length * 4), BO = [0, 0, 0], ONES = new Float32Array(REST.length * 3).fill(1), CO = { g: [0, 0], free: [0, 0], held: [0, 0], hold: [0, 0], pin: [0, 0], sh: [0, 0, 0, 0, 0, 0] };
+const putQ = (n, q) => { const k = BI[n] * 4; BQ[k] = q.x; BQ[k + 1] = q.y; BQ[k + 2] = q.z; BQ[k + 3] = q.w; }, getQ = (n, q) => { const k = BI[n] * 4; q.set(BQ[k], BQ[k + 1], BQ[k + 2], BQ[k + 3]); };
+const UA = ['upL', 'upR'], LO = ['loL', 'loR'], HA = ['handL', 'handR'], CL = ['clL', 'clR'], TH = ['thL', 'thR'], SH = ['shL', 'shR'];
 const _arm = new Arm();
 const _ft = { x: 0, z: 0, yaw: 0, p: 0, y: 0 };
 
@@ -77,6 +83,7 @@ export class Animator {
     // how he sits and leans: changed every so often
     this.shifts = { chair: new Shift(CHAIR_W, 9, 22, 1.5), sit: new Shift(GROUND_W, 11, 26, 1.7), lean: new Shift([2, 1.6, 1.3, 1.3, 1.5], 9, 20, 1.5), rail: new Shift([2, 1.6, 1.3, 1.3], 9, 20, 1.4) };
     this.clear = { legs: true, trunk: true };
+    this.apart = new Clear(); this.full = [0, 0]; // (how the arms stay out of the body; what is in the hands)
     this.blinkT = 2; this.railH = 1.0; this.railD = 0.42; this.seatH = 0.45;
   }
   note(msg) { if (msg && this.notes[this.notes.length - 1] !== msg) this.notes.push(msg); }
@@ -319,7 +326,7 @@ export class Animator {
   // the fingers close round whatever the hands hold
   gripFingers(P) {
     const G = this.gear, I = this.items, B = this.board, U = G.umb, S = G.sm, H = I.held;
-    const to = (i, g, w) => { if (w > 0.001) P.arm[i].g += (g - P.arm[i].g) * Math.min(1, w); };
+    this.full[0] = this.full[1] = 0; const to = (i, g, w) => { if (w > 0.001) { P.arm[i].g += (g - P.arm[i].g) * Math.min(1, w); this.full[i] = Math.max(this.full[i], Math.min(1, w)); } };
     to(1, 0.95, U.anchorW);                                             // the umbrella's handle
     to(0, 0.5, G.phoneVis);                                             // the phone, thumb free
     if (S.state !== 'off' && S.anchor === 'hand') to(0, 0.35, 1);      // a cigarette between two fingers
@@ -474,9 +481,9 @@ export class Animator {
       const fwd = Math.max(0, -a), back = Math.max(0, a), fwdL = Math.max(0, -al), backL = Math.max(0, al), own = 1 + sd * V.bias * (1 - runK);
       const x = lerp(-0.02, R(0.1, 0.06, 0.0) - (fp ? 0.3 : 0), runK) + a * sw * own - 0.1 * b;
       const elbow = lerp(0.2 + (fwdL * 0.42 - backL * 0.05) * amp + 0.25 * d, R(1.5, 1.6, 1.62) + fwdL * R(0.22, 0.4, 0.5) - back * R(0.15, 0.25, 0.42) + 0.12 * d - 0.45 * b, runK);
-      const z = lerp(0.1 + (backL * 0.03 - fwd * 0.04) * amp, 0.15 + back * 0.07, runK) + 0.24 * b;
+      const fk = fwd * fwd * (3 - 2 * fwd), z = lerp(0.1 + (0.055 + backL * 0.03 - fk * 0.07) * amp, 0.25 - fk * 0.09, runK) + 0.24 * b;      // (past the hip beside it, not through it; in front of the body the hands come in)
       const hx = lerp(-0.08 + 0.13 * Math.sin(ph - 1.4 + o) * amp, 0.05 - 0.1 * fwdL, runK);
-      armFK(P.arm[i], sd, x, z, elbow, lerp(-0.35 - 0.2 * fwd, 0.05, runK), hx, 0.04, lerp(-0.12 * fwd * amp, -0.3 - 0.12 * fwd, runK));
+      armFK(P.arm[i], sd, x, z, elbow, lerp(-0.35 - 0.2 * fwd, 0.05, runK), hx, 0.04, lerp(-0.12 * fwd * amp, 0.03 - 0.48 * fk, runK));
       // the shoulder goes with its arm: forward as it swings forward, back behind it, and
       // up a touch as a running arm drives forward
       P['u' + i + 'z'] = -a * lerp(0.011, 0.022, runK) * amp;
@@ -798,9 +805,18 @@ export class Animator {
       this.toe[i] = damp(this.toe[i], fp > 0 ? -Math.min(fp, 0.95) * (0.25 + 0.75 * on) : fp * 0.5, 30, dt);
       qE(leg.toe.quaternion, this.toe[i], 0, 0);
     }
-    // arms
+    // arms: not through the body, the legs or each other, whatever the layers add up to (wear/clear.js)
     const arms = [c.armL, c.armR];
-    for (const i of [0, 1]) { arms[i].g.quaternion.copy(P.arm[i].up); arms[i].low.quaternion.copy(P.arm[i].lo); arms[i].hand.quaternion.copy(P.arm[i].hand); }
+    {
+      putQ('hips', qh); putQ('spine', c.torso.quaternion); putQ('chest', c.chest.quaternion); putQ('neck', c.neck.quaternion); putQ('head', c.head.quaternion); BO[0] = hip.x; BO[1] = hip.y - HIP_Y; BO[2] = hip.z;
+      const wheel = this.emote === 'drive' && this.emoteOut === 0 ? sstep(0.1, 0.35, this.emoteT) : 0;
+      for (const i of [0, 1]) {
+        const A = P.arm[i]; putQ(CL[i], c.cl[i].quaternion); putQ(TH[i], legs[i].g.quaternion); putQ(SH[i], legs[i].low.quaternion); putQ(UA[i], A.up); putQ(LO[i], A.lo); putQ(HA[i], A.hand);
+        CO.g[i] = A.g; CO.free[i] = sstep(0.55, 0.96, A.p); CO.held[i] = CO.hold[i] = this.full[i]; CO.pin[i] = Math.max(wheel, this.rideW || 0); CO.sh[i * 3 + 1] = clamp(P['u' + i + 'y'], -0.03, 0.035); CO.sh[i * 3 + 2] = clamp(P['u' + i + 'z'], -0.035, 0.035);
+      }
+      clearArms(this.apart, BQ, BO, ONES, c.fig.vol, dt, CO);
+      for (const i of [0, 1]) { getQ(UA[i], arms[i].g.quaternion); getQ(LO[i], arms[i].low.quaternion); getQ(HA[i], arms[i].hand.quaternion); }
+    }
     // the shoulder girdles, moved off rest (a few centimetres at most)
     for (const i of [0, 1]) {
       const r = c.clRest[i];
@@ -813,7 +829,7 @@ export class Animator {
       // the index a little straighter than the others, the thumb closing across the palm
       const I = c.index[i], T = c.thumb[i], h = Math.max(0, g);
       qE(I[0].quaternion, 0, 0, -sd * g * 0.82); qE(I[1].quaternion, 0, 0, -sd * g * 1.1);
-      qE(T[0].quaternion, 0.24 * sstep(0.02, 0.2, g) * (1 - sstep(0.42, 0.7, g)), sd * h * 0.35, -sd * h * 0.55); qE(T[1].quaternion, 0, 0, -sd * h * 0.7);
+      qE(T[0].quaternion, 0.24 * sstep(0.02, 0.2, g) * (1 - sstep(0.42, 0.7, g)), sd * h * 0.35, -sd * (h * 0.55 - this.apart.lies[i] * 0.4)); qE(T[1].quaternion, 0, 0, -sd * h * 0.7);
     }
     // first person hides the head (and hair) by collapsing the head bone
     c.head.scale.setScalar(s.fp ? 0.001 : 1);

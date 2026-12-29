@@ -161,7 +161,7 @@ export const PLAY = {
 PLAY.standsit = PLAY.sit; PLAY.knees2 = PLAY.knees;
 const NONE = { k: 0, h: [0, 0] };
 // the poses that leave the hand with something in it to itself; how long the hands take for the parts of a hand-over (pass.js)
-const HANDY = new Set(['hip', 'arms', 'lean', 'leanwall', 'rail', 'bedside', 'slump', 'ledge', 'sitdown', 'tailor', 'kneel', 'lace', 'crouch', 'knees']), TASKT = { push: 0.6, pocket: 0.55, reach: 0.8, meet: 0.62, see: 0.6, away: 0.7 };
+const HANDY = new Set(['hip', 'arms', 'lean', 'leanwall', 'rail', 'bedside', 'slump', 'ledge', 'sitdown', 'tailor', 'kneel', 'lace', 'crouch', 'knees']), FIXED = new Set(['wheel', 'gear', 'sill', 'embrace', 'cradle']), TASKT = { push: 0.6, pocket: 0.55, reach: 0.8, meet: 0.62, see: 0.6, away: 0.7 };
 
 export class Acting {
   constructor(a) {
@@ -273,6 +273,7 @@ export class Acting {
       // (in an arc, not through what lies between)
       const arc = u < 1 ? (H.up || 0) * sin(PI * u) ** 2 * min(1, sqrt(l2) * 6) : 0; P.x = O[0]; P.y = O[1] + arc; P.z = O[2]; for (let j = 0; j < 3; j++) { P.f[j] = O[3 + j]; P.u[j] = O[6 + j]; P.e[j] = O[9 + j]; } norm(P.f); P.g = clamp(O[12], 0, 1); const w = clamp(O[13] * 2.2, 0, 1); P.w = w * w * (3 - 2 * w);
       const F0 = H.g && G[H.g.k].fing ? FINGERS[G[H.g.k].fing] : null; if (F0) this.fg[i] = { k: this.fg[i] ? this.fg[i].k : 0, ...F0 }; if (this.fg[i]) { this.fg[i].k = clamp(this.fg[i].k + (F0 ? 1 : -1) * h * 4, 0, 1); if (!this.fg[i].k) this.fg[i] = null; }
+      P.fix = (P.fix || 0) + ((!H.g && (tn === 'meet' || !tn && FIXED.has(home)) ? 1 : 0) - (P.fix || 0)) * min(1, h * 6);
       this.guard(P, L, i);
     }
   }

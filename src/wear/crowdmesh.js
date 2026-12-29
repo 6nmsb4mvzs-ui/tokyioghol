@@ -10,6 +10,7 @@ import { hand } from './hands.js';
 import { FACES } from './face.js';
 import { buildCut, buildHoodUp, CUTS } from './shapes.js';
 import { buildHair, underHair, HAIR } from './hair.js';
+import { outline } from './clear.js';
 
 const f32 = (a) => (a instanceof Float32Array ? a : new Float32Array(a));
 // under a raised hood: the fringe and what falls in front of the ears
@@ -44,6 +45,8 @@ export function crowdMesh(j) {
   return {
     n, pos: f32(a.pos), nor: f32(a.nor), pos2: two ? f32(b.pos) : a.move ? f32(a.move[0]) : f32(a.pos).slice(), nor2: two ? f32(b.nor) : a.move ? f32(a.move[1]) : f32(a.nor).slice(),
     uv: f32(a.uv), si: new Uint8Array(a.si).map((k) => CORE[k]), sw: f32(a.sw), aux, idx: n < 65536 ? new Uint16Array(idx) : new Uint32Array(idx),
+    // how far it reaches round the body (clear.js)
+    vol: j.kind === 'body' || j.kind === 'cut' ? (two ? [a, b] : [a]).map((m) => outline(m.pos, m.idx, m.si, m.sw)) : null,
     hide: [a.hide | 0, b.hide | 0], over: [a.over | 0, b.over | 0], lift: [a.lift || 0, b.lift || 0], long: [!!a.tuck, !!b.tuck],
   };
 }

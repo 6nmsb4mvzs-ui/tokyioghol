@@ -61,7 +61,7 @@ export const LANDS = [
 export const LAND_W = [2, 1.3, 1.3, 1];
 
 // ---------------------------------------------------------------- sitting, leaning
-const knee = (P, i, x, y, z, r = -0.3) => { const sd = i ? 1 : -1; armIKRoot(P, P.arm[i], sd, sd * x, y, z, 1, 0, -0.5, 0, 0, r, [-0.2, -1, 0.3]); P.arm[i].g = 0.3; };
+const knee = (P, i, x, y, z, r = -0.3) => { const sd = i ? 1 : -1; armIKRoot(P, P.arm[i], sd, sd * x, y + 0.055, z + 0.07, 1, 0, -0.5, 0, -0.35, r, [-0.2, -1, 0.3]); P.arm[i].g = 0.3; };
 // on a chair or a bench. h: the hips above the ground, fy: the feet's height, d: how far he sits (0..1)
 export const CHAIR_W = [2.4, 1.8, 1.6, 1.5, 1.3, 1.2];
 export function chair(P, v, h, fy, d, A) {

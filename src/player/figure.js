@@ -11,6 +11,7 @@ import { sstep, lerp } from '../wear/rig.js';
 import { softEdges, NO_EDGE } from '../gfx/citylight.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
 import { AIR, BLOW } from '../gfx/air.js';
+import { outline, merge, OUTLINE } from '../wear/clear.js';
 
 
 const bit = (z) => 1 << ZONE[z];
@@ -201,6 +202,8 @@ export class Figure {
     this.lift = lift;
     const long = L.some((l) => l.slot === 'top' && l.m.tuck), over = L.some((l) => l.tier > 0), hooded = L.find((l) => (l.c.col === 'hood' || l.c.col === 'hoodfur') && (l.tier > 0 || !over)), up = !!(hooded && this.o.hood && !this.wear.hat);
     this.hoodUp = up;
+    // how wide the body is in all of it, for the arms that must not go through it (wear/clear.js)
+    this.vol = merge([this.body, ...L.filter((l) => l.slot === 'top' || l.slot === 'outer' || l.slot === 'bottom' || l.slot === 'arms').map((l) => l.m)].map((m) => outline(m.pos, m.idx, m.si, m.sw))); this.vol[OUTLINE - 1] = up ? 0.026 : this.wear.hat ? 0.01 : 0;
     this.add(geometry(this.body, hide | bit('head') | bit('hand'), -1, !!(this.wear.top || this.wear.outer)), this.mats.skin, 'skin');
     if (!(hide & bit('hand'))) this.add(geometry(this.body, 0, ZONE.hand), this.mats.hand, 'skin');
     this.headM = this.add(geometry(this.body, 0, ZONE.head), this.mats.head, 'head');
