@@ -31,6 +31,7 @@ import { makeLook, styleWeights, alike } from './look.js';
 import { blockAt } from '../cables.js';
 import { bodyList, pushBody } from '../collision.js';
 import { Rooms } from './indoors.js';
+import { Riders } from './riders.js';
 
 const TAU = Math.PI * 2;
 const SIM_R = 74;            // people are kept within this of the camera
@@ -127,6 +128,7 @@ export class People {
     this.stats = { people: 0, target: 0, drawn: 0, groups: 0, sides: 0, ms: 0, navMs: 0, posed: 0 };
     this.enabled = true;
     this.rooms = new Rooms(this, rnd, isOpenAt);     // the people inside
+    this.riders = new Riders(this);                  // .. on the platforms, in the trams and trains
     // chunks coming and going: the benches, and the network on them
     const W = game.world;
     if (W) {
@@ -255,8 +257,10 @@ export class People {
       this.styles = styleWeights(sd ? (this.profileOf(sd) === 'park' ? 'park' : sd.dt) : 'mixed', E.hour);
     }
     this.closet.tick(dt, this.people, this.styles);
-    this.rooms.sync(dt);
-    this.populate(P);
+    // (below the street nobody sees the people up there: they wait until one comes up again)
+    const deep = !!(g.metro && g.metro.deep);
+    if (deep) this.wasDeep = true; else if (this.wasDeep) { this.wasDeep = false; this.fill = true; }
+    if (!deep) { this.rooms.sync(dt); this.populate(P); }
     // the people grid (for looking ahead)
     this.buildGrid();
     this.peds.length = 0;
@@ -268,6 +272,7 @@ export class People {
       const p = this.people[i];
       p.dist = Math.hypot(p.x - P.x, p.z - P.z);
       if ((p.dist > KEEP_R && !p.room && !p.ev) || p.gone) { this.remove(p); continue; }
+      if (deep && !p.ug) continue;
       p.acc += dt;
       const every = p.dist > 60 ? 3 : p.dist > 40 ? 2 : 1;
       if ((this.frame + p.id) % every) continue;
@@ -281,8 +286,9 @@ export class People {
         this.peds.push(o);
       }
     }
-    for (const G of this.groups) this.groupStep(G, dt);
+    if (!deep) for (const G of this.groups) this.groupStep(G, dt);
     this.groups = this.groups.filter((G) => G.members.length > 0);
+    this.riders.update(dt);
     this.pushPlayer();
     this.updateBodies();
     this.stats.people = this.people.length;
@@ -291,7 +297,7 @@ export class People {
     this.stats.ms = this.stats.ms * 0.95 + (performance.now() - t0) * 0.05;
   }
   clearAll() {
-    this.rooms.clear();
+    this.rooms.clear(); this.riders.clear();
     for (let i = this.people.length - 1; i >= 0; i--) this.remove(this.people[i]);
     this.groups.length = 0;
     this.bodies.n = 0;
@@ -333,7 +339,7 @@ export class People {
   // ------------------------------------------------------------------ population
   populate(P) {
     // (the crowd at a car meet comes on top of the people of the street)
-    let fans = 0; for (const p of this.people) if (p.fan) fans++;
+    let fans = 0; for (const p of this.people) if (p.fan || p.ev === this.riders) fans++;
     const n = this.people.length - this.rooms.n - fans, T = this.target, all = T + this.rooms.n + fans;
     if (!this.near.length) return;
     if (n < T) {
@@ -437,7 +443,7 @@ export class People {
     const p = this.pool.pop() || { local: new Float32Array(NB * 12), k: {}, kt: {}, look: [0, 0], posed: false };
     for (const key in p.k) p.k[key] = 0;
     for (const key in p.kt) p.kt[key] = 0;
-    p.id = ++this.ids; p.extra = null; p.inside = false; p.noIdle = false; p.met = p.blind = null; p.blindT = 0; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false; p.hold = null; p.duty = false; p.pushT = 0; p.hit = null; p.knockAt = -99; p.sh = null; p.mate = null; p.dish = null; p.glass = null; p.held = 0; p.wants = 0; p.late = 0; p.toStop = null;
+    p.id = ++this.ids; p.extra = null; p.inside = p.ug = false; p.noIdle = false; p.met = p.blind = null; p.blindT = 0; p.room = null; p.spot = null; p.seatOf = null; p.chat = 0; p.giveT = 0; p.next = null; p.idleK = -1; p.back = false; p.hold = null; p.duty = false; p.pushT = 0; p.hit = null; p.knockAt = -99; p.sh = null; p.mate = null; p.dish = null; p.glass = null; p.held = 0; p.wants = 0; p.late = 0; p.toStop = null;
     this.wear(p, best);
     p.seed2 = rnd() * 10; p.ph = rnd(); p.v = 0; p.vx = 0; p.vz = 0;
     p.vp = 1.28 * best.pace * (0.92 + rnd() * 0.16) * (E.rain > 0.3 ? 1.08 : 1);
@@ -992,7 +998,7 @@ export class People {
       const a = this.grid.get(i * 65536 + j);
       if (!a) continue;
       for (const q of a) {
-        if (q === p || q.gone) continue;
+        if (q === p || q.gone || Math.abs(q.y - p.y) > 1.8) continue;
         const rx = q.x - p.x, rz = q.z - p.z;
         const along = rx * fx + rz * fz;
         if (along <= 0.05 || along >= best) continue;
@@ -1925,8 +1931,9 @@ export class People {
     R.begin();
     const list = this._dl || (this._dl = []);
     list.length = 0;
+    const U = this.g.metro, deep = U && U.deep, low = U && U.seen;
     for (const p of this.people) {
-      if (p.gone) continue;
+      if (p.gone || (p.ug ? !low : deep)) continue;
       const d = Math.hypot(p.x - P.x, p.y - P.y, p.z - P.z);
       p.dCam = d;
       if (d > DRAW_R) continue;

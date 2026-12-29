@@ -242,7 +242,7 @@ export function posePerson(n, t, dt) {
   }
 
   // ---- what the upper body does besides
-  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.sip || 0) + (K.dance || 0) + (n.mb || 0) + (K.talk || 0) * 0.7, 0, 1);
+  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.sip || 0) + (K.dance || 0) + (K.strap || 0) + (n.mb || 0) + (K.talk || 0) * 0.7, 0, 1);
   // the ways to stand, each eased in and out
   for (let i = 1; i < IDLES.length; i++) { const k = IDLES[i], key = 'i_' + k, on = (idle === k && w0 > 0.5) || (k === 'pockets' && T.pockets > 0.5 && wS < 0.5 && wG < 0.5); K[key] = (K[key] || 0) + ((on ? 1 : 0) - (K[key] || 0)) * (1 - exp(-dt * 3.2)); }
   let w = smoothW(K.i_pockets) * (1 - busy);
@@ -308,6 +308,12 @@ export function posePerson(n, t, dt) {
     const h = n.hold; bend(h, V, w * (h.down || 0), legK); if (h.down) oy -= 0.05 * w * h.down * sstep(1.0, 0.75, h.y); trunk(oy, oz, legK);
     for (let i = 0; i < 2; i++) { if (h.one && !i) continue; const sd = i ? 1 : -1; inChest(h.x, h.y, h.z); ARM[i].mix(armTo(TMP, sd, sd * h.x + h.r + 0.012, tc[0] - 0.012, tc[1] - 0.055, 1, -0.95, -0.35, h.one ? -0.1 : 0.75, 0.1, 0, h.one ? 0.4 : 0.16), w); }
     addV(4, 0.1 + 0.2 * (h.down || 0), 0, 0, w);
+  }
+  // a hand up in a strap, the body giving a little with the car (n.strapY: how high, n.strapS: which hand)
+  w = smoothW(K.strap);
+  if (w > 0.002) {
+    const i = n.strapS ? 1 : 0, sd = i ? 1 : -1, q = sin(t * 1.7 + s0 * 5) + 0.6 * sin(t * 2.9 + s0); addV(1, 0, 0, 0.012 * q, w); addV(0, 0.008 * sin(t * 1.3 + s0), 0, 0.01 * q, w); trunk(oy, oz, legK); inChest(sd * 0.13, n.strapY || 1.6, 0.2);
+    ARM[i].mix(armTo(TMP, sd, 0.13, tc[0], tc[1], 1, -0.55, 0.3, 0.1, -0.12, 0, 0.75), w);
   }
   // shaking a drink beside the shoulder; pouring one
   w = smoothW(K.mix);

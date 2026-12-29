@@ -266,6 +266,8 @@ export class Transit {
       if (v.t >= 0.9 && v.t < T - 4 && v.doorWant === 0 && !v.closing) { v.doorWant = 1; this.sounds.push({ type: r.kind === 'bus' ? 'busDoor' : 'doorOpen', v }); }
       // the departure melody, then the door chime
       if (r.kind !== 'bus' && r.kind !== 'tram' && !v.melody && v.t >= T - 11) { v.melody = true; this.sounds.push({ type: 'melody', v, stop }); }
+      // a tram keeps its doors open until the light in front of it is about to change
+      if (r.kind === 'tram' && !v.closing && v.t >= T - 3.6 && (v.lag = v.lag || 0) < 55 && this.redAhead(v, L)) { v.lag += dt; v.t = T - 3.6; }
       if (v.t >= T - 3.5 && !v.closing) {
         // someone in the doorway: the doors wait
         if (this.playerInDoor(v)) { v.t = T - 4; }
@@ -274,6 +276,12 @@ export class Transit {
       if (v.closing && v.door > 0.05 && this.playerInDoor(v)) { v.closing = false; v.doorWant = 1; v.t = T - 6; }
       if (v.t >= T && v.door <= 0.001) this.depart(v);
     }
+  }
+
+  // the light at the stop: still red by the time the doors are shut
+  redAhead(v, L) {
+    for (const sg of L.signals || []) { const d = this.ahead(L.path, v.s, sg.s), n = sg.ns && sg.ns[0]; if (d < -1.5 || d > 9 || !n || !n.sg) continue; const t = (this.g.signalTime || 0) + 3.6; return sg.ns.some((q) => q.sg && greenLeft(q, sg.ax, t) < Math.sqrt(2 * (sg.len + v.len) / v.stock.acc) + 1); }
+    return false;
   }
 
   arrive(v, stop) {
@@ -297,7 +305,7 @@ export class Transit {
       if (!NL.stops[0] || !NL.stops[0].st) { v.state = 'hold'; v.t = 0; v.hold = NL.stops[0] ? NL.stops[0].layover || 60 : 60; v.next = NL.stops.length - 1; return; }
       stop = NL.stops[0];
     }
-    v.state = 'dwell'; v.t = 0; v.closing = false; v.melody = false;
+    v.state = 'dwell'; v.t = 0; v.closing = false; v.melody = false; v.lag = 0;
     v.doorSide = stop.side || 1;
     const term = !r.closed && (v.next === 0);
     v.hold = r.kind === 'bus' ? 11 : r.kind === 'tram' ? (term ? 30 : 16) : term ? 38 : 24;
@@ -840,7 +848,7 @@ export class Transit {
       for (const s of D.seats) {
         if (s.y !== undefined && Math.abs((s.y ?? D.floor) - _v.y) > 0.5) continue;
         const d = Math.hypot(s.x - _v.x, s.z - _v.z);
-        if (d < bd) { bd = d; best = s; }
+        if (d < bd && !(this.g.people && this.g.people.riders.taken(c, s))) { bd = d; best = s; }
       }
       const v = R.v;
       if (v.state === 'dwell' && v.door > 0.7 && v.atStop) {
