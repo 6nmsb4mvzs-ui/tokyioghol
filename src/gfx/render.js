@@ -185,7 +185,7 @@ export class Renderer {
     const T = world && world.city && world.city.terrain;
     let y0 = T ? Math.round(T.s(cam.position.x, cam.position.z) * 4) / 4 : 0;
     // by a park's lake the mirror lies on the water, in any weather
-    const lake = this.quality.reflections ? this.lakeNear(world, cam) : null, wet = U.uWet.value >= 0.03; if (lake) y0 = lake.y - 0.18;
+    const lake = this.quality.reflections ? this.lakeNear(world, cam) : null, wet = U.uWet.value >= 0.03; if (lake) y0 = lake.y;
     M.y0 = y0; M.lake = lake; M.wet = wet; return (M.on = this.quality.reflections && (wet || !!lake) && cam.position.y >= y0 + 0.4);
   }
 
@@ -194,7 +194,10 @@ export class Renderer {
     if (!on) { U.uReflOn.value = 0; U.uReflP.value = 0; return; }
     rc.copy(cam, false);
     rc.layers.set(LAYER_REFLECT);
-    this.reflPlane.constant = -(y0 + 0.18);
+    // sun, sky and lamps shine on what is mirrored too (and the count of lights stays the same in
+    // both pictures, so no material has to look for its shader again)
+    if (!this._lit) { this._lit = true; this.scene.traverse((o) => { if (o.isLight) o.layers.enable(LAYER_REFLECT); }); }
+    this.reflPlane.constant = -(y0 + (lake ? 0.002 : 0.18));
     const t = this._rv || (this._rv = { dir: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3(), plane: new THREE.Plane(), clip: new THREE.Vector4(), q: new THREE.Vector4() });
     rc.position.set(cam.position.x, 2 * y0 - cam.position.y, cam.position.z);
     cam.getWorldDirection(t.dir);
