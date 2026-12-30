@@ -1,5 +1,17 @@
 # Tokyo Nights: development log
 
+## v0.50.1: drugs last as long as they should
+
+The effects of drugs and drinks had a clock of their own, a real minute for an hour. The clock of the game was made slower in 0.29.0 (an hour
+takes ten minutes), the drugs were not, so ten hours of LSD were over after one. Now there is only one clock.
+
+- **The clock of the game runs the effects** (`src/subs/system.js`): their minutes are the minutes of the day, also with another time speed. With the
+  clock stopped in the settings they go on at the usual pace. LSD takes ten hours of the game, a joint three, a cigarette 45 minutes.
+- **Left out hours count**: skipping an hour, the workshop, a night at the police and the jumps of the story move the effects on as far
+  (`TimeOfDay.skip`, `to`, `at`). A day later nothing is left.
+- **Tolerance** halves in ten hours of the game.
+- One dose is as strong as before. Drags and drinks add up now, as the first one is still there when the next one comes.
+
 ## v0.50.0: animals
 
 Cats, dogs, the birds of the city and the animals of the parks were a few stiff blocks with a painted skin. They are now sculptures with a

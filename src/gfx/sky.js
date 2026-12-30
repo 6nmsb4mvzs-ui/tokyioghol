@@ -163,6 +163,7 @@ export class TimeOfDay {
     this.moonDir = new THREE.Vector3();
     this.pal = { zen: new THREE.Color(), hor: new THREE.Color(), sun: new THREE.Color(), glow: new THREE.Color(), hemiS: new THREE.Color(), hemiG: new THREE.Color(), fog: new THREE.Color() };
     this.day = 0;
+    this.gone = 0;              // hours that went by since somebody last asked (the drugs do: subs/system.js)
   }
   update(dt) {
     if (!this.paused) {
@@ -194,11 +195,18 @@ export class TimeOfDay {
     else off = lerp(0.14, 1, smoothstep(5, 7.5, h));
     this.office = off;
   }
-  // the clock put on (or back) by some hours
+  // the clock put on by some hours
   skip(n) {
-    this.hours += n;
+    this.hours += n; this.gone += n;
     while (this.hours >= 24) { this.hours -= 24; this.day++; }
   }
+  // on to an hour of a day; one that lies before now is another time altogether, days away
+  to(day, hours) {
+    const n = (day - this.day) * 24 + hours - this.hours;
+    this.day = day; this.hours = hours; this.gone += n >= -0.01 ? Math.max(0, n) : 48;
+  }
+  // the next time it is this hour (the date stays as it is)
+  at(hours) { const n = hours - this.hours; this.hours = hours; this.gone += n >= -0.01 ? Math.max(0, n) : n + 24; }
   label() {
     const h = Math.floor(this.hours), m = Math.floor((this.hours - h) * 60);
     return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');

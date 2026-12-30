@@ -130,13 +130,14 @@ export class EffectStack {
     return 0;
   }
 
-  update(dt) {
-    // tolerance wears off (halving every ten minutes)
-    const tk = Math.pow(0.5, dt / 600);
+  // dt: seconds of play; min: the minutes that went by on the clock of the game in them
+  update(dt, min = dt) {
+    // tolerance wears off (halving every ten hours)
+    const tk = Math.pow(0.5, min / 600);
     for (const id in this.tol) { this.tol[id] *= tk; if (this.tol[id] < 1e-3) delete this.tol[id]; }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const I = this.list[i], d = I.d, T = d.time;
-      I.t += dt;
+      I.t += min;
       const a = T.delay, b = a + T.rise, c = b + T.sustain;
       const target = this.env(I) * I.dose;
       // never a jump: the strength follows the envelope with a short lag
@@ -176,19 +177,19 @@ export class EffectStack {
     this.blend();
   }
 
-  // jump ahead (the time skip): the envelopes move on, the strengths still ease over
-  skip(sec) {
+  // jump ahead by minutes of the game: the envelopes move on, the strengths still ease over
+  skip(min) {
     // an aftereffect whose start (the last wave of what causes it beginning to fade) falls in
     // the skipped time begins then, so it is as far along as it would have been
     const late = {}, amt = {};
     for (const I of this.list) {
       const d = SUB[I.id], A = this.agg[I.id];
       if (!d.after || !A || A.after) continue;
-      const over = I.t + sec - (d.time.delay + d.time.rise + d.time.sustain);
+      const over = I.t + min - (d.time.delay + d.time.rise + d.time.sustain);
       late[I.id] = Math.min(late[I.id] === undefined ? Infinity : late[I.id], over);
       amt[I.id] = (amt[I.id] || 0) + I.dose;
     }
-    for (const I of this.list) I.t += sec;
+    for (const I of this.list) I.t += min;
     for (const id in late) {
       if (late[id] < 0) continue;
       const d = SUB[id], A = this.agg[id];
@@ -196,11 +197,13 @@ export class EffectStack {
       const W = this.dose(d.after.id, (d.after.dose || 1) * Math.min(1, amt[id]));
       if (W) W.t = late[id];
     }
-    const tk = Math.pow(0.5, sec / 600);
+    const tk = Math.pow(0.5, min / 600);
     for (const id in this.tol) this.tol[id] *= tk;
   }
 
-  // sober at once (a new game, the test harness); the outputs ease back through blend()
+  // what was taken is over, without a word; the tolerance stays
+  sober() { this.list.length = 0; this.agg = {}; }
+  // all of it gone at once (a new game, the test harness); the outputs ease back through blend()
   clear() { this.list.length = 0; this.tol = {}; this.agg = {}; this.blend(); }
 
   blend() {

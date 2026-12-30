@@ -184,7 +184,7 @@ export class Story {
   // ---------------------------------------------------------------- the sky, words on black
   *do_time(s) {
     if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.65; } if (this.D.on && this.D.stage) this.back(this.D.stage); const g = this.g; let d = calOf(this.cur); if (d !== null) { if (s.day === undefined) { let past = 0, h0 = -1; for (const q of MISSIONS[this.cur].steps) { if (q.t !== 'time') continue; if (q.day !== undefined) past = q.day; else if (q.h < h0) past++; h0 = q.h; if (q === s) break; } d += past; } else d += s.day; }
-    if (d !== null) g.tod.day = d; g.tod.hours = s.h % 24; const w = SKY[s.sky] || 'clear'; g.weather.lend(w, g.tod); if (w === 'snow') g.weather.cover = max(g.weather.cover, 0.8); else if (!this.snowy()) g.weather.cover = 0; g.envT = 99; g.lightT = 0; this.skyT = 0; yield 0.7;
+    if (d !== null) g.tod.to(d, s.h % 24); else g.tod.at(s.h % 24); const w = SKY[s.sky] || 'clear'; g.weather.lend(w, g.tod); if (w === 'snow') g.weather.cover = max(g.weather.cover, 0.8); else if (!this.snowy()) g.weather.cover = 0; g.envT = 99; g.lightT = 0; this.skyT = 0; yield 0.7;
     // what follows says who lifts the curtain
     const nx = this.after(this.L, this.Li + 1); if (nx === 'play') { yield 0.2; this.ui.black(false, 1); }
   }
@@ -192,7 +192,7 @@ export class Story {
   *do_black(s) { if (!this.ui.isBlack) { this.ui.black(true, 1); } yield* this.pause(+(s.a[0] || 2)); if (this.D.on && this.D.stage) this.back(this.D.stage); if (this.after(this.L, this.Li + 1, true) === 'play') { const n = this.L[this.Li + 1]; if (!n || n.t !== 'hour') this.ui.black(false, 1); } }
   *do_card(s) { if (!this.ui.isBlack) { this.ui.black(true, 0.6); yield 0.7; } this.ui.card(s.text); yield* this.pause(2.8); this.ui.card(); yield* this.pause(0.8); if (this.after(this.L, this.Li + 1) === 'play') this.ui.black(false, 0.9); }
   *do_announce(s) { this.snd.sfx('chime'); this.ui.sub('', '#fff', s.text); yield* this.pause(lenOf(s.text)); this.ui.sub(); }
-  *do_hour(s) { if (s.a[0][0] === '+') this.g.tod.skip(+s.a[0]); else this.g.tod.hours = +s.a[0]; this.g.lightT = 0; this.g.envT = 99; }
+  *do_hour(s) { if (s.a[0][0] === '+') this.g.tod.skip(+s.a[0]); else this.g.tod.at(+s.a[0]); this.g.lightT = 0; this.g.envT = 99; }
   *do_sfx(s) { if (!this.skip) this.snd.sfx(s.a[0]); }
   *do_loop(s) { this.snd.loop(s.a[0], s.a[1] !== 'off'); }
   *do_music(s) { this.snd.music(s.a[0]); }
@@ -385,7 +385,7 @@ export class Story {
     const g = this.g, D = this.D; if (!this.ui.isBlack) { this.ui.black(true, 1); yield 1.2; } if (D.on && D.stage) this.back(D.stage); D.closeAll(); this.fx('off', 0); this.voice.stop(); this.snd.music('alexsong', { vol: 1.1 });
     const N = ['kai', 'mio', 'moth', 'alex', 'yuna', 'jun', 'nene', 'hina', 'tomoe', 'fumi', 'akari', 'mother', 'father', 'aunt', 'endo', 'mori', 'ara', 'kurose'].filter((k) => CAST[k]).map((k) => '<p>' + CAST[k].name + '</p>').join(''); let end = false;
     this.ui.credits('<h1>Tokyo Nights</h1><h2>&nbsp;</h2>' + N + '<h2>&nbsp;</h2><p>findahelpline.com lists free and private help in most countries.</p><h2>&nbsp;</h2>', 44, () => { end = true; }); this.skip = false; let t = 0; while (!end) { t += this.dt; if (t > 3 && this.skip) break; yield; } this.skip = false; this.ui.credits(null); this.snd.music('off');
-    g.tod.day += 1; g.tod.hours = 6.4; g.weather.lend('clear', g.tod); const H = g.city.home && g.city.home.entrance.approach; if (H) g.player.teleport(H.x, H.z, H.y); yield 1.5; this.ui.black(false, 3);
+    g.tod.to(g.tod.day + 1, 6.4); g.weather.lend('clear', g.tod); const H = g.city.home && g.city.home.entrance.approach; if (H) g.player.teleport(H.x, H.z, H.y); yield 1.5; this.ui.black(false, 3);
   }
   // ---------------------------------------------------------------- people who go with one
   join(id) { if (this.comp.some((c) => c.id === id)) return; const a = this.D.get(id); if (!a) return; for (const T of this.D.stages.values()) T.who = T.who.filter((w) => w !== id); a.T = null; const c = { id, a, side: this.comp.length % 2 ? -1 : 1, k: this.comp.length }; this.comp.push(c); a.clear(); a.take('stand'); if (a.gone) this.beside(c, true); a.show(!this.D.on); a.ground = (x, z, y) => { const g = this.g.collision.groundAt(x, z, y + 0.7); return isFinite(g) && abs(g - y) < 1.2 ? g : y; }; }
@@ -412,7 +412,7 @@ export class Story {
   inHours(m) { let h = this.g.tod.hours; const a = m.from ?? 0, b = m.to ?? 24; return (h >= a && h < b) || (h + 24 >= a && h + 24 < b); }
   meet(id) { const e = this.openMoments().find((q) => q.m.id === id); if (!e || !this.canGoOn) return; this.friends.clear(); this.dealers.drop(); this.sitters.clear(); this.co = new Co(this.toMoment(e)); }
   *toMoment(e) {
-    const g = this.g, W = this.D.at(e.m.at); if (!this.inHours(e.m)) { this.ui.black(true, 0.6); yield 0.7; const a = e.m.from ?? 0; if (g.tod.hours > a % 24) g.tod.day++; g.tod.hours = (a % 24) + 0.4; g.weather.auto = true; g.weather.follow(g.tod, true); g.envT = 99; yield 0.7; this.ui.black(false, 0.9); } this.setGoal(e.m.at); this.ui.objective('Meet ' + (CAST[e.who] ? CAST[e.who].name : 'them')); const c = e.m.steps.find((s) => s.t === 'cut'); let T = null; this.voice.load('x');
+    const g = this.g, W = this.D.at(e.m.at); if (!this.inHours(e.m)) { this.ui.black(true, 0.6); yield 0.7; const a = e.m.from ?? 0; g.tod.to(g.tod.day + (g.tod.hours > a % 24 ? 1 : 0), (a % 24) + 0.4); g.weather.auto = true; g.weather.follow(g.tod, true); g.envT = 99; yield 0.7; this.ui.black(false, 0.9); } this.setGoal(e.m.at); this.ui.objective('Meet ' + (CAST[e.who] ? CAST[e.who].name : 'them')); const c = e.m.steps.find((s) => s.t === 'cut'); let T = null; this.voice.load('x');
     for (;;) { const P = g.player.pos, d = hypot(P.x - W.gx, P.z - W.gz); this.moveGoal(); if (!T && d < 75) { T = this.D.open(c.place, c.form, c.who); this.D.before(T, c.steps); } this.ui.dist(d > 14 ? d : null); if (this.here()) break; yield; }
     this.ui.objective(''); this.setGoal(null); this.cur = null; yield* this.steps(e.m.steps); this.st.mo.push(e.m.id); this.leaveBlack(); this.idle();
   }

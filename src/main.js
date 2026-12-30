@@ -418,7 +418,7 @@ class Game {
   setSeason(s) {
     if (!(s in SEASONS)) return;
     const d = this.tod.day + ((SEASONS[s] - yearDay(this.tod.day) + 365) % 365);
-    this.tod.day = d;
+    this.tod.to(d, this.tod.hours);
     if (s === 'winter') this.weather.climate.snowOn(d);
     if (this.weather.auto) { this.weather.follow(this.tod, true); if (s === 'winter') this.weather.cover = Math.max(this.weather.cover, 0.85); else this.weather.cover = 0; }
   }

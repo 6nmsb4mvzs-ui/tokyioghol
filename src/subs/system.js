@@ -10,6 +10,8 @@ import { SUB, SOLD } from './defs.js';
 
 // the prices of the real things are in yen (defs.js); one pays in euros
 const euros = (yen) => Math.max(1, Math.round(yen / 172.84));
+// a day later nothing is left of anything; and the usual pace of the clock, hours in a second
+const DAY = 24 * 60, PACE = 1 / 600;
 const PHASE_WORD = { latent: 'taken', onset: 'coming on', rise: 'rising', peak: 'strong', fade: 'fading', end: 'wearing off' };
 
 export class Substances {
@@ -30,7 +32,12 @@ export class Substances {
       for (const e of A.subEvents) if (e.type === 'dose') { this.stack.dose(e.id, e.amount); const d = SUB[e.id], H = this.g.story && this.g.story.habit; if (d && H) H.dose(d.cat, d.use && d.use.mode === 'smoke' ? 0.25 : 1); }
       A.subEvents.length = 0;
     }
-    this.stack.update(dt);
+    // they run on the clock of the game, minute for minute, also over hours that are left out
+    const T = this.g.tod, n = T.gone * 60; T.gone = 0;
+    if (n > 0) this.stack.skip(n);
+    if (n >= DAY) this.stack.sober();
+    // (with the clock stopped in the settings they go on at its usual pace)
+    this.stack.update(dt, dt * (T.speed || PACE) * 60);
     // phase notes (the hidden ones, ordinary cigarettes, say nothing)
     for (const e of this.stack.events) {
       const d = SUB[e.id], m = d && d.msgs && d.msgs[e.type];
@@ -41,8 +48,6 @@ export class Substances {
     P.fx = this.stack.level > 1e-4 ? this.stack.out : null;
   }
 
-  // the time skip (T): the effects run on a clock of their own, a real minute for an hour
-  skip(sec) { this.stack.skip(sec); }
   // sober at once (tests, a new game)
   reset() { this.stack.clear(); if (this.g.audio && this.g.audio.fx) this.g.audio.fx.reset(); }
 
