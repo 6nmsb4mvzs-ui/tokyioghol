@@ -245,7 +245,7 @@ export function posePerson(n, t, dt) {
   }
 
   // ---- what the upper body does besides
-  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.sip || 0) + (K.dance || 0) + (K.strap || 0) + (n.mb || 0) + (K.talk || 0) * 0.7, 0, 1);
+  const still = 1 - wW, idle = n.idle, busy = clamp((K.phone || 0) + (K.call || 0) + (K.umb || 0) + (K.carry || 0) + (K.till || 0) + (K.trim || 0) + (K.rail || 0) + (K.hold || 0) + (K.mix || 0) + (K.pour || 0) + (K.eat || 0) + (K.sip || 0) + (K.dance || 0) + (K.strap || 0) + (n.mb || 0) + (K.talk || 0) * 0.7, 0, 1);
   // the ways to stand, each eased in and out
   for (let i = 1; i < IDLES.length; i++) { const k = IDLES[i], key = 'i_' + k, on = (idle === k && w0 > 0.5) || (k === 'pockets' && T.pockets > 0.5 && wS < 0.5 && wG < 0.5); K[key] = (K[key] || 0) + ((on ? 1 : 0) - (K[key] || 0)) * (1 - exp(-dt * 3.2)); }
   let w = smoothW(K.i_pockets) * (1 - busy);
@@ -256,6 +256,9 @@ export function posePerson(n, t, dt) {
   if (w > 0.002) { const i = rnd01(s0, 31) < 0.5 ? 0 : 1; ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.19, -0.17, 0.02, 1, 0.05, -0.6, -0.6, 0.5, -1.1, 0.3), w); addV(0, 0, 0, (i ? 1 : -1) * 0.03, w); }
   w = smoothW(K.i_clasp) * (1 - busy) * still;
   if (w > 0.002) for (let i = 0; i < 2; i++) ARM[i].mix(armTo(TMP, i ? 1 : -1, 0.05, -0.235 - i * 0.022, 0.215 + i * 0.012, 1, -0.25, -0.35, 0.1, 0.15, -0.3, 0.45), w);
+  // at somebody's hair: one hand holds a strand, the other cuts
+  w = smoothW(K.trim || 0);
+  if (w > 0.002) { const c = sin(t * 5.2), d = sin(t * 0.9 + s0); ARM[0].mix(armTo(TMP, -1, 0.07 + 0.02 * d, -0.1 + 0.03 * sin(t * 1.3), 0.33, 1, -0.4, -0.2, 0.1, 0.2, -0.1, 0.5), w); ARM[1].mix(armTo(TMP, 1, 0.06 - 0.03 * d, -0.08 + 0.02 * sin(t * 1.1 + 1) + 0.006 * c, 0.34 + 0.012 * c, 1, -0.4, -0.25, 0.1, 0.2, -0.1, 0.45 + 0.12 * c), w); addV(4, 0.16, 0, 0, w); }
   w = smoothW(K.i_strap) * (1 - busy);
   if (w > 0.002) ARM[1].mix(armTo(TMP, 1, 0.125, 0.02, 0.17, 1, -0.7, -0.1, 0.4, -0.2, 0, 0.75), w);
   w = smoothW(K.i_hair) * (1 - busy) * still;
@@ -384,7 +387,7 @@ export function posePerson(n, t, dt) {
   if (n.look) { const ly = n.look[0], lp = n.look[1]; addV(2, 0, ly * 0.1, 0, 1); addV(3, lp * 0.35, ly * 0.35, 0, 1); addV(4, lp * 0.65, ly * 0.55, -ly * 0.05, 1); }
 
   // the trunk and the arms have weight of their own: they arrive a moment late and settle
-  { const sp = n.sp || (n.sp = new Springs(48)); if (abs(t - (n.spT || 0)) > 0.5) sp.on = false; n.spT = t; const hard = (K.hold || 0) + (K.sip || 0) + (K.eat || 0) + (K.pour || 0) + (K.till || 0) + (K.rail || 0) + (n.mv === 'story' ? n.extB || 0 : n.mb || 0) + (n.hit ? 1 : 0) + (n.exact || 0) > 0.05 ? 1 : 0; sp.k = sp.on ? sp.k + (hard - sp.k) * min(1, dt * 6) : hard;
+  { const sp = n.sp || (n.sp = new Springs(48)); if (abs(t - (n.spT || 0)) > 0.5) sp.on = false; n.spT = t; const hard = (K.hold || 0) + (K.sip || 0) + (K.eat || 0) + (K.pour || 0) + (K.till || 0) + (K.trim || 0) + (K.rail || 0) + (n.mv === 'story' ? n.extB || 0 : n.mb || 0) + (n.hit ? 1 : 0) + (n.exact || 0) > 0.05 ? 1 : 0; sp.k = sp.on ? sp.k + (hard - sp.k) * min(1, dt * 6) : hard;
     const f = (a) => a + (70 - a) * sp.k, up = 1 + wW * 1.4, wv = f(26 * up), wa = f(21 * up), we = f(17 * up), wh = f(12 * up);
     for (let i = 3; i < 15; i++) V[i] = sp.at(i, V[i], wv, 0.8, dt);
     for (let i = 0; i < 2; i++) { const A = ARM[i], o = 16 + i * 14; sp.quat(o, A.q, 0, wa, 0.78, dt); A.e = max(0, sp.at(o + 4, A.e, we, 0.72, dt)); A.t = sp.at(o + 5, A.t, we, 0.85, dt); A.hx = sp.at(o + 6, A.hx, wh, 0.55, dt); A.hz = sp.at(o + 7, A.hz, wh, 0.55, dt); A.g = sp.at(o + 8, A.g, wh, 0.9, dt); A.p = sp.at(o + 9, A.p, wh, 0.9, dt); A.r = sp.at(o + 10, A.r, we, 0.85, dt); }

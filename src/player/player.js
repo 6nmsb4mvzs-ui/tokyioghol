@@ -26,7 +26,7 @@ const _sh = new THREE.Vector2();
 
 const NOMOVE = { x: 0, y: 0, len: 0 };
 export class Player {
-  constructor(scene, collision, input, outfit = null) {
+  constructor(scene, collision, input, outfit = null, look = undefined) {
     this.col = collision;
     this.rad = R; this.indoors = false;   // (set by the interiors)
     this.input = input;
@@ -41,7 +41,7 @@ export class Player {
     this.fp = false;
     this.phase = 0;
     this.speed = 0;
-    this.char = buildCharacter();
+    this.char = buildCharacter(look);
     scene.add(this.char.root);
     scene.add(this.char.world);
     this.anim = new Animator(this.char);
@@ -617,7 +617,7 @@ export class Player {
   // (a scene may have the camera: shop/camera.js)
   updateCamera(dt, camera) {
     const S = this.shot;
-    if (S && S.hold(dt, camera)) { const n = 0.1; if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } this.char.root.visible = !S.alone && !(S.S && S.S.hide && S.S.hide.char); return; }
+    if (S && S.hold(dt, camera)) { const n = S.near || 0.1; if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } this.char.root.visible = !S.alone && !(S.S && S.S.hide && S.S.hide.char); return; }
     this.followCamera(dt, camera);
     if (S) S.back(dt, camera);
   }

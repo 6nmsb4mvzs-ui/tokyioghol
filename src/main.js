@@ -35,6 +35,7 @@ import { RailMenu } from './ui/rail.js';
 import { Market } from './shop/resell.js';
 import { setDay } from './shop/stock.js';
 import { Wardrobe } from './shop/wardrobe.js';
+import { InkMap } from './wear/inkmap.js';
 import { Checkout } from './shop/checkout.js';
 import { Choice } from './ui/choice.js';
 import { CarMenu } from './ui/carmenu.js';
@@ -147,7 +148,8 @@ class Game {
     // what the player owns and wears (its own save)
     this.wardrobe = new Wardrobe();
     this.market = new Market(this);
-    this.player = new Player(this.scene, this.collision, this.input, this.wardrobe.outfit());
+    this.player = new Player(this.scene, this.collision, this.input, this.wardrobe.outfit(), this.wardrobe);
+    { const F = this.player.char.fig, K = (this.player.char.ink = new InkMap(this.rnd.r, F)); K.bake(this.wardrobe.ink); K.rest(); }
     this.signals = new SignalLamps(this.scene);
     await this.progress(0.9, 'Switching on the signals…');
     this.signalTime = 0;
@@ -581,6 +583,8 @@ class Game {
     this.interiors.cull(this.camera, this.world.vis.frustum);
     this.flora.season(this.tod);
     this.flora.update(this.camera, this.world.vis.fogCut, this.lighting.shadows);
+    // (a tattoo studio: only its own room is drawn, shop/studio.js)
+    if (this.checkout.studio.showing) { this.checkout.studio.draw(dt); this.perc.end(); this.hud.update(dt); if (this.audio) this.audio.update(dt, this); return; }
     // (the room itself: its own lamps, no sun, no rain, no sky)
     if (own) { const c = this._cam1 || (this._cam1 = new THREE.PerspectiveCamera()); c.copy(this.camera, false); if (eye) eye.back(c); c.layers.disable(LAYER_VIEW); this.rnd.second = { cam: c, plane: eye ? eye.plane : null, lights: this.story.lights(), begin: () => { this.roomLight(true); if (eye) { eye.dark(); eye.veil.visible = true; } }, end: () => { this.roomLight(false); if (eye) eye.veil.visible = false; } }; } else this.rnd.second = null;
     const deep = this.metro.deep && !own; if (deep) this.below(true); else if (!own || eye) this.rnd.renderReflection(this.world);

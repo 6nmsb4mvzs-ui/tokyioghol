@@ -346,7 +346,7 @@ function salonFill(ib) {
   entry(ib, 1.8);
   // the reception desk by the door and a waiting bench by the window
   const s = far(ib), ns = near(ib);
-  run(ib, s, r.z1 - 2.6, r.z1 - 1.0, 1.2, 0.6, (x, z, a) => { const h = P.counter(ib, x, z, a, 1.2, 0.5, { top: L.PAINT, topCol: '#f4f2ee', frontCol: acc }); P.register(ib, ...pt(x, z, a, -0.2, 0.35), a + PI, h); ib.item(...pt(x, z, a, 0, 1.0), r.y0 + 1.0, { label: 'Reception', text: t.say || 'A booking book, a bowl of sweets, a card machine.', r: 1.1 }); }, { max: 1 });
+  run(ib, s, r.z1 - 2.6, r.z1 - 1.0, 1.2, 0.6, (x, z, a) => { const h = P.counter(ib, x, z, a, 1.2, 0.5, { top: L.PAINT, topCol: '#f4f2ee', frontCol: acc }); P.register(ib, ...pt(x, z, a, -0.2, 0.35), a + PI, h); ib.item(...pt(x, z, a, 0, 1.0), r.y0 + 1.0, { label: 'Reception', text: t.say || 'A booking book, a bowl of sweets, a card machine.', r: 1.1, work: { hair: 'hair', barber: 'hair', tattoo: 'ink' }[m] }); }, { max: 1 });
   run(ib, ns, r.z1 - 2.8, r.z1 - 0.9, 1.4, 0.6, (x, z, a) => P.sofa(ib, x, z, a, 1.3, { col: m === 'tattoo' || m === 'piercing' ? '#1a1a1a' : '#c8b8a8', depth: 0.6, arms: false }), { max: 1 });
   // the work places along the side walls
   const zb = r.z0 + 0.2, zf = r.z1 - 3.0;

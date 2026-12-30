@@ -1,5 +1,29 @@
 # Tokyo Nights: development log
 
+## v0.51.0: hair salons and tattoo studios
+
+The desks of the 186 hair salons and barbers and of the 83 tattoo studios were there to look at. Now one can have one's hair done and get a
+tattoo, and both stay: in the city, in the scenes of the story and after a restart.
+
+- **Hair** (`src/wear/hair.js`, `salon.js`, `prints.js`): 56 plain cuts from a buzz cut to box braids and liberty spikes, in any colour, and 39 looks
+  that are dyed (raccoon tails, split dye, skunk stripe, peekaboo, frosted tips, dark roots) or have a pattern drawn on (leopard, zebra, stars,
+  flames, checkers). A dye is stored with every strand (which of the up to three colours it has, and where the rings are), so changing a colour costs
+  nothing. What was popular was looked up on Pinterest; the cuts and patterns are drawn anew.
+- **Salon** (`src/shop/salon.js`): from the desk to a free chair, sitting down, then the row of cuts from the clothes shops with somebody else
+  behind it (`openHost` in `src/ui/rail.js`). The camera goes round the head; what stands less than half a metre before the face is cut away, so one
+  looks as if out of the mirror. The cards are pictures of the player's own head (`src/ui/busts.js`), one drawn per frame. Then somebody cuts, the hours
+  go by and it is paid. Hats and hoods come off for it and go back on.
+- **Prices** (`src/shop/styles.js`): cut, colour, and bleaching when it gets a good deal lighter; barbers and chains are cheaper.
+- **Tattoos** (`src/wear/flash.js`, `inkmap.js`): 75 motifs drawn in code (sigils, tribal, old school, Japanese, small ones, bands). A tattoo is a
+  point on the resting body, a direction, a size and an angle; all of them are painted into one picture (2048) with a second set of texture
+  coordinates for the skin, so they lie across seams and bend with the body. Bands go round arm, leg or neck.
+- **Studio** (`src/shop/studio.js`): a room of its own instead of the city, with a second figure in short trunks, arms and legs spread. The mouse
+  pushes the motif over the skin (the ray meets the bent body, `InkMap.pick`) or turns the figure. Price and hours follow from area, density, place
+  and ink. The laser takes off single ones, or all that Kai came with.
+- Seventeen narrow salons had no chairs before a mirror and have them now.
+- The umbrella no longer hangs in the air when the backpack is taken off in a scene.
+- Hats press every new cut down above their rim, so no curls come through them. The koi on the studio walls is drawn anew.
+
 ## v0.50.1: drugs last as long as they should
 
 The effects of drugs and drinks had a clock of their own, a real minute for an hour. The clock of the game was made slower in 0.29.0 (an hour

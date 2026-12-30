@@ -100,6 +100,15 @@ have a button for more, for testing. What you no longer want you can sell from y
 app with the hanger: pick it from your wardrobe, see what you paid, set a price and wait for somebody
 to want it. Second-hand shops sometimes ask far too little for something good.
 
+**Hair.** Go to the desk of a hair salon or barber (10 to 20 h) and press **E**. You are taken to a chair in front of
+a mirror, and the haircuts lie in a row at the bottom: each one is on your head at once, and dragging turns you round.
+Plain cuts take any colour, ready ones or your own mix. The special ones are dyed (raccoon tails, split dye, skunk stripe,
+frosted tips) or have a pattern drawn on (leopard, stars, flames), and their colours can be changed too.
+
+**Tattoos.** At the desk of a tattoo studio (10 to 20 h) you pick a motif, black or white ink, and push it over your body
+with the mouse to where you want it. Drag beside the body to turn it, scroll over it to get closer. The price follows from size,
+place and motif. Old ones can be lasered off.
+
 **Your own car.** An old one stands in the car park beside your flat. Three dealers sell better ones
 (open 9 to 21 h), and every car workshop fits parts: engine, turbo, gearbox, tyres, brakes, suspension,
 less weight, new paint and rims. All of them are on the map (**M**).

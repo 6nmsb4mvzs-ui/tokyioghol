@@ -8,16 +8,18 @@ import { Figure, makeBones } from './figure.js';
 import { PLAYER_FACE } from '../wear/face.js';
 import { INK, HAND_INK } from '../wear/ink.js';
 import { CUTS } from '../wear/index.js';
+import { HAIR0 } from '../shop/styles.js';
 import { Builder, buildBag, CHAIN, chainRest, buildBoard, boardBones, buildUmbrella, buildPhone, BOARD, STOW, BAGP, TAGP } from './kit.js';
 
 // ---------------------------------------------------------------- assembly
-export function buildCharacter() {
+// look: { hair: { cut, dye, cols }, oldInk } (shop/styles.js, shop/wardrobe.js)
+export function buildCharacter(look = { hair: HAIR0, oldInk: true }) {
   const { bones, list } = makeBones();
   const root = new THREE.Group();
   root.add(bones.root);
   root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(list);
-  const fig = new Figure(root, skeleton, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', ink: INK.kai, handInk: HAND_INK.kai }, hair: ['wolf', '#6b2f1c', '#8d4426'], hood: true });
+  const fig = new Figure(root, skeleton, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', ink: look.oldInk ? INK.kai : [], handInk: look.oldInk ? HAND_INK.kai : [] }, hair: [look.hair.cut, look.hair.cols[0]], hood: true, dyed: true, inked: true, dye: look.hair.dye, cols: look.hair.cols }); if (!look.oldInk) fig.bare = true;
   const { map, rm, nrm } = paintPack();
   const body = new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, normalMap: nrm, roughness: 1, metalness: 1, vertexColors: true, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 });
   // the backpack: its straps are laid over whatever is worn, so it is rebuilt with the clothes. It

@@ -20,14 +20,17 @@ export class RailMenu {
     this.thumbs = new Thumbs(game.rnd.r);
     const el = this.el = document.createElement('div'); el.id = 'shop';
     el.innerHTML = `<div class="sh"><div class="st"><b class="nm"></b><span class="sb"></span></div><div class="sr"><span class="bg"></span><span class="mo"></span><button class="x" title="Close">✕</button></div></div>
-      <div class="tabs2"></div><div class="stage"><div class="ring"></div></div>
+      <div class="tabs2"></div><div class="stage"><div class="ring"></div></div><div class="mixr"></div>
       <div class="info"><div class="in"><b></b><span class="lb"></span><span class="ab"></span></div><div class="pr"></div><div class="bt"></div></div>
       <div class="ky"><kbd>A</kbd><kbd>D</kbd> or scroll <kbd>E</kbd> choose <kbd>Q</kbd> close</div>`;
     document.body.appendChild(el);
     const $ = (q) => el.querySelector(q);
-    this.ring = $('.ring'); this.stage = $('.stage'); this.tabs = $('.tabs2');
+    this.keys = $('.ky').innerHTML; this.mix = $('.mixr'); this.ring = $('.ring'); this.stage = $('.stage'); this.tabs = $('.tabs2');
     $('.x').onclick = () => this.close();
-    el.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / 90; if (Math.abs(this.wheel) >= 1) { const d = Math.trunc(this.wheel); this.wheel -= d; this.step(d); } }, { passive: false });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); if (this.mode === 'host' && this.beside(e)) { this.h.zoom(e.deltaY); return; } this.wheel += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / 90; if (Math.abs(this.wheel) >= 1) { const d = Math.trunc(this.wheel); this.wheel -= d; this.step(d); } }, { passive: false });
+    // (in a salon or a studio: the free space above it turns what one looks at)
+    el.addEventListener('pointerdown', (e) => { if (this.mode === 'host' && !e.button && this.beside(e)) { this.held = true; this.h.down(e); e.preventDefault(); } });
+    addEventListener('pointermove', (e) => { if (this.mode === 'host' && this.isOpen && this.h.move) this.h.move(e, this.held); }); addEventListener('pointerup', (e) => { if (this.held) { this.held = false; if (this.mode === 'host') this.h.up(e); } });
     // drag the row
     this.stage.addEventListener('pointerdown', (e) => { if (e.button) return; const c = e.target.closest('.card'); this.drag = { x: e.clientX, pos: this.pos, moved: false, card: c }; });
     addEventListener('pointermove', (e) => {
@@ -36,10 +39,10 @@ export class RailMenu {
     });
     addEventListener('pointerup', () => {
       const D = this.drag; this.drag = null; if (!D || !this.isOpen || D.moved || !D.card) return;
-      const i = +D.card.dataset.i; if (i === this.to) this.act(0); else { this.to = i; this.info(); this.tick(); }
+      const i = +D.card.dataset.i; if (i === this.to) { if (this.mode !== 'host') this.act(0); } else { this.to = i; this.info(); this.tick(); }
     });
     addEventListener('keydown', (e) => {
-      if (!this.isOpen) return; const k = e.code;
+      if (!this.isOpen) return; const k = e.code; if (this.mode === 'host' && this.h.key(k, e)) { e.preventDefault(); return; }
       if (k === 'KeyA' || k === 'ArrowLeft') this.step(-1); else if (k === 'KeyD' || k === 'ArrowRight') this.step(1);
       else if (k === 'Home') this.step(-999); else if (k === 'End') this.step(999);
       else if (k === 'KeyQ' && !e.repeat) this.close(); else if ((k === 'KeyE' || k === 'Enter' || k === 'Space') && !e.repeat) this.act(0); else if (k === 'Tab') this.nextTab(e.shiftKey ? -1 : 1); else return;
@@ -67,7 +70,17 @@ export class RailMenu {
     this.mode = 'food'; this.v = v; el.querySelector('.nm').textContent = v.name || (isBar(v) ? 'The bar' : 'The menu'); el.querySelector('.sb').textContent = e.say || (isBar(v) ? 'What will it be?' : 'What would you like?'); el.className = 'food';
     this.all = M.list.map((it) => ({ it })); this.kinds = M.tabs.map((t) => t[0]); this.words = Object.fromEntries(M.tabs); this.tab = tab && this.kinds.includes(tab) ? tab : 'all'; this.foodTabs(); this.fill(0); this.g.hud.show('shop'); return null;
   }
-  foodTabs() { this.tabs.innerHTML = this.kinds.length < 2 ? '' : this.kinds.map((k) => `<button class="${k === this.tab ? 'on' : ''}" data-k="${k}">${esc(this.words[k])}</button>`).join(''); for (const b of this.tabs.children) b.onclick = () => { this.tab = b.dataset.k; this.foodTabs(); this.fill(0); }; }
+  foodTabs() { this.tabs.innerHTML = this.kinds.length < 2 ? '' : this.kinds.map((k) => `<button class="${k === this.tab ? 'on' : ''}" data-k="${k}">${esc(this.words[k])}</button>`).join(''); for (const b of this.tabs.children) b.onclick = () => { this.tab = b.dataset.k; this.foodTabs(); this.fill(this.start()); }; }
+  start() { return this.mode === 'host' ? this.h.at(this.h.items(this.tab)) : 0; }
+  // the row for somebody else (shop/salon.js, shop/studio.js). h: { cls, title, sub, tabs: [[id, word]], tab, keys,
+  // items(tab), at(list), card(e): { cv, name, price, tag }, pick(e): it is in the middle now, info(e): { name, lb, ab, eu, sub },
+  // does(e): [[word, fn, why not]], row(el): what stands under the cards, key(code), down/move/up/zoom: the space above, left(): closed }
+  openHost(h) {
+    const el = this.el; this.mode = 'host'; this.h = h; this.hot = null; this.fw = ''; el.className = 'host ' + h.cls; el.querySelector('.nm').textContent = h.title; el.querySelector('.sb').textContent = h.sub; this.kinds = h.tabs.map((t) => t[0]); this.words = Object.fromEntries(h.tabs); this.tab = h.tab; this.mix.innerHTML = ''; if (h.row) h.row(this.mix); this.foodTabs(); this.fill(h.at(h.items(this.tab))); this.g.hud.show('shop');
+  }
+  // how much of the window's height is free above it (0..1)
+  get free() { const w = innerWidth + '|' + innerHeight; if (w !== this.fw) { this.fw = w; const y = this.el.querySelector('.tabs2').getBoundingClientRect().top; this.fr = y > 20 ? clamp(y / innerHeight, 0.2, 0.8) : 0.45; this.el.style.setProperty('--low', `${Math.round(innerHeight * (1 - this.fr) + 34)}px`); if (y <= 20) this.fw = ''; } return this.fr; }
+  beside(e) { return !e.target.closest('.sh > *, .tabs2 button, .stage, .mixr, .info, .ky'); }
   // the tab a card belongs to
   of(e) { return this.mode === 'food' ? (e.it.drink ? 'drink' : 'food') : e.it.rail; }
   close() { if (this.isOpen) this.g.hud.show(null); }
@@ -80,14 +93,22 @@ export class RailMenu {
     this.kinds = ['all', ...have]; this.tabs.innerHTML = this.kinds.map((k) => `<button class="${k === this.tab ? 'on' : ''}" data-k="${k}">${k === 'all' ? 'All' : esc(RAIL_NAME[k])}</button>`).join('');
     for (const b of this.tabs.children) b.onclick = () => { this.tab = b.dataset.k; this.list(); this.fill(0); };
   }
-  nextTab(d) { if (this.mode === 'shop') return; const i = this.kinds.indexOf(this.tab), n = this.kinds.length; this.tab = this.kinds[(i + d + n) % n]; if (this.mode === 'food') this.foodTabs(); else this.list(); this.fill(0); }
+  nextTab(d) { if (this.mode === 'shop') return; const i = this.kinds.indexOf(this.tab), n = this.kinds.length; this.tab = this.kinds[(i + d + n) % n]; if (this.mode === 'food' || this.mode === 'host') this.foodTabs(); else this.list(); this.fill(this.start()); }
   fill(at) {
+    if (this.mode === 'host') { this.hostCards(at); return; }
     const L = this.L = this.tab === 'all' ? this.all : this.all.filter((e) => this.of(e) === this.tab), W = this.W, sells = this.mode !== 'home', food = this.mode === 'food';
     this.ring.innerHTML = ''; this.cards = L.map((e, i) => {
       const c = document.createElement('div'); c.className = 'card'; c.dataset.i = i; c.appendChild(this.thumbs.get(e.it));
       const f = document.createElement('div'); f.className = 'cf'; f.innerHTML = sells ? `<span>${esc(food ? e.it.n : typeOf(e.it))}</span><b>${price(food ? e.it.eu : tag(this.v, e.it))}</b>` : `<span>${esc(typeOf(e.it))}</span>`; c.appendChild(f);
       const t = food ? '' : this.mode === 'shop' ? (W.has(e.it.id) ? 'Yours' : '') : e.where === 'bag' ? 'In your backpack' : e.where === 'on' ? 'Wearing' : ''; if (t) { const q = document.createElement('i'); q.textContent = t; q.className = 'tg ' + (e.where || 'own'); c.appendChild(q); }
       this.ring.appendChild(c); return c;
+    });
+    this.to = clamp(at, 0, Math.max(0, L.length - 1)); this.pos = this.to; this.info(); this.place();
+  }
+  hostCards(at) {
+    const h = this.h, L = (this.L = h.items(this.tab)); this.ring.innerHTML = ''; this.cards = L.map((e, i) => {
+      const q = h.card(e), c = document.createElement('div'); c.className = 'card'; c.dataset.i = i; c.appendChild(q.cv); const f = document.createElement('div'); f.className = 'cf'; f.innerHTML = `<span>${esc(q.name)}</span><b>${esc(q.price)}</b>`; c.appendChild(f);
+      if (q.tag) { const t = document.createElement('i'); t.textContent = q.tag; t.className = 'tg own'; c.appendChild(t); } this.ring.appendChild(c); return c;
     });
     this.to = clamp(at, 0, Math.max(0, L.length - 1)); this.pos = this.to; this.info(); this.place();
   }
@@ -98,6 +119,9 @@ export class RailMenu {
     const e = this.L && this.L[this.to], W = this.W, el = this.el, q = (s) => el.querySelector(s); q('.mo').textContent = money(W.money);
     q('.bg').innerHTML = `Backpack <em>${Array.from({ length: BAG_MAX }, (_, i) => `<s class="${i < W.bag.length ? 'f' : ''}"></s>`).join('')}</em>`;
     if (!e) { q('.in b').textContent = 'Nothing here yet'; q('.in .lb').textContent = ''; q('.in .ab').textContent = ''; q('.pr').textContent = ''; q('.bt').innerHTML = ''; this.does = []; return; }
+    if (this.mode === 'host') {
+      const h = this.h; if (this.hot !== e) { this.hot = e; h.pick(e); } const i = h.info(e); q('.in b').textContent = i.name; q('.in .lb').textContent = i.lb; q('.in .ab').textContent = i.ab; q('.pr').innerHTML = (i.eu ? `<b>${price(i.eu)}</b> €` : '') + (i.sub ? `<span>${esc(i.sub)}</span>` : ''); this.does = h.does(e); this.buttons(q('.bt')); return;
+    }
     if (this.mode === 'food') {
       const it = e.it, W2 = this.g.checkout.order.refuse(this.v, it); q('.in b').innerHTML = `${esc(it.n)} <i lang="ja">${esc(it.jp)}</i>`; q('.in .lb').textContent = it.from; q('.in .ab').textContent = it.txt; q('.pr').innerHTML = `<b>${price(it.eu)}</b> €`; this.does = [['Order', () => this.order(it), W2]]; this.buttons(q('.bt')); return;
     }
@@ -137,12 +161,12 @@ export class RailMenu {
     if (this.busy > 0) { this.busy -= dt; if (this.busy <= 0) { this.busy = 0; const f = this.then; this.then = null; if (f) f(); } }
     const on = this.isOpen, P = this.g.player; if (on !== this._on) { this._on = on; document.body.classList.toggle('shopping', on); if (on) this.enter(P); else this.leave(P); }
     if (!on) return;
-    this.thumbs.update();
+    if (this.mode !== 'host') this.thumbs.update();
     // before the wardrobe the player turns round and steps clear of it, so that one sees what is on
     if (this.mode === 'home') { const d = Math.atan2(Math.sin(this.away - P.facing), Math.cos(this.away - P.facing)); P.facing += Math.max(-4 * dt, Math.min(4 * dt, d)); }
     if (!this.drag || !this.drag.moved) { const d = this.to - this.pos; this.pos += d * (1 - Math.exp(-dt * 11)); if (Math.abs(d) < 0.001) this.pos = this.to; }
     this.place();
   }
-  enter(P) { if (this.mode === 'home') { P.view = this.vw = { yaw: this.away + 0.3, pitch: -0.06, dist: 2.7, up: 0.225, low: 0.3, fov: 70 }; P.script = this.hold = { dx: 0, dz: 0, len: 0 }; } }
-  leave(P) { if (P.view && P.view === this.vw) P.view = null; if (P.script && P.script === this.hold) P.script = null; this.drag = null; }
+  enter(P) { this.el.querySelector('.ky').innerHTML = this.mode === 'host' ? this.h.keys : this.keys; if (this.mode === 'home') { P.view = this.vw = { yaw: this.away + 0.3, pitch: -0.06, dist: 2.7, up: 0.225, low: 0.3, fov: 70 }; P.script = this.hold = { dx: 0, dz: 0, len: 0 }; } }
+  leave(P) { if (P.view && P.view === this.vw) P.view = null; if (P.script && P.script === this.hold) P.script = null; this.drag = null; this.held = false; if (this.mode === 'host') { this.ring.innerHTML = ''; this.cards = []; this.h.left(); this.mix.innerHTML = ''; } }
 }

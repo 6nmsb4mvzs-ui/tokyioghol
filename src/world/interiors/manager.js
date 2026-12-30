@@ -850,6 +850,8 @@ export class Interiors {
       case 'rail': return this.g.rail ? this.g.rail.openRail(f.it.v, f.it.rail) : null;
       // the card of a café, a restaurant, a bar
       case 'menu': return this.g.rail ? this.g.rail.openMenu(f.it.v, null) : null;
+      case 'hair': return this.g.checkout.salon.start(f.it.v);
+      case 'ink': return this.g.checkout.studio.start(f.it.v);
       case 'wardrobe': return this.g.rail ? this.g.rail.openWardrobe(f.it.v, f.it) : null;
       case 'lift':
         if (this.ride) return null;

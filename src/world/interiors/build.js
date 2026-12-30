@@ -796,6 +796,7 @@ function folkPass(ib, { free, got, reach, nx, nz, g, b }) {
       if (best && !clerks.some((k) => k.desk === best[0])) { const e = behind(best[0], best[1], { desk: best[0] }); if (e) delete e.desk; }
     }
   }
+  for (const it of ib.items) if (it.work) { it.act = it.work; it.label = it.work === 'ink' ? 'Get a tattoo' : 'Have your hair done'; }
   folk.push(...clerks);
   for (const f of ib.folk) if (f.role !== 'clerk' && ok(f.x, f.z, got) && reach(f.x, f.z, 0.3, got) <= 0.2) folk.push(f);
   ib.folk = folk;

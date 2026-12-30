@@ -372,6 +372,9 @@ export class Audio {
       case 'cloth': B(1900, 0.5, 0.3, 0.07); B(900, 0.6, 0.35, 0.06, 'bandpass', 0.12); break;
       case 'zip': for (let i = 0; i < 9; i++) B(2300 + i * 190, 5, 0.035, 0.07, 'bandpass', i * 0.028); break;
       case 'hanger': T(2300, 2250, 0.12, 0.03, 'triangle'); T(3100, 3050, 0.1, 0.02, 'triangle', 0.09); B(1500, 0.6, 0.25, 0.05, 'bandpass', 0.08); break;
+      case 'scissors': for (let i = 0; i < 2; i++) { B(5200 + Math.random() * 900, 5, 0.022, 0.05, 'bandpass', i * 0.09); B(7600, 7, 0.03, 0.035, 'bandpass', i * 0.09 + 0.02); } break;
+      case 'clipper': T(118, 122, 0.55, 0.014, 'sawtooth'); T(236, 240, 0.55, 0.008, 'square'); B(3400, 1.2, 0.5, 0.018); break;
+      case 'needle': T(96, 99, 1.15, 0.016, 'sawtooth'); T(192, 197, 1.15, 0.008, 'square'); B(2600, 1.4, 1.1, 0.012); life = 2; break;
       case 'crane': T(300, 430, 1.3, 0.025, 'sawtooth'); B(250, 1, 0.12, 0.1, 'lowpass', 1.35); life = 3; break;
       case 'plate': T(1650, 1620, 0.22, 0.02, 'triangle'); B(1900, 2, 0.05, 0.1); B(420, 1, 0.08, 0.08, 'lowpass', 0.01); break;
       case 'pour': for (let i = 0; i < 12; i++) B(700 + i * 70, 3, 0.09, 0.03, 'bandpass', i * 0.085); T(2100, 2050, 0.12, 0.012, 'sine', 1.0); life = 2; break;

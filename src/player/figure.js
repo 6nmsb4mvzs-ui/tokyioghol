@@ -12,6 +12,10 @@ import { softEdges, NO_EDGE } from '../gfx/citylight.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
 import { AIR, BLOW } from '../gfx/air.js';
 import { outline, merge, OUTLINE } from '../wear/clear.js';
+import { inkUV, inkUniform } from '../wear/inkmap.js';
+import { underHair, skullOf } from '../wear/hair.js';
+import { DYE, dyeOf, ropeOf, cutOf } from '../wear/salon.js';
+import { paintPrint, REACH } from '../wear/prints.js';
 
 
 const bit = (z) => 1 << ZONE[z];
@@ -31,7 +35,7 @@ function part(m, z) {
   const at = new Int32Array(m.n).fill(-1), L = [], idx = [];
   for (let t = 0; t < m.idx.length; t += 3) if (m.part[m.idx[t]] === z) for (let q = 0; q < 3; q++) { const i = m.idx[t + q]; if (at[i] < 0) { at[i] = L.length; L.push(i); } idx.push(at[i]); }
   const pick = (a, w, T) => { const o = new T(L.length * w); for (let k = 0; k < L.length; k++) for (let x = 0; x < w; x++) o[k * w + x] = a[L[k] * w + x]; return o; };
-  return { n: L.length, idx, pos: pick(m.pos, 3, Float32Array), nor: pick(m.nor, 3, Float32Array), uv: pick(m.uv, 2, Float32Array), si: pick(m.si, 4, Uint8Array), sw: pick(m.sw, 4, Float32Array), ao: pick(m.ao, 1, Float32Array), part: pick(m.part, 1, Uint8Array), lo: pick(m.lo, 1, Float32Array), morph: m.morph && z === ZONE.head ? Object.fromEntries(Object.entries(m.morph).map(([k, a]) => [k, pick(a, 3, Float32Array)])) : null };
+  return { ink: m.ink && { uv: pick(m.ink.uv, 2, Float32Array) }, n: L.length, idx, pos: pick(m.pos, 3, Float32Array), nor: pick(m.nor, 3, Float32Array), uv: pick(m.uv, 2, Float32Array), si: pick(m.si, 4, Uint8Array), sw: pick(m.sw, 4, Float32Array), ao: pick(m.ao, 1, Float32Array), part: pick(m.part, 1, Uint8Array), lo: pick(m.lo, 1, Float32Array), morph: m.morph && z === ZONE.head ? Object.fromEntries(Object.entries(m.morph).map(([k, a]) => [k, pick(a, 3, Float32Array)])) : null };
 }
 // under: what a coat with sleeves covers at the sides down to this height is left out: when an arm
 // moves, the seam of the sleeve opens a little, and nothing light must stand behind it
@@ -44,6 +48,7 @@ export function geometry(m, mask = 0, only = -1, tuck = false, under = 0, nape =
     if (under) { let in1 = true; for (let k = 0; k < 3 && in1; k++) { const i = m.idx[t + k] * 3; in1 = (Math.abs(m.pos[i]) > 0.098 && m.pos[i + 1] > under && m.pos[i + 1] < 1.45) || (m.pos[i + 2] < -0.045 && m.pos[i + 1] > under && m.pos[i + 1] < nape); } if (in1) continue; }
     I.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
+  if (m.ink) g.setAttribute('inkUv', new THREE.BufferAttribute(m.ink.uv, 2));
   g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(m.si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(m.sw), 4));
   if (m.morph && !(mask & 1)) { g.morphAttributes.position = MORPHS.map((n) => new THREE.BufferAttribute(m.morph[n] || new Float32Array(m.n * 3), 3)); g.morphTargetsRelative = true; }
@@ -102,43 +107,87 @@ const EYE_MAP = `#ifdef USE_MAP
 // one kind of material for everything on the body, so the city compiles one program: cloth is
 // cut out by alpha and darker on its inside; the picture glows faintly at night. Where a picture
 // with metal in it (metalness 1) has an alpha round 0.8, it shines like polished metal.
-export function clothMaterial(o = {}) {
+// tattoos lie under the skin: a little of it shows through (wear/inkmap.js)
+const INK_MAP = /* glsl */`
+  #ifdef INKED
+    { vec2 ik = texture2D(uInk, vInk).rg; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.06 + vec3(0.004, 0.0055, 0.0085), ik.r * 0.93); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.83, 0.76, 0.7), ik.g * 0.74); }
+  #endif
+`;
+export function clothMaterial({ inkU, ...o } = {}) {
   const m = new THREE.MeshStandardMaterial({ map: GREY, normalMap: FLAT, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0, ...o });
-  m.normalScale.set(0.8, -0.8);
+  m.normalScale.set(0.8, -0.8); if (inkU) m.defines = { ...m.defines, INKED: 1 };
   m.onBeforeCompile = (s) => {
+    if (inkU) s.uniforms.uInk = inkU;
     s.uniforms.uSkin = m.userData.skin || (m.userData.skin = { value: 0 });
     // what is worn underneath counts as a little further away (metres): no shirt looks through a coat
     s.uniforms.uBack = m.userData.back || (m.userData.back = { value: 0 });
     s.uniforms.uEye = m.userData.eye || (m.userData.eye = { value: new THREE.Vector4(0, 0, 3, -5) }); s.uniforms.uPupil = m.userData.pupil || (m.userData.pupil = { value: 1 });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uBack;').replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - uBack, 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w; }');
-    s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin, uPupil; uniform vec4 uEye; float skK = 0.0, eyeK = 0.0, eyeUp = 9.0, eyeLow = 9.0; vec2 eyeP = vec2(0.0); vec3 eyeT = vec3(0.0), eyeB = vec3(0.0);').replace('#include <map_fragment>', '#include <map_fragment>\n' + EYE_MAP), 'skK')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uBack;\n#ifdef INKED\n attribute vec2 inkUv; varying vec2 vInk;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef INKED\n vInk = inkUv;\n#endif').replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - uBack, 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w; }');
+    s.fragmentShader = skinLight(s.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uSkin, uPupil; uniform vec4 uEye; float skK = 0.0, eyeK = 0.0, eyeUp = 9.0, eyeLow = 9.0; vec2 eyeP = vec2(0.0); vec3 eyeT = vec3(0.0), eyeB = vec3(0.0);\n#ifdef INKED\n uniform sampler2D uInk; varying vec2 vInk;\n#endif').replace('#include <map_fragment>', '#include <map_fragment>\n' + INK_MAP + EYE_MAP), 'skK')
       .replace('#include <color_fragment>', '#ifdef USE_COLOR\n skK = min(uSkin, 1.0) * (1.0 - eyeK);\n diffuseColor.rgb *= mix(vColor.rgb, pow(vColor.rgb, vec3(0.72, 1.0, 1.08)), skK);\n#endif\n if (!gl_FrontFacing) diffuseColor.rgb *= 0.68;')
       .replace('#include <metalnessmap_fragment>', 'float mK = metalness * smoothstep(0.62, 0.72, diffuseColor.a) * (1.0 - smoothstep(0.86, 0.94, diffuseColor.a)); float metalnessFactor = 0.5 * mK; roughnessFactor = mix(mix(roughnessFactor, 0.3, mK), 0.16, eyeK);')
       .replace('#include <lights_fragment_end>', EYE_SHINE).replace('#include <opaque_fragment>', NO_EDGE)
       .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
-  m.customProgramCacheKey = () => 'cloth';
+  m.customProgramCacheKey = () => (inkU ? 'cloth2' : 'cloth');
   return m;
 }
 
+// The colours of hair. The picture says how light a strand is (red) and which strands are a little
+// lighter than the rest (green); the colours come on top here. DYED (the player): up to three colours,
+// where a lock has which one (attribute dye: second, third, metres and share down the lock; salon.js),
+// rings across the strands, tips, roots, drawings on short hair; and plaits and twists (rope)
+const HAIR_MAP = /* glsl */`
+  vec4 hS = texture2D(map, vMapUv); vec3 hC = uHair[0]; float hL = hS.r * 1.75, hG = hS.g;
+  #ifdef DYED
+    float rT = floor(vRope * 0.5), rA = vRope - rT * 2.0;
+    if (rT > 0.5) {
+      float q, sh; hS.a = 1.0;
+      if (rT < 1.5) { q = fract(rA * 2.0 + vDye.z * 105.0); sh = smoothstep(0.0, 0.24, q) * smoothstep(1.0, 0.66, q); }
+      else if (rT < 2.5) { float v = abs(fract(rA * 2.0) * 2.0 - 1.0); q = fract(vDye.z * 78.0 + v * 0.62); sh = smoothstep(0.0, 0.2, q) * smoothstep(1.0, 0.6, q) * mix(0.72, 1.0, smoothstep(0.0, 0.16, min(v, 1.0 - v))); }
+      else { vec2 h2 = vec2(rA * 9.0, vDye.z * 150.0), h0 = floor(h2), h1 = fract(h2); h1 = h1 * h1 * (3.0 - 2.0 * h1); vec4 hh = fract(sin(vec4(dot(h0, vec2(12.9, 78.2)), dot(h0 + vec2(1.0, 0.0), vec2(12.9, 78.2)), dot(h0 + vec2(0.0, 1.0), vec2(12.9, 78.2)), dot(h0 + 1.0, vec2(12.9, 78.2)))) * 437.58); q = 0.5; sh = 0.35 + 0.75 * mix(mix(hh.x, hh.y, h1.x), mix(hh.z, hh.w, h1.x), h1.y); }
+      float st = sin(rA * 150.0 + q * 9.0) * clamp(1.2 - 26.0 * fwidth(rA), 0.0, 1.0); hL = 0.88 * mix(0.3, 1.0, sh) * (1.0 + 0.16 * st); hG = 0.18 * sh; hTilt = (q - 0.45) * (rT < 2.5 ? 0.9 : 0.0);
+    }
+    float hk = hS.r - 0.4, k2 = vDye.x, k3 = max(0.0, vDye.y);
+    if (uRing.x > 0.0) { float ry = (uRing.z > 8.0 ? vDye.z : uRing.z - vRest.y) / uRing.x + 0.09 * hk; k2 *= smoothstep(0.0, 0.055, fract(ry)) * (1.0 - smoothstep(uRing.y, uRing.y + 0.055, fract(ry))) * step(0.0, ry); }
+    if (uTips.x < 1.5) k2 = max(k2, smoothstep(uTips.x - uTips.y, uTips.x + uTips.y, vDye.w + 0.32 * hk));
+    if (uTips.z < 1.5) k3 = max(k3, smoothstep(uTips.z - uTips.w, uTips.z + uTips.w, vDye.w + 0.32 * hk));
+    if (uRoot.x > 0.0) k2 = max(k2, 1.0 - smoothstep(uRoot.x - uRoot.y * 0.5, uRoot.x + uRoot.y, vDye.z + 0.014 * hk));
+    if (uRoot.z > 0.0) { vec3 hd = normalize(vRest - vec3(0.0, 1.64, -0.012)); vec2 hp = hd.xz / max(0.02, length(hd.xz)) * acos(clamp(hd.y, -1.0, 1.0)) / ${(REACH * 2).toFixed(3)} + 0.5; vec2 pr = texture2D(uPrint, vec2(hp.x, hp.y) + hk * 0.004).rg; k2 = max(k2, smoothstep(0.35, 0.65, pr.r)); k3 = max(k3, smoothstep(0.35, 0.65, pr.g)); }
+    hC = mix(mix(mix(hC, uHair[1], k2), uHair[2], k3), vec3(0.17, 0.12, 0.1), max(0.0, -vDye.y)); hC = min(hC * mix(1.0, 1.32, hG), vec3(1.0));
+  #else
+    hC = mix(hC, uHair[1], hG);
+  #endif
+  hC = min(vec3(1.0), hL * hC + 0.0275); diffuseColor *= vec4(mix(hC / 12.92, pow((hC + 0.055) / 1.055, vec3(2.4)), step(0.04045, hC)), hS.a);`;
+const HAIR_PARS = /* glsl */`uniform vec3 uHair[3];
+#ifdef DYED
+  uniform vec4 uRing, uTips, uRoot; uniform sampler2D uPrint; varying vec4 vDye; varying vec3 vRest; varying float vRope; float hTilt = 0.0;
+#endif`;
+// one picture of strands for everybody
+let strands = null;
+const strandPic = () => strands || (strands = paint({ t: 'hair', S: 1024 }, 2).then((r) => tex(r.data, r.S, false)));
+const prints = new Map(), printOf = (n) => { let t = prints.get(n); if (!t) { t = new THREE.CanvasTexture(paintPrint(n, 1024)); t.flipY = false; t.anisotropy = 4; prints.set(n, t); if (prints.size > 4) { const k = prints.keys().next().value; prints.get(k).dispose(); prints.delete(k); } } return t; };
+const rgb = (c, v) => { const h = new THREE.Color(c).getHex(); return v.set((h >> 16) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255); };
+export const hairUniforms = () => ({ uHair: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uRing: { value: new THREE.Vector4() }, uTips: { value: new THREE.Vector4(9, 0, 9, 0) }, uRoot: { value: new THREE.Vector4() }, uPrint: { value: FLAT } });
 // hair: thin cards cut out softly, the same light on both sides, a shine that runs across the strands
 // soft: a second drawing over the first one with only the thin edges and tips, half see-through
-export function hairMaterial(soft) {
-  const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, ...(soft ? { alphaTest: 0.03, transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: 0.5 }), roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 }); if (!soft) softEdges(m);
+export function hairMaterial(soft, U, dyed) {
+  const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, ...(soft ? { alphaTest: 0.03, transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: 0.5 }), roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 }); if (!soft) softEdges(m); if (dyed) m.defines = { ...m.defines, DYED: 1 };
   m.userData.air = { value: new THREE.Vector4() };
   m.onBeforeCompile = (s) => {
-    s.uniforms.uAirIn = m.userData.air;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform vec4 uAirIn;\n' + BLOW).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_COLOR\n transformed += hairBlow(color.b, normalize(objectNormal), uAirIn.xyz, uAirIn.w);\n#endif');
-    s.fragmentShader = hairLight(s.fragmentShader, '1.0')
-      .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.rgb *= vColor.r;')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); { vec3 hv = normalize(vViewPosition); normal = normalize(normal + hv * max(0.0, 0.3 - dot(normal, hv))); } hairT = strandDir(normal); hairC = diffuseColor.rgb;')
+    s.uniforms.uAirIn = m.userData.air; Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform vec4 uAirIn;\n#ifdef DYED\n attribute vec4 dye; attribute float rope; varying vec4 vDye; varying vec3 vRest; varying float vRope;\n#endif\n' + BLOW).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef DYED\n vDye = dye; vRest = position; vRope = rope;\n#endif').replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_COLOR\n transformed += hairBlow(color.b, normalize(objectNormal), uAirIn.xyz, uAirIn.w);\n#endif');
+    s.fragmentShader = hairLight(s.fragmentShader, '1.0').replace('#include <common>', '#include <common>\n' + HAIR_PARS).replace('#include <map_fragment>', HAIR_MAP)
+      .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.a *= min(1.0, vColor.g * 3.5); diffuseColor.rgb *= vColor.r;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); { vec3 hv = normalize(vViewPosition); normal = normalize(normal + hv * max(0.0, 0.3 - dot(normal, hv))); } hairT = strandDir(normal);\n#ifdef DYED\n normal = normalize(normal + hairT * hTilt);\n#endif\n hairC = diffuseColor.rgb;')
       .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
-  m.customProgramCacheKey = () => 'hair';
+  m.customProgramCacheKey = () => (dyed ? 'hair2' : 'hair');
   return m;
 }
 export class Figure {
-  // o: { sex, q, face, skin (options of paintSkin), hair: [style, colour], hood: bool, S }
+  // o: { sex, q, face, skin (options of paintSkin), hair: [style, colour, colour of the lighter strands],
+  // hood: bool, S, dyed: the hair can be changed (setHair) }
   // the way the eyes look: x, y -1 .. 1, near: how far they turn towards each other; w: the movements
   // of the face, which say where the lids are
   turnEyes(x, y, near = 0, w = null) {
@@ -148,14 +197,16 @@ export class Figure {
   constructor(group, skeleton, o) {
     this.g = group; this.sk = skeleton; this.o = o; this.q = o.q ?? 1; this.S = o.S || 1024;
     this.wear = {}; this.meshes = []; this.near = []; this.pics = new Map(); this.jobs = 0; this.glow = 0; this.fp = false; this.lift = 0; this.tris = 0;
-    this.body = buildBody(o.sex, this.q, (a, b) => [a, b], o.face); this.B = Object.fromEntries(skeleton.bones.map((b) => [b.name, b])); this.life = new Life(this); this.swing = new Swing(this);
-    this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide }), hand: clothMaterial({ roughness: 0.58, side: THREE.FrontSide }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide }), hair: hairMaterial(), soft: hairMaterial(1) };
+    this.body = buildBody(o.sex, this.q, (a, b) => [a, b], o.face); if (o.dyed) { underHair(o.sex, this.body.pos, 0.008); this.dyed = { skull: skullOf(this.body) }; } this.B = Object.fromEntries(skeleton.bones.map((b) => [b.name, b])); this.life = new Life(this); this.swing = new Swing(this);
+    const ik = o.inked ? { inkU: (this.inkU = inkUniform()) } : {}; if (o.inked) this.body.ink = inkUV(this.body);
+    this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide, ...ik }), hand: clothMaterial({ roughness: 0.58, side: THREE.FrontSide, ...ik }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide, ...ik }), hair: null, soft: null };
+    this.hairU = hairUniforms(); this.mats.hair = hairMaterial(0, this.hairU, !!o.dyed); this.mats.soft = hairMaterial(1, this.hairU, !!o.dyed);
     for (const k of ['skin', 'hand', 'head']) this.mats[k].userData.skin = { value: k === 'head' ? 2 : 1 };
     this.mats.head.userData.eye = { value: new THREE.Vector4(0, 0, 3, -5) }; this.mats.head.userData.pupil = { value: 1 }; this.lids = lidsOf(o.face);
 
     // the eyeballs turn round their own middles, which lie somewhere else in every face
     { const H = headOf(o.face), HB = BONE_DEF.find((b) => b[0] === 'head'); for (const [n, i, s] of [['eyeR', 0, 1], ['eyeL', 1, -1]]) { const b = this.B[n], c = H.ball[i].C, x = (s * c[0]) / 1000, y = c[1] / 1000 + 1.6, z = c[2] / 1000; b.position.set(x - HB[2], y - HB[3], z - HB[4]); b.updateMatrix(); skeleton.boneInverses[skeleton.bones.indexOf(b)].makeTranslation(-x, -y, -z); } }
-    const put = (m, r) => { m.map = m.emissiveMap = tex(r.data, r.S, true); if (r.nrm) { m.normalMap = tex(r.nrm, r.S, false); m.normalScale.set(0.6, -0.6); } m.needsUpdate = true; };
+    const put = this.put = (m, r) => { m.map = m.emissiveMap = tex(r.data, r.S, true); if (r.nrm) { m.normalMap = tex(r.nrm, r.S, false); m.normalScale.set(0.6, -0.6); } m.needsUpdate = true; };
     this.ready = Promise.all([
       this.job({ t: 'face', f: this.paintOf(o.face), S: 1024 }).then((r) => { put(this.mats.head, r); this.open = this.mats.head.map; }),
       this.job({ t: 'hand', sex: o.sex, S: 1024, o: { tint: o.face.tint, age: o.face.age, ...o.skin } }).then((r) => put(this.mats.hand, r)),
@@ -164,14 +215,36 @@ export class Figure {
     ]);
   }
   // the face with the shade of this person's hair on the scalp
-  paintOf(f) { const c = this.o.hair[1]; return { ...f, scalp: f.scalp ?? (typeof c === 'string' && this.o.hair[0] !== 'buzz' && this.o.hair[0] !== 'recede' ? c.replace('#', '') : '') }; }
-  // the painter gives strand brightness and a mask for a second colour: mixed with the colours here
+  paintOf(f) {
+    const [cut, c] = this.o.hair, C = cutOf(cut) || {}, scalp = f.scalp ?? (typeof c === 'string' && cut !== 'buzz' && cut !== 'recede' ? c.replace('#', '') : '');
+    return { ...f, scalp: scalp && C.strip ? '2b1e1a' : scalp, ...(C.skin ? { scalpFade: C.skin } : null), ...(C.bare || C.strip ? { scalpK: C.strip ? 0.42 : 0.3 } : null) };
+  }
   hairPic() {
-    const o = this.o; return this.job({ t: 'hair', S: 1024 }).then((r) => {
-      const d = r.data, c1 = new THREE.Color(o.hair[1]), c2 = new THREE.Color(o.hair[2] || o.hair[1]), srgb = (c) => { const h = c.getHex(); return [h >> 16, (h >> 8) & 255, h & 255].map((v) => v / 255); }, q1 = srgb(c1), q2 = srgb(c2), two = o.hair[2] ? 1 : 0;
-      for (let i = 0; i < d.length; i += 4) { const L = d[i] * 1.75, s = (d[i + 1] / 255) * two; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, L * lerp(q1[j], q2[j], s) + 7); }
-      const T = tex(d, r.S, true); for (const m of [this.mats.hair, this.mats.soft]) { m.map = m.emissiveMap = T; m.needsUpdate = true; }
-    });
+    this.hairCols(); return strandPic().then((T) => { for (const m of [this.mats.hair, this.mats.soft]) { m.map = m.emissiveMap = T; m.needsUpdate = true; } });
+  }
+  hairCols() { const U = this.hairU, h = this.o.hair, V = U.uHair.value; if (this.o.dyed) this.dyeInto(U, this.o.dye, this.o.cols || [h[1]]); else { rgb(h[1], V[0]); rgb(h[2] || h[1], V[1]); } }
+  dyeInto(U, dye, c) {
+    const D = DYE[dye] || DYE.plain; for (let i = 0; i < 3; i++) rgb(c[i] || c[0], U.uHair.value[i]);
+    U.uRing.value.set(...(D.rings || [0, 0, 0]), 0); U.uTips.value.set(...(D.tips || [9, 0]), ...(D.tips3 || [9, 0])); U.uRoot.value.set(...(D.root || [0, 0]), D.print ? 1 : 0, 0); if (D.print) U.uPrint.value = printOf(D.print);
+  }
+  // another cut or colour: { cut, dye, cols: [#, #, #] }. Resolves when the skin of the head has its shade
+  setHair(h) {
+    const o = this.o, was = this.paintKey(); o.hair = [h.cut, h.cols[0]]; o.dye = h.dye || 'plain'; o.cols = h.cols; this.hairCols();
+    if (this.hairM && (this.hairM.cut !== h.cut || this.hairM.dye !== o.dye)) { if (this.hairM.cut !== h.cut) this.hairM = null; for (const m of this.meshes.filter((q) => q.userData.hair)) { this.g.remove(m); if (m.material !== this.mats.soft && m.userData.own !== this.mats.soft) m.geometry.dispose(); this.meshes.splice(this.meshes.indexOf(m), 1); } this.putHair(); this.view(this.fp); }
+    const key = this.paintKey(); if (key === was) return Promise.resolve(); const n = (this.faceN = (this.faceN || 0) + 1);
+    return this.job({ t: 'face', f: this.paintOf(o.face), S: 1024 }).then((r) => { if (n !== this.faceN) return; const m = this.mats.head, old = m.map; m.map = m.emissiveMap = tex(r.data, r.S, true); if (r.nrm) { const q = m.normalMap; m.normalMap = tex(r.nrm, r.S, false); if (q && q !== FLAT) q.dispose(); } if (this.open === old) this.open = m.map; if (old && old !== GREY) old.dispose(); });
+  }
+  // the tattoos painted into the skin itself, on or off (those of the salon are another picture: inkU)
+  oldInk(on) {
+    const o = this.o, k = o.skin; if (!!on === !this.bare) return Promise.resolve(); this.bare = !on; const q = on ? k : { ...k, ink: [], handInk: [] }, one = (mat, r) => { const a = mat.map, b = mat.normalMap; this.put(mat, r); for (const t of [a, b]) if (t && t !== GREY && t !== FLAT) t.dispose(); }, n = (this.inkN = (this.inkN || 0) + 1);
+    return Promise.all([this.job({ t: 'hand', sex: o.sex, S: 1024, o: { tint: o.face.tint, age: o.face.age, ...q } }).then((r) => n === this.inkN && one(this.mats.hand, r)), this.job({ t: 'skin', sex: o.sex, S: 1024, o: { tint: o.face.tint, ...q } }).then((r) => n === this.inkN && one(this.mats.skin, r))]);
+  }
+  paintKey() { const p = this.paintOf(this.o.face); return [p.scalp, p.scalpFade, p.scalpK].join(); }
+  putHair() {
+    const { sex } = this.o, q = this.q, up = this.hoodUp, flat = !!this.wear.hat || up, dyed = !!this.o.dyed; if (!this.hairM || this.hairFlat !== flat) { const K = this.hairs, k0 = this.o.hair[0] + (flat ? '|f' : ''); this.hairFlat = flat; useFace(this.o.face); useYoung(this.o.face.child); this.hairM = (K && K.get(k0)) || buildHair(this.o.hair[0], sex, q, flat, dyed && this.dyed); if (K) K.set(k0, this.hairM); useFace(null); useYoung(0); } this.hairM.cut = this.o.hair[0]; this.hairM.dye = this.o.dye;
+    const g = geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0); if (dyed) { g.setAttribute('dye', new THREE.BufferAttribute(dyeOf(this.hairM, this.o.dye), 4)); g.setAttribute('rope', new THREE.BufferAttribute(ropeOf(this.hairM), 1)); }
+    const M = this.add(g, this.mats.hair, 'head'), skin = this.hairM.skinIdx || 0; M.userData.hair = true; if (dyed && !up && !this.wear.hat && skin && skin < g.index.count) { M.onBeforeShadow = () => g.setDrawRange(skin, Infinity); M.onAfterShadow = () => g.setDrawRange(0, Infinity); } else if (dyed && skin >= g.index.count) M.castShadow = false;
+     if (q === 1) { const m = this.add(g, this.mats.soft, 'head'); m.castShadow = false; m.renderOrder = 1; m.userData.hair = true; }
   }
   job(j) { this.jobs++; return paint(j, 2).finally(() => { this.jobs--; }); }
   // outfit: { slot: item }; keeps the pictures of the last few pieces
@@ -207,9 +280,7 @@ export class Figure {
     this.add(geometry(this.body, hide | bit('head') | bit('hand'), -1, !!(this.wear.top || this.wear.outer)), this.mats.skin, 'skin');
     if (!(hide & bit('hand'))) this.add(geometry(this.body, 0, ZONE.hand), this.mats.hand, 'skin');
     this.headM = this.add(geometry(this.body, 0, ZONE.head), this.mats.head, 'head');
-    const flat = !!this.wear.hat || up; if (!this.hairM || this.hairFlat !== flat) { this.hairM = buildHair(this.o.hair[0], sex, q, flat); this.hairFlat = flat; }
-    this.add(geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0), this.mats.hair, 'head');
-    if (q === 1) { const m = this.add(this.meshes[this.meshes.length - 1].geometry, this.mats.soft, 'head'); m.castShadow = false; m.renderOrder = 1; }
+    this.putHair(); useFace(this.o.face); useYoung(this.o.face.child);
     const jobs = [], coat = L.find((l) => l.slot === 'outer' && l.tier > 0 && l.m.over & bit('arm1'));
     // (the collar of a coat lies over the one of the shirt)
     let nape = 1.428; if (coat) { const P = coat.m.pos, Z = coat.m.part, X = ZONE.extra; for (let k = 0; k < Z.length; k++) if (Z[k] === X && P[k * 3 + 2] < -0.105 && P[k * 3 + 1] > 1.44 && P[k * 3 + 1] < 1.5) { nape = 1.48; break; } }

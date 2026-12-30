@@ -212,13 +212,15 @@ const MM = (C) => ({
   ...(isWork(C) ? WM : { bikesm: WM.bikesm }),
 });
 
+// what one can have done at the desk (shop/salon.js, shop/studio.js)
+export const WORK = { hairsalon: 'hair', barber: 'hair', tattoo: 'ink' };
 // the desk by the door: the till, a bell, a plant in a pot
 export function desk(ib, C) {
   const { r } = geo(ib), c = C.c, w0 = ib.r.x1 - ib.r.x0 > 5.5 ? 1.8 : 1.3; for (const s of [C.far, C.near]) for (const w of [w0, 1.1]) for (let t = r.z1 - 0.95 - w / 2; t > r.z1 - 4.0; t -= 0.15) {
-    if (!freeR(ib, wallRect(ib, s, t, w, 1.95)) || overWindow(ib, s, t - w / 2, t + w / 2)) continue; const [x, z, a] = wallAt(ib, s, t, 0.72); const h = S.counterBar(ib, x, z, a, w, { ...cOpt(C, 1.0), d: 0.5, glow: c.glow }); const p = ib.at(x, z, a); tillOn(ib, C, -0.05, h, 0.2); S.menuCard(ib, w / 2 - 0.2, h, 0.2, '#f4f0e6'); p.item(0, h + 0.1, 0.95, { label: c.dl || 'Reception', text: say(ib, C), r: 1.2 }); p.end(); ib.take(...wallRect(ib, s, t, w, 1.3)); C.deskAt = [x, z]; C.barAt = [x, z, a, w];
+    if (!freeR(ib, wallRect(ib, s, t, w, 1.95)) || overWindow(ib, s, t - w / 2, t + w / 2)) continue; const [x, z, a] = wallAt(ib, s, t, 0.72); const h = S.counterBar(ib, x, z, a, w, { ...cOpt(C, 1.0), d: 0.5, glow: c.glow }); const p = ib.at(x, z, a); tillOn(ib, C, -0.05, h, 0.2); S.menuCard(ib, w / 2 - 0.2, h, 0.2, '#f4f0e6'); p.item(0, h + 0.1, 0.95, { label: c.dl || 'Reception', text: say(ib, C), r: 1.2, work: WORK[ib.v.theme.id] }); p.end(); ib.take(...wallRect(ib, s, t, w, 1.3)); C.deskAt = [x, z]; C.barAt = [x, z, a, w];
     if (!overWindow(ib, s, t - 0.6, t + 0.6)) { const q = wallAt(ib, s, t, 0); nameOn(ib, C, q[0], q[1], a, Math.min(1.7, w + 0.2), false); C.named = 1; } FN.stool(ib, ...pt(x, z, a, 0.1, -0.36), 0, 0.6, '#8a8c90', C.seat, 'round'); return true;
   }
-  const g = geo(ib); ib.item(g.cx, r.y0 + 1.2, r.z1 - 1.6, { label: c.dl || 'Reception', text: say(ib, C), r: 1.3 }); return false;
+  const g = geo(ib); ib.item(g.cx, r.y0 + 1.2, r.z1 - 1.6, { label: c.dl || 'Reception', text: say(ib, C), r: 1.3, work: WORK[ib.v.theme.id] }); return false;
 }
 export const say = (ib, C) => (C.brand && C.t.say ? C.t.say : pick(ib, C.c.txt || ['Nobody at the desk. A bell, a card: "Back in five minutes."']));
 
@@ -250,7 +252,7 @@ export function* tradeFill(ib) {
   // by the door: somewhere to wait, what one sees first
   if (c.door) yield* S.alongWalls(ib, C, UU, L1(c.door), [C.near], { first: true, z0: r.z1 - Math.min(4.2, D * 0.42), front: 0.8, free: 0.6 }); if (w > 6) yield* S.alongWalls(ib, C, UU, L1(c.door).filter((q) => ['waits', 'chairs', 'kids'].includes(q)), ['f'], { first: true, free: 0.6 }); if (c.vend && w > 3.8) onWall(ib, [C.far, C.near], 1.0, 1.4, (x, z, a) => { P.vendingIn(ib, x, z, a); }, { front: 0.7 }); if (c.change) onWall(ib, [C.far, C.near], 0.9, 0.9, (x, z, a) => { UU.changer.f(ib, x, z, a, C); }, { front: 0.9 }); yield;
   if (c.early) yield* mids(); if (c.hall !== 'counter') yield* S.alongWalls(ib, C, UU, L1(c.back), ['b'], { first: true, free: 0.6 }); yield;
-  const WL = [...(c.thin && w < 6.6 ? L1(c.thin) : []), ...L1(c.walls)].filter((e) => UU[e].d <= w - 2.1), deep = isWork(C) ? WL.filter((e) => UU[e].d * 2 + 1.1 > w) : []; if (deep.length) yield* S.alongWalls(ib, C, UU, deep, [C.near], { first: true, front: 0.9, free: 0.62, z0: C.z0 });
+  const WL = [...(c.thin && w < 6.6 ? L1(c.thin) : []), ...L1(c.walls)].filter((e) => UU[e].d <= w - (e === 'station' ? 1.86 : 2.1)), deep = isWork(C) ? WL.filter((e) => UU[e].d * 2 + 1.1 > w) : []; if (deep.length) yield* S.alongWalls(ib, C, UU, deep, [C.near], { first: true, front: 0.9, free: 0.62, z0: C.z0 });
   yield* S.alongWalls(ib, C, UU, WL.filter((e) => !deep.includes(e)), w < 3.7 ? [C.near] : [C.near, C.far], { first: true, front: 0.9, free: 0.62, z0: C.z0 }); yield;
   if (!c.early) yield* mids(); yield;
   if (feats.includes('neon')) onWall(ib, ['b', C.near, C.far], 1.6, 0.0, (x, z, a) => neonAt(ib, x, z, a, C, pick(ib, c.neon || ['OPEN']), c.neonCol || '#ff5a6a', pick(ib, ['script', 'round', 'geobold'])), { front: 1.4 });

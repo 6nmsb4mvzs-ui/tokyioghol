@@ -129,7 +129,7 @@ export function paintFace(f, S) {
   for (let i = 0; i < (fine ? 130 : 0); i++) { const u = R() * 2 - 1, x = u * LIP.w * 0.92, t = R() < 0.42, y0 = LIP.line(x), y1 = t ? LIP.up(x) : LIP.low(x), a = y0 + (y1 - y0) * (0.04 + 0.2 * R()), b = y0 + (y1 - y0) * (0.35 + 0.5 * R()), x2 = x * (1 + 0.07 * R()); for (const g of [c, h]) { g.strokeStyle = g === c ? (i % 3 ? css(mixc(lc, [104, 40, 40], 0.6), 0.04 + 0.07 * R()) : css(mixc(lc, [255, 224, 208], 0.6), 0.05 + 0.08 * R())) : `rgba(0,0,0,${0.07 + 0.12 * R()})`; g.lineWidth = (0.22 + 0.16 * R()) * ppx; curve(g, [[x, a], [(x + x2) / 2 + (R() - 0.5) * 0.7, (a + b) / 2], [x2, b]]); g.stroke(); } }
 
   // ---- the scalp under the hair: its shade runs out over the hairline
-  if (f.scalp) { const sc = mixc(rgb(f.scalp), [26, 20, 20], 0.35), nA = 60; for (let k = 0; k < 8; k++) for (const g of [c, m]) { g.fillStyle = g === c ? css(sc, 0.2) : 'rgba(0,0,0,.18)'; g.beginPath(); g.moveTo(0, 0); for (let i = 0; i <= nA; i++) { const a = -Math.PI + (i / nA) * TAU, q = skullUV(a, LINE(a) + 0.001 + k * 0.0016 + 0.0012 * Math.sin(i * 2.7 + k * 1.9)); g.lineTo(q[0] * S, q[1] * S); } g.lineTo(S, 0); g.closePath(); g.fill(); } }
+  if (f.scalp) { const sc = mixc(rgb(f.scalp), [26, 20, 20], 0.35), nA = 60, F = f.scalpFade, n = F ? 26 : 8, K = f.scalpK ?? 1; for (let k = 0; k < n; k++) for (const g of [c, m]) { g.fillStyle = g === c ? css(sc, (F ? 0.068 : 0.2) * K) : `rgba(0,0,0,${(F ? 0.06 : 0.18) * K})`; g.beginPath(); g.moveTo(0, 0); for (let i = 0; i <= nA; i++) { const a = -Math.PI + (i / nA) * TAU, q = skullUV(a, (F ? Math.max(LINE(a) + 0.001, lerp(F[0], F[1], k / (n - 1)) - 0.012 * sstep(1.9, 2.6, Math.abs(a))) : LINE(a) + 0.001 + k * 0.0016) + 0.0012 * Math.sin(i * 2.7 + k * 1.9)); g.lineTo(q[0] * S, q[1] * S); } g.lineTo(S, 0); g.closePath(); g.fill(); } }
 
   // ---- piercings, small tattoos, freckles
   const ball = (x, y, r) => { const p = U(x, y), q = r * ppx; for (const g of [c, m]) { if (g === c) { softG(c, x, y - 0.7, r * 2, r * 2, deep, 0.5); const G = c.createRadialGradient(p[0] - q * 0.4, p[1] - q * 0.4, 0, p[0], p[1], q); G.addColorStop(0, '#fff'); G.addColorStop(0.5, '#b4b7bf'); G.addColorStop(1, '#3a3b42'); c.fillStyle = G; } else m.fillStyle = '#000'; g.beginPath(); g.arc(p[0], p[1], q, 0, TAU); g.fill(); } };
@@ -244,7 +244,7 @@ export function paintSkin(sex, S, o = {}) {
   soft(0.0, ay(1.105), 0.03, 0.02, warm, 0.45); soft(0.25, ay(1.105), 0.03, 0.02, warm, 0.45); soft(0.125, ay(1.1), 0.03, 0.012, sh, 0.25);
   handPaint(c, m, 0.25 * S, 0.5 * S, 0.25 * S, sex, o, false);
   // plain underwear: short trunks, and a plain vest
-  const under = (col) => { for (const g of [c, m]) { g.fillStyle = g === c ? css(col) : '#000'; g.fillRect(0.5 * S, 0, 0.5 * S, ly(0.74) * S); g.fillRect(0, ty(0.99) * S, 0.5 * S, 0.5 * S - ty(0.99) * S); if (sex) g.fillRect(0, ty(1.375) * S, 0.5 * S, (ty(1.02) - ty(1.375)) * S); } };
+  const under = (col) => { for (const g of [c, m]) { g.fillStyle = g === c ? css(col) : '#000'; g.fillRect(0.5 * S, ly(0.99) * S, 0.5 * S, (ly(0.74) - ly(0.99)) * S); g.fillRect(0, ty(0.99) * S, 0.5 * S, 0.5 * S - ty(0.99) * S); if (sex) g.fillRect(0, ty(1.375) * S, 0.5 * S, (ty(1.02) - ty(1.375)) * S); } };
   under(o.under ? rgb(o.under) : [58, 58, 64]);
   // tattoos: [motif, region x, y, size, rotation]
   // (they are under the skin: it shows through a little, and light lines are skin that was left free)

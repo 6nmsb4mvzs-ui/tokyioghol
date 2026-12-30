@@ -6,6 +6,8 @@ import { Walk } from './walk.js';
 import { SceneCam } from './camera.js';
 import { Order } from './order.js';
 import { GuestTables } from './guests.js';
+import { Salon } from './salon.js';
+import { Studio } from './studio.js';
 import { money, nameOf, BAG_MAX } from './wardrobe.js';
 import { second, period } from './stock.js';
 import { tag } from './resell.js';
@@ -16,7 +18,7 @@ const T_PAY = 1.15, T_SLIDE = 1.75, T_TAKE = 2.75, T_BAG = 3.75, T_END = 4.4;
 
 export class Checkout {
   constructor(game) {
-    this.g = game; this.on = null; this.cam = new SceneCam(game); this.order = new Order(this); this.guests = new GuestTables(this.order);
+    this.g = game; this.on = null; this.cam = new SceneCam(game); this.order = new Order(this); this.salon = new Salon(this); this.studio = new Studio(this); this.guests = new GuestTables(this.order);
     // the paper bag, and the card held to the reader
     const box = (w, h, d, c) => { const g = new THREE.BoxGeometry(w, h, d); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); const m = clothMaterial({ map: null, normalMap: null, emissiveMap: null }); m.color.set(c); const o = new THREE.Mesh(g, m); o.castShadow = true; return o; };
     const bag = this.bag = new THREE.Group(), body = box(0.24, 0.28, 0.1, '#efe6d6'); body.position.y = 0.14; bag.add(body); this.body = body;
@@ -25,7 +27,7 @@ export class Checkout {
     this.card = box(0.054, 0.0015, 0.085, '#26324a'); this.card.visible = false; game.scene.add(this.card);
   }
   // the clothes' till, or a counter where one orders
-  get active() { return !!this.on || !!this.order.on; }
+  get active() { return !!this.on || !!this.order.on || !!this.salon.on || !!this.studio.on; }
   // the materials of the rooms (for what stands on their tables)
   get mats() { const M = this.g.interiors.mats; return this._m || (this._m = { int: M.int, glass: M.glass }); }
   // hands free, off the seat; why not, or null
@@ -70,6 +72,7 @@ export class Checkout {
     if (this.active) {
       // (one may skip a scene, once it is paid for)
       const skip = g.hud.open === null && (inp.justPressed.has('KeyE') || inp.justPressed.has('Space') || inp.justPressed.has('Enter')); inp.keys.clear(); inp.justPressed.clear(); inp.takeLook(0); inp.zoom = 0; inp.frozen = true;
+      if (this.studio.on) { this.studio.update(dt, skip); return; } if (this.salon.on) { this.salon.update(dt, skip); return; }
       if (S) this.clothes(S, dt); else { const O = this.order.on; if (O.ph === 'walk') this.follow(O, dt); this.order.update(dt, skip); return; }
     }
     this.order.update(dt, false);
@@ -95,7 +98,7 @@ export class Checkout {
   }
   end() { this.on = null; this.over(); }
   // after everybody's pose is set
-  present() { this.order.present(); }
+  present() { this.order.present(); if (this.salon.on) this.salon.bag(true); }
 }
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3();
 const tint = (h) => { const c = new THREE.Color(h); return c.r + c.g + c.b < 0.04 ? '#26252a' : h; };

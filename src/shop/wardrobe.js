@@ -6,6 +6,8 @@
 import { BYID, OWN, GIFTS, OUTFIT0, CUTS } from '../wear/index.js';
 import { BYFOOD } from './menu.js';
 import { paidAtStart } from './resell.js';
+import { readHair, HAIR0 } from './styles.js';
+import { readInk } from './inks.js';
 
 export const BAG_MAX = 3, START_MONEY = 1000;
 const KEY = 'tokyo.wear', MINE = new Map([...OWN, ...GIFTS].map((o) => [o.id, { ...o, slot: CUTS[o.sh].slot, rail: CUTS[o.sh].rail }]));
@@ -21,6 +23,7 @@ export class Wardrobe {
   constructor() {
     this.money = START_MONEY; this.owned = ['own-band', 'own-cords']; this.bag = []; this.worn = { ...OUTFIT0 };
     this.paid = {}; this.sale = []; this.sold = {}; this.hist = []; this.gone = []; this.got = {};   // (what was paid, what is for sale, what went when, what was taken from which second-hand shop)
+    this.hair = readHair(HAIR0); this.ink = []; this.oldInk = true;   // (hair salon, tattoo studio; oldInk: the tattoos Kai came with)
     this.onChange = null;
     this.load();
   }
@@ -36,9 +39,9 @@ export class Wardrobe {
     const have = new Set([...Object.values(w), ...this.bag.filter((id) => !foodOf(id))]);
     this.owned = this.owned.filter((id) => !have.has(id) && have.add(id));
     for (const { id } of OWN) if (!have.has(id) && !this.gone.includes(id)) this.owned.push(id);
-    this.complete();
+    this.complete(); this.hair = readHair(s.hair); this.ink = readInk(s.ink); this.oldInk = s.oldInk !== false;
   }
-  save() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, money: this.money, owned: this.owned, bag: this.bag, worn: this.worn, paid: this.paid, sale: this.sale, sold: this.sold, hist: this.hist, gone: this.gone, got: this.got })); } catch (e) { /* ignore */ } if (this.onChange) this.onChange(); }
+  save() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, money: this.money, owned: this.owned, bag: this.bag, worn: this.worn, paid: this.paid, sale: this.sale, sold: this.sold, hist: this.hist, gone: this.gone, got: this.got, hair: this.hair, ink: this.ink, oldInk: this.oldInk })); } catch (e) { /* ignore */ } if (this.onChange) this.onChange(); }
   // { slot: piece } for player.wear()
   outfit() { const o = {}; for (const k in this.worn) o[k] = pieceOf(this.worn[k]); return o; }
   // something to wear below and above, and on the feet

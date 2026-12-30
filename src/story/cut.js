@@ -226,7 +226,7 @@ export class Director {
   }
   back() { return false; }
   // in a scene the pack is off the back: it would stand between the camera and every hug
-  pack(off) { const c = this.g.player.char; for (const m of c.fig.near) if (m.userData.pack) m.visible = !off; for (const m of c.fig.meshes) if (m.userData.kind === 'bag') m.visible = !off; if (off && c.board) c.board.visible = false; }
+  pack(off) { const c = this.g.player.char; for (const m of c.fig.near) if (m.userData.pack) m.visible = !off; for (const m of c.fig.meshes) if (m.userData.kind === 'bag') m.visible = !off; if (off) { if (c.board) c.board.visible = false; if (c.umb && !this.g.player.anim.gear.umbBusy) c.umb.visible = false; } }
   kai() { const K = this.get('kai'), F = K.fig; if (F.o.hood && F.hoodUp && !F.noHood) { F.noHood = true; F.o.hood = false; F.set(F.wear); } return K; }
   // (he may not be there himself: then he is neither seen nor filmed)
   get alone() { const K = this.actors.get('kai'); return !!(this.on && K && K.gone); }
