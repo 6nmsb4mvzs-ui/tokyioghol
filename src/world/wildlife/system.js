@@ -34,19 +34,19 @@
 // through a rate limiter.
 import * as THREE from 'three';
 import { hashF, hashInt, clamp } from '../../core/rng.js';
-import { makeCityMaterial, U } from '../../gfx/materials.js';
-import { LAYER_REFLECT } from '../visibility.js';
+import { U } from '../../gfx/materials.js';
 import { blockAt } from '../cables.js';
 import { bodyList, pushBody } from '../collision.js';
-import { animalGeoms, animalMaterial, partMesh, BIRD, BIRDS } from './models.js';
 import { Beasts } from './beasts.js';
-import { CAT_COATS, DOG_COATS, ROOMY, pickCoat } from './coats.js';
+import { CAT_COATS, DOG_COATS, ROOMY, pickCoat, BIRD_COATS } from './coats.js';
 
 const C_CAT = 1, C_DOG = 2, C_PERCH = 4, C_GROUND = 8;
 const CELL = 16;
 const ACT_R = { cat: 100, dog: 110, flock: 150 };   // simulated within this of the camera
 const DRAW_R = { cat: 90, dog: 100, bird: 140 };   // drawn within this
 const FAR_R = 55;                                   // beyond: thinks every third frame
+// how big an area a kind needs, how much of its flight it glides, how fast it is (m/s)
+const BIRDS = { pigeon: { size: 1, glide: 0.25, speed: 8 }, crow: { size: 1.42, glide: 0.35, speed: 9 }, sparrow: { size: 0.47, glide: 0.08, speed: 7 }, gull: { size: 1.55, glide: 0.6, speed: 9.5 } };
 const CAP = { cat: 56, dog: 18, bird: 160 };        // instances per part mesh
 const TAU = Math.PI * 2;
 
@@ -105,7 +105,7 @@ export class Wildlife {
     this.byChunk = new Map();     // chunk id -> its spots
     this.queue = [];              // chunks waiting for their spots
     this.ready = new Set();       // chunks whose spots are in
-    this.coats = { cat: CAT_COATS, dog: DOG_COATS };
+    this.coats = { cat: CAT_COATS, dog: DOG_COATS }; this.coatsB = BIRD_COATS;
     this.animals = [];            // cats and dogs
     this.flocks = [];
     this.active = [];             // animals and flocks being simulated
@@ -1190,7 +1190,7 @@ export class Wildlife {
       f.birds = [];
       for (let i = 0; i < f.n; i++) {
         const sd = hashInt(f.seed, 101, i);
-        f.birds.push({ f, i, seed: sd, rs: sd | 1, coat: pickCoat(B.coats, hashF(sd, 1)).c, sc: B.size * (0.9 + hashF(sd, 2) * 0.2), x: f.home.cx, y: 0, z: f.home.cz, yaw: 0, yawT: 0, st: 'gone', t: 0, seat: null, seatKey: null, goal: null, fl: null, ph: hashF(sd, 3) * TAU, amp: 1, P: null });
+        f.birds.push({ f, i, seed: sd, rs: sd | 1, coat: pickCoat(BIRD_COATS[f.kind], hashF(sd, 1)).c, sc: B.size * (0.9 + hashF(sd, 2) * 0.2), x: f.home.cx, y: 0, z: f.home.cz, yaw: 0, yawT: 0, st: 'gone', t: 0, seat: null, seatKey: null, goal: null, fl: null, ph: hashF(sd, 3) * TAU, amp: 1, P: null });
       }
     }
     const night = !this.env.birdAwake;
@@ -1463,6 +1463,7 @@ export class Wildlife {
       const b = f.birds[Math.floor(rnd(f) * f.birds.length)];
       if (b.st === 'gone' || b.st === 'sleep') continue;
       if (f.kind === 'pigeon' && b.st === 'fly') continue;
+      if (f.kind !== 'pigeon' && b.st !== 'fly') b.callT = 0.9;
       this.emit(CALL[f.kind], b, { n: f.kind === 'crow' ? 2 + Math.floor(rnd(f) * 3) : f.kind === 'gull' ? 2 + Math.floor(rnd(f) * 2) : 3 + Math.floor(rnd(f) * 4) });
     }
   }
@@ -1471,26 +1472,13 @@ export class Wildlife {
   initMeshes() {
     this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4();
     const scene = this.g.scene;
-    if (!scene) { this.M = null; return; }
-    const G = animalGeoms(), mat = animalMaterial(makeCityMaterial);
-    this.group = new THREE.Group();
-    this.group.name = 'wildlife';
-    this.group.matrixAutoUpdate = false;
-    const mk = (geom, n, cast) => {
-      const m = partMesh(geom, mat, n);
-      m.castShadow = cast; m.receiveShadow = true;
-      m.layers.enable(LAYER_REFLECT);
-      this.group.add(m);
-      return m;
-    };
+    if (!scene) { this.beasts = null; return; }
     this.beasts = new Beasts(scene); this.under = (x, z, y) => this.groundNear(x, z, y, 0.13, 0.16);
-    this.M = { bird: { body: mk(G.bird.body, CAP.bird, false), wing: mk(G.bird.wing, CAP.bird, false), wing2: mk(G.bird.wing2, CAP.bird, false) } };
-    scene.add(this.group);
     this.n = { cat: 0, dog: 0, bird: 0 };
   }
 
   present(cam) {
-    if (!this.M) return;
+    if (!this.beasts) return;
     const t0 = performance.now();
     const dt = Math.min(0.1, this.dtP || 0.016);
     this._pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -1508,7 +1496,7 @@ export class Wildlife {
           if (b.st === 'gone') continue;
           const d = Math.hypot(b.x - P.x, b.y - P.y, b.z - P.z);
           if (d > R * (b.st === 'fly' ? 1.3 : 1)) continue;
-          sph.center.set(b.x, b.y + 0.08, b.z); sph.radius = 0.35 * b.sc;
+          sph.center.set(b.x, b.y + 0.08, b.z); sph.radius = 0.45 * b.sc;
           if (!F.intersectsSphere(sph)) continue;
           b.dCam = d;
           birds.push(b);
@@ -1538,88 +1526,33 @@ export class Wildlife {
     if (birds.length > CAP.bird) birds.sort((p, q) => p.dCam - q.dCam);
     for (let i = 0; i < Math.min(CAP.bird, birds.length); i++) {
       const b = birds[i];
-      this.poseBird(b, this.frame - (b.seenF || -99) > 20 ? 1 : dt, n.bird++);
+      this.drawBird(b, this.frame - (b.seenF || -99) > 20 ? 1 : dt); n.bird++;
       b.seenF = this.frame;
     }
-    const done = (m, c) => {
-      m.count = c;
-      if (!c) return;
-      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, c * 16); m.instanceMatrix.needsUpdate = true;
-      for (const k of ['aCoatA', 'aCoatB']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, c * 4); a.needsUpdate = true; }
-    };
     this.beasts.end();
-    for (const k of ['body', 'wing', 'wing2']) done(this.M.bird[k], n.bird);
     this.stats.drawn = n.cat + n.dog + n.bird;
     this.stats.msP = performance.now() - t0;
   }
-  // one instance: its matrix and its coat
-  put(m, i, M4, coat) {
-    M4.toArray(m.instanceMatrix.array, i * 16);
-    const A = m.geometry.attributes.aCoatA.array, B = m.geometry.attributes.aCoatB.array, j = i * 4;
-    A[j] = coat[0]; A[j + 1] = coat[1]; A[j + 2] = coat[2]; A[j + 3] = coat[3]; B[j] = coat[4]; B[j + 1] = coat[5];
-  }
-
-  poseBird(b, dt, i) {
-    const B = BIRDS[b.f.kind], M = this.M.bird, kind = b.f.kind;
-    const P = b.P || (b.P = { pitch: 0, fold: 1, flap: 0, fluff: 0, roll: 0 });
-    const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 10);
-    const time = U.uTime.value, sd = b.seed % 997;
-    let pitch = 0, fold = 1, flap = 0, fluff = 0, roll = 0;
+  // what a bird is doing, told to its body (birdpose.js)
+  drawBird(b, dt) {
+    const B = BIRDS[b.f.kind], time = U.uTime.value, sd = b.seed % 997, q = this._bq || (this._bq = {}), P = this._bp || (this._bp = { x: 0, y: 0, z: 0 });
+    q.m = 'stand'; q.glide = q.fast = q.seat = false; q.roll = q.climb = q.flare = 0; q.call = b.callT > 0 ? b.callT : 0; if (b.callT > 0) b.callT -= dt;
     if (b.st === 'fly') {
-      const vh = Math.hypot(b.vx || 0, b.vz || 0), s = b.fs || 0;
-      pitch = clamp(Math.atan2(b.vy || 0, vh + 0.5) * 0.7, -0.45, 0.7);
-      roll = b.roll || 0; fold = 0;
-      const climb = (b.vy || 0) > -0.4 || s < 0.18 || s > 0.8;
-      const glide = !climb && Math.sin(time * 0.8 + sd) > 1 - 2 * B.glide;
-      b.amp = ease(b.amp, glide ? 0.06 : 1, Math.min(1, dt * 5));
-      b.ph += Math.min(dt, 0.1) * B.flap * TAU * (s > 0.8 ? 1.3 : 1);
-      flap = 0.2 + b.amp * 0.8 * Math.sin(b.ph);
-      if (s > 0.82) pitch += (0.7 - pitch) * (s - 0.82) / 0.18;      // flaring to land
+      const vh = Math.hypot(b.vx || 0, b.vz || 0), s = b.fs || 0; q.climb = Math.atan2(b.vy || 0, vh + 0.5); q.roll = b.roll || 0;
+      const climb = (b.vy || 0) > -0.4 || s < 0.18 || s > 0.8; q.m = s > 0.84 ? 'land' : 'fly'; q.glide = !climb && Math.sin(time * 0.8 + sd) > 1 - 2 * B.glide; q.fast = s < 0.15;
     } else {
-      if (b.flare > 0) { fold = 0.2; b.ph += Math.min(dt, 0.1) * B.flap * TAU * 1.4; flap = 0.3 + 0.6 * Math.sin(b.ph); }
-      if (b.st === 'sleep') { fluff = 1; pitch = 0.06; }
-      else if (b.st === 'ground') {
-        if (b.walk) pitch = kind === 'pigeon' ? 0.1 * Math.sin((b.wph || 0) * 2) : 0;
-        else {
-          const pecking = (b.peckT || 0) > 0 || Math.sin(time * 0.7 + sd) > 0.2;
-          const pk = Math.max(0, Math.sin(time * (kind === 'sparrow' ? 9 : 5) + sd));
-          pitch = pecking ? -0.75 * pk * pk : 0;
-        }
-      } else if (b.preen > 0) { pitch = -0.25; roll = 0.25 * Math.sin(time * 3 + sd); }
+      q.flare = b.flare > 0 ? b.flare / 0.35 : 0; q.seat = b.st !== 'ground';
+      if (b.st === 'sleep') q.m = 'sleep'; else if (b.st === 'ground') q.m = b.walk ? 'walk' : (b.peckT || 0) > 0 || Math.sin(time * 0.7 + sd) > 0.2 ? 'peck' : 'stand'; else if (b.preen > 0) q.m = 'preen';
     }
-    const kp = b.st === 'ground' ? Math.min(1, k * 2.5) : k;
-    P.pitch = ease(P.pitch, pitch, kp);
-    P.fold = ease(P.fold, fold, Math.min(1, k * 1.5));
-    P.flap = b.st === 'fly' || b.flare > 0 ? flap : ease(P.flap, flap, k);
-    P.fluff = ease(P.fluff, fluff, k * 0.3);
-    P.roll = ease(P.roll, roll, k);
     // on a wire: swinging with it in the wind (as the wire's shader does)
-    let ox = 0, oy = 0, oz = 0;
-    const q0 = b.seat;
+    P.x = b.x; P.y = b.y; P.z = b.z; const q0 = b.seat;
     if (b.st !== 'fly' && q0 && q0.s.k === 'wire') {
       const u = q0.u, fw = Math.min(1, 4 * u * (1 - u) * q0.s.fk), x = b.x, z = b.z, y = b.y;
       const phw = x * 0.07 + z * 0.05, gust = 0.65 + 0.35 * Math.sin(time * 0.31 + x * 0.004 + z * 0.003), am = fw * U.uWind.value * gust;
-      ox = (Math.sin(time * 1.9 + phw) * 0.2 + Math.sin(time * 5.3 + phw * 3 + y * 2) * 0.03) * am;
-      oy = Math.sin(time * 2.3 + phw) * 0.04 * am;
-      oz = (Math.cos(time * 1.5 + phw * 1.3) * 0.15 + Math.cos(time * 4.7 + phw * 2) * 0.025) * am;
+      P.x += (Math.sin(time * 1.9 + phw) * 0.2 + Math.sin(time * 5.3 + phw * 3 + y * 2) * 0.03) * am;
+      P.y += Math.sin(time * 2.3 + phw) * 0.04 * am;
+      P.z += (Math.cos(time * 1.5 + phw * 1.3) * 0.15 + Math.cos(time * 4.7 + phw * 2) * 0.025) * am;
     }
-    const qB = this._qB || (this._qB = new THREE.Quaternion()), q = this._q || (this._q = new THREE.Quaternion()), qa = this._qa || (this._qa = new THREE.Quaternion());
-    const E = this._e || (this._e = new THREE.Euler()), p = this._p3 || (this._p3 = new THREE.Vector3()), sc = this._s3 || (this._s3 = new THREE.Vector3()), m = this._m4 || (this._m4 = new THREE.Matrix4());
-    const s = b.sc * (1 + 0.1 * P.fluff);
-    E.set(-P.pitch, b.yaw, P.roll, 'YXZ'); qB.setFromEuler(E);
-    sc.set(s, s, s);
-    const rx = b.x + ox, ry = b.y + oy, rz = b.z + oz;
-    m.compose(p.set(rx, ry, rz), qB, sc); this.put(M.body, i, m, b.coat);
-    // the wings: folded back along the body, or spread and beating
-    const fa = P.flap * (1 - P.fold) - 0.15 * P.fold;
-    for (let w = 0; w < 2; w++) {
-      const sg = w ? -1 : 1, pv = BIRD.wing[w];
-      p.set(pv[0], pv[1] + BIRD.legH, pv[2]).multiplyScalar(s).applyQuaternion(qB);
-      p.x += rx; p.y += ry; p.z += rz;
-      q.copy(qB).multiply(qa.setFromAxisAngle(AY, sg * 1.45 * P.fold)).multiply(qa.setFromAxisAngle(AZ, sg * fa));
-      m.compose(p, q, sc); this.put(w ? M.wing2 : M.wing, i, m, b.coat);
-    }
+    this.beasts.bird(b, b.f.kind, b.sc / B.size, q, dt, b.dCam, P, b.st === 'ground' ? this.under : null);
   }
 }
-
-const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);

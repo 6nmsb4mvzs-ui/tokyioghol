@@ -8,14 +8,14 @@ import { Q, QB } from './bones.js';
 
 const { sin, cos, abs, min, max, hypot, sqrt, atan2, exp, PI, floor, asin } = Math;
 const TAU = PI * 2, NB = QB.length;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, sm = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), wrap = (a) => { a = (a + PI) % TAU; if (a < 0) a += TAU; return a - PI; }, fr = (x) => x - floor(x);
-const R3 = () => new Float64Array(9), V3 = () => new Float64Array(3);
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, sm = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), wrap = (a) => { a = (a + PI) % TAU; if (a < 0) a += TAU; return a - PI; }, fr = (x) => x - floor(x);
+export const R3 = () => new Float64Array(9), V3 = () => new Float64Array(3);
 // turned by yaw (left), pitch (front up) and roll
-function eul(o, y, p, r) { const a = cos(y), b = sin(y), c = cos(p), d = sin(p), e = cos(r), f = sin(r); o[0] = a * e - b * d * f; o[1] = -a * f - b * d * e; o[2] = b * c; o[3] = c * f; o[4] = c * e; o[5] = d; o[6] = -b * e - a * d * f; o[7] = b * f - a * d * e; o[8] = a * c; return o; }
-const mv = (o, R, x, y, z) => { o[0] = R[0] * x + R[1] * y + R[2] * z; o[1] = R[3] * x + R[4] * y + R[5] * z; o[2] = R[6] * x + R[7] * y + R[8] * z; return o; };
-function mm(o, A, B) { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]; return o; }
+export function eul(o, y, p, r) { const a = cos(y), b = sin(y), c = cos(p), d = sin(p), e = cos(r), f = sin(r); o[0] = a * e - b * d * f; o[1] = -a * f - b * d * e; o[2] = b * c; o[3] = c * f; o[4] = c * e; o[5] = d; o[6] = -b * e - a * d * f; o[7] = b * f - a * d * e; o[8] = a * c; return o; }
+export const mv = (o, R, x, y, z) => { o[0] = R[0] * x + R[1] * y + R[2] * z; o[1] = R[3] * x + R[4] * y + R[5] * z; o[2] = R[6] * x + R[7] * y + R[8] * z; return o; };
+export function mm(o, A, B) { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]; return o; }
 // a frame whose second axis is d and whose first is as near to s as possible
-function frame(o, sx, sy, sz, dx, dy, dz) { const k = sx * dx + sy * dy + sz * dz; let x = sx - dx * k, y = sy - dy * k, z = sz - dz * k; const l = hypot(x, y, z) || 1; x /= l; y /= l; z /= l; o[0] = x; o[3] = y; o[6] = z; o[1] = dx; o[4] = dy; o[7] = dz; o[2] = y * dz - z * dy; o[5] = z * dx - x * dz; o[8] = x * dy - y * dx; return o; }
+export function frame(o, sx, sy, sz, dx, dy, dz) { const k = sx * dx + sy * dy + sz * dz; let x = sx - dx * k, y = sy - dy * k, z = sz - dz * k; const l = hypot(x, y, z) || 1; x /= l; y /= l; z /= l; o[0] = x; o[3] = y; o[6] = z; o[1] = dx; o[4] = dy; o[7] = dz; o[2] = y * dz - z * dy; o[5] = z * dx - x * dz; o[8] = x * dy - y * dx; return o; }
 
 // ---------------------------------------------------------------- a skeleton, measured once
 export class Skeleton {
@@ -78,6 +78,11 @@ const ACTS = {
   dream: { t: 3, at: 'sleep', w: 0.6, dog: 1, f(T, t, r) { const e = soft(t, 0.2, 0.3); T.jaw = max(T.jaw, 0.08 * e * max(0, sin(t * 40))); T.hp += 0.03 * e * sin(t * 31); } },
 };
 const AN = Object.keys(ACTS), FAST = { ny: 9, hd: 9, hr: 9, hp: 9, jaw: 16, lid: 22, eb: 14, eo: 10, nk: 7.5, te: 6, ta: 6, tc: 5, tb: 5 };
+
+// the bones as they are drawn: R, pos (relative to the animal, heading +z), J their joints in the sculpture; yaw and size, place
+export function toWorld(M, R, pos, J, yaw, s, X, Y, Z) {
+  const cy = cos(yaw), sy = sin(yaw), n = R.length; for (let b = 0; b < n; b++) { const A = R[b], j = b * 3, o = b * 12, tx = pos[j] - (A[0] * J[j] + A[1] * J[j + 1] + A[2] * J[j + 2]), ty = pos[j + 1] - (A[3] * J[j] + A[4] * J[j + 1] + A[5] * J[j + 2]), tz = pos[j + 2] - (A[6] * J[j] + A[7] * J[j + 1] + A[8] * J[j + 2]); for (let c = 0; c < 3; c++) { M[o + c] = (cy * A[c] + sy * A[6 + c]) * s; M[o + 4 + c] = A[3 + c] * s; M[o + 8 + c] = (-sy * A[c] + cy * A[6 + c]) * s; } M[o + 3] = X + (cy * tx + sy * tz) * s; M[o + 7] = Y + ty * s; M[o + 11] = Z + (-sy * tx + cy * tz) * s; }
+}
 
 const NARROW = [[1, 1], [0.35, 1], [1, 0.6], [0.35, 0.6], [0.35, 0.3]];
 export class QuadPose {
@@ -197,7 +202,7 @@ export class QuadPose {
     }
     r.first = false;
     // ---- out into the world
-    const M = this.M, J = sk.J, X = a.x - ox, Y = a.y - oy, Z = a.z - oz; for (let b = 0; b < NB; b++) { const A = this.R[b], j = b * 3, o = b * 12, tx = this.pos[j] - (A[0] * J[j] + A[1] * J[j + 1] + A[2] * J[j + 2]), ty = this.pos[j + 1] - (A[3] * J[j] + A[4] * J[j + 1] + A[5] * J[j + 2]), tz = this.pos[j + 2] - (A[6] * J[j] + A[7] * J[j + 1] + A[8] * J[j + 2]); for (let c = 0; c < 3; c++) { M[o + c] = (cy * A[c] + sy * A[6 + c]) * s; M[o + 4 + c] = A[3 + c] * s; M[o + 8 + c] = (-sy * A[c] + cy * A[6 + c]) * s; } M[o + 3] = X + (cy * tx + sy * tz) * s; M[o + 7] = Y + ty * s; M[o + 11] = Z + (-sy * tx + cy * tz) * s; }
+    toWorld(this.M, this.R, this.pos, sk.J, a.yaw, s, a.x - ox, a.y - oy, a.z - oz);
     return r;
   }
 }

@@ -74,8 +74,11 @@ export async function sculpt(A) {
   const map = new Map(), V = [], get = (i) => { let j = map.get(i); if (j === undefined) { map.set(i, (j = V.length)); V.push(P[i]); } return j; }, lods = [L0, L1, L2].map((L) => Array.from(L, get)); const verts = V.map((p) => {
     const g = grad(p), n = [g[0], g[1], g[2]]; let W = new Map(); const dd = A.shapes.filter((s) => s.op > 0).map((s) => [s, s.d(...p)]), m = min(...dd.map((q) => q[1])), kw = A.soft || 0.006;
     for (const [s, d] of dd) { const w = exp(-(d - m) / (s.kw || kw)); if (w > 0.01) s.w(p[0], p[1], p[2], (b, v) => W.set(b, (W.get(b) || 0) + v), w); }
+    if (A.weights) W = A.weights(p, W);
     let ao = 0; for (let i = 1; i <= 5; i++) { const h = i * i * 0.004 * (A.size || 1); ao += clamp((h - F(p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h)) / h, 0, 1) / i; } return { p, n, w: W, ao: clamp(1 - ao / 2.28 * 1.1, 0, 1), len: A.len(p, n, W), c: A.comb(p, n, W), r: A.reg ? A.reg(p, n) : 0, ...(A.fx ? A.fx(p, n, W) : {}) };
   });
+  // the bones' shares evened out between neighbours, so that skin bends in a round and not in a fold
+  if (A.relax) { const nb = verts.map(() => new Set()); for (let i = 0; i < lods[0].length; i += 3) for (let k = 0; k < 3; k++) { nb[lods[0][i + k]].add(lods[0][i + (k + 1) % 3]); nb[lods[0][i + (k + 1) % 3]].add(lods[0][i + k]); } for (let r = 0; r < A.relax; r++) { const N = verts.map((v, i) => { const W = new Map(), all = [...v.w.values()].reduce((a, b) => a + b, 0), n = nb[i].size, me = A.hold && A.hold(v) ? 1 : 0.4; for (const [b, w] of v.w) W.set(b, w / all * me); if (me < 1) for (const j of nb[i]) { const al = [...verts[j].w.values()].reduce((a, b) => a + b, 0); for (const [b, w] of verts[j].w) W.set(b, (W.get(b) || 0) + w / al * 0.6 / n); } return W; }); N.forEach((W, i) => (verts[i].w = W)); } }
   for (const q of A.adds || []) { const o = verts.length; verts.push(...q.v); lods[0].push(...q.i.map((k) => k + o)); lods[1].push(...(q.i1 || q.i).map((k) => k + o)); if (q.far !== false) lods[2].push(...(q.i2 || q.i1 || q.i).map((k) => k + o)); }
   return { verts, lods };
 }
@@ -84,11 +87,11 @@ export async function sculpt(A) {
 const oct = (n) => { const s = abs(n[0]) + abs(n[1]) + abs(n[2]) || 1; let x = n[0] / s, y = n[1] / s; if (n[2] < 0) { const a = (1 - abs(y)) * (x < 0 ? -1 : 1), b = (1 - abs(x)) * (y < 0 ? -1 : 1); x = a; y = b; } return [round(clamp(x, -1, 1) * 127), round(clamp(y, -1, 1) * 127)]; };
 export function pack(m, bones) {
   const n = m.verts.length, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const v of m.verts) for (let c = 0; c < 3; c++) { lo[c] = min(lo[c], v.p[c], v.q ? v.q[c] : 1e9); hi[c] = max(hi[c], v.p[c], v.q ? v.q[c] : -1e9); }
-  const q = m.verts.some((v) => v.q), st = q ? 30 : 24, B = new DataView(new ArrayBuffer(n * st)); m.verts.forEach((v, i) => {
+  const q = m.verts.some((v) => v.q), st = q ? 32 : 24, B = new DataView(new ArrayBuffer(n * st)); m.verts.forEach((v, i) => {
     let o = i * st; for (let c = 0; c < 3; c++) { B.setInt16(o, round(((v.p[c] - lo[c]) / (hi[c] - lo[c]) * 2 - 1) * 32767), true); o += 2; } for (const a of [...oct(v.n), ...oct(v.c || [0, 0, -1])]) B.setInt8(o++, a);
     const W = [...v.w].map(([b, w]) => [typeof b === 'string' ? bones.indexOf(b) : b, w]).sort((a, b) => b[1] - a[1]).slice(0, 4); if (W.some((w) => w[0] < 0)) throw new Error('bone? ' + [...v.w.keys()]); while (W.length < 4) W.push([0, 0]); const s = W.reduce((a, w) => a + w[1], 0), k = W.map((w) => round(w[1] / s * 255)); k[0] += 255 - k.reduce((a, b) => a + b, 0);
     for (const w of W) B.setUint8(o++, w[0]); for (const w of k) B.setUint8(o++, w); B.setUint8(o++, clamp(round(v.len * 4000), 0, 255)); B.setUint8(o++, round((v.ao ?? 1) * 255)); B.setUint8(o++, v.r || 0); B.setUint8(o++, round(clamp(v.x ?? 0, 0, 1) * 255)); B.setUint8(o++, round(clamp(v.y ?? 0, 0, 1) * 255)); B.setUint8(o++, 0);
-    if (q) for (let c = 0; c < 3; c++) { B.setInt16(o, round((((v.q || v.p)[c] - lo[c]) / (hi[c] - lo[c]) * 2 - 1) * 32767), true); o += 2; }
+    if (q) { for (let c = 0; c < 3; c++) { B.setInt16(o, round((((v.q || v.p)[c] - lo[c]) / (hi[c] - lo[c]) * 2 - 1) * 32767), true); o += 2; } for (const a of oct(v.m || v.n)) B.setInt8(o++, a); }
   });
   return { n, st, lo: lo.map((v) => +v.toFixed(5)), hi: hi.map((v) => +v.toFixed(5)), v: Buffer.from(B.buffer).toString('base64'), i: m.lods.map((L) => Buffer.from(new Uint16Array(L).buffer).toString('base64')), t: m.lods.map((L) => L.length / 3) };
 }

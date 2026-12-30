@@ -25,7 +25,7 @@ function ear(o, s) {
   return { v: V, i: I, i1 };
 }
 // an eyeball (x, y of a point: how far round from the pupil, sideways and up) and its upper and lower lid
-function eyes(K, s, o = {}) {
+export function eyes(K, s, o = {}) {
   const tilt = o.tilt || 0;
   const c = [K.eye[0] * s, K.eye[1], K.eye[2]], r = K.eyeR, ax = unit([K.axis[0] * s, K.axis[1], K.axis[2]]), rt = unit(cross([0, 1, 0], ax)), up = cross(ax, rt), V = [], I = [], n = 12, m = 7, eb = s > 0 ? 'eyeL' : 'eyeR', lb = s > 0 ? 'lidL' : 'lidR';
   for (let j = 0; j <= m; j++) for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, t = j / m * PI * 0.5, d = madd(madd(ax.map((q) => q * cos(t)), rt, sin(t) * cos(a)), up, sin(t) * sin(a)); V.push({ p: madd(c, d, r), n: d, w: one(eb), len: 0, c: up, ao: 1, r: REG.eye, x: 0.5 + 0.5 * t / (PI / 2) * cos(a), y: 0.5 + 0.5 * t / (PI / 2) * sin(a) }); }
