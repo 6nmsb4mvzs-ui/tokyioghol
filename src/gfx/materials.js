@@ -148,7 +148,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
 // light interiors only, and street lamps light the outside only, so no lamp shines through a wall.
 export const INDOOR_DECAY = 2.002;
 const PL_INFO = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
-const LIGHTS_BEGIN_OUT = THREE.ShaderChunk.lights_fragment_begin.replace(PL_INFO,
+export const LIGHTS_BEGIN_OUT = THREE.ShaderChunk.lights_fragment_begin.replace(PL_INFO,
   PL_INFO + ' if ( pointLight.decay > 2.001 ) directLight.color = vec3( 0.0 );');
 const LIGHTS_BEGIN_IN = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
@@ -665,7 +665,11 @@ function cityCompile(shader, material) {
           outgoingLight = outgoingLight * (1.0 - gf * shopM) + skyline(vWPos + normalize(vWNrm) * 0.8, gR, clOpen, clAmb) * gf * shopM;
         #endif
       }
-      #include <opaque_fragment>`);
+      #include <opaque_fragment>
+      #if defined( OPAQUE ) && defined( STANDARD )
+        // (what a pane mirrors and the room behind it are not in the shade of the window frame)
+        gl_FragColor.a *= 1.0 - 0.8 * max(glassM, shopM);
+      #endif`);
 }
 
 export function makeCityMaterial(detail = false, opts = {}) {

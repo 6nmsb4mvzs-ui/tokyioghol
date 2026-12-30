@@ -3,7 +3,7 @@
 // ball: carried, bounced, on its way to somebody (an arc that ends in their hands), or rolling
 // free. Players run to where it comes down and move in time with it.
 import { RING } from './courts.js';
-import { DOG_COATS, pickCoat } from '../wildlife/models.js';
+import { DOG_COATS, ROOMY, pickCoat } from '../wildlife/coats.js';
 import { R, ri, rr, pick } from './rand.js';
 
 const TAU = Math.PI * 2, G = 9.8, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -166,7 +166,7 @@ export const GAMES = {
     const hx = e.q.w / 2 - 1.6, hz = e.q.d / 2 - 1.6, n = ri(2, 4), m = clamp(n + ri(-1, 2), 2, 6), D = e.L.dogs, col = e.L.col; let c = null; for (let t = 0; t < 12 && !c; t++) { const [x, z] = e.loc(rr(-0.5, 0.6) * hx, rr(-0.6, 0.6) * hz); if (e.patch(x, z, 1.1)) c = [x, z]; } if (!c) return false; const a0 = R() * TAU, d = 0.5 + n * 0.1; yield; [e.G] = [{ kind: 'event', members: [], t: 1e9, cx: c[0], cz: c[1], speaker: 0, talkT: 2, laughT: rr(6, 20) }]; e.W.groups.push(e.G);
     for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU, x = c[0] + Math.sin(a) * d, z = c[1] + Math.cos(a) * d, p = e.add(x, z, a + Math.PI); if (!p) continue; e.chat(p); e.turns(p, { none: 5, phone: 1 }); yield; }
     const open = (x, z, y) => { const h = col.groundAt(x, z, y + 0.3); return Math.abs(h - y) < 0.35 && col.penetration({ x, z }, h, 0.5, 0.24, 0.12) < 0.02 ? h : null; };
-    if (D) for (let i = 0; i < m; i++) for (let t = 0; t < 10; t++) { const [x, z] = e.loc(rr(-0.9, 0.9) * hx, rr(-0.9, 0.9) * hz), y = open(x, z, e.y); if (y === null) continue; const h = R(), a = { sp: 'dog', id: 9000 + i, seed: ri(1, 1e6), rs: ri(1, 1e6), ev: e, coat: pickCoat(DOG_COATS, h).c, scale: rr(0.55, 1.1), curl: R() < 0.6, x, y, z, yaw: R() * TAU, st: 'stand', t: rr(0, 3), phase: 0, speed: 0, active: true, mode: 'idle' }; e.dogs.push(a); D.push(a); break; }
+    if (D) for (let i = 0; i < m; i++) for (let t = 0; t < 10; t++) { const [x, z] = e.loc(rr(-0.9, 0.9) * hx, rr(-0.9, 0.9) * hz), y = open(x, z, e.y); if (y === null) continue; const h = R(), a = { sp: 'dog', id: 9000 + i, seed: ri(1, 1e6), rs: ri(1, 1e6), ev: e, coat: pickCoat(DOG_COATS, h).c, scale: 1, x, y, z, yaw: R() * TAU, st: 'stand', t: rr(0, 3), phase: 0, speed: 0, active: true, mode: 'idle' }; a.scale = ROOMY[a.coat.breed]; e.dogs.push(a); D.push(a); break; }
     const go = (a, dt, tx, tz, v) => { const dx = tx - a.x, dz = tz - a.z, dd = Math.hypot(dx, dz); if (dd < 0.35) return true; const t = wrapA(Math.atan2(dx, dz) - a.yaw); a.yaw += clamp(t, -dt * 5, dt * 5); a.speed += (v * clamp(1.15 - Math.abs(t) / 1.8, 0.25, 1) - a.speed) * Math.min(1, dt * 5); const nx = a.x + Math.sin(a.yaw) * a.speed * dt, nz = a.z + Math.cos(a.yaw) * a.speed * dt, h = open(nx, nz, a.y); if (h === null || e.ppl.some((p) => Math.hypot(p.x - nx, p.z - nz) < 0.36) || e.dogs.some((o) => o !== a && Math.hypot(o.x - nx, o.z - nz) < 0.42 && Math.hypot(o.x - nx, o.z - nz) < Math.hypot(o.x - a.x, o.z - a.z))) { a.yaw += dt * 4 * (a.id & 1 ? 1 : -1); return (a.stk = (a.stk || 0) + dt) > 0.7; } a.stk = 0; a.x = nx; a.z = nz; a.y += (h - a.y) * Math.min(1, dt * 12); a.st = 'walk'; a.fast = v > 1.6; a.phase += a.speed * dt / (a.fast ? 0.72 : 0.5) * TAU; return false; };
     const away = () => e.loc(rr(-0.9, 0.9) * hx, rr(-0.9, 0.9) * hz); let bark = rr(4, 12);
     e.step = (dt) => {

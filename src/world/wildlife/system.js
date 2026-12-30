@@ -38,7 +38,9 @@ import { makeCityMaterial, U } from '../../gfx/materials.js';
 import { LAYER_REFLECT } from '../visibility.js';
 import { blockAt } from '../cables.js';
 import { bodyList, pushBody } from '../collision.js';
-import { animalGeoms, animalMaterial, partMesh, CAT, DOG, BIRD, CAT_COATS, DOG_COATS, BIRDS, pickCoat } from './models.js';
+import { animalGeoms, animalMaterial, partMesh, BIRD, BIRDS } from './models.js';
+import { Beasts } from './beasts.js';
+import { CAT_COATS, DOG_COATS, ROOMY, pickCoat } from './coats.js';
 
 const C_CAT = 1, C_DOG = 2, C_PERCH = 4, C_GROUND = 8;
 const CELL = 16;
@@ -46,7 +48,6 @@ const ACT_R = { cat: 100, dog: 110, flock: 150 };   // simulated within this of 
 const DRAW_R = { cat: 90, dog: 100, bird: 140 };   // drawn within this
 const FAR_R = 55;                                   // beyond: thinks every third frame
 const CAP = { cat: 56, dog: 18, bird: 160 };        // instances per part mesh
-const SP = { cat: CAT, dog: DOG };
 const TAU = Math.PI * 2;
 
 // expected animals per block (an ordinary 2200 m2 block; bigger blocks get more)
@@ -104,6 +105,7 @@ export class Wildlife {
     this.byChunk = new Map();     // chunk id -> its spots
     this.queue = [];              // chunks waiting for their spots
     this.ready = new Set();       // chunks whose spots are in
+    this.coats = { cat: CAT_COATS, dog: DOG_COATS };
     this.animals = [];            // cats and dogs
     this.flocks = [];
     this.active = [];             // animals and flocks being simulated
@@ -136,7 +138,7 @@ export class Wildlife {
       const a = { sp, id: this.animals.length, seed, home, rs: seed | 1, inited: false, active: false, x: home.cx, y: 0, z: home.cz, yaw: 0, scale: 1, coat: null, st: 'stand', t: 0 };
       const h = hashF(seed, 3, 0x51);
       if (sp === 'cat') { a.coat = pickCoat(CAT_COATS, h).c; a.scale = 0.84 + hashF(seed, 5) * 0.26; }
-      else { a.coat = pickCoat(DOG_COATS, h).c; a.scale = 0.72 + hashF(seed, 5) * 0.42; a.curl = hashF(seed, 9) < 0.75; a.barky = hashF(seed, 21) < 0.35; }
+      else { a.coat = pickCoat(DOG_COATS, h).c; a.scale = ROOMY[a.coat.breed] * (0.95 + hashF(seed, 5) * 0.1); a.barky = hashF(seed, 21) < 0.35; }
       this.animals.push(a);
     };
     const flock = (kind, seed, home) => {
@@ -360,7 +362,7 @@ export class Wildlife {
             if (!acc.length) continue;
             const yw = along ? Math.PI / 2 : 0;
             if (!this.fits('cat', x, c.y1, z, yw)) continue;
-            mk('wall', x, c.y1, z, yw, C_CAT | C_PERCH, { acc, ax: along ? 1 : 0, az: along ? 0 : 1, half: 1.0, across: this.fits('cat', x, c.y1, z, yw + Math.PI / 2) });
+            mk('wall', x, c.y1, z, yw, C_CAT | C_PERCH, { acc, ax: along ? 1 : 0, az: along ? 0 : 1, half: 1.0, across: th > 0.27 && this.fits('cat', x, c.y1, z, yw + Math.PI / 2) });
           }
         } else if (hh > 3 && ledges < 48) {
           // parapets, balcony fronts: pigeons and crows
@@ -1481,8 +1483,8 @@ export class Wildlife {
       this.group.add(m);
       return m;
     };
-    const quad = (G2, n) => ({ body: mk(G2.body, n, true), head: mk(G2.head, n, true), tail0: mk(G2.tail0, n, false), tail1: mk(G2.tail1, n, false), leg: mk(G2.leg, n * 4, true) });
-    this.M = { cat: quad(G.cat, CAP.cat), dog: quad(G.dog, CAP.dog), bird: { body: mk(G.bird.body, CAP.bird, false), wing: mk(G.bird.wing, CAP.bird, false), wing2: mk(G.bird.wing2, CAP.bird, false) } };
+    this.beasts = new Beasts(scene); this.under = (x, z, y) => this.groundNear(x, z, y, 0.13, 0.16);
+    this.M = { bird: { body: mk(G.bird.body, CAP.bird, false), wing: mk(G.bird.wing, CAP.bird, false), wing2: mk(G.bird.wing2, CAP.bird, false) } };
     scene.add(this.group);
     this.n = { cat: 0, dog: 0, bird: 0 };
   }
@@ -1495,7 +1497,7 @@ export class Wildlife {
     this.frustum.setFromProjectionMatrix(this._pm);
     const P = cam.position, F = this.frustum, sph = this._sph || (this._sph = new THREE.Sphere());
     const n = this.n;
-    n.cat = n.dog = n.bird = 0;
+    n.cat = n.dog = n.bird = 0; this.beasts.begin(cam, U.uNight.value > 0.35);
     const birds = this._vb || (this._vb = []);
     birds.length = 0;
     for (const o of this.active) {
@@ -1520,7 +1522,7 @@ export class Wildlife {
       sph.center.set(o.x, o.y + 0.2 * o.scale, o.z); sph.radius = 0.5 * o.scale * (sp === 'dog' ? 1.5 : 1);
       if (!F.intersectsSphere(sph)) continue;
       // (posed afresh after a while out of sight)
-      this.poseQuad(o, this.frame - (o.seenF || -99) > 20 ? 1 : dt, n[sp]++);
+      this.beasts.quad(o, this.frame - (o.seenF || -99) > 20 ? 1 : dt, d, this.under); n[sp]++;
       o.seenF = this.frame;
     }
     // (dogs with their owners in the parks: park/games.js moves them)
@@ -1530,7 +1532,7 @@ export class Wildlife {
       if (d > DRAW_R.dog) continue;
       sph.center.set(o.x, o.y + 0.2 * o.scale, o.z); sph.radius = 0.75 * o.scale;
       if (!F.intersectsSphere(sph)) continue;
-      this.poseQuad(o, this.frame - (o.seenF || -99) > 20 ? 1 : dt, n.dog++);
+      this.beasts.quad(o, this.frame - (o.seenF || -99) > 20 ? 1 : dt, d, this.under); n.dog++;
       o.seenF = this.frame;
     }
     if (birds.length > CAP.bird) birds.sort((p, q) => p.dCam - q.dCam);
@@ -1545,7 +1547,7 @@ export class Wildlife {
       m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, c * 16); m.instanceMatrix.needsUpdate = true;
       for (const k of ['aCoatA', 'aCoatB']) { const a = m.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, c * 4); a.needsUpdate = true; }
     };
-    for (const sp of ['cat', 'dog']) { const M = this.M[sp]; for (const k of ['body', 'head', 'tail0', 'tail1']) done(M[k], n[sp]); done(M.leg, n[sp] * 4); }
+    this.beasts.end();
     for (const k of ['body', 'wing', 'wing2']) done(this.M.bird[k], n.bird);
     this.stats.drawn = n.cat + n.dog + n.bird;
     this.stats.msP = performance.now() - t0;
@@ -1555,144 +1557,6 @@ export class Wildlife {
     M4.toArray(m.instanceMatrix.array, i * 16);
     const A = m.geometry.attributes.aCoatA.array, B = m.geometry.attributes.aCoatB.array, j = i * 4;
     A[j] = coat[0]; A[j + 1] = coat[1]; A[j + 2] = coat[2]; A[j + 3] = coat[3]; B[j] = coat[4]; B[j + 1] = coat[5];
-  }
-
-  // ------------------------------------------------------------------ posing
-  // the posture a cat or dog is easing towards
-  quadTarget(a) {
-    const cat = a.sp === 'cat', T = this._qt || (this._qt = {});
-    const st = a.st;
-    T.rest = 0; T.pitch = 0; T.roll = 0; T.fF = 0; T.fH = 0; T.fFa = cat ? -1.3 : 1.35; T.crouch = 0; T.jump = 0;
-    T.headY = 0; T.headP = 0.05;
-    if (cat) { T.tE = -1.0; T.tA = 0; T.tE2 = -0.3; T.tA2 = 0.25; }
-    else if (a.curl) { T.tE = 1.25; T.tA = 0; T.tE2 = 2.5; T.tA2 = 0.5; }
-    else { T.tE = -0.7; T.tA = 0; T.tE2 = -1.0; T.tA2 = 0; }
-    switch (st) {
-      case 'walk':
-        T.headP = -0.08;
-        if (cat) { T.tE = a.fast ? 0.15 : 0.95; T.tE2 = a.fast ? 0.05 : 1.6; T.tA2 = 0; } else if (!a.curl) { T.tE = 0.15; T.tE2 = 0.35; }
-        break;
-      case 'sit': case 'groom':
-        T.rest = 1; T.pitch = cat ? 0.45 : 0.55; T.fH = 1; T.headP = 0.12;
-        if (cat) { T.tE = -1.3; T.tA = 0.7; T.tE2 = 0; T.tA2 = 2.2; } else if (!a.curl) { T.tE = -1.2; T.tA = 0.6; T.tE2 = 0; T.tA2 = 1.6; }
-        if (st === 'groom') { T.headP = -0.55; T.headY = 0.85; }
-        break;
-      case 'loaf': case 'lie':
-        T.rest = 1; T.fF = 1; T.fH = 1; T.headP = 0.02;
-        if (cat) { T.tE = -0.4; T.tA = 0.6; T.tE2 = 0; T.tA2 = 1.9; } else if (!a.curl) { T.tE = -0.3; T.tA = 0.4; T.tE2 = 0; T.tA2 = 0.9; }
-        break;
-      case 'sleep':
-        T.rest = 1; T.fF = 1; T.fH = 1; T.roll = cat ? 0.35 : 0.25; T.headP = -0.45; T.headY = 0.75;
-        if (cat || !a.curl) { T.tE = -0.3; T.tA = 0.9; T.tE2 = 0; T.tA2 = 2.4; }
-        break;
-      case 'crouch':
-        T.crouch = 1; T.fF = 0.15; T.fH = 0.25; T.headP = 0.15;
-        if (cat) { T.tE = -0.5; T.tE2 = -0.1; }
-        break;
-      case 'jump':
-        T.jump = 1; T.headP = 0; T.pitch = a.jumpUp ? 0.4 : a.jumpDown ? -0.3 : 0;
-        if (cat) { T.tE = 0.2; T.tE2 = 0.2; }
-        break;
-    }
-    // on a wall or a bench the tail hangs down its side
-    if (a.spot && (a.spot.k === 'wall' || a.spot.k === 'bench') && T.rest) { T.tE = -1.35; T.tA = 0.15; T.tE2 = -1.45; T.tA2 = 0.3; }
-    // watching something, or just looking round
-    if (st !== 'sleep' && st !== 'jump' && st !== 'crouch') {
-      const t = a.look;
-      if (t) { T.headY = clamp(wrapA(Math.atan2(t.x - a.x, t.z - a.z) - a.yaw), -1.15, 1.15); T.headP += t.me && Math.hypot(t.x - a.x, t.z - a.z) < 4 ? 0.3 : 0.08; }
-      else if (st !== 'walk' && st !== 'groom') { T.headY = a.lookY || 0; T.headP += a.lookP || 0; }
-    }
-    return T;
-  }
-
-  poseQuad(a, dt, i) {
-    const cat = a.sp === 'cat', S = SP[a.sp], M = this.M[a.sp];
-    // look round now and then (awake)
-    a.lookT = (a.lookT || 0) - (dt >= 1 ? 0 : dt);
-    if (a.lookT <= 0) { a.lookT = 1.5 + rnd(a) * 5; const r = rnd(a); a.lookY = r < 0.3 ? 0 : (rnd(a) - 0.5) * 1.7; a.lookP = (rnd(a) - 0.3) * 0.3; }
-    const T = this.quadTarget(a);
-    let P = a.P;
-    if (!P) P = a.P = Object.assign({}, T);
-    else {
-      const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * (a.st === 'jump' || a.st === 'crouch' ? 14 : a.st === 'walk' ? 6 : 3.2));
-      const kh = dt >= 1 ? 1 : 1 - Math.exp(-dt * 5);
-      for (const key in T) P[key] = ease(P[key], T[key], key === 'headY' || key === 'headP' ? kh : k);
-    }
-    const time = U.uTime.value, sd = (a.seed % 1000) * 0.01;
-    const moving = a.st === 'walk' || Math.abs(a.turning || 0) > 0.05;
-    a.gw = ease(a.gw || 0, moving ? clamp((a.st === 'walk' ? a.speed || 0.5 : 0.35) / 0.4, 0.4, 1) : 0, dt >= 1 ? 1 : 1 - Math.exp(-dt * 8));
-    if (!moving && a.turning) a.turning = 0;
-    const gw = a.gw, ph = (a.phase || 0) / TAU;
-    const pc = Math.cos(P.pitch), ps = Math.sin(P.pitch), rc = Math.cos(P.roll), rs = Math.sin(P.roll);
-    // the body rests on the ground at its lowest point (sitting, lying); standing it is held up
-    // by the legs
-    let lo = 0;
-    for (const h of HULL[a.sp]) { const y = (h[0] * rs + h[1] * rc) * pc + h[2] * ps; if (y < lo) lo = y; }
-    const fastGait = a.fast && a.st === 'walk';
-    let hip = (S.standH - 0.06 * P.crouch) * (1 - P.rest) + (0.004 - lo) * P.rest;
-    hip += gw * (fastGait ? 0.012 : 0.004) * Math.sin(ph * TAU * 2);
-    if (a.st === 'sleep') hip += 0.002 * Math.sin(time * 1.7 + sd);
-    const pitchG = P.pitch + (fastGait && cat ? 0.1 * Math.sin(ph * TAU) * gw : 0);
-    const qB = this._qB || (this._qB = new THREE.Quaternion()), q = this._q || (this._q = new THREE.Quaternion());
-    const E = this._e || (this._e = new THREE.Euler()), p = this._p3 || (this._p3 = new THREE.Vector3()), sc = this._s3 || (this._s3 = new THREE.Vector3()), m = this._m4 || (this._m4 = new THREE.Matrix4());
-    const s = a.scale, cy = Math.cos(a.yaw), sy = Math.sin(a.yaw);
-    const rot = (v, o) => {
-      const x1 = v[0] * rc - v[1] * rs, y1 = v[0] * rs + v[1] * rc, z1 = v[2];
-      const c2 = Math.cos(pitchG), s2 = Math.sin(pitchG);
-      o.x = x1; o.y = y1 * c2 + z1 * s2 + hip; o.z = -y1 * s2 + z1 * c2;
-      return o;
-    };
-    const world = (v) => p.set(a.x + (v.x * cy + v.z * sy) * s, a.y + v.y * s, a.z + (-v.x * sy + v.z * cy) * s);
-    const coat = a.coat;
-    // body
-    E.set(-pitchG, a.yaw, P.roll, 'YXZ'); qB.setFromEuler(E);
-    sc.set(s, s, s);
-    m.compose(p.set(a.x, a.y + hip * s, a.z), qB, sc); this.put(M.body, i, m, coat);
-    // head: it keeps level (mostly) whatever the body does
-    const v = this._v || (this._v = { x: 0, y: 0, z: 0 });
-    world(rot(S.neck, v));
-    q.copy(qB);
-    q.multiply(this._qa || (this._qa = new THREE.Quaternion()).setFromAxisAngle(AX, pitchG * 0.85));
-    q.multiply(this._qa.setFromAxisAngle(AY, P.headY));
-    q.multiply(this._qa.setFromAxisAngle(AX, -(P.headP + (a.st === 'groom' ? 0.15 * Math.sin(time * 9) : 0))));
-    m.compose(p, q, sc); this.put(M.head, i, m, coat);
-    // tail: two pieces, aimed in the yaw frame and kept off the ground
-    const hang = a.spot && (a.spot.k === 'wall' || a.spot.k === 'bench') && P.rest > 0.5;
-    const floor = hang ? -0.6 : 0.012;
-    let tA = P.tA, tA2 = P.tA2, tE = P.tE, tE2 = P.tE2;
-    const awake = a.st !== 'sleep';
-    if (cat && awake) { tA2 += 0.3 * Math.sin(time * 1.1 + sd); if (a.st === 'walk') tA += 0.12 * Math.sin(ph * TAU); }
-    if (!cat && awake && a.look && a.look.me && Math.hypot(a.look.x - a.x, a.look.z - a.z) < 9) { const w = Math.sin(time * 11 + sd) * (a.curl ? 0.25 : 0.5); tA += w; tA2 += w; }
-    const b0 = rot(S.tail, this._tb || (this._tb = { x: 0, y: 0, z: 0 }));
-    const L0 = S.tailL[0], L1 = S.tailL[1];
-    tE = Math.max(tE, Math.asin(clamp((floor - b0.y) / L0, -1, 1)));
-    E.set(-tE, a.yaw + Math.PI + tA, 0, 'YXZ'); q.setFromEuler(E);
-    world(b0); m.compose(p, q, sc); this.put(M.tail0, i, m, coat);
-    const ce = Math.cos(tE);
-    const b1 = this._tb1 || (this._tb1 = { x: 0, y: 0, z: 0 });
-    b1.x = b0.x - ce * Math.sin(tA) * L0; b1.y = b0.y + Math.sin(tE) * L0; b1.z = b0.z - ce * Math.cos(tA) * L0;
-    tE2 = Math.max(tE2, Math.asin(clamp((floor - b1.y) / L1, -1, 1)));
-    E.set(-tE2, a.yaw + Math.PI + tA2, 0, 'YXZ'); q.setFromEuler(E);
-    world(b1); m.compose(p, q, sc); this.put(M.tail1, i, m, coat);
-    // legs: front left, front right, hind left, hind right; straight down to the ground when
-    // standing (stretched or bent to reach it), swinging in the gait, folded when lying
-    const offs = fastGait ? (cat ? GAITS.bound : GAITS.trot) : GAITS.walk;
-    const amp = (fastGait ? 0.62 : a.st === 'walk' ? 0.36 : 0.18) * gw;
-    for (let li = 0; li < 4; li++) {
-      const front = li < 2, pv = rot(front ? S.shoulders[li] : S.hips[li - 2], v);
-      const cyc = TAU * (ph + offs[li]);
-      let phi = Math.sin(cyc) * amp;
-      const lift = Math.max(0, Math.cos(cyc)) * gw;
-      const fold = front ? P.fF : P.fH;
-      phi = phi * (1 - fold) + (front ? P.fFa : 1.3) * fold + (front ? 0.7 : -0.7) * P.jump;
-      const c = Math.cos(phi);
-      const bend = Math.max(fold, P.jump);
-      let k = c > 0.35 ? clamp(pv.y / (S.legL * c), 0.6, 1.3) : 1;
-      k = (k * (1 - bend) + bend) * (1 - lift * 0.2);
-      E.set(-phi, a.yaw, 0, 'YXZ'); q.setFromEuler(E);
-      sc.set(s, s * k, s);
-      world(pv); m.compose(p, q, sc); this.put(M.leg, i * 4 + li, m, coat);
-    }
   }
 
   poseBird(b, dt, i) {
@@ -1759,9 +1623,3 @@ export class Wildlife {
 }
 
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
-// the body's outline (points of its faceted rings), for resting it on the ground
-const HULL = {};
-for (const [sp, R] of [['cat', CAT.rings], ['dog', DOG.rings]]) {
-  HULL[sp] = [];
-  for (const [z, cy, rx, ry] of R) for (let j = 0; j < 6; j++) { const ang = (j - 0.5) * TAU / 6; HULL[sp].push([rx * Math.sin(ang), cy + ry * Math.cos(ang), z]); }
-}

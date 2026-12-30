@@ -1,7 +1,7 @@
 // A cat that got out: it sits somewhere near the house, runs off when one comes running, and comes along
 // behind somebody who is slow and quiet. It is one of the animals of the city (world/wildlife), only
 // that it is told where to go.
-import { CAT_COATS } from '../world/wildlife/models.js';
+import { CAT_COATS } from '../world/wildlife/coats.js';
 
 const { hypot, sin, cos, random, atan2, floor, PI, abs } = Math;
 
