@@ -174,5 +174,8 @@ const BRING = { coin: [], auntie: [['stool', { x: 0.1 }]], smile: [], student: [
 CORNERS.forEach(([x, y, z, yaw, name], i) => { for (const k in BRING) PLACES[k + i] = S(x, y, z, yaw, { name: 'Side street, ' + name, r: 9, open: 1, set: BRING[k] }); });
 for (const k in PLACES) { const p = PLACES[k]; if (p.like) PLACES[k] = { ...PLACES[p.like], ...p }; p.id = k; PLACES[k].id = k; }
 // the cars of the story stand at a kerb near these points; the place to meet somebody at one
-export const STAGE_OF = (id) => (PLACES[id].stage ? { ...PLACES[id].stage, id, name: PLACES[id].name } : PLACES[id]);
+// a door of the city, or a spot beside one, that belongs to nobody's story: 'at:x,z,side,out,name'
+export const spotId = (x, z, side, out, name) => 'at:' + [x.toFixed(2), z.toFixed(2), side.toFixed(2), out.toFixed(2), name].join(',');
+const made = (id) => { if (id.startsWith('cn:')) { const [x, y, z, yaw, name] = CORNERS[+id.slice(3)]; return (PLACES[id] = S(x, y, z, yaw, { name: 'Side street, ' + name, r: 5, open: 1, id })); } const [x, z, side, out, ...n] = id.slice(3).split(','); return (PLACES[id] = { door: [+x, +z], side: +side, out: +out, name: n.join(','), r: 4, open: 1, id }); };
+export const STAGE_OF = (id) => (!PLACES[id] && /^(at|cn):/.test(id) ? made(id) : PLACES[id].stage ? { ...PLACES[id].stage, id, name: PLACES[id].name } : PLACES[id]);
 void PI;

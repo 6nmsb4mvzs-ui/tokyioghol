@@ -215,6 +215,8 @@ export class Animator {
     P.fingers = null; const L0 = this.c.fig.life; L0.shutI = L0.jawI = 0; L0.look[0] = L0.look[1] = 0;
     this.idle.pose(P, s);
     if (this.idle.act) { const w = this.idle.w; if (w > 0.0005) { Q.copy(P); this.idle.poseAct(Q, s); P.blend(Q, w); const e = Math.min(1, w * 1.5); L0.shutI *= e; L0.jawI *= e; } }
+    // down to something heavy with a straight back, and up again (jobs/jobs.js)
+    if (this.stoop) { const S = this.stoop, k = S.k * (1 - sstep(0.3, 1.0, S.y)); P.hy -= 0.36 * k; P.hz -= 0.17 * k; P.sx += 0.5 * k; P.cx += 0.16 * k; P.nx -= 0.22 * k; if (S.one) { P.hy -= 0.24 * k; P.sx += 0.35 * k; P.cx += 0.24 * k; P.hz -= 0.03 * k; Q.copy(P); armIKRoot(Q, Q.arm[1], 1, 0.08, Math.max(0.03, S.y + 0.03), 0.32, 0.6, -0.7, -0.35, 0.1, 0, 0); P.arm[1].blend(Q.arm[1], sstep(0.1, 0.8, k)); if (!this.items.usesArm(0)) { armIKRoot(Q, Q.arm[0], -1, -0.13, 0.53, 0.27, -0.9, 0.1, -0.5, 0, 0, -0.3, [-0.2, -1, 0.3]); Q.arm[0].g = 0.3; P.arm[0].blend(Q.arm[0], sstep(0.2, 0.9, k)); } } }
     if (this.action) { Q.copy(P); this.poseReach(Q, this.action.y); P.blend(Q, env(this.actionT, this.action.dur, 0.4, 0.5)); }
     // ====== emote
     if (this.emote) {
@@ -333,6 +335,7 @@ export class Animator {
     if (I.look.on) { const o = I.look.open(I.look.on); to(1, 0.12, 1); if (I.look.on.big) to(0, 0.12, o); }
     const M = I.meal.on; if (M) { if (M.way === 'dine') { to(0, 0.45, M.done || M.first === undefined ? 0 : 1); to(1, M.place === 'hand' ? 0.25 : 0.12, M.done || M.first === undefined ? 0 : 1); } else if (M.held) to(M.h, M.way === 'cup' ? 0.62 : 0.5, 1); }
     if (H && H.vis) to(H.h, H.kind === 'drink' ? 0.72 : 0.5, 1);
+    const Lo = I.load; for (const i of [0, 1]) if (Lo.uses(i)) to(i, P.arm[i].g, Lo.w);                // carried for somebody
     const bw = B.anchorA === 'hand' ? 1 - B.anchorW : B.anchorB === 'hand' ? B.anchorW : 0;
     to(1, 0.9, bw);                                                     // the board by its truck
   }
@@ -340,6 +343,7 @@ export class Animator {
   // board / phone / cigarette requests and who gets the hands
   handleRequests(s, dt) {
     const G = this.gear, B = this.board;
+    if (s.boardReq && B.state === 'off' && !B.want && this.items.load.both) { this.note('Not with this in your hands.'); s.boardReq = false; }
     if (s.boardReq) {
       if (B.state === 'off') B.want = !B.want;
       else if (B.state === 'ride') B.want = false;

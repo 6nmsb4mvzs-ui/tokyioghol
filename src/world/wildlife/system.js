@@ -719,6 +719,7 @@ export class Wildlife {
   }
 
   stepQuad(a, dt) {
+    if (a.guide) { a.guide(a, dt); return; }   // (told where to go: jobs/stray.js)
     const cat = a.sp === 'cat';
     // something coming? (a running player close by, anything very close, a car)
     const awake = a.st !== 'sleep';

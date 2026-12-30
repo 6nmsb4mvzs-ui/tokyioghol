@@ -3,7 +3,7 @@
 // keeps it). Told in the measures of the two bodies, so it works sitting side by side in a car,
 // face to face in a doorway or across a low table.
 import * as THREE from 'three';
-import { lay } from './props.js';
+import { lay, makeHeld } from './props.js';
 
 const { sin, cos, min, max, hypot, abs } = Math, v3 = () => new THREE.Vector3(), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ss = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const A = v3(), B = v3(), T = v3(), T0 = v3(), Q = new THREE.Quaternion(), P0 = v3(), Q0 = new THREE.Quaternion(), S0 = v3(), M = new THREE.Matrix4();
@@ -91,6 +91,63 @@ export class Push {
   seen() { return null; }
   update(dt) { if (this.done) return; const { a } = this; this.t += dt; const t = this.t; this.item.copy(this.M); a.eyesOn = t < 2.2 ? this.item : null; a.act.bow = 0.42 * ss((t - 0.3) / 1.4) * (1 - ss((t - 2.6) / 0.9)); if (t > 2.6 && !this.off) { this.off = 1; a.act.task[0] = a.act.task[1] = null; } if (t > 3.6) this.finish(); }
   finish() { if (this.done) return; this.done = true; const { a } = this; a.act.task[0] = a.act.task[1] = null; a.act.bow = 0; a.eyesOn = null; if (this.D.passing === this) this.D.passing = null; }
+}
+
+// ---- somebody of the street who holds what is too big for a pocket (jobs/goods.js): a box with both hands
+// before the belly, a bag by its handle beside the leg, flowers upright. X: where the thing is just now when it
+// goes from hand to hand, w: how much of the way there
+export class Arms {
+  constructor(a, kind, g, k) {
+    if (a.arms) a.arms.stop(); a.arms = this; this.a = a; this.kind = kind; this.g = g; this.X = null; this.w = 0; this.s = v3(); this.o = [0, 0, 0]; this.p = [0, 0, 0]; this.out = false; this.two = g.way === 'two'; this.k = k || null; this.i = 1; this.up = 1;
+    if (this.two) { if (this.k) { this.k.g.visible = true; a.root.add(this.k.g); } for (const i of [0, 1]) a.act.task[i] = (P, L) => this.hand(P, L, i); } else a.act.task[1] = (P, L) => this.one(P, L);
+  }
+  // before the belly, in the measures of the body
+  at(L) { const g = this.g, o = L.toRoot(0, -0.285 + g.h * 0.3, 0.135 + g.d / 2, this.o); this.s.set(o[0], o[1], o[2]); const p = this.p; p[0] = o[0]; p[1] = o[1]; p[2] = o[2]; if (this.X) { Pass.prototype.local.call(this, this.a, this.X, T); const w = this.w; p[0] += (T.x - p[0]) * w; p[1] += (T.y - p[1]) * w; p[2] += (T.z - p[2]) * w; } return p; }
+  hand(P, L, i) {
+    if (this.out) return null; const g = this.g, sd = i ? 1 : -1, p = this.at(L); if (this.k) { const m = this.k.g; m.position.set(p[0], p[1], p[2]); m.quaternion.identity(); }
+    const S = L.toRoot(sd * 0.15, 0.1, 0, N), x = p[0] + sd * (g.w / 2 + 0.024), y = p[1] - g.h * 0.32, z = p[2] - 0.085, l = hypot(x - S[0], y - S[1], z - S[2]), q = l > 0.53 ? 0.53 / l : 1;
+    set(P, [S[0] + (x - S[0]) * q, S[1] + (y - S[1]) * q, S[2] + (z - S[2]) * q], [-sd * 0.1, 0.12, 0.98], [sd * 0.96, -0.26, 0.05], [sd * 0.75, -0.7, -0.35], 0.14); return 'reach';
+  }
+  one(P, L) {
+    if (this.out) return null; const g = this.g, S = L.toRoot(0.15, 0.1, 0, N);
+    if (this.X && this.w > 0.02) { Pass.prototype.local.call(this, this.a, this.X, T); const w = this.w, h = this.rest(L, S, g); T.x = h[0] + (T.x - h[0]) * w; T.y = h[1] + (T.y - h[1]) * w; T.z = h[2] + (T.z - h[2]) * w; reachFor(P, T, L, 1, 0.075, 0, 0); P.g = 0.85; return 'reach'; }
+    const h = this.rest(L, S, g); if (g.way === 'stem') set(P, h, [-0.32, 0.08, 0.94], [0.94, 0.08, 0.32], [0.8, -0.65, -0.2], 0.9); else set(P, h, [0.06, -0.99, 0.08], [0.98, 0.06, -0.05], [0.7, 0, -0.75], 0.9); return 'reach';
+  }
+  rest(L, S, g) { return g.way === 'stem' ? L.toRoot(0.13, -0.2, 0.235, this.o) : g.way === 'flat' ? L.toRoot(0.15, -0.21, 0.2, this.o) : [S[0] + 0.055 + (g.out || 0) * 0.6, S[1] - 0.5, S[2] + 0.02]; }
+  // where it is in the world
+  world(o) { const p = this.two ? this.p : null; if (!p) return this.a.hand(1, o); return o.set(p[0], p[1], p[2]).applyMatrix4(this.a.root.matrixWorld); }
+  mine(o) { return o.copy(this.s).applyMatrix4(this.a.root.matrixWorld); }
+  stop() { if (this.out) return; this.out = true; const a = this.a; a.act.task[1] = null; if (this.two) a.act.task[0] = null; if (this.k && this.two) this.k.g.removeFromParent(); if (a.arms === this) a.arms = null; }
+}
+// it goes from the player (load.js) to somebody, or back: held out, for a moment both have it, then it is the other's
+export class Goods {
+  constructor(D, a, load, kind, g, give) {
+    this.D = D; this.a = a; this.L = load; this.kind = kind; this.g = g; this.give = give; this.t = 0; this.done = false; this.X = v3(); this.M = v3(); this.F = v3(); this.item = v3(); this.two = g.way === 'two'; this.got = false; if (D.passing) D.passing.finish(); D.passing = this;
+    if (give) this.R = new Arms(a, kind, g, null); else { this.R = a.arms && a.arms.kind === kind ? a.arms : new Arms(a, kind, g, this.two ? makeHeld(kind) : null); if (!this.two && !D.items.get(a)) D.hold2(a, kind, 1); } this.R.X = this.X; this.R.w = 0;
+  }
+  // between the two, a little lower than the chests
+  meet() { const c = this.L.c, A0 = this.a.chest(A); c.chest.updateWorldMatrix(true, false); B.set(0, 0.08, 0).applyMatrix4(c.chest.matrixWorld); this.M.lerpVectors(A0, B, 0.5); this.M.y = min(A0.y, B.y) - (this.two ? 0.27 - this.g.h * 0.25 : this.g.way === 'hang' ? 0.2 : 0.12); return this.M; }
+  look(o) { return o.copy(this.X); }
+  place() { return this.meet(); }
+  seen() { return null; }
+  update(dt) {
+    if (this.done) return; this.t += dt; const { a, L, R, t, give } = this, M = this.meet(), T1 = 0.75, T2 = 1.05, T3 = 1.85, k1 = ss(t / T1), k2 = ss((t - T2) / (T3 - T2)); a.eyesOn = t > 0.15 && t < T3 - 0.1 ? this.X : null; a.act.bow = 0.1 * k1 * (1 - k2);
+    if (this.two) {
+      // the box itself travels: out to the middle, then to the one who takes it; the hands follow
+      const mine = give ? L.home(this.F) : R.mine(this.F); if (t < T2) this.X.lerpVectors(mine, M, k1); else { const to = give ? R.mine(this.F) : L.home(this.F); this.X.lerpVectors(M, to, k2); }
+      if (give) { L.at = { p: this.X, k: 1 }; R.w = t < T2 ? ss((t - 0.2) / 0.6) : 1; if (t >= T2 && !this.got) { this.got = true; const k = makeHeld(this.kind); R.k = k; a.root.add(k.g); this.G0 = this.X.clone(); L.drop(); } if (this.got) L.at = { p: this.G0, k: 1 - ss((t - T2) / 0.5) }; if (t > T3) R.X = null; }
+      else { R.w = 1; if (t >= T2 && !this.got) { this.got = true; R.k.g.visible = false; L.set(this.kind); L.w = 1; } if (this.got) { L.at = { p: this.X, k: 1 }; R.w = 1 - ss((t - T2) / 0.5); if (t > T2 + 0.12) R.stop(); } if (t > T3) L.at = null; }
+    } else {
+      // from hand to hand
+      this.X.copy(M); const back = 1 - k2; if (give) { L.out = { p: M, k: t < T2 ? k1 : ss(1 - (t - T2) / 0.5) }; R.w = t < T2 ? ss((t - 0.25) / 0.6) : back; if (t >= T2 && !this.got) { this.got = true; const o = L.on && L.on.k.g; let p = null; if (o && o.visible) { o.updateWorldMatrix(true, false); p = v3(); o.matrixWorld.decompose(p, Q0, S0); } this.D.hold2(a, this.kind, 1); this.from(p, Q0.clone()); L.drop(); } }
+      else { R.w = t < T2 ? k1 : 1 - ss((t - T2) / 0.5); L.out = { p: M, k: t < T2 ? ss((t - 0.25) / 0.6) : back }; if (t >= T2 && !this.got) { this.got = true; this.D.hold2(a, null); L.set(this.kind); L.w = 1; } if (this.got && t > T2 + 0.5) R.stop(); }
+      if (t > T3) L.out = null;
+    }
+    if (t > T3 + 0.1) this.finish();
+  }
+  // (it turns in the new hand to the way it is held there)
+  from(p, q) { const e = this.D.items.get(this.a); if (!e || !p) return; const h = e.k.g.parent; h.updateWorldMatrix(true, false); const p0 = h.worldToLocal(p), q0 = h.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q); let m = 0; e.blend = (g2) => { m += 0.05; if (m >= 1) { e.blend = null; return; } const k = ss(m); g2.position.lerp(p0, 1 - k); g2.quaternion.slerp(q0, 1 - k); }; }
+  finish() { if (this.done) return; this.done = true; const { a, L, R } = this; L.at = null; L.out = null; a.eyesOn = null; a.act.bow = 0; if (this.give) { R.X = null; R.w = 0; if (!this.got) { L.drop(); if (this.two) { R.k = makeHeld(this.kind); a.root.add(R.k.g); } else this.D.hold2(a, this.kind, 1); } } else { R.stop(); if (!this.got) { this.D.hold2(a, null); L.set(this.kind); } } if (this.D.passing === this) this.D.passing = null; }
 }
 
 // something small enough to vanish in a hand is held out to somebody who walks about by himself (outside

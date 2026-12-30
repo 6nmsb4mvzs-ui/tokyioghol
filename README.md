@@ -49,6 +49,9 @@ again. You can still walk up to them where they usually are, and in bars and sho
 Cars, trains, buses, pedestrians and animals move through the city. Shops have a clerk and
 customers, and there are guests in bars and restaurants.
 
+Now and then somebody needs a hand: a parcel, flowers, soup for somebody who is ill, shopping, a cat that got out, posters, boxes, a
+lift across town. They speak to you in the street or write to you, and they pay for it. You can always say no, or cancel in the chat.
+
 **Tram and underground.** Four tram lines run along the avenues and three underground lines below the
 whole map. Board a tram at its stop in the middle of the street. For the underground, look for the stairs
 in the pavement with the station's name over them: down, through the gates, on to the platform, and get in when

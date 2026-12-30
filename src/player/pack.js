@@ -40,7 +40,7 @@ export class Pack {
   uses(i) { const a = this.on; return !!a && !!a.keys[i] && a.t < a.keys[i][a.keys[i].length - 1][0]; }
   // which way it is done this time
   choose(kind, h, s) {
-    const G = this.A.gear, oh = 1 - h, other = h === 1 ? !(G.phoneOn || G.smoking) : !G.umbBusy, mv = s.speed > 0.5;
+    const G = this.A.gear, oh = 1 - h, other = !this.A.items.gearArm(oh), mv = s.speed > 0.5;
     if (this.sling && other && !s.posed) return 'front';
     if (s.posed || !other || s.car) return 'side';
     const L = [['side', 3], ...(h === 1 ? [['over', 2]] : [])];

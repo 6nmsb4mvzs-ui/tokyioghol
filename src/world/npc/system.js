@@ -518,6 +518,7 @@ export class People {
   canUseDoor(v, P) {
     const I = this.g.interiors;
     if (I && I.inside === v) return false;
+    if (this.g.story && this.g.story.jobs.door === v) return false;   // (somebody rings there)
     // doors are only seen to open on venues that are open; elsewhere only well away
     const open = I && I.open && I.open.has(v);
     return open || Math.hypot(v.approach.x - P.x, v.approach.z - P.z) > 50;

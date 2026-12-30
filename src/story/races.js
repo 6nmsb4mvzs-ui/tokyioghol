@@ -34,7 +34,7 @@ export class Races {
   car(id) { let o = this.cars[id]; if (o) return o; const c = RACERS[id].car; o = this.cars[id] = { kit: 'stock', roof: null, extra: null, neon: null, wear: 1, num: plateFor(c.kind), ...c }; o.P = makePick({ ...o, T: tuneOf(o.parts, CARS[o.kind]) }); o.worth = worthNow({ ...o, paid: 0 }, CARS[o.kind]); return o; }
 
   // ---------------------------------------------------------------- at the meet
-  who() { const M = this.mem; return IDS.filter((id) => M.won >= RACERS[id].after && !M.gone[id]); }
+  who() { const M = this.mem; return IDS.filter((id) => M.won >= RACERS[id].after && !M.gone[id] && !this.S.jobs.busy(id)); }
   // somebody is there tonight: beside a car of theirs that stands in the row
   attach(M) {
     const T = this.T, L = this.who(), W = L.map((id) => (this.mem.night[id] === this.night ? 0.15 : this.mem.met[id] ? 1 : 2.2) * (this.last === id ? 0.3 : 1)); M.racer = null; if (!L.length) return;

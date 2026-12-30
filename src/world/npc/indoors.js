@@ -161,7 +161,7 @@ export class Rooms {
   doorStop(v) { for (const { sd } of this.P.near) { if (!sd || sd.dead || !sd.ready) continue; for (const st of sd.stops) if (st.v === v && st.kind === 'door') return [sd, st]; } return null; }
   // back out into the street
   leaveBy(p) {
-    const R = p.room, v = R.v, D = this.doorStop(v), P = this.P; if (!v.inside) return false;
+    const R = p.room, v = R.v, D = this.doorStop(v), P = this.P; if (!v.inside || (P.g.story && P.g.story.jobs.door === v)) return false;
     if (p.next === 'door' || !this.go(p, v.inside.x, v.inside.z, 'door')) return false;
     if (p.spot) { p.spot.by = null; p.spot = null; } p.toStop = D; void P; return true;
   }

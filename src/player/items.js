@@ -15,6 +15,7 @@ import { SubUse } from './subuse.js';
 import { Meal } from './meal.js';
 import { Inspect } from './inspect.js';
 import { Pack } from './pack.js';
+import { Load } from './load.js';
 import { Shift, pickWay, SIPS, SIP_W, BITES, BITE_W } from './vary.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
@@ -68,19 +69,21 @@ export class Items {
     this.meal = new Meal(this);
     // clothes out of the bag, held up to look at (inspect.js)
     this.look = new Inspect(this);
+    // what is carried for somebody (load.js)
+    this.load = new Load(this);
   }
 
   get busy() { return !!this.seq || !!this.fly || !!(this.meal.on && this.meal.on.act) || this.look.busy; }
   get mouthBusy() { const q = this.seq; if (this.meal.mouthBusy) return true; return !!q && ((q.name === 'sip' && q.t > 0.3 && q.t < q.dur - 0.3) || (q.name === 'bite' && q.t > 0.25 && q.t < 0.7) || (q.name === 'sub' && q.t > q.mouth[0] && q.t < q.mouth[1])); }
   // arm i holds something, or the action under way needs it
   usesArm(i) {
-    if (this.pack.uses(i) || this.meal.uses(i) || this.look.uses(i)) return true;
+    if (this.pack.uses(i) || this.meal.uses(i) || this.look.uses(i) || this.load.uses(i)) return true;
     if (this.held && this.held.h === i) return true;
     const q = this.seq;
     return !!q && (q.h === i || (q.two && q.oh === i));
   }
   // what the other gear has in each hand
-  gearArm(i) { const G = this.A.gear; return i === 0 ? G.phoneOn || G.smoking : G.umbBusy; }
+  gearArm(i) { const G = this.A.gear; return (i === 0 ? G.phoneOn || G.smoking : G.umbBusy) || this.load.uses(i); }
   freeHand() { return !this.gearArm(1) ? 1 : !this.gearArm(0) ? 0 : -1; }
   contents() {
     const n = [];
@@ -224,7 +227,7 @@ export class Items {
 
   // ------------------------------------------------------------ state
   update(s, dt) {
-    this.pack.update(s, dt); this.meal.update(s, dt); this.look.update(s, dt);
+    this.load.update(s, dt); this.pack.update(s, dt); this.meal.update(s, dt); this.look.update(s, dt);
     const q = this.seq, H = this.held;
     if (H && !q) this.cw.update(dt, (v) => v !== 3 || (H.kind === 'drink' && !this.gearArm(1 - H.h) && s.speed < 0.3));
     // headphones: weight between neck (0) and ears (1)
@@ -360,6 +363,7 @@ export class Items {
     this.sub.poseIdle(P);
     if (this.meal.on) this.meal.pose(P, s);
     if (this.look.on) this.look.pose(P, s);
+    if (this.load.on || this.load.out) this.load.pose(P, s);
     if (q && q.name === 'sub') { this.sub.pose(P, s, q); return; }
     if (!q && !H) return;
     if (q && (q.name === 'hpOn' || q.name === 'hpOff') && !H) return;
@@ -521,7 +525,7 @@ export class Items {
     const c = this.c, H = this.held, p = this.p;
     for (const m of [p.can, p.bottle, p.onigiri, p.bun]) if (!H || H.mesh !== m) { if (!this.fly || this.fly.mesh !== m) m.visible = false; }
     this.sub.place();
-    this.meal.place(s); this.look.place(s);
+    this.meal.place(s); this.look.place(s); this.load.place(s, dt);
     if (H) {
       const hand = H.h ? c.armR.hand : c.armL.hand, sd = H.h ? 1 : -1, m = H.mesh;
       if (m.parent !== hand) hand.add(m);

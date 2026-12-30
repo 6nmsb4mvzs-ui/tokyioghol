@@ -15,6 +15,7 @@ import { Dealers } from './dealers.js';
 import { Races } from './races.js';
 import { Habit } from './habit.js';
 import { Sitters } from './moth.js';
+import { Jobs } from '../jobs/jobs.js';
 
 const KEY = 'tokyo.story', { hypot, min, max, abs, sin, cos, PI, atan2 } = Math, wrapA = (a) => atan2(sin(a), cos(a));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), _v = new THREE.Vector3();
@@ -48,7 +49,7 @@ export class Story {
   static MISSIONS = MISSIONS;
   constructor(game) {
     this.g = game; this.D = new Director(game); this.ui = new Screen(); this.voice = new Voices(game); this.snd = new StorySound(game); this.co = null; this.side = null; this.t = 0; this.dt = 0; this.goal = null; this.focus = null; this.comp = []; this.carried = {}; this.phone = null; this.skipK = 0; this.skip = false; this.nextLine = false; this.active = false; this.holdHint = 0; this.trail = [];
-    game.storyT = 0; this.st = this.load(); this.cars = new Map(); this.fxK = {}; this.mo = null; this.moT = 0; this.dealers = new Dealers(this); this.races = new Races(this); this.friends = new Friends(this); this.habit = new Habit(this); game.player.noBoard = () => this.dealers.noBoard; game.player.eyeFor = () => this.habit.eye(game.player.facing); this.sitters = new Sitters(this); this.side2 = null;
+    game.storyT = 0; this.st = this.load(); this.cars = new Map(); this.fxK = {}; this.mo = null; this.moT = 0; this.dealers = new Dealers(this); this.races = new Races(this); this.friends = new Friends(this); this.habit = new Habit(this); game.player.noBoard = () => this.dealers.noBoard; game.player.eyeFor = () => this.habit.eye(game.player.facing); this.sitters = new Sitters(this); this.side2 = null; this.jobs = new Jobs(this);
     addEventListener('mousedown', (e) => { if (this.D.on && !this.ui.opts && e.button === 0 && !game.hud.open) this.nextLine = true; });
   }
   // ---------------------------------------------------------------- what is remembered
@@ -72,13 +73,13 @@ export class Story {
     if (this.carAt) this.putCar(this.carAt, near);
   }
   // free time: the city, until one goes on
-  idle() { this.kaiWears('own'); this.voice.drop(['x', 'friends', this.st.m]); this.voice.load('x'); this.voice.load('friends'); if (this.st.done.length && this.chap !== this.st.done.length) { this.chap = this.st.done.length; this.habit.chapter(); } this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) this.voice.load(this.st.m); }
+  idle() { this.kaiWears('own'); this.voice.drop(['x', 'friends', 'jobs', this.st.m]); this.voice.load('x'); this.voice.load('friends'); if (this.st.job && this.st.job.on) this.voice.load('jobs'); if (this.st.done.length && this.chap !== this.st.done.length) { this.chap = this.st.done.length; this.habit.chapter(); } this.st.free = !this.st.ended; this.co = null; this.side = null; this.setGoal(null); this.ui.objective(''); this.save(); if (this.phone) this.phone.refresh(); if (this.st.m) this.voice.load(this.st.m); }
   get nextId() { return this.st.ended ? null : this.st.m; }
   get canGoOn() { return this.active && this.st.free && !this.st.ended && !this.D.on && !this.co; }
   // Moth's notebook, from the evening he shows it
   get hasList() { return this.st.done.includes('c15') || this.st.ended; }
   co1(gen) { return new Co(gen); }
-  goOn() { if (!this.canGoOn) return; this.friends.clear(); this.dealers.drop(); this.sitters.clear(); this.side2 = null; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
+  goOn() { if (!this.canGoOn) return; this.jobs.clear(); this.friends.clear(); this.dealers.drop(); this.sitters.clear(); this.side2 = null; this.st.free = false; this.st.i = 0; this.save(); if (this.phone) this.phone.close(); this.co = new Co(this.mission(this.st.m, 0)); }
 
   *mission(id, from) {
     const M = MISSIONS[id], act = ACTS.findIndex((a) => a[0] === id); this.cur = id; this.voice.drop([id]); let heard = false; this.voice.load(id).then(() => { heard = true; }); if (from === 0) this.dressed(id);
@@ -422,7 +423,7 @@ export class Story {
     const I = g.input, inC = this.D.on; if (inC && !this.ui.opts && !this.holding) { const h = I.down('Space'); if ((I.pressed('KeyE') || I.pressed('Enter') || I.pressed('Space')) && !g.hud.open) this.nextLine = true; if (h) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1 && !this.skip) { this.skip = true; this.voice.stop(); this.ui.sub(); } } else this.skipK = max(0, this.skipK - dt * 3); if (I.justPressed.size) this.holdHint = 2.6; this.holdHint -= dt; this.ui.skip(!!this.inCut && (this.holdHint > 0 || h), this.skipK); } else if (this.ui.q('.crs').classList.contains('on')) { if (I.down('Space')) { this.skipK = min(1, this.skipK + dt / 1.1); if (this.skipK >= 1) this.skip = true; } else this.skipK = 0; } else { this.skipK = 0; this.ui.skip(false); if (!inC && I.pressed('Enter')) this.nextLine = true; }
     this.shotT = (this.shotT || 0) + dt; this.focus = null; if (this.useAt && this.goal && !inC && !g.hud.open) { const P = g.player.pos, u = this.useAt; if (u.label && hypot(P.x - u.x(), P.z - u.z()) < u.r && abs(P.y - u.y()) < 2.4) this.focus = { label: u.label, fn: u.fn }; }
     if (this.co) { this.co.tick(dt); if (this.co && this.co.done) this.co = null; }
-    if (this.side2 && !this.co) { this.side2.tick(dt); if (this.side2.done) this.side2 = null; } this.dealers.update(dt); this.sitters.update(dt); this.friends.update(dt); this.races.update(dt); this.habit.update(dt);
+    if (this.side2 && !this.co) { this.side2.tick(dt); if (this.side2.done) this.side2 = null; } this.dealers.update(dt); this.sitters.update(dt); this.friends.update(dt); this.races.update(dt); this.jobs.update(dt); this.habit.update(dt);
     if (this.titleT !== undefined && this.titleOf && !this.ui.isBlack) { this.titleT -= dt; if (this.titleT < 0 && !this.titleOn) { this.titleOn = true; this.ui.title('', this.titleOf); } if (this.titleT < -3.4) { this.ui.title(); this.titleOn = false; this.titleT = undefined; } }
     this.follow(dt); this.D.update(dt, this.t); this.voice.update();
     // stages one has walked away from

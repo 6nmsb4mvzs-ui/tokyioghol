@@ -1,5 +1,27 @@
 # Tokyo Nights: development log
 
+## v0.49.0: favours for people in the city
+
+Now and then somebody needs something done, and pays for it. It comes by itself, in another form each time, and nowhere on the screen does it
+have a name: a person speaks to you in the street, a message arrives, a wallet lies on the pavement.
+
+- **What there is** (`src/jobs/jobs.js`): a parcel for Tetsu, flowers for Kayo, food from Ren's kitchen, somebody Goro has no car for, a case for
+  Rika, Tomoe's soup for somebody who is ill, the shopping of Mrs. Oda or the walk home with her, posters for Kenta's band, Emi's cat or her cake,
+  boxes for Saki who is moving, a wallet that one may also keep. 10 to about 100 €, more for the longer ways.
+- **How it runs**: `plan` picks doors, shops and spots of the real city near the player and puts together the steps; each step is one coroutine
+  (`leg_get`, `leg_ring`, `leg_buy`, `leg_walk`, `leg_drive`, `leg_posters`, `leg_cat`, `leg_boxes`, ...). The same person comes back after a rest
+  of some hours with another address, another thing or another reason. Whoever one has met once writes later on.
+- **Doors**: one rings, somebody calls through the door, opens and comes out; sometimes nobody is in and there is a note. Soup and food get cold,
+  a cake and a vase do not like running.
+- **Hands** (`src/player/load.js`, `src/jobs/goods.js`, `src/story/pass.js`): 20 things to carry, each held the way one holds it, in third and
+  first person, handed over from hand to hand. Small things go into the backpack if one wishes. Boxes are lifted with bent knees.
+- **The cat** (`src/jobs/stray.js`) is one of the cats of the city that is told where to go: it runs off from running feet, and follows whoever
+  crouches down and is quiet. **Posters** (`posters.js`) stay up on the poles. **Box stacks** (`piles.js`) shrink here and grow there.
+- **People** (`src/story/cast.js`): Kayo, Ren, Kenta, Emi, Saki, Mrs. Oda, and six residents with three sets of clothes each.
+- **Voices**: 149 lines (`src/story/script/jobs.js`, `game/voice/jobs.js`), twelve new voices; Tetsu, Rika, Tomoe and Kai keep theirs.
+- **Phone**: the thread with somebody shows what one can write; what one is doing is one line on the first page, where it can also be cancelled.
+- Everything is kept in the save, also in the middle of it. A chapter of the story or a race puts it on hold.
+
 ## v0.48.0: arms and hands stay outside
 
 In many pictures a hand went through the jacket, a forearm through the other forearm, or an arm through the thighs. That is over for the people
