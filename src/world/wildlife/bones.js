@@ -8,7 +8,7 @@ export const Q = Object.fromEntries(QB.map((b, i) => [b, i]));
 // joints of the left side; the right one is its mirror. tail: where it starts, the length of a link, how it points in the sculpture
 export const CAT = {
   hip: [0, 0.226, -0.135], sp1: [0, 0.228, -0.075], sp2: [0, 0.224, 0.005], chest: [0, 0.222, 0.08], nk1: [0, 0.232, 0.14], nk2: [0, 0.262, 0.173], head: [0, 0.284, 0.196], jaw: [0, 0.274, 0.222],
-  ear: [0.0225, 0.32, 0.212], eye: [0.0188, 0.2968, 0.2478], eyeR: 0.0098, axis: [0.36, 0.06, 0.93],
+  ear: [0.0225, 0.32, 0.212], eye: [0.018, 0.2968, 0.2466], eyeR: 0.0094, axis: [0.34, 0.06, 0.935],
   hullH: [0, -0.016, -0.01, 0.044, 0.046, 0.052], hullC: [0, -0.036, 0.025, 0.045, 0.052, 0.05], // the trunk round hips and chest: middle from the joint, half widths
   tail: [0, 0.235, -0.182], link: 0.046, tdir: [0, -0.1, -0.995],
   F: { s: [0.021, 0.224, 0.09], u: [0.0275, 0.176, 0.143], l: [0.0335, 0.126, 0.09], p: [0.031, 0.036, 0.103], t: [0.031, 0.011, 0.119] },

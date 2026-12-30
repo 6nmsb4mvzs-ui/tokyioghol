@@ -22,7 +22,7 @@ export class Flock {
   bird(b, body, c, s, q, dt, d, at, ground) {
     const P = this.P[body]; if (b.dressed !== c) { b.dressed = c; b.cv = plumeVec(c, P.K, (b.seed % 997) / 997); b.R = null; b.M = null; }
     // (far ones move at every second or third picture)
-    b.dtA = (b.dtA || 0) + dt; const every = d < 22 ? 1 : d < 55 ? 2 : 3; if (!b.M || dt >= 1 || (this.f + b.seed) % every === 0) { P.pose(b, q, dt >= 1 ? 1 : b.dtA, d < 14 ? ground : null, s); b.dtA = 0; (b.M || (b.M = new Float32Array(P.M.length))).set(P.M); }
+    b.dtA = (b.dtA || 0) + dt; const every = d < 22 ? 1 : d < 55 ? 2 : 3; if (!b.M || dt >= 1 || dt > 0 && (this.f + b.seed) % every === 0) { P.pose(b, q, dt >= 1 ? 1 : b.dtA, d < 14 ? ground : null, s); b.dtA = 0; (b.M || (b.M = new Float32Array(P.M.length))).set(P.M); }
     this.o.fur = 1 + 0.55 * (b.R.fl || 0); this.o.spread = b.R.spr; return this.herd.add(body, b.M, b.cv, d, s, this.o, at.x - this.at.x, at.y - this.at.y, at.z - this.at.z);
   }
 }

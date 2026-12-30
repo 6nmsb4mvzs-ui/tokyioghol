@@ -41,7 +41,7 @@ export function pickCoat(list, h) { let s = 0; for (const e of list) s += e.w; l
 const C = new Color(), put = (o, i, hex, a) => { C.set(hex); o[i] = C.r; o[i + 1] = C.g; o[i + 2] = C.b; o[i + 3] = a; };
 // as the numbers the shader reads (13 texels); K: the skeleton it is painted on, sd: 0 .. 1, its own
 export function coatVec(c, K, sd) {
-  const o = new Float32Array(52), dog = !!K.dog; put(o, 0, c.a, c.S || 0); put(o, 4, c.b || c.a, c.P || 0); put(o, 8, c.c || c.a, (c.W || 0) * (c.W ? 0.8 + 0.4 * ((sd * 7.7) % 1) : 0)); put(o, 12, c.w || c.a, c.ws || 0); put(o, 16, c.eye || (dog ? '#3a2414' : '#8f9245'), dog ? -0.36 : 0.2); put(o, 20, c.nose || (dog ? '#161312' : '#a0645c'), sd * 3); put(o, 24, c.d || c.a, c.D || 0);
+  const o = new Float32Array(52), dog = !!K.dog; put(o, 0, c.a, c.S || 0); put(o, 4, c.b || c.a, c.P || 0); put(o, 8, c.c || c.a, (c.W || 0) * (c.W ? 0.8 + 0.4 * ((sd * 7.7) % 1) : 0)); put(o, 12, c.w || c.a, c.ws || 0); put(o, 16, c.eye || (dog ? '#3a2414' : '#8f9245'), c.pu ?? (dog ? -0.36 : 0.3)); put(o, 20, c.nose || (dog ? '#161312' : '#a0645c'), sd * 3); put(o, 24, c.d || c.a, c.D || 0);
   o[28] = c.S ? 1 : 0.5; o[29] = c.curly || 0; o[30] = c.sad || 2; o[31] = c.pts || 0; o.set(K.eye, 32); o[35] = K.eyeR; o.set(K.nose || [0.2852, 0.2745, 0.0056, 0.25], 36); o.set(K.lip || [0.2735, 0.272, 0.276, 0.0012], 40); o.set(K.mark || [0.185, -0.19, 0.15, 0.03], 44); return o;
 }
 
@@ -63,3 +63,8 @@ export const FOWL_COATS = {
 export function plumeVec(c, K, sd) {
   const o = new Float32Array(52); put(o, 0, c.a, 0); put(o, 4, c.n, c.bp || 0); put(o, 8, c.w, 0); put(o, 12, c.u, 0); put(o, 16, c.eye, -(c.pu || 0.34)); put(o, 20, c.bill, sd * 3); put(o, 24, c.d, 0); o[28] = c.k; o[29] = c.m || 0; o[30] = K.o.hl; o[31] = K.o.head[1]; o.set(K.eye, 32); o[35] = K.eyeR; put(o, 40, c.leg, 0); put(o, 44, c.x || c.a, c.X || 0); return o;
 }
+
+// ---------------------------------------------------------------- squirrels, turtles
+const SQC = (a, b, d, w = '#cfc6b4') => ({ a, b, W: 0.36, w, ws: 0.12, S: 0, d, D: 0.75, sad: 2, pts: 0.9, eye: '#120c09', pu: -0.4, nose: '#4a3530' });
+export const SQUIRREL_COATS = [SQC('#8a5a36', '#5a3a24', '#4d3321'), SQC('#7d6a54', '#4b3f33', '#4a3d31'), SQC('#9a5a30', '#663a20', '#5e341d')];
+export const TURTLE_COATS = [{ a: '#3b3d25', b: '#23261a', c: '#363c26', w: '#a8984c', d: '#8f8a48', D: 0.7, nose: '#8a2f1e' }, { a: '#443a26', b: '#2a231a', c: '#3f3a28', w: '#8f8450', d: '#7d6c3a', D: 0.4, nose: '#3f3a28' }];

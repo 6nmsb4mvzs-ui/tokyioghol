@@ -9,12 +9,10 @@
 //
 // Moving: on the grass only over free ground (off the paths and whatever stands there), on the
 // water only where it is deep enough; both kinds of ground are looked at before setting out.
+// How they look and move is in creatures.js.
 import * as THREE from 'three';
 import { RNG, hashInt, clamp } from '../../core/rng.js';
-import { makeCityMaterial } from '../../gfx/materials.js';
-import { LAYER_REFLECT } from '../visibility.js';
-import { animalMaterial, partMesh } from '../wildlife/models.js';
-import { faunaGeoms, COATS, SQ, FOWL, TT } from './fauna.js';
+import { Creatures, FOWL_COATS, SQUIRREL_COATS, TURTLE_COATS, FLIES, LOG } from './creatures.js';
 import { yearDay } from '../climate.js';
 
 const TAU = Math.PI * 2, R = Math.random, rr = (a, b) => a + (b - a) * R();
@@ -22,7 +20,7 @@ const wrap = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - M
 const turn = (a, b, k) => a + clamp(wrap(b - a), -k, k);
 const ease = (v, t, k) => v + (t - v) * k;
 const WAKE = { squirrel: 62, fowl: 120, turtle: 70, fly: 42 }, SEE = { squirrel: 55, fowl: 115, turtle: 60, fly: 34 };
-const CAP = { sq: 24, fowl: 72, tt: 26, fly: 60, log: 16 };
+const seed = () => 1 + Math.floor(R() * 99991);
 
 export class ParkAnimals {
   constructor(game) {
@@ -55,7 +53,7 @@ export class ParkAnimals {
         const logs = []; for (let t = 0; t < 60 && logs.length < clamp(Math.round(A / 700), 1, 4); t++) { const q = deep[rng.int(0, deep.length - 1)]; if (q[2] < -3.4 || !far(logs, q[0], q[1], 18) || P.over(q[0], q[1])) continue; const yaw = rng.next() * TAU, s = rng.range(0.85, 1.25); if ([-1, 0, 1].some((e) => { const x = q[0] + Math.sin(yaw) * e * s, z = q[1] + Math.cos(yaw) * e * s; return p.sd(x, z) > -1.0 || P.over(x, z); })) continue; if (P.items.some((it) => Math.hypot(it.x - q[0], it.z - q[1]) < 3.2 + Math.min(6, it.R || it.r || 0))) continue; const h = { k: 'turtle', P, p, x: q[0], z: q[1], yaw, s, tilt: rng.range(-0.05, 0.05), n: rng.int(1, 4), y: M.water(q[0], q[1]) }; logs.push(h); H.push(h); }
       }
       // butterflies: the beds and the meadows
-      const fl = []; for (const it of P.items) if ((it.k === 'garden' || it.k === 'bed') && far(fl, it.x, it.z, 9)) fl.push({ k: 'fly', P, x: it.x, z: it.z, r: Math.min(6, (it.hw || it.R || 2.5)), n: rng.int(2, 5) });
+      const fl = []; for (const it of P.items) if ((it.k === 'garden' || it.k === 'bed') && far(fl, it.x, it.z, 9)) fl.push({ k: 'fly', P, x: it.x, z: it.z, yaw: it.yaw || 0, bed: it.k === 'bed' ? [it.w || 4, it.d || 2] : null, r: Math.min(6, (it.hw || it.R || 2.5)), n: rng.int(2, 5) });
       for (const m of P.meadows || []) for (let i = 0; i < 3; i++) { const x = m[0] + rng.range(-0.6, 0.6) * m[2], z = m[1] + rng.range(-0.6, 0.6) * m[3]; if (M.has(x, z, 4) && far(fl, x, z, 14)) fl.push({ k: 'fly', P, x, z, r: 5, n: rng.int(2, 4) }); }
       H.push(...fl);
     }
@@ -94,15 +92,15 @@ export class ParkAnimals {
   }
   wake(h) {
     h.a = []; h.t = rr(1, 6); h.mode = 'swim';
-    if (h.k === 'squirrel') for (let i = 0; i < h.n; i++) { const t = h.trees[Math.floor(R() * h.trees.length)], a = R() * TAU, q = this.foot(h, t, a, rr(0.6, 2.4)); h.a.push({ x: q[0], y: q[1], z: q[2], yaw: R() * TAU, pitch: 0, st: 'forage', t: rr(0.5, 3), tree: t, c: COATS.squirrel[(h.x * 7 + i * 3 & 0xffff) % 3], sc: rr(1.15, 1.35), ph: 0, up: 0, w: R() * 9 }); }
-    else if (h.k === 'turtle') for (let i = 0; i < h.n; i++) h.a.push({ st: this.sun() ? 'sun' : 'under', e: (i - (h.n - 1) / 2) * 0.36 + rr(-0.05, 0.05), s: rr(0.75, 1.25), yaw: h.yaw + (R() < 0.5 ? 0 : Math.PI) + rr(-0.5, 0.5), t: rr(5, 60), c: COATS.turtle[i % 2], w: R() * 9, x: h.x, z: h.z, y: h.y - 0.4, hd: 0 });
-    else if (h.k === 'fly') for (let i = 0; i < h.n; i++) { const q = this.bloom(h); h.a.push({ x: q[0], y: q[1] + 0.3, z: q[2], q, st: 'fly', t: 0, yaw: R() * TAU, w: R() * 9, o: 1, c: COATS.fly[Math.floor(R() ** 1.4 * COATS.fly.length)], sc: rr(1.0, 1.5), vy: 0 }); }
+    if (h.k === 'squirrel') for (let i = 0; i < h.n; i++) { const t = h.trees[Math.floor(R() * h.trees.length)], a = R() * TAU, q = this.foot(h, t, a, rr(0.6, 2.4)); h.a.push({ x: q[0], y: q[1], z: q[2], yaw: R() * TAU, pitch: 0, st: 'forage', t: rr(0.5, 3), tree: t, seed: seed(), c: SQUIRREL_COATS[(h.x * 7 + i * 3 & 0xffff) % 3], sc: rr(1.15, 1.35), ph: 0, up: 0, w: R() * 9 }); }
+    else if (h.k === 'turtle') for (let i = 0; i < h.n; i++) h.a.push({ st: this.sun() ? 'sun' : 'under', e: (i - (h.n - 1) / 2) * 0.36 + rr(-0.05, 0.05), s: rr(0.75, 1.25), yaw: h.yaw + (R() < 0.5 ? 0 : Math.PI) + rr(-0.5, 0.5), t: rr(5, 60), seed: seed(), c: TURTLE_COATS[i % 2], w: R() * 9, x: h.x, z: h.z, y: h.y - 0.4, hd: 0 });
+    else if (h.k === 'fly') for (let i = 0; i < h.n; i++) { const q = this.bloom(h); h.a.push({ x: q[0], y: q[1] + 0.3, z: q[2], q, st: 'fly', t: 0, yaw: R() * TAU, w: R() * 9, o: 1, seed: seed(), c: FLIES[Math.floor(R() ** 1.3 * FLIES.length)], sc: rr(0.9, 1.12), vy: 0 }); }
     else {
-      const goose = h.k === 'goose', add = (kind, sc, c, dx, dz) => { let x = h.x + dx, z = h.z + dz; if (!this.open(h, x, z)) { x = h.x; z = h.z; } h.a.push({ kind, sc, c, x, z, y: this.level(h, x, z), yaw: R() * TAU, dx, dz, v: 0, act: 'idle', t: rr(0, 6), nk: 0, np: 0, ny: 0, pt: 0, fl: 0, ph: R() * 6, w: R() * 9 }); };
-      if (goose) for (let i = 0; i < h.n; i++) add('neckGoose', rr(1.35, 1.6), h.grey ? COATS.greylag : COATS.goose, rr(-2.6, 2.6), rr(-2.6, 2.6));
+      const goose = h.k === 'goose', ground = (x, z, y) => { const g = h.P.map.y(x, z); return Math.abs(g - y) < 0.3 ? g : y; }, add = (sc, c, dx, dz) => { let x = h.x + dx, z = h.z + dz; if (!this.open(h, x, z)) { x = h.x; z = h.z; } h.a.push({ seed: seed(), ground, sc, c, x, z, y: this.level(h, x, z), yaw: R() * TAU, dx, dz, v: 0, act: 'idle', t: rr(0, 6), nk: 0, np: 0, ny: 0, pt: 0, fl: 0, ph: R() * 6, w: R() * 9 }); };
+      if (goose) for (let i = 0; i < h.n; i++) add(rr(1.35, 1.6), h.grey ? FOWL_COATS.greylag : FOWL_COATS.goose, rr(-2.6, 2.6), rr(-2.6, 2.6));
       else {
-        const kids = this.spring ? h.kids : 0, n = kids ? 1 + (h.mallard ? 1 : 0) : h.n; for (let i = 0; i < n; i++) { const dr = h.mallard && (kids ? i === 1 : i % 2 === 0); add(dr ? 'neckDrake' : 'neckDuck', rr(0.95, 1.08), dr ? COATS.drake : h.mallard ? COATS.hen : COATS.spot, i ? rr(-1.8, 1.8) : 0, i ? rr(-1.8, 1.8) : 0); }
-        for (let i = 0; i < kids; i++) { add('neckDuck', rr(0.4, 0.46), COATS.duckling, 0, 0); const a = h.a[h.a.length - 1]; a.kid = i + 1; a.x = h.a[0].x - (i + 1) * 0.2; }
+        const kids = this.spring ? h.kids : 0, n = kids ? 1 + (h.mallard ? 1 : 0) : h.n; for (let i = 0; i < n; i++) { const dr = h.mallard && (kids ? i === 1 : i % 2 === 0); add(rr(0.95, 1.08), dr ? FOWL_COATS.drake : h.mallard ? FOWL_COATS.hen : FOWL_COATS.spot, i ? rr(-1.8, 1.8) : 0, i ? rr(-1.8, 1.8) : 0); }
+        for (let i = 0; i < kids; i++) { add(rr(0.4, 0.46), FOWL_COATS.duckling, 0, 0); const a = h.a[h.a.length - 1]; a.kid = i + 1; a.x = h.a[0].x - (i + 1) * 0.2; }
       }
     }
   }
@@ -141,7 +139,7 @@ export class ParkAnimals {
     // the flock's next place: another bit of the pond, or the bank for a rest
     if (s && !(h.flee > 0)) {
       let b = null, bs = -1e9; const pool = h.p.deep; for (let k = 0; k < 18; k++) { const q = pool[Math.floor(R() * pool.length)], d = Math.hypot(q[0] - L.x, q[1] - L.z), e = Math.hypot(q[0] - s.x, q[1] - s.z); if (d < 3 || d > 26) continue; const u = e - d * 0.5; if (u > bs && this.way(h, L.x, L.z, q[0], q[1])) { bs = u; b = q; } }
-      if (b) { h.gx = b[0]; h.gz = b[1]; h.go = true; } h.flee = rr(3, 6); h.mode = 'swim'; h.t = rr(8, 20); if (this.quack < 0 && h.dist < 45) { this.quack = rr(1, 3); this.sounds.push({ type: goose ? 'honk' : 'quack', x: L.x, y: L.y + 0.3, z: L.z, dist: h.dist }); }
+      if (b) { h.gx = b[0]; h.gz = b[1]; h.go = true; } h.flee = rr(3, 6); h.mode = 'swim'; h.t = rr(8, 20); if (this.quack < 0 && h.dist < 45) { this.quack = rr(1, 3); L.call = 0.9; this.sounds.push({ type: goose ? 'honk' : 'quack', x: L.x, y: L.y + 0.3, z: L.z, dist: h.dist }); }
     } else if (h.flee > 0) h.flee -= dt;
     if (h.t < 0 && !h.go) {
       h.t = goose ? rr(18, 60) : rr(8, 34); const land = !sleep && (goose ? R() < 0.8 : R() < 0.22) && h.p.bank.length > 4, pool = land ? h.p.bank : h.p.deep; if (goose && !land || !sleep || R() < 0.1) for (let k = 0; k < 12; k++) { const q = pool[Math.floor(R() * pool.length)], d = Math.hypot(q[0] - L.x, q[1] - L.z); if (d < 2.5 || d > (goose ? 16 : 22) || !this.way(h, L.x, L.z, q[0], q[1])) continue; h.gx = q[0]; h.gz = q[1]; h.go = true; h.mode = land ? 'land' : 'swim'; break; }
@@ -149,13 +147,13 @@ export class ParkAnimals {
     if (h.gx === undefined) { h.gx = L.x; h.gz = L.z; }
     let ld = 0; const fast = h.flee > 0;
     for (let i = 0; i < h.a.length; i++) {
-      const a = h.a[i], wet = h.p.sd(a.x, a.z) < 0.3 && h.P.map.water(a.x, a.z) !== null; a.wet = wet; a.w += dt; a.t -= dt;
+      const a = h.a[i], wet = h.p.sd(a.x, a.z) < 0.3 && h.P.map.water(a.x, a.z) !== null; a.wet = wet; a.w += dt; a.t -= dt; if (a.call > 0) a.call -= dt;
       // where it wants to be: the leader at the goal, the others round it, ducklings in a line behind
       let tx = h.gx + (i ? a.dx : 0), tz = h.gz + (i ? a.dz : 0), slack = i ? 0.7 : 0.35; if (a.kid) { const m = a.kid === 1 ? h.a[0] : h.a[i - 1], b = a.kid === 1 ? 0.42 : 0.2; tx = m.x - Math.sin(m.yaw) * b; tz = m.z - Math.cos(m.yaw) * b; slack = 0.06; }
       let dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz), want = 0; if (!i) ld = d;
       const roam = !h.go && !a.kid; if (d > slack && (h.go || a.kid || d > 2.6)) want = a.kid ? Math.min(1.5, d * 2.4) : wet ? (fast ? 1.05 : 0.42) : fast ? 1.9 : 0.5;
       else if (roam && !sleep) {   // a few steps of its own while the flock stays
-        if (a.t < 0) { const u = R(); a.t = rr(2, 8); a.act = wet ? (u < 0.24 ? 'dabble' : u < 0.42 ? 'preen' : u < 0.7 ? 'drift' : 'idle') : u < (goose ? 0.55 : 0.2) ? 'graze' : u < 0.7 ? 'stand' : u < 0.85 ? 'preen' : 'rest'; if (a.act === 'dabble') { a.t = rr(2, 4.5); if (goose || a.sc < 0.6) a.act = 'idle'; } if (a.act === 'rest') a.t = rr(12, 40); if (R() < 0.45) { a.mx = a.x + rr(-1.2, 1.2); a.mz = a.z + rr(-1.2, 1.2); a.mt = 3; } if (R() < 0.05 && this.quack < 0 && h.dist < 40) { this.quack = rr(6, 20); this.sounds.push({ type: goose ? 'honk' : 'quack', x: a.x, y: a.y + 0.3, z: a.z, dist: h.dist }); } }
+        if (a.t < 0) { const u = R(); a.t = rr(2, 8); a.act = wet ? (u < 0.24 ? 'dabble' : u < 0.42 ? 'preen' : u < 0.7 ? 'drift' : 'idle') : u < (goose ? 0.55 : 0.2) ? 'graze' : u < 0.7 ? 'stand' : u < 0.85 ? 'preen' : 'rest'; if (a.act === 'dabble') { a.t = rr(2, 4.5); if (goose || a.sc < 0.6) a.act = 'idle'; } if (a.act === 'rest') a.t = rr(12, 40); if (R() < 0.45) { a.mx = a.x + rr(-1.2, 1.2); a.mz = a.z + rr(-1.2, 1.2); a.mt = 3; } if (R() < 0.05 && this.quack < 0 && h.dist < 40) { this.quack = rr(6, 20); a.call = 0.9; this.sounds.push({ type: goose ? 'honk' : 'quack', x: a.x, y: a.y + 0.3, z: a.z, dist: h.dist }); } }
         if (a.mt > 0) { a.mt -= dt; dx = a.mx - a.x; dz = a.mz - a.z; d = Math.hypot(dx, dz); if (d > 0.12 && a.act !== 'rest' && a.act !== 'dabble') want = wet ? 0.2 : 0.26; else a.mt = 0; }
       }
       if (sleep && !want) a.act = 'sleep'; else if (want && (h.go || a.kid)) { a.act = 'idle'; a.t = rr(0.5, 4); }
@@ -185,7 +183,10 @@ export class ParkAnimals {
   }
 
   // ------------------------------------------------------------------ butterflies
-  bloom(h) { const a = R() * TAU, d = Math.sqrt(R()) * h.r, x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d; return [x, h.P.map.y(x, z) + rr(0.28, 0.5), z]; }
+  bloom(h) {
+    const M = h.P.map, on = h.bed; if (on && R() < 0.8) { const c = Math.cos(h.yaw), s = Math.sin(h.yaw), u = rr(-1, 1) * (on[0] / 2 - 0.35), v = rr(-1, 1) * (on[1] / 2 - 0.35), x = h.x + u * c + v * s, z = h.z - u * s + v * c; return [x, M.y(x, z) + 0.14 + rr(0.24, 0.3), z]; }
+    const a = R() * TAU, d = Math.sqrt(R()) * h.r + (on ? 1.5 : 0), x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d; return [x, M.y(x, z) + (h.high || 0.035), z];
+  }
   fly(h, a, dt) {
     a.w += dt; a.t -= dt; const s = this.scared(a.x, a.z, 1.3);
     if (a.st === 'sit') { a.o = ease(a.o, 0.5 + 0.45 * Math.sin(a.w * 1.7), Math.min(1, dt * 6)); if (a.t < 0 || s) { a.st = 'fly'; a.q = this.bloom(h); if (s) { a.q = this.bloom(h); a.q[1] += 0.6; } } return; }
@@ -197,66 +198,31 @@ export class ParkAnimals {
 
   // ------------------------------------------------------------------ drawing
   meshes() {
-    const scene = this.g.scene; if (!scene) { this.M = null; return; }
-    const G = faunaGeoms(), mat = animalMaterial(makeCityMaterial), grp = this.group = new THREE.Group(); grp.name = 'parkanimals'; grp.matrixAutoUpdate = false; this.M = {}; this.n = {};
-    for (const [k, n, cast] of [['sqBody', CAP.sq, 1], ['sqHead', CAP.sq, 1], ['sqTail', CAP.sq * 3, 1], ['sqLeg', CAP.sq * 4], ['hull', CAP.fowl, 1], ['neckDrake', CAP.fowl, 1], ['neckDuck', CAP.fowl, 1], ['neckGoose', CAP.fowl, 1], ['wingL', CAP.fowl], ['wingR', CAP.fowl], ['fowlLeg', CAP.fowl * 2], ['shell', CAP.tt, 1], ['ttHead', CAP.tt], ['log', CAP.log, 1], ['flyL', CAP.fly], ['flyR', CAP.fly], ['flyBody', CAP.fly]]) {
-      const m = partMesh(G[k], mat, n); m.castShadow = !!cast; m.receiveShadow = true; m.layers.enable(LAYER_REFLECT); m.visible = false; m.userData.cap = n; grp.add(m); this.M[k] = m; this.n[k] = 0;
-    }
-    scene.add(grp); this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere();
-    this.m4 = new THREE.Matrix4(); this.b4 = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.eu = new THREE.Euler(0, 0, 0, 'YXZ'); this.sv = new THREE.Vector3();
+    const scene = this.g.scene; this.M = scene ? new Creatures(scene) : null; this.group = this.M && this.M.group;
+    this.frustum = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere(); this.tq = {};
   }
-  // a part: placed in the frame b4 (the body) at p, turned (pitch down, yaw, roll), scaled
-  part(k, coat, p, pitch = 0, yaw = 0, roll = 0, sx = 1, sy = sx, sz = sx) {
-    const M = this.M[k], i = this.n[k]; if (i >= M.userData.cap) return; this.n[k] = i + 1;
-    this.m4.compose(this.v.set(p[0], p[1], p[2]), this.q.setFromEuler(this.eu.set(pitch, yaw, roll)), this.sv.set(sx, sy, sz)).premultiply(this.b4); this.m4.toArray(M.instanceMatrix.array, i * 16);
-    const A = M.geometry.attributes.aCoatA.array, B = M.geometry.attributes.aCoatB.array, j = i * 4; A[j] = coat[0]; A[j + 1] = coat[1]; A[j + 2] = coat[2]; A[j + 3] = coat[3]; B[j] = coat[4]; B[j + 1] = coat[5];
-  }
-  frame(x, y, z, yaw, pitch, roll, s) { this.b4.compose(this.v.set(x, y, z), this.q.setFromEuler(this.eu.set(pitch, yaw, roll)), this.sv.set(s, s, s)); }
   present(cam) {
-    if (!this.M) return; for (const k in this.n) this.n[k] = 0; let drawn = 0;
+    const M = this.M; if (!M) return; let drawn = 0; M.begin(cam, this.dt || 0); this.dt = 0;
     if (this.awake.length) {
       this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm); const C = cam.position, S = this.sph;
       const see = (x, y, z, r, far) => { if ((x - C.x) ** 2 + (y - C.y) ** 2 + (z - C.z) ** 2 > far * far) return false; S.center.set(x, y, z); S.radius = r; return this.frustum.intersectsSphere(S); };
       for (const h of this.awake) {
-        if (h.k === 'squirrel') { for (const a of h.a) if (see(a.x, a.y + 0.1, a.z, 0.35, SEE.squirrel)) { this.drawSquirrel(a); drawn++; } }
-        else if (h.k === 'turtle') { if (!see(h.x, h.y, h.z, 1.6, SEE.turtle)) { for (const a of h.a) if (a.st === 'swim' && see(a.x, h.y, a.z, 0.3, SEE.turtle)) { this.drawTurtle(h, a); drawn++; } continue; } this.frame(h.x, h.y + 0.01, h.z, h.yaw, h.tilt, 0, h.s); this.part('log', COATS.log, [0, 0, 0]); for (const a of h.a) if (a.st !== 'under') { this.drawTurtle(h, a); drawn++; } }
-        else if (h.k === 'fly') { for (const a of h.a) if (see(a.x, a.y, a.z, 0.1, SEE.fly)) { this.drawFly(a); drawn++; } }
-        else for (const a of h.a) if (see(a.x, a.y + 0.15, a.z, 0.5 * a.sc, a.kid ? 60 : SEE.fowl)) { this.drawFowl(h, a); drawn++; }
+        if (!h.a) continue;
+        if (h.k === 'squirrel') { for (const a of h.a) if (see(a.x, a.y + 0.1, a.z, 0.4, SEE.squirrel)) { M.squirrel(a); drawn++; } }
+        else if (h.k === 'turtle') { const log = see(h.x, h.y, h.z, 1.6, SEE.turtle); if (log) M.log(h); for (const a of h.a) if (a.st !== 'under' && (a.st === 'swim' ? see(a.x, h.y, a.z, 0.3, SEE.turtle) : log)) { this.drawTurtle(h, a); drawn++; } }
+        else if (h.k === 'fly') { for (const a of h.a) if (see(a.x, a.y, a.z, 0.1, SEE.fly)) { M.fly(a); drawn++; } }
+        else for (const a of h.a) if (see(a.x, a.y + 0.15, a.z, 0.6 * a.sc, a.kid ? 60 : SEE.fowl)) { M.bird(a, a.c); drawn++; }
       }
     }
-    for (const k in this.M) { const m = this.M[k], c = this.n[k]; m.count = c; m.visible = c > 0; if (!c) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, c * 16); m.instanceMatrix.needsUpdate = true; for (const q of ['aCoatA', 'aCoatB']) { const t = m.geometry.attributes[q]; t.clearUpdateRanges(); t.addUpdateRange(0, c * 4); t.needsUpdate = true; } }
-    this.stats.drawn = drawn;
-  }
-  drawSquirrel(a) {
-    const s = a.sc, run = a.run ? 1 : 0, b = Math.sin(a.ph * TAU), climb = a.st === 'climb' || a.st === 'cling', sit = climb ? 0 : a.pitch, H = SQ.hipH;
-    // (sitting up it leans back over its hind feet; running it bounds)
-    const lift = run && !climb ? Math.max(0, b) * 0.03 : 0, off = climb ? 0 : H - sit * 0.012; this.frame(a.x, a.y + off * s + lift, a.z, a.yaw, -a.pitch + (run && !climb ? b * 0.24 : 0), 0, s); const c = a.c;
-    this.part('sqBody', c, [0, climb ? 0.02 : 0, climb ? -0.05 : 0], 0, 0, 0, 1);
-    const o = climb ? 0.02 : 0, e = climb ? -0.05 : 0, nib = a.st === 'sit' ? Math.sin(a.w * 21) * 0.05 : 0, dig = a.st === 'forage' && !run ? 0.55 + 0.12 * Math.sin(a.w * 7) : 0;
-    this.part('sqHead', c, [0, SQ.neck[1] + o, SQ.neck[2] + e], (climb ? -0.35 : sit * 0.95) + dig + nib, a.st === 'sit' || a.st === 'cling' ? Math.sin(a.w * 0.8) * 0.35 : 0, 0);
-    // tail: along the ground when it runs, curled up the back when it sits
-    const fl = Math.sin(a.w * (a.st === 'forage' ? 5 : 2.2)) * 0.12, L = SQ.link, rel = sit > 0.3 ? [2.5 + sit * 0.2, 0.1, -0.75] : run ? [0.15, 0.12, 0.1] : climb ? [0.15, 0.1, 0.1] : [0.7, 0.75, -0.9];
-    let y = SQ.tail[1] + o, z = SQ.tail[2] + e, t = 0; for (let k = 0; k < 3; k++) { t = k ? t + rel[k] + fl * 0.5 : rel[0] + fl * 0.4; const u = sit > 0.3 ? t - sit * 0.9 : t; this.part('sqTail', c, [0, y, z], -u, Math.PI, 0, k === 2 ? 1.05 : 1); y += Math.sin(u) * L; z -= Math.cos(u) * L; }
-    const F = run ? b * 0.95 : 0; for (let i = 0; i < 4; i++) { const p = SQ.legs[i], fr = i < 2; const ang = climb ? (fr ? -0.55 : 0.5) + F * 0.4 * (i % 2 ? 1 : -1) : sit > 0.3 ? (fr ? -1.25 + nib : sit * 1.0) : fr ? -F : F; this.part('sqLeg', c, [p[0] * (climb ? 1.25 : 1), p[1] + o, p[2] + e], ang, 0, climb ? (p[0] > 0 ? 0.6 : -0.6) : 0); }
-  }
-  drawFowl(h, a) {
-    const s = a.sc, c = a.c, wet = a.wet, goose = a.kind === 'neckGoose', dt = this.dt || 0.016, k = Math.min(1, dt * 5), rest = !wet && (a.act === 'rest' || a.act === 'sleep');
-    // posture: how far the neck is down (np), turned (ny), the whole bird tipped over (pt)
-    let np = 0, ny = Math.sin(a.w * 0.5) * 0.25, pt = 0; if (a.v < 0.35) { if (a.act === 'graze') np = 2.05 + Math.sin(a.w * 5) * 0.12; else if (a.act === 'preen') { np = 1.0; ny = 2.5 + Math.sin(a.w * 6) * 0.15; } else if (a.act === 'sleep' || a.act === 'rest' && goose === false) { np = 0.75; ny = 2.9; } else if (a.act === 'dabble') { pt = 1.32; np = 0.35; } }
-    a.np = ease(a.np, np, k); a.ny = ease(a.ny, ny, k); a.pt = ease(a.pt, pt, Math.min(1, dt * 3.2)); a.rs = ease(a.rs || 0, rest ? 1 : 0, k); a.wt = ease(a.wt === undefined ? (wet ? 1 : 0) : a.wt, wet ? 1 : 0, Math.min(1, dt * 6));
-    const step = a.ph * TAU, walk = !wet ? Math.min(1, a.v * 3) : 0, stand = FOWL.legL + 0.03, y = a.y + s * ((1 - a.wt) * stand * (1 - 0.72 * a.rs) + a.wt * (FOWL.draft + 0.004 * Math.sin(a.w * 1.9))) + (a.pt > 0.02 ? -0.03 * a.pt * s : 0);
-    this.frame(a.x, y, a.z, a.yaw, a.pt + (goose && !wet ? -0.12 : -0.03) * (1 - a.pt), walk * Math.sin(step) * 0.09, s);
-    this.part('hull', c, [0, 0, 0]); this.part(a.kind, c, FOWL.neck, a.np * (goose ? 0.95 : 0.8) + (walk || a.v > 0.1 ? Math.sin(step * 2) * 0.05 : 0), a.ny, 0, 1);
-    if (a.fl > 0.05) { const f = Math.sin(a.w * 26) * 0.8 * a.fl; this.part('wingL', c, FOWL.wing[0], 0, 0, f, a.fl); this.part('wingR', c, FOWL.wing[1], 0, 0, -f, a.fl); }
-    if (a.wt < 0.7) for (let i = 0; i < 2; i++) { const sw = Math.sin(step + i * Math.PI) * 0.55 * walk; this.part('fowlLeg', c, FOWL.hip[i], sw + (goose ? 0.12 : 0.03), 0, 0, 1, 1 - 0.7 * a.rs, 1); }
+    M.end(); this.stats.drawn = drawn;
   }
   drawTurtle(h, a) {
-    const s = a.s; if (a.st === 'swim') { const y = h.P.map.water(a.x, a.z); if (y === null) return; this.frame(a.x, y - 0.055 * s, a.z, a.yaw, -0.1, 0, s); this.part('shell', a.c, [0, 0, 0]); this.part('ttHead', a.c, TT.neck, -0.35, Math.sin(a.w * 0.7) * 0.2, 0); return; }
-    // on the log, or on the way down its side
-    const e = a.e, k = a.st === 'sun' ? 0 : a.k, cx = Math.cos(h.yaw), sx = Math.sin(h.yaw), side = k * 0.42, x = h.x + (Math.sin(h.yaw) * e + cx * side) * h.s, z = h.z + (Math.cos(h.yaw) * e - sx * side) * h.s, y = h.y + 0.01 + (0.132 - e * h.tilt * 1.0) * h.s - k * k * 0.42; this.frame(x, y, z, k > 0 ? h.yaw + Math.PI / 2 : a.yaw, k * 0.9 + (k ? 0 : 0.02), 0, s);
-    this.part('shell', a.c, [0, 0, 0]); this.part('ttHead', a.c, [0, TT.neck[1], TT.neck[2] - 0.05 * (1 - (a.hd || 0))], -0.3 * (a.hd || 0), Math.sin(a.w * 0.35) * 0.5 * (a.hd || 0), 0);
+    const s = a.s, q = this.tq; q.crawl = q.bask = q.swim = false; q.drape = 0; q.pitch = 0; q.up = 0.2; q.yaw = undefined;
+    if (a.st === 'swim') { const y = h.P.map.water(a.x, a.z); if (y === null) return; q.hd = 1; q.up = 0.45; q.swim = true; q.pitch = 0.1; this.M.turtle(a, q, a.x, y - 0.062 * s + 0.004 * Math.sin(a.w * 1.3), a.z); return; }
+    // on the log with its legs hanging down the sides, or on the way in and out: it turns to the water first
+    const k = a.st === 'sun' ? 0 : a.k, e = a.e, side = k * 0.42, cx = Math.cos(h.yaw), sx = Math.sin(h.yaw), x = h.x + (sx * e + cx * side) * h.s, z = h.z + (cx * e - sx * side) * h.s, y = h.y + 0.01 + (LOG.y(0, e) - e * h.tilt) * h.s - 0.009 * s - k * k * 0.42, out = h.yaw + Math.PI / 2 + (a.st === 'climb' ? Math.PI : 0), u = Math.min(1, k * 3.5), t = u * u * (3 - 2 * u);
+    q.yaw = a.yaw + wrap(out - a.yaw) * t; q.pitch = (a.st === 'climb' ? 0.7 : -0.9) * k; q.hd = a.st === 'sun' ? a.hd || 0 : 1; q.up = 0.75; q.bask = a.st === 'sun'; q.crawl = !q.bask; q.drape = 0.42 * Math.abs(Math.cos(a.yaw - h.yaw)); this.M.turtle(a, q, x, y, z);
   }
-  drawFly(a) { const o = a.st === 'sit' ? 0.25 + a.o * 1.15 : a.o * 1.1, s = a.sc; this.frame(a.x, a.y, a.z, a.yaw, a.st === 'sit' ? -0.1 : -0.25, 0, s); this.part('flyBody', a.c, [0, 0, 0]); this.part('flyL', a.c, [0, 0.002, 0], 0, 0, o); this.part('flyR', a.c, [0, 0.002, 0], 0, 0, -o); }
 }
 // the one of the points farthest from those already taken, of a few tries
 function spread(L, at, rng) { let b = L[0], bs = -1; for (let k = 0; k < 14; k++) { const q = L[rng.int(0, L.length - 1)]; let d = 1e9; for (const p of at) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1])); if (!at.length) d = rng.next(); if (d > bs) { bs = d; b = q; } } return b; }

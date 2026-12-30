@@ -2,7 +2,7 @@
 import { bar, egg, trunk, mirrored, mix, smooth, clamp } from './sculpt.mjs';
 import { CATS, DOGS } from '../../src/world/wildlife/bones.js';
 const { sin, cos, PI, hypot, sqrt, abs, max, min } = Math;
-const swap = (b) => (b === 'earL' ? 'earR' : b === 'lidL' ? 'lidR' : b === 'eyeL' ? 'eyeR' : b[0] === 'F' && b[1] === 'L' ? 'FR' + b[2] : b[0] === 'H' && b[1] === 'L' ? 'HR' + b[2] : b);
+export const swap = (b) => (b === 'earL' ? 'earR' : b === 'lidL' ? 'lidR' : b === 'eyeL' ? 'eyeR' : b[0] === 'F' && b[1] === 'L' ? 'FR' + b[2] : b[0] === 'H' && b[1] === 'L' ? 'HR' + b[2] : b);
 export const REG = { fur: 0, ear: 1, eye: 2, lid: 3, whisker: 4, mouth: 5 };
 const both = (L) => L.flatMap((s) => [s, mirrored(s, swap)]);
 const unit = (v) => { const l = hypot(...v) || 1; return v.map((c) => c / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a, b) => a.map((c, i) => c - b[i]), madd = (a, b, k) => a.map((c, i) => c + b[i] * k), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -11,7 +11,7 @@ const unit = (v) => { const l = hypot(...v) || 1; return v.map((c) => c / l); },
 const one = (b) => new Map([[b, 1]]);
 const both2 = (f) => { const a = f(1), b = f(-1); return [a, b]; };
 // an ear: a cupped leaf, outside fur, inside skin. o: { at, h, w, up: way it points, out: way it opens, cup, tip, fold }
-function ear(o, s) {
+export function ear(o, s) {
   const bone = s > 0 ? 'earL' : 'earR', m = (p) => [p[0] * s, p[1], p[2]], up = unit(o.up), op = unit(sub(o.out, up.map((c) => c * dot(o.out, up)))), sd = cross(up, op), nu = o.nu || 7, nv = o.nv || 6, V = [], I = [], th = o.th || 0.0016;
   const P = (u, v, t) => { const a = (u * 2 - 1), W = o.w / 2 * (o.shape ? o.shape(v) : (1 - v) ** 0.62 * (1 - 0.12 * v) + 0.03 * (1 - v)), cup = o.cup * (1 - a * a) * (1 - 0.55 * v); if (o.path) { const q = o.path(v); return madd(madd(q.c, q.sd, a * W), q.op, -cup - t); } return madd(madd(madd(o.at, up, v * o.h), sd, a * W), op, -cup - t); };
   for (const side of [0, 1]) for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
@@ -37,7 +37,7 @@ export function eyes(K, s, o = {}) {
   return { v: V, i: I, i1, far: true };
 }
 // whiskers: thin leaves, seen from both sides
-function whiskers(L) {
+export function whiskers(L) {
   const V = [], I = []; for (const s of [1, -1]) for (const [at, d0, len, sag] of L) { const d = unit(d0), sd = unit(cross(d, [0, 0, 1])), n = unit(cross(d, sd)), o = V.length, N = 4; for (let k = 0; k <= N; k++) { const t = k / N, p = madd(madd(at, d, len * t), [0, -1, -0.35], sag * t * t), w = 0.00042 * (1 - 0.8 * t); for (const e of [-1, 1]) { const q = madd(p, sd, w * e); V.push({ p: [q[0] * s, q[1], q[2]], n: [n[0] * s, n[1], n[2]], w: one('head'), len: 0, c: [0, 0, -1], ao: 1, r: REG.whisker, x: t, y: (e + 1) / 2 }); } } for (let k = 0; k < N; k++) { const a = o + k * 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2, a, a + 3, a + 1, a, a + 2, a + 3); } }
   return { v: V, i: I, i1: [], far: false };
 }
@@ -46,12 +46,12 @@ function paw(p, R, bone, o = {}) {
   const L = [], n = 4, w = o.w || R * 0.62; for (let i = 0; i < n; i++) { const x = (i - 1.5) * w, mid = i === 1 || i === 2; L.push(egg([p[0] + x, R * 0.62, p[2] + (mid ? R * 0.95 : R * 0.45)], [R * 0.42, R * 0.6, R * (o.long || 0.85)], bone, { k: R * 0.28 })); }
   L.push(egg([p[0], R * 0.72, p[2] - R * 0.2], [R * 1.0, R * 0.74, R * 1.2], bone, { k: R * 0.7 })); return L;
 }
-function legs(K, T) {
+export function legs(K, T) {
   const F = K.F, H = K.H; return both([
     bar(F.s, F.u, T.sc[0], T.sc[1], 'FLs', { fx: T.scx || 0.6, k: T.kb }), bar(F.u, F.l, T.up[0], T.up[1], 'FLu', { k: T.kb * 0.8, fx: 0.85 }), bar(F.l, F.p, T.lo[0], T.lo[1], 'FLl', { k: T.ks, bulge: -0.12 }), bar(F.p, F.t, T.lo[1], T.paw * 0.85, 'FLp', { k: T.ks }), ...paw(F.t, T.paw, 'FLp', T.pw),
     bar(H.u, H.l, T.th[0], T.th[1], 'HLu', { fx: T.thx || 0.62, k: T.kb }), egg([H.u[0] * 1.08, mix(H.u[1], H.l[1], 0.5), mix(H.u[2], H.l[2], 0.3)], [T.th[0] * 0.62, T.th[0] * 1.2, T.th[0] * 0.95], 'HLu', { k: T.kb, rx: 0.35 }), bar(H.l, H.m, T.sh[0], T.sh[1], 'HLl', { k: T.ks * 1.3, bulge: -0.16 }), bar(H.m, H.p, T.sh[1], T.mt || T.sh[1], 'HLm', { k: T.ks }), ...paw(H.p, T.hpaw || T.paw * 0.95, 'HLp', T.pw)]);
 }
-function tail(K, r) {
+export function tail(K, r) {
   const L = [], d = unit(K.tdir); for (let i = 0; i < 6; i++) { const a = madd(K.tail, d, i * K.link), b = madd(K.tail, d, (i + 1) * K.link); L.push(bar(a, b, r[i], r[i + 1], 't' + i, { k: 0.006 })); } return L;
 }
 const WAY = { hip: [0, -0.12, -1], sp1: [0, -0.1, -1], sp2: [0, -0.1, -1], chest: [0, -0.25, -1], nk1: [0, -0.75, -0.8], nk2: [0, -0.75, -0.8], head: [0, 0.35, -1], jaw: [0, -0.3, -1], F: [0, -1, -0.25], H: [0, -1, -0.35], p: [0, -0.5, 1] };
@@ -67,7 +67,7 @@ export function cat(name = 'cat') {
     bar([0, 0.224, 0.13], [0, 0.262, 0.172], 0.041, 0.035, 'nk1', { k: 0.024 }), bar([0, 0.262, 0.172], [0, 0.287, 0.203], 0.035, 0.031, 'nk2', { k: 0.018 }), egg([0, 0.176, 0.138], [0.034, 0.04, 0.026], 'chest', { k: 0.026 }),
     ...legs(K, { sc: [0.019, 0.022], up: [0.02, 0.0155], lo: [0.0142, 0.0092], paw: 0.0122, th: [0.036, 0.021], sh: [0.0185, 0.0088], kb: 0.026, ks: 0.009 }),
     ...tail(K, bob ? [0.0135, 0.0125, 0.012, 0.0125, 0.0125, 0.011, 0.007] : [0.0135, 0.0115, 0.0105, 0.0098, 0.0092, 0.0085, 0.006]),
-    egg([0, 0.3, 0.2215], [0.0365, 0.0325, 0.0375], 'head', { k: 0.012 }), ...both([egg([0.0205, 0.283, 0.229], [0.0205, 0.0195, 0.023], 'head', { k: 0.014 }), egg([0.0088, 0.2772, 0.2672], [0.0112, 0.0092, 0.0112], 'head', { k: 0.006 }), egg([0.0165, 0.3085, 0.2425], [0.0135, 0.0072, 0.012], 'head', { k: 0.01, rz: 0.35 }),
+    egg([0, 0.3, 0.2215], [0.0365, 0.0325, 0.0375], 'head', { k: 0.012 }), ...both([egg([0.0222, 0.2832, 0.2275], [0.0212, 0.0205, 0.0225], 'head', { k: 0.014 }), egg([0.0082, 0.2774, 0.2668], [0.0104, 0.0088, 0.0108], 'head', { k: 0.006 }), egg([0.0165, 0.3085, 0.2425], [0.0135, 0.0072, 0.012], 'head', { k: 0.01, rz: 0.35 }),
       egg([K.eye[0] * 1.03, K.eye[1], K.eye[2] + 0.0052], [K.eyeR * 1.12, K.eyeR * 0.9, K.eyeR * 0.95], 'head', { k: 0.004, op: -1, rz: 0.3 })]),
     egg([0, 0.2895, 0.2535], [0.0125, 0.0135, 0.0225], 'head', { k: 0.009, rx: 0.32 }), egg([0, 0.2665, 0.2585], [0.0095, 0.0068, 0.0125], 'jaw', { k: 0.006, kw: 0.002 }), egg([0, 0.2703, 0.236], [0.0165, 0.0115, 0.018], 'jaw', { k: 0.012 }), egg([0, 0.2852, 0.2745], [0.0062, 0.0048, 0.0052], 'head', { k: 0.003 })];
   const L = (p, n, W) => {   // how long the fur is
@@ -84,7 +84,7 @@ export function cat(name = 'cat') {
     const D = max(tl * smooth(-0.2, -0.24, z), pw, hd * smooth(0.225, 0.255, z) * smooth(0.034, 0.02, x) * smooth(0.325, 0.3, y)); return { x: D, y: clamp(H, 0, 1) }; };
   return { K, bones: 'Q', fx, shapes, box: [-0.075, -0.004, -0.475, 0.075, 0.345, 0.29], h: 0.0031, tris: [3400, 1150, 330], size: 1, soft: 0.0055,
     warp: (p) => { const h = smooth(0.18, 0.21, p[2]), f = smooth(0.032, 0.02, p[1]); const c = h > 0 ? [0, 0.29, 0.21] : [p[0] > 0 ? 0.034 : -0.034, 0, p[2] > 0 ? 0.12 : -0.145], k = 1 + 1.5 * h + 0.5 * f; return p.map((v, i) => c[i] + (v - c[i]) * k); },
-    len: L, comb: (p, n, W) => comb(p, n, W, K, { head: (q) => [q[0] * 14, (q[1] - 0.284) * 16, -0.75] }), adds: [...both2((s) => ear(E, s)), ...both2((s) => eyes(K, s, { tilt: 0.3, lid: 0.7 })), whiskers(wh)] };
+    len: L, comb: (p, n, W) => comb(p, n, W, K, { head: (q) => [q[0] * 14, (q[1] - 0.284) * 16, -0.75] }), adds: [...both2((s) => ear(E, s)), ...both2((s) => eyes(K, s, { tilt: 0.34, lid: 0.62 })), whiskers(wh)] };
 }
 
 // ---------------------------------------------------------------- dogs

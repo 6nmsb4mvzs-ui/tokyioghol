@@ -33,7 +33,7 @@ const MAIN = /* glsl */`
   vec3 bC = unOct(aComb); float bL = aF.x * 0.00025 * iB.x;
   bP += bN * (bL * (iB.y + iA.y * sqrt(max(0.0, 1.0 - 0.72 * iA.y)))) + bC * (bL * 0.85 * (1.0 - 0.9 * bO) * iA.y * iA.y);
   bP = (bM * vec4(bP, 1.0)).xyz;`;
-const hash = /* glsl */`
+export const NOISE = /* glsl */`
   float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float h3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
@@ -41,7 +41,7 @@ const hash = /* glsl */`
 const FRAG = /* glsl */`
   uniform highp sampler2D uHerd; uniform float uNight; uniform float uWet; uniform float uTime;
   varying vec3 vRoot; varying vec3 vRn; varying vec4 vFur; varying vec3 vLay; varying vec3 vWn; flat varying ivec2 vRow; flat varying vec4 vI;
-  ${hash}
+  ${NOISE}
   vec4 herd(int i) { return texelFetch(uHerd, ivec2(vRow.y + i, vRow.x), 0); }`;
 export const COAT_TEXELS = 13;
 
@@ -72,7 +72,7 @@ export function beastMaterial(NB, HERD, bird = false) {
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         if (fKind == 0 && fHair > 0.0) normal = normalize(normal + (vLay * 0.55 + (fRnd - 0.5) * 0.5 * normalize(cross(normal, vLay) + 1e-4)) * fHair);`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = vec3(0.0);
-        { float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition))); if (uNight > 0.0) totalEmissiveRadiance += uNight * (diffuseColor.rgb * 0.15 + vec3(0.0085, 0.0078, 0.0115) * (0.4 + 1.8 * edge * edge));
+        { float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition))); if (uNight > 0.0) totalEmissiveRadiance += uNight * (diffuseColor.rgb * 0.035 + vec3(0.0085, 0.0078, 0.0115) * (0.2 + 0.9 * edge * edge));
           totalEmissiveRadiance += fGlow; }`)
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF', `// light goes a little way into fur: soft borders between light and shade
         irradiance = saturate((dot(geometryNormal, directLight.direction) + 0.28 * fSoft) / (1.0 + 0.28 * fSoft)) * directLight.color;
@@ -93,7 +93,7 @@ const PLUMAGE = /* glsl */`
   int fKind = int(vFur.y + 0.5); float fRough = 0.82, fHair = 0.0, fRnd = 0.5; vec3 fGlow = vec3(0.0), fc = vec3(0.5); float fa = 1.0;
   {
     vec4 c0 = herd(0), c1 = herd(1), c2 = herd(2), c3 = herd(3), c4 = herd(4), c5 = herd(5), c6 = herd(6), c7 = herd(7), kE = herd(8), kL = herd(10), kX = herd(11);
-    int bk = int(c7.x + 0.5); vec3 p = vRoot, bn = normalize(vRn), nn = normalize(vNormal); float h = vI.x, D = vFur.z, H = vFur.w, hl = c7.z, sd = c5.a, px = length(fwidth(p)), face = abs(dot(nn, normalize(vViewPosition))), near = smoothstep(0.02, 0.006, px / hl);
+    int bk = int(c7.x + 0.5); vec3 p = vRoot, bn = normalize(vRn), nn = normalize(vNormal); float h = vI.x, D = vFur.z, H = vFur.w, hl = c7.z, sd = c5.a, px = length(fwidth(p)), face = abs(dot(nn, normalize(vViewPosition))), near = smoothstep(0.036, 0.012, px / hl);
     float w1 = n3(p / hl * 3.2 + sd * 17.0), w2 = n3(p / hl * 11.0 + 5.0);
     if (h > 0.0 && fKind != 0) discard;
     // small feathers lie like tiles, one row over the next: e how near the rim of one, r its own number
@@ -111,12 +111,12 @@ const PLUMAGE = /* glsl */`
       else if (bk == 4) { // mallard, the drake
         col *= 0.92 + 0.16 * h2(floor(p.zy / hl * 90.0)) * near; col = mix(col, vec3(0.13, 0.055, 0.032), smoothstep(0.52, 0.72, z + (w1 - 0.5) * 0.1) * smoothstep(0.28, 0.2, nk)); col = mix(col, c6.rgb, smoothstep(-0.74, -0.84, z)); col = mix(col, vec3(0.7), smoothstep(0.24, 0.27, nk) * smoothstep(0.36, 0.33, nk)); float g = smoothstep(0.33, 0.36, nk); col = mix(col, c1.rgb * (0.45 + 1.5 * pow(face, 2.0)) + vec3(0.012, 0.0, 0.03) * (1.0 - face), g); fRough = mix(fRough, 0.42, g); }
       else if (bk == 5) { // ducks in brown: every feather dark in the middle, pale at the rim
-        vec3 br = mix(c6.rgb * 1.2, c0.rgb * 1.3, smoothstep(0.25, 0.8, e + (r - 0.5) * 0.4)); col = mix(col, br, (1.0 - smoothstep(0.1, 0.4, nk)) * (0.45 + 0.5 * up) * mix(0.35, 1.0, near)); col = mix(col, c1.rgb * (0.9 + 0.2 * w2), smoothstep(0.12, 0.5, nk)); float ln = smoothstep(0.17, 0.09, abs(q.y + 0.02 + 0.06 * q.z)) + c7.y * smoothstep(0.15, 0.08, abs(q.y + 0.62)) * smoothstep(-0.7, -0.2, q.z); col = mix(col, c6.rgb, hd * max(min(1.0, ln), smoothstep(0.42, 0.62, q.y)) * 0.85); }
+        vec3 br = mix(mix(c6.rgb, c0.rgb, 0.42 + 0.3 * r), c0.rgb * 1.3 + 0.015, smoothstep(0.5, 1.0, e)); col = mix(col, br, (1.0 - smoothstep(0.1, 0.4, nk)) * (0.62 + 0.38 * up) * mix(0.3, 1.0, near)); col = mix(col, c1.rgb * (0.9 + 0.2 * w2), smoothstep(0.12, 0.5, nk)); float ln = smoothstep(0.17, 0.09, abs(q.y + 0.02 + 0.06 * q.z)) + c7.y * smoothstep(0.15, 0.08, abs(q.y + 0.62)) * smoothstep(-0.7, -0.2, q.z); col = mix(col, c6.rgb, hd * max(min(1.0, ln), smoothstep(0.42, 0.62, q.y)) * 0.85); }
       else if (bk == 6) { // geese: pale rims across the back and flanks, white under the tail
         vec3 br = mix(col, pale, 0.75 * e * (0.4 + 0.6 * up)); col = mix(col * (0.9 + 0.2 * r), br, near); col = mix(col, vec3(0.66), smoothstep(-0.72, -0.86, z) * smoothstep(0.55, 0.4, H)); col = mix(col, c1.rgb * (0.88 + 0.24 * w2), smoothstep(0.16, 0.24 + 0.2 * (1.0 - c7.y), nk)); if (c7.y > 0.5) col = mix(col, vec3(0.62, 0.6, 0.55), hd * smoothstep(0.32, 0.16, q.y - 0.18 * q.z) * smoothstep(-0.1, -0.24, q.z + 0.25 * q.y) * smoothstep(-1.42, -1.28, q.z) * smoothstep(-0.95, -0.7, bn.z)); }
       else if (bk == 7) { col = mix(c1.rgb, c0.rgb, smoothstep(0.5, 0.72, mix(H, 0.5 - 0.5 * bn.z + 0.1, smoothstep(0.02, 0.15, nk)) + (w1 - 0.5) * 0.3) * (1.0 - hd)); col = mix(col, c0.rgb, hd * max(smoothstep(0.3, 0.55, q.y), smoothstep(0.17, 0.08, abs(q.y + 0.02)) * smoothstep(0.4, 0.2, q.z))); }
       if (fKind == 8) {
-        vec3 wc = c2.rgb; if (bk == 0) { wc *= 0.93 + 0.12 * r * near; wc = mix(wc, c6.rgb, smoothstep(0.62, 0.68, H) * smoothstep(0.88, 0.82, H) * smoothstep(0.1, 0.2, D) * smoothstep(1.0, 0.86, D) * c7.y); } else if (bk == 1) wc = col; else if (bk == 2) { wc = mix(c2.rgb, c1.rgb, smoothstep(0.5, 0.35, H)); wc = mix(wc, c6.rgb, smoothstep(0.42, 0.5, H) * (1.0 - e * 0.8)); wc = mix(wc, vec3(0.62, 0.58, 0.5), smoothstep(0.445, 0.465, H) * smoothstep(0.52, 0.5, H) * 0.8); } else if (bk == 5) wc = mix(c6.rgb * 1.3, c0.rgb * 1.25, smoothstep(0.35, 0.9, e)); else if (bk == 6) wc = mix(wc * (0.88 + 0.24 * r), vec3(0.5, 0.45, 0.38), 0.75 * smoothstep(0.45, 0.95, e) * smoothstep(0.1, 0.25, H));
+        vec3 wc = c2.rgb; if (bk == 0) { wc *= 0.93 + 0.12 * r * near; wc = mix(wc, c6.rgb, smoothstep(0.62, 0.68, H) * smoothstep(0.88, 0.82, H) * smoothstep(0.1, 0.2, D) * smoothstep(1.0, 0.86, D) * c7.y); } else if (bk == 1) wc = col; else if (bk == 2) { wc = mix(c2.rgb, c1.rgb, smoothstep(0.5, 0.35, H)); wc = mix(wc, c6.rgb, smoothstep(0.42, 0.5, H) * (1.0 - e * 0.8)); wc = mix(wc, vec3(0.62, 0.58, 0.5), smoothstep(0.445, 0.465, H) * smoothstep(0.52, 0.5, H) * 0.8); } else if (bk == 5) wc = mix(mix(c6.rgb, c2.rgb, 0.5 + 0.35 * r), c0.rgb * 1.3 + 0.01, smoothstep(0.5, 1.0, e) * 0.85); else if (bk == 6) wc = mix(wc * (0.88 + 0.24 * r), vec3(0.5, 0.45, 0.38), 0.75 * smoothstep(0.45, 0.95, e) * smoothstep(0.1, 0.25, H));
         fc = mix(col, wc, smoothstep(0.02, 0.12, H) * smoothstep(0.0, 0.06, D)); fc *= mix(1.0, 0.9, e * (bk == 5 || bk == 6 ? 0.3 : 1.0));
       } else if (fKind == 9) fc = bk == 1 ? c0.rgb * 1.2 : mix(c3.rgb, c2.rgb, 0.35) * (0.8 + 0.2 * r);
       else fc = col * (1.0 - 0.08 * e * (1.0 - hd));
@@ -137,7 +137,7 @@ const PLUMAGE = /* glsl */`
       else if (bk == 1) { col = c0.rgb + vec3(0.003, 0.005, 0.013) * pow(1.0 - face, 2.0) * 3.0; fRough = 0.45; }
       else if (bk == 2) col = mix(c6.rgb * 1.3, c2.rgb * 1.5, edge * (fKind == 12 ? 0.5 : 0.9));
       else if (bk == 3) { if (fKind == 10) col = mix(c2.rgb, vec3(0.75), smoothstep(0.8, 0.86, H)); else if (fKind == 11) col = mix(mix(c2.rgb, c6.rgb, smoothstep(0.05, 0.3, H)), vec3(0.75), smoothstep(0.955, 0.975, H)); else col = mix(vec3(0.72), c6.rgb, smoothstep(0.52, 0.58, H) * smoothstep(0.95, 0.9, H)); }
-      else if (bk == 4 || bk == 5) { if (fKind == 10) { float s = smoothstep(0.34, 0.4, H) * smoothstep(0.78, 0.74, H); col = mix(c2.rgb * 0.85, kX.rgb * (0.4 + 1.2 * face * face), s); col = mix(col, vec3(0.01), smoothstep(0.74, 0.78, H) * smoothstep(0.89, 0.86, H)); col = mix(col, vec3(0.7), smoothstep(0.87, 0.9, H) * kX.a); fRough = mix(fRough, 0.42, s); } else if (fKind == 11) col = mix(c6.rgb * 1.5, c0.rgb, 0.25 * edge); else col = bk == 4 ? vec3(0.6, 0.58, 0.54) : mix(c6.rgb, c0.rgb * 1.3, edge); }
+      else if (bk == 4 || bk == 5) { if (fKind == 10) { float s = smoothstep(0.55, 0.6, H) * smoothstep(0.77, 0.74, H); col = mix(c2.rgb * 0.85, kX.rgb * (0.4 + 1.2 * face * face), s); col = mix(col, vec3(0.01), smoothstep(0.74, 0.78, H) * smoothstep(0.89, 0.86, H)); col = mix(col, vec3(0.7), smoothstep(0.87, 0.9, H) * kX.a); fRough = mix(fRough, 0.42, s); } else if (fKind == 11) col = mix(c6.rgb * 1.5, c0.rgb, 0.25 * edge); else col = bk == 4 ? vec3(0.6, 0.58, 0.54) : mix(c6.rgb, c0.rgb * 1.3, edge); }
       else if (bk == 6) { col = fKind == 12 ? mix(c6.rgb, vec3(0.7), max(smoothstep(0.86, 0.95, H), edge * 0.4)) : mix(fKind == 11 ? c6.rgb : c2.rgb * 0.62, vec3(0.5, 0.45, 0.38), 0.8 * max(edge * 0.7, smoothstep(0.93, 0.985, H))); }
       float bar = sin((H * 90.0 - a * 14.0) * 3.0) * smoothstep(0.004, 0.0012, px / hl); col *= 1.0 + 0.05 * bar; col = mix(col, col * 0.55 + 0.01, smoothstep(0.06, 0.02, a) * near * 0.6); fc = col * vFur.x * mix(0.66, 1.0, smoothstep(0.0, 0.3, D)); fRough = min(fRough, 0.66);
     } else if (fKind == 6) {
@@ -181,21 +181,34 @@ const PAINT = /* glsl */`
       if (c2.a > 0.0) { float f = H + (w1 - 0.5) * 0.24 * (1.0 - c3.a) + (w2 - 0.5) * 0.07, k = mix(0.015, 0.2, c3.a); col = mix(col, c3.rgb, smoothstep(c2.a + k, c2.a - k, f)); }
       fc = col;
       // hairs
-      vec3 an = abs(bn); vec2 u = an.x >= max(an.y, an.z) ? p.zy : an.y >= an.z ? p.xz + 3.0 : p.xy + 7.0; float cell = vI.z;
+      vec3 an = abs(bn); vec2 u = an.x >= max(an.y, an.z) ? p.zy : an.y >= an.z ? p.xz + 3.0 : p.xy + 7.0; float cell = vI.z * (hd > 0.5 ? 0.62 : 1.0);
       vec3 tf = n2(u / (cell * 4.6)); vec2 g = (u + tf.yz * cell * 1.1 * h) / cell; vec2 id = floor(g); fRnd = h2(id); vec2 f = fract(g) - 0.5 - (vec2(fRnd, h2(id + 41.0)) - 0.5) * 0.5;
       float curl = c7.y > 0.0 ? sqrt(saturate(1.0 - 1.6 * length(vec2(n2(u / 0.0085 + 3.0).x, n2(u / 0.0085 + 19.0).x) - 0.5 + 0.35 * (vec2(w1, w2) - 0.5)))) : 1.0, top = (0.5 + 0.5 * fRnd) * mix(0.62 + 0.62 * tf.x, 0.3 + 0.95 * curl, c7.y), len = vI.w, thin = smoothstep(0.0, 0.0016, len);
       float aa = max(0.12, px / cell * 0.42), rel = clamp(h / max(0.2, top), 0.0, 1.0);
       if (h > 0.0) { float r = 0.62 * (1.0 - rel * rel) + 0.06; fa = mix((1.0 - smoothstep(r - aa, r + aa, length(f))) * smoothstep(top + 0.06, top - 0.1, h), min(1.0, 2.7 * (1.0 - h) * (1.0 - h) * (1.0 - h * h)), smoothstep(1.4, 2.6, px / cell)); fa *= step(0.0005, len); if (fa < 0.02) discard; }
       float deep = vI.y > 0.5 ? mix(0.42, 1.12, smoothstep(0.0, 0.85, h * 0.75 + rel * 0.25)) : 0.93; deep = mix(deep, 0.9, 0.6 * smoothstep(0.35, 1.0, px / cell)); fc *= mix(1.0, deep, thin) * mix(1.0, 0.6 + 0.5 * curl, c7.y);
       fc *= 1.0 + (fRnd - 0.5) * 0.3 * thin * mix(0.25, 1.0, smoothstep(2.6, 1.0, px / cell)); fc *= mix(0.55, 1.0, smoothstep(0.0, 0.9, vFur.x)); fHair = thin * 0.5 * smoothstep(2.4, 0.8, px / cell); fSoft = thin; fRough = mix(0.7, 0.88, thin);
-      if (fKind == 3) { fc *= 0.72; fc = mix(fc, vec3(0.012), smoothstep(0.86, 0.95, vFur.w)); }
+      if (fKind == 3) { fc = mix(fc * 0.42, c0.rgb * 0.4, 0.5); fc = mix(fc, vec3(0.012), smoothstep(0.86, 0.95, vFur.w)); }
       // nose, mouth, rims of the eyes
       else if (h < 0.001 && p.z > kT.x) {
-        vec3 e = vec3(abs(p.x), p.yz) - kE.xyz; float rim = smoothstep(kE.w * 1.34, kE.w * 1.2, length(e)); fc = mix(fc, c5.rgb * 0.08 + 0.006, rim);
+        vec3 e = vec3(abs(p.x), p.yz) - kE.xyz; float rim = smoothstep(kE.w * 1.62, kE.w * 1.3, length(e)); fc = mix(fc, c5.rgb * 0.06 + 0.005, rim);
         vec2 nd = vec2(p.y - kN.x, p.z - kN.y); float tri = max(abs(p.x) - (nd.x > 0.0 ? 0.92 : 0.92 + nd.x / kN.z * 0.75) * kN.z, abs(nd.x - 0.08 * kN.z) - kN.z * 0.72), ns = smoothstep(0.0006, -0.0002, max(tri, kN.y - kN.z * 0.75 - p.z));
         vec2 hl = vec2(abs(p.x) - kN.z * 0.5, nd.x + kN.z * 0.12); float hole = smoothstep(kN.z * 0.32, kN.z * 0.2, length(hl * vec2(1.0, 1.3))); fc = mix(fc, c5.rgb * mix(1.0, 0.12, hole), ns); fRough = mix(fRough, 0.38, ns); fHair *= 1.0 - ns;
         float t = clamp((kM.z - p.z) / (kM.z - kN.w), 0.0, 1.0), my = mix(kM.x, kM.y, t * t), ml = smoothstep(kM.w, kM.w * 0.4, abs(p.y - my)) * step(kN.w, p.z) * step(p.z, kM.z + 0.004) * smoothstep(-0.95, -0.7, -abs(bn.y)); ml = max(ml, smoothstep(kM.w, kM.w * 0.4, abs(p.x)) * step(my, p.y) * step(p.y, kN.x - kN.z * 0.4) * step(kM.z - 0.006, p.z)); fc = mix(fc, vec3(0.018, 0.01, 0.009), ml * 0.9);
       }
+    } else if (fKind == 6) {
+      // the shell: scutes with growth rings and streaks, a rim of small ones; below it is pale with dark blots
+      if (h > 0.0) discard; vec2 q = vec2(p.x / 0.09, p.z / 0.117); float r = length(q), w1 = n3(p * 90.0 + sd * 9.0), w2 = n3(p * 260.0); fRough = 0.5; vec3 col;
+      if (bn.y > -0.1) {
+        float a = 9.0, b = 9.0; vec2 cn = vec2(0.0); if (r < 0.86) { for (int i = 0; i < 13; i++) { float k = float(i); vec2 c = i < 5 ? vec2(0.0, (k - 2.0) * 0.36) : vec2((i < 9 ? 1.0 : -1.0) * 0.54, (mod(k - 5.0, 4.0) - 1.5) * 0.4 * 0.95); float d = length((q - c) * (i < 5 ? vec2(1.0, 0.98) : vec2(0.92, 1.0))); if (d < a) { b = a; a = d; cn = q - c; } else if (d < b) b = d; } }
+        else { float t = atan(q.x, q.y) / 6.2832 * 24.0; cn = vec2(fract(t) - 0.5, r - 0.93); a = abs(cn.x) * 0.3; b = 0.3 - a; }
+        float seam = smoothstep(0.02, 0.055, b - a), ring = 0.5 + 0.5 * sin(a * 75.0 + w1 * 2.0), ray = smoothstep(0.55, 0.9, sin(atan(cn.x, cn.y) * 7.0 + w1 * 4.0) * 0.5 + 0.5) * smoothstep(0.02, 0.12, a); col = mix(c0.rgb, c1.rgb, 0.35 * ring * smoothstep(0.05, 0.2, a) + 0.35 * w1); col = mix(col, c6.rgb, ray * c6.a * (0.35 + 0.65 * smoothstep(0.7, 0.95, r))); col = mix(c1.rgb * 0.45, col, seam); fRough = mix(0.8, 0.42 + 0.2 * w2, seam); col *= 0.85 + 0.3 * w2;
+      } else col = mix(c3.rgb, c1.rgb, smoothstep(0.5, 0.62, n3(p * vec3(50.0, 1.0, 34.0) + sd)) * 0.8);
+      fc = col * mix(0.5, 1.0, vFur.x);
+    } else if (fKind == 7) {
+      // skin: small scales, yellow stripes along neck, head and legs, the patch behind the eye
+      if (h > 0.0) discard; vec2 u = (abs(bn.y) > 0.5 ? p.xz : p.zy) / 0.0032; float sc = smoothstep(0.25, 0.5, length(fract(u + vec2(0.5 * mod(floor(u.y), 2.0), 0.0)) - 0.5)); float a = atan(abs(p.x), p.y - mix(0.03, 0.05, smoothstep(0.08, 0.14, p.z))), hd = smoothstep(0.07, 0.085, p.z) * step(abs(p.x), 0.03); vec3 col = c2.rgb * (0.85 + 0.3 * n3(p * 300.0)) * (1.0 - 0.22 * sc);
+      float st = smoothstep(0.8, 0.95, sin(a * 9.0 + 1.2 + 0.4 * sin(p.z * 60.0)) * 0.5 + 0.5) * hd * smoothstep(0.166, 0.156, p.z); st = max(st, (1.0 - hd) * smoothstep(0.82, 0.96, sin((p.z - 0.8 * abs(p.x) * sign(p.z)) * 560.0) * 0.5 + 0.5) * 0.4); col = mix(col, c3.rgb, st * 0.85); vec3 e = vec3(abs(p.x), p.yz) - kE.xyz; col = mix(col, c5.rgb, smoothstep(0.0032, 0.002, length(vec2(e.y - 0.0005, max(abs(e.z + 0.013) - 0.0055, 0.0)))) * step(0.006, abs(p.x))); col = mix(col, vec3(0.02), smoothstep(kE.w * 1.4, kE.w * 1.15, length(e)) * 0.6); fc = col * mix(0.45, 1.0, vFur.x); fRough = 0.55;
     } else if (fKind == 1) {
       // inside of the ear: skin, a little darker in the deep, a few pale hairs at the rim
       float e = vFur.z, q = smoothstep(0.62, 0.95, e + (h2(floor(p.yz * 1400.0)) - 0.5) * 0.35); vec3 skin = mix(c5.rgb, vec3(0.62, 0.36, 0.31), 0.6); fc = mix(skin * (0.35 + 0.65 * vFur.x), mix(c0.rgb, c3.rgb, 0.4), q); fSoft = 0.6; if (h > 0.0) discard;

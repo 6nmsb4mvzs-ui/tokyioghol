@@ -80,6 +80,7 @@ export async function sculpt(A) {
   // the bones' shares evened out between neighbours, so that skin bends in a round and not in a fold
   if (A.relax) { const nb = verts.map(() => new Set()); for (let i = 0; i < lods[0].length; i += 3) for (let k = 0; k < 3; k++) { nb[lods[0][i + k]].add(lods[0][i + (k + 1) % 3]); nb[lods[0][i + (k + 1) % 3]].add(lods[0][i + k]); } for (let r = 0; r < A.relax; r++) { const N = verts.map((v, i) => { const W = new Map(), all = [...v.w.values()].reduce((a, b) => a + b, 0), n = nb[i].size, me = A.hold && A.hold(v) ? 1 : 0.4; for (const [b, w] of v.w) W.set(b, w / all * me); if (me < 1) for (const j of nb[i]) { const al = [...verts[j].w.values()].reduce((a, b) => a + b, 0); for (const [b, w] of verts[j].w) W.set(b, (W.get(b) || 0) + w / al * 0.6 / n); } return W; }); N.forEach((W, i) => (verts[i].w = W)); } }
   for (const q of A.adds || []) { const o = verts.length; verts.push(...q.v); lods[0].push(...q.i.map((k) => k + o)); lods[1].push(...(q.i1 || q.i).map((k) => k + o)); if (q.far !== false) lods[2].push(...(q.i2 || q.i1 || q.i).map((k) => k + o)); }
+  if (A.move) for (const v of verts) v.p = A.move(v.p);   // the whole sculpture drawn together or apart
   return { verts, lods };
 }
 
