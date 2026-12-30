@@ -13,6 +13,7 @@ import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
 import { AIR, BLOW } from '../gfx/air.js';
 import { outline, merge, OUTLINE } from '../wear/clear.js';
 import { inkUV, inkUniform } from '../wear/inkmap.js';
+import { sew, sculpt, soften, dressed } from '../wear/sculpt.js';
 import { underHair, skullOf } from '../wear/hair.js';
 import { DYE, dyeOf, ropeOf, cutOf } from '../wear/salon.js';
 import { paintPrint, REACH } from '../wear/prints.js';
@@ -197,8 +198,9 @@ export class Figure {
   constructor(group, skeleton, o) {
     this.g = group; this.sk = skeleton; this.o = o; this.q = o.q ?? 1; this.S = o.S || 1024;
     this.wear = {}; this.meshes = []; this.near = []; this.pics = new Map(); this.jobs = 0; this.glow = 0; this.fp = false; this.lift = 0; this.tris = 0;
-    this.body = buildBody(o.sex, this.q, (a, b) => [a, b], o.face); if (o.dyed) { underHair(o.sex, this.body.pos, 0.008); this.dyed = { skull: skullOf(this.body) }; } this.B = Object.fromEntries(skeleton.bones.map((b) => [b.name, b])); this.life = new Life(this); this.swing = new Swing(this);
-    const ik = o.inked ? { inkU: (this.inkU = inkUniform()) } : {}; if (o.inked) this.body.ink = inkUV(this.body);
+    // the player: one skin over real anatomy (wear/sculpt.js), for the others the plain body
+    this.body = o.like ? { ...o.like.body } : buildBody(o.sex, this.q, (a, b) => [a, b], o.face, this.q ? 2 : 0, o.inked ? 1.4 : 1); if (o.dyed) { if (!o.like) underHair(o.sex, this.body.pos, 0.008); this.dyed = { skull: skullOf(this.body) }; } this.B = Object.fromEntries(skeleton.bones.map((b) => [b.name, b])); this.life = new Life(this); this.swing = new Swing(this);
+    const ik = o.inked ? { inkU: (this.inkU = inkUniform()) } : {}; if (o.inked && !o.like) { const b = (this.body = sew(this.body)); b.plain = { pos: b.pos, nor: b.nor, ao: b.ao, si: b.si, sw: b.sw }; b.rest = { ...sculpt(b), ...soften(b) }; b.ink = inkUV(b); }
     this.mats = { skin: clothMaterial({ roughness: 0.62, side: THREE.FrontSide, ...ik }), hand: clothMaterial({ roughness: 0.58, side: THREE.FrontSide, ...ik }), head: clothMaterial({ roughness: 0.6, side: THREE.FrontSide, ...ik }), hair: null, soft: null };
     this.hairU = hairUniforms(); this.mats.hair = hairMaterial(0, this.hairU, !!o.dyed); this.mats.soft = hairMaterial(1, this.hairU, !!o.dyed);
     for (const k of ['skin', 'hand', 'head']) this.mats[k].userData.skin = { value: k === 'head' ? 2 : 1 };
@@ -247,6 +249,8 @@ export class Figure {
      if (q === 1) { const m = this.add(g, this.mats.soft, 'head'); m.castShadow = false; m.renderOrder = 1; m.userData.hair = true; }
   }
   job(j) { this.jobs++; return paint(j, 2).finally(() => { this.jobs--; }); }
+  // the skin as it lies in the pose the bones have now, and only in that one (the tattoo studio)
+  strike() { this.sk.update(); const { plain, rest } = this.body, w = { si: rest.si, sw: rest.sw }; this.struck = { ...sculpt({ ...this.body, ...plain, ...w }, this.sk.boneMatrices), ...w }; }
   // outfit: { slot: item }; keeps the pictures of the last few pieces
   set(outfit) {
     this.wear = { ...outfit };
@@ -256,6 +260,7 @@ export class Figure {
     for (const m of this.meshes) { this.g.remove(m); m.geometry.dispose(); }
     this.meshes = []; this.headM = null; useFace(this.o.face); useYoung(this.o.face.child);
     const sex = this.o.sex, q = this.q, L = [];
+    if (this.body.rest) Object.assign(this.body, this.struck || dressed(this.body, this.wear));
     // cloth first; ties and jewellery then lie on what is worn
     const env = { body: this.body, sl: 9 }, put = (s, e) => { const it = this.wear[s]; if (!it) return null; const c = CUTS[it.sh], l = { slot: s, it, c, tier: c.tier || 0, m: buildCut(it.sh, sex, q, geoFlags(it.sh, it.f || '', it.g) + (s === 'top' && this.wear.outer ? ' under' : ''), e) }; L.push(l); return l; }, ON = { neck: 1, pend: 2, hip: 1, wrist: 1, ring: 1, ear: 1, face: 1 };
     for (const s of SLOTS) {

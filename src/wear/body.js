@@ -20,15 +20,17 @@ export const SKIN_UV = {
   neck: (t, y) => [0.25 + 0.25 * t, 0.76 + 0.2 * clamp01((1.52 - y) / 0.08)],
 };
 // f: whose face (its shape, eyes and lips); d: detail of the head, 0 .. 2
-export function buildBody(sex, q, headUV, f = null, d = q ? 2 : 0) {
+// fine: how many more points trunk, arms and legs get (the player: sculpt.js)
+export function buildBody(sex, q, headUV, f = null, d = q ? 2 : 0, fine = 1) {
+  const N = (v, e = 1) => Math.round((v * fine) / e) * e;
   const M = new Mesher(), U = SKIN_UV;
   useFace(f); buildHead(M, sex, d, headUV, ZONE, d === 2, U.neck); useFace(null); useYoung(f && f.child);
-  torso(M, sex, { top: 1.478, hem: 0.98, drop: 0.012, topN: 0.62, lo: (y, p) => 0.009 * sstep(1.477, 1.462, y) + 0.015 * sstep(0.085, 0.12, Math.abs(p[0])) * sstep(1.29, 1.35, y), ease: () => 0, fold: q ? (y, a) => reliefTorso(sex, y, a) : null, n: q ? 44 : 9, nc: q ? 56 : 14, keep: [1.365, 1.2, 1.02, 0.785, 1.462, 1.446, 1.425, 1.4], uv: U.torso });
+  torso(M, sex, { top: 1.478, hem: 0.98, drop: 0.012, topN: 0.62, lo: (y, p) => 0.009 * sstep(1.477, 1.462, y) + 0.015 * sstep(0.085, 0.12, Math.abs(p[0])) * sstep(1.29, 1.35, y), ease: () => 0, fold: q ? (y, a) => reliefTorso(sex, y, a) : null, n: q ? N(44) : 9, nc: q ? N(56, 4) : 14, keep: [1.365, 1.2, 1.02, 0.785, 1.462, 1.446, 1.425, 1.4], uv: U.torso });
   for (const sd of [-1, 1]) {
-    arm(M, sex, sd, { end: 0.862, lo: (y) => 0.009 * sstep(1.26, 1.32, y), ease: () => 0, fold: q ? (y, a, out) => reliefArm(sex, y, a, out) : null, n: q ? 32 : 6, nc: q ? 24 : 8, uv: U.arm });
+    arm(M, sex, sd, { end: 0.862, lo: (y) => 0.009 * sstep(1.26, 1.32, y), ease: () => 0, fold: q ? (y, a, out) => reliefArm(sex, y, a, out) : null, n: q ? N(32) : 6, nc: q ? N(24, 4) : 8, uv: U.arm });
     hand(M, sex, sd, d, d === 2 ? (u, v) => [u, v] : U.hand, 0, false, f ? f.nail : undefined);
   }
-  legs(M, sex, { hip: () => 0.0012, waist: 1.0, hem: 0.08, fold: q ? (sd, y, t) => (y < 0.8 ? reliefLeg(sex, y, t * TAU) * sstep(0.8, 0.74, y) : 0) : null, n: q ? 46 : 7, nUp: q ? 12 : 4, nc: q ? 36 : 10, uv: U.leg });
+  legs(M, sex, { hip: () => 0.0012, waist: 1.0, hem: 0.08, fold: q ? (sd, y, t) => (y < 0.8 ? reliefLeg(sex, y, t * TAU) * sstep(0.8, 0.74, y) : 0) : null, n: q ? N(46) : 7, nUp: q ? N(12) : 4, nc: q ? N(36, 4) : 10, uv: U.leg });
   const k2 = sex ? 0.9 : 1;
   for (const sd of [-1, 1]) upper(M, sd, {
     k: k2, z0: -0.066, z1: 0.18, y0: 0.012, n: q ? 18 : 7, nc: q ? 16 : 8, e: 2.2, uv: U.foot,

@@ -245,7 +245,9 @@ export function paintSkin(sex, S, o = {}) {
   handPaint(c, m, 0.25 * S, 0.5 * S, 0.25 * S, sex, o, false);
   // plain underwear: short trunks, and a plain vest
   const under = (col) => { for (const g of [c, m]) { g.fillStyle = g === c ? css(col) : '#000'; g.fillRect(0.5 * S, ly(0.99) * S, 0.5 * S, (ly(0.74) - ly(0.99)) * S); g.fillRect(0, ty(0.99) * S, 0.5 * S, 0.5 * S - ty(0.99) * S); if (sex) g.fillRect(0, ty(1.375) * S, 0.5 * S, (ty(1.02) - ty(1.375)) * S); } };
+  if (o.chest) for (const s of [-1, 1]) { soft(tx(0.5 + s * 0.108), ty(1.313), 0.0075, 0.0075, [184, 116, 98], 0.6); soft(tx(0.5 + s * 0.108), ty(1.313), 0.0025, 0.0025, [150, 88, 74], 0.4); }
   under(o.under ? rgb(o.under) : [58, 58, 64]);
+  if (o.chest) { const Y = (y) => ly(y) * S, u = o.under ? rgb(o.under) : [58, 58, 64], li = u.map((v) => v + 26), dk = u.map((v) => v * 0.45); c.fillStyle = css(li); c.fillRect(0.5 * S, Y(0.99), 0.5 * S, Y(0.966) - Y(0.99)); c.fillStyle = css(dk); c.fillRect(0.5 * S, Y(0.966), 0.5 * S, 0.0016 * S); c.fillRect(0.5 * S, Y(0.7555), 0.5 * S, 0.0013 * S); c.fillRect(0.5 * S, Y(0.7415), 0.5 * S, Y(0.739) - Y(0.7415)); }
   // tattoos: [motif, region x, y, size, rotation]
   // (they are under the skin: it shows through a little, and light lines are skin that was left free)
   for (const [name, x, y, r, rot = 0, sx = 1, col] of o.ink || []) for (const dx of x - r * sx < 0 ? [0, 0.25] : [0]) for (const g of [c, m]) { g.save(); g.translate((x + dx) * S, y * S); g.scale(r * S * sx, r * S); g.rotate(rot); const q = (col || ['28303c']).map(rgb), A = g === c ? css(q[0], 0.86) : 'rgba(0,0,0,.8)', B = g === c ? css(q[1] || q[0], 0.86) : 'rgba(0,0,0,.8)', w = g === c ? css(SKIN_REF) : '#fff'; g.beginPath(); MOTIF[name](g, { a: A, b: B, d: w, l: w, r: rng(5), n: 13 }); g.restore(); }

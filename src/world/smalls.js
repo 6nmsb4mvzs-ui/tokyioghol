@@ -62,7 +62,7 @@ export function phoneBox(ib) {
     ib.m(L.PAINT).hex('#e4e6e2'); mb.box(-0.52, 2.16, -0.52, 0.52, 2.34, 0.52, { bottom: true }); ib.m(L.PAINT).hex('#3c9a5c'); mb.box(-0.525, 2.2, -0.525, 0.525, 2.3, 0.525, { sides: 15, top: false });
     ib.m(L.WHITE, 1.3, 0, 0.3).hex('#f4f8f4'); mb.quad(-0.28, 2.158, 0.28, -0.28, 2.158, -0.28, 0.28, 2.158, -0.28, 0.28, 2.158, 0.28);
     ib.m(L.METAL).hex('#8e9498'); mb.box(-0.4, 0.86, -0.45, 0.4, 0.89, -0.1, { bottom: true }); mb.box(-0.34, 0.58, -0.45, 0.34, 0.6, -0.16, { bottom: true });
-    for (const [i, c] of [[0, '#e8c83a'], [1, '#5a8ac0']]) { ib.m(L.I_PAPER).hex(c); mb.box(-0.27 + i * 0.26, 0.6, -0.4, -0.05 + i * 0.26, 0.64 - i * 0.008, -0.17); }
+    for (const [i, c] of [[0, '#e8c83a'], [1, '#5a8ac0']]) { ib.m(L.PAINT).hex(c); mb.box(-0.27 + i * 0.26, 0.6, -0.4, -0.05 + i * 0.26, 0.64 - i * 0.008, -0.17); }
     // the telephone
     ib.m(L.PAINT, 0, F_GLASS).hex('#469c62'); mb.box(-0.21, 0.89, -0.45, 0.21, 1.33, -0.23); ib.m(L.PAINT).hex('#26282b'); mb.box(-0.2, 0.93, -0.232, -0.105, 1.27, -0.222, { sides: 15 });
   });

@@ -11,11 +11,13 @@ import { paintFlash } from '../wear/flash.js';
 import { INKS, INK_TABS, INK_MAX, SIZES, SIZE0, OLD_LASER, inkOf, inkPrice, laserPrice, placeOf } from './inks.js';
 import { money } from './wardrobe.js';
 import { LIGHT } from '../gfx/citylight.js';
+import { fingers } from '../wear/fingers.js';
 
 const { sin, cos, max, min, exp, PI, sqrt } = Math, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), D2 = PI / 180, wrapA = (a) => Math.atan2(sin(a), cos(a));
 const hrs = (h) => (h === 1 ? '1 h' : `${h} h`), _v = new THREE.Vector3(), _d = new THREE.Vector3();
-// arms and legs of the spread figure (degrees)
-const POSE = { cl: 22, up: 110, lo: 7, th: 20, ft: 9 };
+// how the spread figure stands (degrees: forward, round its own length, outward): the arms at an easy
+// slant with soft elbows and open palms, the feet a little apart and turned out
+const POSE = { cl: [0, 0, 10], up: [4, 28, 56], lo: [22, 40, 0], hand: [-4, 14, 0], th: [0, 14, 8], sh: [0, 0, 0], ft: [0, 0, -5] }, HAND = { i1: 16, i2: 22, f1: 18, f2: 26 };
 
 export class Studio {
   constructor(co) { this.co = co; this.g = co.g; this.on = null; this.cam = { yaw: 0, y: 0.95, d: 4.6 }; }
@@ -27,16 +29,23 @@ export class Studio {
   // ---- the room of one's own: a plain wall, soft light, and the figure
   build() {
     const S = this.on, W = this.W, { bones, list } = makeBones(), root = new THREE.Group(), P = this.g.player.char.fig; root.add(bones.root); root.updateMatrixWorld(true); const sk = new THREE.Skeleton(list);
-    S.bones = Object.fromEntries(list.map((b) => [b.name, b])); const old = W.oldInk, F = (S.fig = new Figure(root, sk, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', ink: old ? INK.kai : [], handInk: old ? HAND_INK.kai : [] }, hair: [W.hair.cut, W.hair.cols[0]], dye: W.hair.dye, cols: W.hair.cols, dyed: true, inked: true })); F.bare = !old; for (const k of ['skin', 'hand', 'head']) { const m = F.mats[k], q = P.mats[k]; m.map = m.emissiveMap = q.map; m.normalMap = q.normalMap; m.normalScale.copy(q.normalScale); } S.dressed = F.set({}); S.root = root; S.ink = new InkMap(this.g.rnd.r, F);
+    S.bones = Object.fromEntries(list.map((b) => [b.name, b])); const old = W.oldInk, F = (S.fig = new Figure(root, sk, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', chest: 1, ink: old ? INK.kai : [], handInk: old ? HAND_INK.kai : [] }, hair: [W.hair.cut, W.hair.cols[0]], dye: W.hair.dye, cols: W.hair.cols, dyed: true, inked: true, like: P })); F.bare = !old; for (const k of ['skin', 'hand', 'head']) { const m = F.mats[k], q = P.mats[k]; m.map = m.emissiveMap = q.map; m.normalMap = q.normalMap; m.normalScale.copy(q.normalScale); } S.root = root; this.pose(null); F.strike(); S.dressed = F.set({}); S.ink = new InkMap(this.g.rnd.r, F);
     const s = (S.scene = new THREE.Scene()); s.background = new THREE.Color('#3b3a40'); s.add(root); const L = (c, i, x, y, z, sh) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); l.target.position.set(0, 0.9, 0); s.add(l, l.target); if (sh) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); Object.assign(l.shadow.camera, { left: -1.3, right: 1.3, top: 1.4, bottom: -1.3, near: 0.5, far: 8 }); l.shadow.bias = -0.0008; l.shadow.normalBias = 0.012; } return l; };
     s.add(new THREE.HemisphereLight('#f2ecea', '#77706c', 1.25)); S.key = L('#fff0e0', 1.9, 1.5, 3, 3, true); L('#c8d8f4', 0.8, -2.6, 1.5, 1.8); S.rim = L('#ffe6d0', 0.9, 0.6, 2.2, -3);
     // the wall runs into the floor
     { const pts = []; for (let i = 0; i <= 10; i++) { const a = (i / 10) * PI / 2; pts.push([14 + sin(a) * 4, 4 - cos(a) * 4]); } const g = new THREE.LatheGeometry([...pts.map(([x, y]) => new THREE.Vector2(x, y)), new THREE.Vector2(18, 14)], 48), m = new THREE.MeshStandardMaterial({ color: '#8d857d', roughness: 0.95, side: THREE.BackSide }); const f = new THREE.Mesh(g, m); f.receiveShadow = true; s.add(f); const g2 = new THREE.CircleGeometry(14, 48), f2 = new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ color: '#8d857d', roughness: 0.95 })); f2.rotation.x = -PI / 2; f2.receiveShadow = true; s.add(f2); }
     S.cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 20); this.pose(0); S.yaw = S.yawT = 0; S.zoom = S.zoomT = 1; Object.assign(this.cam, { y: 1.02, yT: 1.02, x: 0, xT: 0 });
   }
+  // t: null: the still pose the skin is shaped for (both sides the same); in it he breathes, the weight
+  // goes slowly from one foot to the other and no two joints ever move together
   pose(t) {
-    const S = this.on, B = S.bones, br = sin(t * 1.5) * 0.35, w = sin(t * 0.55) * 0.5; for (const [s, k] of [['L', -1], ['R', 1]]) { B['cl' + s].rotation.z = k * (POSE.cl + br * 0.7) * D2; B['up' + s].rotation.z = k * (POSE.up + w * 0.6 + br) * D2; B['lo' + s].rotation.x = -POSE.lo * D2; B['th' + s].rotation.z = k * POSE.th * D2; B['ft' + s].rotation.z = -k * POSE.ft * D2; }
-    B.chest.rotation.x = -br * 0.3 * D2; B.head.rotation.x = br * 0.4 * D2; const lift = 0.86 * (1 - cos(POSE.th * D2)); B.hips.position.y = 0.95 - lift; S.fig.turnEyes(clamp(-S.yaw * 0.6, -0.5, 0.5), 0); S.root.rotation.y = S.yaw || 0; S.root.updateMatrixWorld(true); S.ink.fresh = false;
+    const S = this.on, B = S.bones, on = t !== null, w = (f, p) => (on ? sin(t * f + p) : 0), br = w(1.45, 0), sway = w(0.42, 1) + 0.4 * w(0.71, 2.2);
+    for (const [s, k] of [['L', -1], ['R', 1]]) {
+      const p = k * 1.3; for (const n in POSE) { const [x, y, z] = POSE[n]; let a = x, b = y, c = z; if (on) { if (n === 'cl') c += br * 0.5; else if (n === 'up') { a += w(0.53, p) * 0.9; c += br * 0.5 + w(0.37, p * 2) * 1.1; } else if (n === 'lo') a += w(0.61, p + 1) * 1.6; else if (n === 'hand') a += w(0.47, p + 2) * 1.8; else if (n === 'th') c += k * sway * 0.45; else if (n === 'ft') c -= k * sway * 0.45; } B[n + s].rotation.set(-a * D2, k * b * D2, k * c * D2, 'ZXY'); }
+      for (const n in HAND) B[n + s].rotation.z = -k * (HAND[n] + w(0.66, p + HAND[n]) * 1.5) * D2; B['t1' + s].rotation.z = -k * 6 * D2;
+    }
+    B.spine.rotation.z = -sway * 0.35 * D2; B.chest.rotation.set(-br * 0.35 * D2, 0, -sway * 0.25 * D2); B.neck.rotation.z = sway * 0.4 * D2; B.head.rotation.set((br * 0.3 + w(0.31, 4) * 0.8) * D2, w(0.27, 1) * 1.6 * D2, sway * 0.3 * D2); fingers(B, on ? t : 0, 3, null);
+    const th = POSE.th[2] * D2; B.hips.position.set(on ? sway * 0.006 : 0, 0.95 - 0.86 * (1 - cos(th)), 0); if (on) S.fig.turnEyes(clamp(-S.yaw * 0.6, -0.5, 0.5), 0); S.root.rotation.y = on ? S.yaw || 0 : 0; S.root.updateMatrixWorld(true); if (S.ink) S.ink.fresh = false;
   }
 
   // ---- every frame
@@ -80,7 +89,7 @@ export class Studio {
     const s = b ? 0.022 : S.size && S.sg === g ? S.size : i.tab === 'fine' ? SIZE0[g] * 0.55 : SIZE0[g]; return { m: i.id, w: S.w, p, n, r: b ? 0 : S.r || 0, s: clamp(s, ...SIZES[g]), g };
   }
   // a ray on the body at rest
-  rest([o, d]) { const S = this.on, k = 'r' + o.join(); S.rests = S.rests || {}; if (S.rests[k]) return S.rests[k]; const I = S.ink, w = I._w; I._w = I.m.pos; const f = I.fresh; I.fresh = true; const h = I.pick(o, d); I._w = w; I.fresh = f && !!w; return (S.rests[k] = h); }
+  rest([o, d]) { const S = this.on, k = 'r' + o.join(); S.rests = S.rests || {}; if (S.rests[k]) return S.rests[k]; const I = S.ink, w = I._w; I._w = I.P; const f = I.fresh; I.fresh = true; const h = I.pick(o, d); I._w = w; I.fresh = f && !!w; return (S.rests[k] = h); }
   pick(i) {
     const S = this.on; if (i && i.mine) S.cur = i.t ? { gone: i.i, m: i.t.m, t: i.t } : { gone: undefined, m: null }; else S.cur = i ? this.first(i) : null; S.old = !(i && i.mine && !i.t); if (S.fig) S.fig.oldInk(this.W.oldInk && S.old); S.want = true; this.mark(); if (S.cur && (S.cur.t || S.cur.p) && !S.turned) this.face(S.cur.t || S.cur);
   }
@@ -120,7 +129,7 @@ export class Studio {
   // closer to where the tattoo is
   towards() { const S = this.on, c = this.cam, t = S.cur.t || S.cur; if (!t.p) return; const B = this.spot(t); c.yT += (clamp(B[1], 0.1, 1.9) - c.yT) * 0.5; c.xT += (B[0] - c.xT) * 0.5; }
   // where a point of the resting body is now
-  spot(t) { const S = this.on, I = S.ink, P = I.m.pos; let b = 0, bd = 9; for (let i = 0; i < I.m.n; i++) { if (I.m.ink.g[i] !== t.g) continue; const d = (P[i * 3] - t.p[0]) ** 2 + (P[i * 3 + 1] - t.p[1]) ** 2 + (P[i * 3 + 2] - t.p[2]) ** 2; if (d < bd) { bd = d; b = i; } } const m = I.m, sk = S.fig.sk; sk.update(); const o = [0, 0, 0], q = P.subarray(b * 3, b * 3 + 3); for (let k = 0; k < 4; k++) { const w = m.sw[b * 4 + k]; if (!w) continue; const e = m.si[b * 4 + k] * 16, B = sk.boneMatrices; for (let r = 0; r < 3; r++) o[r] += w * (B[e + r] * q[0] + B[e + 4 + r] * q[1] + B[e + 8 + r] * q[2] + B[e + 12 + r]); } return o; }
+  spot(t) { const S = this.on, I = S.ink, P = I.P, Q = I.m.pos; let b = 0, bd = 9; for (let i = 0; i < I.m.n; i++) { if (I.m.ink.g[i] !== t.g) continue; const d = (P[i * 3] - t.p[0]) ** 2 + (P[i * 3 + 1] - t.p[1]) ** 2 + (P[i * 3 + 2] - t.p[2]) ** 2; if (d < bd) { bd = d; b = i; } } const m = I.m, sk = S.fig.sk; sk.update(); const o = [0, 0, 0], q = Q.subarray(b * 3, b * 3 + 3); for (let k = 0; k < 4; k++) { const w = m.sw[b * 4 + k]; if (!w) continue; const e = m.si[b * 4 + k] * 16, B = sk.boneMatrices; for (let r = 0; r < 3; r++) o[r] += w * (B[e + r] * q[0] + B[e + 4 + r] * q[1] + B[e + 8 + r] * q[2] + B[e + 12 + r]); } return o; }
   get showing() { const S = this.on; return !!(S && S.scene && (S.ph === 'menu' || S.ph === 'work' || S.ph === 'out')); }
   draw(dt) {
     const S = this.on, c = this.cam, C = S.cam, R = this.g.rnd, k = 1 - exp(-dt * 7), w = innerWidth, h = innerHeight; S.life = (S.life || 0) + dt; S.yaw += (S.yawT - S.yaw) * k; if (!S.drag || !S.drag.ink) this.pose(S.life); S.zoom += (S.zoomT - S.zoom) * k;

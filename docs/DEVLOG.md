@@ -17,9 +17,15 @@ tattoo, and both stay: in the city, in the scenes of the story and after a resta
 - **Tattoos** (`src/wear/flash.js`, `inkmap.js`): 75 motifs drawn in code (sigils, tribal, old school, Japanese, small ones, bands). A tattoo is a
   point on the resting body, a direction, a size and an angle; all of them are painted into one picture (2048) with a second set of texture
   coordinates for the skin, so they lie across seams and bend with the body. Bands go round arm, leg or neck.
-- **Studio** (`src/shop/studio.js`): a room of its own instead of the city, with a second figure in short trunks, arms and legs spread. The mouse
+- **Studio** (`src/shop/studio.js`): a room of its own instead of the city, with a second figure in short trunks, arms held out at an easy slant, palms open. The mouse
   pushes the motif over the skin (the ray meets the bent body, `InkMap.pick`) or turns the figure. Price and hours follow from area, density, place
   and ink. The laser takes off single ones, or all that Kai came with.
+- **The bare body** (`src/wear/sculpt.js`): trunk, neck, arms and legs were separate tubes pushed into each other, which showed as soon as there was
+  no shirt over them. They are now sewn together ring by ring, and the surface is shaped by some fifty muscles that lie between the bones: once for
+  the hanging arms, and once more for the pose in the studio, because a shoulder looks different with the arm lifted. Under clothes the body keeps
+  its old measure, so nothing comes through them. The tattoos lie on the resting body and do not care about the pose.
+- The figure in the studio breathes, shifts its weight and moves its fingers a little instead of standing like a cross.
+- The phone books in the phone boxes had a texture that does not exist; they have one now.
 - Seventeen narrow salons had no chairs before a mirror and have them now.
 - The umbrella no longer hangs in the air when the backpack is taken off in a scene.
 - Hats press every new cut down above their rim, so no curls come through them. The koi on the studio walls is drawn anew.

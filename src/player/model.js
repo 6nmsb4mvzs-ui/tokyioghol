@@ -19,7 +19,7 @@ export function buildCharacter(look = { hair: HAIR0, oldInk: true }) {
   root.add(bones.root);
   root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(list);
-  const fig = new Figure(root, skeleton, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', ink: look.oldInk ? INK.kai : [], handInk: look.oldInk ? HAND_INK.kai : [] }, hair: [look.hair.cut, look.hair.cols[0]], hood: true, dyed: true, inked: true, dye: look.hair.dye, cols: look.hair.cols }); if (!look.oldInk) fig.bare = true;
+  const fig = new Figure(root, skeleton, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', chest: 1, ink: look.oldInk ? INK.kai : [], handInk: look.oldInk ? HAND_INK.kai : [] }, hair: [look.hair.cut, look.hair.cols[0]], hood: true, dyed: true, inked: true, dye: look.hair.dye, cols: look.hair.cols }); if (!look.oldInk) fig.bare = true;
   const { map, rm, nrm } = paintPack();
   const body = new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, normalMap: nrm, roughness: 1, metalness: 1, vertexColors: true, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 });
   // the backpack: its straps are laid over whatever is worn, so it is rebuilt with the clothes. It
