@@ -641,7 +641,7 @@ function cityCompile(shader, material) {
         vec2 rq = rc.xy / rc.w + rip * (0.012 + 0.035 * uRain) * puddle; vec3 refl = vec3(0.0);
         if (puddle > 0.01) refl = texture2D(uRefl, rq).rgb;
         // between the puddles the rough stones draw every light out into a long soft streak
-        if (puddle < 0.99) { vec3 st = vec3(0.0); float wj = h12(floor(vWPos.xz * 90.0)) - 0.5; for (int i = 0; i < 5; i++) st += min(texture2D(uRefl, rq + vec2(wj * 0.012, (float(i) - 1.6 + wj) * 0.05), 3.2).rgb, vec3(3.0)); refl = mix(st * 0.2, refl, puddle); }
+        if (puddle < 0.99) { vec3 st = vec3(0.0); for (int i = 0; i < 5; i++) st += min(texture2D(uRefl, rq + vec2(0.0, (float(i) - 1.6) * 0.05), 3.9).rgb, vec3(3.0)); refl = mix(st * 0.2, refl, puddle); }
         float ndv = clamp(dot(normal, geometryViewDir), 0.0, 1.0);
         float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
         float k = (damp * 0.13 * (1.0 - puddle) + puddle * 0.5 * mix(0.6, 1.0, uNight)) * mix(0.35, 1.0, fres) * (1.0 + uPRefl);
