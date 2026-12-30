@@ -18,11 +18,13 @@ export function shapeOf(name) {
 }
 // how many layers of fur at which distance (m, for an animal of half a metre), and which mesh
 const LAYERS = [[1.6, 20], [3, 16], [5.5, 12], [9, 8], [14, 5], [20, 3]], LOD = [9, 24];
+// how far the layers reach and how many there are at most, for the picture quality that is chosen (main.js)
+export const FUR = { far: 1, max: 20 }, FURS = { ultra: { far: 1.25, max: 20 }, high: { far: 1, max: 20 }, medium: { far: 0.75, max: 12 }, low: { far: 0.5, max: 7 } };
 
 export class Herd {
   // kinds: { name: { cap, cell: size of a hair, layers: factor, shadow } }
   constructor(name, NB, rows, kinds, bird = false) {
-    this.NB = NB; this.W = NB * 3 + COAT_TEXELS; this.rows = rows; this.data = new Float32Array(this.W * 4 * rows); this.n = 0; this.quality = 1;
+    this.NB = NB; this.W = NB * 3 + COAT_TEXELS; this.rows = rows; this.data = new Float32Array(this.W * 4 * rows); this.n = 0;
     this.tex = new THREE.DataTexture(this.data, this.W, rows, THREE.RGBAFormat, THREE.FloatType); this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
     const U = { uHerd: { value: this.tex } }; this.mat = beastMaterial(NB, U, bird); this.dep = beastDepth(NB, U, bird); this.group = new THREE.Group(); this.group.name = name; this.group.matrixAutoUpdate = false; this.K = {}; this.list = [];
     for (const k in kinds) {
@@ -36,7 +38,7 @@ export class Herd {
   begin(at) { this.n = 0; for (const e of this.list) e.n = e.nb = e.ns = 0; if (at && !this.group.position.equals(at)) { this.group.position.copy(at); this.group.updateMatrix(); this.group.updateMatrixWorld(true); } }
   // one animal: M its bones (NB x 12; told from x, y, z), C its coat (COAT_TEXELS x 4), d how far away, s how big; o: { fur, spread, wind }
   add(kind, M, C, d, s = 1, o = {}, x = 0, y = 0, z = 0) {
-    if (this.n >= this.rows) return false; const K = this.K[kind], row = this.n, q = d / Math.max(0.3, s * (K.size || 1)) / this.quality; let l = q < LOD[0] ? 0 : q < LOD[1] ? 1 : 2, L = 0; for (const [r, k] of LAYERS) if (q < r) { L = Math.max(1, Math.round(k * (K.layers ?? 1))); break; } if (!K.layers && K.layers !== undefined) L = 0;
+    if (this.n >= this.rows) return false; const K = this.K[kind], row = this.n, q = d / Math.max(0.3, s * (K.size || 1)) / FUR.far; let l = q < LOD[0] ? 0 : q < LOD[1] ? 1 : 2, L = 0; for (const [r, k] of LAYERS) if (q < r) { L = Math.max(1, Math.round(Math.min(k, FUR.max) * (K.layers ?? 1))); break; } if (!K.layers && K.layers !== undefined) L = 0;
     while (l < 2 && K.lod[l].n + L + 1 > K.lod[l].cap) { l++; if (l === 1) L = Math.min(L, 5); else L = 0; } const e = K.lod[l]; if (l === 2) L = 0; if (e.n + L + 1 > e.cap) return false; this.n++;
     { const D = this.data, o0 = row * this.W * 4; D.set(M, o0); if (x || y || z) for (let i = o0 + 3, e = o0 + this.NB * 12; i < e; i += 12) { D[i] += x; D[i + 4] += y; D[i + 8] += z; } } this.data.set(C, (row * this.W + this.NB * 3) * 4); const cell = K.cell * 1.25 ** Math.max(0, Math.round(Math.log(d / s * 0.002 / K.cell) * 4.48)), F = o.fur ?? 1, wind = o.wind ?? 1;
     const S = e.B, q8 = e.nb++ * 8; S[q8] = row; S[q8 + 1] = 0; S[q8 + 2] = L; S[q8 + 3] = o.spread || 0; S[q8 + 4] = F; S[q8 + 5] = L ? 0 : 0.45; S[q8 + 6] = cell; S[q8 + 7] = wind; e.n += L + 1;

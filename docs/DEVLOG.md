@@ -1,5 +1,36 @@
 # Tokyo Nights: development log
 
+## v0.50.0: animals
+
+Cats, dogs, the birds of the city and the animals of the parks were a few stiff blocks with a painted skin. They are now sculptures with a
+skeleton, a coat and a way of moving of their own.
+
+- **Bodies** (`tools/animals/`): every kind is modelled as one smooth sculpture over its skeleton and packed into `src/world/wildlife/shapes.js` with
+  three levels of detail: three builds of cat, six breeds of dog (shiba, mongrel, retriever, corgi, poodle, dachshund), pigeon, crow, sparrow,
+  gull, duck, goose, duckling, squirrel and turtle. `node tools/animals/bake.mjs <name>` makes one again after a change.
+- **Drawing** (`src/world/wildlife/herd.js`): all animals of one skeleton in one go. Bones and coat of an animal are one row of a texture, the
+  graphics card bends the body. Only the bare body throws a shadow.
+- **Fur** (`fur.js`): near the camera the coat consists of up to 20 layers of hair that follow the comb of the body, are longer at the neck, the
+  chest and the tail, move a little in the wind and get darker in the rain; further away there are fewer layers and in the end
+  none, and on the lower graphics presets there are fewer from the start. Coats
+  (`coats.js`) are painted by body part: stripes, patches, saddles, points, white chests and socks.
+- **Feathers**: folded wings with their rows of feathers and bars, the shimmer on a pigeon's neck, the blue on a duck's wing. The same wing opens
+  for flight.
+- **Eyes and faces**: iris, pupil and a wet light in the eye, lids that blink and half close when an animal dozes, noses, whiskers, ears that
+  twitch now and then.
+- **Cats and dogs move** (`quadpose.js`) from the paws upwards: a paw that stands stays where it is while the body goes on over it. Walk, trot
+  and gallop go over into one another; sitting, lying, loafing, sleeping curled up, licking a paw, scratching, stretching, shaking, sniffing,
+  crouching and jumping are wishes that the body follows like something with weight. Knees and elbows stay below the line of the back.
+- **Birds** (`birdpose.js`): the head stays still in the air while the body walks on under it, the wing beats in two parts, the feet step; pecking,
+  preening, looking round, ruffled feathers, sleeping with the bill in the back.
+- **Parks** (`src/world/park/creatures.js`, `critterpose.js`): squirrels run in bounds, sit up with something in their paws, dig and climb trunks; ducks and geese
+  swim, dabble, graze and rest, ducklings follow; turtles sun themselves on a log with moss and slip into the water; five kinds of butterflies
+  land on flowers.
+- **At night** animals are as dark as the street they are in.
+- **Cost**: all animals together take 0.6 to 0.9 ms of computing time a picture (before: 0.4 to 0.6), with as many triangles and draw calls as before.
+- **Water**: what is mirrored in ponds and wet roads is lit now (it used to be black), the mirror lies at the height of the water, and the blurred
+  reflection on wet asphalt has no grain any more.
+
 ## v0.49.0: favours for people in the city
 
 Now and then somebody needs something done, and pays for it. It comes by itself, in another form each time, and nowhere on the screen does it

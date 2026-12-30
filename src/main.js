@@ -47,6 +47,7 @@ import { Transit } from './world/transit/system.js';
 import { Traffic } from './world/traffic/system.js';
 import { Cycles } from './world/cycles.js';
 import { Wildlife } from './world/wildlife/system.js';
+import { FUR, FURS } from './world/wildlife/herd.js';
 import { ParkAnimals } from './world/park/animals.js';
 import { Closet } from './world/npc/closet.js';
 import { People } from './world/npc/system.js';
@@ -347,7 +348,7 @@ class Game {
     q.scale = scale; q.shadows = S.shadows; q.reflections = S.reflections; q.bloom = S.bloom; q.lights = Math.round(S.lights);
     q.ao = S.preset === 'high' || S.preset === 'ultra';
     q.reflScale = S.preset === 'ultra' ? 0.6 : S.preset === 'high' ? 0.5 : 0.35;
-    this.lighting.shadowsEnabled = S.shadows; this.lighting.shadows.quality(S.preset);
+    this.lighting.shadowsEnabled = S.shadows; this.lighting.shadows.quality(S.preset); Object.assign(FUR, FURS[S.preset] || FURS.high);
     if (scaleChanged) this.rnd.resize();
     this.camera.fov = S.fov; this.camera.updateProjectionMatrix();
     if (this.player) this.player.fovSet = S.fov;
