@@ -1,5 +1,33 @@
 # Tokyo Nights: development log
 
+## v0.53.0: the map, a film of the city, and nothing lost on quitting
+
+**The map** (`src/ui/map.js`, new `src/ui/maplines.js`)
+
+- The lines used to be painted into the picture of the ground: blurred close up, on top of each other where they share a street, some dashed, some
+  not, and still there when their layer was off; the bus routes were missing. They are now drawn live in one style: rail thickest, then underground, tram
+  and bus, each in the colour of its line, always the same width on the screen.
+- Lines in the same corridor run side by side, as on a printed plan. Each line is sampled every 12 m; each sample knows the middle of its corridor and its
+  own place in it. From far away the lines follow the corridor, close up they lie where the tracks are. The two directions of a bus route in one street
+  are one line.
+- A line and its stops belong to one layer (trains, underground, trams, buses). Picking a station dims the lines that do not call there.
+- Stations are plain discs in the colour of their line, larger where lines meet. If the other line stops round the corner, a short bar joins the two
+  (Shibuya). Names stand beside the marks, clear of the lines.
+- The ground is close to one tone, water and parks included, and is painted again sharply for the part one looks at close up. Marks of places need air
+  round them, else they are dots. The scale bar and the goods line are gone.
+- The phone draws the same lines and stops.
+
+**The film** (`src/ui/film.js`, `game/city.mp4`, `tools/film/`)
+
+- Behind the start screen and the pause menu runs a flight over the city from dawn to night: coast, shrine island, lighthouse, river, parks, old
+  streets, tower, bridge, crossing, temple, neon. It is recorded in the game with a fixed time step, so nothing in it stutters or pops up.
+- While it runs the city behind it is not drawn. If it cannot be played, the start screen shows the live view over the roofs as before, and the menu
+  the dimmed street.
+- Found while filming: `beam()` made posts that stand upright without any width. The ropes of the Bay Bridge were only black specks; now they hang there.
+
+**Kept over quitting** (`src/subs/keep.js`): what one has taken goes on with the time it had left, and the bag is as it was, drugs, drinks and food,
+also a bottle that is already open. A new game starts sober with the usual bag.
+
 ## v0.52.0: one interface
 
 Every screen had grown its own look: pink and yellow buttons, glass boxes, Japanese lines nobody needed, a list of keys under everything, the same

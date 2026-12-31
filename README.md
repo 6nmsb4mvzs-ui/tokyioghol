@@ -32,6 +32,7 @@ and some smaller meetings: a friend who makes music above his grandmother's kitc
 warm at night, people who lend money and people who sell sleep. It is about friendship, love and what drugs do to people, and it does not end well.
 The scenes are shown with their own cameras and spoken aloud; all of it is subtitled. Missions begin from the phone when
 you want them to; in between the city is open. The game saves by itself, and the start screen takes you back to where you were.
+Behind the start screen and the pause menu runs a film of the city, recorded in the game from dawn to night.
 It deals with addiction and death. Nothing in it is made to look good, and nothing tells how it is done.
 
 **The phone.** It peeks out at the bottom left. **P** takes it out: messages with everybody you know, a map with the places they
@@ -191,13 +192,13 @@ the spot, clothes are taken out and looked at.
 **The board.** Space does a trick that suits the spot: a slide or grind along a kerb, ledge, rail or
 bench within reach, a flip on open ground.
 
-**The map.** Stations (one marker per interchange, ringed in its lines' colours),
-bars, clubs, convenience stores, game centres and landmarks are shown by default, with the tram and underground lines;
-cafés, restaurants, shops, entertainment (karaoke, cinemas, pachinko, live houses,
+**The map.** Trains, underground, trams and buses are drawn as lines in their own colours with their
+stops; the sidebar switches each of them on and off, stops included. Bars, clubs, convenience stores, game centres and
+landmarks are shown by default; cafés, restaurants, shops, entertainment (karaoke, cinemas, pachinko, live houses,
 lounges and the like), services (clinics, salons, gyms, banks, post offices),
-laundries and bus stops can be switched on in the sidebar. Click a place for its card (what it is, the area, how far, the next
-departures at a station), double-click to travel there, right-click to set a
-waypoint that the minimap points to.
+laundries and buses can be switched on. Click a place for its card (what it is, the area, how far, the next
+departures at a station, whose lines then stand out), double-click to travel there, right-click to set a
+waypoint that the phone points to.
 
 A gamepad works too.
 

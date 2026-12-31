@@ -78,8 +78,12 @@
   .mn button:hover, .mn button.on { color: var(--ink); }
   .mn small { display: block; font-size: var(--s); color: var(--ink2); }
   .mn p { margin: 0 0 10px; max-width: 400px; }
-  #start { z-index: 40; justify-content: flex-end; padding-bottom: 8vh; background: linear-gradient(90deg, rgba(23, 22, 18, 0.78), rgba(23, 22, 18, 0.15) 60%, transparent); }
+  #start { z-index: 40; justify-content: flex-end; padding-bottom: 8vh; background: linear-gradient(90deg, rgba(23, 22, 18, 0.86), rgba(23, 22, 18, 0.5) 30%, rgba(23, 22, 18, 0.12) 62%, transparent); }
   #start h1 { margin-bottom: 4vh; }
+  /* the flight over the city behind them (ui/film.js) */
+  #film { position: fixed; inset: 0; z-index: 11; width: 100vw; height: 100vh; object-fit: cover; opacity: 0; pointer-events: none; background: #0c0b09; }
+  .film #pause { background: linear-gradient(90deg, rgba(23, 22, 18, 0.86), rgba(23, 22, 18, 0.5) 30%, rgba(23, 22, 18, 0.12) 62%, transparent); }
+  .film #settings, .film #controls { background: rgba(23, 22, 18, 0.84); }
   .page .tabs { justify-content: flex-start; margin-bottom: 14px; }
   .page .bk { margin-top: 26px; }
   .pane { display: none; width: min(560px, 100%); }

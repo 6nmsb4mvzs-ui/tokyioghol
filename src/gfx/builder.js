@@ -538,9 +538,16 @@ export class MeshBuilder {
   // Oriented box between two points on the ground plane (beam / rail / wire segment)
   beam(ax, ay, az, bx, by, bz, w, h) {
     const dx = bx - ax, dz = bz - az, dy = by - ay;
-    const len = Math.hypot(dx, dz) || 1e-6;
+    const flat = Math.hypot(dx, dz), hh = h / 2;
+    // (upright, or nearly: the height of the profile lies along the ground, else it would have no width)
+    if (flat < Math.abs(dy) * 0.08) {
+      const ux = flat > 1e-4 ? dx / flat : 1, uz = flat > 1e-4 ? dz / flat : 0, s = dy < 0 ? -1 : 1, X = ux * hh * s, Z = uz * hh * s, sx = (-uz * w) / 2, sz = (ux * w) / 2;
+      const c = [[sx - X, sz - Z], [-sx - X, -sz - Z], [-sx + X, -sz + Z], [sx + X, sz + Z]], L = Math.abs(dy) / 2;
+      for (let i = 0; i < 4; i++) { const [px, pz] = c[(i + 1) % 4], [qx, qz] = c[i]; this.quad(ax + px, ay, az + pz, ax + qx, ay, az + qz, bx + qx, by, bz + qz, bx + px, by, bz + pz, 0, 0, 0.5, L); }
+      return this;
+    }
+    const len = flat || 1e-6;
     const px = (-dz / len) * w / 2, pz = (dx / len) * w / 2;
-    const hh = h / 2;
     // 4 long faces
     const A = [ax + px, ay - hh, az + pz], B = [ax - px, ay - hh, az - pz], C = [ax - px, ay + hh, az - pz], D = [ax + px, ay + hh, az + pz];
     const A2 = [A[0] + dx, A[1] + dy, A[2] + dz], B2 = [B[0] + dx, B[1] + dy, B[2] + dz], C2 = [C[0] + dx, C[1] + dy, C[2] + dz], D2 = [D[0] + dx, D[1] + dy, D[2] + dz];

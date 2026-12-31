@@ -27,6 +27,7 @@ import { SignalLamps } from './world/signals.js';
 import { HUD } from './ui/hud.js';
 import { Phone } from './ui/phone.js';
 import { StartScreen } from './ui/start.js';
+import { CityFilm } from './ui/film.js';
 import { Story } from './story/engine.js';
 import { StreetTalk } from './story/street.js';
 import { Wheels } from './ui/wheel.js';
@@ -195,7 +196,7 @@ class Game {
     // the story, the phone it comes over, and the screen one starts from
     this.story = new Story(this); this.talk = new StreetTalk(this);
     this.phone = this.story.phone = new Phone(this);
-    this.title = new StartScreen(this);
+    this.title = new StartScreen(this); this.film = new CityFilm(this);
     this.pmrem = new THREE.PMREMGenerator(r);
     this.envScene = new THREE.Scene();
     this.envSky = new Sky(this.envScene);
@@ -586,6 +587,8 @@ class Game {
     this.interiors.cull(this.camera, this.world.vis.frustum);
     this.flora.season(this.tod);
     this.flora.update(this.camera, this.world.vis.fogCut, this.lighting.shadows);
+    // (behind the start screen and the pause menu runs a film: the city needs no drawing then, ui/film.js)
+    if (!warm) { this.film.update(dt); if (this.film.full) { this.perc.end(); this.hud.update(dt); if (this.audio) this.audio.update(dt, this); return; } }
     // (a tattoo studio: only its own room is drawn, shop/studio.js)
     if (this.checkout.studio.showing) { this.checkout.studio.draw(dt); this.perc.end(); this.hud.update(dt); if (this.audio) this.audio.update(dt, this); return; }
     // (the room itself: its own lamps, no sun, no rain, no sky)
