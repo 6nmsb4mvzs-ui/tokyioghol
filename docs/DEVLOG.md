@@ -26,7 +26,8 @@
 - Found while filming: `beam()` made posts that stand upright without any width. The ropes of the Bay Bridge were only black specks; now they hang there.
   The deck of the Loop Line had a gap of 80 cm between the tracks, one looked through it onto the shops below; a covered cable channel lies there now. The
   guideway of the Bayside line had thin slits beside its guide walls. From high up a bright line lay across the far hills: the ground of the towns
-  over there ended before the hills began.
+  over there ended before the hills began. The moon was a disc five times the size of the sun with a straight line down the middle; it is a small ball lit
+  from the side now, pale before nightfall. On hazy days the far hills stood dark behind pale buildings; they fade with the air now.
 
 **Kept over quitting** (`src/subs/keep.js`): what one has taken goes on with the time it had left, and the bag is as it was, drugs, drinks and food,
 also a bottle that is already open. A new game starts sober with the usual bag.

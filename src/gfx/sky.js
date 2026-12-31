@@ -17,7 +17,7 @@ const skyVert = /* glsl */`
 const skyFrag = /* glsl */`
   uniform vec3 uSunDir; uniform vec3 uMoonDir;
   uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uSunCol; uniform vec3 uGlowCol;
-  uniform float uNightS; uniform float uCloud; uniform float uTime; uniform float uOvercast; uniform float uMoonPhase;
+  uniform float uNightS; uniform float uCloud; uniform float uTime; uniform float uOvercast; uniform float uMoonPhase; uniform float uFogD;
   uniform vec3 uCityGlow; uniform float uFuji; uniform vec3 uFogColor;
   varying vec3 vDir;
   float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -50,15 +50,16 @@ const skyFrag = /* glsl */`
       float tw = 0.6 + 0.4 * sin(uTime * (2.0 + h * 5.0) + h * 40.0);
       col += vec3(0.85, 0.9, 1.0) * star * tw * uNightS * (1.0 - uOvercast) * smoothstep(0.0, 0.25, y) * 1.4;
     }
-    // moon
+    // moon: a ball in slanting light, a little larger than the real one. Its dark side is sky; before night it is pale.
     float md = dot(d, uMoonDir);
-    if (md > 0.9993) {
-      vec2 q = vec2(dot(d, normalize(cross(uMoonDir, vec3(0, 1, 0)))), d.y - uMoonDir.y);
-      float lit = smoothstep(-0.2, 0.2, q.x * 900.0 * uMoonPhase + 0.3);
-      float crater = 0.85 + 0.15 * vn(q * 6000.0);
-      col = mix(col, vec3(1.0, 0.97, 0.9) * 3.2 * crater * mix(0.08, 1.0, lit), smoothstep(0.9993, 0.9996, md) * (1.0 - uOvercast * 0.9));
+    if (md > 0.99975) {
+      vec3 mx = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0))), my = cross(mx, uMoonDir);
+      vec2 q = vec2(dot(d, mx), dot(d, my)) / 0.0195; float r2 = dot(q, q);
+      float lit = smoothstep(-0.04, 0.42, dot(vec3(q, sqrt(max(0.0, 1.0 - r2))), normalize(vec3(uMoonPhase, 0.28, 0.55))));
+      float sea = 1.0 - 0.3 * smoothstep(0.42, 0.68, vn(q * 1.9 + 4.7) * 0.7 + vn(q * 5.0 + 1.3) * 0.3);
+      col = mix(col, vec3(1.0, 0.965, 0.89) * mix(1.1, 2.3, uNightS) * sea, smoothstep(1.0, 0.86, r2) * lit * mix(0.8, 1.0, uNightS) * (1.0 - uOvercast * 0.9));
     }
-    col += vec3(0.55, 0.6, 0.75) * pow(max(md, 0.0), 300.0) * 0.6 * uNightS * (1.0 - uOvercast * 0.7);
+    col += vec3(0.55, 0.58, 0.66) * (pow(max(md, 0.0), 420.0) * 0.26 + pow(max(md, 0.0), 5000.0) * 0.3) * uNightS * (1.0 - uOvercast * 0.7);
     // distant mountain silhouette (to the south-west) with snow cap
     float az = atan(d.z, d.x);
     float fa = az - 2.55;
@@ -75,7 +76,8 @@ const skyFrag = /* glsl */`
       mcol = mix(mcol, uHorizon * 1.25 + uSunCol * 0.05, snow * 0.8);
       col = mix(col, mcol, uFuji * 0.85 * (1.0 - uOvercast));
       // far behind the fogged-out mainland: the foot of the range dissolves into the same haze
-      float crest = mix(0.55, 0.2, smoothstep(0.45, 0.25, abs(fa)));
+      // (paler by day, and paler still when the air is thick: nothing far away is darker than what stands in front of it)
+      float crest = mix(mix(0.8, 0.55, uNightS), 0.2, smoothstep(0.45, 0.25, abs(fa))); crest = mix(crest, 0.95, smoothstep(0.0014, 0.0026, uFogD));
       haze = mix(crest, 0.97, 1.0 - smoothstep(0.0, prof, y)) * uFuji;
     }
     // clouds on a virtual plane: heaps with a bright side towards the sun and a grey foot, thin streaks high above
@@ -115,7 +117,7 @@ export class Sky {
       uTime: U.uTime,
       uMoonPhase: { value: 0.6 },
       uFuji: { value: 1 },
-      uFogColor: U.uFogColor,
+      uFogColor: U.uFogColor, uFogD: U.uFogDensity,
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: skyVert, fragmentShader: skyFrag,
