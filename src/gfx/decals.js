@@ -215,34 +215,28 @@ export function buildDecalAtlas(renderer) {
     if (r.chance(0.5)) { g.strokeStyle = '#c82828'; g.lineWidth = 3; g.beginPath(); g.arc(w - 34, h - 34, 18, 0, 7); g.stroke(); }
     g.fillStyle = 'rgba(200,200,200,0.8)'; g.fillRect(w / 2 - 20, 0, 40, 8);
   });
+  // a patch with a soft, uneven outline round the middle of the cell (never crossing itself)
+  const patch = (g, r, w, h, n, lo, hi, sq = 0) => {
+    const P = []; for (let a = 0; a < n; a++) { const t = (a + r.range(-0.25, 0.25)) / n * 6.2832, c = Math.cos(t), s = Math.sin(t), q = r.range(lo, hi) / Math.pow(Math.pow(Math.abs(c), 2 + sq) + Math.pow(Math.abs(s), 2 + sq), 1 / (2 + sq)); P.push([w / 2 + c * q * w / 2, h / 2 + s * q * h / 2]); }
+    const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], o = m(P[n - 1], P[0]); g.beginPath(); g.moveTo(o[0], o[1]);
+    for (let a = 0; a < n; a++) { const e = m(P[a], P[(a + 1) % n]); g.quadraticCurveTo(P[a][0], P[a][1], e[0], e[1]); } g.closePath();
+  };
   for (let i = 0; i < 4; i++) add('peel', 256, 256, (g, w, h, r) => {
-    // flaking paint revealing the older layer underneath
-    const base = r.pick(['#cfc8bc', '#bcc4c8', '#d8d0c0', '#a8b0a8']);
-    g.fillStyle = base;
-    g.beginPath();
-    for (let a = 0; a < 18; a++) { const rr = r.range(50, 118); g.lineTo(128 + Math.cos(a / 18 * 6.28) * rr, 128 + Math.sin(a / 18 * 6.28) * rr); }
-    g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(70,64,56,0.6)'; g.lineWidth = 3; g.stroke();
-    for (let k = 0; k < 30; k++) { g.fillStyle = `rgba(90,84,74,${r.range(0.1, 0.3)})`; g.fillRect(r.range(40, 216), r.range(40, 216), r.range(2, 8), r.range(2, 8)); }
+    // flaking paint revealing the older layer underneath: one large flake, a few small ones beside it
+    const base = r.pick(['#b4aea2', '#a6aeb0', '#bab2a2', '#98a098']);
+    for (let k = 0; k < 5; k++) { g.save(); if (k) { const t = r.next() * 6.28; g.translate(Math.cos(t) * 100, Math.sin(t) * 100); g.scale(0.14, 0.14 * r.range(0.6, 1.4)); g.translate(128 * 5.2, 128 * 5.2); } patch(g, r, w, h, 21, 0.55, 0.76); g.fillStyle = base; g.fill(); g.strokeStyle = 'rgba(70,64,56,0.3)'; g.lineWidth = 2; g.stroke(); if (!k) { g.clip(); for (let q = 0; q < 46; q++) { g.fillStyle = `rgba(90,84,74,${r.range(0.06, 0.2)})`; g.beginPath(); g.ellipse(r.range(20, 236), r.range(20, 236), r.range(3, 16), r.range(2, 7), r.next() * 3, 0, 7); g.fill(); } } g.restore(); }
   });
   for (let i = 0; i < 2; i++) add('brick', 256, 192, (g, w, h, r) => {
     // broken plaster exposing brick
-    g.save();
-    g.beginPath();
-    for (let a = 0; a < 16; a++) { const rr = r.range(55, 92); g.lineTo(128 + Math.cos(a / 16 * 6.28) * rr * 1.3, 96 + Math.sin(a / 16 * 6.28) * rr); }
-    g.closePath(); g.clip();
+    g.save(); patch(g, r, w, h, 15, 0.62, 0.9); g.clip();
     g.fillStyle = '#8a8070'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 22) for (let x = -40; x < w; x += 56) g.fillStyle = r.pick(['#8e4a36', '#7a3e2e', '#9a5640']), g.fillRect(x + ((y / 22) % 2 ? 28 : 0) + 2, y + 2, 52, 18);
     g.restore();
-    g.strokeStyle = 'rgba(220,214,200,0.9)'; g.lineWidth = 5;
-    g.beginPath();
   });
   for (let i = 0; i < 3; i++) add('cpatch', 256, 192, (g, w, h, r) => {
-    g.fillStyle = r.pick(['#b4b0a6', '#c0bcb2', '#9c988e']);
-    g.beginPath(); g.moveTo(r.range(0, 30), r.range(0, 30));
-    for (let k = 0; k < 7; k++) g.lineTo(r.range(20, w - 20), r.range(20, h - 20));
-    g.closePath(); g.fill();
-    for (let k = 0; k < 120; k++) { g.fillStyle = `rgba(80,76,70,${r.range(0.05, 0.25)})`; g.fillRect(r.range(0, w), r.range(0, h), 3, 3); }
+    // a hole filled with mortar: rounded, with the arcs of the trowel in it
+    patch(g, r, w, h, 11, 0.7, 0.9, 2.5); g.fillStyle = r.pick(['#a29e94', '#aca89e', '#908c82']); g.fill(); g.strokeStyle = 'rgba(96,92,84,0.35)'; g.lineWidth = 3; g.stroke(); g.clip();
+    for (let k = 0; k < 26; k++) { g.strokeStyle = r.chance(0.5) ? `rgba(255,252,244,${r.range(0.04, 0.12)})` : `rgba(70,66,60,${r.range(0.04, 0.12)})`; g.lineWidth = r.range(2, 9); g.beginPath(); g.arc(r.range(0, w), r.range(0, h) + 90, r.range(60, 130), 3.6 + r.next() * 0.5, 5 + r.next() * 0.6); g.stroke(); }
   });
   for (let i = 0; i < 2; i++) add('chalk', 256, 128, (g, w, h, r) => {
     g.strokeStyle = i ? '#f0e050' : '#f4f4f0'; g.lineWidth = 6; g.lineCap = 'round';

@@ -119,6 +119,8 @@ export function* dressChunkJob(ch, d, city) {
 }
 
 // ------------------------------------------------------------ street art density
+const MASONRY = /CONCRETE|MORTAR|STUCCO|PAINT|HOUSE|BLANK|PLASTER|APT/;
+
 // How much graffiti an area attracts: a district base times a patchy noise field, so whole
 // streets stay clean while a few corners nearby are covered. Values above 1 are hotspots.
 const TAG_DT = { neon: 0.75, entertainment: 0.85, harbor: 0.95, mixed: 0.5, residential: 0.16, oldtown: 0.12, office: 0.12, upscale: 0.02, towers: 0.05, alt: 1, industrial: 0.8, port: 0.6, seaside: 0.35, suburb: 0.06, shotengai: 0.3 };
@@ -835,7 +837,9 @@ function grime(ctx, s, q, ground) {
     dm.white();
     const w = rng.range(0.5, 1.2);
     const x = rng.range(w, Math.max(w, q.len - w));
-    wallDecal(dm, pickDec(rng, rng.chance(0.25) ? 'brick' : rng.chance(0.5) ? 'cpatch' : 'peel'), q.ax + q.dx * x, rng.range(0.6, 2.6), q.az + q.dz * x, q.nx, q.nz, w, w * 0.8, 1, 0.013);
+    const e = pickDec(rng, rng.chance(0.25) ? 'brick' : rng.chance(0.5) ? 'cpatch' : 'peel'), y = rng.range(0.6, 2.6);
+    // (only where a wall is plastered, painted or cast, and not across a shop front)
+    if (!q.front && MASONRY.test(q.M.meta.name)) wallDecal(dm, e, q.ax + q.dx * x, y, q.az + q.dz * x, q.nx, q.nz, w, w * 0.8, 1, 0.013);
   }
   if ((b.type === 'apartment' || b.type === 'apaato') && q.front && rng.chance(0.6)) {
     dm.white();

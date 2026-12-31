@@ -30,6 +30,8 @@
   from the side now, pale before nightfall. On hazy days the far hills stood dark behind pale buildings; they fade with the air now.
   Roads that end in the middle of a square (at the Scramble, and a dozen more) ended in a torn edge; the pavement goes straight across there now, with a
   kerb and bollards.
+  Mended spots on walls were drawn as crossed white shards, now and then right over a wooden shop front. They are trowelled patches with a soft
+  outline now, and only on plastered, painted or cast side walls.
 
 **Kept over quitting** (`src/subs/keep.js`): what one has taken goes on with the time it had left, and the bag is as it was, drugs, drinks and food,
 also a bottle that is already open. A new game starts sober with the usual bag.
