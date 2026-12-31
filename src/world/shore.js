@@ -418,6 +418,19 @@ function roadWay(city, ctx, w) {
   }
   const asphalt = () => mb.mat(L.ASPHALT, 0, F_GROUND).white(), walk = () => mb.mat(L.SIDEWALK, 0, F_GROUND).white();
   wayAprons(city, mb, w, [[-hw, hw, 0.03, asphalt], [hw, hw + sw, CURB, walk], [-hw - sw, -hw, CURB, walk]]);
+  // Where a road ends in the middle of a square, not at a street, the pavement goes straight across its end, with a
+  // kerb and bollards. (The cut texture knows a slanting edge only to about a metre: the paving would end in waves.)
+  for (const [k, k2] of [[0, 1], [n, n - 1]]) {
+    const dx = P[k][0] - P[k2][0], dz = P[k][1] - P[k2][1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    if (![0, 1.5, 3, 5, 7].every((d) => { const o = city.terrain.find(P[k][0] + ux * d, P[k][1] + uz * d); return o && o.kindT === 2; })) continue;
+    const q = (d, s) => { const c = at(k, d); return [c[0] + ux * s, c[1] + uz * s]; }, W = hw + sw, m = Math.ceil(2 * W / 2);
+    for (let i = 0; i < m; i++) {
+      const d0 = -W + (2 * W * i) / m, d1 = -W + (2 * W * (i + 1)) / m;
+      walk(); for (const [s0, s1] of [[-1.7, -0.1], [-0.1, 1.5]]) polyUp(mb, [q(d0, s0), q(d1, s0), q(d1, s1), q(d0, s1)], CURB + 0.012, 3);
+      if (d1 > -hw && d0 < hw) { mb.mat(L.CONCRETE).hex('#b8b4ac'); face(mb, q(Math.max(d0, -hw), -1.7), q(Math.min(d1, hw), -1.7), 0, CURB + 0.012, -ux, -uz); }
+    }
+    const nb = Math.round(w.w / 1.7); for (let i = 1; i < nb; i++) { const b = q(-hw + (w.w * i) / nb, -1.2); bollard(mb, b[0], b[1]); }
+  }
 }
 
 function railWay(city, ctx, w) {

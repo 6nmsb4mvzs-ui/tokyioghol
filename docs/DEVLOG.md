@@ -28,6 +28,8 @@
   guideway of the Bayside line had thin slits beside its guide walls. From high up a bright line lay across the far hills: the land over
   there ended before the hills began and the sky below the horizon was as bright as the one above. The moon was a disc eight times its real size with a straight line down the middle; it is a smaller ball lit
   from the side now, pale before nightfall. On hazy days the far hills stood dark behind pale buildings; they fade with the air now.
+  Roads that end in the middle of a square (at the Scramble, and a dozen more) ended in a torn edge; the pavement goes straight across there now, with a
+  kerb and bollards.
 
 **Kept over quitting** (`src/subs/keep.js`): what one has taken goes on with the time it had left, and the bag is as it was, drugs, drinks and food,
 also a bottle that is already open. A new game starts sober with the usual bag.
