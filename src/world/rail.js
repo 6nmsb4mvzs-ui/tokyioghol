@@ -1,7 +1,8 @@
 // Elevated loop railway: viaduct, tracks, catenary, piers and walkable stations.
 import { L } from '../gfx/textures.js';
 import { F_ALWAYS } from '../gfx/builder.js';
-import { SIGN_BY_KEY, SIGNS } from '../gfx/signs.js';
+import { SIGN_BY_KEY } from '../gfx/signs.js';
+import { adFor } from './adplaces.js';
 import { PRINT } from '../gfx/prints.js';
 import { RAIL } from './layout.js';
 import { SEA } from './geo.js';
@@ -293,6 +294,12 @@ function buildStation(city, ctx, st) {
       }
       sb.reset();
     }
+    // adverts along the platforms' outer walls
+    for (let x = -54; x <= 54; x += 12) {
+      const z = sg * 11.6, a = x - 1.55, b = x + 1.55, y = PLAT_Y + 0.36, e2 = adFor('billboard', F.wx(x, z), F.wz(x, z), 6, { size: 14 });
+      use().mat(L.METAL).hex('#5c6268').box(a, y - 0.05, Math.min(z, z - sg * 0.07), b, y + 1.55, Math.max(z, z - sg * 0.07), { bottom: true }).box(a, PLAT_Y + 1.3, Math.min(z, z + sg * 0.05), b, y + 1.55, Math.max(z, z + sg * 0.05));
+      sb.at(st.x, 0, st.z, yaw).mat(0, 0.55 * (e2.em ?? 1), 0, 0.05).white().sign(x, y, z - sg * 0.075, 3.0, 1.5, sg > 0 ? Math.PI : 0, e2, false); sb.reset();
+    }
     // benches and vending machines on the platform
     mb.mat(L.WOOD).hex('#8a6a4a');
     for (const x of [-30, 12, 36]) box(x - 1.2, PLAT_Y, sg * 10.6 - 0.25, x + 1.2, PLAT_Y + 0.45, sg * 10.6 + 0.25);
@@ -322,10 +329,9 @@ function buildStation(city, ctx, st) {
   }
   // posters on the back wall (lit)
   sb.at(st.x, 0, st.z, yaw).white();
-  const ads = SIGNS.adv || SIGNS.poster;
   for (let x = -34; x <= 34; x += 5.5) {
     if (!dry(x - 1, x + 1, -13.2)) continue;
-    const e = ads[Math.abs(Math.round(x * 3 + st.s)) % ads.length];
+    const e = adFor('adv', F.wx(x, -13), F.wz(x, -13), 5, { size: 24 });
     sb.mat(0, 0.9 * (e.em ?? 1), 0, 0.0);
     sb.sign(x, 0.9, -12.98, 1.1, 2.2, 0, e);
   }

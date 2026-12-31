@@ -16,7 +16,7 @@ import { STOCK } from './network.js';
 import { passengerCar, doorLeaves, busModel, busDoorLeaves, freightLoco, containerWagon, LIVERY, metroLivery } from './models.js';
 import { lin } from '../kit.js';
 import { MeshBuilder, F_ALWAYS } from '../../gfx/builder.js';
-import { SIGN_BY_KEY } from '../../gfx/signs.js';
+import { SIGN_BY_KEY, SIGNS } from '../../gfx/signs.js';
 import { crossingSites } from '../lines.js';
 import { L as TL } from '../../gfx/textures.js';
 
@@ -596,6 +596,17 @@ export class Transit {
     } else s.dest.geometry = g;
     s.dest.visible = true;
   }
+  // the adverts of a car, a bus or a tram: which ones, each has its own set of a few
+  setAds(c) {
+    const s = c.full, D = c.model.def; if (s.adFor === c || !D || !D.ads) return; s.adFor = c;
+    const n = c.adSet ?? (c.adSet = (this.adN = (this.adN || 0) + 1) * 5) % 6, gk = c.key + '|ads' + n, cache = this.destGeos || (this.destGeos = {});
+    if (!cache[gk]) {
+      const b = new MeshBuilder(256), last = {}; b.white();
+      D.ads.forEach((d, i) => { const l = SIGNS[d.k] || SIGNS.adw; if (!l || !l.length) return; const from = last[d.k] ?? (last[d.k] = n * 11 + d.k.length * 3), e = l[(from + i * 7) % l.length]; b.mat(0, (d.out ? 0.05 : 0.3) * (e.em ?? 1), d.out ? 0 : F_ALWAYS, d.out ? 0.1 : 1).sign(d.x, d.y, d.z, d.w, d.h, d.yaw, e, false); });
+      cache[gk] = b.toGeometry();
+    }
+    if (!s.ads) { s.ads = new THREE.Mesh(cache[gk], this.g.world.signMat); s.ads.matrixAutoUpdate = false; s.ads.castShadow = s.ads.receiveShadow = false; s.group.add(s.ads); s.meshes.push(s.ads); } else s.ads.geometry = cache[gk];
+  }
   dropFull(c) { const s = c.full; if (!s) return; s.group.visible = false; this.pool(s.key).full.push(s); c.full = null; }
   takeLod(c) {
     const pl = this.pool(c.key);
@@ -635,6 +646,7 @@ export class Transit {
           c.full.group.matrix.copy(c.m); c.full.group.matrixWorldNeedsUpdate = true;
           this.setDoors(c);
           if (c.model.def && c.model.def.dest) this.setDest(v, c);
+          this.setAds(c);
           this.stats.full++;
         }
         if (c.lodM) { c.lodM.matrix.copy(c.m); c.lodM.matrixWorldNeedsUpdate = true; this.stats.lod++; }

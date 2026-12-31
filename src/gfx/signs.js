@@ -6,7 +6,7 @@ import {
   SHOP_WORDS, NEON_WORDS, EN_WORDS, TENANTS, AD_LINES, BRANDS, LANTERN_WORDS, KANBAN_WORDS,
   KONBINI, STATIONS, COMPANIES, DISTRICTS,
 } from '../world/data.js';
-import { drawAd, ADS, PORTRAIT, WIDE } from './ads.js';
+import { loadAds } from './ads.js';
 import { RAIL_LINES } from '../world/geo.js';
 import { drawGlyphs, GLYPH_ROWS } from './glyphs.js';
 import { drawEmblems, EMBLEM_ROWS } from './emblems.js';
@@ -16,7 +16,7 @@ import { THEMES } from '../world/interiors/themes.js';
 import { drawParkSigns } from './parksigns.js';
 import { stationNeighbours } from '../world/transit/boards.js';
 
-const PACK_H = 6272;                   // transit boards pack into the last rows
+const PACK_H = 4000;                   // transit boards pack into the last rows
 const W = 4096, H = PACK_H + GLYPH_ROWS + 20;  // and after them the letters (glyphs.js)
 export const GOTHIC = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", sans-serif';
 export const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif';
@@ -197,41 +197,6 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
     add('tenant', rc);
   }
 
-  // --- billboards / adverts: invented campaigns in the style of Tokyo street advertising
-  // (see ads.js). Landscape for rooftop boards and screens, portrait for lightboxes and
-  // banners, wide for wall banners.
-  // each ad gets an emissive scale from its mean brightness, so white ads don't blow out
-  // at night and dark ones still read
-  const adEntry = (kind, rc, i) => {
-    const d = ctx.getImageData(rc.x, rc.y, rc.w, rc.h).data;
-    let sum = 0, n = 0;
-    for (let k = 0; k < d.length; k += 4 * 13) {
-      sum += 0.2126 * (d[k] / 255) ** 2.2 + 0.7152 * (d[k + 1] / 255) ** 2.2 + 0.0722 * (d[k + 2] / 255) ** 2.2;
-      n++;
-    }
-    const e = add(kind, rc);
-    e.ad = i;
-    e.em = Math.min(1.6, Math.max(0.75, 0.4 / Math.max(0.01, sum / n)));
-    return e;
-  };
-  for (let i = 0; i < ADS.length; i++) {
-    const rc = begin(510, 255, 1);
-    drawAd(ctx, 510, 255, ADS[i], new RNG(9100 + i));
-    ctx.restore();
-    adEntry('billboard', rc, i);
-  }
-  for (const i of PORTRAIT) {
-    const rc = begin(254, 508, 1);
-    drawAd(ctx, 254, 508, ADS[i], new RNG(9300 + i));
-    ctx.restore();
-    adEntry('adv', rc, i);
-  }
-  for (const i of WIDE) {
-    const rc = begin(1022, 255, 1);
-    drawAd(ctx, 1022, 255, ADS[i], new RNG(9500 + i));
-    ctx.restore();
-    adEntry('adw', rc, i);
-  }
   await tick(0.5);
 
   // --- chochin lanterns (texture wraps around a cylinder)
@@ -697,15 +662,16 @@ export async function buildSignAtlas(renderer, onProgress, transit = null, parks
 
   drawEmblems(ctx, W, H, pk.used + 8);
   const gh = EMBLEM_ROWS + drawGlyphs(ctx, W, H, pk.used + 8 + EMBLEM_ROWS, tradeWords());
-  const mine = await loadOwnSigns();
+  const mine = await loadOwnSigns(), ads = await loadAds(renderer, SIGNS);
   if (typeof window !== 'undefined') { window.__atlasUsed = pk.used; window.__glyphRows = gh; }
   // the colour each of them throws on the street (its mean colour)
   { const k = 16, c = document.createElement('canvas'), w = c.width = W / k, h = c.height = H / k, x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'medium'; x.drawImage(canvas, 0, 0, w, h); const D = x.getImageData(0, 0, w, h).data;
-    for (const l of Object.values(SIGNS)) for (const e of l) { let r = 0, g = 0, b = 0, n = 0; const x0 = Math.floor(e.u0 * w), x1 = Math.max(x0 + 1, Math.floor(e.u1 * w)), y0 = Math.floor((1 - e.v1) * h), y1 = Math.max(y0 + 1, Math.floor((1 - e.v0) * h)); for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const q = (j * w + i) * 4; r += (D[q] / 255) ** 2.2; g += (D[q + 1] / 255) ** 2.2; b += (D[q + 2] / 255) ** 2.2; n++; } e.tone = [r / n || 0, g / n || 0, b / n || 0]; } }
+    for (const l of Object.values(SIGNS)) for (const e of l) { if (e.tone) continue; let r = 0, g = 0, b = 0, n = 0; const x0 = Math.floor(e.u0 * w), x1 = Math.max(x0 + 1, Math.floor(e.u1 * w)), y0 = Math.floor((1 - e.v1) * h), y1 = Math.max(y0 + 1, Math.floor((1 - e.v0) * h)); for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const q = (j * w + i) * 4; r += (D[q] / 255) ** 2.2; g += (D[q + 1] / 255) ** 2.2; b += (D[q + 2] / 255) ** 2.2; n++; } e.tone = [r / n || 0, g / n || 0, b / n || 0]; } }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.userData.glyphV = 1 - (pk.used + 8) / H;      // the letters lie below this v (materials.js)
   if (mine) tex.userData.mine = mine;
+  tex.userData.ads = ads;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;

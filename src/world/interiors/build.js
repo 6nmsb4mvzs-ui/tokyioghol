@@ -9,6 +9,7 @@
 //   gl  glass (transparent, vertex alpha: clear, tinted or frosted)
 // plus toggle builders (tb) for parts that switch on and off (lamps, screens).
 import * as THREE from 'three';
+import { adOf } from '../adplaces.js';
 import { MeshBuilder } from '../../gfx/builder.js';
 import { L } from '../../gfx/textures.js';
 import { RNG } from '../../core/rng.js';
@@ -446,6 +447,16 @@ export function storefront(ib, Fs) {
   if (r.y1 > P.y1 + 1e-3) {
     ib.m(Fs.inLayer ?? L.I_PLASTER).hex(Fs.inCol || '#e8e4dc');
     mb.wallT(r.x1, -T, r.x0, -T, P.y1, r.y1, 3, 3, -r.x1);
+  }
+  // the shop's own advert behind the glass: on one or two of the panes, white from inside
+  const own = !Fs.lattice && v.real && v.br && adOf(v.br.n, ['adt', 'adv', 'billboard', 'adw']), wide = own && own.aspect > 1;
+  if (own && ib.sb) {
+    const big = panes.filter((p) => !p.small && p.x1 - p.x0 > 0.85), n = Math.min(big.length, big.length > 4 && !wide ? 3 : 2), s0 = (v.seed >>> 3) & 7;
+    for (let k = 0; k < n; k++) {
+      const p = big[Math.floor(((k + 0.5) / n) * big.length + s0) % big.length], lo = p.y0 + 0.07 + (Fs.frost || 0), w = Math.min(wide ? (own.aspect > 3 ? 2.2 : 1.7) : 0.56, (p.x1 - p.x0) * (wide ? 0.86 : 0.42), (p.y1 - 0.1 - lo) * own.aspect), h = w / own.aspect, left = (s0 + k) & 1, cx = wide ? (p.x0 + p.x1) / 2 : left ? p.x0 + 0.1 + w / 2 : p.x1 - 0.1 - w / 2, y = Math.max(lo, Math.min(fy + 1.62 - h, p.y1 - h - 0.1)), z = -T / 2 - 0.012;
+      ib.F.use(ib.sb).mat(0, 0.14 * (own.em ?? 1), 0, 0.1).white().sign(cx, y, z, w, h, 0, own, false); ib.sb.reset();
+      ib.m(L.PAINT).hex('#e6e5e0'); mb.quad(cx + w / 2, y, z - 0.004, cx - w / 2, y, z - 0.004, cx - w / 2, y + h, z - 0.004, cx + w / 2, y + h, z - 0.004);
+    }
   }
   // frames and glass
   const fc = Fs.frame || '#3a3c40', fl = Fs.frameLayer ?? L.METAL;

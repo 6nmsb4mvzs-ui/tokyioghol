@@ -4,3 +4,4 @@ node_modules/
 /scratch/
 # the player's own shop signs (written by the launcher)
 /game/ownsigns.js
+__pycache__/

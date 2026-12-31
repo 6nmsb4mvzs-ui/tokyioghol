@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { L } from '../../gfx/textures.js';
 import { F_ALWAYS, MeshBuilder } from '../../gfx/builder.js';
-import { SIGN_BY_KEY, SIGNS } from '../../gfx/signs.js';
+import { SIGN_BY_KEY } from '../../gfx/signs.js';
+import { adFor } from '../adplaces.js';
 import { writeText } from '../../gfx/glyphs.js';
 import { Frame } from '../kit.js';
 import { cutAll, polyUp, segParts, areaOf } from '../clip.js';
@@ -132,18 +133,30 @@ function mark(ib, line, x, y, z, r, glow = 0.9) {
 const newIB = (F, y0, y1, seed, box) => { const ib = new IB({ F, room: { x0: box[0], z0: box[1], x1: box[2], z1: box[3], y0, y1 }, kind: 'metro', seed, theme: null, indoor: true, P: F.oy }); ib.variant = 0; ib.floor = 'stone'; ib.amb = 1; return ib; };
 const hashOf = (st, n = 0) => (st.line.id.charCodeAt(1) * 7919 + st.k * 104729 + n * 1299709) >>> 0;
 
-// What hangs on a stretch of wall: posters in frames, at eye height
+// The next advert for a place in the station (not one of the last few again)
+function advert(ib, kinds, x, z) { const l = ib.advs || (ib.advs = []), e = adFor(kinds, ib.F.wx(x, z), ib.F.wz(x, z), l.n = (l.n || 0) + 1, { inside: true, not: l }); if (e.brand) { l.push(e.brand); if (l.length > 9) l.shift(); } return e; }
+
+// What hangs on a stretch of wall: adverts in frames at eye height, here and there two sheets
+// side by side or a wide one
 function posters(ib, w, o = {}) {
-  const list = SIGNS.poster || []; if (!list.length || w.len < 2.4) return;
-  const n = Math.max(1, Math.floor((w.len - 1) / (o.every || 3.4))), W = o.w || 0.78;
+  if (w.len < 2.4) return;
+  const n = Math.max(1, Math.floor((w.len - 1) / (o.every || 3.4)));
   for (let i = 0; i < n; i++) {
     if (ib.rng.chance(o.skip ?? 0.25)) continue;
-    const t = w.len * (i + 0.5) / n, x = w.a[0] + w.dx * t, z = w.a[1] + w.dz * t, e = list[Math.floor(ib.rng.next() * list.length)], h = Math.min(1.12, W / e.aspect), ww = h * e.aspect, y = 0.78 + (1.12 - h) / 2;
-    if (o.keep && o.keep(x, z)) continue;
-    const p = ib.at(x, z, w.yaw, o.y || 0); ib.m(L.METAL).hex('#9a9ea0'); const f = 0.03, X = ww / 2;
-    ib.mb.box(-X - f, y - f, 0, X + f, y, 0.028).box(-X - f, y + h, 0, X + f, y + h + f, 0.028).box(-X - f, y, 0, -X, y + h, 0.028).box(X, y, 0, X + f, y + h, 0.028);
-    signZ(ib, 'poster', 0, y, 0.012, ww, h, o.lit ? 0.35 : 0, false, e); p.end();
+    const t = w.len * (i + 0.5) / n, x = w.a[0] + w.dx * t, z = w.a[1] + w.dz * t, q = ib.rng.next(), wide = q < 0.3 && w.len / n > 2.6, two = !wide && q < 0.55 && w.len / n > 2.2, h = wide ? 1.0 : 1.12, y = wide ? 0.86 : 0.78;
+    if (o.keep && (o.keep(x, z) || ((wide || two) && [-0.8, 0.8].some((d) => o.keep(x + w.dx * d, z + w.dz * d))))) continue;
+    const p = ib.at(x, z, w.yaw, o.y || 0), f = 0.03;
+    for (const c of two ? [-0.46, 0.46] : [0]) {
+      const e = advert(ib, wide ? 'billboard' : 'adt', x, z), ww = wide ? 2.0 : h * e.aspect, X = ww / 2; ib.m(L.METAL).hex('#9a9ea0');
+      ib.mb.box(c - X - f, y - f, 0, c + X + f, y, 0.028).box(c - X - f, y + h, 0, c + X + f, y + h + f, 0.028).box(c - X - f, y, 0, c - X, y + h, 0.028).box(c + X, y, 0, c + X + f, y + h, 0.028);
+      signZ(ib, 'adt', c, y, 0.012, ww, h, (o.lit ? 0.42 : 0.16) * (e.em ?? 1), false, e);
+    }
+    p.end();
   }
+}
+// a lit panel on a pillar, on the two sides one walks towards; s: half the pillar
+function pillarAds(ib, u, v, s, y) {
+  for (const g of [-1, 1]) { const e = advert(ib, 'adv', u, v), p = ib.at(u + g * s, v, g * PI / 2, y), h = 1.0, w = h * e.aspect; ib.m(L.METAL).hex('#2a2d30'); ib.mb.box(-w / 2 - 0.025, 0.9, 0, w / 2 + 0.025, 0.95 + h, 0.03, { sides: 15, bottom: true }); signZ(ib, 'adv', 0, 0.925, 0.032, w, h, 0.6 * (e.em ?? 1), false, e); p.end(); }
 }
 
 // ------------------------------------------------------------------ the way down from the street
@@ -233,7 +246,7 @@ export function* stationSteps(st, mats) {
   for (const u of [-26.5, -20.8, -10, -3.4, 3.4, 10, 20.8, 26.5]) for (const v of [-4.75, 4.75]) {
     if (legs.some((r) => r.x0 < u + 0.6 && r.x1 > u - 0.6 && Math.sign(r.z0 + r.z1) === Math.sign(v) && (r.z1 - r.z0 < 9 || Math.abs(u) < 17))) { if (Math.abs(u) > 17 && legs.some((r) => Math.abs((r.x0 + r.x1) / 2 - u) < 1.2 && Math.abs(r.z0 + r.z1) > 2 * G.CV)) continue; }
     pil.push([u, v]); const s = 0.29;
-    ib.m(layer(A.wall)).hex(A.dado || A.col); mb.box(u - s, 0.12, v - s, u + s, G.HC, v + s, { sides: 15, top: false, tile: A.tile });
+    ib.m(layer(A.wall)).hex(A.dado || A.col); mb.box(u - s, 0.12, v - s, u + s, G.HC, v + s, { sides: 15, top: false, tile: A.tile }); if (Math.abs(u) < 25) pillarAds(ib, u, v, s, 0);
     ib.m(L.PAINT).hex(A.trim); mb.box(u - s - 0.012, 0, v - s - 0.012, u + s + 0.012, 0.12, v + s + 0.012, { sides: 15 }); ib.m(L.PAINT).hex(col); mb.box(u - s - 0.008, 2.05, v - s - 0.008, u + s + 0.008, 2.21, v + s + 0.008, { sides: 15, bottom: true }); ib.solid(u - s, 0, v - s, u + s, G.HC, v + s);
   }
   // guiding strips: along the hall, to the gates and the stairs
@@ -374,9 +387,8 @@ function* platform(ib, st, A, mats) {
   for (const s of [-1, 1]) {
     const z = s * WALL, q = (x0, x1) => (s < 0 ? [[x0, z], [x1, z]] : [[x1, z], [x0, z]]); wall(ib, A, ...q(-E, E), RY + 0.6, CEIL, { floor: false, band: YP + 2.02, col });
     ib.m(L.I_CONCRETE).hex('#5e5b55'); const [a, b] = q(-E, E); mb.wallT(a[0], a[1], b[0], b[1], BED, RY + 0.6, 2, 2); ib.solid(-E, BED - 0.4, s < 0 ? z - 0.4 : z, E, RY + 0.6, s < 0 ? z : z + 0.4);
-    const list = SIGNS.poster || [];
     for (let i = -3; i <= 3; i++) { const u = i * 11; const p = ib.at(u, z, s < 0 ? 0 : PI, 0); nameBoard(ib, st, s, YP + 1.0, 2.6); p.end(); }
-    for (let i = -3; i < 3; i++) for (const o of [-1.5, 1.5]) { if (!list.length || ib.rng.chance(0.2)) continue; const u = i * 11 + 5.5 + o, e = list[Math.floor(ib.rng.next() * list.length)], h = 1.42, w = Math.min(2.4, h * e.aspect), p = ib.at(u, z, s < 0 ? 0 : PI, 0); ib.m(L.METAL).hex('#8d9194'); mb.box(-w / 2 - 0.05, YP + 0.5, 0, w / 2 + 0.05, YP + 0.6 + w / e.aspect, 0.05, { sides: 15, bottom: true }); signZ(ib, 'poster', 0, YP + 0.55, 0.054, w, w / e.aspect, 0.5, false, e); p.end(); }
+    for (let i = -3; i < 3; i++) for (const o of [-1.75, 1.75]) { if (ib.rng.chance(0.12)) continue; const u = i * 11 + 5.5 + o, e = advert(ib, 'billboard', u, z), w = 2.9, h = 1.45, p = ib.at(u, z, s < 0 ? 0 : PI, 0); ib.m(L.METAL).hex('#8d9194'); mb.box(-w / 2 - 0.05, YP + 0.36, 0, w / 2 + 0.05, YP + 0.46 + h, 0.05, { sides: 15, bottom: true }); signZ(ib, 'billboard', 0, YP + 0.41, 0.054, w, h, 0.55 * (e.em ?? 1), false, e); p.end(); }
   }
   yield;
   // the ends: a wall with the staff's door, a mouth for each track
@@ -404,6 +416,7 @@ function* platform(ib, st, A, mats) {
   for (const u of [0, 17.4, 23.4, 29.4, 35.4].flatMap((u) => (u ? [-u, u] : [0]))) {
     const s = 0.28; ib.m(layer(A.wall)).hex(A.dado || A.col); mb.box(u - s, YP + 0.12, -s, u + s, CEIL, s, { sides: 15, top: false, tile: A.tile }); ib.m(L.PAINT).hex(A.trim); mb.box(u - s - 0.012, YP, -s - 0.012, u + s + 0.012, YP + 0.12, s + 0.012, { sides: 15 }); ib.solid(u - s, YP, -s, u + s, CEIL, s);
     for (const v of [-1, 1]) { const p = ib.at(u, v * (s + 0.006), v > 0 ? 0 : PI, YP); ib.m(L.PAINT).hex(col); faceZ(mb, -s, 2.0, s, 2.16, 0, 0, 0, 1, 1); mark(ib, line, 0, 1.72, 0.004, 0.13, 0.5); text(ib, st.code, 0, 1.42, 0.004, { size: 0.12, col: '#2a2e31' }); p.end(); }
+    if (u) pillarAds(ib, u, 0, s, YP);
   }
   for (const u of [-26.4, 20.4, 26.4, -32.4]) bench(ib, u, 0, 0, YP, true);
   for (const s of [-1, 1]) { const p = ib.at(s * 32.4, 0, 0, YP); p.end(); if (s > 0) { vend2(ib, 32.4, YP); } trashBinAt(ib, s * 18.6, 0.0, YP); }

@@ -1,5 +1,40 @@
 # Tokyo Nights: development log
 
+## v0.55.0: adverts for the city's own shops
+
+The adverts were a few painted fantasy brands. Now 73 of the shops that really have branches in the city advertise, each with an advert of its own, and they
+hang where adverts hang in Tokyo.
+
+**The adverts** (new `tools/ads/`, `game/ads.js`, `src/gfx/adlist.js`)
+
+- Every picture was made for the game: 48 product photographs (food, shoes, phones, furniture ...) modelled and lit in Blender by script (`kit.py`, `food.py`,
+  `goods.py`, `photo.py`), 26 of people taken with the game's own characters in a small studio (`studio.js`, `shoot.cjs`).
+- `adverts.cjs` lays them out as Japanese adverts are: one short line, the price with tax, small print, the name on its board. Names are set in plain letters;
+  there are no logos, slogans or pictures of the companies. Adverts for bars carry the line about the age of 20.
+- Four shapes: 2:1 for roofs and walls, 1:2 for walls and pillars, poster, and 4:1 strips. `bake.cjs` and `pack.py` put them on one page of 4096 x 4096
+  (2.3 MB); `adlist.js` says what is where, how bright it glows and its mean colour, which the light of the roof boards uses.
+- The page is a second texture of the sign material and of the LED screens (`u` from 4 up). It is loaded once, and the copy in memory is let go afterwards.
+
+**Where they hang** (new `src/world/adplaces.js`)
+
+- An advert is picked for its place: shops with a branch nearby come up more often, the same shop does not hang twice close together, and the same place
+  always has the same advert.
+- Roofs and walls (nearly twice as many wall adverts, larger, up to three side by side on big blank walls), LED screens, banners on department stores, both
+  sides of the bus shelters.
+- Stations: posters and pairs of posters in halls and corridors, lit cases on the pillars, large boards behind the tracks, boards along the platform walls.
+- Trains: strips above the windows, posters by the doors, sheets hanging across the aisle. Trams and buses: strips and end walls inside, panels outside.
+- Utility poles: the sign over the road and the plate at eye height that point to the nearest branch, with an arrow and the distance.
+- Shops: their own poster behind the window, in a frame on the wall, on a board on the pavement and on the walls inside.
+- The LED screens showed coloured stripes and dots in between; now they run one advert after the other at its true shape, now and then with a slow
+  close-up before it. Nearly square screens show two, one above the other. By night they are dimmed by how light the advert is, so none glares.
+- The timetable on the bus stop poles is a sheet with rows instead of a white glowing box.
+- Pictures named "UNIQLO ad.png" in the folder for own shop signs take the place of that shop's advert everywhere (README).
+
+**Checked**
+
+- Cost against 0.54.0 at four busy places: the same draw calls and triangles within 1 to 8 %, memory within 1 %.
+- 450 shops of all 330 real names built in the browser without an error; without `game/ads.js` the boards carry the shops' names.
+
 ## v0.54.0: buildings in many shapes
 
 Nearly every building was an upright box. A good half of them (8,300 of 14,500) now have a shape of their own, 79 kinds in all, taken from the types one finds

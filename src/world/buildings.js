@@ -4,6 +4,7 @@ import { L, LAYER_META } from '../gfx/textures.js';
 import { F_ALWAYS, F_GLASS, F_SWAY, F_CUTOUT, F_PLUG } from '../gfx/builder.js';
 import { carve } from './interiors/plan.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
+import { adFor } from './adplaces.js';
 import { KONBINI, KONBINI_SHARE } from './data.js';
 import { Frame, lin, isClear, claim } from './kit.js';
 import { openAir } from './near.js';
@@ -1077,7 +1078,7 @@ export function buildFarSigns(b, sb, mb) {
 // on a steel lattice with a maintenance catwalk. LED versions keep the frame; the screen draws itself.
 const lampCount = (s) => Math.max(2, Math.round(s.w / 2.4));
 function roofBillboard(F, mb, sb, s, thr) {
-  const e = SIGNS.billboard[Math.floor(s.e * SIGNS.billboard.length)];
+  const e = s.led ? null : s.ad || (s.ad = adFor('billboard', F.wx(s.x, s.z), F.wz(s.x, s.z), 0, { size: 160 }));
   const x0 = s.x - s.w / 2, x1 = s.x + s.w / 2, y0 = s.y0, y1 = s.y0 + s.hgt, z = s.z;
   const lamps = s.led ? null : s.lamps;
   const box = lamps === 'box';
@@ -1145,7 +1146,7 @@ function roofBillboard(F, mb, sb, s, thr) {
 // ------------------------------------------------ ads on blank side walls
 // A windowless wall that rises above its neighbours carries a big framed ad: an internally lit
 // box in the nightlife districts, a printed panel under gooseneck lamps elsewhere.
-const WALL_AD = { neon: 0.75, entertainment: 0.75, mixed: 0.4, office: 0.3, upscale: 0.25, towers: 0.2, harbor: 0.2, oldtown: 0.12, residential: 0.06, alt: 0.45, shotengai: 0.3, seaside: 0.15, industrial: 0.08, port: 0.06, suburb: 0.03 };
+const WALL_AD = { neon: 0.9, entertainment: 0.9, mixed: 0.55, office: 0.45, upscale: 0.4, towers: 0.35, harbor: 0.25, oldtown: 0.15, residential: 0.07, alt: 0.6, shotengai: 0.42, seaside: 0.18, industrial: 0.08, port: 0.06, suburb: 0.03 };
 function planWallAds(b) {
   if (b.wallAds) return b.wallAds;
   b.wallAds = [];
@@ -1153,12 +1154,13 @@ function planWallAds(b) {
   if (!b.lot || !b.lot.block || b.h < 10 || hashF(b.seed | 0, 0xad5, 1) >= share) return b.wallAds;
   const nbr = [];
   for (const lot of b.lot.block.lots) if (lot.b && lot.b !== b) for (const t of lot.b.shells) nbr.push(t);
-  const maxAds = b.dt === 'neon' || b.dt === 'entertainment' ? 2 : 1;
+  const lots = b.dt === 'neon' || b.dt === 'entertainment', maxAds = lots ? 4 : b.dt === 'mixed' || b.dt === 'alt' || b.dt === 'towers' ? 3 : 2;
+  let used = 0;
   b.shells.forEach((s, si) => {
     if (s.pitched || s.sec || s.y1 < 10) return;
     const others = nbr.concat(b.shells.filter((t) => t !== s));
     for (const q of faceSegments(s)) {
-      if (b.wallAds.length >= maxAds) return;
+      if (used >= (lots ? 3 : 2) || b.wallAds.length >= maxAds) return;
       if (!q.M || q.len < 5 || q.k === b.front) continue;
       // (nor over the open corridors and balconies along an apartment block's back)
       if (b.local && q.k === { n: 's', s: 'n', e: 'w', w: 'e' }[b.front]) continue;
@@ -1181,19 +1183,20 @@ function planWallAds(b) {
       if (avail < 3.5 || maxW < 3) continue;
       const h1 = hashF(b.seed | 0, si * 4 + 'nwse'.indexOf(q.k), 0xad7);
       let kind, w, hh;
-      if (avail > maxW * 1.1 || (h1 < 0.3 && avail > 7)) { kind = 'adv'; hh = Math.min(avail, maxW * 2, 15); w = hh / 2; }
+      if (avail > maxW * 1.1 || (h1 < 0.3 && avail > 7)) { kind = 'adv'; hh = Math.min(avail, maxW * 2, 12 + 8 * h1); w = hh / 2; }
       else if (maxW > 14 && h1 > 0.65) { kind = 'adw'; w = Math.min(maxW, avail * 4, 24); hh = w / 4; }
-      else { kind = 'billboard'; w = Math.min(maxW, avail * 2, 18); hh = w / 2; }
+      else { kind = 'billboard'; w = Math.min(maxW, avail * 2, 22); hh = w / 2; }
       if (w < 2.5 || hh < 2.2) continue;
-      const list = SIGNS[kind] || SIGNS.billboard;
       const y0 = bottom + (avail - hh) * (0.5 + 0.5 * h1);
-      const a = q.len / 2;
-      b.wallAds.push({
-        x: q.ax + dx * a, z: q.az + dz * a, yaw: Math.atan2(q.nx, q.nz), y0, w, h: hh,
-        e: list[Math.floor(h0 * 997) % list.length],
-        box: (b.dt === 'neon' || b.dt === 'entertainment') ? h1 < 0.7 : h1 < 0.25,
-        thr: 0.1 + 0.4 * hashF(b.seed | 0, si, 0xad8),
-      });
+      // (tall ones on a wide wall hang two or three beside each other)
+      const row = kind === 'adv' ? Math.max(1, Math.min(3, maxAds - b.wallAds.length, Math.floor((maxW + 0.9) / (w + 0.9)))) : 1, n = row > 1 && hashF(b.seed | 0, si, 0xad9) < 0.7 ? row : 1; used++;
+      for (let i = 0; i < n; i++) {
+        const a = q.len / 2 + (i - (n - 1) / 2) * (w + 0.9), x = q.ax + dx * a, z = q.az + dz * a;
+        b.wallAds.push({
+          x, z, yaw: Math.atan2(q.nx, q.nz), y0, w, h: hh, e: adFor(kind, x, z, 1, { size: 110 }),
+          box: lots ? h1 < 0.7 : h1 < 0.25, thr: 0.1 + 0.4 * hashF(b.seed | 0, si, 0xad8),
+        });
+      }
     }
   });
   return b.wallAds;
@@ -1627,9 +1630,8 @@ const DETAIL = {
     // vertical banners on the facade
     const n = Math.floor(F.W / 7);
     for (let i = 0; i < n; i++) {
-      const ads = SIGNS.adv || SIGNS.billboard;
-      const e = ads[Math.floor(rng.next() * ads.length)];
-      const x = ((i + 0.5) / n) * F.W;
+      rng.next();
+      const x = ((i + 0.5) / n) * F.W, e = adFor('adv', F.wx(x, 0), F.wz(x, 0), 2, { size: 50 });
       F.use(ctx.sb).mat(0, 0.95 * (e.em ?? 1), 0, 0.2).white();
       const bh = Math.min(12, s.y1 - 9);
       if (bh > 4 && !(b.form && wallAt(b, F, x - bh / 4 - 0.15, x + bh / 4 + 0.15, 6.8, 7.2 + bh) !== 0)) {

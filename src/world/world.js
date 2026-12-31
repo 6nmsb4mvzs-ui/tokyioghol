@@ -5,6 +5,7 @@ import { RNG, hashF, hashInt, clamp } from '../core/rng.js';
 import { L } from '../gfx/textures.js';
 import { MeshBuilder, F_GROUND, F_RIVERCUT, F_ROADCUT, F_WALKCUT, F_ALWAYS, F_GLASS, rrOutline, rrOffset, splitGeometry, sortBySize } from '../gfx/builder.js';
 import { SIGNS, SIGN_BY_KEY } from '../gfx/signs.js';
+import { planAds, poleAdFor } from './adplaces.js';
 import { makeCityMaterial, makeSignMaterial, makeGlowMaterial, makeGrimeMaterial, makeDecalMaterial, U } from '../gfx/materials.js';
 import { WORLD, DTYPES } from './data.js';
 import { RAIL, SCRAMBLE } from './layout.js';
@@ -110,6 +111,7 @@ function bendOutlines(lists, lift) {
 export class World {
   constructor(city, scene, collision, signTex, decalTex) {
     this.city = city;
+    planAds(city);
     this.scene = scene;
     this.collision = collision;
     this.mat = makeCityMaterial(false);
@@ -1195,7 +1197,7 @@ export class World {
             let [x, z] = pos(a, o);
             if (!free(x, z, 0.7)) { a += 2.5; o = this.poleOffset(blk, sd, pos, a, 0.3); if (o === null) continue; [x, z] = pos(a, o); if (!free(x, z, 0.7)) continue; }
             if (city.blockedAt(x, z, 2) || this.onBridgeXZ(x, z)) continue;
-            const P = pole(ctx, x, z, yawAlong, crng, { transformer: crng.chance(0.25), ...this.poleRoom(blk, sd, x, z) });
+            const P = pole(ctx, x, z, yawAlong, crng, { ad: poleAdFor(x, z), transformer: crng.chance(0.25), ...this.poleRoom(blk, sd, x, z) });
             P.a = a;
             poles.push(P);
             take(x, z, 0.5);
@@ -1217,7 +1219,7 @@ export class World {
             if (!free(x, z, 0.5)) { a += 2.5; o = this.poleOffset(blk, sd, pos, a, 0.35); if (o === null) continue; [x, z] = pos(a, o); if (!free(x, z, 0.5)) continue; }
             if (city.blockedAt(x, z, 1.5)) continue;
             const yawAlong = sd.ax === 'x' ? 0 : Math.PI / 2;
-            const P = pole(ctx, x, z, yawAlong, crng, { transformer: rng.chance(0.3), ...this.poleRoom(blk, sd, x, z) });
+            const P = pole(ctx, x, z, yawAlong, crng, { ad: poleAdFor(x, z), transformer: rng.chance(0.3), ...this.poleRoom(blk, sd, x, z) });
             P.a = a;
             poles.push(P);
             take(x, z, 0.5);

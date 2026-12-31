@@ -249,6 +249,13 @@ You can hang your own pictures over the shops:
 3. Start the game with the Tokyo Nights app. The picture takes the place of the lettering on
    the board and on the small hanging sign of every shop with that name.
 
+**Adverts** work the same way: add the word `ad` to the shop's name, and a number if you have
+several (`UNIQLO ad.png`, `UNIQLO ad 2.jpg`, `KFC ad.png`). The picture then hangs wherever the game
+shows that shop's advert: on roofs and walls, on the big screens, in stations, trains, trams and
+buses, at bus stops and in the shop's own window. Any shop name of the game works. Wide pictures
+(2:1) go to roofs and walls, tall ones (1:2) to walls and pillars, poster shapes to stations
+and bus stops; a picture in another shape is fitted in.
+
 **Badges on the cars** work the same way: a picture named after the make (`Nissan.png`,
 `Toyota.png`, `Honda.png`, …) becomes the badge on the nose and tail of every car of that make.
 Without one, the cars carry their maker's name in plain letters.

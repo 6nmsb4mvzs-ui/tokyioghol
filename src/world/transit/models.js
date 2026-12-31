@@ -51,7 +51,7 @@ export const metroLivery = (col) => ({ body: '#c3c7c9', band: col, band2: '#2b2f
 // 'F' | 'R' | null (driving cab at +x with head / tail lights lit), style }
 export function passengerCar(o) {
   const ext = new MeshBuilder(16384), int = new MeshBuilder(16384), gl = new MeshBuilder(2048), lod = new MeshBuilder(2048);
-  let dest = null;
+  let dest = null; const ads = [];
   const C = o.liv, Lh = o.len / 2, W = o.half, F = o.floor, top = F + o.ceil + 0.12, Wi = W - 0.07;
   const agt = o.style === 'agt';
   const winY0 = F + (agt ? 0.7 : 0.86), winY1 = F + (agt ? 1.95 : 1.88);
@@ -334,11 +334,19 @@ export function passengerCar(o) {
       if (p.t === 'door') continue;
       int.box(p.a + 0.05, F + 1.95, Math.min(sd * Wi, sd * (Wi - 0.32)), p.b - 0.05, F + 1.97, Math.max(sd * Wi, sd * (Wi - 0.32)), { bottom: true });
     }
-    // ad frames above the windows (lit poster strips)
-    int.mat(L.WHITE, 0.25, F_ALWAYS, 1);
-    const cols = ['#e8a8b8', '#a8d0e8', '#f0e0a0', '#b8e0b0'];
-    let ci = 0;
-    for (const p of pieces) if (p.t === 'win' && p.b - p.a > 0.9) { int.hex(cols[ci++ % 4]); zPanel(int, p.a + 0.1, p.b - 0.1, winY1 + 0.08, top - 0.16, sd * (Wi - 0.01), -sd); }
+    // adverts: strips over the windows, a small poster beside each door
+    const yb = winY1 + 0.08, hs = Math.min(0.25, top - 0.17 - yb), fr = (x, y, w, h) => { int.mat(L.PAINT, 0, 0, 1).hex('#9da3a8'); zPanel(int, x - w / 2 - 0.014, x + w / 2 + 0.014, y - 0.014, y + h + 0.014, sd * (Wi - 0.006), -sd); }, yaw = sd > 0 ? Math.PI : 0;
+    pieces.forEach((p, k) => {
+      const x = (p.a + p.b) / 2;
+      if (p.t === 'win' && p.b - p.a > hs * 4) { fr(x, yb, hs * 4, hs); ads.push({ k: 'adw', x, y: yb, z: sd * (Wi - 0.01), w: hs * 4, h: hs, yaw }); }
+      else if (p.t === 'pier' && p.b - p.a > 0.34 && [k - 1, k + 1].some((i) => pieces[i] && pieces[i].t === 'door')) { fr(x, F + 1.36, 0.28, 0.396); ads.push({ k: 'adt', x, y: F + 1.36, z: sd * (Wi - 0.01), w: 0.28, h: 0.396, yaw }); }
+    });
+  }
+  // and sheets hung across the aisle from the ceiling, one advert on each side
+  if (!agt) for (let x = xEnd0 + 1.7, n = Math.max(2, Math.round((xEnd1 - xEnd0 - 3) / 1.9)), k = 0; k < n; k++) {
+    const u = x + ((xEnd1 - xEnd0 - 3) * k) / (n - 1), y = F + o.ceil - 0.47; int.mat(L.METAL, 0, 0, 1).hex('#b9bec4').box(u - 0.012, y + 0.4, -0.43, u + 0.012, y + 0.425, 0.43, { bottom: true });
+    for (const zz of [-0.32, 0.32]) int.box(u - 0.006, y + 0.42, zz - 0.006, u + 0.006, F + o.ceil + 0.02, zz + 0.006, { top: false });
+    for (const g of [-1, 1]) ads.push({ k: 'billboard', x: u + g * 0.004, y, z: 0, w: 0.8, h: 0.4, yaw: (g * Math.PI) / 2 });
   }
   // LCD route displays above the doors (lit panels: next stop)
   for (const d of doors) for (const sd of [-1, 1]) {
@@ -364,7 +372,7 @@ export function passengerCar(o) {
   return {
     ext: ext.toGeometry(), int: int.toGeometry(), glass: gl.toGeometry(), lod: lod.toGeometry(),
     doors: doors.map((d) => ({ x0: d.x0, x1: d.x1 })), dh, seats, half: W, inner: Wi, floor: F, top, len: o.len,
-    x0: xEnd0, x1: xEnd1, dest,
+    x0: xEnd0, x1: xEnd1, ads, dest,
   };
 }
 
@@ -430,11 +438,12 @@ export function busModel(colour) {
     }
     return out;
   };
-  const seats = [];
+  const seats = [], ads = [];
   for (const sd of [-1, 1]) {
     const zo = sd * W, zi = sd * Wi;
     for (const p of sidePieces(sd)) {
       ext.mat(L.PAINT, 0, 0).hex(body);
+      if (p.t === 'win') ads.push({ k: 'adw', x: (p.a + p.b) / 2, y: winY1 + 0.012, z: sd * (Wi - 0.006), w: 0.7, h: 0.175, yaw: sd > 0 ? Math.PI : 0 });
       if (p.t === 'door') {
         zPanel(ext, p.a, p.b, 2.3, top, zo, sd);
         ext.hex('#4a4e54');
@@ -469,6 +478,9 @@ export function busModel(colour) {
       zPanel(ext, p.a, p.b, winY0 - 0.12, winY0 - 0.04, sd * (W + 0.004), sd);
     }
   }
+  // adverts on the flanks (between the axles, clear of the doors) and under the rear window
+  for (const [sd, x, w] of [[1, 0.17, 2.1], [-1, 1.5, 1.66]]) { const h = w / 4, y = 1.03 - h; ext.mat(L.METAL, 0, 0).hex('#b8bdc2'); zPanel(ext, x - w / 2 - 0.025, x + w / 2 + 0.025, y - 0.025, y + h + 0.025, sd * (W + 0.008), sd); ads.push({ k: 'adw', x, y, z: sd * (W + 0.011), w, h, yaw: sd > 0 ? 0 : Math.PI, out: 1 }); }
+  ext.hex('#b8bdc2'); xPanel(ext, -0.665, 0.665, 0.715, 1.405, -Lh - 0.008, -1); ads.push({ k: 'billboard', x: -Lh - 0.011, y: 0.74, z: 0, w: 1.28, h: 0.64, yaw: -Math.PI / 2, out: 1 });
   // roof, ends
   ext.mat(L.PAINT, 0, 0).hex(body).box(-Lh, top, -W, Lh, top + 0.06, W, { sides: 0 });
   ext.hex('#d8d8d4').rbox(-Lh + 1.2, top + 0.06, -0.9, -Lh + 4.2, top + 0.34, 0.9, 0.15, 2);
@@ -548,7 +560,7 @@ export function busModel(colour) {
     ext: ext.toGeometry(), int: int.toGeometry(), glass: gl.toGeometry(), lod: lod.toGeometry(),
     doors: doors.map((d) => ({ x0: d.x0, x1: d.x1, left: true })), dh: 2.3 - F, seats, half: W, inner: Wi, floor: F, top, len: 10.5,
     x0: -Lh + 0.1, x1: Lh - 1.2, steps: [{ x0: -Lh + 0.1, x1: -1.0, y: F2 }],
-    dest: [{ x: Lh + 0.016, y: 2.345, z: 0, w: 1.86, h: 0.23, yaw: Math.PI / 2 }, { x: 2.2, y: 2.36, z: -W - 0.015, w: 1.6, h: 0.2, yaw: Math.PI }],
+    ads, dest: [{ x: Lh + 0.016, y: 2.345, z: 0, w: 1.86, h: 0.23, yaw: Math.PI / 2 }, { x: 2.2, y: 2.36, z: -W - 0.015, w: 1.6, h: 0.2, yaw: Math.PI }],
   };
 }
 

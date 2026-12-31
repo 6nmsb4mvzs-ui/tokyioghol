@@ -708,9 +708,12 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
   if (interior) m.defines.INTERIOR = 1;
   // the player's own shop signs, a second sheet: its places have u from 2 up (ownsigns.js)
   const mine = atlas.userData.mine || null;
+  // and the page of the adverts: u from 4 up (ads.js)
+  const ads = atlas.userData.ads || null;
   m.onBeforeCompile = (shader) => {
     for (const k in U) shader.uniforms[k] = U[k];
     if (mine) shader.uniforms.uMine = { value: mine };
+    if (ads) shader.uniforms.uAds = { value: ads };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aData; varying vec4 vData; varying vec3 vWPos; uniform float uTime; uniform float uWind;
@@ -727,7 +730,7 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uLamps; uniform float uTime; uniform float uFadeFar; uniform float uSignBoost;
-        uniform vec3 uInAmb; varying vec3 vWNrmI;${mine ? ' uniform sampler2D uMine;' : ''}
+        uniform vec3 uInAmb; varying vec3 vWNrmI;${mine ? ' uniform sampler2D uMine;' : ''}${ads ? ' uniform sampler2D uAds;' : ''}
         varying vec4 vData; varying vec3 vWPos;
         ${GLSL_UTIL}
         ${GLSL_PERC_F}`)
@@ -740,14 +743,14 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
         }` : ''}
         // the letters: seen small, their strokes fade into the clear ground of the smaller mip
         // levels; what is left of them is made up for, or thin strokes would drop out
-        if (vMapUv.y < ${(atlas.userData.glyphV || 0).toFixed(6)}) {
+        if (vMapUv.y < ${(atlas.userData.glyphV || 0).toFixed(6)} && vMapUv.x < 1.5) {
           vec2 ts = vec2(textureSize(map, 0)), gx = dFdx(vMapUv) * ts, gy = dFdy(vMapUv) * ts;
           float la = dot(gx, gx), lb = dot(gy, gy), mip = 0.5 * log2(max(max(min(la, lb), max(la, lb) / 64.0), 1.0));
           diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + 0.55 * min(mip, 3.2)));
         }
-        ${mine ? `if (vMapUv.x > 1.5) {
-          diffuseColor = vec4(diffuse, opacity) * texture2D(uMine, vMapUv - vec2(2.0, 0.0));
-        }` : ''}`)
+        ${mine || ads ? 'vec2 sX = dFdx(vMapUv), sY = dFdy(vMapUv);' : ''}
+        ${mine ? `if (vMapUv.x > 1.5 && vMapUv.x < 3.5) diffuseColor = vec4(diffuse, opacity) * textureGrad(uMine, vMapUv - vec2(2.0, 0.0), sX, sY);` : ''}
+        ${ads ? `if (vMapUv.x > 3.5) diffuseColor = vec4(diffuse, opacity) * textureGrad(uAds, vMapUv - vec2(4.0, 0.0), sX, sY);` : ''}`)
       .replace('#include <emissivemap_fragment>', `
         {
           bool always = (fl & 4) != 0;
@@ -766,7 +769,7 @@ export function makeSignMaterial(atlas, detail = false, interior = false) {
         }`);
     if (interior) interiorLighting(shader, '1.0', 'vWNrmI'); else outdoorLighting(shader);
   };
-  m.customProgramCacheKey = () => 'sign' + (detail ? 'D' : 'S') + (interior ? 'I' : '') + (mine ? 'M' : '');
+  m.customProgramCacheKey = () => 'sign' + (detail ? 'D' : 'S') + (interior ? 'I' : '') + (mine ? 'M' : '') + (ads ? 'A' : '');
   return m;
 }
 

@@ -2,6 +2,7 @@
 import { L } from '../gfx/textures.js';
 import { F_ALWAYS, F_SWAY, F_GLASS } from '../gfx/builder.js';
 import { SIGNS } from '../gfx/signs.js';
+import { adFor } from './adplaces.js';
 import { lin } from './kit.js';
 import { cabinet, goods, plan as vendPlan, seedOf, bare as bareIB } from './vending.js';
 import { bins, phoneBox, postbox } from './smalls.js';
@@ -347,12 +348,12 @@ export function busStop(ctx, x, z, yaw, o = {}) {
   mb.mat(L.WHITE, 1.4, F_ALWAYS, 0).hex('#ffb030').box(1.2, 2.06, -0.82, 1.9, 2.34, -0.78, UP);
   mb.mat(L.METAL).hex('#1a1a1a').box(1.18, 2.04, -0.78, 1.92, 2.36, -0.74, UP).box(1.28, 2.36, -0.775, 1.31, 2.46, -0.745).box(1.79, 2.36, -0.775, 1.82, 2.46, -0.745);
   mb.reset();
-  const ads = SIGNS.adv || SIGNS.poster;
-  const e = ads[Math.floor(Math.abs(x * 3 + z * 7)) % ads.length];
+  // (another one on each side)
+  const e = adFor('adv', x, z, 3), e2 = adFor('adv', x, z, 4, { not: [e.brand] });
   sb.reset().mat(0, 0.85 * (e.em ?? 1), F_ALWAYS, 0).white();
   const L0 = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
   { const [px, pz] = L0(-2.23, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw - Math.PI / 2, e, false); }
-  { const [px, pz] = L0(-2.01, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw + Math.PI / 2, e, false); }
+  { const [px, pz] = L0(-2.01, 0.2); sb.sign(px, 0.25, pz, 0.95, 1.9, yaw + Math.PI / 2, e2, false); }
   sb.reset();
   bench(mb, x + s * 0.35, z + c * 0.35, yaw + Math.PI);
   // bus stop sign on its own pole (route stops have theirs by the front door instead)

@@ -66,8 +66,8 @@ export function buildScreens(city, scene, atlas) {
   const ads = SIGNS.billboard || [];
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uAtlas: { value: atlas },
-      uRects: { value: rectList(ads, 40) },
+      uAtlas: { value: atlas }, uAds: { value: atlas.userData.ads || atlas },
+      uRects: { value: rectList(ads, 40) }, uRectsP: { value: rectList(SIGNS.adv || ads, 24) },
       uRectsV: { value: rectList(SIGNS.vsign, 16) },
       uRectsH: { value: rectList([...(SIGNS.hsign || []), ...(SIGNS.tenant || [])], 16) },
       uTime: U.uTime, uNight: U.uNight, uFogColor: U.uFogColor, uFogDensity: U.uFogDensity,
@@ -84,44 +84,49 @@ export function buildScreens(city, scene, atlas) {
         vDist = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uAtlas; uniform vec4 uRects[40]; uniform vec4 uRectsV[16]; uniform vec4 uRectsH[16];
+      uniform sampler2D uAtlas, uAds; uniform vec4 uRects[40]; uniform vec4 uRectsP[24]; uniform vec4 uRectsV[16]; uniform vec4 uRectsH[16];
       uniform float uTime; uniform float uNight; uniform vec3 uFogColor; uniform float uFogDensity;
       varying vec2 vUv; varying vec4 vSeed; varying float vDist; varying vec3 vWP;
       ${GLSL_PERC_F}
       float h(float x){ return fract(sin(x * 91.7) * 43758.5); }
       vec3 hue(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
       vec4 rA(float k){ int i = int(mod(k, 40.0)); vec4 r = uRects[0]; for (int j = 0; j < 40; j++) if (j == i) r = uRects[j]; return r; }
+      vec4 rP(float k){ int i = int(mod(k, 24.0)); vec4 r = uRectsP[0]; for (int j = 0; j < 24; j++) if (j == i) r = uRectsP[j]; return r; }
       vec4 rV(float k){ int i = int(mod(k, 16.0)); vec4 r = uRectsV[0]; for (int j = 0; j < 16; j++) if (j == i) r = uRectsV[j]; return r; }
       vec4 rH(float k){ int i = int(mod(k, 16.0)); vec4 r = uRectsH[0]; for (int j = 0; j < 16; j++) if (j == i) r = uRectsH[j]; return r; }
-      vec3 tex(vec4 r, vec2 q){ return texture2D(uAtlas, vec2(mix(r.x, r.z, q.x), mix(r.y, r.w, q.y))).rgb; }
+      // (u from 4 up: the page of the adverts)
+      vec3 tex(vec4 r, vec2 q){ vec2 p = mix(r.xy, r.zw, q); return r.x > 3.5 ? texture2D(uAds, p - vec2(4.0, 0.0)).rgb : texture2D(uAtlas, p).rgb; }
       float lum(vec3 c){ return dot(c, vec3(0.3, 0.55, 0.15)); }
 
-      // --- big video screen: ads with push-in, wipes, full-screen colour animations
-      vec3 slide(float k, vec2 uv, float asp) {
-        float mode = h(k * 3.1);
-        vec3 bg = hue(h(k) + uTime * 0.02) * 0.35;
-        if (mode < 0.3) {
-          float t = uTime * (0.5 + h(k + 1.0));
-          float pat = mode < 0.15 ? step(0.5, fract(uv.x * 6.0 - t)) : smoothstep(0.42, 0.4, length(fract(uv * vec2(asp, 1.0) * 2.0 - t * 0.2) - 0.5));
-          return mix(bg, hue(h(k + 2.0) + t * 0.05), pat);
-        }
-        vec2 q = (uv - 0.5) * vec2(1.06, 1.12) + 0.5;
-        if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return bg;
-        vec3 t = tex(rA(k), q);
-        return t * mix(1.0, 0.6, smoothstep(0.3, 0.9, lum(t)));   // keep white ads from blowing out
+      // --- big video screen: one advert after the other, now and then with a close-up before it
+      vec2 dX, dY;
+      vec3 soft(vec4 r, vec2 q, float lod){ vec2 p = mix(r.xy, r.zw, clamp(q, 0.14, 0.86)); return r.x > 3.5 ? texture2DLodEXT(uAds, p - vec2(4.0, 0.0), lod).rgb : texture2DLodEXT(uAtlas, p, lod).rgb; }
+      // the picture r (its shape: ra) in a field of the shape a; sc: how much of the screen's height the field has
+      vec3 slide(float k, vec2 uv, float a, float f, float sc) {
+        bool tall = a < 0.8; vec4 r = tall ? rP(k) : rA(k); float ra = tall ? 0.5 : 2.0;
+        vec2 s = a > ra ? vec2(a / ra, 1.0) : vec2(1.0, ra / a), c = vec2(0.5);
+        if (max(s.x, s.y) < 1.16) s = vec2(1.0);
+        if (f < 0.3 && h(k * 3.1) < 0.6) {
+          s = vec2(min(1.0, a / ra), 1.0) * 0.55; float u = f / 0.3; if (h(k * 7.7) < 0.5) u = 1.0 - u;
+          c = tall ? vec2(0.5, mix(0.35, 0.62, u)) : vec2(mix(0.5 * s.x + 0.06, 0.94 - 0.5 * s.x, u), 0.5);
+        } else s *= 1.0 - 0.03 * f;
+        vec2 q = (uv - 0.5) * s + c, e = r.zw - r.xy, p = mix(r.xy, r.zw, q); s *= vec2(1.0, sc);
+        vec3 t;
+        if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) t = soft(r, q, 6.0) * 0.55;
+        else t = r.x > 3.5 ? texture2DGradEXT(uAds, p - vec2(4.0, 0.0), dX * s * e, dY * s * e).rgb : texture2DGradEXT(uAtlas, p, dX * s * e, dY * s * e).rgb;
+        return t * mix(1.0, mix(0.72, 0.42, uNight), smoothstep(0.15, 0.7, lum(soft(r, vec2(0.5), 8.0)))) * mix(1.0, 0.58, uNight);   // light adverts do not glare
       }
       vec3 video(vec2 uv, float sd, float asp, float period) {
-        float t = uTime / period + sd * 50.0;
-        float k = floor(t + 0.0), f = fract(t);
-        k += floor(sd * 40.0);
-        vec2 zuv = (uv - 0.5) * (1.0 - f * 0.06) + 0.5;
-        vec3 c = slide(k, zuv, asp);
-        float w = smoothstep(0.92, 1.0, f);
+        // a nearly square screen shows two adverts, one above the other
+        float sc = 1.0;
+        if (asp >= 0.8 && asp < 1.45) { float y = uv.y * 2.0, n = floor(y); if (abs(uv.y - 0.5) < 0.004) return vec3(0.0); uv.y = y - n; asp *= 2.0; sd = fract(sd + n * 0.37); sc = 2.0; }
+        float t = uTime / period + sd * 50.0, k = floor(t), f = fract(t); k += floor(sd * 40.0);
+        vec3 c = slide(k, uv, asp, f, sc);
+        float w = smoothstep(0.94, 1.0, f);
         if (w > 0.0) {
-          vec3 c2 = slide(k + 1.0, uv, asp);
+          vec3 c2 = slide(k + 1.0, uv, asp, 0.0, sc);
           float tr = h(k * 5.3);
-          float m = tr < 0.33 ? step(uv.x, w * 1.1) : tr < 0.66 ? step(1.0 - uv.y, w * 1.1) : step(h(floor(uv.y * 24.0) + k), w);
-          c = mix(c, c2, m);
+          c = mix(c, c2, tr < 0.4 ? step(uv.x, w * 1.1) : tr < 0.7 ? step(1.0 - uv.y, w * 1.1) : w);
         }
         return c;
       }
@@ -195,7 +200,7 @@ export function buildScreens(city, scene, atlas) {
       void main(){
         float sd = vSeed.x, asp = vSeed.y;
         int kind = int(vSeed.z + 0.5);
-        vec2 uv = vUv;
+        vec2 uv = vUv; dX = dFdx(vUv); dY = dFdy(vUv);
         vec3 c;
         float grid = 160.0;
         if (kind == 1) { c = vled(uv, sd); grid = 60.0; }

@@ -7,6 +7,7 @@ import { SIGNS } from '../../gfx/signs.js';
 import { DEC } from '../../gfx/decals.js';
 import { F_ALWAYS, F_GLASS } from '../../gfx/builder.js';
 import { writeText } from '../../gfx/glyphs.js';
+import { adOf } from '../adplaces.js';
 import * as FN from './furn.js';
 import { chair, stool, table, sofa, cushion, pendant, plant, clothesRail, foldTable, mannequin, tv, lowTable, bed, garment, foldStacks, shoes, handbag } from './furn.js';
 export { chair, stool, table, sofa, cushion, pendant, plant, clothesRail, foldTable, mannequin, tv, lowTable, bed, garment, foldStacks, shoes, handbag };
@@ -271,7 +272,9 @@ export function tube(ib, x0, x1, y, z, col = '#f4f8ff', glow = 1.8) {
 export function wallPoster(ib, x, z, a, y, w, kind = 'poster', o = {}) {
   ib.at(x, z, a);
   let h;
-  if (o.sign) { const e = signZ(ib, o.sign, -w / 2 + w / 2, y, 0.012, w, o.h, o.glow || 0); h = e ? (o.h ?? w / e.aspect) : 0; }
+  const n = ib.v && ib.v.real && ib.v.br && ib.v.br.n, own = n && (kind === 'poster' || o.sign === 'poster') && adOf(n, o.h ? ['billboard', 'adt'] : ['adt', 'adv', 'billboard']);
+  if (own) { h = Math.min(w / own.aspect, 1.05); if (w > h * own.aspect) w = h * own.aspect; const g = (o.sign ? o.glow || 0 : 0) || 0.06; signZ(ib, 'adt', 0, o.sign ? y : y - h / 2, 0.012, w, h, g, false, own); }
+  else if (o.sign) { const e = signZ(ib, o.sign, -w / 2 + w / 2, y, 0.012, w, o.h, o.glow || 0); h = e ? (o.h ?? w / e.aspect) : 0; }
   else { const e = pickE(ib.rng, DEC[kind]); h = o.h ?? (e ? w / e.aspect : w * 1.4); if (e) { ib.dm.mat(0, 0, 0, 1).white(); faceZ(ib.dm, -w / 2, y - h / 2, w / 2, y + h / 2, 0.012, e.u0, e.v0, e.u1, e.v1); } }
   if (o.frame) {
     ib.m(L.PAINT).hex(o.frame);

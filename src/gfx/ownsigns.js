@@ -9,11 +9,13 @@ const OWN = new Map();
 // "Café No. 5.png", "cafe no 5" and "CAFÉ NO. 5" are the same shop
 const key = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\.(png|jpe?g|webp|svg|gif)$/, '').replace(/[^a-z0-9\u3040-\u9fff]+/g, '');
 
+// ("UNIQLO ad.png" is an advert, not a sign: ads.js)
+const AD = /[\s_-](?:ad|advert|werbung)[\s_-]*\d*(?:\.[a-z]+)?$/i;
 const load = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; setTimeout(() => ok(null), 8000); });
 
 export async function loadOwnSigns() {
   const list = typeof window !== 'undefined' && Array.isArray(window.TOKYO_OWN_SIGNS) ? window.TOKYO_OWN_SIGNS : [];
-  const good = list.filter((q) => q && key(q.name) && typeof q.src === 'string' && q.src.startsWith('data:image/')).slice(0, MAX);
+  const good = list.filter((q) => q && key(q.name) && !AD.test(q.name) && typeof q.src === 'string' && q.src.startsWith('data:image/')).slice(0, MAX);
   if (!good.length) return null;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d'), ims = await Promise.all(good.map((q) => load(q.src)));

@@ -6,6 +6,8 @@
 // A design: { m: [layer, colour] of piers and fascia, low: [layer, colour] under the windows,
 // frame: window frames, x: what is added on the street side (EXTRA below) }. In place of a
 // colour: 'bg' the board's, 'ink' its lettering, 'soft' the paler of the two, 'deep' the darker.
+import { adOf } from './adplaces.js';
+import { ADLIST } from '../gfx/adlist.js';
 import { L } from '../gfx/textures.js';
 import { F_GLASS } from '../gfx/builder.js';
 import { PRINT, cell } from '../gfx/prints.js';
@@ -181,6 +183,27 @@ const EXTRA = {
       e.F.use(sb).mat(0, 0.15, 0, 0.2).hex(k ? e.col.ink : e.col.deep); if (e.em) writeEmblem(sb, e.em, x + 0.21, 1.44, 0.037, 0.32); writeText(sb, ['NEW IN', 'TODAY', 'UPSTAIRS', 'SEASON', 'SET MENU', 'SALE'][['restaurant', 'cafe', 'food'].includes(e.v.kind) ? (k ? 4 : 1) : (k ? 5 : (e.h >>> 9) & 1 ? 0 : 3)], x + 0.21, 1.14, 0.037, { face: 'heavy', size: 0.12, maxW: 0.36 }); sb.reset();
     }
   },
+  // the shop's own advert: in a frame on the wall at the end of its front, and on a board out on the pavement
+  adcase(e) {
+    let n = 0; const a = e.ad;
+    for (const w of a.aspect > 1 ? [1.3, 0.8] : [0.6]) for (const x of e.side > 0 ? [e.x1 - w - 0.06, e.x0 + 0.02] : [e.x0 + 0.02, e.x1 - w - 0.06]) {
+      const W = w + 0.04, h = Math.min(1.2, w / a.aspect), y = 1.95 - h; if (n || (x + W > e.d0 - 0.1 && x < e.d1 + 0.1) || x < e.x0 || x + W > e.x1 || !tryBox(e, x, y - 0.04, x + W, 2.0, 0.09)) continue; n++;
+      const mb = e.ctx.mb; e.F.use(mb).mat(L.METAL).hex('#34373a').box(x, y - 0.04, 0, x + W, 1.99, 0.06, { bottom: true }); mb.reset();
+      e.F.use(e.ctx.sb).mat(0, 0.6 * (a.em ?? 1), 0, 0.15).white().sign(x + W / 2, y, 0.064, h * a.aspect, h, 0, a, false); e.ctx.sb.reset();
+    }
+  },
+  adboard(e) {
+    // (a wide one on two legs)
+    if (e.ad.aspect > 1) {
+      const a = e.at(1.12); if (a === null || !tryBox(e, a, 0, a + 1.12, 1.08, 0.5, true)) return;
+      const q = e.ad, w = 1, h = w / q.aspect, m = a + 0.56, y = 1 - h, mb = e.ctx.mb; e.F.use(mb).mat(L.METAL).hex('#d4d6d4').box(m - w / 2 - 0.03, y - 0.03, 0.28, m + w / 2 + 0.03, y + h + 0.03, 0.32, { bottom: true });
+      for (const x of [m - w / 2 + 0.06, m + w / 2 - 0.1]) mb.hex('#8a8e90').box(x, 0.03, 0.285, x + 0.04, y - 0.03, 0.315).box(x - 0.01, 0, 0.1, x + 0.05, 0.03, 0.48);
+      mb.reset(); e.F.use(e.ctx.sb).mat(0, 0.12, 0, 0.2).white().sign(m, y, 0.323, w, h, 0, q, false); e.ctx.sb.reset(); return;
+    }
+    const a = e.at(0.62); if (a === null || !tryBox(e, a, 0, a + 0.62, 1.05, 0.62, true)) return;
+    const q = e.ad, h = Math.min(0.84, 0.56 / q.aspect), w = h * q.aspect, m = a + 0.31, mb = e.ctx.mb; e.F.use(mb).mat(L.METAL).hex('#d4d6d4').box(m - w / 2 - 0.025, 0.05, 0.42, m + w / 2 + 0.025, 0.16 + h, 0.46, { bottom: true }).hex('#8a8e90').box(m - w / 2, 0.02, 0.1, m - w / 2 + 0.03, 0.12 + h, 0.13).box(m + w / 2 - 0.03, 0.02, 0.1, m + w / 2, 0.12 + h, 0.13).box(m - w / 2, 0.1 + h, 0.12, m + w / 2, 0.13 + h, 0.44, { bottom: true }); mb.reset();
+    e.F.use(e.ctx.sb).mat(0, 0.12, 0, 0.2).white().sign(m, 0.13, 0.463, w, h, 0, q, false); e.ctx.sb.reset();
+  },
   lanterns(e) {
     const n = Math.min(3, Math.floor((e.x1 - e.x0) / 1.5)), y = e.top - 0.78; if (y < 2.05) return;
     for (let i = 0; i < n; i++) { const x = e.x0 + ((e.x1 - e.x0) * (i + 0.5)) / n; if (tryBox(e, x - 0.3, y - 0.1, x + 0.3, y + 0.75, 0.72)) chochin(e.ctx, e.F.wx(x, 0.4), y, e.F.wz(x, 0.4), 0.1, 0.85, 'lantern', 0, [e.F.wx(x, 0) - e.F.wx(x, 0.4), e.F.wz(x, 0) - e.F.wz(x, 0.4)]); }
@@ -214,13 +237,15 @@ export const TALLY = {};
 
 // How far what stands before the shop reaches out (dress.js keeps the pavement clear of its
 // own things that far). 0: nothing stands there.
-const STAND = new Set(['trees', 'bench', 'aboard', 'crates', 'rack', 'flags', 'case', 'gacha']);
+const STAND = new Set(['trees', 'bench', 'aboard', 'adboard', 'crates', 'rack', 'flags', 'case', 'gacha']);
 // before these shops stand capsule machines, if there is room; and what lies in the crates of which shop
 // whose posters are a printed sheet (gfx/prints.js) and not a word on a card
 const POSTER = { bookstore: 'book', manga: 'book', zines: 'mag', animegoods: 'book', records: 'disc', cds: 'disc', hardcore: 'disc', cosmetics: 'mag', clothing: 'mag', boutique: 'mag', vintage: 'mag', hairsalon: 'mag', nailsalon: 'mag', retrogames: 'disc', toyshop: 'book', discount: 'mag' };
 const GACHA = /^(animegoods|retrogames|toyshop|manga|discount|electronics|arcade|hundred|bookstore|dagashi|pachinko)$/;
 const CRATE = { greengrocer: 'fruit', supermarket: 'fruit', records: 'discs', cds: 'discs', hardcore: 'discs', bookstore: 'books', manga: 'books', zines: 'books', stationery: 'boxes', animegoods: 'boxes', retrogames: 'boxes', toyshop: 'boxes', kitchenware: 'boxes', pharmacy: 'boxes', liquor: 'cans', discount: 'bags', dagashi: 'bags' };
-export const reach = (v) => { const q = frontOf(v); return q && q.design.x.some((k) => STAND.has(k)) ? 0.64 : 0; };
+export const reach = (v) => { const q = frontOf(v); return q && (hasAd(v) || q.design.x.some((k) => STAND.has(k))) ? 0.64 : 0; };
+// (the shops with an advert of their own on the page)
+const ADS = new Set(ADLIST.map((a) => a[1])), hasAd = (v) => !!(v.real && v.br && ADS.has(v.br.n));
 
 // Dress the front of venue v, whose board hangs from height `top` upward.
 export function dressFront(ctx, b, v, top) {
@@ -231,6 +256,7 @@ export function dressFront(ctx, b, v, top) {
   const gaps = [[x0 + 0.1, d.x0 - 0.45], [d.x1 + 0.45, x1 - 0.1]];
   e.free = () => Math.max(gaps[0][1] - gaps[0][0], gaps[1][1] - gaps[1][0]);
   e.at = (w) => { const g = gaps[0][1] - gaps[0][0] >= gaps[1][1] - gaps[1][0] ? 0 : 1, r = gaps[g]; if (r[1] - r[0] < w) return null; const a = g ? r[1] - w : r[0]; if (g) r[1] -= w + 0.15; else r[0] += w + 0.15; return a; };
-  for (const k of q.design.x) { const n = (b.busy || []).length, t = TALLY[k] || (TALLY[k] = [0, 0]); if (STAND.has(k)) ctx.stand(() => EXTRA[k](e)); else EXTRA[k](e); t[1]++; if ((b.busy || []).length > n) t[0]++; }
+  if (hasAd(v)) e.ad = adOf(v.br.n, ['adv', 'adt', 'billboard']);
+  for (const k of e.ad ? [...q.design.x.filter((k) => k !== 'aboard' && k !== 'posters'), 'adcase', 'adboard'] : q.design.x) { const n = (b.busy || []).length, t = TALLY[k] || (TALLY[k] = [0, 0]); if (STAND.has(k)) ctx.stand(() => EXTRA[k](e)); else EXTRA[k](e); t[1]++; if ((b.busy || []).length > n) t[0]++; }
   if (GACHA.test((v.theme && v.theme.id) || v.kind) && q.h % 3) ctx.stand(() => EXTRA.gacha(e));
 }

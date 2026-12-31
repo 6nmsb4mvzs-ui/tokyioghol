@@ -2,6 +2,9 @@
 // transformers and clamps; sagging power and telecom lines between them; service drops
 // to the facades; cables strung across alleys from building to building.
 import { L } from '../gfx/textures.js';
+import { writeText, textWidth } from '../gfx/glyphs.js';
+import { writeEmblem, emblemOf } from '../gfx/emblems.js';
+import { signOf } from './shopsigns.js';
 import { clamp } from '../core/rng.js';
 import { perch, perchWire } from './wildlife/spots.js';
 
@@ -40,6 +43,36 @@ function lerpPt(pts, t) {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 
+// The advert on a utility pole: a plate at eye height on both sides one walks towards, and a
+// sign on two arms over the road side. In the colours of the shop: its name, an arrow towards
+// the nearest branch and how far it is. ad: poleAdFor() (adplaces.js).
+function poleAd(ctx, x, z, yaw, ad, road) {
+  const { mb, sb } = ctx, s = signOf(ad.v), bg = s.box || s.bg || '#f1eee6', ink = s.box ? '#ffffff' : s.bg ? s.ink : '#26282b', em = emblemOf(ad.v), name = ad.v.br.n, words = name.split(' ');
+  // (short words share a line)
+  const lines = []; for (const w of words) { const l = lines[lines.length - 1]; if (l && (l + ' ' + w).length <= 9) lines[lines.length - 1] = l + ' ' + w; else lines.push(w); }
+  const face = s.face || 'sans', far = ad.d + ' m';
+  const sheet = (cx, y0, w, h, d) => {
+    for (const g of [1, -1]) {
+      const a = yaw + (g < 0 ? Math.PI : 0), ca = Math.cos(a), sa = Math.sin(a), X = g * cx, foot = h * 0.26;
+      mb.at(x, 0, z, a).mat(L.PAINT).hex(bg).box(X - w / 2, y0 + foot, d - 0.03, X + w / 2, y0 + h, d, { sides: 15, bottom: true }).hex(ink).box(X - w / 2, y0, d - 0.03, X + w / 2, y0 + foot, d, { sides: 15, bottom: true });
+      // the arrow: which way it is for someone who walks up to this side
+      const vx = ad.x - x, vz = ad.z - z, ahead = -(vx * sa + vz * ca), right = vx * ca - vz * sa, q = Math.abs(ahead) > Math.abs(right) ? (ahead > 0 ? 0 : 2) : right > 0 ? 1 : 3, c = [1, 0, -1, 0][q], n = [0, 1, 0, -1][q], r = foot * 0.3, ax = X - w / 2 + r + w * 0.08, ay = y0 + foot / 2, e = d + 0.004;
+      const P = (u, v) => [ax + u * c + v * n, ay + v * c - u * n, e]; mb.mat(L.PAINT).hex(bg);
+      const quad = (A, B, C, D) => mb.quad(...A, ...B, ...C, ...D, 0, 0, 1, 1);
+      quad(P(-r * 0.24, -r), P(r * 0.24, -r), P(r * 0.24, r * 0.1), P(-r * 0.24, r * 0.1)); quad(P(-r * 0.85, 0), P(r * 0.85, 0), P(0, r), P(0, r));
+      sb.at(x, 0, z, a).mat(0, 0.1, 0, 0.2).hex(bg); writeText(sb, far, X + r + w * 0.05, y0 + foot * 0.32, e, { face: 'sans', size: foot * 0.56, maxW: w - r * 2 - w * 0.2 });
+      sb.hex(ink); const room = h - foot, top = em && room > w * 1.25 ? w * 0.62 : 0; if (top) writeEmblem(sb, em, X, y0 + h - w * 0.06 - top / 2, e, top);
+      const R = room - top - w * 0.08, m = Math.max(...lines.map((l) => textWidth(l, face, 1))), size = Math.min((w * 0.88) / m, R / (lines.length * 1.02)), H = lines.length * size;
+      lines.forEach((l, i) => writeText(sb, l, X, y0 + foot + (R + H) / 2 - size * (i + 0.86), e, { face, size }));
+    }
+  };
+  sheet(0, 1.76, 0.3, 0.98, 0.2);
+  const o = road * 0.52; sheet(o, 3.96, 0.56, 1.08, 0.035);
+  mb.at(x, 0, z, yaw).mat(L.METAL).hex('#7c8084'); for (const y of [1.84, 2.66]) mb.cyl(0, y, 0, 0.182, 0.182, 0.03, 8, 0);
+  for (const y of [4.14, 4.86]) mb.box(road > 0 ? 0.1 : -0.26, y, -0.018, road > 0 ? 0.26 : -0.1, y + 0.036, 0.018, { sides: 15, bottom: true });
+  sb.reset(); mb.at(x, 0, z, yaw);
+}
+
 // Concrete utility pole. alongYaw: direction of the line (wires run along local z after
 // rotation, crossarms point across it). Returns the anchor points of every wire tier.
 export function pole(ctx, x, z, alongYaw, rng, o = {}) {
@@ -55,7 +88,7 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
   for (let y = 2.4, k = 0; y < H - 1.2; y += 0.45, k++) { const sg = k % 2 ? -1 : 1; mb.box(sg < 0 ? -0.34 : 0.1, y, -0.02, sg < 0 ? -0.1 : 0.34, y + 0.03, 0.02, BOLT); }
   // pole number plate + blue address plate + a few stickers
   mb.mat(L.WHITE).hex('#e8e6dc').box(-0.12, 3.0, 0.09, 0.12, 3.35, 0.175, { sides: 14, bottom: true });
-  if (rng.chance(0.55)) {
+  if (rng.chance(0.55) && !o.ad) {
     mb.mat(L.PAINT).hex('#1d4f9f').box(-0.11, 2.15, -0.175, 0.11, 2.75, -0.09, { sides: 11, bottom: true });
     mb.hex('#f0f0f0').box(-0.08, 2.5, -0.177, 0.08, 2.56, -0.175, { sides: 1 }).box(-0.08, 2.3, -0.177, 0.08, 2.4, -0.175, { sides: 1 });
   }
@@ -67,7 +100,7 @@ export function pole(ctx, x, z, alongYaw, rng, o = {}) {
     mb.quad(ca * r - sa * w, y, sa * r + ca * w, ca * r + sa * w, y, sa * r - ca * w, ca * r + sa * w, y + h, sa * r - ca * w, ca * r - sa * w, y + h, sa * r + ca * w);
   }
   // both sides facing across the line take flyers / sticker clusters in the close dressing
-  { const c = Math.cos(yaw), s = Math.sin(yaw); for (const sg of [-1, 1]) ctx.spot(x + c * 0.165 * sg, 2.35, z - s * 0.165 * sg, c * sg, -s * sg, 0.24, 1.0, 'pole'); }
+  if (o.ad) poleAd(ctx, x, z, yaw, o.ad, o.road || 1); else { const c = Math.cos(yaw), s = Math.sin(yaw); for (const sg of [-1, 1]) ctx.spot(x + c * 0.165 * sg, 2.35, z - s * 0.165 * sg, c * sg, -s * sg, 0.24, 1.0, 'pole'); }
   // crossarms (across the line) with insulators; o.armShift slides them out over the road
   // where a wall stands closer than they reach
   const yT = H - 0.6, yL = H - 1.5, sh = o.armShift || 0;

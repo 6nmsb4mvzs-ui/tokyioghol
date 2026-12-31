@@ -247,7 +247,7 @@ export class CityLight {
       for (const s of b.screens || []) { const F = s.F, y = F.oy + s.y0 + s.h / 2, sn = Math.sin(F.yaw), cs = Math.cos(F.yaw); if (s.blade) { const z = (s.z0 + s.z1) / 2; for (const q of [-1, 1]) put(F.wx(s.x, z), y, F.wz(s.x, z), cs * q, -sn * q, (s.z1 - s.z0) * s.h * 0.6, mean, 1.5, 0); } else put(F.wx(s.x, s.z ?? 0.25), y, F.wz(s.x, s.z ?? 0.25), sn, cs, s.w * s.h, mean, s.kind === 'ticker' || s.kind === 'info' ? 0.5 : 1.5, 0); }
       for (const s of b.farSigns || []) { const F = s.F || b.F; if (!F || s.led) continue; const y = F.oy + s.y0, sn = Math.sin(F.yaw), cs = Math.cos(F.yaw);
         if (s.kind === 'vsign') { const h = s.y1 - s.y0, x = F.wx(s.x, 0.6), z = F.wz(s.x, 0.6), c = at(SIGNS.vsign, s.e); for (const q of [-1, 1]) put(x, y + Math.min(h / 2, 6), z, cs * q, -sn * q, s.out * h * 0.7, c, 2.4, 0.25); }
-        else if (s.kind === 'roof') put(F.wx(s.x, s.z || 0), y + s.hgt / 2, F.wz(s.x, s.z || 0), sn, cs, s.w * s.hgt, at(SIGNS.billboard, s.e), 0.9, 0.3);
+        else if (s.kind === 'roof') put(F.wx(s.x, s.z || 0), y + s.hgt / 2, F.wz(s.x, s.z || 0), sn, cs, s.w * s.hgt, (s.ad && s.ad.tone) || mean, 0.9, 0.3);
         else if (s.kind === 'hsign') put(F.wx(s.x, 0.2), y + s.hgt / 2, F.wz(s.x, 0.2), sn, cs, s.w * s.hgt, at(SIGNS.hsign, s.e), 2, 0.3); }
       for (const q of b.wallAds || []) put(q.x, (b.pad || 0) + q.y0 + q.h / 2, q.z, Math.sin(q.yaw), Math.cos(q.yaw), q.w * q.h, (q.e && q.e.tone) || mean, 1, q.thr);
     }

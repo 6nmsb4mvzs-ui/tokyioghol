@@ -17,7 +17,7 @@ export function tramSection(color, front) {
   const runs = [[x0, doors[0].x0], [doors[0].x1, doors[1].x0], [doors[1].x1, xw]];
   const wins = [];
   for (const [a, b] of runs) { const p = a + 0.12, r = b - 0.12, n = Math.max(1, Math.round((r - p) / 1.35)); for (let i = 0; i < n; i++) wins.push([p + (r - p) * i / n + (i ? 0.035 : 0), p + (r - p) * (i + 1) / n - (i < n - 1 ? 0.035 : 0)]); }
-  const band = F + 0.5;
+  const band = F + 0.5, ads = [];
   for (const sd of [-1, 1]) {
     const zo = sd * W, zi = sd * Wi, zl = Math.min(zo, zi), zh = Math.max(zo, zi);
     for (const [a, b] of runs) {
@@ -28,6 +28,9 @@ export function tramSection(color, front) {
       int.mat(L.I_PLASTER, 0, 0, 1).hex('#dcdad2'); const e = Math.min(b, x1); if (e > a) { zPanel(int, a, e, F, winY0, zi, -sd); zPanel(int, a, e, winY1, top - 0.1, zi, -sd); t = a; for (const [p, r] of wins) if (p >= a && r <= b && p < e) { zPanel(int, t, p, winY0, winY1, zi, -sd); t = r; } if (e > t) zPanel(int, t, e, winY0, winY1, zi, -sd); }
     }
     ext.hex('#f4efe2'); for (const [a, b] of runs) zPanel(ext, a, b, band - 0.02, band + 0.03, sd * (W + 0.004), sd);
+    // adverts: a long panel between the doors outside, strips over the windows inside
+    { const w = 2.24, h = 0.56, x = (doors[0].x1 + doors[1].x0) / 2, y = 0.42; ext.mat(L.METAL).hex('#b9bdbb'); zPanel(ext, x - w / 2 - 0.025, x + w / 2 + 0.025, y - 0.025, y + h + 0.025, sd * (W + 0.008), sd); ads.push({ k: 'adw', x, y, z: sd * (W + 0.011), w, h, yaw: sd > 0 ? 0 : Math.PI, out: 1 }); }
+    for (const [a, b] of wins) if (b < x1 && b - a > 0.85) { const h = 0.21, w = h * 4, x = (a + b) / 2; int.mat(L.PAINT, 0, 0, 1).hex('#9da3a0'); zPanel(int, x - w / 2 - 0.012, x + w / 2 + 0.012, winY1 + 0.02, winY1 + 0.044 + h, sd * (Wi - 0.005), -sd); ads.push({ k: 'adw', x, y: winY1 + 0.032, z: sd * (Wi - 0.009), w, h, yaw: sd > 0 ? Math.PI : 0 }); }
     for (const [a, b] of wins) {
       ext.mat(L.PAINT).hex('#30363a'); ext.flat(a, zl, b, zh, winY0, 1); ext.flat(a, zl, b, zh, winY1, 1, true); xPanel(ext, zl, zh, winY0, winY1, a, 1); xPanel(ext, zl, zh, winY0, winY1, b, -1);
       gl.mat(0).hex('#93a7ab').alpha(0.2); zPanel(gl, a, b, winY0, winY1, sd * (W - 0.03), sd); zPanel(gl, a, b, winY0, winY1, sd * (W - 0.03), -sd);
@@ -71,6 +74,7 @@ export function tramSection(color, front) {
     gl.mat(0).hex('#7f9296').alpha(0.35); xPanel(gl, -0.34, 0.34, F + 0.95, F + 1.95, x, f); xPanel(gl, -0.34, 0.34, F + 0.95, F + 1.95, x, -f);
   };
   wallX(x0 + 0.03, 1); wallX(x1, -1);
+  for (const [x, f] of [[x0 + 0.03, 1], [x1, -1]]) for (const z of [-0.77, 0.77]) { int.mat(L.PAINT, 0, 0, 1).hex('#9da3a0'); xPanel(int, z - 0.222, z + 0.222, F + 1.108, F + 1.706, x + f * 0.005, f); ads.push({ k: 'adt', x: x + f * 0.009, y: F + 1.12, z, w: 0.42, h: 0.594 - 0.02, yaw: (f * Math.PI) / 2 }); }
   // ---- the nose: rows of heights, each a curve across the front
   const rows = [[skirt, 0.42], [F + 0.18, 0.62], [band + 0.1, 0.68], [winY0 + 0.05, 0.66], [winY0 + 0.7, 0.5], [winY1 + 0.02, 0.24], [top, -0.02]];
   const bulge = (a) => 1 - Math.abs(a) ** 3.2;
@@ -126,6 +130,6 @@ export function tramSection(color, front) {
   return {
     ext: ext.toGeometry(), int: int.toGeometry(), glass: gl.toGeometry(), lod: lod.toGeometry(),
     doors: doors.map((d) => ({ x0: d.x0, x1: d.x1 })), dh, seats, segs, half: W, inner: Wi, floor: F, top, len: TRAM_LEN, x0, x1,
-    dest: [{ x: dx + 0.006, y: winY1 + 0.035, z: 0, w: 1.28, h: 0.17, yaw: Math.PI / 2 }],
+    ads, dest: [{ x: dx + 0.006, y: winY1 + 0.035, z: 0, w: 1.28, h: 0.17, yaw: Math.PI / 2 }],
   };
 }

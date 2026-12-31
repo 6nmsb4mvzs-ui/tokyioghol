@@ -37,7 +37,11 @@ export function routeStop(ctx, q, sd, sw, pos, yawOut, take) {
   const rp = q.routes.length;
   mb.box(-0.025, 1.84 - rp * 0.19, -0.18, 0.025, 1.84, 0.18);
   mb.reset().at(px, 0, pz, yawOut + Math.PI).mat(L.METAL).hex('#30343a').box(-0.24, 0.95, 0.05, 0.24, 1.55, 0.17);
-  mb.mat(L.WHITE, 1.1, F_ALWAYS, 0).hex('#f4f6f0').box(-0.2, 0.99, 0.171, 0.2, 1.51, 0.18, { sides: 4, top: false });
+  mb.mat(L.WHITE, 0.42, F_ALWAYS, 0).hex('#eceee6').box(-0.2, 0.99, 0.171, 0.2, 1.51, 0.18, { sides: 4, top: false });
+  // (the sheet in it: a coloured head, the hours down the side, the minutes in rows)
+  const strip = (x0, y0, x1, y1) => mb.quad(x0, y0, 0.183, x1, y0, 0.183, x1, y1, 0.183, x0, y1, 0.183);
+  mb.mat(L.WHITE, 0.3, F_ALWAYS, 0).hex('#1d5fbf'); strip(-0.19, 1.44, 0.19, 1.5); strip(-0.19, 1.0, -0.15, 1.43);
+  mb.hex('#50565c'); for (let i = 0; i < 11; i++) strip(-0.135, 1.012 + i * 0.038, -0.135 + 0.07 + 0.24 * ((((i * 7 + 3) % 11) + 1) / 12), 1.026 + i * 0.038);
   mb.reset();
   const e = SIGN_BY_KEY['busstop_' + q.id];
   sb.reset().mat(0, 0.35, F_ALWAYS, 0).white();
