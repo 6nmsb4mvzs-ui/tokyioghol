@@ -36,6 +36,8 @@ a skirt of roof over the ground floor, dormers, barn and shed roofs. Which kind 
 
 - A window stays a window behind a desk, a screen or a table; only what is taller than a person's eyes closes it.
 - `tools/doors.mjs` works again (it had stopped when the workers came) and was run again.
+- The film behind the start and pause screens shows the new city: the ten shots with streets and skylines were recorded again.
+- In a small hall the big number of the storey keeps clear of the plates beside the doors.
 
 ## v0.53.0: the map, a film of the city, and nothing lost on quitting
 
