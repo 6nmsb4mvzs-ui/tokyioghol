@@ -25,7 +25,8 @@
   the dimmed street.
 - Found while filming: `beam()` made posts that stand upright without any width. The ropes of the Bay Bridge were only black specks; now they hang there.
   The deck of the Loop Line had a gap of 80 cm between the tracks, one looked through it onto the shops below; a covered cable channel lies there now. The
-  guideway of the Bayside line had thin slits beside its guide walls.
+  guideway of the Bayside line had thin slits beside its guide walls. From high up a bright line lay across the far hills: the ground of the towns
+  over there ended before the hills began.
 
 **Kept over quitting** (`src/subs/keep.js`): what one has taken goes on with the time it had left, and the bag is as it was, drugs, drinks and food,
 also a bottle that is already open. A new game starts sober with the usual bag.

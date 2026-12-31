@@ -1348,8 +1348,9 @@ export function buildMainland(mb, onAviation) {
   const rng = new RNG(31337);
   mb.reset();
   const facs = [L.F_TILE_WHITE, L.F_TILE_BEIGE, L.F_TILE_GREY, L.F_OFFICE_PUNCH, L.F_APT_BALCONY, L.F_GLASS_BLUE, L.F_TILE_BROWN, L.F_OFFICE_RIBBON, L.F_APT_PLAIN, L.F_MORTAR_OLD, L.F_MOSAIC];
-  const zone = (x0, z0, x1, z1, step, tallK) => {
-    mb.white().mat(L.ASPHALT, 0, F_GROUND).flat(x0, z0, x1, z1, 0.2, 8);
+  // (far: how much further the ground goes on, left, right and back, under the foot of the hills)
+  const zone = (x0, z0, x1, z1, step, tallK, far) => {
+    mb.white().mat(L.ASPHALT, 0, F_GROUND).flat(x0 - far[0], z0 - far[2], x1 + far[1], z1, 0.2, 8);
     // sea wall facing the island
     for (let x = x0; x < x1 - step / 2; x += step) {
       for (let z = z0; z < z1 - step / 2; z += step) {
@@ -1378,9 +1379,9 @@ export function buildMainland(mb, onAviation) {
     mb.wall(x0, z1, x0, z0, SEA.water - 1, 0.2, 0, 0, (z1 - z0) / 8, 1);
     mb.wall(x1, z0, x1, z1, SEA.water - 1, 0.2, 0, 0, (z1 - z0) / 8, 1);
   };
-  zone(-5200, -4600, 3000, -2900, 58, 1.2);   // north shore
-  zone(-4700, -2900, -3000, 3200, 62, 0.8);   // west shore (hills behind it)
-  zone(3400, -2600, 4600, 1800, 64, 1.0);     // east shore across the bay
+  zone(-5200, -4600, 3000, -2900, 58, 1.2, [0, 0, 160]);   // north shore
+  zone(-4700, -2900, -3000, 3200, 62, 0.8, [160, 0, 0]);   // west shore (hills behind it)
+  zone(3400, -2600, 4600, 1800, 64, 1.0, [0, 160, 0]);     // east shore across the bay
   // hazy mountain ranges behind the mainland towns, so the horizon isn't flat
   range(mb, -5600, -5450, 3400, -4620, 'x', 520, 11);
   range(mb, 4620, -3000, 5450, 2300, 'z', 380, 23);
