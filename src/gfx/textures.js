@@ -1088,6 +1088,11 @@ def('CHAINLINK', { tile: 1 }, (p) => {
   }
   p.gloss(0, 0, S, S, 90);
 });
+def('RAIL_BARS', { tile: 1 }, (p) => {
+  // the thin upright bars of a balcony railing, eight to the metre, on see-through black
+  p.rect(0, 0, S, S, '#000000', 0);
+  for (let i = 0; i < 8; i++) { const x = ((i + 0.5) * S) / 8; p.rect(x - S / 56, 0, S / 28, S, '#ffffff', 90); p.rect(x + S / 140, 0, S / 90, S, '#c4c4c4', 90); }
+});
 def('NETTING', { tile: 2 }, (p) => {
   // scaffold mesh sheets (the colour comes from the vertex tint): a pale fine-woven sheet,
   // panels 1.8 m wide with hemmed seams and grommets, sagging a little between the ties

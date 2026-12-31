@@ -11,6 +11,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fork } from 'node:child_process';
+import { registerHooks } from 'node:module';
+
+// (the workers' code is bundled by tools/build.mjs; nothing here runs them)
+registerHooks({ resolve: (s, c, next) => (s.startsWith('worker:') ? { url: 'data:text/javascript,export default ""', shortCircuit: true } : next(s, c)) });
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'src', 'world', 'interiors', 'noentry.js');
@@ -34,6 +38,7 @@ if (!process.send) {
 } else {
   const im = (p) => import(path.join(root, 'src', p));
   const { generateLayout } = await im('world/layout.js');
+  await im('world/interiors/layouts.js');     // (it and cores.js need each other: this one first)
   const { World } = await im('world/world.js');
   const { Collision } = await im('world/collision.js');
   const { MeshBuilder } = await im('gfx/builder.js');
@@ -48,7 +53,8 @@ if (!process.send) {
   Object.setPrototypeOf(SIGN_BY_KEY, new Proxy({}, { get: (t, k) => (typeof k === 'string' && k !== 'then' ? blank : undefined) }));
   const sign = MeshBuilder.prototype.sign;
   MeshBuilder.prototype.sign = function (...a) { if (!a[6] || a[6].u1 === undefined) a[6] = blank; return sign.apply(this, a); };
-  MeshBuilder.prototype.toGeometry = GlowBuilder.prototype.toGeometry = () => null;
+  // (nothing is drawn here)
+  for (const B of [MeshBuilder, GlowBuilder]) { B.prototype.toGeometry = () => null; Object.defineProperty(B.prototype, 'empty', { get: () => true }); }
 
   const city = generateLayout(1337, { allDoors: !check });
   World.plan(city);

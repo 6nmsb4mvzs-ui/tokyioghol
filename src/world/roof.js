@@ -6,6 +6,7 @@ import { L } from '../gfx/textures.js';
 import { F_ALWAYS, F_GLASS, F_SWAY, rrOutline, rrOffset } from '../gfx/builder.js';
 import { lin } from './kit.js';
 import { openAir } from './near.js';
+import { roofPlate } from './section.js';
 
 const PI = Math.PI;
 const NO_KIT = { house: 1, machiya: 1, warehouse: 1, garden: 1, shrine: 1, parking: 1, izakaya: 1, tower: 1 };
@@ -14,13 +15,13 @@ const HUT_LIGHT = lin('#fff0d0');
 
 function topShell(b) {
   let s = null;
-  for (const t of b.shells) if (!t.pitched && (!s || t.y1 > s.y1)) s = t;
-  return s;
+  for (const t of b.shells) if (!t.pitched && !t.role && !(t.sec && t.sec[t.sec.length - 1].dy) && (!s || t.y1 > s.y1)) s = t;
+  return s && b.form ? roofPlate(s) : s;
 }
 
 // Layout time: choose a stair hut and a water tank for the main roof (also colliders).
 export function planRoofKit(b) {
-  if (NO_KIT[b.type] || !b.shells.length) return;
+  if (NO_KIT[b.type] || !b.shells.length || b.roofLift || b.form && b.crownShell) return;
   const s = topShell(b);
   if (!s || s.y1 < 7.5) return;
   const rng = new RNG(b.seed ^ 0x2f17);

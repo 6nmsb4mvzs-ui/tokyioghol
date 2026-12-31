@@ -13,7 +13,7 @@ export function pickHome(city) {
   // the blocks in the order of a draw: the first with a flat that fits is it
   const L = [];
   for (const b of city.buildings) {
-    if (!b.core || b.core.type !== 'lift' || !b.core.v || !TYPES.has(b.type) || !WHERE[b.dt] || b.floors < 3 || b.floors > 8 || useOf(b) !== 'flats') continue;
+    if (b.form || !b.core || b.core.type !== 'lift' || !b.core.v || !TYPES.has(b.type) || !WHERE[b.dt] || b.floors < 3 || b.floors > 8 || useOf(b) !== 'flats') continue;
     L.push([Math.pow(hash(b.seed ^ Math.imul(b.idx + 1, 0x1f35)), 1 / WHERE[b.dt]), b]);
   }
   L.sort((p, q) => q[0] - p[0]);

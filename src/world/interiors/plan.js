@@ -18,6 +18,7 @@ import { RNG, hashInt } from '../../core/rng.js';
 import { COMPANIES } from '../data.js';
 import { doorSpot } from '../facade.js';
 import { pickTheme, themeName } from './themes.js';
+import { fitsIn, upperRoom } from './space.js';
 import { givePlaces } from './place.js';
 
 export const CURB_T = 0.14;           // pad surface over the pad base
@@ -278,6 +279,8 @@ function planCore(b, city, rng, F, si, slot) {
     const pad = Math.min(0.3, (iw - dw) / 2), box = (dz) => F.wbox(dx0 - pad, 0.2, 0.02, dx0 + dw + pad, 2.2, dz);
     if (!isClear(b, box(Math.max(1.2, sd + 0.4))) && (drop || !isClear(b, box(0.8)))) continue;
     const dTop = fy + dh;
+    // (the parts above may stand back from the front: no room for the stairs there)
+    if (b.form && !fitsIn(b, F, { x0, x1, z0: -FRONT_T - len, z1: -FRONT_T, y0: fy, y1: cyMax })) continue;
     const v = makeVenue(b, s, F, 'core', rng, {
       room: { x0, x1, z0: -FRONT_T - len, z1: -FRONT_T, y0: fy, y1: cyMax },
       front: front ? { x0: x0 - PART / 2, x1: x1 + PART / 2, top: gh, style: wide ? 'curtain' : 'entrance' } : null,
@@ -474,10 +477,13 @@ export function stoopFor(drop) {
 // ground floors of flats, any front a storefront did not fit): the room behind it fills the
 // ground storey as far as the theme wants.
 function planDoor(b, city, rng, slot, span = null) {
-  const s = b.shells[0];
+  let s = b.shells[0];
   if (!s || s.y0 > 0.01) return null;
   const f = s.f && s.f[b.front];
   if (!f) return null;
+  // (a house in two halves side by side is one home)
+  const o = b.form === 'houseSplit' && b.shells[1];
+  if (o) s = { ...s, x0: Math.min(s.x0, o.x0), z0: Math.min(s.z0, o.z0), x1: Math.max(s.x1, o.x1), z1: Math.max(s.z1, o.z1), y1: Math.min(s.y1, o.y1) };
   const F = Frame.forRect(s, b.front);
   const W = F.W, D = F.D;
   const rcMax = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
@@ -493,7 +499,8 @@ function planDoor(b, city, rng, slot, span = null) {
   const cands = [];
   // (then anywhere else along the front clear of the windows, nearest the middle first)
   const along = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9];
-  if (slot === 'house') { cands.push(doorSpot(b, s, F, F.W * 0.3, 1.6) + 0.3); for (const q of along) cands.push(doorSpot(b, s, F, F.W * q - 0.8, 1.6) + 0.3); }
+  if (o) for (const t of [b.shells[0], o]) { const T = Frame.forRect(t, b.front), e = F.local(T.wx(0, 0), T.wz(0, 0))[0]; for (const q of [0.5, 0.3, 0.7]) cands.push(e + doorSpot(b, t, T, T.W * q - 0.8, 1.6) + 0.3); }
+  else if (slot === 'house') { cands.push(doorSpot(b, s, F, F.W * 0.3, 1.6) + 0.3); for (const q of along) cands.push(doorSpot(b, s, F, F.W * q - 0.8, 1.6) + 0.3); }
   else if (slot === 'shutter' || slot === 'garage') {
     // a wicket door in one of the painted shutter bays (about 4 m each), off its centre
     const nb = Math.max(1, Math.round(W / 4)), bw = W / nb;
@@ -554,7 +561,7 @@ function planDoor(b, city, rng, slot, span = null) {
   setTheme(v, th, rng);
   // a house of two floors has its stairs inside (floors.js plans the upper one)
   if (b.type === 'house' && v.kind === 'home' && (b.floors || 1) > 1) {
-    const st = houseStair(v.room, v.doors[0]);
+    const st = houseStair(v.room, v.doors[0], b.form && ((q) => upperRoom(b, F, v.room, q, groundH(b) + 0.02, groundH(b) + (b.fh || 2.8) - 0.29)));
     if (st) { st.top = groundH(b) + 0.02; v.st = st; b.house1 = v; }
   }
   return v;
@@ -566,7 +573,9 @@ export function stripDepth(W, D) { return D < 5 ? 1.5 : D < 7 ? 1.75 : 1.95; }
 // Where the flight to the upper floor stands: along the side wall of the living room, rising
 // toward the back. Decided from the ground room and its door alone, so that both floors agree.
 // { left (against the wall on the door's side), x0, x1, zs (its foot), ze (its head), n, top }
-function houseStair(room, door) {
+// (ok: a test for houses whose upper floor stands back or to a side: the flight goes to where
+// it comes up inside)
+function houseStair(room, door, ok = null) {
   const W = room.x1 - room.x0, D = room.z1 - room.z0;
   if (W < 5.0 || D < 5.7) return null;
   const dc = (door.x0 + door.x1) / 2, left = dc - room.x0 < room.x1 - dc, w = 0.86, strip = stripDepth(W, D);
@@ -574,8 +583,10 @@ function houseStair(room, door) {
   const spare = D - strip - 0.85;
   const run = spare >= 3.45 ? 2.75 : 2.5, gap = Math.min(0.9, spare - run);
   if (gap < 0.55) return null;
-  const zs = room.z1 - strip - gap, x0 = left ? room.x0 : room.x1 - w;
-  return { left, x0, x1: x0 + w, zs, ze: zs - run, n: 13 };
+  const at = (l, g, len) => { const zs = room.z1 - strip - g, x0 = l ? room.x0 : room.x1 - w; return { left: l, x0, x1: x0 + w, zs, ze: zs - len, n: 13 }; };
+  if (!ok) return at(left, gap, run);
+  for (const l of [left, !left]) for (const len of [run, 2.5]) for (let g = gap; g <= Math.min(2.2, spare - len) + 0.01; g += 0.25) { const st = at(l, g, len); if (ok(st)) return st; }
+  return null;
 }
 
 export function setTheme(v, th, rng) {

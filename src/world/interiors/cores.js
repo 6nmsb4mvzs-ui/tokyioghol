@@ -198,14 +198,18 @@ function hallLights(ib, K, z0, z1, y = null) {
   }
 }
 // The number or the name beside each door of the units along the hall.
+// Where along its wall the plate of a door hangs: on the far side from the lift, or over the door
+// where two doors stand close.
+function plateAt(r, w, d) {
+  const mid = (r.x0 + r.x1) / 2, lo = (w === 'f' ? r.x0 : r.z0) + 0.14, hi = (w === 'f' ? r.x1 : r.z1) - 0.14, side = w === 'f' && (d.a0 + d.a1) / 2 < mid ? [d.a1 + 0.32, d.a0 - 0.32] : [d.a0 - 0.32, d.a1 + 0.32];
+  return side.find((t) => t > lo && t < hi) ?? (d.a0 + d.a1) / 2;
+}
 export function doorPlates(ib, K) {
   const v = ib.v, r = ib.r, O = v.ops;
   if (!O) return;
   for (const w of ['l', 'r', 'f']) for (const d of O[w] || []) {
     const u = d.unit;
-    // (on the far side of the door from the lift, or over it where two doors stand close)
-    const mid = (r.x0 + r.x1) / 2, lo = (w === 'f' ? r.x0 : r.z0) + 0.14, hi = (w === 'f' ? r.x1 : r.z1) - 0.14, side = w === 'f' && (d.a0 + d.a1) / 2 < mid ? [d.a1 + 0.32, d.a0 - 0.32] : [d.a0 - 0.32, d.a1 + 0.32];
-    const zc = side.find((t) => t > lo && t < hi) ?? (d.a0 + d.a1) / 2, home = u.kind === 'apartment' || u.kind === 'hotelroom';
+    const zc = plateAt(r, w, d), home = u.kind === 'apartment' || u.kind === 'hotelroom';
     const at = (t) => ib.at(...wallAt(ib, w, t), d.y0);
     if (u.home) {
       // the player's own door: a lit plate over it, the number beside it, a mat before it
@@ -332,6 +336,8 @@ export function hallFill(ib) {
     const len = 0.62;
     return run(ib, w, z0 + 0.1, z1 - 0.1, len, 0.05, (x, z, a) => { const p = ib.at(x, z, a); text(ib, floorName(v.k) + 'F', 0, 1.42, 0.004, { face: 'sans', size: 0.34, col: K.neon || K.num || '#4a4c50', glow: K.neon ? 1.6 : 0, maxW: 0.6 }); p.take(-0.32, 0, 0.32, 0.04); p.end(); }, { max: 1 });
   };
+  // (clear of the plates beside the doors)
+  for (const w of ['l', 'r']) for (const o of v.ops[w]) ib.take(...wallRect(ib, w, plateAt(r, w, o), 0.3, 0.06));
   if (!v.corr) big('l') || big('r');
   // a window at the street end keeps the wall; beside it a plant, a vending machine, a bench
   if (z1 - z0 > 3 && W > 1.85) {

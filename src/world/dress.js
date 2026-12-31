@@ -9,6 +9,8 @@ import { RNG, clamp, hashF, hashInt, valueNoise } from '../core/rng.js';
 import { faceSegments, forEachWindow, rowAt } from './facade.js';
 import { DTYPES } from './data.js';
 import { Frame, shellsAround } from './kit.js';
+import { formRoof, eavesOf } from './formdetail.js';
+import { outlineOf } from './section.js';
 import { goods as vendGoods, bare as bareIB } from './vending.js';
 import { ivyPatch, vines, weed, potPlant, planterBox, card } from './green.js';
 
@@ -255,6 +257,8 @@ function dressBuildingInner(b, d, city) {
     for (const t of o.shells) if (t.x1 > fp.x0 - 3 && t.x0 < fp.x1 + 3 && t.z1 > fp.z0 - 3 && t.z0 < fp.z1 + 3) ctx.nbr.push(t);
   }
   for (const s of b.shells) {
+    // (leaning and turned walls carry nothing)
+    if (s.sec) continue;
     const F = faceSegments(s);
     const ground = s.y0 < 0.5;
     for (const t of b.shells) if (t !== s) ctx.nbr.push(t);
@@ -278,11 +282,11 @@ function dressBuildingInner(b, d, city) {
       greenery(ctx, s, q, ground);
     }
     ctx.nbr.length -= b.shells.length - 1;
-    if (!s.pitched) shellBands(ctx, s, ground);
+    if (!s.pitched) { if (!s.skirt) shellBands(ctx, s, ground); }
     else gutters(ctx, s);
     if (s.annex && !s.pitched && !s.shed && grng.chance(0.4)) roofGarden(ctx, s);
   }
-  if (b.type === 'office' && b.shells.length > 1 && grng.chance(0.5 * ctx.G + 0.2)) roofGarden(ctx, b.shells[0], b.shells[1]);
+  if (b.type === 'office' && !b.form && b.shells.length > 1 && grng.chance(0.5 * ctx.G + 0.2)) roofGarden(ctx, b.shells[0], b.shells[1]);
   if (b.type === 'apartment' && b.local) apartmentBalconies(ctx);
 }
 
@@ -330,14 +334,22 @@ function gutters(ctx, s) {
   const w = s.x1 - s.x0, dd = s.z1 - s.z0;
   const alongX = s.pitched === 'gableFront' ? (b.front === 'n' || b.front === 's') : w > dd;
   const both = s.pitched === 'hip';
-  const y = s.y1 - 0.05;
+  const yw = s.y1 - 0.05;
   const col = grng.pick(['#8a8a86', '#c8c4b8', '#5a5048', '#3a3a3a', '#a8a090']);
   mb.reset().mat(L.PAINT).hex(col);
   const lines = [];
   if (both || alongX) lines.push({ ax: s.x0 - ov, az: s.z0 - ov + 0.05, bx: s.x1 + ov, bz: s.z0 - ov + 0.05, wall: s.z0, k: 'n' }, { ax: s.x0 - ov, az: s.z1 + ov - 0.05, bx: s.x1 + ov, bz: s.z1 + ov - 0.05, wall: s.z1, k: 's' });
   if (both || !alongX) lines.push({ ax: s.x0 - ov + 0.05, az: s.z0 - ov, bx: s.x0 - ov + 0.05, bz: s.z1 + ov, wall: s.x0, k: 'w' }, { ax: s.x1 + ov - 0.05, az: s.z0 - ov, bx: s.x1 + ov - 0.05, bz: s.z1 + ov, wall: s.x1, k: 'e' });
+  if (b.form && !s.annex && formRoof(s)) {
+    lines.length = 0;
+    for (const { k, out, drop } of eavesOf(b, s)) {
+      const e = s.eave ?? 0.45, o = out - 0.03;
+      const q = k === 'n' ? { ax: s.x0 - e, az: s.z0 - o, bx: s.x1 + e, bz: s.z0 - o, wall: s.z0 } : k === 's' ? { ax: s.x0 - e, az: s.z1 + o, bx: s.x1 + e, bz: s.z1 + o, wall: s.z1 } : k === 'w' ? { ax: s.x0 - o, az: s.z0 - e, bx: s.x0 - o, bz: s.z1 + e, wall: s.x0 } : { ax: s.x1 + o, az: s.z0 - e, bx: s.x1 + o, bz: s.z1 + e, wall: s.x1 };
+      lines.push({ ...q, k, y: s.y1 - drop - 0.03 });
+    }
+  }
   // (a gutter ends at the house next door where the two stand wall to wall)
-  const next = shellsAround(b).filter((q) => q.s !== s && q.y0 < y && q.y1 > y);
+  const next = shellsAround(b).filter((q) => q.s !== s && q.y0 < yw && q.y1 > yw);
   for (const L0 of lines) {
     const X = L0.ax === L0.bx, lo = X ? 'az' : 'ax', hi = X ? 'bz' : 'bx', c = X ? L0.ax : L0.az, u = X ? 'z' : 'x', v = X ? 'x' : 'z', m = (L0[lo] + L0[hi]) / 2;
     for (const q of next) {
@@ -345,6 +357,7 @@ function gutters(ctx, s) {
       if (q[u + '0'] > m) L0[hi] = Math.min(L0[hi], q[u + '0'] - 0.01); else if (q[u + '1'] < m) L0[lo] = Math.max(L0[lo], q[u + '1'] + 0.01); else L0[hi] = L0[lo];
     }
     if (L0[hi] - L0[lo] < 0.5) continue;
+    const y = L0.y ?? yw;
     mb.pipe(L0.ax, y, L0.az, L0.bx, y, L0.bz, 0.055, 5, true);
     // downpipe near one end, bending back to the wall
     const t = grng.chance(0.5) ? 0.12 : 0.88;
@@ -352,6 +365,7 @@ function gutters(ctx, s) {
     const nx = L0.k === 'w' ? -1 : L0.k === 'e' ? 1 : 0, nz = L0.k === 'n' ? -1 : L0.k === 's' ? 1 : 0;
     const wx = nx ? L0.wall + nx * 0.09 : clamp(gx, s.x0 + 0.2, s.x1 - 0.2), wz = nz ? L0.wall + nz * 0.09 : clamp(gz, s.z0 + 0.2, s.z1 - 0.2);
     // (no downpipe inside the house next door, built wall to wall)
+    if (s.y0 > 0.5) { mb.pipeLine([[gx, y, gz], [wx, y - 0.45, wz], [wx, s.y0 + 0.5, wz]], 0.04, 5); continue; }
     if (shellsAround(b).some((q) => q.s !== s && q.y0 < 2 && wx > q.x0 - 0.05 && wx < q.x1 + 0.05 && wz > q.z0 - 0.05 && wz < q.z1 + 0.05)) continue;
     mb.pipeLine([[gx, y, gz], [wx, y - 0.45, wz], [wx, CURB + 0.25, wz], [wx + nx * 0.14, CURB + 0.08, wz + nz * 0.14]], 0.04, 5);
   }
@@ -661,8 +675,8 @@ function shellBands(ctx, s, ground) {
 
 // Ledge around a shell outline: outer walls + top (+ underside when it hangs above eye level)
 function ledge(mb, s, rc, seg, y0, y1, out, under) {
-  const outer = rrOffset(s.x0, s.z0, s.x1, s.z1, rc, seg, out);
-  const inner = rrOffset(s.x0, s.z0, s.x1, s.z1, rc, seg, -0.01);
+  const outer = s.cut ? outlineOf(s, out) : rrOffset(s.x0, s.z0, s.x1, s.z1, rc, seg, out);
+  const inner = s.cut ? outlineOf(s, -0.01) : rrOffset(s.x0, s.z0, s.x1, s.z1, rc, seg, -0.01);
   mb.outlineWalls(outer, y0, y1, 2);
   mb.outlineRing(outer, inner, y1, 2);
   if (under) mb.outlineRing(outer, inner, y0, 2, true);

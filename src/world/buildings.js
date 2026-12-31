@@ -13,8 +13,12 @@ import { vehicle, randomCarKind, scooter } from './vehicles.js';
 import { constructionSite } from './props2.js';
 import { dealerOf, officeOf, carLotDetail } from './carlots.js';
 import { planSite, siteStatic, siteDetail, skatepark } from './sites.js';
-import { assignCorners, drawRoundedShell, drawShellLod, faceSegments, forEachWindow, doorSpot, groundRow, shopData, shopSeed } from './facade.js';
+import { assignCorners, drawRoundedShell, drawShellLod, drawWalls, drawLoft, coversOf, faceSegments, forEachWindow, doorSpot, groundRow, shopData, shopSeed } from './facade.js';
+import { solidRects, rectAt, roofLow } from './section.js';
+import { shapeBuilding } from './forms.js';
+import { formStatic, formRoofs, formRoof, pitchedRoof, refitSigns, partCols, wallAt } from './formdetail.js';
 import { dressPalette } from './palette.js';
+import { put } from './flora/plant.js';
 import { planRoofKit, roofStatic, parapetR, rooftopNear, acUnit2 } from './roof.js';
 
 const PI = Math.PI;
@@ -200,39 +204,23 @@ export function planBuilding(lot, city, rng) {
   if (INFILL[type]) planAnnex(b, lot, new RNG(b.seed ^ 0xa11e));
   // wall materials, colours and upkeep (from the lot's position)
   dressPalette(b);
+  // the shape such a building has in a big city (forms.js), with its own random stream too
+  shapeBuilding(b);
+  if (b.form) refitSigns(b);
   // rounded corners + roof kit use their own random streams so the city layout stays stable
   assignCorners(b, new RNG(b.seed ^ 0x51ab));
   planRoofKit(b);
   // shell colliders
-  for (const s of b.shells) if (!s.noCol) for (const r of roundedRects(s)) b.cols.push({ t: 0, x0: r.x0, y0: s.y0, z0: r.z0, x1: r.x1, y1: s.y1 + (s.roofH || 0) * 0.6, z1: r.z1, m: 0 });
+  for (const s of b.shells) if (!s.noCol) for (const r of solidRects(s)) b.cols.push({ t: 0, x0: r.x0, y0: r.y0, z0: r.z0, x1: r.x1, y1: r.y1 + (s.roofH || 0) * 0.6, z1: r.z1, m: 0 });
+  for (const r of partCols(b)) b.cols.push({ t: 0, ...r, m: 0 });
   b.h = b.shells.reduce((m, s) => Math.max(m, s.y1 + (s.roofH || 0)), b.hx || 0);
   b.fp = b.fp || { x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 };
   return b;
 }
 
-// The footprint of a shell as rectangles: one, or, where a corner is well rounded, strips that
-// follow the curve (a square corner there would be a wall nobody sees).
+// (a round thing's collider: strips that follow the curve)
 function roundCols(b, x, z, r, h) {
-  for (const q of roundedRects({ x0: x - r, z0: z - r, x1: x + r, z1: z + r, rc: [r, r, r, r] })) b.cols.push({ t: 0, x0: q.x0, y0: 0, z0: q.z0, x1: q.x1, y1: h, z1: q.z1, m: 0 });
-}
-function roundedRects(s) {
-  const R = s.rc && s.rc.map ? s.rc.map((r) => (r > 0.5 ? r : 0)) : null;   // [nw, sw, se, ne]
-  if (!R || !R.some((r) => r)) return [s];
-  const cuts = [s.z0, s.z1], ins = (r, t) => (t >= r ? 0 : r - Math.sqrt(r * r - (r - t) * (r - t)));
-  for (const [r, z, d] of [[Math.max(R[0], R[3]), s.z0, 1], [Math.max(R[1], R[2]), s.z1, -1]]) {
-    const n = r ? Math.max(2, Math.min(9, Math.ceil(r / 0.5))) : 0;
-    for (let i = 1; i <= n; i++) cuts.push(z + d * r * (1 - Math.cos((i / n) * Math.PI / 2)));
-  }
-  cuts.sort((a, c) => a - c);
-  const out = [];
-  for (let i = 0; i + 1 < cuts.length; i++) {
-    const z0 = cuts[i], z1 = cuts[i + 1], m = (z0 + z1) / 2;
-    if (z1 - z0 < 0.02) continue;
-    const x0 = s.x0 + Math.max(ins(R[0], m - s.z0), ins(R[1], s.z1 - m)), x1 = s.x1 - Math.max(ins(R[3], m - s.z0), ins(R[2], s.z1 - m));
-    const q = out[out.length - 1];
-    if (q && Math.abs(q.x0 - x0) < 0.02 && Math.abs(q.x1 - x1) < 0.02) q.z1 = z1; else out.push({ x0, z0, x1, z1 });
-  }
-  return out;
+  for (const q of solidRects({ x0: x - r, z0: z - r, x1: x + r, z1: z + r, y0: 0, y1: h, rc: [r, r, r, r] })) b.cols.push({ t: 0, x0: q.x0, y0: 0, z0: q.z0, x1: q.x1, y1: h, z1: q.z1, m: 0 });
 }
 
 // ------------------------------------------------------------ back-yard infill
@@ -874,15 +862,22 @@ export function buildShell(b, mb, lod = false) {
     mb.orFlags = plug && plug.has(s) ? F_PLUG : 0;
     const occ = b.occ;
     const fo = [0, 1, 2, 3].map((k) => [ou + k * 97 + si * 13, ov + si * 7]);
-    if (s.rc && !s.pitched) {
-      if (lod && Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) < 1.5) drawShellLod(mb, s, occ, fo);
-      else drawRoundedShell(mb, s, occ, fo);
+    if (s.sec) return drawLoft(mb, s, occ, fo, lod);
+    // (a building of several parts: no wall where one stands against another)
+    const cov = b.form && !s.annex ? coversOf(b, s) : null;
+    if ((s.rc || cov) && !s.pitched) {
+      if (lod && (!s.rc || Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) < 1.5)) drawShellLod(mb, s, occ, fo, cov);
+      else drawRoundedShell(mb, s, occ, fo, cov);
       return;
     }
-    drawFace(mb, s.x1, s.z0, s.x0, s.z0, s, s.f.n, occ, fo[0]);
-    drawFace(mb, s.x1, s.z1, s.x1, s.z0, s, s.f.e, occ, fo[3]);
-    drawFace(mb, s.x0, s.z1, s.x1, s.z1, s, s.f.s, occ, fo[2]);
-    drawFace(mb, s.x0, s.z0, s.x0, s.z1, s, s.f.w, occ, fo[1]);
+    if (b.form && !s.annex && formRoof(s)) { drawWalls(mb, s, occ, fo, cov); pitchedRoof(b, mb, s, lod); return; }
+    if (cov) drawWalls(mb, s, occ, fo, cov);
+    else {
+      drawFace(mb, s.x1, s.z0, s.x0, s.z0, s, s.f.n, occ, fo[0]);
+      drawFace(mb, s.x1, s.z1, s.x1, s.z0, s, s.f.e, occ, fo[3]);
+      drawFace(mb, s.x0, s.z1, s.x1, s.z1, s, s.f.s, occ, fo[2]);
+      drawFace(mb, s.x0, s.z0, s.x0, s.z1, s, s.f.w, occ, fo[1]);
+    }
     // roof
     if (s.pitched) {
       mb.mat(s.roof).hex(s.roofT || '#ffffff');
@@ -895,6 +890,7 @@ export function buildShell(b, mb, lod = false) {
     }
   });
   mb.orFlags = 0;
+  if (b.form) formStatic(b, mb, lod);
   mb.alpha(1);
   roofStatic(b, mb, lod);
   if (b.saw || b.chimney || b.tanks || b.boxes || b.bund || b.field) worksStatic(b, mb);
@@ -907,11 +903,11 @@ export function occluderBoxes(b, out) {
   for (const s of b.shells) {
     const h = s.y1 - s.y0;
     if (h < 3) continue;
-    const r = s.rc ? Math.max(s.rc[0], s.rc[1], s.rc[2], s.rc[3]) : 0;
-    const m = r + 0.3;
-    const x0 = s.x0 + m, x1 = s.x1 - m, z0 = s.z0 + m, z1 = s.z1 - m;
+    const top = roofLow(s), r = rectAt(s, s.y0, top), m = 0.3;
+    if (!r || top - s.y0 < 3) continue;
+    const x0 = r.x0 + m, x1 = r.x1 - m, z0 = r.z0 + m, z1 = r.z1 - m;
     if (x1 - x0 < 2 || z1 - z0 < 2) continue;
-    out.push(x0, s.y0 + 0.2, z0, x1, s.y1 - 0.2, z1);
+    out.push(x0, s.y0 + 0.2, z0, x1, top - 0.2, z1);
   }
 }
 
@@ -1159,7 +1155,7 @@ function planWallAds(b) {
   for (const lot of b.lot.block.lots) if (lot.b && lot.b !== b) for (const t of lot.b.shells) nbr.push(t);
   const maxAds = b.dt === 'neon' || b.dt === 'entertainment' ? 2 : 1;
   b.shells.forEach((s, si) => {
-    if (s.pitched || s.y1 < 10) return;
+    if (s.pitched || s.sec || s.y1 < 10) return;
     const others = nbr.concat(b.shells.filter((t) => t !== s));
     for (const q of faceSegments(s)) {
       if (b.wallAds.length >= maxAds) return;
@@ -1413,12 +1409,14 @@ function rooftop(ctx, s, rng, dense = 1) {
 
 function wallACs(ctx, b, s, rng, count) {
   // outdoor AC units on brackets against the side walls, with their pipe duct running down
+  // (of a building of several parts: the tallest plain one)
+  if (b.form) { s = null; for (const t of b.shells) if (!t.annex && !t.sec && !t.role && !(t.rc && Math.max(...t.rc) > 1) && t.y1 > 5.5 && (!s || t.y1 - t.y0 > s.y1 - s.y0)) s = t; if (!s) return; }
   const F = Frame.forRect(s, b.front);
   const mb = ctx.mb;
   for (let i = 0; i < count; i++) {
     const side = rng.chance(0.5);
     const z = -rng.range(1.2, Math.max(1.3, F.D - 1.2));
-    const y = rng.range(3.5, Math.max(4, s.y1 - 2));
+    const y = rng.range(Math.max(3.5, s.y0 + 0.8), Math.max(4, s.y0 + 1.3, s.y1 - 2));
     const x = side ? 0 : F.W;
     const yaw = F.yaw + (side ? -PI / 2 : PI / 2);
     const wx = F.wx(x, z), wz = F.wz(x, z);
@@ -1556,8 +1554,8 @@ const DETAIL = {
   pencil(b, ctx, rng) {
     const s = b.shells[0];
     const F = Frame.forRect(b.fp, b.front);
-    if (s.y1 > 9) parapet(ctx, s);
-    rooftop(ctx, s, rng);
+    if (b.form) formRoofs(ctx, b, rng);
+    else { if (s.y1 > 9) parapet(ctx, s); rooftop(ctx, s, rng); }
     wallACs(ctx, b, s, rng, rng.int(1, 4));
     // vending machines against the facade at its right end (the doorstep stops short of them)
     const vrng = new RNG(b.seed ^ 0x7e2d);
@@ -1589,6 +1587,7 @@ const DETAIL = {
       }
       cuts.sort((p, q) => p.x - q.x);
       for (let y = 6; y < s.y1 - 1; y += 3.3) {
+        if (b.form && wallAt(b, F, 0.02, F.W - 0.02, y - 0.05, y + 0.2) !== 0) continue;
         let x = 0;
         for (const v of cuts) {
           if (v.y0 - 0.35 > y + 0.12 || v.y1 + 0.35 < y) continue;
@@ -1606,8 +1605,7 @@ const DETAIL = {
   commercial(b, ctx, rng) {
     const s = b.shells[0];
     const F = Frame.forRect(b.fp, b.front);
-    parapet(ctx, s);
-    rooftop(ctx, s, rng);
+    if (b.form) formRoofs(ctx, b, rng); else { parapet(ctx, s); rooftop(ctx, s, rng); }
     shopfront(ctx, b, F, rng, s.f[b.front].gh || 4.2);
     if (b.lot.corner) shopfront(ctx, b, Frame.forRect(b.fireStair ? s : b.fp, sideFront(b)), rng, 4.2);
     if (b.fireStair) fireStair(ctx, b);
@@ -1617,7 +1615,7 @@ const DETAIL = {
       const Fs = Frame.forRect(s, b.front);
       Fs.use(ctx.mb).mat(L.WHITE, 1.4, 0, 0.1).hex(rng.pick(['#fff4e0', '#e0f0ff', '#ffe0c0']));
       const rc = Math.max(0.3, ...(s.rc || [])) + 0.2;   // (not on a rounded corner)
-      for (let x = Math.max(1, rc); x < Fs.W - rc; x += rng.range(2.5, 4)) ctx.mb.box(x - 0.08, 5, 0, x + 0.08, s.y1 - 0.5, 0.25);
+      for (let x = Math.max(1, rc); x < Fs.W - rc; x += rng.range(2.5, 4)) if (!b.form || wallAt(b, Fs, x - 0.1, x + 0.1, 5, s.y1 - 0.4) === 0) ctx.mb.box(x - 0.08, 5, 0, x + 0.08, s.y1 - 0.5, 0.25);
       ctx.mb.reset();
     }
     wallACs(ctx, b, s, rng, rng.int(0, 3));
@@ -1625,8 +1623,7 @@ const DETAIL = {
   dept(b, ctx, rng) {
     const s = b.shells[0];
     const F = Frame.forRect(b.fp, b.front);
-    parapet(ctx, s, 1.2);
-    rooftop(ctx, s, rng, 0.5);
+    if (b.form) formRoofs(ctx, b, rng, 0.5); else { parapet(ctx, s, 1.2); rooftop(ctx, s, rng, 0.5); }
     // vertical banners on the facade
     const n = Math.floor(F.W / 7);
     for (let i = 0; i < n; i++) {
@@ -1635,7 +1632,7 @@ const DETAIL = {
       const x = ((i + 0.5) / n) * F.W;
       F.use(ctx.sb).mat(0, 0.95 * (e.em ?? 1), 0, 0.2).white();
       const bh = Math.min(12, s.y1 - 9);
-      if (bh > 4) {
+      if (bh > 4 && !(b.form && wallAt(b, F, x - bh / 4 - 0.15, x + bh / 4 + 0.15, 6.8, 7.2 + bh) !== 0)) {
         ctx.sb.sign(x, 7, 0.15, bh / 2, bh, 0, e, false);
         F.use(ctx.mb).mat(L.METAL).hex('#2a2c30').box(x - bh / 4 - 0.1, 6.9, 0.02, x + bh / 4 + 0.1, 7.0, 0.2).box(x - bh / 4 - 0.1, 7 + bh, 0.02, x + bh / 4 + 0.1, 7.1 + bh, 0.2);
         ctx.gb.wallPool(F.wx(x, 0.2), F.oy + 7 + bh / 2, F.wz(x, 0.2), Math.sin(F.yaw), Math.cos(F.yaw), bh * 0.9, bh * 1.3, lin('#fff0dc'), 0.04, 0.2);
@@ -1652,9 +1649,8 @@ const DETAIL = {
   office(b, ctx, rng) {
     const s = b.shells[b.shells.length - 1];
     const F = Frame.forRect(b.fp, b.front);
-    parapet(ctx, s, 1.2, '#b8bcc0');
-    rooftop(ctx, s, rng, 0.6);
-    if (b.company && s.x1 - s.x0 > 12) {
+    if (b.form) formRoofs(ctx, b, rng, 0.6, '#b8bcc0'); else { parapet(ctx, s, 1.2, '#b8bcc0'); rooftop(ctx, s, rng, 0.6); }
+    if (b.company && s.x1 - s.x0 > 12 && !b.form) {
       const e = SIGNS.company[Math.floor(rng.next() * SIGNS.company.length)];
       const Fs = Frame.forRect(s, b.front);
       const w = Math.min(Fs.W - 2, 14);
@@ -1685,14 +1681,12 @@ const DETAIL = {
     for (const x of [1.5, F.W - 1.5]) ctx.stand(() => tree(ctx, F.wx(x, 1.6), F.wz(x, 1.6), 'zelkova', 0.8));
   },
   tower(b, ctx, rng) {
-    const pod = b.shells[0];
-    parapet(ctx, pod, 1.1, '#b8bcc0');
-    const top = b.shells[b.shells.length - 1];
-    parapet(ctx, top, 1.5, '#9aa0a8');
+    const pod = b.shells[0], top = b.shells[b.shells.length - 1];
+    if (b.form) formRoofs(ctx, b, rng, 0.3, '#b8bcc0'); else { parapet(ctx, pod, 1.1, '#b8bcc0'); parapet(ctx, top, 1.5, '#9aa0a8'); }
     const c = b.crown;
     const cx = (c.x0 + c.x1) / 2, cz = (c.z0 + c.z1) / 2;
     const mb = ctx.mb;
-    if (b.helipad) {
+    if (b.form) { /* (its crown is part of the shape: formdetail.js) */ } else if (b.helipad) {
       mb.reset().mat(L.CONCRETE).hex('#5a5e62').cyl(cx, top.y1, cz, Math.min(c.x1 - c.x0, c.z1 - c.z0) * 0.38, Math.min(c.x1 - c.x0, c.z1 - c.z0) * 0.38, 0.15, 16, 1);
       mb.mat(L.WHITE).hex('#e8e8e8').box(cx - 2.5, top.y1 + 0.16, cz - 0.4, cx + 2.5, top.y1 + 0.17, cz + 0.4);
       mb.box(cx - 2.5, top.y1 + 0.16, cz - 3, cx - 1.7, top.y1 + 0.17, cz + 3);
@@ -1717,9 +1711,9 @@ const DETAIL = {
     }
     mb.reset();
     F.light(ctx, F.W / 2, 4.8, 1.5, WARM, 3, 12, 0, { pool: 5, halo: 0 });
-    rooftop(ctx, pod, rng, 0.3);
+    if (!b.form) rooftop(ctx, pod, rng, 0.3);
   },
-  apartment(b, ctx, rng) { apartmentDetail(b, ctx, rng); },
+  apartment(b, ctx, rng) { if (b.block) blockDetail(b, ctx, rng); else apartmentDetail(b, ctx, rng); },
   apaato(b, ctx, rng) { apaatoDetail(b, ctx, rng); },
   house(b, ctx, rng) { houseDetail(b, ctx, rng); },
   machiya(b, ctx, rng) {
@@ -1760,8 +1754,7 @@ const DETAIL = {
   izakaya(b, ctx, rng) {
     const s = b.shells[0];
     const F = Frame.forRect(b.fp, b.front);
-    if (s.y1 > 7) parapet(ctx, s, 0.8);
-    rooftop(ctx, s, rng, 0.5);
+    if (b.form) formRoofs(ctx, b, rng, 0.5); else { if (s.y1 > 7) parapet(ctx, s, 0.8); rooftop(ctx, s, rng, 0.5); }
     lanternRow(ctx, F, 0.3, F.W - 0.3, 2.55, rng, rng.range(0, 0.3));
     const e = SIGNS.hsign[Math.floor(rng.next() * SIGNS.hsign.length)];
     const sw = Math.min(F.W - 0.4, 4, 1.25 * e.aspect);
@@ -2068,6 +2061,23 @@ function apartmentDetail(b, ctx, rng) {
   if (rng.chance(0.4) && isClear(b, F.wbox(W - 1.35, 0, 0.03, W - 0.25, 1.95, 0.88))) ctx.stand(() => vending(ctx, F.wx(W - 0.8, 0.85), F.wz(W - 0.8, 0.85), F.yaw, 1));
 }
 
+// ------------------------------------------------ apartment blocks round a lift hall (forms.js)
+function blockDetail(b, ctx, rng) {
+  formRoofs(ctx, b, rng, 0.5);
+  const mb = ctx.mb, F = Frame.forRect(b.shells[0], b.front), W = F.W, v = b.core && b.core.v, d = v && v.doors[0], dc = d ? F.local(v.F.wx((d.x0 + d.x1) / 2, 0), v.F.wz((d.x0 + d.x1) / 2, 0))[0] : W / 2;
+  const out = Frame.forRect(b.fp, b.front).local(F.ox, F.oz)[1], reach = -out;   // (how far the balconies stand out over the front)
+  // a slab over the entrance with a lamp under it
+  if (reach < 0.9) { const c = fitDepth(b, F, dc - 1.3, dc + 1.3, 2.75, 2.95, 1.3, 0.5); if (c) { F.use(mb).mat(L.CONCRETE).hex('#cfcbc2').box(dc - 1.3, 2.78, 0, dc + 1.3, 2.92, c, { bottom: true }); claim(b, F.wbox(dc - 1.3, 2.75, 0, dc + 1.3, 2.95, c)); } }
+  F.use(mb).mat(L.WHITE, 2.2, 0, 0.08).hex('#fff2d6').box(dc + 1.0, 2.3, 0, dc + 1.12, 2.5, 0.09); mb.reset();
+  F.light(ctx, dc, 2.6, 0.7, lin('#fff0d0'), 1.4, 7, 0.06, { pool: 2.6, halo: 0.3, haloI: 0.4 });
+  // low planting along the front beside it, bicycles, a drinks machine
+  const n = Math.floor((W - 1) / 1.1), prng = new RNG(b.seed ^ 0x91a), sp = prng.pick([['bush', 'box'], ['azalea', 'azPink'], ['holly', 'laurel']]);
+  if (reach > 0.9) for (let i = 0; i < n; i++) { const x = 0.7 + i * 1.1; if (Math.abs(x - dc) < 2 || !isClear(b, F.wbox(x - 0.5, 0, 0.1, x + 0.5, 0.9, 0.62))) continue; F.use(mb).mat(L.CONCRETE).hex('#b4afa5').box(x - 0.55, 0, 0.12, x + 0.55, 0.32, 0.62); mb.reset(); put(ctx, sp[0], F.wx(x, 0.37), 0.28, F.wz(x, 0.37), 0.42, prng.range(0.5, 0.75), sp[1], prng); F.box(ctx, x - 0.55, 0, 0.12, x + 0.55, 0.7, 0.62); claim(b, F.wbox(x - 0.55, 0, 0.1, x + 0.55, 0.9, 0.64)); }
+  const nb = rng.int(2, 6), zB = reach > 0.9 ? reach + 0.9 : 0.9;
+  for (let i = 0; i < nb; i++) { const x = (dc > W / 2 ? 0.8 : W - 0.8 - nb * 0.7) + i * 0.7, yw = rng.range(-0.1, 0.1), col = rng.pick(['#c0c4c8', '#2a2a2a', '#c83030', '#3050a0', '#e8e8e0']); if (isClear(b, F.wbox(x - 0.3, 0, zB - 0.8, x + 0.3, 1.1, zB + 0.9))) ctx.stand(() => bicycle(mb, F.wx(x, zB), F.wz(x, zB), F.yaw + PI / 2 + yw, col)); }
+  const vx = dc > W / 2 ? W - 0.8 : 0.8; if (Math.abs(vx - dc) > 2 && rng.chance(0.35) && isClear(b, F.wbox(vx - 0.55, 0, 0.03, vx + 0.55, 1.95, 0.88))) ctx.stand(() => vending(ctx, F.wx(vx, 0.85), F.wz(vx, 0.85), F.yaw, 1));
+}
+
 // stair treads as a sequence of boxes from z0 to z1 rising y0->y1 (local frame already applied)
 // Outdoor steel switchback stair in the notch planned by addShellsWithStair
 function fireStair(ctx, b) {
@@ -2233,6 +2243,7 @@ function apaatoDetail(b, ctx, rng) {
   // AC units on the back wall (the upper ones on a bracket)
   for (let i = 0; i < 3; i++) {
     const x = 1 + i * 3, y = i % 2 ? fh : 0;
+    if (b.form && wallAt(b, Frame.forRect(b.fp, opp[b.front]), W - x - 0.45, W - x + 0.45, y + 0.02, y + 0.65) !== 0) continue;
     if (x + 0.45 > W || !isClear(b, F.wbox(x - 0.45, y - 0.1, -F.D - 0.34, x + 0.45, y + 0.65, -F.D - 0.02))) continue;
     acUnit(mb, F.wx(x, -F.D - 0.3), y, F.wz(x, -F.D - 0.3), F.yaw + PI);
     if (y > 0) F.use(mb).mat(L.METAL).hex('#6a6e72').box(x - 0.36, y - 0.06, -F.D - 0.34, x - 0.3, y, -F.D).box(x + 0.3, y - 0.06, -F.D - 0.34, x + 0.36, y, -F.D);

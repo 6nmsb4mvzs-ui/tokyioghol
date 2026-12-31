@@ -9,7 +9,8 @@
 import { BRANDS, AREA } from './brands.js';
 import { THEME } from './themes.js';
 import { indieName, DEPTS } from './names.js';
-import { KINDS, limits, setTheme, frontStyle } from './plan.js';
+import { KINDS, doorKey, limits, setTheme, frontStyle } from './plan.js';
+import { PINS } from './pins.js';
 import { RNG, hashInt } from '../../core/rng.js';
 
 // the names given out at street level (rooms upstairs keep clear of them)
@@ -73,6 +74,13 @@ export function givePlaces(city) {
       P.push({ v, id: v.theme.id, slot: v.slot || 'door', code: a.code, prime: a.prime, x: v.approach.x, z: v.approach.z, W: r.x1 - r.x0, D: r.z1 - r.z0, h: (hashInt(v.seed & 0xffffff, 0x91) >>> 0) % 1000 / 1000 });
     }
   }
+  // ---- the places the story goes to: always the same
+  for (const c of P) {
+    const p = PINS[doorKey(c.v)], q = p && p[0] && BRANDS.find((q) => q.n === p[2]);
+    if (!p) continue;
+    if (q) open(c.v, q); else if (!p[0]) { c.v.name = p[2]; c.v.real = !!p[1]; TAKEN.add(p[2]); if (p[2] === UNDERTOW) { c.v.concept = 'bigroom'; TAKEN.add('The Room'); } }
+    c.pin = true;
+  }
   // ---- the brands
   const order = [...BRANDS].sort((p, q) => q.tier - p.tier || p.id - q.id);
   // (at most this share of an area's places: the rest stay in local hands)
@@ -83,15 +91,16 @@ export function givePlaces(city) {
     const rank = Object.fromEntries(q.areas.map((c, i) => [c, 1 - i * (0.5 / Math.max(4, q.areas.length))]));
     const C = [];
     for (const c of P) {
-      if (c.v.br || c.prime < NEED[q.tier] || !(th.s[c.slot] > 0) || (!any && !(c.code in rank))) continue;
+      if (c.v.br || c.pin || c.prime < NEED[q.tier] || !(th.s[c.slot] > 0) || (!any && !(c.code in rank))) continue;
       if (q.tier === 3 && (!c.v.front || !(c.slot === 'shop' || c.slot === 'food' || th.k === 'lobby'))) continue;
       if (!suits(th, q, c.W, c.D)) continue;
       if ((got[c.code] || 0) > (tot[c.code] || 0) * (c.prime > 0.4 ? 0.62 : 0.34)) continue;
       const size = clamp((c.W * c.D) / 90, 0, 1);
       C.push([c, (any ? 0.7 : rank[c.code]) + c.prime * (any ? 0.25 : 0.5) + size * (q.tier === 3 ? 0.45 : 0.12) + (c.id === q.th ? 0.22 : 0) + (hashInt(c.v.seed & 0xffffff, q.id + 7) >>> 0) % 1000 / 1000 * (any ? 0.75 : 0.3)]);
     }
-    const mine = [], per = {};
-    for (let n = 0; n < q.max && C.length; n++) {
+    const mine = P.filter((c) => c.pin && c.v.br === q), per = {};
+    for (const c of mine) { per[c.code] = (per[c.code] || 0) + 1; got[c.code] = (got[c.code] || 0) + 1; }
+    for (let n = mine.length; n < q.max && C.length; n++) {
       let best = null, bs = -1e9;
       for (const e of C) {
         const c = e[0];
@@ -107,7 +116,7 @@ export function givePlaces(city) {
     }
   }
   // ---- everybody else
-  for (const c of P) if (!c.v.br) nameIt(c.v, c.code, TAKEN);
+  for (const c of P) if (!c.v.br && !c.pin) nameIt(c.v, c.code, TAKEN);
   const depts = {};
   for (const b of city.buildings) for (const v of b.venues || []) {
     if (!v.theme || v.br) continue;
@@ -120,12 +129,13 @@ export function givePlaces(city) {
     }
   }
 }
+const UNDERTOW = 'Undertow';
 function nameIt(v, code, used, taken = null) {
   const made = UNDER.has(v.kind) && (v.seed >>> 4) % 5 < 2;
   const r = indieName(v.theme.id, code, v.seed, used, { made, taken });
   if (r) { v.name = r.n; v.real = r.real; }
   // (a club the story goes to: it has a name of its own)
-  if (v.name === 'The Room') { v.name = 'Undertow'; v.real = false; v.concept = 'bigroom'; }
+  if (v.name === 'The Room') { v.name = UNDERTOW; v.real = false; v.concept = 'bigroom'; }
 }
 function civic(v, b) {
   const d = b.area && b.area.d.name;

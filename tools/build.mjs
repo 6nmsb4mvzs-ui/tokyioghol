@@ -4,6 +4,7 @@ import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const watch = process.argv.includes('--watch');
@@ -52,5 +53,6 @@ if (watch) {
   const ctx = await esbuild.context(options);
   await ctx.watch();
 } else {
+  if (spawnSync(process.execPath, ['--no-warnings', path.join(root, 'tools', 'order.mjs')], { stdio: 'inherit' }).status) process.exit(1);
   await esbuild.build(options);
 }

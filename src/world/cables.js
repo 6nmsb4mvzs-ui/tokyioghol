@@ -186,7 +186,7 @@ export function facadePoint(blk, k, along, rng, maxOff = 6) {
     const b = lot.b;
     if (!b || !b.shells.length) continue;
     for (const s of b.shells) {
-      if (s.y1 - s.y0 < 3.5 || s.y0 > 1) continue;
+      if (s.y1 - s.y0 < 3.5 || s.y0 > 1 || s.sec) continue;
       const lo = k === 'n' || k === 's' ? s.x0 : s.z0, hi = k === 'n' || k === 's' ? s.x1 : s.z1;
       if (hi - lo < 1.6) continue;
       // (not on a rounded corner: there is no wall there)

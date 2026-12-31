@@ -260,8 +260,8 @@ export function windowsPass(ib) {
   const F = v.F, N = W.map(() => 0);
   const rect = W.map((q) => (q.w === 'b' ? [q.a0 + 0.05, r.z0 - 0.05, q.a1 - 0.05, r.z0 + 0.34] : q.w === 'f' ? [q.a0 + 0.05, r.z1 - 0.34, q.a1 - 0.05, r.z1 + 0.05]
     : q.w === 'l' ? [r.x0 - 0.05, q.a0 + 0.05, r.x0 + 0.34, q.a1 - 0.05] : [r.x1 - 0.34, q.a0 + 0.05, r.x1 + 0.05, q.a1 - 0.05]));
-  // (at home a bed or a desk may stand before a window that reaches the floor)
-  const y0 = F.oy, lo = W.map((q) => Math.max(q.y0 + 0.12, ib.lowOk ? r.y0 + 1.4 : 0)), hit = (x, y, z) => {
+  // (a bed, a desk with its screen or a table may stand before a window)
+  const y0 = F.oy, lo = W.map((q) => Math.max(q.y0 + 0.12, r.y0 + (ib.lowOk ? 1.4 : 1.3))), hit = (x, y, z) => {
     for (let i = 0; i < W.length; i++) {
       const q = W[i], b = rect[i];
       if (y > lo[i] && y < q.y1 - 0.1 && x > b[0] && x < b[2] && z > b[1] && z < b[3]) N[i]++;

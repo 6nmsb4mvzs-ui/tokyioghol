@@ -1,5 +1,42 @@
 # Tokyo Nights: development log
 
+## v0.54.0: buildings in many shapes
+
+Nearly every building was an upright box. A good half of them (8,300 of 14,500) now have a shape of their own, 79 kinds in all, taken from the types one finds
+in big cities: stepped and stacked towers, tapered, turned, round and bundled ones; blocks round a court, in L, U and T; cut and round street corners; upper
+floors that lean back under Tokyo's height planes; terraces, open balconies cut into the block, stair and lift shafts; houses of two cubes, with crossed roofs,
+a skirt of roof over the ground floor, dormers, barn and shed roofs. Which kind stands where depends on the building's use, its district and its plot.
+
+**Shapes** (new `src/world/section.js`, `forms.js`, `formdetail.js`)
+
+- A building is a list of parts. A part is a box, a box with round or cut corners, or a stack of sections that changes on the way up. `section.js` answers all
+  questions about it: its outline at a height, whether a point is inside, the largest box that fits, the pieces for collisions.
+- `forms.js` is the catalogue. A kind that does not fit a plot is passed over for the next. Choices use their own random numbers, so streets, plots, names
+  and the places of the story are as they were (`tools/pins.mjs` holds on to the names, `tools/plain.mjs` keeps the houses next to story places plain).
+- `formdetail.js` draws what belongs to a shape: roofs, railings, planted edges, parapets, dormers, canopies, and moves signs to where there is a wall.
+- Walls that touch another part are left out, so there is nothing to see through and nothing that flickers.
+
+**Rooms** (new `src/world/interiors/space.js`, `shapes.js`)
+
+- The rooms are planned from the real outline of all parts of a storey, at floor, middle and ceiling. The hall of the lifts runs where it leaves the most
+  room, in the same place on every storey of a tower; the space beside it is cut into rooms about as wide as their use wants them.
+- Rooms behind glass, round, cut or leaning walls have windows at the depth of that wall. Before, rooms behind glass fronts had none.
+- Houses whose upper floor stands back or to a side have their stairs where they come up inside; a house in two halves is one home.
+- Checked for all 8,300: no room outside its walls, no two rooms in one place, no wall left standing in a room, every storey reached.
+
+**Entrance halls**
+
+- The halls with the lifts and stairs behind the front doors of blocks and towers had failed to build since 0.27.0, so the storeys above could not be
+  reached and the front stood open to nothing when one came near. `layouts.js` and `cores.js` need each other; when the menus of 0.27.0 changed the order in
+  which the parts are loaded, the table of rooms was filled in before the hall existed. The table looks its functions up when a room is built now.
+- `tools/order.mjs` loads all parts in the order of the bundle and fails if one reads another too early. Every build runs it first.
+- A room that cannot be built keeps its closed front.
+
+**Also**
+
+- A window stays a window behind a desk, a screen or a table; only what is taller than a person's eyes closes it.
+- `tools/doors.mjs` works again (it had stopped when the workers came) and was run again.
+
 ## v0.53.0: the map, a film of the city, and nothing lost on quitting
 
 **The map** (`src/ui/map.js`, new `src/ui/maplines.js`)

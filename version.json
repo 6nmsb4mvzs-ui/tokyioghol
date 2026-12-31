@@ -1,12 +1,13 @@
 {
-  "version": "0.53.0",
-  "build": 64,
+  "version": "0.54.0",
+  "build": 65,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2026-12-31",
   "notes": [
-    "Clearer map: trains, underground, trams and buses each as their own line, side by side",
-    "A flight over the city behind the start screen and the pause menu",
-    "The bag and running effects are kept when you quit"
+    "Buildings in many different shapes: stepped, round, cut, leaning, turned, with courts and terraces",
+    "Rooms, corridors, lifts and flats laid out to fit the new shapes",
+    "More rooms with windows to look out of",
+    "Entrance halls with lifts and stairs work again, so the upper storeys can be reached"
   ]
 }

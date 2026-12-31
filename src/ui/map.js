@@ -10,6 +10,7 @@
 import { WORLD } from '../world/data.js';
 import { SCRAMBLE } from '../world/layout.js';
 import { FIELD } from '../world/geo.js';
+import { shaped, outlineOf } from '../world/section.js';
 import { KINDS } from '../world/interiors/plan.js';
 import { iconPath } from './icons.js';
 import { MapLines } from './maplines.js';
@@ -106,7 +107,7 @@ export class CityMap {
     for (const v of city.verges) box(v, G.park);
     for (const b of city.buildings) for (const h of b.shells) {
       if (!inR(h.x0, h.z0, h.x1, h.z1)) continue; const l = Math.min(1, h.y1 / 140) * 26, [r, g, q] = G.house;
-      x.fillStyle = `rgb(${r + l | 0},${g + l | 0},${q + l * 0.92 | 0})`; x.fillRect(h.x0, h.z0, Math.max(px, h.x1 - h.x0), Math.max(px, h.z1 - h.z0));
+      x.fillStyle = `rgb(${r + l | 0},${g + l | 0},${q + l * 0.92 | 0})`; if (shaped(h) && h.x1 - h.x0 > 3 * px) { trace(outlineOf(h, 0, h.y0).map((p) => [p.x, p.z])); x.closePath(); x.fill(); } else x.fillRect(h.x0, h.z0, Math.max(px, h.x1 - h.x0), Math.max(px, h.z1 - h.z0));
     }
     x.drawImage(top, FIELD.x0, FIELD.z0, FIELD.w, FIELD.h);
     for (const b of city.bridges) box(b, G.street);

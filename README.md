@@ -10,10 +10,14 @@ the date, and the weather is as sunny and as wet as in the real Tokyo, month by 
 figures of the Japan Meteorological Agency); it can stay the same for days. Some mornings
 and evenings, and after rain, a little fog lies over the streets.
 
+More than half of the 14,500 buildings have a shape of their own, after what stands in big cities: stepped, tapered,
+round and turned towers, blocks round a court, cut and rounded street corners, upper floors that lean back, terraces,
+barn and shed roofs. The rooms inside follow the shape.
+
 The picture leans on the games of that time: nights in olive and brown with small yellow lamps, back alleys full of
 paint and litter, people with layered hair that moves in the wind and painted shade in their faces.
 
-About 12,700 buildings can be walked into, on every floor: lifts, staircases and corridors
+About 10,500 buildings can be walked into, on every floor: lifts, staircases and corridors
 lead to flats, offices, bars and studios upstairs. Shopping streets carry real names where
 you would expect them (flagships in Ginza, Omotesandō and Shibuya, streetwear in Harajuku,
 electronics and figures in Akihabara, vintage in Shimokitazawa and Kōenji), small bars,
@@ -223,6 +227,7 @@ Open `game/index.html` in a browser to test. To publish an update, raise `build`
 Project layout:
 
 - `src/world/`: city layout, buildings, props, roads, rail, specials, collision, and visibility culling (`visibility.js`: distance, LOD, frustum and occlusion; `batches.js`: the static city in a few large buffers)
+- `src/world/forms.js`, `section.js`, `formdetail.js`: the shapes of the buildings, their outlines at every height, and their roofs, railings and edges; the rooms that fit into them are in `src/world/interiors/shapes.js` and `space.js`
 - `src/world/transit/`, `src/world/tram/`, `src/world/metro/`: trains, buses, trams and the underground (`plan.js` where the lines run, `build.js` what is built, `system.js` what moves); `src/world/phases.js`: the timing of the traffic lights
 - `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), the theme catalogue (`themes.js`), room and door building (`build.js`), real names and where they may stand (`brands.js`, `names.js`, `place.js`), upper floors (`floors.js`, `cores.js`), furniture and goods (`furn.js`, `wares.js`, `dishes.js`, `parts.js`, `tradekit.js`, `workkit.js`), rooms by trade (`homes.js`, `retail.js`, `nightlife.js`, `dining.js`, `trades.js`, `works.js`) and the run-time manager (`manager.js`)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer, shadows (`shadows.js`), indirect light of the city (`citylight.js`), contact shading and exposure (`occlusion.js`), automatic resolution (`pace.js`)

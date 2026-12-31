@@ -422,7 +422,8 @@ export class Interiors {
   updateOpen(p) {
     const want = new Set();
     let slots = 0;
-    const take = (v) => { if (want.has(v)) return; if (v.plug) { if (slots >= HOLES) return; slots++; } want.add(v); };
+    // (a room that could not be built keeps its closed front)
+    const take = (v) => { if (want.has(v) || this.built.get(v.id).failed) return; if (v.plug) { if (slots >= HOLES) return; slots++; } want.add(v); };
     if (this.inside && this.built.has(this.inside.id)) take(this.inside);
     if (this.ride) { take(this.ride.from); if (this.built.has(this.ride.dest.id)) take(this.ride.dest); }
     // (from upstairs the shops across the street are only their fronts)

@@ -1549,12 +1549,14 @@ const LAYOUTS = {
   lobby: { n: 2, style: lobbyStyle, fill: lobbyFill },
   atrium: { n: 1, style: atriumStyle, fill: atriumFill },
   walkup: { n: 1, style: walkupStyle, fill: walkupFill },
-  core: { n: 1, style: coreStyle, fill: coreFill },
-  hall: { n: 1, style: hallStyle, fill: hallFill },
+  // (cores.js needs this file and this file needs cores.js: whichever is loaded first finds the
+  // other one empty, so its functions are looked up when a hall is built, not here)
+  core: { n: 1, style: (ib) => coreStyle(ib), fill: (ib) => coreFill(ib) },
+  hall: { n: 1, style: (ib) => hallStyle(ib), fill: (ib) => hallFill(ib) },
   // corridor units: furnished by their home theme (homes.js); untyped ones keep the three old flats
   apartment: { n: 3, style: (ib) => (ib.T ? homeStyle(ib) : apartmentStyle(ib)), fill: (ib) => (ib.T ? homeFill(ib) : apartmentFill(ib)) },
-  home: { n: 1, style: homeStyle, fill: homeFill },
-  hotelroom: { n: 1, style: homeStyle, fill: homeFill },
+  home: { n: 1, style: (ib) => homeStyle(ib), fill: (ib) => homeFill(ib) },
+  hotelroom: { n: 1, style: (ib) => homeStyle(ib), fill: (ib) => homeFill(ib) },
   ...ROOMS,
 };
 

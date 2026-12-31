@@ -11,6 +11,8 @@ import { faceSegments, forEachWindow } from '../facade.js';
 import { pickTheme } from './themes.js';
 import { nameUnit } from './place.js';
 import { KINDS, CURB_T, FRONT_T, PART, CAB_D, groundH, makeVenue, setTheme, limits } from './plan.js';
+import { fitsIn, upperRoom } from './space.js';
+import { planOf, storeysIn, shapeWindows } from './shapes.js';
 
 const PI = Math.PI;
 
@@ -31,6 +33,7 @@ export function plateOf(b, k) {
 // how many storeys the lift or the stairs reach (including the ground floor)
 export function storeysOf(b) {
   if (b._storeys !== undefined) return b._storeys;
+  if (b.form) return (b._storeys = storeysIn(b));
   let n = 1;
   while (n < (b.floors || 1) && plateOf(b, n)) n++;
   return (b._storeys = n);
@@ -39,7 +42,7 @@ export function storeysOf(b) {
 const ANG = { s: 0, e: PI / 2, n: PI, w: -PI / 2 };
 const DIRS = ['s', 'e', 'n', 'w'];
 // the world direction ('n', 'e', 's', 'w') of a local one (angle a from +z) in a building frame
-function worldDir(front, a) {
+export function worldDir(front, a) {
   const t = ANG[front] + a;
   return DIRS[((Math.round(t / (PI / 2)) % 4) + 4) % 4];
 }
@@ -76,7 +79,7 @@ function slotFor(b, k, use, rng) {
   return 'up';
 }
 // how wide a unit wants to be along the hall
-const WANT = { flats: [4.4, 6.6], hotel: [3.2, 3.9], dept: [9, 14], office: [9, 13], mixed: [5, 8.5] };
+export const WANT = { flats: [4.4, 6.6], hotel: [3.2, 3.9], dept: [9, 14], office: [9, 13], mixed: [5, 8.5] };
 
 // ---------------------------------------------------------------- a storey
 // { b, k, hall (null: the stairs' own landing), units, doors, box } or null; planned once
@@ -90,6 +93,7 @@ function planStorey(b, k) {
   if (b.house1) return k === 1 ? houseUp(b) : null;
   if (!core || k < 0 || k >= storeysOf(b)) return null;
   if (k === 0 && !core.ground) return null;
+  if (b.form) return planShaped(b, k);
   const s = k ? plateOf(b, k) : b.shells[0];
   if (!s || (core.type === 'stairs' && s !== b.shells[0])) return null;
   const F = Frame.forRect(s, core.front), W = F.W, D = F.D;
@@ -158,21 +162,61 @@ function planStorey(b, k) {
   return S;
 }
 
+// A storey of a building of several parts, or with round, cut or leaning walls (shapes.js)
+function planShaped(b, k) {
+  const core = b.core, A = planOf(b, k);
+  if (!A) return null;
+  const { F, fy, cy, use } = A, wi = 0.2, rng = new RNG(hashInt(b.seed & 0xffff, k + 1, 0x5e1) >>> 0), front = A.side || core.front;
+  const partAt = (x, z) => { let s = null; const wx = F.wx(x, z), wz = F.wz(x, z); for (const t of b.shells) if (!t.annex && t.y0 < fy + 0.4 && t.y1 > fy + 1 && wx > t.x0 && wx < t.x1 && wz > t.z0 && wz < t.z1) s = t; return s || plateOf(b, k) || b.shells[0]; };
+  const box = F.wbox(0, fy + (b.pad || 0), -F.D, F.W, cy + (b.pad || 0), 0), id = 's' + b.idx + '.' + k;
+  if (A.one) {
+    const g = A.one, z0 = g.zb, z1 = z0 + A.hl, W = g.x1 - g.x0, right = b.seed % 2 === 0, za = Math.min(g.za, z1 + 13), dw = 0.9;
+    const Fu = Frame.forRect(F.rect(g.x0, z1, g.x1, za), worldDir(front, PI)), cw = Math.min(1.5, W - 0.2), cx = right ? g.x1 - cw / 2 - 0.1 : g.x0 + cw / 2 + 0.1;
+    const dc = W > 3.4 ? (right ? g.x0 + 0.75 : g.x1 - 0.75) : (g.x0 + g.x1) / 2, p = Fu.local(F.wx(dc, z1), F.wz(dc, z1)), s = partAt(dc, (z1 + za) / 2);
+    const v = planUnit(b, s, Fu, k, 0, { fy, cy, dx: p[0] - dw / 2, dw, use, wi });
+    if (!v) return null;
+    const S = { b, k, units: [v], id, doors: { l: [], r: [], f: [{ a0: dc - dw / 2, a1: dc + dw / 2, y0: fy, y1: fy + v.doors[0].h, unit: v }] }, box };
+    S.hall = v.hallV = liftHall(b, k, s, F, { x0: g.x0, x1: g.x1, z0, z1, fy, cy, cx, cw, use, rng, wi, ops: S.doors });
+    return S;
+  }
+  const units = [], doors = { l: [], r: [] }, dw = 0.9; let deep = 0, j = 0;
+  for (const [sg, U] of A.sides) for (const u of U) {
+    const x0 = sg > 0 ? A.x1 : A.x0 - u.m, x1 = sg > 0 ? A.x1 + u.m : A.x0, Fu = Frame.forRect(F.rect(x0, u.zb, x1, u.za), worldDir(front, sg > 0 ? -PI / 2 : PI / 2));
+    const lo = Math.max(A.span[0] + 0.02, -u.za + 0.25), hi = Math.min(A.span[1], -u.zb - 0.2) - dw;
+    if (hi < lo - 1e-6) continue;
+    const zd = -(lo + Math.min(hi - lo, rng.chance(0.6) ? 0.15 : (hi - lo) * rng.next())), xd = sg > 0 ? A.x1 : A.x0;
+    const p = Fu.local(F.wx(xd, zd - dw / 2), F.wz(xd, zd - dw / 2)), v = planUnit(b, partAt((x0 + x1) / 2, (u.za + u.zb) / 2), Fu, k, j++, { fy, cy, dx: p[0] - dw / 2, dw, use, wi });
+    if (!v) continue;
+    units.push(v); deep = Math.max(deep, -zd + dw);
+    doors[sg > 0 ? 'r' : 'l'].push({ a0: zd - dw, a1: zd, y0: fy, y1: fy + v.doors[0].h, unit: v });
+  }
+  if (!units.length) return null;
+  const S = { b, k, units, hall: null, id, doors, box };
+  if (k === 0 || core.type === 'stairs') { for (const v of units) v.hallV = core.v; return S; }
+  // (the hall ends where the last door does, the lift behind it)
+  const z0 = Math.max(A.zb, Math.min(A.za - 3.9, -(deep + 0.7 + CAB_D + 0.2)));
+  const hall = liftHall(b, k, partAt((A.x0 + A.x1) / 2, (A.za + z0) / 2), F, { x0: A.x0, x1: A.x1, z0, z1: A.za, fy, cy, cx: (A.x0 + A.x1) / 2, cw: Math.min(1.5, A.x1 - A.x0 - 0.2), use, rng, wi, ops: doors });
+  for (const v of units) v.hallV = hall;
+  S.hall = hall;
+  return S;
+}
+
 // The upper floor of a house: over its ground floor, reached by the stairs inside.
 function houseUp(b) {
   const g = b.house1, st = g.st, s = plateOf(b, 1);
   if (!s) return null;
-  const F = g.Fp, r = g.room, fy = st.top;
+  const F = g.Fp, fy = st.top, r = b.form ? upperRoom(b, F, g.room, st, fy, fy + (b.fh || 2.8) - 0.31) : g.room;
+  if (!r) return null;
   const v = makeVenue(b, s, F, 'apartment', new RNG((g.seed ^ 0x2f1d) >>> 0), {
     dynamic: true, front: null, plug: null, doors: [], entry: { x: (st.x0 + st.x1) / 2, z: st.ze - 0.4 },
     room: { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: fy, y1: fy + (b.fh || 2.8) - 0.31 },
   });
   // (the well through the slab)
   const q = F.rect(st.x0, st.ze, st.x1, st.zs);
-  v.holes.push({ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, y0: r.y1 - 0.02, y1: fy + 0.05 });
+  v.holes.push({ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, y0: g.room.y1 - 0.02, y1: fy + 0.05 });
   v.id = 'u' + b.idx + '.1.0'; v.k = v.floor = 1; v.indoor = true; v.house2 = true; v.st = st; v.lower = g;
   v.theme = g.theme; v.name = null;
-  v.wins = facadeWindows(v, s, 0.3);
+  v.wins = b.form ? shapeWindows(v) : facadeWindows(v, s, 0.3);
   return { b, k: 1, units: [v], hall: null, id: 's' + b.idx + '.1', doors: { l: [], r: [], f: [] }, box: v.box };
 }
 
@@ -199,7 +243,7 @@ function liftHall(b, k, s, F, o) {
   });
   hall.id = 'h' + b.idx + '.' + k; hall.k = hall.floor = k; hall.indoor = true;
   hall.ops = o.ops; hall.core = b.core; hall.cab = { cx, cw: o.cw, z: o.z0, d: CAB_D };
-  hall.wins = facadeWindows(hall, s, o.wi);
+  hall.wins = b.form ? shapeWindows(hall) : facadeWindows(hall, s, o.wi);
   hall.name = b.core.v.name;
   hall.use = o.use;
   return hall;
@@ -227,7 +271,7 @@ function planUnit(b, s, Fu, k, j, o) {
   v.leaf = steel ? { frame: '#8a8e92', steel: rng.pick(['#5a6068', '#6a5a4a', '#4a5a6a', '#8a7a6a', '#3a4a44', '#b8b4aa']) }
     : { frame: rng.pick(['#3a3c40', '#5a4a3a', '#8a8a86']), swing: rng.pick(['solid', 'solid', 'glass', 'wood']), solid: rng.pick(['#2a2420', '#5a1a1a', '#1a2a3a', '#e8e4dc', '#6a4a30', '#20302a']), wood: rng.pick(['#6a4a30', '#3a2a20', '#a8845a']) };
   v.approach = { x: Fu.wx(o.dx + o.dw / 2, 0.7), z: Fu.wz(o.dx + o.dw / 2, 0.7), y: b.pad + o.fy, yaw: v.F.yaw + PI };
-  v.wins = facadeWindows(v, s, o.wi);
+  v.wins = b.form ? shapeWindows(v) : facadeWindows(v, s, o.wi);
   setTheme(v, th, rng);
   nameUnit(v, th, b, slot);
   return v;
@@ -290,7 +334,9 @@ function planCorridorUnit(b, k, i) {
   const rng = new RNG(hashInt(b.seed & 0xffff, k * 37 + i, 0x3c9) >>> 0);
   const x0 = i * bw, x1 = x0 + bw, yb = k * fh, fy = yb + (k ? 0.02 : CURB_T + 0.02), cy = yb + fh - 0.25;
   const dx0 = x0 + 0.10 * bw, dx1 = x0 + 0.38 * bw, dh = Math.min(0.828 * fh, cy - fy) - 0.01;
-  const rd = lift ? 2.0 + CAB_D : Math.min(c.F.D - 0.2, 9.8);
+  let rd = lift ? 2.0 + CAB_D : Math.min(c.F.D - 0.2, 9.8);
+  // (where the back of the block steps out behind this flat, the flat goes on into it)
+  if (!lift && b.form && b.shells.length > 1) for (const e of [4, 3, 2, 1]) if (rd + e <= 9.8 && fitsIn(b, c.F, { x0: x0 + 0.08, x1: x1 - 0.08, z0: -rd - e, z1: -FRONT_T, y0: fy, y1: cy }, 0.12)) { rd += e; break; }
   const door = { x0: dx0, x1: dx1, y0: yb, h: dh, z: -FRONT_T / 2, kind: 'swing', main: true, steel: true };
   const v = makeVenue(b, c.s, c.F, lift ? 'hall' : 'apartment', rng, {
     dynamic: true, front: null,
@@ -307,7 +353,7 @@ function planCorridorUnit(b, k, i) {
     v.ops = { l: [], r: [] }; v.wins = [];
     return v;
   }
-  v.wins = facadeWindows(v, c.s, 0.2).filter((q) => q.w === 'b');
+  v.wins = (b.form ? shapeWindows(v) : facadeWindows(v, c.s, 0.2)).filter((q) => q.w === 'b');
   const top = k === (b.floors || 1) - 1;
   const th = pickTheme('unit', b.dt, rng, (t) => (t.mode !== 'penthouse' && t.mode !== 'rooftop') || (top && k > 1));
   if (!th) return null;

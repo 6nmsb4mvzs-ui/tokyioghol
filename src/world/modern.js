@@ -119,7 +119,7 @@ export function facadeUplights(b, ctx, rng) {
   if (!p || !rng.chance(p) || !b.shells.length) return;
   let s = null, best = 0;
   for (const t of b.shells) if (t.y0 < 0.5) { const a = (t.x1 - t.x0) * (t.z1 - t.z0); if (a > best) { best = a; s = t; } }
-  if (!s) return;
+  if (!s || s.sec) return;      // (no wash on walls that lean away)
   const tone = rng.pick(['#ffd8a0', '#ffe6c0', '#dce8ff', '#ffffff', '#a8c8ff']);
   const c = lin(tone);
   const H = Math.min(s.y1, rng.range(7, 16));
@@ -135,6 +135,7 @@ export function facadeUplights(b, ctx, rng) {
     for (let a = r + step / 2; a < len - r - 0.5; a += step) {
       const t = a / len;
       const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      if (b.form && b.shells.some((o) => o !== s && o.y0 < 2 && x + nx * 0.3 > o.x0 && x + nx * 0.3 < o.x1 && z + nz * 0.3 > o.z0 && z + nz * 0.3 < o.z1)) continue;
       // small ground fixture with a lit lens, then the wash on the wall above it
       mb.reset().mat(L.METAL).hex('#2a2c2e').box(x + nx * 0.15 - 0.12, CURB, z + nz * 0.15 - 0.12, x + nx * 0.15 + 0.12, CURB + 0.1, z + nz * 0.15 + 0.12);
       mb.mat(L.WHITE, 2.4, 0, 0.12).hex(tone).box(x + nx * 0.15 - 0.08, CURB + 0.1, z + nz * 0.15 - 0.08, x + nx * 0.15 + 0.08, CURB + 0.11, z + nz * 0.15 + 0.08, { sides: 0 });
