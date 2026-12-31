@@ -1,56 +1,52 @@
 // The city map (the phone draws its own maps from the same picture and places).
 //
-// A picture of the ground is drawn once (land, water, roads, blocks, buildings, rail and subway
-// lines) and the places go on top of it live, at a constant size on screen: stations (one
-// marker per interchange, in its lines' colours), bus stops, bars, clubs, convenience stores,
-// restaurants, cafés, shops, game centres, laundries, landmarks and the district names. How
-// much is shown depends on the zoom, and markers that would overlap give way to the more
-// important ones (a dot instead of a badge, no label). The sidebar finds places, switches the
-// layers, and shows the picked place: what it is, where, how far, the departures at a station
-// or stop, and the buttons to travel there or set a waypoint (shown on the phone).
+// The ground (land, water, streets, blocks, buildings, parks) is one quiet picture, painted once
+// for the whole city and again, sharper, for the part one looks at close up. The lines of the
+// trains, the underground, the trams and the buses go on top of it live (maplines.js), then the
+// places, at a constant size on screen: how much is shown depends on the zoom, and marks that would
+// overlap give way to the more important ones. The sidebar finds places, switches the layers (a
+// line goes with its stops), and shows the picked place: what it is, where, how far, the next
+// departures, and the buttons to travel there or set a waypoint (shown on the phone).
 import { WORLD } from '../world/data.js';
 import { SCRAMBLE } from '../world/layout.js';
 import { FIELD } from '../world/geo.js';
 import { KINDS } from '../world/interiors/plan.js';
 import { iconPath } from './icons.js';
+import { MapLines } from './maplines.js';
 
 const MX0 = WORLD.x0, MZ0 = WORLD.z0, MW = WORLD.x1 - WORLD.x0, MH = WORLD.z1 - WORLD.z0, MS = 0.7; // map px per metre
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
 const LOOP = { name: 'Loop Line', jp: '環状線', color: '#6abf3a' };
+// the ground: near one tone, so that what lies on it can be read
+export const GROUND = { water: '#17262e', land: '#1c1b17', street: '#302e28', main: '#454239', block: '#23211d', temple: '#28241c', park: '#1d2b20', tree: '#26392a', path: '#3b4034', beach: '#3a3629', shore: '#292721', pier: '#38352c', house: [43, 41, 36] };
 
 // the layers, in the order they give way to each other (first wins)
 export const LAYERS = [
-  { id: 'home', name: 'Your home', icon: 'home', col: '#ff4f9a', on: true },
-  { id: 'station', name: 'Stations', icon: 'train', col: '#f4f6fa', on: true },
-  { id: 'metro', name: 'Underground', icon: 'metro', col: '#d9c2ff', on: true },
-  { id: 'tram', name: 'Tram stops', icon: 'tram', col: '#ff8f6b', on: true },
-  { id: 'landmark', name: 'Landmarks', icon: 'landmark', col: '#ffcf8a', on: true },
-  { id: 'club', name: 'Clubs', icon: 'club', col: '#ff5cb8', on: true },
-  { id: 'bar', name: 'Bars', icon: 'bar', col: '#b98cff', on: true },
-  { id: 'arcade', name: 'Game centres', icon: 'arcade', col: '#4fd8ff', on: true },
-  { id: 'konbini', name: 'Convenience stores', icon: 'konbini', col: '#5fe39a', on: true },
-  { id: 'cafe', name: 'Cafés', icon: 'cafe', col: '#e8b47e', on: false },
-  { id: 'food', name: 'Restaurants', icon: 'restaurant', col: '#ff9a5c', on: false },
-  { id: 'shop', name: 'Shops', icon: 'shop', col: '#ffd65a', on: false },
-  { id: 'fun', name: 'Entertainment', icon: 'dance', col: '#ff7a8a', on: false },
-  { id: 'cars', name: 'Cars', icon: 'car', col: '#ff8a3c', on: true },
-  { id: 'service', name: 'Services', icon: 'pin', col: '#8fd6c4', on: false },
-  { id: 'laundry', name: 'Coin laundries', icon: 'laundry', col: '#9fb6d6', on: false },
-  { id: 'bus', name: 'Bus stops', icon: 'bus', col: '#4a9dff', on: false },
-  { id: 'district', name: 'Area names', icon: 'map', col: '#c9cfdb', on: true },
+  { id: 'home', name: 'Home and cars', icon: 'home', col: '#ff4f9a', on: true, set: 1 },
+  { id: 'station', name: 'Trains', icon: 'train', col: '#f1ede4', on: true, set: 0 },
+  { id: 'metro', name: 'Underground', icon: 'metro', col: '#c9b2ea', on: true, set: 0 },
+  { id: 'tram', name: 'Trams', icon: 'tram', col: '#e0876b', on: true, set: 0 },
+  { id: 'landmark', name: 'Landmarks', icon: 'landmark', col: '#e6c388', on: true, set: 1 },
+  { id: 'club', name: 'Clubs', icon: 'club', col: '#e566a8', on: true, set: 2 },
+  { id: 'bar', name: 'Bars', icon: 'bar', col: '#ab8fdc', on: true, set: 2 },
+  { id: 'arcade', name: 'Game centres', icon: 'arcade', col: '#62bcd6', on: true, set: 2 },
+  { id: 'konbini', name: 'Convenience stores', icon: 'konbini', col: '#74c890', on: true, set: 2 },
+  { id: 'cafe', name: 'Cafés', icon: 'cafe', col: '#cfa57b', on: false, set: 2 },
+  { id: 'food', name: 'Restaurants', icon: 'restaurant', col: '#e0935f', on: false, set: 2 },
+  { id: 'shop', name: 'Shops', icon: 'shop', col: '#dfbf62', on: false, set: 2 },
+  { id: 'fun', name: 'Entertainment', icon: 'dance', col: '#de7f8b', on: false, set: 2 },
+  { id: 'cars', name: 'Car dealers and workshops', icon: 'car', col: '#df9455', on: true, set: 2 },
+  { id: 'service', name: 'Services', icon: 'pin', col: '#8fc3b4', on: false, set: 2 },
+  { id: 'laundry', name: 'Coin laundries', icon: 'laundry', col: '#97a9c1', on: false, set: 2 },
+  { id: 'bus', name: 'Buses', icon: 'bus', col: '#6f9fd0', on: false, set: 0 },
+  { id: 'district', name: 'Area names', icon: 'map', col: '#b8b3a6', on: true, set: 1 },
 ];
 const LAYER = Object.fromEntries(LAYERS.map((l, i) => [l.id, Object.assign(l, { rank: i })]));
 const VENUE_LAYER = {
   bar: 'bar', club: 'club', konbini: 'konbini', restaurant: 'food', cafe: 'cafe', clothing: 'shop', vintage: 'shop', boutique: 'shop', arcade: 'arcade', laundry: 'laundry',
   store: 'shop', food: 'food', booths: 'fun', parlor: 'fun', stage: 'fun', lounge: 'fun', gallery: 'fun', salon: 'service', clinic: 'service', gym: 'service', service: 'service',
 };
-const DCOL = {
-  towers: '#232c40', office: '#232a3a', neon: '#2c2336', entertainment: '#33222f', upscale: '#2c2a38',
-  mixed: '#242734', residential: '#20242c', oldtown: '#2b261f', harbor: '#1f282f', park: '#183323',
-  industrial: '#26261f', port: '#21272c', seaside: '#282b2e', alt: '#2c242c', suburb: '#212826', shotengai: '#2d261f',
-};
-
 export class CityMap {
   constructor(hud) {
     this.hud = hud; this.g = hud.g;
@@ -65,109 +61,75 @@ export class CityMap {
     this.badges = {};
   }
 
-  // ------------------------------------------------------------------ the ground, drawn once
+  // ------------------------------------------------------------------ the ground
   bake(city) {
     this.city = city;
-    const c = document.createElement('canvas');
-    c.width = Math.round(MW * MS); c.height = Math.round(MH * MS);
-    const x = c.getContext('2d');
-    const X = (wx) => (wx - MX0) * MS, Z = (wz) => (wz - MZ0) * MS;
-    const geo = city.geo;
     // land, shore and water from the fields (the water again on top, so blocks reaching into
     // the sea are masked)
-    const F = geo.F, N = FIELD.nx * FIELD.nz;
-    const base = new ImageData(FIELD.nx, FIELD.nz), top = new ImageData(FIELD.nx, FIELD.nz);
-    const put = (img, k, r, g, b, a = 255) => { const o = k * 4; img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = a; };
+    const F = city.geo.F, N = FIELD.nx * FIELD.nz, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const base = new ImageData(FIELD.nx, FIELD.nz), top = new ImageData(FIELD.nx, FIELD.nz), C = { water: rgb(GROUND.water), land: rgb(GROUND.land), beach: rgb(GROUND.beach), shore: rgb(GROUND.shore) };
+    const put = (img, k, q, a = 255) => { const o = k * 4; img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = a; };
     for (let k = 0; k < N; k++) {
-      const cs = F.coastSD[k] / 32, ws = F.waterSD[k] / 32;
-      if (cs < 0) { put(base, k, 12, 24, 38); put(top, k, 12, 24, 38); continue; }
-      if (ws < 0) { put(base, k, 24, 52, 78); put(top, k, 24, 52, 78); continue; }
-      const t = F.coastT[k];
+      const cs = F.coastSD[k] / 32, ws = F.waterSD[k] / 32, t = F.coastT[k];
+      // (the edge of the water is where the picture of the water fades out: round, not in steps)
+      put(top, k, C.water, 0);
+      if (cs < 0 || ws < 0) { put(base, k, C.water); put(top, k, C.water); continue; }
       const W = t === 3 ? 46 : t === 2 ? 16 : t === 5 ? 11 : t === 4 ? 7 : 8;
-      if (cs < W) {
-        const [r, g, b] = t === 3 && cs < W - 5 ? [74, 68, 52] : t === 5 ? [44, 46, 50] : [40, 45, 54];
-        put(base, k, r, g, b); put(top, k, r, g, b);
-        continue;
-      }
-      put(base, k, 23, 27, 35);
+      if (cs < W) { const q = t === 3 && cs < W - 5 ? C.beach : C.shore; put(base, k, q); put(top, k, q); continue; }
+      put(base, k, C.land);
     }
     const mk = (img) => { const cv = document.createElement('canvas'); cv.width = FIELD.nx; cv.height = FIELD.nz; cv.getContext('2d').putImageData(img, 0, 0); return cv; };
-    x.fillStyle = '#0c1826'; x.fillRect(0, 0, c.width, c.height);
-    x.imageSmoothingEnabled = true;
-    x.drawImage(mk(base), X(FIELD.x0), Z(FIELD.z0), FIELD.w * MS, FIELD.h * MS);
-    // streets, then the blocks between them, then the buildings
-    x.fillStyle = '#2b313d';
-    for (const r of city.roads) x.fillRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * MS, (r.z1 - r.z0) * MS);
-    for (const b of city.blocks) {
-      x.fillStyle = b.type === 'park' || b.type === 'pocketpark' ? '#173323' : b.type === 'temple' ? '#2b261d' : DCOL[b.dtype] || '#20242c';
-      x.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * MS, (b.z1 - b.z0) * MS);
-    }
-    // the big parks: their trees, paths and water
-    x.lineJoin = 'round'; x.lineCap = 'round';
-    for (const P of city.parks || []) {
-      const M = P.map, way = (q, w) => { x.lineWidth = Math.max(1, w * MS); x.beginPath(); q.pts.forEach((o, i) => (i ? x.lineTo(X(o[0]), Z(o[1])) : x.moveTo(X(o[0]), Z(o[1])))); if (q.closed) x.closePath(); x.stroke(); };
-      x.fillStyle = '#1f432d'; for (const t of P.trees) { x.beginPath(); x.arc(X(t[0]), Z(t[1]), 2.6 * MS, 0, 7); x.fill(); }
-      x.strokeStyle = '#18344e'; for (const q of M.streams) way(q, q.w + 0.6);
-      x.fillStyle = '#18344e'; for (const q of M.ponds) { x.beginPath(); q.poly.forEach((o, i) => (i ? x.lineTo(X(o[0]), Z(o[1])) : x.moveTo(X(o[0]), Z(o[1])))); x.closePath(); x.fill(); }
-      for (const q of M.paths) { x.strokeStyle = q.kind === 'trail' ? '#4a4c3a' : '#4d5a5c'; way(q, q.w); }
-    }
-    x.fillStyle = '#1b3324';
-    for (const v of city.verges) x.fillRect(X(v.x0), Z(v.z0), (v.x1 - v.x0) * MS, (v.z1 - v.z0) * MS);
-    for (const b of city.buildings) {
-      for (const s of b.shells) {
-        const l = Math.min(1, s.y1 / 120);
-        x.fillStyle = `rgb(${46 + l * 34},${52 + l * 36},${66 + l * 42})`;
-        x.fillRect(X(s.x0), Z(s.z0), Math.max(1, (s.x1 - s.x0) * MS), Math.max(1, (s.z1 - s.z0) * MS));
-      }
-    }
-    // the main roads a little brighter
-    x.fillStyle = '#4a5368';
-    for (const r of city.roads) if (r.kind === 'arterial') {
-      if (r.axis === 'x') x.fillRect(X(r.x0), Z(r.c) - 1.2, (r.x1 - r.x0) * MS, 2.4); else x.fillRect(X(r.c) - 1.2, Z(r.z0), 2.4, (r.z1 - r.z0) * MS);
-    }
-    x.drawImage(mk(top), X(FIELD.x0), Z(FIELD.z0), FIELD.w * MS, FIELD.h * MS);
-    x.fillStyle = '#343b4a';
-    for (const b of city.bridges) x.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * MS, (b.z1 - b.z0) * MS);
-    x.lineJoin = 'round'; x.lineCap = 'round';
-    const line = (pts, off, nrm) => {
-      x.beginPath();
-      pts.forEach((p, i) => {
-        const px = p[0] + (off && nrm ? nrm[i].nx * off : 0), pz = p[1] + (off && nrm ? nrm[i].nz * off : 0);
-        i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz));
-      });
-      x.stroke();
-    };
-    for (const w of geo.ways) {
-      if (w.kind !== 'road') continue;
-      x.strokeStyle = '#2b313d'; x.lineWidth = (w.w + 2 * w.sw) * MS; line(w.pts, w.offset, w.nrm);
-      x.strokeStyle = '#4a5368'; x.lineWidth = 2.4; line(w.pts, w.offset, w.nrm);
-    }
-    x.strokeStyle = '#4a4438'; x.lineWidth = 4.5 * MS;
-    for (const p of city.piers || []) { x.beginPath(); x.moveTo(X(p.sx), Z(p.sz)); x.lineTo(X(p.ex), Z(p.ez)); x.stroke(); }
-    // the underground lines: dashed, below everything else that runs
-    x.setLineDash([9, 7]); x.globalAlpha = 0.8; x.lineWidth = 3;
-    for (const l of city.metro ? city.metro.lines : []) { const Q = l.way, pts = []; for (let i = 0; i < Q.pts.length; i += 3) pts.push(Q.pts[i]); pts.push(Q.pts[Q.pts.length - 1]); x.strokeStyle = l.color; line(pts); }
-    x.setLineDash([]); x.globalAlpha = 1;
-    // the railways in their lines' colours, on a dark casing
-    const rail = (pts, col, w, closed) => {
-      for (const [cs, lw] of [['#0a0d14', w + 3], [col, w]]) {
-        x.strokeStyle = cs; x.lineWidth = lw; x.beginPath();
-        pts.forEach((p, i) => (i ? x.lineTo(X(p[0]), Z(p[1])) : x.moveTo(X(p[0]), Z(p[1]))));
-        if (closed) x.closePath();
-        x.stroke();
-      }
-    };
-    // the tram lines in the streets: thinner than the railways
-    if (city.tram) for (const t of city.tram.tracks) if (t.from === undefined) { const P = t.path, pts = []; for (let i = 0; i < P.n; i += 4) pts.push([P.x[i], P.z[i]]); rail(pts, t.line.color, 2.2); }
-    for (const l of city.lines) rail(l.pts, l.color || '#e8803a', 3.2);
-    for (const t of city._tunnels || []) {
-      const l = t.line, pts = l.pts.filter((p, i) => l.s[i] >= t.s0 && l.s[i] <= t.s1);
-      x.strokeStyle = '#1c2029'; x.lineWidth = 7; line(pts);
-      x.setLineDash([5, 5]); x.strokeStyle = l.color || '#9aa0a8'; x.lineWidth = 2.4; line(pts); x.setLineDash([]);
-    }
-    rail(city.rail.pts, LOOP.color, 4, true);
-    this.img = c;
+    this.fields = [mk(base), mk(top)];
+    const c = document.createElement('canvas'); c.width = Math.round(MW * MS); c.height = Math.round(MH * MS);
+    this.paint(c.getContext('2d'), { x0: MX0, z0: MZ0, x1: MX0 + MW, z1: MZ0 + MH }, MS);
+    this.img = c; this.lines = new MapLines(city); this.tile = null;
     this.buildPlaces(city);
+  }
+  // the ground of the region R into a canvas, s pixels per metre
+  paint(x, R, s) {
+    const city = this.city, geo = city.geo, G = GROUND, [base, top] = this.fields, px = 1 / s;
+    const inR = (x0, z0, x1, z1) => x1 > R.x0 && x0 < R.x1 && z1 > R.z0 && z0 < R.z1, box = (b, col) => { if (!inR(b.x0, b.z0, b.x1, b.z1)) return; x.fillStyle = col; x.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); };
+    const trace = (pts, off, nrm) => { x.beginPath(); pts.forEach((p, i) => { const a = p[0] + (off && nrm ? nrm[i].nx * off : 0), b = p[1] + (off && nrm ? nrm[i].nz * off : 0); if (i) x.lineTo(a, b); else x.moveTo(a, b); }); };
+    x.save(); x.fillStyle = G.water; x.fillRect(0, 0, x.canvas.width, x.canvas.height);
+    x.setTransform(s, 0, 0, s, -R.x0 * s, -R.z0 * s); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.lineJoin = x.lineCap = 'round';
+    x.drawImage(base, FIELD.x0, FIELD.z0, FIELD.w, FIELD.h);
+    // streets, then the blocks between them, then what stands and grows on them
+    for (const r of city.roads) box(r, r.kind === 'arterial' ? G.main : G.street);
+    for (const b of city.blocks) box(b, b.type === 'park' || b.type === 'pocketpark' ? G.park : b.type === 'temple' ? G.temple : G.block);
+    for (const P of city.parks || []) {
+      const M = P.map, way = (q, w) => { x.lineWidth = Math.max(px, w); trace(q.pts); if (q.closed) x.closePath(); x.stroke(); };
+      x.fillStyle = G.tree; for (const t of P.trees) if (inR(t[0] - 3, t[1] - 3, t[0] + 3, t[1] + 3)) { x.beginPath(); x.arc(t[0], t[1], 2.6, 0, 7); x.fill(); }
+      x.strokeStyle = G.water; for (const q of M.streams) way(q, q.w + 0.6);
+      x.fillStyle = G.water; for (const q of M.ponds) { trace(q.poly); x.closePath(); x.fill(); }
+      x.strokeStyle = G.path; for (const q of M.paths) way(q, q.w);
+    }
+    for (const v of city.verges) box(v, G.park);
+    for (const b of city.buildings) for (const h of b.shells) {
+      if (!inR(h.x0, h.z0, h.x1, h.z1)) continue; const l = Math.min(1, h.y1 / 140) * 26, [r, g, q] = G.house;
+      x.fillStyle = `rgb(${r + l | 0},${g + l | 0},${q + l * 0.92 | 0})`; x.fillRect(h.x0, h.z0, Math.max(px, h.x1 - h.x0), Math.max(px, h.z1 - h.z0));
+    }
+    x.drawImage(top, FIELD.x0, FIELD.z0, FIELD.w, FIELD.h);
+    for (const b of city.bridges) box(b, G.street);
+    x.lineCap = 'butt';
+    for (const w of geo.ways) if (w.kind === 'road') { x.strokeStyle = G.main; x.lineWidth = w.w + 2 * w.sw; trace(w.pts, w.offset, w.nrm); x.stroke(); }
+    x.strokeStyle = G.pier; x.lineWidth = 4.5; for (const p of city.piers || []) { x.beginPath(); x.moveTo(p.sx, p.sz); x.lineTo(p.ex, p.ez); x.stroke(); }
+    // the goods line: two thin rails
+    for (const l of city.lines) if (/Freight/.test(l.name)) { x.strokeStyle = G.main; x.lineWidth = Math.max(px, 3); trace(l.pts); x.stroke(); }
+    x.restore();
+  }
+  // the ground under a view (the middle, pixels per metre, size in pixels): the picture of the whole
+  // city from afar, a sharp one of the surroundings close up
+  ground(x, vx, vz, k, W, H) {
+    const w = W / k, h = H / k; let img = this.img, R = { x0: MX0, z0: MZ0, s: MS };
+    if (k > MS * 1.25) {
+      const T = this.tile, s = Math.min(k, 4.2);
+      if (!T || T.s < s * 0.7 || T.s > s * 1.5 || vx - w / 2 < T.x0 || vx + w / 2 > T.x1 || vz - h / 2 < T.z0 || vz + h / 2 > T.z1) {
+        const f = Math.min(1.7, 4096 / (w * s), 4096 / (h * s)), c = T ? T.c : document.createElement('canvas'), q = { c, s, x0: vx - (w * f) / 2, x1: vx + (w * f) / 2, z0: vz - (h * f) / 2, z1: vz + (h * f) / 2 };
+        c.width = Math.ceil(w * f * s); c.height = Math.ceil(h * f * s); this.paint(c.getContext('2d'), q, s); this.tile = q;
+      }
+      img = this.tile.c; R = this.tile;
+    }
+    const q = k / R.s; x.fillStyle = GROUND.water; x.fillRect(0, 0, W, H); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(img, W / 2 + (R.x0 - vx) * k, H / 2 + (R.z0 - vz) * k, img.width * q, img.height * q);
   }
 
   // ------------------------------------------------------------------ the places
@@ -224,6 +186,11 @@ export class CityMap {
     // where the player lives
     if (city.home) { const h = city.home, a = h.entrance.approach; this.home = { layer: 'home', icon: 'home', name: 'Home', short: 'Home', jp: '自宅', kind: `Your apartment, floor ${h.floor + 1}`, x: a.x, z: a.z, venue: h.entrance, named: true }; P.push(this.home); }
     for (const d of city.districts) P.push({ layer: 'district', name: d.name, short: d.name, jp: d.jp, kind: 'Area', x: d.x, z: d.z, district: d });
+    // every stop sits on its lines as they are drawn
+    const K = { station: 'rail', metro: 'metro', tram: 'tram', bus: 'bus' };
+    for (const p of P) if (K[p.layer]) p.hooks = this.lines.hook(K[p.layer], p.lines ? p.lines.map((l) => l.name) : null, p.x, p.z);
+    // an interchange whose other line calls round the corner has a second mark there
+    for (const p of P) if (p.layer === 'station') for (const q of p.pts) { const h = Math.hypot(q.x - p.x, q.z - p.z) > 90 ? this.lines.hook('rail', p.lines.map((l) => l.name), q.x, q.z).filter(([l]) => !p.hooks.some((o) => o[0] === l)) : []; if (h.length) (p.more || (p.more = [])).push(h); }
     this.places = P;
     // a coarse grid for the lookups near a place
     this.grid = new Map();
@@ -255,7 +222,7 @@ export class CityMap {
     x.translate(s / 2, s / 2); x.scale(dpr, dpr);
     x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2);
     x.fillStyle = L.col; x.fill();
-    x.lineWidth = 1.5; x.strokeStyle = 'rgba(8,10,16,0.9)'; x.stroke();
+    x.lineWidth = 1.5; x.strokeStyle = 'rgba(16,15,12,0.92)'; x.stroke();
     const k = (r * 1.25) / 24;
     x.save(); x.translate(-12 * k, -12 * k); x.scale(k, k);
     x.lineWidth = 2.3; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#10131c';
@@ -272,130 +239,123 @@ export class CityMap {
     if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
     const x = this.bigCtx, v = this.view, W = c.width, H = c.height;
     x.setTransform(1, 0, 0, 1, 0, 0);
-    x.fillStyle = '#0c1826'; x.fillRect(0, 0, W, H);
-    const s = v.zoom * dpr;
-    x.imageSmoothingEnabled = v.zoom < 1.5;
-    x.setTransform(s, 0, 0, s, W / 2 - (v.x - MX0) * MS * s, H / 2 - (v.z - MZ0) * MS * s);
-    x.drawImage(this.img, 0, 0);
-    x.setTransform(1, 0, 0, 1, 0, 0);
-    const k = MS * s;
+    const s = v.zoom * dpr, k = MS * s;
+    this.ground(x, v.x, v.z, k, W, H);
     const toS = (wx, wz) => [W / 2 + (wx - v.x) * k, H / 2 + (wz - v.z) * k];
     const on = this.layerOn, z = v.zoom;
     const font = (w, px) => `${w} ${px * dpr}px -apple-system, "Helvetica Neue", "Hiragino Sans", sans-serif`;
-    // the trains and buses where they are now
+    // two occupancy grids: marks and lines, and the names
+    const cell = 10 * dpr, occ = new Map(), locc = new Set(), rails = new Set(), key = (i, j) => i * 9973 + j;
+    const cells = (x0, y0, x1, y1, fn) => {
+      for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let j = Math.floor(y0 / cell); j <= Math.floor(y1 / cell); j++) if (fn(key(i, j))) return true;
+      return false;
+    };
+    // (a name may sit on its own mark's cells; tidy: clear of the lines too)
+    const free = (x0, y0, x1, y1, self, tidy) => !cells(x0, y0, x1, y1, (q) => locc.has(q) || (occ.has(q) && occ.get(q) !== self) || (tidy && rails.has(q)));
+    const take = (x0, y0, x1, y1, p) => cells(x0, y0, x1, y1, (q) => { if (!occ.has(q)) occ.set(q, p); });
+    const takeL = (x0, y0, x1, y1) => cells(x0, y0, x1, y1, (q) => { locc.add(q); });
+    // the lines; the ones of a picked stop stand out
+    const sp = this.sel, focus = sp && sp.hooks && sp.hooks.length ? new Set([...sp.hooks, ...(sp.more || []).flat()].map((h) => h[0])) : null, reach = Math.max(W, H) / 2 / k + 40, wide = dpr * (z < 0.3 ? 0.8 : 1);
+    this.lines.draw(x, { at: toS, zoom: z, w: wide, x: v.x, z: v.z, r: reach, on: (l) => on[l], focus, cells: (px, py) => rails.add(key(Math.floor(px / cell), Math.floor(py / cell))) });
+    // the trains, trams and buses where they are now, close up
     const TR = this.g.transit;
-    if (TR) {
+    if (TR && z >= 0.9) {
       x.lineCap = 'round';
       for (const q of TR.vehicles) {
         if (!q.head) continue;
-        const [ax, az] = toS(q.head.x, q.head.z), [bx, bz] = toS(q.tail.x, q.tail.z);
-        if (Math.max(ax, bx) < -20 || Math.min(ax, bx) > W + 20 || Math.max(az, bz) < -20 || Math.min(az, bz) > H + 20) continue;
-        if ((q.route.kind === 'bus' && !on.bus) || (q.route.kind === 'tram' && !on.tram) || (q.route.kind === 'metro' && !on.metro)) continue;
-        const w = Math.max(4 * dpr, (q.route.kind === 'bus' ? 2.6 : 3.2) * k);
-        x.strokeStyle = 'rgba(0,0,0,0.8)'; x.lineWidth = w + 3 * dpr;
-        x.beginPath(); x.moveTo(ax, az); x.lineTo(bx, bz); x.stroke();
-        x.strokeStyle = q.route.color || '#ccc'; x.lineWidth = w;
-        x.beginPath(); x.moveTo(ax, az); x.lineTo(bx, bz); x.stroke();
+        const [ax, ay] = toS(q.head.x, q.head.z), [bx, by] = toS(q.tail.x, q.tail.z);
+        if (Math.max(ax, bx) < -20 || Math.min(ax, bx) > W + 20 || Math.max(ay, by) < -20 || Math.min(ay, by) > H + 20) continue;
+        if (!on[{ bus: 'bus', tram: 'tram', metro: 'metro' }[q.route.kind] || 'station']) continue;
+        const d = Math.hypot(bx - ax, by - ay) || 1, l = Math.min(d, 13 * dpr) / d, cx = ax + (bx - ax) * l, cy = ay + (by - ay) * l;
+        for (const [col, w] of [['rgba(16,15,12,0.9)', 7], ['#f1ede4', 3.4]]) { x.strokeStyle = col; x.lineWidth = w * dpr; x.beginPath(); x.moveTo(ax, ay); x.lineTo(cx, cy); x.stroke(); }
       }
     }
+    const spot = (p) => (p.hooks && p.hooks.length ? this.lines.mid(p.hooks, toS, z, wide) : toS(p.x, p.z));
     // the places, most important first; a badge needs room, else it becomes a dot
-    // two occupancy grids: markers, and the labels (a station's name only has to stay clear
-    // of other names; everything else of both)
-    const cell = 12 * dpr, occ = new Map(), locc = new Set();
-    const cells = (x0, y0, x1, y1, fn) => {
-      for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let j = Math.floor(y0 / cell); j <= Math.floor(y1 / cell); j++) if (fn(i * 9973 + j)) return true;
-      return false;
-    };
-    // (a label may sit on its own marker's cells)
-    const free = (x0, y0, x1, y1, labelsOnly, self) => !cells(x0, y0, x1, y1, (k) => locc.has(k) || (!labelsOnly && occ.has(k) && occ.get(k) !== self));
-    const take = (x0, y0, x1, y1, p) => cells(x0, y0, x1, y1, (k) => { if (!occ.has(k)) occ.set(k, p); });
-    const takeL = (x0, y0, x1, y1) => cells(x0, y0, x1, y1, (k) => { locc.add(k); });
     const drawn = this.drawn; drawn.length = 0;
-    const dots = [], labels = [];
-    const tierB = z >= 0.42, tierL = z >= 1.05, far = z < 0.6;
-    if (on.home && !far) for (const p of this.owned()) { const [sx, sy] = toS(p.x, p.z); take(sx - 12 * dpr, sy - 12 * dpr, sx + 12 * dpr, sy + 12 * dpr, p); drawn.push({ p, x: sx, y: sy, r: 13 * dpr }); if (z >= 0.6) labels.push({ p, x: sx, y: sy + 13 * dpr, big: true }); }
+    const dots = new Map(), labels = [], stops = [];
+    const tierB = z >= 1.15, tierL = z >= 1.7, far = z < 0.6;
+    if (on.home && !far) for (const p of this.owned()) { const [sx, sy] = toS(p.x, p.z); take(sx - 12 * dpr, sy - 12 * dpr, sx + 12 * dpr, sy + 12 * dpr, p); drawn.push({ p, x: sx, y: sy, r: 13 * dpr }); if (z >= 1) labels.push({ p, x: sx, y: sy, r: 13 * dpr }); }
     for (const p of this.byRank) {
       if (!on[p.layer]) continue;
+      const L = p.layer, stop = p.hooks && p.hooks.length;
       // zoomed out: the stations, the landmarks and one's home only
-      if (far && p.layer !== 'metro' && p.layer !== 'station' && p.layer !== 'landmark' && p.layer !== 'home') continue;
-      const [sx, sy] = toS(p.x, p.z);
+      if (far && L !== 'metro' && L !== 'station' && L !== 'landmark' && L !== 'home') continue;
+      if ((L === 'tram' && z < 0.75) || (L === 'bus' && z < 1)) continue;
+      const [sx, sy] = spot(p);
       if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
-      const L = p.layer;
-      if (L === 'home') { take(sx - 17 * dpr, sy - 40 * dpr, sx + 17 * dpr, sy + 4 * dpr, p); drawn.push({ p, x: sx, y: sy - 21 * dpr, r: 20 * dpr }); labels.unshift({ p, x: sx, y: sy + 5 * dpr, big: true, force: true }); continue; }
-      if (L === 'metro' && z >= 0.9) this.stairs(x, p, toS, Math.min(7, 3 + z * 1.6) * dpr);
-      if (L === 'station' || L === 'metro') {
-        const R = (L === 'metro' ? z < 0.3 ? 5.5 : 7.5 : z < 0.3 ? 7 : 9) * dpr;
-        this.station(x, sx, sy, R, p, dpr);
-        take(sx - R, sy - R, sx + R, sy + R, p);
-        drawn.push({ p, x: sx, y: sy, r: R + 3 * dpr });
-        if (L === 'station' || z >= 0.7) labels.push({ p, x: sx, y: sy + R + 4 * dpr, big: L === 'station' });
+      if (L === 'home') { take(sx - 17 * dpr, sy - 40 * dpr, sx + 17 * dpr, sy + 4 * dpr, p); drawn.push({ p, x: sx, y: sy - 21 * dpr, r: 20 * dpr }); labels.unshift({ p, x: sx, y: sy, r: 1 * dpr, big: true, force: true }); continue; }
+      if (stop) {
+        const R = this.stopSize(p, z) * dpr, quiet = focus && !p.hooks.some((h) => focus.has(h[0]));
+        // two kinds of stations in one spot: one mark
+        if (stops.some((q) => Math.hypot(q.x - sx, q.y - sy) < q.R + R + 1 * dpr)) continue;
+        if (L === 'metro' && z >= 1.5) this.stairs(x, p, toS, Math.min(5, 1.5 + z) * dpr);
+        x.globalAlpha = quiet ? 0.35 : 1; this.link(x, p, sx, sy, R, toS, z, wide); this.stop(x, sx, sy, R, p, dpr); x.globalAlpha = 1;
+        stops.push({ x: sx, y: sy, R }); take(sx - R, sy - R, sx + R, sy + R, p); drawn.push({ p, x: sx, y: sy, r: R + 4 * dpr });
+        if (!quiet && (L === 'station' ? z >= 0.24 : L === 'metro' ? z >= 0.6 : z >= 1.4)) labels.push({ p, x: sx, y: sy, r: R, big: L === 'station', side: true });
         continue;
       }
-      if (L === 'bus' && z < 0.75) continue;
-      const R = (L === 'landmark' ? 9 : L === 'bus' ? 6 : L === 'tram' ? 7 : 8) * dpr;
-      const badge = (tierB || L === 'landmark') && free(sx - R, sy - R, sx + R, sy + R);
-      if (badge) {
+      const R = (L === 'landmark' ? 8 : 7.5) * dpr, air = Math.max(0, 1.9 - z) * 12 * dpr;
+      if ((tierB || L === 'landmark') && free(sx - R - air, sy - R - air, sx + R + air, sy + R + air)) {
         const b = this.badge(L, R / dpr, dpr);
         x.drawImage(b, sx - b.width / 2, sy - b.height / 2);
         take(sx - R, sy - R, sx + R, sy + R, p);
         drawn.push({ p, x: sx, y: sy, r: R + 2 * dpr });
-        if (L === 'landmark' || (tierL && (p.named || L === 'bus' || L === 'tram'))) labels.push({ p, x: sx, y: sy + R + 3 * dpr });
-      } else {
-        dots.push(sx, sy, LAYER[L].col);
-        drawn.push({ p, x: sx, y: sy, r: 4 * dpr, dot: true });
+        if ((L === 'landmark' && z >= 0.3) || (tierL && p.named)) labels.push({ p, x: sx, y: sy, r: R });
+      } else if (!far) {
+        // (never two dots on top of each other)
+        const q = key(Math.floor(sx / (9 * dpr)), Math.floor(sy / (9 * dpr))); if (dots.has(q)) continue;
+        dots.set(q, [sx, sy, LAYER[L].col]); drawn.push({ p, x: sx, y: sy, r: 4 * dpr, dot: true });
       }
     }
-    // the dots under the badges' labels
-    for (let i = 0; i < dots.length; i += 3) {
-      x.fillStyle = dots[i + 2]; x.beginPath(); x.arc(dots[i], dots[i + 1], 2.2 * dpr, 0, Math.PI * 2); x.fill();
-    }
+    x.globalAlpha = 0.8;
+    for (const [dx, dy, col] of dots.values()) { if (occ.has(key(Math.floor(dx / cell), Math.floor(dy / cell)))) continue; x.fillStyle = col; x.beginPath(); x.arc(dx, dy, (tierB ? 1.9 : 2.3) * dpr, 0, 7); x.fill(); }
+    x.globalAlpha = 1;
     // the picked place is always named
-    const sp = this.sel;
     if (sp && sp.layer && sp.layer !== 'district' && !sp.point) {
-      const [sx, sy] = toS(sp.x, sp.z);
-      labels.unshift({ p: sp, x: sx, y: sy + 16 * dpr, big: sp.layer === 'station', force: true });
+      const [sx, sy] = spot(sp);
+      labels.unshift({ p: sp, x: sx, y: sy, r: 14 * dpr, big: sp.layer === 'station', force: true });
     }
-    // labels where there is room
-    x.textAlign = 'center'; x.textBaseline = 'top';
+    // names where there is room: under the mark, or beside it and clear of the lines
+    x.textBaseline = 'middle'; x.lineJoin = 'round';
     const shown = new Set();
     for (const l of labels) {
       if (shown.has(l.p)) continue;
       const t = l.big ? l.p.short || l.p.name : l.p.name;
-      x.font = font(l.big ? 700 : 600, l.big ? 12 : 11);
-      const tw = x.measureText(t).width, th = (l.big ? 15 : 13) * dpr;
-      const x0 = l.x - tw / 2, y0 = l.y;
-      if (!l.force && !free(x0, y0, x0 + tw, y0 + th, l.big, l.p)) continue;
-      shown.add(l.p);
-      takeL(x0, y0, x0 + tw, y0 + th);
-      x.lineWidth = 3 * dpr; x.strokeStyle = 'rgba(8,11,18,0.9)'; x.lineJoin = 'round';
-      x.strokeText(t, l.x, y0);
-      x.fillStyle = l.big ? '#ffffff' : LAYER[l.p.layer].col;
-      x.fillText(t, l.x, y0);
+      x.font = font(l.big ? 600 : 500, l.big ? 12 : 11);
+      const tw = x.measureText(t).width, th = (l.big ? 14 : 13) * dpr, g = 3 * dpr;
+      const spots = [[l.x - tw / 2, l.y + l.r + g], [l.x + l.r + g * 1.5, l.y - th / 2], [l.x - l.r - g * 1.5 - tw, l.y - th / 2], [l.x - tw / 2, l.y - l.r - g - th]];
+      let at = null;
+      if (l.side) at = spots.find(([a, b]) => free(a, b, a + tw, b + th, l.p, true)) || (l.big ? spots.find(([a, b]) => free(a, b, a + tw, b + th, l.p)) : null); else if (l.force || free(spots[0][0], spots[0][1], spots[0][0] + tw, spots[0][1] + th, l.p)) at = spots[0];
+      if (!at) continue;
+      shown.add(l.p); takeL(at[0], at[1], at[0] + tw, at[1] + th);
+      x.textAlign = 'left'; x.lineWidth = 3 * dpr; x.strokeStyle = 'rgba(16,15,12,0.92)'; x.strokeText(t, at[0], at[1] + th / 2);
+      x.fillStyle = l.big || l.side ? '#f1ede4' : LAYER[l.p.layer] ? LAYER[l.p.layer].col : '#f1ede4'; x.fillText(t, at[0], at[1] + th / 2);
     }
+    x.textAlign = 'center';
     // the area names where nothing else is: big and faint zoomed out, gone close up
     if (on.district && z < 1.6) {
-      const a = z < 0.9 ? 0.8 : 0.8 * (1.6 - z) / 0.7;
+      const a = 0.55 * (z < 0.9 ? 1 : (1.6 - z) / 0.7);
       for (const p of this.places) {
         if (p.layer !== 'district') continue;
         const [sx, sy] = toS(p.x, p.z);
         if (sx < -100 || sx > W + 100 || sy < -40 || sy > H + 40) continue;
-        x.font = font(700, 12);
+        x.font = font(500, 11.5);
         const t = p.name, tw = x.measureText(t).width, th = 16 * dpr;
-        if (!free(sx - tw / 2, sy - 8 * dpr, sx + tw / 2, sy - 8 * dpr + th)) continue;
+        if (!free(sx - tw / 2, sy - 8 * dpr, sx + tw / 2, sy - 8 * dpr + th, null, true)) continue;
         takeL(sx - tw / 2, sy - 8 * dpr, sx + tw / 2, sy - 8 * dpr + th);
         x.textBaseline = 'middle';
-        x.lineWidth = 3 * dpr; x.strokeStyle = `rgba(8,11,18,${a * 0.6})`;
-        x.strokeText(t, sx, sy); x.fillStyle = `rgba(214,220,232,${a})`; x.fillText(t, sx, sy);
+        x.lineWidth = 3 * dpr; x.strokeStyle = `rgba(16,15,12,${a})`;
+        x.strokeText(t, sx, sy); x.fillStyle = `rgba(241,237,228,${a})`; x.fillText(t, sx, sy);
       }
     }
     if (on.home && this.home) { const [hx, hy] = toS(this.home.x, this.home.z); this.homeMark(x, hx, hy, dpr); }
     if (on.home && !far) for (const q of this.owned()) { const [cx, cy] = toS(q.x, q.z); this.carMark(x, cx, cy, 11 * dpr, q.own.col); }
-    // the waypoint, with a line from the player
+    // the waypoint, with a line from the player where no way is drawn
     const pl = this.g.player.pos, [px, py] = toS(pl.x, pl.z);
     if (this.waypoint) {
       const [wx, wy] = toS(this.waypoint.x, this.waypoint.z);
-      x.setLineDash([6 * dpr, 6 * dpr]); x.strokeStyle = 'rgba(255,214,90,0.8)'; x.lineWidth = 2 * dpr;
-      x.beginPath(); x.moveTo(px, py); x.lineTo(wx, wy); x.stroke(); x.setLineDash([]);
+      if (!this.way) { x.setLineDash([2 * dpr, 7 * dpr]); x.lineCap = 'round'; x.strokeStyle = 'rgba(255,214,90,0.8)'; x.lineWidth = 2.4 * dpr; x.beginPath(); x.moveTo(px, py); x.lineTo(wx, wy); x.stroke(); x.setLineDash([]); }
       this.pin(x, wx, wy, dpr, '#ffd65a');
     }
     if (this.way) this.path(x, this.way, toS, 4 * dpr);
@@ -403,42 +363,41 @@ export class CityMap {
     for (const q of [...(this.goals || []), ...(this.goal ? [this.goal] : [])]) { const [gx, gy] = toS(q.x, q.z); this.pin(x, gx, gy, dpr * 1.25, '#ffb52e'); }
     // what is picked
     if (sp) {
-      const [sx, sy] = toS(sp.x, sp.z);
-      x.strokeStyle = '#fff'; x.lineWidth = 2.5 * dpr;
+      const [sx, sy] = spot(sp);
+      x.strokeStyle = '#f1ede4'; x.lineWidth = 2 * dpr;
       x.beginPath(); x.arc(sx, sy, 14 * dpr, 0, Math.PI * 2); x.stroke();
       if (!sp.layer && !sp.own) this.pin(x, sx, sy, dpr, '#ffffff');
     }
     if (this.hover && this.hover !== sp) {
-      const [hx, hy] = toS(this.hover.x, this.hover.z);
-      x.strokeStyle = 'rgba(255,255,255,0.7)'; x.lineWidth = 2 * dpr;
+      const [hx, hy] = spot(this.hover);
+      x.strokeStyle = 'rgba(241,237,228,0.7)'; x.lineWidth = 1.6 * dpr;
       x.beginPath(); x.arc(hx, hy, 12 * dpr, 0, Math.PI * 2); x.stroke();
     }
-    // the player: an arrow the way she faces
+    // the player: an arrow the way they face
     x.save(); x.translate(px, py); x.rotate(Math.PI - this.g.player.facing); x.scale(1.25, 1.25);
     x.fillStyle = '#4aa8ff'; x.strokeStyle = '#fff'; x.lineWidth = 2 * dpr;
     x.beginPath(); x.moveTo(0, -11 * dpr); x.lineTo(8 * dpr, 9 * dpr); x.lineTo(0, 4 * dpr); x.lineTo(-8 * dpr, 9 * dpr); x.closePath(); x.fill(); x.stroke();
     x.restore();
-    // scale bar
-    const m = [20, 50, 100, 200, 500, 1000, 2000].find((d) => d * k / dpr > 70) || 2000;
-    const bl = m * k;
-    x.fillStyle = 'rgba(230,235,245,0.85)'; x.font = font(600, 10.5); x.textAlign = 'left'; x.textBaseline = 'bottom';
-    x.fillRect(16 * dpr, H - 16 * dpr, bl, 2 * dpr);
-    x.fillText(m >= 1000 ? m / 1000 + ' km' : m + ' m', 16 * dpr, H - 21 * dpr);
   }
-  // a station: white disc, its lines as coloured arcs around it
-  station(x, sx, sy, R, p, dpr) {
-    const n = p.lines.length;
-    x.lineWidth = 3.4 * dpr;
-    p.lines.forEach((l, i) => {
-      x.strokeStyle = l.color; x.beginPath();
-      x.arc(sx, sy, R, -Math.PI / 2 + (i / n) * Math.PI * 2, -Math.PI / 2 + ((i + 1) / n) * Math.PI * 2);
-      x.stroke();
-    });
-    x.fillStyle = '#f4f6fa'; x.beginPath(); x.arc(sx, sy, R - 1.6 * dpr, 0, Math.PI * 2); x.fill();
-    const k = (R * 1.2) / 24 / 1;
-    x.save(); x.translate(sx - 12 * k, sy - 12 * k); x.scale(k, k);
-    x.lineWidth = 2.2; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#10131c'; x.stroke(iconPath(p.layer === 'metro' ? 'metro' : 'train'));
-    x.restore();
+  // how big a stop is drawn (css pixels), by its kind and the zoom
+  stopSize(p, z) {
+    const u = Math.min(1, Math.max(0, (z - 0.25) / 1.1)), many = p.lines && p.lines.length > 1 ? 1 : 0;
+    return p.layer === 'station' ? 4.2 + 2.8 * u + many : p.layer === 'metro' ? 3 + 2.8 * u + many : p.layer === 'tram' ? 2.6 + 1.6 * u : 2.4 + 1.2 * u;
+  }
+  // the way on foot to the other part of an interchange
+  link(x, p, sx, sy, R, at, z, w, turn) {
+    for (const h of p.more || []) {
+      const [ax, ay] = this.lines.mid(h, at, z, w, turn), r = R * 0.72; x.lineCap = 'round';
+      for (const [col, q] of [['rgba(16,15,12,0.92)', r * 0.7 + 2.4 * w], ['#f1ede4', r * 0.7]]) { x.strokeStyle = col; x.lineWidth = q; x.beginPath(); x.moveTo(sx, sy); x.lineTo(ax, ay); x.stroke(); }
+      this.stop(x, ax, ay, r, { hooks: h }, w);
+    }
+  }
+  // a stop: a light disc in the colour of its line, a dark ring where lines meet
+  stop(x, sx, sy, R, p, dpr) {
+    const one = p.lines ? (p.lines.length === 1 ? p.lines[0].color : null) : this.lines.list[p.hooks[0][0]].color, w = Math.max(1.4 * dpr, R * 0.34);
+    x.beginPath(); x.arc(sx, sy, R + w * 0.5 + 1 * dpr, 0, 7); x.fillStyle = 'rgba(16,15,12,0.92)'; x.fill();
+    x.beginPath(); x.arc(sx, sy, R, 0, 7); x.fillStyle = '#f1ede4'; x.fill(); x.lineWidth = w; x.strokeStyle = one || '#16150f'; x.stroke();
+    if (!one) { x.beginPath(); x.arc(sx, sy, R + w * 0.75, 0, 7); x.lineWidth = w * 0.5; x.strokeStyle = '#f1ede4'; x.stroke(); }
   }
   // the stairs down to an underground station: small marks in the line's colour
   stairs(x, p, at, s) {

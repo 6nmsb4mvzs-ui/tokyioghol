@@ -3,8 +3,7 @@
 // effects to the movement code, and keeps the shop counters' stock. The perception layers
 // (gfx/perception.js, audio/perception.js) read the stack's output directly.
 //
-// Nothing of this is saved: the bag's contents and any effect are gone after a reload, which
-// starts sober with the usual stash (as the drinks and food in the bag do).
+// The bag's contents and what is still at work are kept over a restart (keep.js).
 import { EffectStack, PARAMS } from './effects.js';
 import { SUB, SOLD } from './defs.js';
 

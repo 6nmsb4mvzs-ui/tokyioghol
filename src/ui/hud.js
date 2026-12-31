@@ -164,8 +164,9 @@ export class HUD {
   }
   buildLayers() {
     const M = this.map, el = $('map-layers');
-    el.innerHTML = LAYERS.map((l) => `<label class="ly${M.layerOn[l.id] ? ' on' : ''}" data-id="${l.id}" style="--c:${l.col}"><i></i>${l.name}</label>`).join('');
-    for (const row of el.children) row.onclick = (e) => { e.preventDefault(); const on = !M.layerOn[row.dataset.id]; M.setLayer(row.dataset.id, on); row.classList.toggle('on', on); };
+    // the lines first, then one's own, then the places
+    el.innerHTML = [0, 1, 2].map((s) => '<div>' + LAYERS.filter((l) => l.set === s).map((l) => `<label class="ly${M.layerOn[l.id] ? ' on' : ''}" data-id="${l.id}" style="--c:${l.col}"><i></i>${l.name}</label>`).join('') + '</div>').join('');
+    for (const row of el.querySelectorAll('.ly')) row.onclick = (e) => { e.preventDefault(); const on = !M.layerOn[row.dataset.id]; M.setLayer(row.dataset.id, on); row.classList.toggle('on', on); };
   }
   pickPlace(p, centre) {
     const M = this.map;

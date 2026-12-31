@@ -56,6 +56,7 @@ import { ParkLife } from './world/park/events.js';
 import { ChessTable } from './chess/table.js';
 import { Street } from './world/street.js';
 import { Substances } from './subs/system.js';
+import { Keep } from './subs/keep.js';
 import { Perception } from './gfx/perception.js';
 import { smoothstep } from './core/rng.js';
 
@@ -190,6 +191,7 @@ class Game {
     this.player.people = this.people;
     // the drugs taken from the bag: the effect stack and its blended parameters
     this.subs = new Substances(this);
+    this.keep = new Keep(this);
     // the story, the phone it comes over, and the screen one starts from
     this.story = new Story(this); this.talk = new StreetTalk(this);
     this.phone = this.story.phone = new Phone(this);
@@ -205,7 +207,7 @@ class Game {
     this.envKey = null;
     // restore the last session
     const st = this.loadJSON('tokyo.state', null);
-    this.cycles.prepare(st && st.bikes);
+    this.cycles.prepare(st && st.bikes); this.keep.read();
     this.player.safeSpot = (x, z) => this.safeSpot(x, z);
     // saved inside a venue: back in the same room (checked against the venue's box)
     const sv = st && st.venue !== null && st.venue !== undefined ? this.interiors.resolve(st.venue) : null;
@@ -328,6 +330,7 @@ class Game {
   }
   saveState() {
     if (!this.player || !this.started) return;
+    this.keep.write();
     // (somebody below comes back at the head of the nearest stair)
     const at = this.story && this.story.standing(), up = !at && this.metro && this.metro.under ? this.metro.out(this.player.pos) : null, p = at || up || this.player.pos, I = this.interiors;
     // inside a venue the height and the venue are kept too (a room on an upper floor)
