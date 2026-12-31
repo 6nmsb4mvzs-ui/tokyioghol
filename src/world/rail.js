@@ -81,6 +81,13 @@ export function buildRailStatic(city, ctx) {
       const a = Q(0, o0), b = Q(1, o0), c = Q(1, o1), d = Q(0, o1);
       mb.quad(a[0], DECK_Y, a[1], d[0], DECK_Y, d[1], c[0], DECK_Y, c[1], b[0], DECK_Y, b[1], 0, 0, 1, len / 4);
     }
+    // between the beds: the covered channel of the cables (else one looks through the deck into the shops below)
+    {
+      const y = DECK_Y + 0.1, a = Q(0, -0.41), b = Q(1, -0.41), c = Q(1, 0.41), d = Q(0, 0.41);
+      mb.hex('#a8a49a').quad(a[0], y, a[1], d[0], y, d[1], c[0], y, c[1], b[0], y, b[1], 0, r.s0 / 1.2, 0.7, r.s0 / 1.2 + len / 1.2);
+      mb.hex('#8a867e').quad(b[0], DECK_Y - 0.03, b[1], a[0], DECK_Y - 0.03, a[1], a[0], y, a[1], b[0], y, b[1], 0, 0, len / 4, 0.03);
+      mb.quad(d[0], DECK_Y - 0.03, d[1], c[0], DECK_Y - 0.03, c[1], c[0], y, c[1], d[0], y, d[1], 0, 0, len / 4, 0.03);
+    }
     mb.mat(L.RAIL_TRACK).white();
     for (const tc of [-TRACK_OFF, TRACK_OFF]) {
       const a = Q(0, tc - 2), b = Q(1, tc - 2), c = Q(1, tc + 2), d = Q(0, tc + 2);

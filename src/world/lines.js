@@ -146,7 +146,11 @@ function viaduct(city, ctx, l, stations) {
     for (const tc of [-TO, TO]) {
       if (transit) {
         // guideway: raised running slab with guide walls either side
-        mb.mat(L.CONCRETE).hex('#c8c4bc');
+        // (the deck itself runs through under it, else there are slits beside the guide walls)
+        mb.mat(L.CONCRETE).hex('#8f8b83');
+        quadUp(off(i, tc - 2), off(i + 1, tc - 2), off(i + 1, tc + 2), off(i, tc + 2), DECK - 0.005, 0, l.s[i] / 4, 1, l.s[i + 1] / 4);
+        vface(i, tc - 1.5, DECK - 0.005, DECK + 0.12, -1); vface(i, tc + 1.5, DECK - 0.005, DECK + 0.12, 1);
+        mb.hex('#c8c4bc');
         quadUp(off(i, tc - 1.5), off(i + 1, tc - 1.5), off(i + 1, tc + 1.5), off(i, tc + 1.5), DECK + 0.12, 0, l.s[i] / 4, 0.75, l.s[i + 1] / 4);
         for (const g of [-1.75, 1.75]) {
           mb.hex('#d6d2ca');
