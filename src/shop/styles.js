@@ -7,7 +7,7 @@ export const HAIR0 = { cut: 'wolf', dye: 'plain', cols: ['#6b2f1c'] };
 const CUT = {
   short: {
     buzz: ['Buzz cut', 'One length, 3 mm all over', 22, 20], crew: ['Crew cut', 'Short on top, faded sides', 28, 25], french: ['French crop', 'Blunt short fringe, mid fade', 34, 30], texture: ['Textured crop', 'Loose fringe, low taper fade', 38, 35], crop: ['Soft crop', 'Short and a little messy', 32, 30], spiky: ['Short spikes', 'Lifted with wax', 34, 30],
-    twoblock: ['Two block', 'Long on top, short underneath', 40, 40], comma: ['Comma hair', 'Parted, the fringe curls in', 44, 45], quiff: ['Quiff', 'Brushed up at the front', 42, 40], pompadour: ['Pompadour', 'High front, combed back', 48, 50], slick: ['Slick back', 'Combed back, wet look', 40, 35], bowl: ['Bowl cut', 'One straight line all round', 38, 35],
+    twoblock: ['Two block', 'Long on top, short underneath', 40, 40], comma: ['Comma hair', 'Parted, the fringe curls in', 44, 45], quiff: ['Quiff', 'Brushed up at the front', 42, 40], pompadour: ['Pompadour', 'High front, combed back', 48, 50], slick: ['Slick back', 'Combed back, wet look', 40, 35],
     curlytop: ['Curly top', 'Small curls, faded sides', 62, 70], hightop: ['High top', 'Flat top, sharp fade', 58, 60], afro: ['Afro', 'Picked out and round', 46, 45], bald: null,
   },
   medium: {

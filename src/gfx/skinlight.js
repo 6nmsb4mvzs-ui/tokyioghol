@@ -23,6 +23,12 @@ export function hairLight(s, k) {
   return s.replace('#include <lights_physical_pars_fragment>', `vec3 hairT = vec3(0.0, 1.0, 0.0), hairC = vec3(0.0);
   // from the crown downwards along the head
   vec3 strandDir(vec3 n) { vec3 d = -viewMatrix[1].xyz; d -= n * dot(d, n); return d / max(0.12, length(d)); }
+  // the way a lock really runs: along its picture, from the root to the tip (p: place in the view, u: place in the picture)
+  vec3 strandWay(vec3 n, vec3 p, vec2 u) {
+    vec3 px = dFdx(p), py = dFdy(p), d = strandDir(n); vec2 ux = dFdx(u), uy = dFdy(u); float k = ux.x * uy.y - uy.x * ux.y;
+    vec3 t = (py * ux.x - px * uy.x) * sign(k); t -= n * dot(t, n); float l = length(t);
+    return l > 1e-9 ? normalize(mix(d, t / l, 0.72) + d * 0.02) : d;
+  }
 ` + C.replace(SP, `if (${k} > 0.5) {
     vec3 hH = normalize(directLight.direction + geometryViewDir), n1 = geometryNormal;
     float hu = vMapUv.x * 460.0, hn = (fract(sin(floor(hu) * 12.99) * 437.58) - 0.5) * clamp(1.3 - 1.6 * fwidth(hu), 0.0, 1.0);

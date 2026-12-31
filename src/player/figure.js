@@ -100,7 +100,7 @@ const EYE_MAP = `#ifdef USE_MAP
     eyeP = vec2(vMapUv.x - 0.1, 0.9 - vMapUv.y) * 210.0; vec3 eV = normalize(vViewPosition); float er = length(eyeP);
     vec2 eO = -vec2(dot(eV, eyeT), dot(eV, eyeB)) / max(0.45, dot(eV, normalize(vNormal))) * 1.5 * (1.0 - smoothstep(2.0, 6.2, er)), eQ = eyeP + eO; eQ *= mix(uPupil, 1.0, smoothstep(0.5, 5.6, length(eQ)));
     diffuseColor = vec4(diffuse, opacity) * textureGrad(map, vec2(0.1 + eQ.x / 210.0, 0.9 - eQ.y / 210.0), eDx, eDy);
-    vec2 eF = eyeP + uEye.xy; float eC = 1.0 - min(1.0, eF.x * eF.x / 160.0), eM = uEye.w + (uEye.z - uEye.w) * 0.25;
+    vec2 eF = eyeP + uEye.xy; float eC = 1.0 - min(1.0, eF.x * eF.x / 250.0), eM = uEye.w + (uEye.z - uEye.w) * 0.25;
     eyeUp = mix(eM, uEye.z, eC) - eF.y; eyeLow = eF.y - mix(eM, uEye.w, eC);
     diffuseColor.rgb *= mix(vec3(0.34, 0.29, 0.28), vec3(1.0), smoothstep(-0.6, 3.6, eyeUp)) * mix(vec3(0.72, 0.62, 0.6), vec3(1.0), smoothstep(-0.2, 1.6, eyeLow));
   }
@@ -166,7 +166,7 @@ const HAIR_PARS = /* glsl */`uniform vec3 uHair[3];
 #endif`;
 // one picture of strands for everybody
 let strands = null;
-const strandPic = () => strands || (strands = paint({ t: 'hair', S: 1024 }, 2).then((r) => tex(r.data, r.S, false)));
+const strandPic = () => strands || (strands = paint({ t: 'hair', S: 2048 }, 2).then((r) => tex(r.data, r.S, false)));
 const prints = new Map(), printOf = (n) => { let t = prints.get(n); if (!t) { t = new THREE.CanvasTexture(paintPrint(n, 1024)); t.flipY = false; t.anisotropy = 4; prints.set(n, t); if (prints.size > 4) { const k = prints.keys().next().value; prints.get(k).dispose(); prints.delete(k); } } return t; };
 const rgb = (c, v) => { const h = new THREE.Color(c).getHex(); return v.set((h >> 16) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255); };
 export const hairUniforms = () => ({ uHair: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uRing: { value: new THREE.Vector4() }, uTips: { value: new THREE.Vector4(9, 0, 9, 0) }, uRoot: { value: new THREE.Vector4() }, uPrint: { value: FLAT } });
@@ -180,7 +180,7 @@ export function hairMaterial(soft, U, dyed) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform vec4 uAirIn;\n#ifdef DYED\n attribute vec4 dye; attribute float rope; varying vec4 vDye; varying vec3 vRest; varying float vRope;\n#endif\n' + BLOW).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef DYED\n vDye = dye; vRest = position; vRope = rope;\n#endif').replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_COLOR\n transformed += hairBlow(color.b, normalize(objectNormal), uAirIn.xyz, uAirIn.w);\n#endif');
     s.fragmentShader = hairLight(s.fragmentShader, '1.0').replace('#include <common>', '#include <common>\n' + HAIR_PARS).replace('#include <map_fragment>', HAIR_MAP)
       .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.a *= min(1.0, vColor.g * 3.5); diffuseColor.rgb *= vColor.r;')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); { vec3 hv = normalize(vViewPosition); normal = normalize(normal + hv * max(0.0, 0.3 - dot(normal, hv))); } hairT = strandDir(normal);\n#ifdef DYED\n normal = normalize(normal + hairT * hTilt);\n#endif\n hairC = diffuseColor.rgb;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); { vec3 hv = normalize(vViewPosition); normal = normalize(normal + hv * max(0.0, 0.3 - dot(normal, hv))); } hairT = strandWay(normal, -vViewPosition, vMapUv);\n#ifdef DYED\n normal = normalize(normal + hairT * hTilt);\n#endif\n hairC = diffuseColor.rgb;')
       .replace('#include <emissivemap_fragment>', NIGHT_EDGE);
   };
   m.customProgramCacheKey = () => (dyed ? 'hair2' : 'hair');
@@ -219,7 +219,7 @@ export class Figure {
   // the face with the shade of this person's hair on the scalp
   paintOf(f) {
     const [cut, c] = this.o.hair, C = cutOf(cut) || {}, scalp = f.scalp ?? (typeof c === 'string' && cut !== 'buzz' && cut !== 'recede' ? c.replace('#', '') : '');
-    return { ...f, scalp: scalp && C.strip ? '2b1e1a' : scalp, ...(C.skin ? { scalpFade: C.skin } : null), ...(C.bare || C.strip ? { scalpK: C.strip ? 0.42 : 0.3 } : null) };
+    return { ...f, pierce: this.q === 1 ? [] : f.pierce, scalp: scalp && C.strip ? '2b1e1a' : scalp, ...(C.skin ? { scalpFade: C.skin } : null), ...(C.bare || C.strip ? { scalpK: C.strip ? 0.42 : 0.3 } : null) };
   }
   hairPic() {
     this.hairCols(); return strandPic().then((T) => { for (const m of [this.mats.hair, this.mats.soft]) { m.map = m.emissiveMap = T; m.needsUpdate = true; } });
@@ -245,7 +245,7 @@ export class Figure {
   putHair() {
     const { sex } = this.o, q = this.q, up = this.hoodUp, flat = !!this.wear.hat || up, dyed = !!this.o.dyed; if (!this.hairM || this.hairFlat !== flat) { const K = this.hairs, k0 = this.o.hair[0] + (flat ? '|f' : ''); this.hairFlat = flat; useFace(this.o.face); useYoung(this.o.face.child); this.hairM = (K && K.get(k0)) || buildHair(this.o.hair[0], sex, q, flat, dyed && this.dyed); if (K) K.set(k0, this.hairM); useFace(null); useYoung(0); } this.hairM.cut = this.o.hair[0]; this.hairM.dye = this.o.dye;
     const g = geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0); if (dyed) { g.setAttribute('dye', new THREE.BufferAttribute(dyeOf(this.hairM, this.o.dye), 4)); g.setAttribute('rope', new THREE.BufferAttribute(ropeOf(this.hairM), 1)); }
-    const M = this.add(g, this.mats.hair, 'head'), skin = this.hairM.skinIdx || 0; M.userData.hair = true; if (dyed && !up && !this.wear.hat && skin && skin < g.index.count) { M.onBeforeShadow = () => g.setDrawRange(skin, Infinity); M.onAfterShadow = () => g.setDrawRange(0, Infinity); } else if (dyed && skin >= g.index.count) M.castShadow = false;
+    const M = this.add(g, this.mats.hair, 'head'), skin = this.hairM.skinIdx || 0; M.userData.hair = true; if (!up && !this.wear.hat && skin && skin < g.index.count) { M.onBeforeShadow = () => g.setDrawRange(skin, Infinity); M.onAfterShadow = () => g.setDrawRange(0, Infinity); } else if (!up && !this.wear.hat && skin >= g.index.count) M.castShadow = false;
      if (q === 1) { const m = this.add(g, this.mats.soft, 'head'); m.castShadow = false; m.renderOrder = 1; m.userData.hair = true; }
   }
   job(j) { this.jobs++; return paint(j, 2).finally(() => { this.jobs--; }); }
@@ -275,6 +275,8 @@ export class Figure {
     const chb = L.findIndex((l) => l.c.id === 'chbelt'); if (chb >= 0) { L.splice(chb, 1); put('belt', { ...env }); }
     for (const s of SLOTS) if (ON[s] === 1) put(s, env);
     { const t = L.find((l) => l.slot === 'neck' && l.c.kind !== 'jewel'); put('pend', { body: env.body, top: env.top, tie: t && t.c.id !== 'webcol' && t.m }); }
+    // what is always in this face: real metal (what one can buy goes into the slot `face`)
+    if (q === 1 && !this.o.face.child) { const P = this.o.face.pierce || [], w = this.wear.face, own = w ? ['septum', 'lip', 'nose'].filter((k) => (w.f || '').includes(k)) : [], f = P.filter((k) => !own.some((o) => k.startsWith(o))); if (f.length) { const it = { id: 'pins', sh: 'pierce', c: ['c4c6cc'], f: 'pins ' + f.map((k) => 'p-' + k).join(' ') }; L.push({ slot: 'pins', it, c: CUTS.pierce, tier: 0, m: buildCut('pierce', sex, q, geoFlags('pierce', it.f, null), env) }); } }
     let hide = 0, lift = 0;
     for (const l of L) { hide |= l.m.hide; lift = Math.max(lift, l.m.lift); }
     this.lift = lift;
@@ -295,7 +297,7 @@ export class Figure {
       if (l.slot === 'top') for (const d of L) if (d.tier > l.tier) mask |= d.m.over;
       if (up && l === hooded) mask |= bit('extra');
       if (l.slot === 'top' && l !== hooded && over && (l.c.col === 'hood')) mask |= bit('extra');
-      const mat = this.matOf(l.it, jobs), head = ['hat', 'glasses', 'ear', 'face'].includes(l.slot) || (l.slot === 'neck' && (l.c.kind === 'jewel' ? l.c.id !== 'bolo' : l.c.id !== 'tie' && l.c.id !== 'scarf'));
+      const mat = this.matOf(l.it, jobs), head = ['hat', 'glasses', 'ear', 'face', 'pins'].includes(l.slot) || (l.slot === 'neck' && (l.c.kind === 'jewel' ? l.c.id !== 'bolo' : l.c.id !== 'tie' && l.c.id !== 'scarf'));
       this.add(geometry(l.m, mask, -1, (l.slot === 'bottom' && long) || (l.slot === 'top' && over), l.slot === 'top' && l.c.kind !== 'dress' && coat ? Math.max(1.1, coat.c.hem + 0.08) : 0, nape), mat, head ? 'head' : l.slot);
       if (up && l === hooded) this.add(geometry(buildHoodUp(sex, q)), mat, 'head');
     }
@@ -315,7 +317,7 @@ export class Figure {
         if (r.nrm) m.normalMap = tex(r.nrm, r.S, false);
         m.roughness = 0.95 - 0.6 * r.gloss; m.metalness = r.metal ? 1 : 0; m.needsUpdate = true;
       }) };
-      if (this.pics.size > 24) for (const [k, v] of this.pics) { if (Object.values(this.wear).some((w) => w && w.id === k)) continue; for (const t of [v.m.map, v.m.normalMap]) if (t && t !== GREY && t !== FLAT) t.dispose(); v.m.dispose(); this.pics.delete(k); break; }
+      if (this.pics.size > 24) for (const [k, v] of this.pics) { if (k === 'pins' || Object.values(this.wear).some((w) => w && w.id === k)) continue; for (const t of [v.m.map, v.m.normalMap]) if (t && t !== GREY && t !== FLAT) t.dispose(); v.m.dispose(); this.pics.delete(k); break; }
     } else this.pics.delete(it.id);
     this.pics.set(it.id, e); jobs.push(e.p);
     return e.m;

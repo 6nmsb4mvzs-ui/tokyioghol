@@ -34,7 +34,7 @@ function buildFace(i) {
 }
 // j: { kind: 'body' | 'cut' | 'hood' | 'hair' | 'prop' | 'face', id, flags, q: 1 close by }
 export function crowdMesh(j) {
-  const q = j.q ? 1 : 0, build = (sex) => (j.kind === 'body' ? buildBody(sex, q, (u, v) => [u, v], null, 0) : j.kind === 'cut' ? buildCut(j.id, sex, q, j.flags || '') : j.kind === 'hood' ? buildHoodUp(sex, q) : j.kind === 'hair' ? buildHair(j.id, sex, q ? 0.5 : 0, j.flags === 'hat' || j.flags === 'hood') : j.kind === 'face' ? buildFace(j.id) : buildProp(j.id, sex));
+  const q = j.q ? 1 : 0, build = (sex) => (j.kind === 'body' ? buildBody(sex, q, (u, v) => [u, v], null, 0) : j.kind === 'cut' ? buildCut(j.id, sex, q, j.flags || '') : j.kind === 'hood' ? buildHoodUp(sex, q) : j.kind === 'hair' ? buildHair(j.id, sex, q ? 0.75 : 0, j.flags === 'hat' || j.flags === 'hood') : j.kind === 'face' ? buildFace(j.id) : buildProp(j.id, sex));
   const only = j.sex !== undefined ? j.sex : j.kind === 'cut' ? CUTS[j.id].sex : j.kind === 'hair' ? HAIR[j.id].sex : j.kind === 'face' ? FACES[j.id].sex : 2;
   const a = build(only === 1 ? 1 : 0), b = only === 2 ? build(1) : a;
   if (b.n !== a.n || b.idx.length !== a.idx.length) throw new Error('two builds of ' + j.kind + ' ' + j.id + ' differ');

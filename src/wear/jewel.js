@@ -295,6 +295,24 @@ function buildEar(M, sex, q, f, G) {
 }
 function buildPierce(M, sex, q, f) {
   const F = FEAT[sex], w = [['head', 1]], t = has(f, 'thick') ? 0.0011 : 0.0007, find = (x, y) => { let lo = 0, hi = 1; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (headPoint(sex, m, y)[0] < x) lo = m; else hi = m; } return headPoint(sex, lo, y); }, n = q ? 14 : 6, nc = q ? 5 : 3;
+  // the piercings somebody always has (figure.js): real pins in the skin. at(x, y): the place on this very
+  // face and which way is out of it; brows and bridge count from the eyes, the lips from the mouth (metres)
+  if (has(f, 'pins')) {
+    const on = (x, y) => { const g = x < 0 ? -1 : 1, P = (a, b) => { const e = find(Math.abs(a), b); return [e[0] * g, e[1], e[2]]; }, p = P(x, y), e = 0.0022; let n = norm(cross(sub(P(x + e * g, y), p), sub(P(x, y + e), p))); if (n[2] < 0) n = scl(n, -1); return { p, n }; };
+    const stud = (x, y, r = 0.00125) => { const { p, n: o } = on(x, y); ball(M, add(p, scl(o, r * 0.55)), r, w, MET, 6, 9); }, E = F.eye, L = F.mouth;
+    // a bent pin that goes in and comes out again: a ball or a point on each end
+    const pin = (x0, y0, x1, y1, sharp) => { const a = on(x0, y0), b = on(x1, y1); for (const [e, o] of [[a, b], [b, a]]) { const d = norm(sub(e.p, o.p)), c = add(e.p, scl(e.n, 0.0009)), t = norm(add(scl(d, 0.85), scl(e.n, 0.55))); rod(M, add(c, scl(d, -0.0012)), add(c, scl(t, 0.0012)), 0.0006, 0.0006, w); if (sharp) cone(M, add(c, scl(t, 0.0009)), t, 0.0046, 0.0011, w, 7); else ball(M, add(c, scl(t, 0.0016)), 0.0014, w, MET, 6, 9); } };
+    if (has(f, 'p-nose')) stud(sex ? 0.0118 : 0.0131, F.tip - 0.0012, 0.0011);
+    if (has(f, 'p-brow')) pin(0.0405, E + 0.0158, 0.0425, E + 0.0096);
+    if (has(f, 'p-spikes')) for (const g of [-1, 1]) for (const k of [0, 1]) pin(g * (0.0395 - 0.005 * k), E + 0.0166, g * (0.0425 - 0.005 * k), E + 0.0106, 1);
+    if (has(f, 'p-bridge')) for (const g of [-1, 1]) stud(g * 0.0078, E + 0.0015, 0.0014);
+    if (has(f, 'p-lip')) for (const g of [-1, 1]) stud(g * 0.0102, L - 0.0125, 0.0013);
+    if (has(f, 'p-side')) stud(-0.0112, L - 0.012, 0.0013);
+    if (has(f, 'p-lip1')) stud(0, L - 0.0142, 0.0014);
+    if (has(f, 'p-ring')) { const { p } = on(0.0105, L - 0.0075); torus(M, add(p, [0.0004, -0.0006, 0.0006]), norm([1, 0, 0.35]), [0, 1, 0], 0.0044, 0.00075, w, n, nc); }
+    if (has(f, 'p-septum')) { const b = headPoint(sex, 0, F.base + 0.0015), R = 0.0043; torus(M, [0, F.base + 0.0004, Math.max(b[2], headPoint(sex, 0, F.base - 0.0035)[2]) + 0.0034], norm([0, 0.3, 1]), [0, 1, 0], R, 0.0009, w, n, nc, MET, Math.PI * 0.42, Math.PI * 1.58); }
+    return;
+  }
   if (has(f, 'septum')) { const b = headPoint(sex, 0, F.base + 0.0015), R = 0.0046, c = [0, F.base - 0.0022, Math.max(b[2], headPoint(sex, 0, F.base - 0.0045)[2]) + 0.0018]; const open = has(f, 'ball') ? 0.55 : 0; torus(M, c, [1, 0, 0], norm([0, 1, -0.25]), R, 0.0009, w, n, nc, MET, open ? -Math.PI / 2 + open : 0, open ? 1.5 * Math.PI - open : TAU); if (open && q) for (const s of [-1, 1]) ball(M, add(c, [s * R * Math.sin(open), -R * Math.cos(open), 0.0011]), 0.0016, w, MET, 5, 7); return; }
   if (has(f, 'lip')) { const p = find(0.0085, F.mouth - 0.0095); torus(M, add(p, [0.0006, 0.0012, 0.0006]), norm([0.35, 0, 1]), [0, 1, 0], 0.0042, 0.0009, w, n, nc); return; }
   const p = find(sex ? 0.0118 : 0.0132, F.tip - 0.0025); torus(M, add(p, [0.0002, -0.0022, 0.0004]), norm([0.75, 0, 0.7]), [0, 1, 0], 0.0037, t, w, n, nc);

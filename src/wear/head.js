@@ -74,6 +74,24 @@ function midface(P, want) {
   // the inside of the cheeks keeps off the skin
   for (const i of D.lining) if (R[i * 3 + 2] > 55) { P[i * 3 + 2] -= 0.35 + k * 0.1; P[i * 3] -= 0.4 * sstep(8, 20, R[i * 3]); }
 }
+// The stored faces have a groove round the lower half of the eye, which gets deeper with large eyes: the
+// skin between the lid and the cheek is drawn smooth. Tired and old faces keep some of it
+// The skin between the brows steps back to the bridge of the nose where the brows sit low: a slope there, no edge
+let UNDER = null, ROOT = null;
+function under(P, S) {
+  if (!UNDER) {
+    const R = D.ref, T = D.tri[2], K = D.kind[2], no = new Set(), N = new Map(), W = [], G = [];
+    for (let t = 0; t < K.length; t++) { const v = [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]]; if (K[t]) { v.forEach((i) => no.add(i)); continue; } for (let k = 0; k < 3; k++) { const i = v[k], y = R[i * 3 + 1], x = R[i * 3]; if (R[i * 3 + 2] < 20 || x > 66 || y > 58 || y < -14) continue; if (!N.has(i)) N.set(i, new Set()); N.get(i).add(v[(k + 1) % 3]).add(v[(k + 2) % 3]); } }
+    for (const [i, L] of N) { if (no.has(i)) continue; const x = R[i * 3] - 30.3, y = R[i * 3 + 1] - 19, e = hypot(x / 13.5, y / 6.5), w = sstep(1.02, 1.5, e) * sstep(3.6, 2, hypot(x / 13.5, y / 11)) * sstep(9, 1, y) * sstep(-19, -12, x); if (w > 0.01 && R[i * 3] >= 8 && R[i * 3 + 1] <= 32) W.push([i, w, [...L]]);
+      const g = sstep(1, 0.45, hypot(R[i * 3] / 19, (R[i * 3 + 1] - 35) / 17)); if (g > 0.01) G.push([i, g, [...L], R[i * 3] < 0.1]); }
+    UNDER = W; ROOT = G;
+  }
+  const ease = (Z, q, times) => {
+    const o = new Float32Array(Z.length * 3);
+    for (let n = 0; n < times; n++) { Z.forEach(([i, w, L, mid], j) => { for (let k = 0; k < 3; k++) { let m = 0; for (const l of L) m += P[l * 3 + k]; o[j * 3 + k] = P[i * 3 + k] + (mid && !k ? 0 : (m / L.length - P[i * 3 + k]) * w * q); } }); Z.forEach(([i], j) => { for (let k = 0; k < 3; k++) P[i * 3 + k] = o[j * 3 + k]; }); }
+  };
+  ease(UNDER, 0.6 * (1 - 0.6 * min(1, S.old || 0)), 7); ease(ROOT, 0.6 * (1 - 0.3 * min(1, S.old || 0)), 12);
+}
 export function headOf(f) {
   let H = MADE.get(f); if (H) return H;
   data();
@@ -103,7 +121,11 @@ export function headOf(f) {
   // the edge of the upper teeth shows as soon as the lips part, the tongue lies low behind the lower ones
   for (const P of [A, B]) { for (const i of D.tup) P[i * 3 + 1] -= 3; for (const i of D.tng) { P[i * 3 + 1] -= 2 + (D.ref[i * 3 + 1] + 63) * 0.36; P[i * 3 + 2] -= 2; } }
   const ball = [A, B].map((P) => { const c = D.nv * 3, C = [P[c], P[c + 1], P[c + 2]], d = [P[c + 3] - C[0], P[c + 4] - C[1], P[c + 5] - C[2]], r = hypot(...d); return { C, r, d: d.map((v) => v / r) }; });
-  H = { f, A, B, ball, W, as, tab: null, soft: null }; H.tab = radii(A); MADE.set(f, H); return H;
+  H = { f, A, B, ball, W, as, tab: null, soft: null };
+  under(A, S); under(B, S);
+  // the gaze rests on the lower lid: it touches the coloured part and shows no white under it
+  { const l = lidRims()[1] * 3 + 1; [A, B].forEach((P, i) => { const b = ball[i], at0 = Math.asin(b.d[1]), low = Math.asin(max(-0.9, min(0.9, (P[l] - b.C[1]) / b.r))), a = min(at0, low + 5.5 / b.r), q = Math.cos(a) / Math.cos(at0); if (a < at0) b.d = [b.d[0] * q, Math.sin(a), b.d[2] * q]; }); }
+  H.tab = radii(A); MADE.set(f, H); return H;
 }
 
 // ---------------------------------------------------------------- the skull as a map
@@ -307,7 +329,7 @@ export function buildHead(M, sex, d, uv, Z, morphs, neckUV) {
     if (d === 2) {
       sheet(D.teethL, 0, (k, x, y) => ({ n: [s * x * 0.022, 0.1, 0.9], uv: uv(...tile('teeth', 0.5 + s * x / 74, clamp01((y + 62) / 11))), ao: lerp(0.6, 0.12, sstep(5, 18, x)) }), 0.0014);
       sheet(D.tongue, 0, (k, x, y, z) => ({ uv: uv(...tile('tongue', 0.5 + s * x / 40, 0.5)), ao: lerp(0.16, 0.5, sstep(34, 70, z)) }));
-      sheet(D.lash, 1, (k, x, y, z) => { const c = D.nv * 3, dx = x - R[c], dy = y - R[c + 1], dz = z - R[c + 2], up = y > 19.2 + (x > 40 ? (x - 40) * -0.4 : 0), l = clamp01((hypot(dx, dy, dz) - D.lr[0]) / (D.lr[1] - D.lr[0])); return { n: [s * dx * 0.03, 0.3, 0.9], uv: uv(...tile(up ? 'lash' : 'lash2', clamp01((x - 17) / 28), 1 - l)), ao: 1 }; });
+      sheet(D.lash, 1, (k, x, y, z) => { const c = D.nv * 3, dx = x - R[c], dy = y - R[c + 1], dz = z - R[c + 2], up = y > 19.2 + (x > 40 ? (x - 40) * -0.4 : 0), l = clamp01((hypot(dx, dy, dz) - D.lr[0]) / (D.lr[1] - D.lr[0])), L = (H.f && H.f.lash) ?? 0.45, o = clamp01((x - 24) / 18), q = at(k); q[1] += (up ? l * l * (1.4 + 1.7 * L) + l * 0.8 * L : -l * 1.1 * L) / 1000; q[0] += (s * l * (up ? o * 2.2 - 0.7 : o * 1.6 - 0.5) * (0.5 + L)) / 1000; return { p: q, n: [s * dx * 0.03, 0.3, 0.9], uv: uv(...tile(up ? 'lash' : 'lash2', clamp01((x - 17) / 28), 1 - l)), ao: 1 }; });
     }
   }
   // the plain head of somebody far away stops short of the trunk in front: a neck of its own goes under it

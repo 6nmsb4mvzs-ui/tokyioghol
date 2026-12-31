@@ -1,5 +1,34 @@
 # Tokyo Nights: development log
 
+## v0.56.0: hair and faces made anew
+
+Most haircuts ended in one even line round the head and looked like a bowl, with stiff strands of one width. All of them are built in another way now, and the
+faces go with them: messy layers, a fringe over the brow, strong brows, tired eyes, colour in cheeks and lips.
+
+**Hair** (`src/wear/hair.js`, `salon.js`)
+
+- Hair grows in clumps: two to four cards start side by side, narrow, and run together to one point. Length, width, bend and twist differ from clump to clump.
+- Three layers lie over each other: a dark one close to the skin, the cut itself, and loose pieces on top. Fine short hairs soften the hairline, single
+  strands stand off.
+- A cut is described by how long the hair is at the crown, sides, neck and brow, and by how uneven it may be. No cut ends in one straight line any more unless
+  it is a blunt one.
+- Combed-back cuts lie on the head instead of standing up. Tied hair has a loose fringe and pieces in front of the ears; the tail is seven strands that part.
+- Under hats and hoods the hair is pressed to the head and does not come through.
+- Three versions: the full one for the player and the people in scenes, one with about a fifth of the triangles for the ten people nearest to the player, and
+  the light one for everybody else.
+- The light on hair follows the strand.
+- Loose hair swings more than before, short cuts too.
+- The bowl cut is gone from the salon. Whoever wears it in a saved game keeps it.
+
+**Faces** (`src/wear/looks.js`, `head.js`, `face.js`, `jewel.js`, `src/story/cast.js`)
+
+- Slimmer jaws, wider cheekbones, thicker straighter brows, lids that hang a little, softer and smaller lips.
+- Painted skin: reddish shade under the eyes, flushed nose and cheeks, separate lashes, thin liner on some.
+- Piercings are modelled (studs, rings, bars) and follow the face when it moves. The youngest wear none except in the ears, and no make-up.
+- Older people stay older, and the 24 faces of the streets stay different from each other.
+- The scalp under short hair no longer throws a dark wedge in front of the ear.
+- The skin between the brows slopes to the nose; an edge there looked like a line that joined the brows.
+
 ## v0.55.0: adverts for the city's own shops
 
 The adverts were a few painted fantasy brands. Now 73 of the shops that really have branches in the city advertise, each with an advert of its own, and they
