@@ -18,7 +18,7 @@ const WORTH = [0, 1, 3, 3, 5, 9, 0], END = { stalemate: 'Stalemate', repetition:
 export class ChessBoard {
   constructor(game, T) {
     this.g = game; this.T = T; const el = (this.el = document.createElement('div')); el.id = 'chess';
-    el.innerHTML = '<div class="cw"><div class="cc"><div class="pl op"><b></b><span class="tk"></span></div><div class="bd"><div class="sq"></div><div class="pc"></div><div class="pr"></div></div><div class="pl me"><b>You</b><span class="tk"></span></div></div><div class="cs"><div class="ct"></div><div class="mv"></div><div class="bt"><button class="nw">New game</button><button class="rs">Resign</button><button class="lv">Leave</button></div></div></div>';
+    el.innerHTML = '<div class="cc"><div class="pl op"><b></b><span class="tk"></span></div><div class="bd"><div class="sq"></div><div class="pc"></div><div class="pr"></div></div><div class="pl me"><b>You</b><span class="tk"></span></div></div><div class="side"><div class="hd"><b></b><span class="dim"></span></div><div class="ls"></div><div class="ft"><button class="btn nw">New game</button><button class="btn rs">Resign</button><button class="btn lv">Leave</button></div></div>';
     document.body.appendChild(el); const q = (this.q = (s) => el.querySelector(s)); this.bd = q('.bd'); this.sq = q('.sq'); this.pc = q('.pc'); this.pr = q('.pr'); this.sel = -1; this.els = new Map(); this.flip = false;
     for (let i = 0; i < 64; i++) this.sq.appendChild(document.createElement('i')); q('.nw').onclick = () => T.again(); q('.rs').onclick = () => T.resign(); q('.lv').onclick = () => T.leave();
     this.bd.addEventListener('pointerdown', (e) => this.down(e)); this.bd.addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('pointermove', (e) => this.drag && this.move(e)); addEventListener('pointerup', (e) => this.drag && this.up(e));
@@ -57,7 +57,7 @@ export class ChessBoard {
   side() {
     const T = this.T, g = T.game, q = this.q, n = { 1: [0, 8, 2, 2, 2, 1, 1], [-1]: [0, 8, 2, 2, 2, 1, 1] }; for (const p of g.b) if (p) n[p > 0 ? 1 : -1][Math.abs(p)]--; let v = 0; for (const p of g.b) v += WORTH[Math.abs(p)] * Math.sign(p); v *= this.me;
     const took = (d) => [QUEEN, ROOK, BISHOP, KNIGHT, PAWN].map((k) => svg(k * -d).repeat(Math.max(0, n[-d][k]))).join(''); q('.me .tk').innerHTML = took(this.me) + (v > 0 ? `<em>+${v}</em>` : ''); q('.op .tk').innerHTML = took(-this.me) + (v < 0 ? `<em>+${-v}</em>` : '');
-    let o = ''; T.sans.forEach((s, i) => { if (i % 2 === 0) o += `<div><u>${i / 2 + 1}.</u>`; o += `<s${i === T.sans.length - 1 ? ' class="on"' : ''}>${s}</s>`; if (i % 2 || i === T.sans.length - 1) o += '</div>'; }); q('.mv').innerHTML = o;
-    const E = T.end; q('.ct').innerHTML = E ? `<b>${E.won === undefined ? 'Draw' : E.won ? 'You win' : 'You lose'}</b><span>${E.why === 'mate' ? 'Checkmate' : E.why === 'resign' ? 'You resigned' : END[E.why] || ''}</span>` : `<b>${T.turn === 'me' ? 'Your move' : T.name + ' is thinking'}</b>`; this.el.classList.toggle('over', !!E); q('.rs').disabled = !!E || T.sans.length < 2; q('.mv').scrollTop = 1e6;
+    let o = ''; T.sans.forEach((s, i) => { if (i % 2 === 0) o += `<div><u>${i / 2 + 1}.</u>`; o += `<s${i === T.sans.length - 1 ? ' class="on"' : ''}>${s}</s>`; if (i % 2 || i === T.sans.length - 1) o += '</div>'; }); q('.ls').innerHTML = o;
+    const E = T.end; q('.hd b').textContent = E ? (E.won === undefined ? 'Draw' : E.won ? 'You win' : 'You lose') : T.turn === 'me' ? 'Your move' : T.name + ' is thinking'; q('.hd span').textContent = E ? (E.why === 'mate' ? 'Checkmate' : E.why === 'resign' ? 'You resigned' : END[E.why] || '') : ''; this.el.classList.toggle('over', !!E); q('.rs').disabled = !!E || T.sans.length < 2; q('.ls').scrollTop = 1e6;
   }
 }

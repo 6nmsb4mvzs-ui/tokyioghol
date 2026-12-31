@@ -180,12 +180,12 @@ the game window uses its own separate profile.
 | Handbrake / horn / headlights / cruise control | Space / Q / L / C |
 | Bicycle, scooter: ride / brake / steer / bell or horn | W / S / A D / Q |
 | Map: search, layers, place details, travel, waypoint | M |
-| Show / hide the key hints | H |
+| Key hints: they show by themselves the first few times, this keeps them or puts them away | H |
 | Pause and settings | Esc |
 
-**The bag.** Tab opens a wheel with four pages: Items, Drugs, Misc and World. Click what you want. The
-buttons beside the wheel, Q / E or the scroll wheel turn the page, 1 – 9 pick directly, Tab or
-Esc closes it. *Misc* holds the skateboard and the three places of your backpack: food is eaten on
+**The bag.** Tab opens a wheel with four pages: Items, Drugs, Bag and World. Click what you want. The
+page names above the wheel, Q / E or the scroll wheel turn the page, 1 – 9 pick directly, Tab or
+Esc closes it. *Bag* holds the skateboard and the three places of your backpack: food is eaten on
 the spot, clothes are taken out and looked at.
 
 **The board.** Space does a trick that suits the spot: a slide or grind along a kerb, ledge, rail or

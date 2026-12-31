@@ -1652,7 +1652,7 @@ export class Traffic {
       if (t > 0.8 && V.doorWant) V.doorWant = 0;
       if (t > 1.1 && !q.s2) { q.s2 = true; this.sounds.push({ type: 'doorClose', x: V.x, z: V.z }); }
       if (t > 1.25 && !q.s3) { q.s3 = true; V.engine = !(V.dmg && V.dmg.e >= 1); this.sounds.push({ type: 'engineStart', x: V.x, z: V.z, S: V.S, dead: !V.engine }); }
-      if (t > 1.5) { this.seq = null; const S = V.S; this.g.hud.note(!V.engine ? 'It won\'t start' : S.full + ' · ' + S.ps + ' PS · ' + { f: 'front', r: 'rear', a: 'all', m: 'rear', R: 'rear' }[S.drv] + '-wheel drive'); }
+      if (t > 1.5) { this.seq = null; const S = V.S; this.g.hud.note(!V.engine ? 'It won\'t start' : S.full + ', ' + S.ps + ' PS'); }
       return;
     }
     // out

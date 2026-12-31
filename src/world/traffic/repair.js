@@ -32,11 +32,11 @@ export class Repair {
   ask(v) {
     if (!v || this.job) return null; const V = this.T.drive, D = V.dmg, W = this.g.wardrobe, L = [], fns = [], now = this.g.tod.hours; const shop = v !== 1;
     // a workshop works by day: what comes in the evening is ready in the morning
-    const wait = (h) => { if (!shop) return h; let t = now < 8 ? 8 - now : 0; if (now + t + h > 20) t = 24 - now + 8; return t + h; }, add = (label, all, h, icon) => {
-      const c = this.cost(V, all), t = wait(h); L.push({ label, icon, sub: `${c.toLocaleString('en-US')} €, ready at ${clock((now + t) % 24)}`, no: W.money < c ? `${c.toLocaleString('en-US')} €, you have ${Math.floor(W.money).toLocaleString('en-US')} €` : '' }); fns.push(() => this.start(V, all, c, t));
+    const wait = (h) => { if (!shop) return h; let t = now < 8 ? 8 - now : 0; if (now + t + h > 20) t = 24 - now + 8; return t + h; }, add = (label, all, h) => {
+      const c = this.cost(V, all), t = wait(h); L.push({ label, sub: `${c.toLocaleString('en-US')} €, ready at ${clock((now + t) % 24)}`, no: W.money < c ? `${c.toLocaleString('en-US')} €, ${Math.ceil(c - W.money).toLocaleString('en-US')} € short` : '' }); fns.push(() => this.start(V, all, c, t));
     };
-    if (shop) add('Everything', true, 1.5 + min(4, D.hits.length * 0.35), 'car'); if (!this.runs(D)) add(shop ? 'Only so that it runs' : 'Make it run again', false, shop ? 0.8 : 1, 'wrench'); L.push({ label: 'Get out', icon: 'out', sub: 'Leave it as it is' }); fns.push(() => { const t = this.T.exit(); if (t) this.g.hud.note(t); });
-    V.engine = V.engine && !shop; this.g.choice.ask(shop ? v.name || 'Car workshop' : 'Breakdown service', V.S.full, L, (i) => fns[i]()); return null;
+    if (shop) add('Repair', true, 1.5 + min(4, D.hits.length * 0.35)); if (!this.runs(D)) add('Repair the engine only', false, shop ? 0.8 : 1); L.push({ label: 'Get out' }); fns.push(() => { const t = this.T.exit(); if (t) this.g.hud.note(t); });
+    V.engine = V.engine && !shop; this.g.choice.ask(shop ? v.name || 'Car workshop' : 'Breakdown service', L, (i) => fns[i]()); return null;
   }
   // the hours a workshop needs for what has been paid for and done already
   wait(V, hours) { this.start(V, false, 0, hours); this.job.done = true; }

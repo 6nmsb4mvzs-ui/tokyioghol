@@ -12,7 +12,7 @@ import { WORLD } from '../world/data.js';
 import { SCRAMBLE } from '../world/layout.js';
 import { FIELD } from '../world/geo.js';
 import { KINDS } from '../world/interiors/plan.js';
-import { iconPath, svgIcon } from './icons.js';
+import { iconPath } from './icons.js';
 
 const MX0 = WORLD.x0, MZ0 = WORLD.z0, MW = WORLD.x1 - WORLD.x0, MH = WORLD.z1 - WORLD.z0, MS = 0.7; // map px per metre
 const $ = (id) => document.getElementById(id);
@@ -312,12 +312,12 @@ export class CityMap {
     const takeL = (x0, y0, x1, y1) => cells(x0, y0, x1, y1, (k) => { locc.add(k); });
     const drawn = this.drawn; drawn.length = 0;
     const dots = [], labels = [];
-    const tierB = z >= 0.42, tierL = z >= 1.05, far = z < 0.3;
-    if (on.home) for (const p of this.owned()) { const [sx, sy] = toS(p.x, p.z); take(sx - 12 * dpr, sy - 12 * dpr, sx + 12 * dpr, sy + 12 * dpr, p); drawn.push({ p, x: sx, y: sy, r: 13 * dpr }); if (z >= 0.6) labels.push({ p, x: sx, y: sy + 13 * dpr, big: true }); }
+    const tierB = z >= 0.42, tierL = z >= 1.05, far = z < 0.6;
+    if (on.home && !far) for (const p of this.owned()) { const [sx, sy] = toS(p.x, p.z); take(sx - 12 * dpr, sy - 12 * dpr, sx + 12 * dpr, sy + 12 * dpr, p); drawn.push({ p, x: sx, y: sy, r: 13 * dpr }); if (z >= 0.6) labels.push({ p, x: sx, y: sy + 13 * dpr, big: true }); }
     for (const p of this.byRank) {
       if (!on[p.layer]) continue;
-      // zoomed far out: the stations, landmarks and clubs only
-      if (far && p.layer !== 'metro' && p.layer !== 'station' && p.layer !== 'landmark' && p.layer !== 'club' && p.layer !== 'home') continue;
+      // zoomed out: the stations, the landmarks and one's home only
+      if (far && p.layer !== 'metro' && p.layer !== 'station' && p.layer !== 'landmark' && p.layer !== 'home') continue;
       const [sx, sy] = toS(p.x, p.z);
       if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
       const L = p.layer;
@@ -362,7 +362,7 @@ export class CityMap {
       if (shown.has(l.p)) continue;
       const t = l.big ? l.p.short || l.p.name : l.p.name;
       x.font = font(l.big ? 700 : 600, l.big ? 12 : 11);
-      const tw = x.measureText(t).width, th = (l.big ? 15 : 13) * dpr + (l.big && z >= 0.6 ? 12 * dpr : 0);
+      const tw = x.measureText(t).width, th = (l.big ? 15 : 13) * dpr;
       const x0 = l.x - tw / 2, y0 = l.y;
       if (!l.force && !free(x0, y0, x0 + tw, y0 + th, l.big, l.p)) continue;
       shown.add(l.p);
@@ -371,10 +371,6 @@ export class CityMap {
       x.strokeText(t, l.x, y0);
       x.fillStyle = l.big ? '#ffffff' : LAYER[l.p.layer].col;
       x.fillText(t, l.x, y0);
-      if (l.big && l.p.jp && z >= 0.6) {
-        x.font = font(500, 10);
-        x.strokeText(l.p.jp, l.x, y0 + 15 * dpr); x.fillStyle = 'rgba(230,235,245,0.75)'; x.fillText(l.p.jp, l.x, y0 + 15 * dpr);
-      }
     }
     // the area names where nothing else is: big and faint zoomed out, gone close up
     if (on.district && z < 1.6) {
@@ -384,18 +380,16 @@ export class CityMap {
         const [sx, sy] = toS(p.x, p.z);
         if (sx < -100 || sx > W + 100 || sy < -40 || sy > H + 40) continue;
         x.font = font(700, 12);
-        const t = p.name.toUpperCase(), tw = x.measureText(t).width, th = 26 * dpr;
+        const t = p.name, tw = x.measureText(t).width, th = 16 * dpr;
         if (!free(sx - tw / 2, sy - 8 * dpr, sx + tw / 2, sy - 8 * dpr + th)) continue;
         takeL(sx - tw / 2, sy - 8 * dpr, sx + tw / 2, sy - 8 * dpr + th);
         x.textBaseline = 'middle';
         x.lineWidth = 3 * dpr; x.strokeStyle = `rgba(8,11,18,${a * 0.6})`;
         x.strokeText(t, sx, sy); x.fillStyle = `rgba(214,220,232,${a})`; x.fillText(t, sx, sy);
-        x.font = font(500, 10);
-        x.fillStyle = `rgba(214,220,232,${a * 0.7})`; x.fillText(p.jp, sx, sy + 13 * dpr);
       }
     }
     if (on.home && this.home) { const [hx, hy] = toS(this.home.x, this.home.z); this.homeMark(x, hx, hy, dpr); }
-    if (on.home) for (const q of this.owned()) { const [cx, cy] = toS(q.x, q.z); this.carMark(x, cx, cy, 11 * dpr, q.own.col); }
+    if (on.home && !far) for (const q of this.owned()) { const [cx, cy] = toS(q.x, q.z); this.carMark(x, cx, cy, 11 * dpr, q.own.col); }
     // the waypoint, with a line from the player
     const pl = this.g.player.pos, [px, py] = toS(pl.x, pl.z);
     if (this.waypoint) {
@@ -420,8 +414,8 @@ export class CityMap {
       x.beginPath(); x.arc(hx, hy, 12 * dpr, 0, Math.PI * 2); x.stroke();
     }
     // the player: an arrow the way she faces
-    x.save(); x.translate(px, py); x.rotate(Math.PI - this.g.player.facing);
-    x.fillStyle = '#ff4f9a'; x.strokeStyle = '#fff'; x.lineWidth = 2 * dpr;
+    x.save(); x.translate(px, py); x.rotate(Math.PI - this.g.player.facing); x.scale(1.25, 1.25);
+    x.fillStyle = '#4aa8ff'; x.strokeStyle = '#fff'; x.lineWidth = 2 * dpr;
     x.beginPath(); x.moveTo(0, -11 * dpr); x.lineTo(8 * dpr, 9 * dpr); x.lineTo(0, 4 * dpr); x.lineTo(-8 * dpr, 9 * dpr); x.closePath(); x.fill(); x.stroke();
     x.restore();
     // scale bar
@@ -450,11 +444,9 @@ export class CityMap {
   stairs(x, p, at, s) {
     for (const e of p.ent) { const [a, b] = at(e.x, e.z); x.fillStyle = e.col; x.strokeStyle = 'rgba(8,10,16,0.9)'; x.lineWidth = s * 0.22; x.beginPath(); x.rect(a - s, b - s, s * 2, s * 2); x.fill(); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = s * 0.3; x.beginPath(); x.moveTo(a - s * 0.6, b - s * 0.5); x.lineTo(a - s * 0.1, b - s * 0.5); x.lineTo(a - s * 0.1, b + 0.02 * s); x.lineTo(a + s * 0.4, b + 0.02 * s); x.lineTo(a + s * 0.4, b + s * 0.55); x.lineTo(a + s * 0.7, b + s * 0.55); x.stroke(); }
   }
-  // the mark of the player's home: a big pin with a house in it and a ring going out from its foot
+  // the mark of the player's home: a big pin with a house in it
   homeMark(x, sx, sy, dpr) {
-    const t = (performance.now() / 1800) % 1; x.save();
-    x.strokeStyle = `rgba(255,79,154,${(0.9 * (1 - t)).toFixed(2)})`; x.lineWidth = 2.5 * dpr; x.beginPath(); x.ellipse(sx, sy, (4 + 24 * t) * dpr, (2.4 + 14 * t) * dpr, 0, 0, Math.PI * 2); x.stroke();
-    x.shadowColor = 'rgba(255,79,154,0.9)'; x.shadowBlur = 14 * dpr; x.fillStyle = '#ff4f9a'; const cy = sy - 24 * dpr, r = 16 * dpr;
+    x.save(); x.fillStyle = '#ff4f9a'; const cy = sy - 24 * dpr, r = 16 * dpr;
     x.beginPath(); x.arc(sx, cy, r, Math.PI * 0.82, Math.PI * 0.18); x.quadraticCurveTo(sx + 5 * dpr, sy - 7 * dpr, sx, sy); x.quadraticCurveTo(sx - 5 * dpr, sy - 7 * dpr, sx + Math.cos(Math.PI * 0.82) * r, cy + Math.sin(Math.PI * 0.82) * r); x.closePath(); x.fill(); x.shadowBlur = 0;
     x.strokeStyle = '#ffffff'; x.lineWidth = 2.2 * dpr; x.stroke(); this.house(x, sx, cy - 0.5 * dpr, 0.86 * dpr, '#ffffff'); x.restore();
   }
@@ -546,28 +538,21 @@ export class CityMap {
     }
     return out.sort((a, b) => b[0] - a[0]).slice(0, 8).map((e) => e[1]);
   }
-  icon(p, size = 18) {
-    const L = LAYER[p.layer];
-    if (!L) return `<span class="pi pt">${svgIcon(p.own ? 'car' : 'pin', size)}</span>`;
-    return `<span class="pi" style="--c:${L.col}">${svgIcon(L.icon, size)}</span>`;
-  }
   // the sidebar's card for the picked place
   card() {
     const p = this.sel, el = $('map-card');
-    if (!p) { if (this.cardKey !== '') { this.cardKey = ''; el.innerHTML = '<div class="empty">Click a place on the map, or search for one.</div>' + (this.home ? '<button class="btn" data-act="home" style="margin-top:10px;width:100%">Show my home</button>' : ''); } return; }
+    if (!p) { if (this.cardKey !== '') { this.cardKey = ''; el.innerHTML = ''; } return; }
     const me = this.g.player.pos, d = Math.hypot(p.x - me.x, p.z - me.z);
-    const dist = d < 30 ? 'You are here' : d < 1000 ? Math.round(d / 10) * 10 + ' m away' : (d / 1000).toFixed(1) + ' km away';
+    const dist = d < 30 ? 'you are here' : d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km';
     const area = p.layer === 'district' || p.point ? '' : this.city.districtAt(p.x, p.z).name;
     const dep = this.departures(p);
     const tm = (s) => !isFinite(s) ? '—' : s < 20 ? 'now' : s < 60 ? '<1 min' : Math.round(s / 60) + ' min';
-    let html = `<div class="ch">${this.icon(p, 20)}<div><div class="cn">${esc(p.name)}</div><div class="ck">${esc(p.kind)}${area ? ' · ' + esc(area) : ''}${p.jp ? ' · <span class="jp">' + esc(p.jp) + '</span>' : ''}</div></div></div>`;
-    if (p.lines) html += `<div class="cl">${p.lines.map((l) => `<span class="chip" style="--c:${l.color}">${esc(l.name)}</span>`).join('')}</div>`;
+    let html = `<b>${esc(p.name)}</b><span class="dim">${esc([p.kind, area, dist].filter(Boolean).join(', '))}</span>`;
     if (dep && dep.rows.length) {
-      html += '<div class="cdep">' + dep.rows.slice(0, 5).map((r) => `<div class="rw"><span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span><span class="ds">${r.closed ? esc(r.name) + ' · ' + esc(r.dest) : 'for ' + esc(r.dest)}</span><span class="tm${r.now ? ' now' : ''}">${r.now ? 'boarding' : tm(r.eta)}</span></div>`).join('') + '</div>';
+      html += '<div class="rws">' + dep.rows.slice(0, 5).map((r) => `<div class="rw"><span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span><span class="ds">${esc(r.closed ? r.name + ', ' + r.dest : r.dest)}</span><span class="tm">${r.now ? 'now' : tm(r.eta)}</span></div>`).join('') + '</div>';
     }
-    html += `<div class="cd">${dist}</div>`;
     const wp = this.waypoint && this.waypoint.p === p;
-    html += `<div class="cb"><button class="btn pri" data-act="travel">Travel here</button><button class="btn" data-act="wp">${wp ? 'Remove waypoint' : 'Set waypoint'}</button></div>`;
+    html += `<div class="cb"><button class="btn pri" data-act="travel">Travel here</button><button class="btn" data-act="wp">${wp ? 'Remove mark' : 'Set mark'}</button></div>`;
     if (html === this.cardKey) return;
     this.cardKey = html;
     el.innerHTML = html;

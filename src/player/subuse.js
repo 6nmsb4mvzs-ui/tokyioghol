@@ -93,7 +93,7 @@ export class SubUse {
   count(id) { const e = this.stash.find((x) => x.id === id); return e ? e.left : 0; }
   // J: the next thing in the stash
   cycle() {
-    if (!this.stash.length) return 'Nothing special in your bag.';
+    if (!this.stash.length) return 'You have none.';
     this.sel = (this.sel + 1) % this.stash.length;
     return null;
   }
@@ -123,7 +123,7 @@ export class SubUse {
   tryUse(s) {
     const I = this.I, A = this.A, G = A.gear;
     const d = this.selected();
-    if (!d) return 'Nothing special in your bag. Some counters sell things (clubs, bars, the odd shop).';
+    if (!d) return 'You have none.';
     if (d.use.mode === 'smoke') {
       if (G.smoking) return 'You are already smoking.';
       if (I.usesArm(0) || I.held) return 'Your hands are full.';
@@ -133,7 +133,7 @@ export class SubUse {
       return null;
     }
     if (s.speed > 3.2) return 'Not while running.';
-    if (I.held) return 'Your hands are full. Put it away first (Tab, put away).';
+    if (I.held) return 'Your hands are full.';
     const h = I.freeHand();
     if (h < 0) return 'Your hands are full.';
     if (G.mouthBusy || I.mouthBusy) return null;

@@ -248,7 +248,7 @@ class Game {
     this.updater.start();
     $('loading').classList.add('done');
     this.input.wantLock = () => this.started && !this.hud.open && !this.wheel.isOpen;
-    this.input.onFreeMode = () => this.hud.toast('Mouse capture is not available here: move the mouse to look, hold it at the edge to keep turning');
+    this.input.onFreeMode = () => this.hud.toast('Move the mouse to look. Hold it at the edge to keep turning');
     this.title.open();
     setInterval(() => this.saveState(), 8000);
     addEventListener('beforeunload', () => this.saveState());
@@ -412,7 +412,7 @@ class Game {
     ({ x, z } = this.safeSpot(x, z));
     this.world.loadAround(x, z);
     this.player.teleport(x, z);
-    this.hud.toast(this.city.districtAt(x, z).jp + ' — ' + this.city.districtAt(x, z).name);
+    this.hud.toast(this.city.districtAt(x, z).name);
   }
 
   // the season by the calendar; choosing one goes on to its middle (winter: to a day with snow)
@@ -635,7 +635,7 @@ class Game {
       if (this.slowT >= 6 && !this.settings.manual) {
         const order = ['ultra', 'high', 'medium', 'low'];
         const i = order.indexOf(this.settings.preset);
-        if (i >= 0 && i < order.length - 1) { this.applyPreset(order[i + 1]); this.saveSettings(); this.hud.toast('Graphics lowered to ' + order[i + 1] + ' for smoother play'); }
+        if (i >= 0 && i < order.length - 1) { this.applyPreset(order[i + 1]); this.saveSettings(); this.hud.toast('Graphics set to ' + order[i + 1]); }
         this.slowT = 0;
       }
     }

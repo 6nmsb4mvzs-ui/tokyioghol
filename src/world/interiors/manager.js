@@ -391,7 +391,7 @@ export class Interiors {
       if (inV) {
         inV.rt.used = performance.now();
         const hall = inV.kind === 'hall' || inV.kind === 'core';
-        if (this.g.hud && (this.arrived || !was || (!hall && (was.kind === 'hall' || was.kind === 'core')))) this.g.hud.toast(this.arrived ? `${this.arrived.k + 1}F` + (inV.name ? ` — ${inV.name}` : '') : this.label(inV));
+        if (this.g.hud && (this.arrived || !was || (!hall && (was.kind === 'hall' || was.kind === 'core')))) this.g.hud.toast(this.arrived ? `${this.arrived.k + 1}F` + (inV.name ? `, ${inV.name}` : '') : this.label(inV));
         this.arrived = null;
       }
     }
@@ -411,10 +411,10 @@ export class Interiors {
   label(v) {
     // themed venues say what they are (the theme's label); the old kinds name their variant
     const th = v.theme, vl = VARIANT_LABELS[v.kind];
-    if (v.home) return `Your apartment · ${v.floor + 1}F`;
+    if (v.home) return `Your apartment, ${v.floor + 1}F`;
     const k = th && th.label ? th.label : vl ? vl[v.variant || 0] || vl[0] : KINDS[v.kind].label;
-    if (v.kind === 'apartment' || v.kind === 'home' || v.kind === 'hotelroom') return k + (v.unit && v.unit.num ? ` · ${v.kind === 'hotelroom' ? 'room' : 'flat'} ${v.unit.num}` : v.floor ? ` · ${v.floor + 1}F` : '');
-    if (v.kind === 'hall' && v.corr) return `Lift · ${(v.floor || 0) + 1}F`;
+    if (v.kind === 'apartment' || v.kind === 'home' || v.kind === 'hotelroom') return k + (v.unit && v.unit.num ? ` ${v.kind === 'hotelroom' ? 'room' : 'flat'} ${v.unit.num}` : v.floor ? `, ${v.floor + 1}F` : '');
+    if (v.kind === 'hall' && v.corr) return `Lift, ${(v.floor || 0) + 1}F`;
     return v.name ? `${v.name} — ${k}` : k;
   }
 

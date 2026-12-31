@@ -900,7 +900,7 @@ function barFill(ib) {
   if (vr !== 1) for (let z = zc - len / 2 + 0.35; z < zc + len / 2 - 0.2; z += 0.6) P.stool(ib, cb + sg * 0.95, z, a + PI, 0.76, '#2a2a2a', vr === 2 ? '#6a1a2a' : '#3a2a20');
   for (let k = 0; k < Math.floor(len / 0.9); k++) if (rng.chance(0.55)) P.tableTop(ib, ...pt(cb, zc, a, -len / 2 + 0.4 + k * 0.9, 0.35), ch, 'bar');
   ib.take(Math.min(cb, cb + sg * 1.25), zc - len / 2, Math.max(cb, cb + sg * 1.25), zc + len / 2);
-  ib.item(...pt(cb, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Ask the bartender about something extra', buy: 'sub', shop: 'bar', r: 1.0 });
+  ib.item(...pt(cb, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Ask for something extra', buy: 'sub', shop: 'bar', r: 1.0 });
   ib.item(...pt(cb, zc, a, 0, 0.9), r.y0 + 1.1, { label: 'Bar', text: [
     rng.pick(['A coaster with a phone number on it. A highball with the ice still clinking.', 'Jazz from a turntable behind the bar. Nobody is pouring tonight, but the music plays on.']),
     rng.pick(['Paper menus taped to the tiles: beer ¥400, skewers ¥150. A plate of edamame shells.', 'A row of empty mugs, still cold. Someone\'s umbrella hangs on the counter edge.']),
@@ -979,7 +979,7 @@ function clubFill(ib) {
   glow(ib, '#3ac8ff', 1.8, -len / 2, 0.08, 0.56, len / 2, 0.1, 0.58, { sides: 4 });
   gp.end();
   ib.take(Math.min(sx, sx + sg * 1.6), zc - len / 2, Math.max(sx, sx + sg * 1.6), zc + len / 2);
-  ib.item(...pt(sx + sg * 1.0, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Party favours (end of the bar)', buy: 'sub', shop: 'club', r: 1.0 });
+  ib.item(...pt(sx + sg * 1.0, zc, a, len / 2 - 0.5, 0.9), r.y0 + 1.1, { label: 'Ask for something extra', buy: 'sub', shop: 'club', r: 1.0 });
   ib.item(...pt(sx + sg * 1.0, zc, a, 0, 0.9), r.y0 + 1.1, { label: 'Bar', text: 'Plastic cups, a bucket of melting ice, drink tickets taped to the counter.', r: 1.3 });
   // a dance floor of lit tiles in the middle, sofas along the other wall
   const dz0 = r.z0 + 2.4, dz1 = r.z1 - 2.6, dx0 = r.x0 + (sd === 'l' ? 2.2 : 1.2), dx1 = r.x1 - (sd === 'r' ? 2.2 : 1.2);

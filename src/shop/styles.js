@@ -25,7 +25,7 @@ const CUT = {
     fauxhawk: ['Faux hawk', 'Short crest, faded sides', 44, 45], mohawk: ['Mohawk', 'Fanned out, shaved sides', 62, 70], longhawk: ['Long mohawk', 'Worn down, shaved sides', 58, 60], liberty: ['Liberty spikes', 'Eight tall spikes', 78, 95], deathhawk: ['Deathhawk', 'Teased high, long behind', 84, 100], spikes: ['Spiked all over', 'Set hard, every way', 64, 75],
   },
 };
-export const TABS = [['short', 'Short'], ['medium', 'Medium'], ['long', 'Long'], ['braids', 'Braids and locs'], ['punk', 'Punk'], ['dyed', 'Special: dyed', 1], ['prints', 'Special: patterns', 1]];
+export const TABS = [['short', 'Short'], ['medium', 'Medium'], ['long', 'Long'], ['braids', 'Braids and locs'], ['punk', 'Punk'], ['dyed', 'Two-tone', 1], ['prints', 'Patterns', 1]];
 
 const BLK = '#17120f', BLO = '#e8d3a0', PLA = '#efe6cf', C = (id, name, about, cut, dye, cols, eu) => ({ id, name, about, cut, dye, cols, eu });
 // a cut and a dye that belong together; its colours can still be changed

@@ -58,7 +58,7 @@ export class Story {
   save() { if (this.noSave) return; try { localStorage.setItem(KEY, JSON.stringify(this.st)); } catch (e) { /* ignore */ } }
   get begun() { return this.st.done.length > 0 || this.st.i > 0; }
   // the line on the start screen
-  where() { const S = this.st; if (S.ended) return 'After the story'; const id = S.m || ALL[S.done.length] || ALL[0], M = MISSIONS[id]; let part = 0; for (let k = 0; k < ACTS.length; k++) if (ALL.indexOf(id) >= ALL.indexOf(ACTS[k][0])) part = k; return 'Part ' + PART[part] + ' · ' + (S.free ? 'before “' : '“') + M.title + '”'; }
+  where() { const S = this.st; if (S.ended) return 'After the story'; const id = S.m || ALL[S.done.length] || ALL[0], M = MISSIONS[id]; let part = 0; for (let k = 0; k < ACTS.length; k++) if (ALL.indexOf(id) >= ALL.indexOf(ACTS[k][0])) part = k; return 'Part ' + PART[part] + ', ' + M.title; }
   reset() { this.st = this.fresh(); this.save(); }
   get busy() { return this.D.on || this.ui.isBlack || !!this.ui.opts; }
 

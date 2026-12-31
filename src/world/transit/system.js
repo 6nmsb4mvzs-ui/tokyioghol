@@ -859,7 +859,7 @@ export class Transit {
       const v = R.v;
       if (v.state === 'dwell' && v.door > 0.7 && v.atStop) {
         const nm = this.stopName(v.atStop);
-        this.focus = { label: 'Get off · ' + nm, act: 'alight' };
+        this.focus = { label: 'Get off at ' + nm, act: 'alight' };
         if (best && bd < 0.6) this.focus = { label: 'Sit down', act: 'sit', seat: best };
         return;
       }
@@ -878,7 +878,7 @@ export class Transit {
         if (Math.abs(_v.y - D.floor) > 0.8 || Math.abs(_v.z) > D.half + 3.2) continue;
         for (const d of D.doors) {
           if (_v.x < d.x0 - 1.2 || _v.x > d.x1 + 1.2) continue;
-          this.focus = { label: 'Board · ' + this.routeLabel(v), act: 'board', v, c, d };
+          this.focus = { label: 'Get on, ' + this.routeLabel(v), act: 'board', v, c, d };
           return;
         }
       }

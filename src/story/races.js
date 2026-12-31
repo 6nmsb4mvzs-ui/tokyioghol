@@ -82,7 +82,7 @@ export class Races {
       const L = r.bets.map((b) => 'Race to ' + K.name + ' · ' + euro(b)); if (r.cars) L.push('Race for the cars'); L.push('Not tonight'); const g = yield* this.ask(L); if (M.state !== 'on' || g === L.length - 1) return end();
       if (g < r.bets.length) { if (W.money < r.bets[g]) { yield* this.say(id, 'broke'); continue; } yield* this.say(id, 'go'); return this.off(e, { stake: r.bets[g] }); }
       if (!c.own) { yield* this.say(id, 'notyours'); continue; } if (G.worth(c.own) < this.car(id).worth * 0.4) { yield* this.say(id, 'cheap'); continue; }
-      if (G.full) { this.g.hud.note('You have nowhere to put another car.'); continue; } yield* this.say(id, 'cars'); yield* this.say(id, 'go'); return this.off(e, { stake: 0, cars: c.own });
+      if (G.full) { this.g.hud.note('You have no parking space left.'); continue; } yield* this.say(id, 'cars'); yield* this.say(id, 'go'); return this.off(e, { stake: 0, cars: c.own });
     }
   }
   // it is on: the engine of the story does it from here
@@ -172,7 +172,7 @@ export class Races {
   *finish(O) {
     const S = this.S, g = this.g, T = this.T, { K, V, bet, id } = O, W = g.wardrobe, m = this.mem, ui = S.ui; this.show(false); this.map(null); g.hud.map.goal = null; ui.objective('');
     if (O.st === 4) { yield* this.stopped(O); return; }
-    const won = O.st === 2 && O.won, pot = bet.stake * (O.L.length + 1); if (won) { m.won++; g.hud.toast(pot ? 'Won · ' + euro(pot) : 'Won'); if (pot) { W.earn(pot); S.snd.sfx('coins'); } } else { m.lost++; g.hud.toast(bet.cars ? 'Lost' : 'Lost · ' + euro(bet.stake)); } S.save();
+    const won = O.st === 2 && O.won, pot = bet.stake * (O.L.length + 1); if (won) { m.won++; g.hud.toast(pot ? 'Won ' + euro(pot) : 'Won'); if (pot) { W.earn(pot); S.snd.sfx('coins'); } } else { m.lost++; g.hud.toast(bet.cars ? 'Lost' : 'Lost ' + euro(bet.stake)); } S.save();
     const cop = this.after && this.hot(this.after), w = O.L[0]; if (O.st === 3 || (cop && !bet.cars)) { if (bet.cars && !won) { m.owe = bet.cars.id; S.save(); } this.home(O); this.over(); return; }
     // the two of them stop at the side, and one comes over to the window
     let t = 0; while (t < 5 && (abs(V.u) > 0.8 || t < 1.2) && T.drive === V) { t += S.dt; yield; } ui.black(true, 0.5); yield 0.55; if (T.drive !== V) { if (bet.cars && !won) { m.owe = bet.cars.id; } this.home(O); this.over(); ui.black(false, 0.6); return; } if (this.after) this.after = null;

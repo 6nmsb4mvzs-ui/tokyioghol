@@ -35,8 +35,8 @@ export class Order {
   seats(B) { return B.seats.filter((s) => !s.npc && s.h > 0.05 && !NOSEAT.test(s.label)); }
   dine(v, B) { return !isBar(v) && v.kind !== 'konbini' && v.kind !== 'minimart' && B.seats.some((s) => !NOSEAT.test(s.label) && s.table !== null); }
   refuse(v, it) {
-    const W = this.g.wardrobe, B = this.g.interiors.built.get(v.id); if (W.money < it.eu) return `Not enough money: ${money(it.eu - W.money)} short.`;
-    if (!isBar(v) && B && !this.dine(v, B) && W.bag.length >= BAG_MAX) return `Your backpack is full (${BAG_MAX} of ${BAG_MAX}).`; return null;
+    const W = this.g.wardrobe, B = this.g.interiors.built.get(v.id); if (W.money < it.eu) return `${money(it.eu - W.money)} short`;
+    if (!isBar(v) && B && !this.dine(v, B) && W.bag.length >= BAG_MAX) return 'Backpack is full'; return null;
   }
   start(v, it) {
     const g = this.g, B = g.interiors.built.get(v.id), no = this.refuse(v, it); if (no) return no; if (this.co.active) return null;
@@ -63,7 +63,7 @@ export class Order {
         if (t < 1.95) break; if (S.bar) { this.pour(S); break; }
         const W = g.wardrobe, room = W.bag.length < BAG_MAX, sit = this.dine(S.v, S.B); if (!sit) { this.to(S, 'bag'); break; }
         const seat = (S.seat = this.pickSeat(S)); this.to(S, 'ask');
-        g.choice.ask(S.it.drink ? 'Drink it here?' : 'Eat here?', S.it.n, [{ label: S.it.drink ? 'Drink here' : 'Eat here', icon: S.it.drink ? 'drink' : 'food', sub: 'Take a table', no: seat ? null : 'Every table is taken' }, { label: 'Take away', icon: 'bag', sub: `Backpack ${W.bag.length} of ${BAG_MAX}`, no: room ? null : `Backpack is full (${BAG_MAX} of ${BAG_MAX})` }], (i) => { if (this.on === S) { if (i) this.to(S, 'bag'); else this.toTable(S); } });
+        g.choice.ask(S.it.n, [{ label: S.it.drink ? 'Drink here' : 'Eat here', no: seat ? null : 'No free table' }, { label: 'Take away', no: room ? null : 'Backpack is full' }], (i) => { if (this.on === S) { if (i) this.to(S, 'bag'); else this.toTable(S); } });
         if (!seat && !room) { g.hud.show(null); this.refund(S); } break;
       }
       case 'ask': this.co.face(dt, T.yaw); if (g.hud.open !== 'ask' && g.hud.open === null && t > 0.2) this.to(S, 'bag'); break;
@@ -81,7 +81,7 @@ export class Order {
     else if (S.ph === 'mix' || S.ph === 'drink') { const M = this.meal.on; let left = 1; if (M && M.it === S.it) { left = M.left / M.n; M.left = 0; } if (left > 0) this.g.player.anim.subEvents.push({ type: 'dose', id: 'alcohol', amount: S.it.alc * 1.15 * left }); this.meal.stop(); if (S.D) { S.D.setLeft(0); this.keep(S, S.D, S.spot); S.D = null; } this.finish(S); }
     else this.stop();
   }
-  refund(S) { this.g.wardrobe.earn(S.it.eu); this.g.hud.note('No table and no room in your backpack: you got your money back.'); this.finish(S); }
+  refund(S) { this.g.wardrobe.earn(S.it.eu); this.g.hud.note('No free table and no room in your backpack. You got your money back.'); this.finish(S); }
   finish(S) { if (this.on !== S) return; this.free(S); this.on = null; this.co.over(); if (S.said) this.g.hud.note(S.said); }
   stop() { const S = this.on; if (!S) return; if (S.paid && !S.packed && !S.down && S.ph !== 'drink') this.g.wardrobe.earn(S.it.eu); this.free(S); this.on = null; if (this.g.hud.open === 'ask') this.g.hud.show(null); this.co.over(); }
   // whoever helped goes back to their place
@@ -95,7 +95,7 @@ export class Order {
     if (hit(0.02) || !S.bagged) { S.bagged = true; this.at(S, 'cloth'); if (c) c.giveT = 1.2; } if (t >= 0.55 && !S.took) { S.took = true; P.anim.playEmote('take', true); }
     co.bagAt(S.T, t, 0.15, 0.95, 1.25, 2.25, S.B); if (hit(2.25)) { this.at(S, 'zip'); this.pack(S); } if (t >= 3.0) this.finish(S);
   }
-  pack(S) { const W = this.g.wardrobe; S.packed = true; W.bag.push('f:' + S.it.id); W.save(); S.said = `${S.it.n} is in your backpack (${W.bag.length} of ${BAG_MAX}). Have it whenever you like: Tab, Misc.`; }
+  pack(S) { const W = this.g.wardrobe; S.packed = true; W.bag.push('f:' + S.it.id); W.save(); S.said = `${S.it.n} is in your backpack.`; }
 
   // ------------------------------------------------------------ a table
   // a free place with a table in front of it that one can walk to and that can be served

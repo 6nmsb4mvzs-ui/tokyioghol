@@ -60,9 +60,9 @@ export class Wardrobe {
   took(v, id, now) { const g = this.got[v.id]; return !!g && g[0] === now && g.includes(id, 1); }
   // why a piece cannot be bought now, or null
   refuse(it, eu = it.eu) {
-    if (this.has(it.id)) return 'You already own this one.';
-    if (this.bag.length >= BAG_MAX) return `Your backpack is full (${BAG_MAX} of ${BAG_MAX}). Hang something up at home or eat something first.`;
-    if (this.money < eu) return `Not enough money: ${money(eu - this.money)} short.`;
+    if (this.has(it.id)) return 'Already yours';
+    if (this.bag.length >= BAG_MAX) return 'Backpack is full';
+    if (this.money < eu) return `${money(eu - this.money)} short`;
     return null;
   }
   buy(it, eu = it.eu, from = null) {

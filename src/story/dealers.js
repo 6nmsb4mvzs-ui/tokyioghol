@@ -85,7 +85,7 @@ export class Dealers {
   // what they have, and what it costs; until one has had enough. o.short: there is a little less in it, o.mix: she mistakes one for the other
   *shop(e, n = 0, o = {}) {
     const id = e.id, d = DEALERS[id], M = this.mem, ids = Object.keys(d.sells); let m = 0; for (;;) {
-      const g = yield* this.ask([...ids.map((k) => SUB[k].name + ' · ' + euro(d.sells[k])), n + m ? 'That’s all' : 'Leave it']); if (g >= ids.length) return m; const k = ids[g], c = d.sells[k]; if (!this.room(k)) { this.g.hud.note('You have plenty of that already.'); continue; }
+      const g = yield* this.ask([...ids.map((k) => SUB[k].name + ' · ' + euro(d.sells[k])), n + m ? 'That’s all' : 'Leave it']); if (g >= ids.length) return m; const k = ids[g], c = d.sells[k]; if (!this.room(k)) { this.g.hud.note('You have enough of that.'); continue; }
       if (id === 'smile' && !M.debt) { const later = yield* this.ask(['Pay · ' + euro(c), 'Pay later', 'Leave it']); if (later === 2) continue; if (later === 1) { M.debt = c + 25; M.due = this.now + 24 * 5; M.asked = 0; } else if (!this.pay(c)) continue; } else if (!this.pay(c)) continue;
       yield* this.pass(e); this.take(o.mix && random() < 0.2 ? pick(ids.filter((q) => this.room(q))) : k, o.short); m++;
     }
@@ -112,7 +112,7 @@ export class Dealers {
     if (!this.pay(DEALERS.coin.price)) return; yield* this.say('coin', [1, 2, 3]); const T = e.T, k = T.kits.find((q) => q.doors), free = k.doors.filter((q) => !q.open), n = pick(free.length ? free : k.doors).n;
     e.st = 3; this.off(e); yield 0.4; yield* this.S.do_locker({ a: [e.at, String(n)], text: 'Locker ' + n }); this.take(any('coin'), true);
   }
-  take(id, short) { if (this.hand(id, short)) this.g.hud.toast(SUB[id].name); else this.g.hud.note('You have plenty of that already.'); }
+  take(id, short) { if (this.hand(id, short)) this.g.hud.toast(SUB[id].name); else this.g.hud.note('You have enough of that.'); }
   *auntie(e) { this.face(e, true); yield* this.say('auntie'); e.wait = (yield* this.shop(e, 0, { mix: 1 })) ? 25 : 12; this.face(e, false); }
   *smile(e) {
     const M = this.mem; this.face(e, true); e.a.mood = 'smile';

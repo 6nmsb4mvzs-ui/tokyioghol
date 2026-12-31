@@ -1,12 +1,12 @@
 {
-  "version": "0.51.0",
-  "build": 62,
+  "version": "0.52.0",
+  "build": 63,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2026-12-30",
+  "released": "2026-12-31",
   "notes": [
-    "Hair salons and barbers: 95 cuts and dyes, any colour",
-    "Tattoo studios: 75 motifs in black or white, anywhere on the body",
-    "More chairs in small salons"
+    "The whole interface tidied up, with one look for every screen",
+    "Tattoo studio and hair salon: clearer layout, more room for the figure",
+    "Shorter texts, key hints only until you know them"
   ]
 }

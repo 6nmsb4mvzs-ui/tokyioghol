@@ -8,7 +8,7 @@ import { Order } from './order.js';
 import { GuestTables } from './guests.js';
 import { Salon } from './salon.js';
 import { Studio } from './studio.js';
-import { money, nameOf, BAG_MAX } from './wardrobe.js';
+import { money, nameOf } from './wardrobe.js';
 import { second, period } from './stock.js';
 import { tag } from './resell.js';
 import { clothMaterial } from '../player/figure.js';
@@ -87,7 +87,7 @@ export class Checkout {
     const t = S.t, t0 = t - dt, at = (x) => t0 < x && t >= x, clerk = g.people.rooms.clerk(S.v), snd = (type) => g.interiors.sounds.push({ type, x: T.x + Math.sin(T.yaw) * 0.6, y: T.y + 1.1, z: T.z + Math.cos(T.yaw) * 0.6 });
     this.face(dt, T.yaw); this.cardAt(t); if (at(T_PAY)) { g.wardrobe.buy(S.it, S.eu, second(S.v) ? [S.v.id, period()] : null); snd('till'); } if (clerk && at(T_PAY + 0.1)) clerk.giveT = 1.5; if (at(T_PAY + 0.2)) snd('cloth');
     this.bagAt(T, t, T_PAY + 0.2, T_SLIDE + 0.5, T_TAKE, T_BAG, S.B); if (at(T_BAG)) snd('zip');
-    if (t >= T_END) { const W = g.wardrobe; g.hud.note(`You bought ${nameOf(S.it)} for ${money(S.eu)}. It is in your backpack (${W.bag.length} of ${BAG_MAX}).`); this.end(); }
+    if (t >= T_END) { const W = g.wardrobe; g.hud.note(`${nameOf(S.it)} is in your backpack.`); this.end(); }
   }
   // the camera: behind, turned to the side where it has the most room
   look(S, base, turns, want, dt) {

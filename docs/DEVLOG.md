@@ -1,5 +1,29 @@
 # Tokyo Nights: development log
 
+## v0.52.0: one interface
+
+Every screen had grown its own look: pink and yellow buttons, glass boxes, Japanese lines nobody needed, a list of keys under everything, the same
+fact in two or three places. The interface is now one style sheet, and what did not help was taken out.
+
+- **One set of parts** (`game/index.html`): three text sizes, one background, one white button, one kind of tab, one kind of list, one way to show a
+  key. Panels (lift, chess, cars, map) stand at the side, choices lie in the same list as the answers of the story. The style sheets that sat in
+  the modules are gone.
+- **Row of cards** (`src/ui/rail.js`): shop name and money at the top, a plain strip at the bottom with tabs, cards, name, price and button in line
+  with each other. The cards stand on a nearly straight row that uses the whole width; a row that fits stands still and the choice moves along it. The reason why
+  something cannot be bought stands in the button. Price tags on the cards, the scroll line and the row of keys are gone.
+- **Tattoo studio** (`src/shop/studio.js`): the figure has the whole area above the strip, on a calmer background, and its feet are no longer behind the
+  cards. Ink, size and angle are three controls in the line of the name; bands have no angle, so they do not show one. How to push the motif is told
+  once, until it has been done.
+- **Hair salon** (`src/shop/salon.js`, `src/ui/colourrow.js`): one dot per colour of the cut; the palette opens from the dot instead of standing there all the time.
+- **On foot**: time, temperature and district are on the phone, where one looks for them, and no longer in a corner as well. Key hints come up
+  the first three times one walks, skates or drives and then stay away (**H** brings them back). Driving shows the speed and nothing else.
+- **Bag** (`src/ui/wheel.js`): one disc with the page names above it; no numbers, colour bands or second lines that say what the first says.
+- **Phone**: plain wallpaper and icons, the map as sharp as the rest.
+- **Map**: the list of places without counts and boxes, fewer signs when one looks from far away.
+- **Cars**: the four figures that matter at the dealer, six in the workshop, green when a part makes them better.
+- **Menus**: pause, settings and controls as plain lists; version, map data and updates moved to "About" in the settings.
+- **Texts**: shortened all over. What is said aloud is unchanged. The drinks machine no longer asks for yen.
+
 ## v0.51.0: hair salons and tattoo studios
 
 The desks of the 186 hair salons and barbers and of the 83 tattoo studios were there to look at. Now one can have one's hair done and get a

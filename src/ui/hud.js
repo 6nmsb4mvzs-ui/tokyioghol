@@ -1,31 +1,30 @@
-// HUD: clock and weather, the district name, the waypoint, the effects list, the
-// prompt and notes, the speedometer, the departures board, a one-line key hint that follows
-// what the player is doing, and the menus (pause, map, settings, controls).
-import { CATS } from '../subs/defs.js';
+// What stands on the screen while one walks about: where to go next and how far, what E would do,
+// a short note, the speed in a car, the departures at a stop, what one has taken; and the menus
+// (pause, map, settings, controls). The time and the place are on the phone (ui/phone.js).
 import { CityMap, LAYERS } from './map.js';
-import { svgIcon } from './icons.js';
+import { money } from '../shop/wardrobe.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t == null ? '' : t).replace(/[<>"]/g, '').replace(/&/g, '&amp;');
-const WEATHER = { clear: ['Clear', 'clear'], cloudy: ['Cloudy', 'cloud'], rain: ['Rain', 'umbrella'], storm: ['Storm', 'umbrella'], mist: ['Mist', 'cloud'], drizzle: ['Drizzle', 'umbrella'], snow: ['Snow', 'snow'] };
-const K = (k) => `<kbd>${k}</kbd>`;
-// the hint line, by what the player is doing
+const far = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
+const wait = (s) => (!isFinite(s) ? '' : s < 20 ? 'now' : s < 60 ? '<1 min' : Math.round(s / 60) + ' min');
+// the keys worth knowing, by what the player is doing. They show the first few times and go again
 const HINTS = {
-  foot: `${K('P')} phone · ${K('Tab')} bag · ${K('E')} use · ${K('M')} map · ${K('V')} camera`,
-  board: `${K('W')} push · ${K('Space')} trick · ${K('Tab')} bag: board away`,
-  drive: `${K('W')} ${K('S')} drive, brake · ${K('A')} ${K('D')} steer · ${K('Space')} handbrake · ${K('Q')} horn · ${K('L')} lights · ${K('C')} cruise · ${K('E')} get out`,
-  cycle: `${K('W')} ${K('S')} ride, brake · ${K('A')} ${K('D')} steer · ${K('Shift')} harder · ${K('Q')} bell · ${K('E')} get off`,
-  scoot: `${K('W')} ${K('S')} throttle, brake · ${K('A')} ${K('D')} steer · ${K('Q')} horn · ${K('E')} get off`,
-  ride: `${K('E')} get off at a stop · ${K('Tab')} bag · ${K('M')} map`,
+  foot: [['P', 'Phone'], ['Tab', 'Bag'], ['M', 'Map']],
+  board: [['W', 'Push'], ['Space', 'Trick'], ['Tab', 'Bag']],
+  drive: [['Space', 'Handbrake'], ['L', 'Lights'], ['Q', 'Horn'], ['E', 'Get out']],
+  cycle: [['Shift', 'Pedal harder'], ['Q', 'Bell'], ['E', 'Get off']],
+  scoot: [['Q', 'Horn'], ['E', 'Get off']],
 };
+const HINT_T = 9, HINT_N = 3;
 
 export class HUD {
   constructor(game) {
     this.g = game;
-    this.lastDistrict = null;
     this.open = null;
     this.map = new CityMap(this);
-    this.hintsOff = localStorage.getItem('tn-hints') === 'off';
+    this.hintsOff = localStorage.getItem('tn-hints') === 'off'; this.pinned = false; this.hintT = 0;
+    try { this.seen = JSON.parse(localStorage.getItem('tn-seen')) || {}; } catch { this.seen = {}; }
     this.wire();
   }
 
@@ -34,23 +33,6 @@ export class HUD {
   // ------------------------------------------------------------------ frame
   update(dt) {
     const g = this.g;
-    const p = g.player.pos;
-    const clock = g.tod.label();
-    if (clock !== this.clockTxt) { this.clockTxt = clock; $('clock').textContent = clock; }
-    const night = g.tod.night > 0.5;
-    const w = WEATHER[g.weather.word] || ['', 'cloud'];
-    const wk = g.weather.word + (night ? 'n' : '');
-    if (wk !== this.wKey) { this.wKey = wk; $('weather').innerHTML = (w[1] === 'clear' ? (night ? '☾' : '☀︎') : svgIcon(w[1], 14)) + '<span>' + w[0] + '</span>'; }
-    const d = g.city.districtAt(p.x, p.z);
-    if (d !== this.lastDistrict) {
-      this.lastDistrict = d;
-      $('dname-jp').textContent = d.jp;
-      $('dname-en').textContent = d.name;
-      const el = $('district');
-      el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-    }
-    if (!this.frame) this.frame = 0;
-    this.frame++;
     if (this.open === 'map') {
       this.map.draw();
       this.cardT = (this.cardT || 0) - dt;
@@ -68,38 +50,42 @@ export class HUD {
       el.classList.toggle('on', !!pl);
     }
     this.drawDrive(g);
-    this.drawHints(g);
+    this.drawHints(g, dt);
     this.drawWaypoint(g);
     if (this.noteT > 0) { this.noteT -= dt; if (this.noteT <= 0) $('note').classList.remove('on'); }
     this.trT = (this.trT || 0) - dt;
     if (this.trT <= 0 && g.transit) { this.trT = 0.5; this.drawTransit(); }
     this.drawSubs(dt);
   }
-  // the key hint line: what the keys do right now
-  drawHints(g) {
+  // the keys, for a few seconds when one starts on something new (H: for as long as one likes)
+  drawHints(g, dt) {
     let k = '';
-    if (g.started && !this.open && !this.hintsOff && !(g.wheel && g.wheel.isOpen) && !(g.lift && g.lift.isOpen) && !(g.checkout && g.checkout.active)) {
-      k = g.traffic && g.traffic.drive ? 'drive' : g.cycles && g.cycles.on ? g.cycles.on.moto ? 'scoot' : 'cycle' : g.transit && g.transit.ride ? 'ride' : g.player.anim.board.active ? 'board' : 'foot';
+    if (g.started && !this.open && !(g.wheel && g.wheel.isOpen) && !(g.lift && g.lift.isOpen) && !(g.checkout && g.checkout.active) && !(g.story && g.story.busy)) {
+      k = g.traffic && g.traffic.drive ? 'drive' : g.cycles && g.cycles.on ? g.cycles.on.moto ? 'scoot' : 'cycle' : g.transit && g.transit.ride ? '' : g.player.anim.board.active ? 'board' : 'foot';
     }
-    if (k === this.hintKey) return;
-    this.hintKey = k;
     const el = $('hints');
-    if (k) el.innerHTML = HINTS[k] + ` · ${K('H')} hide`;
-    el.classList.toggle('on', !!k);
+    if (k !== this.hintKey) {
+      this.hintKey = k; this.hintT = 0;
+      if (k) {
+        el.innerHTML = HINTS[k].map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
+        if (!this.hintsOff && (this.seen[k] || 0) < HINT_N) { this.hintT = HINT_T; this.seen[k] = (this.seen[k] || 0) + 1; localStorage.setItem('tn-seen', JSON.stringify(this.seen)); }
+      }
+    }
+    if (this.hintT > 0) this.hintT -= dt;
+    const on = !!k && (this.pinned || this.hintT > 0); if (on !== this.hintOn) { this.hintOn = on; el.classList.toggle('on', on); }
   }
-  // the waypoint under the minimap: where and how far
+  // the mark set on the map, where the story's next step stands otherwise
   drawWaypoint(g) {
     const W = this.map.waypoint, el = $('wp');
     let html = '';
-    if (W && g.started && !this.open) {
+    if (W && g.started && !this.open && !(g.story && g.story.ui.objText)) {
       const d = Math.hypot(W.x - g.player.pos.x, W.z - g.player.pos.z);
-      if (d < 18) { this.note('You have arrived: ' + W.name + '.'); this.map.waypoint = null; }
-      else html = svgIcon('pin', 13) + `<span>${esc(W.name)}</span><b>${d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km'}</b>`;
+      if (d < 18) this.map.waypoint = null; else html = `<b>${esc(W.name)}</b><span>${far(d)}</span>`;
     }
-    if (html !== this.wpHtml) { this.wpHtml = html; el.innerHTML = html; el.classList.toggle('on', !!html); }
+    if (html !== this.wpHtml) { this.wpHtml = html; if (html) el.innerHTML = html; el.classList.toggle('on', !!html); }
   }
-  // the drugs taking effect (top left), and the HUD itself drifting a little under the
-  // stronger ones
+  // what one has taken and how strong it is now (top left); the screen itself drifts a little
+  // under the stronger ones
   drawSubs(dt) {
     const g = this.g;
     if (!g.subs) return;
@@ -110,10 +96,7 @@ export class HUD {
       let html = '';
       if (!this.open && g.started) {
         const act = st.active().filter((a) => a.w > 0.02 || a.phase === 'latent' || a.phase === 'onset').sort((a, b) => b.w - a.w);
-        html = act.map((a) => {
-          const c = (CATS[a.cat] || CATS.after).col;
-          return `<div class="fx" style="--c:${c}"><span class="n">${esc(a.name)}</span><span class="p">${esc(g.subs.phaseWord(a.phase))}</span><b><s style="width:${Math.round(Math.min(1, a.w) * 100)}%"></s></b></div>`;
-        }).join('');
+        html = act.map((a) => `<div class="fx">${esc(a.name)}<b><s style="width:${Math.round(Math.min(1, a.w) * 100)}%"></s></b></div>`).join('');
       }
       if (html !== this.fxHtml) { this.fxHtml = html; $('effects').innerHTML = html; }
     }
@@ -128,38 +111,21 @@ export class HUD {
       this.hudFx = true;
     } else if (this.hudFx) { this.hudFx = false; el.style.transform = ''; el.style.filter = ''; }
   }
-  // speed, gear and what is switched on, while the player drives
+  // the speed, while the player drives
   drawDrive(g) {
     const V = g.traffic && g.traffic.drive, on = !!V && !this.open && g.started && !(g.traffic.seq);
-    if (on !== this.drvOn) { this.drvOn = on; $('drive').classList.toggle('on', on); document.body.classList.toggle('indrive', on); }
+    if (on !== this.drvOn) { this.drvOn = on; $('drive').classList.toggle('on', on); }
     if (!on) return;
-    const kmh = String(Math.round(Math.abs(V.u) * 3.6));
-    const gear = !V.engine ? 'OFF' : Math.abs(V.u) < 0.3 && V.hand ? 'P' : V.reverse ? 'R' : 'D' + V.gear;
-    const x = [V.cruise > 0 ? 'cruise ' + Math.round(V.cruise * 3.6) : '', V.lightMode === 'on' ? 'lights on' : V.lightMode === 'off' ? 'lights off' : '', V.hand && Math.abs(V.u) > 0.3 ? 'handbrake' : ''].filter(Boolean).join(' · ');
-    if (kmh !== this.drvV) { this.drvV = kmh; $('drv-v').textContent = kmh; }
-    if (gear !== this.drvG) { this.drvG = gear; $('drv-g').textContent = gear; }
-    if (x !== this.drvX) { this.drvX = x; $('drv-x').textContent = x; }
+    const kmh = String(Math.round(Math.abs(V.u) * 3.6)); if (kmh !== this.drvV) { this.drvV = kmh; $('drv-v').textContent = kmh; }
   }
   // the departures board of the stop or platform the player stands at, or the next stop aboard
   drawTransit() {
-    const T = this.g.transit, el = $('transit');
-    const tm = (s) => !isFinite(s) ? '—' : s < 20 ? 'now' : s < 60 ? '<1 min' : Math.round(s / 60) + ' min';
-    const chip = (r) => `<span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span>`;
+    const T = this.g.transit, el = $('transit'), chip = (r) => `<span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span>`;
     let html = '';
     if (!this.open && this.g.started) {
-      const ri = T.rideInfo();
-      if (ri) {
-        html = `<div class="tag">${ri.at ? 'Now stopping at' : ri.end ? 'Next stop · terminus' : 'Next stop'}</div>`
-          + `<div class="hd"><span class="en">${esc(ri.next)}</span><span class="jp">${esc(ri.jp)}</span></div>`
-          + `<div class="rw">${chip(ri)}<span class="ds">${esc(ri.title)}</span><span class="tm${ri.at ? ' now' : ''}">${ri.at ? (ri.doors ? 'doors open' : 'departing') : tm(ri.eta)}</span></div>`;
-      } else {
-        const si = T.stopInfo(this.g.player.pos);
-        if (si && si.rows.length) {
-          html = `<div class="tag">${si.bus ? 'Bus stop' : si.tram ? 'Tram stop' : 'Platform'} · departures</div>`
-            + `<div class="hd"><span class="en">${esc(si.name)}</span><span class="jp">${esc(si.jp)}</span></div>`
-            + si.rows.slice(0, 5).map((r) => `<div class="rw">${chip(r)}<span class="ds">${r.closed ? esc(r.name) + ' · ' + esc(r.dest) : 'for ' + esc(r.dest)}</span><span class="tm${r.now ? ' now' : ''}">${r.now ? 'boarding' : tm(r.eta)}</span></div>`).join('');
-        }
-      }
+      const ri = T.rideInfo(), si = !ri && T.stopInfo(this.g.player.pos);
+      if (ri) html = `<b>${ri.at ? '' : 'Next: '}${esc(ri.next)}</b><div class="rw">${chip(ri)}<span class="ds">${esc(ri.title)}</span><span class="tm">${ri.at ? '' : wait(ri.eta)}</span></div>`;
+      else if (si && si.rows.length) html = `<b>${esc(si.name)}</b>` + si.rows.slice(0, 5).map((r) => `<div class="rw">${chip(r)}<span class="ds">${esc(r.closed ? r.name + ', ' + r.dest : r.dest)}</span><span class="tm">${r.now ? 'now' : wait(r.eta)}</span></div>`).join('');
     }
     if (html !== this.trHtml) { this.trHtml = html; if (html) el.innerHTML = html; el.classList.toggle('on', !!html); }
   }
@@ -180,6 +146,7 @@ export class HUD {
   show(which) {
     this.open = which;
     for (const id of ['start', 'pause', 'map', 'settings', 'controls', 'shop', 'ask', 'chess', 'cars']) if ($(id)) $(id).classList.toggle('open', id === which);
+    document.body.classList.toggle('menu', ['pause', 'map', 'settings', 'controls'].includes(which));
     const inMenu = !!which;
     this.g.input.enabled = !inMenu;
     if (inMenu) this.g.input.release();
@@ -197,7 +164,7 @@ export class HUD {
   }
   buildLayers() {
     const M = this.map, el = $('map-layers');
-    el.innerHTML = LAYERS.map((l) => `<label class="ly${M.layerOn[l.id] ? ' on' : ''}" data-id="${l.id}" style="--c:${l.col}"><span class="pi">${svgIcon(l.icon, 15)}</span><span class="n">${l.name}</span><span class="ct">${M.counts[l.id] || 0}</span><i></i></label>`).join('');
+    el.innerHTML = LAYERS.map((l) => `<label class="ly${M.layerOn[l.id] ? ' on' : ''}" data-id="${l.id}" style="--c:${l.col}"><i></i>${l.name}</label>`).join('');
     for (const row of el.children) row.onclick = (e) => { e.preventDefault(); const on = !M.layerOn[row.dataset.id]; M.setLayer(row.dataset.id, on); row.classList.toggle('on', on); };
   }
   pickPlace(p, centre) {
@@ -218,7 +185,9 @@ export class HUD {
 
   wire() {
     const g = this.g, M = this.map;
+    const back = () => this.show(g.started ? 'pause' : 'start');
     addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && (this.open === 'settings' || this.open === 'controls')) { e.preventDefault(); back(); return; }
       if (!g.started) return;
       const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target && e.target.tagName);
       if (e.code === 'Escape') {
@@ -233,7 +202,7 @@ export class HUD {
       }
       if (typing) return;
       if (e.code === 'KeyM') { if (!(g.checkout && g.checkout.active)) this.show(this.open === 'map' ? null : this.open ? this.open : 'map'); }
-      else if (e.code === 'KeyH' && !this.open) { this.hintsOff = !this.hintsOff; localStorage.setItem('tn-hints', this.hintsOff ? 'off' : 'on'); }
+      else if (e.code === 'KeyH' && !this.open) { this.pinned = !this.hintOn; this.hintT = 0; }
       else if (e.code === 'KeyT' && document.body.classList.contains('photo')) document.body.classList.remove('photo');
     });
     $('btn-resume').onclick = () => { this.show(null); g.input.requestLock(true); };
@@ -241,8 +210,8 @@ export class HUD {
     $('btn-settings').onclick = () => this.show('settings');
     $('btn-controls').onclick = () => this.show('controls');
     $('btn-update').onclick = () => g.updater.check(true);
-    for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => this.show(g.started ? 'pause' : 'start');
-    $('s-money').onclick = () => { g.wardrobe.earn(500); $('s-money-v').textContent = g.wardrobe.money.toLocaleString('en-US'); };
+    for (const b of document.querySelectorAll('[data-back]')) b.onclick = back;
+    $('s-money').onclick = () => { g.wardrobe.earn(500); $('s-money-v').textContent = money(g.wardrobe.money); };
     $('map-close').onclick = () => this.show(null);
     // ---- the map: drag to move, scroll to zoom, click picks, double-click travels,
     // right-click sets the waypoint
@@ -281,7 +250,7 @@ export class HUD {
       const h = drag && drag.moved ? null : M.placeAt(px, py);
       M.hover = h;
       big.style.cursor = h ? 'pointer' : drag && drag.moved ? 'grabbing' : 'grab';
-      if (h) { tip.innerHTML = `<b>${esc(h.name)}</b><span>${esc(h.kind)}</span>`; tip.style.transform = `translate(${px + 14}px, ${py + 12}px)`; tip.classList.add('on'); }
+      if (h) { tip.textContent = h.name; tip.style.transform = `translate(${px + 14}px, ${py + 12}px)`; tip.classList.add('on'); }
       else tip.classList.remove('on');
     });
     big.addEventListener('mouseleave', () => { M.hover = null; tip.classList.remove('on'); });
@@ -289,10 +258,11 @@ export class HUD {
     $('map-zin').onclick = () => M.zoomAt(1.4);
     $('map-zout').onclick = () => M.zoomAt(1 / 1.4);
     $('map-me').onclick = () => { const p = g.player.pos; M.centre(p.x, p.z); };
+    $('map-home').onclick = () => { if (!M.home) return; M.centre(M.home.x, M.home.z, 1); this.pickPlace(M.home, false); };
     $('map-card').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.dataset.act === 'home') { M.centre(M.home.x, M.home.z, 1); this.pickPlace(M.home, false); M.cardKey = null; M.card(); return; }
+
       if (!M.sel) return;
       if (b.dataset.act === 'travel') this.travelTo(M.sel);
       else if (b.dataset.act === 'wp') { M.setWaypoint(M.sel); M.cardKey = null; M.card(); }
@@ -304,16 +274,15 @@ export class HUD {
       found = M.search(q.value);
       const me = g.player.pos;
       res.innerHTML = found.map((p, i) => {
-        const d = Math.hypot(p.x - me.x, p.z - me.z);
-        return `<div class="res" data-i="${i}">${M.icon(p, 15)}<span class="n">${esc(p.name)}</span><span class="k">${esc(p.kind)} · ${d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km'}</span></div>`;
-      }).join('') || (q.value.trim().length > 1 ? '<div class="none">Nothing by that name.</div>' : '');
+        return `<div class="res" data-i="${i}"><b>${esc(p.name)}</b><span>${esc(p.kind)}, ${far(Math.hypot(p.x - me.x, p.z - me.z))}</span></div>`;
+      }).join('') || (q.value.trim().length > 1 ? '<div class="none">Nothing found</div>' : '');
     });
     q.addEventListener('keydown', (e) => { if (e.code === 'Enter' && found[0]) { this.pickPlace(found[0], true); q.blur(); } });
     res.addEventListener('click', (e) => { const r = e.target.closest('.res'); if (r) this.pickPlace(found[+r.dataset.i], true); });
     // ---- settings, in tabs
-    for (const t of document.querySelectorAll('#settings .tab')) {
+    for (const t of document.querySelectorAll('#settings .tabs button')) {
       t.onclick = () => {
-        for (const o of document.querySelectorAll('#settings .tab')) o.classList.toggle('on', o === t);
+        for (const o of document.querySelectorAll('#settings .tabs button')) o.classList.toggle('on', o === t);
         for (const p of document.querySelectorAll('#settings .pane')) p.classList.toggle('on', p.dataset.pane === t.dataset.tab);
       };
     }
@@ -355,7 +324,7 @@ export class HUD {
   }
 
   syncSettings() {
-    if (this.g.wardrobe) $('s-money-v').textContent = this.g.wardrobe.money.toLocaleString('en-US');
+    if (this.g.wardrobe) $('s-money-v').textContent = money(this.g.wardrobe.money);
     const S = this.g.settings;
     const set = (id, v, type = 'range') => {
       const el = $(id); if (!el) return;

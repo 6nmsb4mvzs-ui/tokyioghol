@@ -1,5 +1,6 @@
-// The bowls of colour under the haircuts (shop/salon.js): one to three colours a cut takes, the ready
-// ones as dots, and a field to mix one's own (across: hue, down: light to dark; below it: how strong).
+// The colours of a haircut (shop/salon.js): one to three dots, by what they colour. A click on one opens
+// the palette over it: the ready colours, and a field to mix one's own (across: hue, down: light to
+// dark; the slider below it: how strong).
 import { NATURAL, VIVID, WORDS } from '../shop/styles.js';
 
 const { min, max, round } = Math, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), h2 = (n) => round(clamp(n, 0, 1) * 255).toString(16).padStart(2, '0');
@@ -13,16 +14,16 @@ export class ColourRow {
   set(cols, words = WORDS) { const n = cols.length; if (this.at >= n) this.at = 0; const same = n === this.n && this.el.firstChild; this.cols = [...cols]; this.words = words; this.n = n; if (same) this.mark(); else this.draw(); }
   get all() { return [...NATURAL, ...VIVID]; }
   draw() {
-    const el = this.el, dot = (c) => `<button class="dt" data-c="${c}" style="background:${c}"></button>`; el.innerHTML = `<div class="sl"></div><div class="ds">${NATURAL.map(dot).join('')}<i></i>${VIVID.map(dot).join('')}</div><button class="ow">Mix your own</button><div class="mx"><canvas width="${W}" height="${H}"></canvas><label>Soft<input type="range" min="0" max="100">Strong</label></div>`;
-    this.sl = el.querySelector('.sl'); this.mx = el.querySelector('.mx'); this.cv = el.querySelector('canvas'); this.str = el.querySelector('input'); this.ow = el.querySelector('.ow');
-    for (const b of el.querySelectorAll('.dt')) b.onclick = () => this.pick(b.dataset.c); this.ow.onclick = () => { this.open = !this.open; this.mark(); };
+    const el = this.el; el.innerHTML = `<div class="mx"><div class="ds">${this.all.map((c) => `<button class="dot" data-c="${c}" style="background:${c}"></button>`).join('')}</div><canvas width="${W}" height="${H}"></canvas><input type="range" min="0" max="100" title="Strength"></div><span class="sls"></span>`;
+    this.sl = el.querySelector('.sls'); this.mx = el.querySelector('.mx'); this.cv = el.querySelector('canvas'); this.str = el.querySelector('input');
+    for (const b of el.querySelectorAll('.dot')) b.onclick = () => this.pick(b.dataset.c);
     let down = false; const go = (e) => { const r = this.cv.getBoundingClientRect(), h = clamp((e.clientX - r.left) / r.width, 0, 0.999), l = TOP + (LOW - TOP) * clamp((e.clientY - r.top) / r.height, 0, 1); this.own = [h, this.own ? this.own[1] : 0.7, l]; this.pick(hsl(...this.own), true); };
     this.cv.onpointerdown = (e) => { down = true; this.cv.setPointerCapture(e.pointerId); go(e); }; this.cv.onpointermove = (e) => { if (down) go(e); }; this.cv.onpointerup = this.cv.onpointercancel = () => { down = false; };
     this.str.oninput = () => { const o = this.own || toHsl(this.cols[this.at]); this.own = [o[0], this.str.value / 100, o[2]]; this.pick(hsl(...this.own), true); }; this.mark();
   }
   mark() {
-    const c = this.cols[this.at]; this.sl.innerHTML = this.cols.map((q, i) => `<button class="${i === this.at ? 'on' : ''}"><s style="background:${q}"></s>${this.n > 1 ? this.words[i] : 'Colour'}</button>`).join(''); [...this.sl.children].forEach((b, i) => { b.onclick = () => this.turn(i); });
-    for (const b of this.el.querySelectorAll('.dt')) b.classList.toggle('on', b.dataset.c === c); this.ow.classList.toggle('on', this.open || !this.all.includes(c)); this.mx.classList.toggle('on', this.open); if (this.open) this.field();
+    const c = this.cols[this.at]; this.sl.innerHTML = this.cols.map((q, i) => `<button class="sl${i === this.at && (this.open || this.n > 1) ? ' on' : ''}">${this.n > 1 ? this.words[i] : 'Colour'}<i style="background:${q}"></i></button>`).join(''); [...this.sl.children].forEach((b, i) => { b.onclick = () => { this.open = !(this.open && i === this.at); this.turn(i); }; });
+    for (const b of this.el.querySelectorAll('.dot')) b.classList.toggle('on', b.dataset.c === c); this.mx.classList.toggle('on', this.open); if (this.open) this.field();
   }
   field() {
     if (!this.own || hsl(...this.own) !== this.cols[this.at]) this.own = toHsl(this.cols[this.at]); const [h, s, l] = this.own, x = this.cv.getContext('2d'); this.str.value = round(s * 100);

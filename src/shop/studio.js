@@ -14,7 +14,7 @@ import { LIGHT } from '../gfx/citylight.js';
 import { fingers } from '../wear/fingers.js';
 
 const { sin, cos, max, min, exp, PI, sqrt } = Math, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), D2 = PI / 180, wrapA = (a) => Math.atan2(sin(a), cos(a));
-const hrs = (h) => (h === 1 ? '1 h' : `${h} h`), _v = new THREE.Vector3(), _d = new THREE.Vector3();
+const hrs = (h) => (h === 1 ? '1 hour' : `${h} hours`), on1 = (p) => 'on the ' + p.toLowerCase(), MOVED = 'tn-inkmoved', _v = new THREE.Vector3(), _d = new THREE.Vector3();
 // how the spread figure stands (degrees: forward, round its own length, outward): the arms at an easy
 // slant with soft elbows and open palms, the feet a little apart and turned out
 const POSE = { cl: [0, 0, 10], up: [4, 28, 56], lo: [22, 40, 0], hand: [-4, 14, 0], th: [0, 14, 8], sh: [0, 0, 0], ft: [0, 0, -5] }, HAND = { i1: 16, i2: 22, f1: 18, f2: 26 };
@@ -23,17 +23,17 @@ export class Studio {
   constructor(co) { this.co = co; this.g = co.g; this.on = null; this.cam = { yaw: 0, y: 0.95, d: 4.6 }; }
   get W() { return this.g.wardrobe; }
   start(v) {
-    const g = this.g, h = g.tod.hours; if (this.co.active) return null; if (h < 10 || h >= 20) return 'Closed. Come between 10 and 20.'; const why = this.co.ready(); if (why) return why;
+    const g = this.g, h = g.tod.hours; if (this.co.active) return null; if (h < 10 || h >= 20) return 'Open from 10 to 20.'; const why = this.co.ready(); if (why) return why;
     this.on = { v, ph: 'in', t: 0, w: 0, k: v.br && v.br.tier === 1 ? 0.85 : 1 }; this.co.begin(); g.story.ui.black(true, 0.35); return null;
   }
   // ---- the room of one's own: a plain wall, soft light, and the figure
   build() {
     const S = this.on, W = this.W, { bones, list } = makeBones(), root = new THREE.Group(), P = this.g.player.char.fig; root.add(bones.root); root.updateMatrixWorld(true); const sk = new THREE.Skeleton(list);
     S.bones = Object.fromEntries(list.map((b) => [b.name, b])); const old = W.oldInk, F = (S.fig = new Figure(root, sk, { sex: 0, q: 1, face: PLAYER_FACE, skin: { nails: '18181a', under: '2a2a2e', chest: 1, ink: old ? INK.kai : [], handInk: old ? HAND_INK.kai : [] }, hair: [W.hair.cut, W.hair.cols[0]], dye: W.hair.dye, cols: W.hair.cols, dyed: true, inked: true, like: P })); F.bare = !old; for (const k of ['skin', 'hand', 'head']) { const m = F.mats[k], q = P.mats[k]; m.map = m.emissiveMap = q.map; m.normalMap = q.normalMap; m.normalScale.copy(q.normalScale); } S.root = root; this.pose(null); F.strike(); S.dressed = F.set({}); S.ink = new InkMap(this.g.rnd.r, F);
-    const s = (S.scene = new THREE.Scene()); s.background = new THREE.Color('#3b3a40'); s.add(root); const L = (c, i, x, y, z, sh) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); l.target.position.set(0, 0.9, 0); s.add(l, l.target); if (sh) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); Object.assign(l.shadow.camera, { left: -1.3, right: 1.3, top: 1.4, bottom: -1.3, near: 0.5, far: 8 }); l.shadow.bias = -0.0008; l.shadow.normalBias = 0.012; } return l; };
+    const s = (S.scene = new THREE.Scene()); s.background = new THREE.Color('#211f1c'); s.add(root); const L = (c, i, x, y, z, sh) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); l.target.position.set(0, 0.9, 0); s.add(l, l.target); if (sh) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); Object.assign(l.shadow.camera, { left: -1.3, right: 1.3, top: 1.4, bottom: -1.3, near: 0.5, far: 8 }); l.shadow.bias = -0.0008; l.shadow.normalBias = 0.012; } return l; };
     s.add(new THREE.HemisphereLight('#f2ecea', '#77706c', 1.25)); S.key = L('#fff0e0', 1.9, 1.5, 3, 3, true); L('#c8d8f4', 0.8, -2.6, 1.5, 1.8); S.rim = L('#ffe6d0', 0.9, 0.6, 2.2, -3);
     // the wall runs into the floor
-    { const pts = []; for (let i = 0; i <= 10; i++) { const a = (i / 10) * PI / 2; pts.push([14 + sin(a) * 4, 4 - cos(a) * 4]); } const g = new THREE.LatheGeometry([...pts.map(([x, y]) => new THREE.Vector2(x, y)), new THREE.Vector2(18, 14)], 48), m = new THREE.MeshStandardMaterial({ color: '#8d857d', roughness: 0.95, side: THREE.BackSide }); const f = new THREE.Mesh(g, m); f.receiveShadow = true; s.add(f); const g2 = new THREE.CircleGeometry(14, 48), f2 = new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ color: '#8d857d', roughness: 0.95 })); f2.rotation.x = -PI / 2; f2.receiveShadow = true; s.add(f2); }
+    { const pts = []; for (let i = 0; i <= 10; i++) { const a = (i / 10) * PI / 2; pts.push([14 + sin(a) * 4, 4 - cos(a) * 4]); } const g = new THREE.LatheGeometry([...pts.map(([x, y]) => new THREE.Vector2(x, y)), new THREE.Vector2(18, 14)], 48), m = new THREE.MeshStandardMaterial({ color: '#4d463e', roughness: 0.95, side: THREE.BackSide }); const f = new THREE.Mesh(g, m); f.receiveShadow = true; s.add(f); const g2 = new THREE.CircleGeometry(14, 48), f2 = new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ color: '#4d463e', roughness: 0.95 })); f2.rotation.x = -PI / 2; f2.receiveShadow = true; s.add(f2); }
     S.cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 20); this.pose(0); S.yaw = S.yawT = 0; S.zoom = S.zoomT = 1; Object.assign(this.cam, { y: 1.02, yT: 1.02, x: 0, xT: 0 });
   }
   // t: null: the still pose the skin is shaped for (both sides the same); in it he breathes, the weight
@@ -66,16 +66,19 @@ export class Studio {
   // ---- the row
   menu(tab = null) {
     const S = this.on, R = this.g.rail; R.openHost({
-      cls: 'ink', title: S.v.name || 'Tattoo studio', sub: 'Where do you want it?', tabs: [...INK_TABS, ['mine', 'Yours']], tab: tab || S.tab || 'sigil', keys: '<kbd>A</kbd><kbd>D</kbd> or scroll <kbd>W</kbd><kbd>S</kbd> size <kbd>R</kbd><kbd>F</kbd> turn it <kbd>C</kbd> black or white <kbd>E</kbd> do it <kbd>Q</kbd> leave',
+      title: S.v.name || 'Tattoo studio', tabs: this.mine().length ? [...INK_TABS, ['mine', 'Yours']] : INK_TABS, tab: tab || S.tab || 'sigil',
       items: (t) => { S.tab = t; return t === 'mine' ? this.mine() : INKS.filter((i) => i.tab === t); }, at: (L) => max(0, L.findIndex((i) => S.cur && i.id === S.cur.m)),
-      card: (i) => { const e = i.mine ? i.t && inkOf(i.t.m) : i, cv = this.card(i, e, i.mine && i.t ? i.t.w : S.w); return { cv, name: i.mine ? (i.t ? placeOf(i.t) : 'All of them') : i.name, price: i.mine ? i.eu : this.priceOf(i) }; },
+      card: (i) => { const e = i.mine ? i.t && inkOf(i.t.m) : i, cv = this.card(i, e, i.mine && i.t ? i.t.w : S.w); return { cv }; },
       pick: (i) => this.pick(i), info: (i) => this.words(i), does: (i) => this.does(i), row: (el) => this.tools(el), key: (k, e) => this.key(k, e),
       down: (e) => { const h = this.ray(e); S.drag = { x: e.clientX, y: e.clientY, ink: !!(h && S.cur && S.cur.m && S.cur.gone === undefined) }; if (S.drag.ink) this.put(h); document.body.style.cursor = 'grabbing'; },
       move: (e, held) => { const d = S.drag; if (!held || !d) { if (S.ph === 'menu' && R.beside(e)) R.el.style.cursor = this.ray(e) && S.cur && S.cur.m ? 'move' : 'grab'; else R.el.style.cursor = ''; return; } if (d.ink) { const h = this.ray(e); if (h) this.put(h); } else { S.yawT += (e.clientX - d.x) * 0.009; this.cam.yT = clamp(this.cam.yT + ((e.clientY - d.y) / innerHeight) * this.high(), 0.1, 1.9); d.x = e.clientX; d.y = e.clientY; } },
-      up: () => { S.drag = null; document.body.style.cursor = ''; }, zoom: (d) => { S.zoomT = clamp(S.zoomT * (d > 0 ? 0.88 : 1.136), 1, 6.5); if (d < 0 && S.cur && S.cur.m) this.towards(); },
+      up: () => { if (S.drag && S.drag.ink) this.moved(); S.drag = null; document.body.style.cursor = ''; }, zoom: (d) => { S.zoomT = clamp(S.zoomT * (d > 0 ? 0.88 : 1.136), 1, 6.5); if (d < 0 && S.cur && S.cur.m) this.towards(); },
       left: () => { document.body.style.cursor = ''; if (this.on === S && S.ph === 'menu') { S.ph = 'out'; S.t = 0; this.g.story.ui.black(true, 0.35); } },
     });
+    if (!localStorage.getItem(MOVED) && S.tab !== 'mine') R.tip('Drag the tattoo to where you want it. Drag beside the body to turn round.');
   }
+  // (said once: until the first one has been moved)
+  moved() { if (!localStorage.getItem(MOVED)) { localStorage.setItem(MOVED, '1'); this.g.rail.tip(''); } }
   mine() { const L = this.W.ink.map((t, i) => ({ id: 'm' + i, mine: true, t, i, eu: laserPrice(t) })).reverse(); if (this.W.oldInk) L.push({ id: 'old', mine: true, t: null, eu: OLD_LASER }); return L; }
   // paper with the drawing on it (white ink: on dark skin-coloured paper)
   card(i, e, w) {
@@ -95,31 +98,31 @@ export class Studio {
   }
   // the figure turns so that the place can be seen
   face(t) { const S = this.on, n = t.n, a = Math.atan2(n[0], n[2]); S.yawT = S.yawT + wrapA(-a * (Math.abs(a) < 0.5 ? 0 : 1) - S.yawT); }
-  put(h) { const S = this.on, c = S.cur; if (h.off) { this.g.rail.el.classList.add('trunks'); return; } const g0 = c.g; if (isBand(c.m) && !(h.g === 3 || h.g === 4 || h.g === 7 || h.g === 8 || h.g === 1)) return; c.p = h.p; c.n = h.n; c.g = h.g; if (g0 !== h.g) c.s = clamp(c.s, ...SIZES[h.g]); S.last = { p: c.p, n: c.n, g: c.g }; S.turned = true; S.want = true; this.mark(); this.g.rail.info(); }
+  put(h) { const S = this.on, c = S.cur; if (h.off) return; const g0 = c.g; if (isBand(c.m) && !(h.g === 3 || h.g === 4 || h.g === 7 || h.g === 8 || h.g === 1)) return; c.p = h.p; c.n = h.n; c.g = h.g; if (g0 !== h.g) c.s = clamp(c.s, ...SIZES[h.g]); S.last = { p: c.p, n: c.n, g: c.g }; S.turned = true; S.want = true; this.mark(); this.g.rail.info(); }
   size(k) { const S = this.on, c = S.cur; if (!c || !c.p) return; const [a, b] = this.span(c); c.s = clamp(k, a, b); if (!isBand(c.m)) { S.size = c.s; S.sg = c.g; } S.want = true; this.mark(); this.g.rail.info(); }
   span(c) { const [a, b] = SIZES[c.g]; return isBand(c.m) ? [0.008, 0.05] : [a, b]; }
   spin(r) { const S = this.on, c = S.cur; if (!c || !c.p || isBand(c.m)) return; c.r = S.r = wrapA(r); S.want = true; this.mark(); }
-  white(w) { const S = this.on, R = this.g.rail; S.w = w; if (S.cur && S.cur.p) S.cur.w = w; S.want = true; this.mark(); if (S.tab !== 'mine') R.cards.forEach((el, n) => { const i = R.L[n], cv = this.card(i, i, w); el.replaceChild(cv, el.firstChild); el.querySelector('.cf b').textContent = this.priceOf(i); }); R.info(); }
-  priceOf(i) { const f = this.first(i); return inkPrice(f, this.on.k, this.round(f)).eu; }
+  white(w) { const S = this.on, R = this.g.rail; S.w = w; if (S.cur && S.cur.p) S.cur.w = w; S.want = true; this.mark(); if (S.tab !== 'mine') R.cards.forEach((el, n) => el.replaceChild(this.card(R.L[n], R.L[n], w), el.firstChild)); R.info(); }
+
   key(k, e) {
     const S = this.on, c = S.cur, on = c && c.p; if (k === 'KeyW' || k === 'ArrowUp') { if (on) this.size(c.s * 1.06); } else if (k === 'KeyS' || k === 'ArrowDown') { if (on) this.size(c.s / 1.06); } else if (k === 'KeyR') { if (on) this.spin(c.r + 0.09); } else if (k === 'KeyF') { if (on) this.spin(c.r - 0.09); } else if (k === 'KeyC') { if (!e.repeat) this.white(S.w ? 0 : 1); } else return false; return true;
   }
   tools(el) {
-    const S = this.on; el.innerHTML = '<div class="bw"><button data-w="0"><s style="background:#17151a"></s>Black</button><button data-w="1"><s style="background:#f4ece2"></s>White</button></div><label>Size<input class="sz" type="range" min="0" max="100"><em></em></label><label>Turn<input class="tn" type="range" min="-180" max="180"></label><span class="wh"></span>';
-    for (const b of el.querySelectorAll('.bw button')) b.onclick = () => this.white(+b.dataset.w); S.el = el; const sz = el.querySelector('.sz'), tn = el.querySelector('.tn'); sz.oninput = () => { if (!S.cur || !S.cur.p) return; const [a, b] = this.span(S.cur); this.size(a * Math.pow(b / a, sz.value / 100)); }; tn.oninput = () => this.spin(tn.value * D2); for (const q of [sz, tn]) q.addEventListener('keydown', (e) => e.preventDefault());
+    const S = this.on; el.innerHTML = '<label>Ink<button class="dot" data-w="0" title="Black" style="background:#000"></button><button class="dot" data-w="1" title="White" style="background:#f4ece2"></button></label><label>Size<input class="sz" type="range" min="0" max="100"></label><label class="tl">Turn<input class="tn" type="range" min="-180" max="180"></label>';
+    for (const b of el.querySelectorAll('.dot')) b.onclick = () => this.white(+b.dataset.w); S.el = el; const sz = el.querySelector('.sz'), tn = el.querySelector('.tn'); sz.oninput = () => { if (!S.cur || !S.cur.p) return; const [a, b] = this.span(S.cur); this.size(a * Math.pow(b / a, sz.value / 100)); }; tn.oninput = () => this.spin(tn.value * D2); for (const q of [sz, tn]) q.addEventListener('keydown', (e) => e.preventDefault());
   }
   mark() {
-    const S = this.on, el = S.el, c = S.cur; if (!el) return; const on = !!(c && c.p); for (const b of el.querySelectorAll('.bw button')) { b.classList.toggle('on', +b.dataset.w === S.w); b.disabled = !on; } const sz = el.querySelector('.sz'), tn = el.querySelector('.tn'); sz.disabled = !on; tn.disabled = !on || isBand(c.m); if (on) { const [a, b] = this.span(c); sz.value = Math.round(100 * Math.log(c.s / a) / Math.log(b / a)); tn.value = Math.round(c.r / D2); } el.querySelector('em').textContent = on ? this.cm(c) : ''; el.querySelector('.wh').textContent = on ? placeOf(c) : ''; this.g.rail.el.classList.remove('trunks');
+    const S = this.on, el = S.el, c = S.cur; if (!el) return; const on = !!(c && c.p); el.style.visibility = on ? '' : 'hidden'; for (const b of el.querySelectorAll('.dot')) b.classList.toggle('on', +b.dataset.w === S.w); const sz = el.querySelector('.sz'), tn = el.querySelector('.tn'); el.querySelector('.tl').style.display = on && isBand(c.m) ? 'none' : ''; if (on) { const [a, b] = this.span(c); sz.value = Math.round(100 * Math.log(c.s / a) / Math.log(b / a)); tn.value = Math.round(c.r / D2); }
   }
   cm(c) { const n = c.s * 200; return (n < 10 ? n.toFixed(1) : Math.round(n)) + ' cm'; }
   round(c) { return isBand(c.m) ? this.on.ink.round(c.g, c.p[1]).c : 0; }
   words(i) {
-    const S = this.on, c = S.cur; if (i.mine) return i.t ? { name: inkOf(i.t.m).name, lb: placeOf(i.t), ab: `${this.cm(i.t)}, ${i.t.w ? 'white' : 'black'}`, eu: i.eu, sub: 'Laser, 1 h' } : { name: 'The old ones', lb: 'All over', ab: 'What you came to the city with', eu: i.eu, sub: 'Laser, 3 h' };
-    const q = inkPrice(c, S.k, this.round(c)); return { name: i.name, lb: placeOf(c), ab: `${this.cm(c)}, ${c.w ? 'white' : 'black'} ink. Drag it over the body.`, eu: q.eu, sub: hrs(q.h) };
+    const S = this.on, c = S.cur; if (i.mine) return i.t ? { name: inkOf(i.t.m).name, ab: `${this.cm(i.t)} ${on1(placeOf(i.t))}. The laser takes 1 hour`, eu: i.eu } : { name: 'The old ones', ab: 'All of them. The laser takes 3 hours', eu: i.eu };
+    const q = inkPrice(c, S.k, this.round(c)); return { name: i.name, ab: `${isBand(c.m) ? 'Round the ' + placeOf(c).toLowerCase() : this.cm(c) + ' ' + on1(placeOf(c))}, ${hrs(q.h)}`, eu: q.eu };
   }
   does(i) {
-    const S = this.on, W = this.W, short = (n) => (W.money < n ? `${money(n - W.money)} short` : null); if (i.mine) return [['Take it off', () => this.work(i.eu, i.t ? 1 : 3, () => { if (i.t) W.ink.splice(i.i, 1); else { W.oldInk = false; this.g.player.char.fig.oldInk(false); } S.cur = null; }, true), short(i.eu)]];
-    const c = S.cur, q = inkPrice(c, S.k, this.round(c)); return [['Get it done', () => this.work(q.eu, q.h, () => { W.ink.push({ m: c.m, w: c.w, p: c.p.map(r5), n: c.n.map(r5), r: r5(c.r), s: r5(c.s), g: c.g }); S.cur = null; S.last = null; S.turned = false; S.r = 0; }), W.ink.length >= INK_MAX ? 'No more room on you' : short(q.eu)]];
+    const S = this.on, W = this.W, short = (n) => (W.money < n ? `${money(n - W.money)} short` : null); if (i.mine) return [['Remove', () => this.work(i.eu, i.t ? 1 : 3, () => { if (i.t) W.ink.splice(i.i, 1); else { W.oldInk = false; this.g.player.char.fig.oldInk(false); } S.cur = null; }, true), short(i.eu)]];
+    const c = S.cur, q = inkPrice(c, S.k, this.round(c)); return [['Get tattooed', () => this.work(q.eu, q.h, () => { W.ink.push({ m: c.m, w: c.w, p: c.p.map(r5), n: c.n.map(r5), r: r5(c.r), s: r5(c.s), g: c.g }); S.cur = null; S.last = null; S.turned = false; S.r = 0; }), W.ink.length >= INK_MAX ? 'No room left' : short(q.eu)]];
   }
   // the needle runs, the hours go by, it is paid
   work(eu, h, fn, laser = false) { const S = this.on; S.ph = 'work'; S.t = 0; S.h = h; S.laser = laser; S.fn = () => { fn(); this.W.spend(eu); this.changed = true; S.said = laser ? `Lasered off: ${money(eu)}.` : `New tattoo: ${money(eu)}.`; if (laser && !this.mine().length) S.tab = 'sigil'; if (!laser) S.tab = S.tab || 'sigil'; }; this.g.hud.show(null); }
@@ -139,7 +142,7 @@ export class Studio {
     const U = LIGHT.uField.value.w; LIGHT.uField.value.w = 0; const p = R.renderPass, a = p.scene, b = p.camera; p.scene = S.scene; p.camera = C; R.studio = C; try { R.render(dt); } finally { p.scene = a; p.camera = b; R.studio = null; LIGHT.uField.value.w = U; }
   }
   // the height the window shows at the figure, in metres
-  high() { const S = this.on; return 2.3 / (S.f || 0.5) / S.zoom; }
+  high() { const S = this.on; return 2.1 / (S.f || 0.5) / S.zoom; }
   finish() { const S = this.on, g = this.g, said = S.said; g.player.char.ink.bake(this.W.ink); g.player.char.ink.rest(); this.drop(); this.on = null; this.co.over(); g.story.ui.black(false, 0.5); if (said) g.hud.note(said); }
   drop() { const S = this.on, P = this.g.player.char.fig; if (!S.fig) return; S.ink.rest(); S.ink.drop(); const keep = new Set(['skin', 'hand', 'head'].flatMap((k) => [P.mats[k].map, P.mats[k].normalMap])); for (const m of S.fig.meshes) m.geometry.dispose(); for (const k in S.fig.mats) { const m = S.fig.mats[k]; if (!m) continue; if (k !== 'hair' && k !== 'soft') for (const t of [m.map, m.normalMap]) if (t && !keep.has(t) && t.image && t.image.width > 8) t.dispose(); m.dispose(); } S.scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) { o.geometry.dispose(); o.material.dispose(); } if (o.shadow && o.shadow.map) o.shadow.map.dispose(); }); }
   stop() { if (this.g.hud.open === 'shop') this.g.hud.show(null); this.finish(); }

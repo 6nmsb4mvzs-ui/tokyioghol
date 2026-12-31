@@ -94,7 +94,7 @@ export class Street {
         const k = Math.max(0, Math.min(count - 1, Math.round(lx / 1.05 + (count - 1) / 2)));
         const ox = (k - (count - 1) / 2) * 1.05;
         const fxw = n.x + ox * c + 0.4 * s, fzw = n.z - ox * s + 0.4 * c;   // the front face's middle
-        offer({ label: 'Buy a drink (¥130)', act: 'vend', n, ox, fx: fxw, fz: fzw }, fxw, fzw, 1.9);
+        offer({ label: 'Buy a drink', act: 'vend', n, ox, fx: fxw, fz: fzw }, fxw, fzw, 1.9);
       }
     }
     // a chess table with one person at it

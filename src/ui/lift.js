@@ -13,9 +13,9 @@ export class LiftPanel {
     this.click = false;
     const el = this.el = document.createElement('div');
     el.id = 'lift';
-    el.innerHTML = '<div class="lp"><div class="lh"><span class="ln"></span><span class="lc"></span></div><div class="ll"></div><div class="lk"><kbd>W</kbd><kbd>S</kbd> choose <kbd>E</kbd> go <kbd>Q</kbd> close</div></div>';
+    el.innerHTML = '<div class="side"><div class="hd"><b></b></div><div class="ls"></div><div class="ft"><span class="x">Close <kbd>Q</kbd></span></div></div>';
     document.body.appendChild(el);
-    this.list = el.querySelector('.ll');
+    this.list = el.querySelector('.ls');
     const d = this.dial = document.createElement('div');
     d.id = 'liftdial';
     document.body.appendChild(d);
@@ -23,14 +23,13 @@ export class LiftPanel {
   }
   get isOpen() { return !!this.menu; }
   show(menu) {
-    if (menu.stops.length < 2) { this.g.hud.note('Only one of the buttons works, and this is that floor.'); return; }
+    if (menu.stops.length < 2) { this.g.hud.note('It only stops here.'); return; }
     this.menu = menu;
     this.stops = [...menu.stops].reverse();
     this.i = Math.max(0, this.stops.findIndex((s) => s.k === menu.cur));
     this.acc = 0; this.click = false;
-    this.el.querySelector('.ln').textContent = menu.name;
-    this.el.querySelector('.lc').textContent = menu.stops.length + ' floors';
-    this.list.innerHTML = this.stops.map((s) => `<div class="lf${s.k === menu.cur ? ' cur' : ''}"><b>${s.label}</b><span>${s.names.slice(0, 4).map(esc).join('<i>/</i>')}${s.names.length > 4 ? ` <em>+${s.names.length - 4}</em>` : ''}</span></div>`).join('');
+    this.el.querySelector('.hd b').textContent = menu.name;
+    this.list.innerHTML = this.stops.map((s) => `<div class="lf"><b>${s.label}</b><span>${esc(s.names.join(', '))}</span></div>`).join('');
     this.rows = [...this.list.children];
     this.el.classList.add('on');
     this.mark();

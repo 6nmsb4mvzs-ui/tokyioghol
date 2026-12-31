@@ -10,7 +10,7 @@ export class Updater {
     this.remote = null;
     this.dismissed = false;
     const v = document.getElementById('version');
-    if (v) v.textContent = `v${this.local.version} (build ${this.local.build})`;
+    if (v) v.textContent = `Tokyo Nights ${this.local.version}, build ${this.local.build}`;
     document.getElementById('upd-close').onclick = () => { this.dismissed = true; document.getElementById('update').classList.remove('show'); };
   }
   start() {
@@ -24,18 +24,15 @@ export class Updater {
       const j = await r.json();
       this.remote = j;
       if ((j.build || 0) > (this.local.build || 0)) this.show(j);
-      else if (manual) this.hud.toast(`You're up to date — v${this.local.version}`);
+      else if (manual) this.hud.toast('This is the newest version');
     } catch (e) {
-      if (manual) this.hud.toast('Could not reach GitHub to check for updates');
+      if (manual) this.hud.toast('No connection');
     }
   }
   show(j) {
     if (this.dismissed) return;
     const el = document.getElementById('update');
-    document.getElementById('upd-title').textContent = `Update available: v${j.version}`;
-    const ul = document.getElementById('upd-notes');
-    ul.innerHTML = '';
-    for (const n of (j.notes || []).slice(0, 6)) { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); }
+    document.getElementById('upd-text').textContent = `Version ${j.version} is out. It installs the next time you start the game.`;
     el.classList.add('show');
   }
 }

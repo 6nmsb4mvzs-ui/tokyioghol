@@ -116,26 +116,26 @@ export class Items {
       case 'drink': {
         if (H && H.kind === 'food') return 'Your hands are full.';
         if (H) {
-          if (H.empty) return 'It is empty. Find a bin (E), or put it away (Tab).';
+          if (H.empty) return 'It is empty.';
           if (run) return 'Not while running.';
           if (G.mouthBusy) { this.queue = 'drink'; return null; }
           if (!H.open) return this.start(H.def.type === 'can' ? (this.gearArm(1 - H.h) ? 'thumb' : 'open') : 'cap');
           return this.start('sip');
         }
-        if (!this.bag.drinks.length) return 'Nothing to drink in your bag. There is a vending machine on every other corner.';
+        if (!this.bag.drinks.length) return 'You have nothing to drink. Vending machines sell some.';
         if (run) return 'Not while running.';
         return this.takeOut('drink');
       }
       case 'food': {
         if (H && H.kind === 'drink') return 'Your hands are full.';
         if (H) {
-          if (s.where === 'transit') return 'Eating on the train is frowned upon.';
-          if (!still) return 'Eating on the move is frowned upon here. Stop for a bite.';
+          if (s.where === 'transit') return 'Not on the train.';
+          if (!still) return 'Stop walking to eat.';
           if (G.mouthBusy) { this.queue = 'food'; return null; }
           if (!H.open) return this.start('unwrap');
           return this.start('bite');
         }
-        if (!this.bag.food.length) return 'No food left in your bag. Try a convenience store.';
+        if (!this.bag.food.length) return 'You have no food left.';
         if (run) return 'Not while running.';
         return this.takeOut('food');
       }
