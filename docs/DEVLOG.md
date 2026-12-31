@@ -1,5 +1,35 @@
 # Tokyo Nights: development log
 
+## v0.57.0: the outline of the hair
+
+The strands of 0.56.0 were better, the outline was not: every cut was widest at the ears and had a short fringe high on the forehead, so it still looked like
+a helmet.
+
+**Why** (`src/wear/head.js`)
+
+- Hair lay on a table of how far the skull is from its middle. Where the ears are, the table was filled in from the cheeks to the back of the head, and that
+  is 1.5 to 2 cm wider than a head is there. Every cut stood off by that much.
+- `skullPoint()` has the real width at the ears (`SIDE`, by height). Hair, shaved sides, hats and the arms of glasses use it now. `headPoint()` is as before.
+
+**Cuts** (`src/wear/hair.js`)
+
+- An outline seen from the front (`MID` up to the shoulders, `FAR` longer): fullest at the temples, in again below the ears, close to the neck.
+- The flat top of the skull is filled to a round crown, less for short hair, not at all where it is shaved.
+- A fringe grows from the crown forwards (`cl.top`) instead of from the hairline only, so there is no step between the two. It ends at the brows or the eyes, in
+  uneven strands with skin between them. `cl.fr` may give the height where a strand ends instead of its length.
+- `cl.thick`: how much of a fringe is one smooth piece (bob, long hair, straight cut fringe).
+- Beside a parting the hair starts as high as the rest lies, and in front it runs down over the temples.
+- Long hair: the part in front of the ears falls over the chest, the rest down the back. Waves are waves.
+- Tied hair keeps two thin strands in front of the ears instead of two thick ones.
+
+**Light** (`src/gfx/skinlight.js`, `src/player/figure.js`)
+
+- The shine follows the shape of the head more than each single strip of hair, which left grey patches in dark hair.
+- Black hair keeps a little more of the shine; the difference between light and dark strands is smaller.
+
+**Checked**: all cuts and all three versions build without errors, with about as many triangles as before; story people, 24 street faces, salon cuts, hats
+and glasses looked at from the front, the side and half way.
+
 ## v0.56.0: hair and faces made anew
 
 Most haircuts ended in one even line round the head and looked like a bowl, with stiff strands of one width. All of them are built in another way now, and the

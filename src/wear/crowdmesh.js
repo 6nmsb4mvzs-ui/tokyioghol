@@ -4,7 +4,7 @@
 import { Mesher, add, scl, sub, norm } from './mesh.js';
 import { TAU, lerp, sstep, CORE } from './rig.js';
 import { ZONE } from './surf.js';
-import { buildBody, headPoint, HEAD_V, SKIN_UV } from './body.js';
+import { buildBody, headPoint, skullPoint, HEAD_V, SKIN_UV } from './body.js';
 import { buildHead, useFace } from './head.js';
 import { hand } from './hands.js';
 import { FACES } from './face.js';
@@ -100,8 +100,8 @@ function buildProp(id, sex) {
     for (const s of [-1, 1]) { const X = s * 0.08; M.tube([{ c: [X, 1.606, -0.012], rx: 0.03, rz: 0.037 }, { c: [X + s * 0.018, 1.606, -0.012], rx: 0.034, rz: 0.04 }, { c: [X + s * 0.028, 1.606, -0.012], rx: 0.026, rz: 0.031 }], 10, { uv: (u, v, i) => C(i === 2 ? 1 : 0), w: () => HD, up: [0, 1, 0], cap1: { uv: C(1) } }); }
   } else if (id === 'helmet') {
     // a builder's helmet
-    M.grid(5, 14, (i, q) => { const a = -Math.PI + (q / 14) * TAU, s = i / 5, y = lerp(1.768, 1.672, Math.pow(s, 1.7)), p = headPoint(sex, a, 1.672, 0.024, 0), k = Math.sin(Math.min(1, s * 1.02) * Math.PI / 2); return { p: [p[0] * k, y, -0.012 + (p[2] + 0.012) * k], uv: C(0), w: HD }; }, { ref: [0, 1.65, -0.01] });
-    M.grid(1, 14, (i, q) => { const a = -Math.PI + (q / 14) * TAU, c = Math.max(0, Math.cos(a)), p = headPoint(sex, a, 1.672, 0.024 + i * (0.008 + 0.034 * c * c), 0); return { p: [p[0], 1.674 - i * 0.008, p[2]], uv: C(0), w: HD, ao: 0.9 }; }, { dir: [0, 1, 0] });
+    M.grid(5, 14, (i, q) => { const a = -Math.PI + (q / 14) * TAU, s = i / 5, y = lerp(1.768, 1.672, Math.pow(s, 1.7)), p = skullPoint(sex, a, 1.672, 0.024, 0), k = Math.sin(Math.min(1, s * 1.02) * Math.PI / 2); return { p: [p[0] * k, y, -0.012 + (p[2] + 0.012) * k], uv: C(0), w: HD }; }, { ref: [0, 1.65, -0.01] });
+    M.grid(1, 14, (i, q) => { const a = -Math.PI + (q / 14) * TAU, c = Math.max(0, Math.cos(a)), p = skullPoint(sex, a, 1.672, 0.024 + i * (0.008 + 0.034 * c * c), 0); return { p: [p[0], 1.674 - i * 0.008, p[2]], uv: C(0), w: HD, ao: 0.9 }; }, { dir: [0, 1, 0] });
   } else {
     // 'wrap': a towel round the neck
     const P = []; for (let k = 0; k <= 8; k++) { const a = lerp(0.35, TAU - 0.35, k / 8); P.push([Math.sin(a) * 0.072, 1.452 + 0.03 * sstep(0.2, -0.8, Math.cos(a)), -0.008 + Math.cos(a) * 0.075]); }

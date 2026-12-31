@@ -136,7 +136,9 @@ const FU = table([[PI, 0.5], [2.5, 0.478], [1.9, 0.445], [1.5, 0.405], [1.15, 0.
 const angle = (u) => { let lo = 0, hi = PI; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (fu(m) < u) lo = m; else hi = m; } return (lo + hi) / 2; };
 const ANG = Array.from({ length: NA + 1 }, (_, i) => angle((i / NA) * 0.5));
 // (cheeks: with the skin in front of the ears, which counts as part of them in the data)
-function radii(P, cheeks) {
+// (hug: under the ears the skull is as wide as it really is, SIDE: half of that by height)
+const SIDE = table([[-70, 66], [-60, 69.5], [-40, 71.5], [-20, 73.5], [0, 73], [20, 69], [44, 60]]);
+function radii(P, cheeks, hug) {
   const CHEEK = fu(1.42) * 2 * NA;
   const T = new Float32Array((NA + 1) * (NY + 1)), I = D.tri[2], K = D.kind[2], step = (Y1 - Y0) / NY, col = new Float32Array(D.nb), row = new Float32Array(D.nb), rad = new Float32Array(D.nb); let top = 0;
   for (let i = 0; i < D.nb; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2] - ZC; rad[i] = hypot(x, z); col[i] = D.mid[i] ? (z > 0 ? 0 : NA) : fu(atan2(x, z)) * 2 * NA; row[i] = (y - Y0) / step; top = max(top, y); }
@@ -152,7 +154,7 @@ function radii(P, cheeks) {
   // gaps: where the ears were (along the row), above the crown nothing
   for (let j = 0; j <= NY; j++) {
     const o = j * (NA + 1), y = Y0 + j * step; if (y > top - 1) { const r = y > top ? 2 : T[o] || 6; for (let i = 0; i <= NA; i++) T[o + i] = T[o + i] || r; continue; }
-    let l = -1; for (let i = 0; i <= NA; i++) if (T[o + i]) { if (l < 0) for (let q = 0; q < i; q++) T[o + q] = T[o + i]; else for (let q = l + 1; q < i; q++) T[o + q] = lerp(T[o + l], T[o + i], (q - l) / (i - l)); l = i; } if (l >= 0) for (let q = l + 1; q <= NA; q++) T[o + q] = T[o + l]; else if (j) for (let q = 0; q <= NA; q++) T[o + q] = T[o + q - NA - 1];
+    let l = -1; for (let i = 0; i <= NA; i++) if (T[o + i]) { if (l < 0) for (let q = 0; q < i; q++) T[o + q] = T[o + i]; else if (hug && i - l > 6) { const W = SIDE(-y, T3)[1] * hug; for (let q = l + 1; q < i; q++) { const c = max(0.2, sin(ANG[q])), v = lerp(T[o + l], T[o + i], (q - l) / (i - l)), w = W / c, d = clamp01(0.5 + (w - v) / 10); T[o + q] = lerp(w, v, d) - 2.5 * d * (1 - d); } } else for (let q = l + 1; q < i; q++) T[o + q] = lerp(T[o + l], T[o + i], (q - l) / (i - l)); l = i; } if (l >= 0) for (let q = l + 1; q <= NA; q++) T[o + q] = T[o + l]; else if (j) for (let q = 0; q <= NA; q++) T[o + q] = T[o + q - NA - 1];
   }
   T.top = top; return T;
 }
@@ -179,6 +181,8 @@ export function headPoint(sex, a, y, out = 0, k = 1) {
   if (k < 1) { if (!H.soft) H.soft = smooth(H.tab); r = lerp(radius(H.soft, t, Y), r, k); }
   return [sin(th) * (r / 1000 + out), y, ZC / 1000 + cos(th) * (r / 1000 + out)];
 }
+// the same with the real width of the skull at the ears: what hair, hats and glasses lie on
+export function skullPoint(sex, a, y, out = 0) { const H = cur(sex), th = polar(a), r = max(0.062 * sstep(1.0, 1.25, abs(th)) * sstep(2.4, 2.15, abs(th)) * (y > 1.55 && y < 1.62 ? 1 : 0) * 1000, radius(H.hug || (H.hug = radii(H.A, 0, sex ? 0.965 : 1)), abs(th), (y - 1.6) * 1000)) / 1000 + out; return [sin(th) * r, y, ZC / 1000 + cos(th) * r]; }
 export const crownOf = (sex) => cur(sex).tab.top / 1000 + 1.6;
 // where a person's features are (metres): eyes, nose, mouth, chin
 const markY = (sex, n, k = 1) => { const H = cur(sex), i = D.mark[n] * 3; return k === 1 ? H.A[i + 1] / 1000 + 1.6 : H.A[i + k] / 1000; };

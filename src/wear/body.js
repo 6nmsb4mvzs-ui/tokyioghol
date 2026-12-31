@@ -3,7 +3,7 @@
 import { Mesher, mix } from './mesh.js';
 import { TAU, clamp01, sstep, useYoung } from './rig.js';
 import { buildHead, useFace } from './head.js';
-export { FEAT, headPoint, headU, headV, HEAD_V, NECK } from './head.js';
+export { FEAT, headPoint, skullPoint, headU, headV, HEAD_V, NECK } from './head.js';
 import { ZONE, torso, arm, legs, upper, rows } from './surf.js';
 import { reliefTorso, reliefArm, reliefLeg } from './folds.js';
 import { hand } from './hands.js';

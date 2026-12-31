@@ -27,7 +27,7 @@ export function hairLight(s, k) {
   vec3 strandWay(vec3 n, vec3 p, vec2 u) {
     vec3 px = dFdx(p), py = dFdy(p), d = strandDir(n); vec2 ux = dFdx(u), uy = dFdy(u); float k = ux.x * uy.y - uy.x * ux.y;
     vec3 t = (py * ux.x - px * uy.x) * sign(k); t -= n * dot(t, n); float l = length(t);
-    return l > 1e-9 ? normalize(mix(d, t / l, 0.72) + d * 0.02) : d;
+    return l > 1e-9 ? normalize(mix(d, t / l, 0.4) + d * 0.02) : d;
   }
 ` + C.replace(SP, `if (${k} > 0.5) {
     vec3 hH = normalize(directLight.direction + geometryViewDir), n1 = geometryNormal;
@@ -37,7 +37,7 @@ export function hairLight(s, k) {
     // a lamp right beside a head must not bleach it: the shine levels off, and black hair keeps less of it
     vec3 hl = directLight.color / (1.0 + 0.4 * max(directLight.color.r, max(directLight.color.g, directLight.color.b)));
     float hb = smoothstep(0.0, 0.16, dot(hairC, vec3(0.3, 0.55, 0.15)));
-    reflectedLight.directSpecular += hl * vis * (mix(0.02, 0.045, hb) * pow(sqrt(max(0.0, 1.0 - a1 * a1)), 150.0) + (hairC * 0.6 + mix(0.004, 0.012, hb)) * pow(sqrt(max(0.0, 1.0 - a2 * a2)), 26.0));
+    reflectedLight.directSpecular += hl * vis * (mix(0.032, 0.045, hb) * pow(sqrt(max(0.0, 1.0 - a1 * a1)), 150.0) + (hairC * 0.6 + mix(0.0085, 0.012, hb)) * pow(sqrt(max(0.0, 1.0 - a2 * a2)), 26.0));
     irradiance = saturate((dot(geometryNormal, directLight.direction) + 0.25) / 1.25) * directLight.color;
   } else { ${SP} }`));
 }

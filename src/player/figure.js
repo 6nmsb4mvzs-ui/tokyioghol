@@ -139,7 +139,7 @@ export function clothMaterial({ inkU, ...o } = {}) {
 // where a lock has which one (attribute dye: second, third, metres and share down the lock; salon.js),
 // rings across the strands, tips, roots, drawings on short hair; and plaits and twists (rope)
 const HAIR_MAP = /* glsl */`
-  vec4 hS = texture2D(map, vMapUv); vec3 hC = uHair[0]; float hL = hS.r * 1.75, hG = hS.g;
+  vec4 hS = texture2D(map, vMapUv); vec3 hC = uHair[0]; float hL = mix(0.69, hS.r * 1.75, 0.76), hG = hS.g;
   #ifdef DYED
     float rT = floor(vRope * 0.5), rA = vRope - rT * 2.0;
     if (rT > 0.5) {
