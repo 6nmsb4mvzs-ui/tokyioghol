@@ -70,15 +70,17 @@ const skyFrag = /* glsl */`
     float openSea = smoothstep(0.1, 0.6, d.z) * smoothstep(-0.6, -0.1, d.x);
     prof = max(prof, (0.01 + vn(vec2(az * 12.0, 7.0)) * 0.012) * (1.0 - openSea));
     float haze = 0.0;
-    if (y > -0.02 && y < prof && uFuji > 0.0) {
+    // (below the horizon the same haze goes on: seen from high up, the land ends before the horizon does)
+    float foot0 = smoothstep(-0.18, -0.1, y);
+    if (foot0 > 0.0 && y < prof && uFuji > 0.0) {
       vec3 mcol = mix(uHorizon * 0.55, uZenith * 0.4, 0.4);
       float snow = smoothstep(prof - 0.016, prof - 0.012, y) * step(abs(fa), 0.2);
       mcol = mix(mcol, uHorizon * 1.25 + uSunCol * 0.05, snow * 0.8);
-      col = mix(col, mcol, uFuji * 0.85 * (1.0 - uOvercast));
+      col = mix(col, mcol, uFuji * 0.85 * (1.0 - uOvercast) * foot0);
       // far behind the fogged-out mainland: the foot of the range dissolves into the same haze
       // (paler by day, and paler still when the air is thick: nothing far away is darker than what stands in front of it)
       float crest = mix(mix(0.8, 0.55, uNightS), 0.2, smoothstep(0.45, 0.25, abs(fa))); crest = mix(crest, 0.95, smoothstep(0.0014, 0.0026, uFogD));
-      haze = mix(crest, 0.97, 1.0 - smoothstep(0.0, prof, y)) * uFuji;
+      haze = mix(crest, 0.97, 1.0 - smoothstep(0.0, max(prof, 1e-4), y)) * uFuji * foot0;
     }
     // clouds on a virtual plane: heaps with a bright side towards the sun and a grey foot, thin streaks high above
     if (y > 0.012) {
