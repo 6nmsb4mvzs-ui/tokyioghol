@@ -5,10 +5,11 @@
 // all there is where a cut is shaved. A style is a haircut: how long the hair is on top, at the
 // sides and at the neck, where it is parted, how it is combed and where the scissors stopped.
 import { Mesher, norm, sub, add, scl, cross, mix } from './mesh.js';
-import { TAU, TORSO, clamp01, lerp, sstep, table } from './rig.js';
+import { TAU, TORSO, BI, clamp01, fit, lerp, sstep, table } from './rig.js';
 import { crownOf, skullPoint, LINE } from './head.js';
 import { ZONE } from './surf.js';
 import { loose } from './loose.js';
+import { prepare } from './strands.js';
 
 const { sin, cos, abs, min, max, PI, sqrt, atan2, hypot, floor, round, exp } = Math;
 const h = (n) => { const s = sin(n * 91.7 + 3.1) * 43758.5453; return s - floor(s); };
@@ -45,6 +46,19 @@ export const HAIR = {
   buns: S({ sex: 1, len: [0.1, 0.09, 0.1, 0.1, 0.1], cut: tips([0, 1.638], [0.35, 1.634], [0.55, 1.615], [0.8, 1.58], [3.2, 1.55]), bun: [[-0.06, 1.716, -0.04, 0.034], [0.06, 1.716, -0.04, 0.034]], part: 0, pz: 0.3, mess: 0.14, vol: 0.006, w: 0.024, cl: { e: tips([0, 0.09], [0.8, 0.14], [3.2, 0.12]), m: tips([0, 0.12], [3.2, 0.12]), c: 0.12, bend: 0.45, mess: 0.2, tuck: 0.3, flick: 0.3, frA: 1.0, fr: [[-1.02, 1.545, -0.02, 0.06, 0.5], [-0.88, 1.57, -0.08, 0.16, 0.6], [-0.7, 1.606, -0.15, 0.08, 0.5], [-0.52, 1.622, -0.12, 0.24, 0.7], [-0.36, 1.636, 0.06, 0.1, 0.4], [-0.21, 1.621, -0.14, 0.26, 0.7], [-0.06, 1.638, 0.1, 0.1, 0.4], [0.09, 1.622, 0.18, 0.26, 0.7], [0.24, 1.634, 0.1, 0.1, 0.4], [0.4, 1.618, 0.2, 0.24, 0.65], [0.56, 1.628, 0.12, 0.1, 0.45], [0.72, 1.6, 0.16, 0.18, 0.6], [0.88, 1.566, 0.08, 0.12, 0.6], [1.02, 1.54, 0.02, 0.06, 0.5]] } }),
   bun: S({ sex: 1, bun: [[0, 1.69, -0.108, 0.038]], vol: 0.006, w: 0.024, part: 0, pz: 0, mess: 0.1, cl: { e: tips([0, 0.09], [0.8, 0.14], [3.2, 0.12]), m: tips([0, 0.12], [3.2, 0.12]), c: 0.12, bend: 0.45, mess: 0.2, tuck: 0.3, flick: 0.3, frA: 0.9, fk: 1, fw: 0.004, fwd: 0.0058, fr: [[-0.99, 1.545, -0.04, 0.03, 0.4], [-0.86, 1.59, -0.1, 0.05, 0.4], [0.84, 1.575, 0.1, 0.04, 0.4], [0.98, 1.56, 0.05, 0.03, 0.4]] } }),
 };
+// the same cuts on hair that is not straight. wave, waves: how far it swings and how often, waveR: how little
+// one clump keeps to the next, waveT: from which height down; curl, turns: clumps that wind
+const grown = (id, o, cl) => { const H = HAIR[id]; return { ...H, ...o, cl: { ...H.cl, ...cl } }; };
+Object.assign(HAIR, {
+  mopwave: grown('mop', { mess: 0.4 }, { wave: 0.0055, waves: 125, waveR: 7, waveT: [1.738, 1.69], flick: 0.5 }),
+  mopcurl: grown('mop', { soft: 50, vol: 0.011 }, { curl: 0.0062, turns: 150, mess: 0.45, conv: 0.5 }),
+  wolfwave: grown('wolf', {}, { wave: 0.006, waves: 105, waveR: 5, waveT: [1.72, 1.64], flick: 0.55 }),
+  shagwave: grown('shag', {}, { wave: 0.0068, waves: 92, waveR: 3.6, waveT: [1.71, 1.62] }),
+  longwave: grown('long', {}, { wave: 0.0078, waves: 66, waveR: 1.7, waveT: [1.66, 1.54] }),
+  bobwave: grown('bob', {}, { wave: 0.0065, waves: 96, waveR: 2.6, waveT: [1.7, 1.61] }),
+  curly: grown('layers', { soft: 60, vol: 0.011 }, { wave: 0, curl: 0.0076, turns: 128, conv: 0.5, mess: 0.4 }),
+  coils: grown('mop', { len: [0.05, 0.05, 0.03, 0.04, 0.03], soft: 24, vol: 0.008 }, { curl: 0.0046, turns: 260, mess: 0.6, conv: 0.35, e: tips([0, 0.045], [0.95, 0.04], [1.5, 0.03], [2.2, 0.035], [3.2, 0.03]), m: tips([0, 0.05], [3.2, 0.045]), c: 0.05, fr: null, n: 150 }),
+});
 // the cuts of the hair salons (salon.js): only the player wears them, the people in the streets keep to
 // the ones above. They may say more about themselves:
 // shave, cut: a function of the angle, cutS: with its sign (one side longer) · back: combed backwards
@@ -111,7 +125,7 @@ export function skullOf(m) {
 }
 // Which bone carries a point: the skull at the root, then the hanging hair of its side (rig.js:
 // hairF fringe, hairL, hairR, hairB and the lower halves of the last three). free: 0 root .. 1 tip
-const HB = (a, y, free, fringe) => {
+const HEAD = [['head', 1]], HB = (a, y, free, fringe) => {
   const A = abs(a), side = a < 0 ? 'hairL' : 'hairR';
   if (fringe) { const f = 0.9 * free ** 1.7; return [['head', 1 - f], ['hairF', f]]; }
   const hang = sstep(1.645, 1.45, y), f = clamp01(0.75 * free ** 1.7 * sstep(1.74, 1.6, y) + 0.95 * hang * free), g = sstep(1.52, 1.36, y), b = sstep(1.75, 2.35, A), w = [['head', 1 - f]];
@@ -124,8 +138,8 @@ export const HAIR_CARD = (k) => [0.25 + k * 0.125, 0.125];
 
 // The outline hair keeps to from the front, as half a width by height: fullest at the temples, in again below the
 // ears to the neck. Without it hair hangs down from its widest place like a bell. MID: up to the shoulders, FAR: longer
-const MID = tips([1.38, 0.062], [1.46, 0.056], [1.5, 0.056], [1.54, 0.06], [1.56, 0.064], [1.58, 0.07], [1.6, 0.0765], [1.62, 0.082], [1.64, 0.0865], [1.66, 0.087], [1.7, 0.0815]);
-const FAR = tips([1.3, 0.1], [1.4, 0.089], [1.46, 0.079], [1.5, 0.0725], [1.54, 0.069], [1.57, 0.0705], [1.6, 0.0765], [1.62, 0.0815], [1.64, 0.0845], [1.66, 0.0845], [1.7, 0.079]);
+const MID = tips([1.38, 0.058], [1.46, 0.052], [1.5, 0.052], [1.54, 0.0555], [1.56, 0.059], [1.58, 0.0645], [1.6, 0.0705], [1.62, 0.0755], [1.64, 0.0795], [1.66, 0.0795], [1.7, 0.073]);
+const FAR = tips([1.3, 0.095], [1.4, 0.084], [1.46, 0.073], [1.5, 0.0665], [1.54, 0.063], [1.57, 0.065], [1.6, 0.071], [1.62, 0.0755], [1.64, 0.0785], [1.66, 0.078], [1.7, 0.071]);
 // a cut that only says where the scissors stopped gets the lengths of its clumps from there, and a fringe
 // that falls the way the cut does: from the parting to both sides, or to the side it is combed to
 function clumpsOf(o) {
@@ -145,11 +159,11 @@ function clumpsOf(o) {
 // dyed: { skull } every point also knows its lock and how far down it is (hx, locks), for salon.js; the
 // short hair lies on the skin of this very head (skullOf)
 export function buildHair(style, sex, q, flat, dyed) {
-  const o = HAIR[style] || MORE[style], CL = clumpsOf(o), M = new Mesher(), dn = q === 1 ? 1.5 : q ? 0.46 : 0.17, wk = q === 1 ? 0.8 : q ? 1.45 : 2.35, t0 = [], tied = o.tie || o.bun, vol = o.vol * (flat ? 0.3 : 1), lift0 = o.lift * (flat ? 0.2 : 1), puff = flat ? 0 : o.puff || 0;
+  const o = HAIR[style] || MORE[style], CL = clumpsOf(o), M = new Mesher(), dn = q === 1 ? 1.5 : q ? 0.46 : 0.17, wk = q === 1 ? 0.8 : q ? 1.45 : 2.35, t0 = [], tied = o.tie || o.bun, puff = flat ? 0 : o.puff || 0, phys = q >= 0.75, lay0 = puff || o.ropes || o.strip ? 1 : o.curl ? 0.8 : o.pomp ? 0.75 : 0.55, vol = o.vol * (flat ? 0.3 : lay0), lift0 = o.lift * (flat ? 0.2 : lay0 < 0.6 ? 0.7 : 1);
   const ears = tied || !o.cut || o.cut(1.6) > 1.6 ? 0 : 0.0105, R0 = skullMap(sex, ears);
-  // a skull is flat on top and hair is not: from the hairline up it is filled to a round crown
+  // hair has a rounder crown than the skull below it: from the hairline up it is filled a little
   const full = !CL || flat || puff || o.curl ? 0 : (o.len && o.len[0] < 0.06) ? 0.3 : CL.full ?? (tied ? 0.45 : o.back || o.hold ? 0.55 : 1), bare = o.shave ? (typeof o.shave === 'function' ? o.shave : () => o.shave) : () => 0;
-  const fill = (D, k) => { if (!full) return 0; const e = 1 / sqrt((D[0] / 0.0775) ** 2 + (D[1] / (CL.tall ?? 0.106)) ** 2 + (D[2] / 0.107) ** 2) - k; if (e <= 0 || D[1] < -0.2) return 0; const z = atan2(D[0], D[2]); return e * full * sstep(0, 0.042, C0[1] + D[1] * k - max(LINE(z), bare(z))); };
+  const fill = (D, k) => { if (!full) return 0; const e = 1 / sqrt((D[0] / 0.0755) ** 2 + (D[1] / (CL.tall ?? 0.0895)) ** 2 + (D[2] / 0.1045) ** 2) - k; if (e <= 0 || D[1] < -0.2) return 0; const z = atan2(D[0], D[2]); return e * full * sstep(0, 0.042, C0[1] + D[1] * k - max(LINE(z), bare(z))); };
   const rad = puff ? (o.shape && !flat ? (D) => o.shape(D, R0(D), puff) : (D) => R0(D) + puff * sstep(-0.35, 0.25, D[1])) : full ? (D) => { const k = R0(D); return k + fill(D, k); } : R0;
   const at = (D, off = 0) => add(C0, scl(D, rad(D) + off)), dirOf = (az, el) => [sin(az) * cos(el), sin(el), cos(az) * cos(el)], azOf = (p) => atan2(p[0], p[2] - C0[2]);
   const nrm = (p) => { const y = max(p[1], 1.6); return norm([p[0], lerp(0.008, (y - 1.63) * 0.9, sstep(1.625, 1.66, y)), p[2] - C0[2]]); };
@@ -165,15 +179,19 @@ export function buildHair(style, sex, q, flat, dyed) {
   };
   // ---- which lock a point belongs to and how far down it is, for more than one colour (salon.js)
   const keep = !!dyed, LK = []; let lk = 0; const lock = (o) => { if (keep) lk = LK.push(o) - 1; }, hx = (s, L) => (keep ? [lk, s * L, s] : null);
+  // ---- what moves by itself (strands.js): every clump says along which line it hangs (own: it gets a chain
+  // of its own, the others go with the nearest one); bend: how soon its weight bends it, drag: how the air takes it
+  const LN = [], chain = (P, own = 1, { bend = 0.05, drag = 0.15 } = {}) => (phys ? LN.push({ P, own, bend: bend * (o.hold || o.slick ? 2.2 : o.curl ? 1.5 : 1), drag }) - 1 : -1);
+  const HW = phys ? () => HEAD : HB;
   // ---- a card along a line of points
   let nC = 0;
-  const card = (P, W, w, { kind = 0, light = 1, root = 0.62, roll = 0, out, tip = 1, rise = 0.12, free = 1 } = {}) => {
-    const r1 = h(++nC * 1.31 + style.length), ns = P.length - 1, cs = q === 1 ? 2 : 1, [u0, uw] = HAIR_CARD(kind), fl = r1 > 0.5, I = []; let len = 0; for (let i = 1; i <= ns; i++) len += hypot(...sub(P[i], P[i - 1])); const pf = h(nC * 2.17 + 0.6);
+  const card = (P, W, w, { kind = 0, light = 1, root = 0.62, roll = 0, out, tip = 1, rise = 0.12, free = 1, chn = -1, arc = 0 } = {}) => {
+    const r1 = h(++nC * 1.31 + style.length), gl = chn >= 0 ? [0] : null, ns = P.length - 1, cs = q === 1 ? 2 : 1, [u0, uw] = HAIR_CARD(kind), fl = r1 > 0.5, I = []; let len = 0; for (let i = 1; i <= ns; i++) { len += hypot(...sub(P[i], P[i - 1])); if (gl) gl.push(len); } const pf = h(nC * 2.17 + 0.6);
     const F = P.map((p, i) => { const T = norm(sub(P[min(ns, i + 1)], P[max(0, i - 1)])), n0 = out ? out(p, i / ns) : nrm(p), B = norm(cross(T, n0)), n1 = cross(B, T), c = cos(roll), g = sin(roll); return [add(scl(B, c), scl(n1, g)), add(scl(n1, c), scl(B, -g)), n0]; });
     M.grid(ns, cs, (i, j) => {
       const s = i / ns, u = (j / cs) * 2 - 1, wd = W * lerp(0.55, 1, sstep(0, 0.3, s)) * lerp(1, tip, sstep(0.6, 1, s)), p = add(P[i], add(scl(F[i][0], u * wd), scl(F[i][1], -rise * wd * u * u)));
       I.push(p);
-      return { p, n: norm(add(scl(F[i][2], 0.8), add(scl(F[i][1], 0.35), scl(F[i][0], u * 0.35)))), uv: [u0 + uw * (0.03 + 0.94 * (fl ? 1 - j / cs : j / cs)), 0.004 + 0.992 * s], w: w(p, s), part: part(p[1]), ao: light * lerp(root, 1, sstep(0, 0.4, s)) * (0.93 + 0.12 * r1), lo: 1 + (free ? loose(len * s * free, pf) : 0), hx: hx(s, len) };
+      return { p, n: norm(add(scl(F[i][2], 0.8), add(scl(F[i][1], 0.35), scl(F[i][0], u * 0.35)))), uv: [u0 + uw * (0.03 + 0.94 * (fl ? 1 - j / cs : j / cs)), 0.004 + 0.992 * s], w: w(p, s), part: part(p[1]), ao: light * lerp(root, 1, sstep(0, 0.4, s)) * (0.93 + 0.12 * r1), lo: 1 + (free ? loose(len * s * free, pf) : 0), hx: hx(s, len), gd: gl && [chn, gl[i] + arc] };
     }, { refRow: (i) => sub(P[i], scl(F[i][1], 0.05)) });
   };
   const resample = (L, ns) => {
@@ -218,19 +236,20 @@ export function buildHair(style, sex, q, flat, dyed) {
       d = norm(sub(e, p)); p = e; P.push(p);
       if (cutAt && !tail && i > 2 && p[1] < cutAt(azOf(p)) + jy) break;
     }
+    const line = phys ? P.slice() : null;
     if (o.wave || o.curl) { // locks that swing to and fro, or wind
       const A = o.curl || o.wave, T = o.curl ? o.turns * TAU / 6.28 : 34, ph = o.curl ? r1 * TAU : az * 2.2 + r2 * 1.1; let l = 0;
       for (let i = 1; i < P.length; i++) { l += hypot(...sub(P[i], P[i - 1])); const n = nrm(P[i]), b = norm(cross(n, sub(P[i], P[i - 1]))), k = A * sstep(0.01, o.curl ? 0.035 : 0.14, l), w = l * T * (o.curl ? 1.9 : 1) + ph; P[i] = add(P[i], add(scl(b, k * cos(w)), scl(n, k * (o.curl ? 0.55 : 0.35) * (1 + sin(w))))); }
     }
-    if (rope) { ropeOf(P, rope, (x, s) => HB(az, x[1], s, false), r1); return; }
+    if (rope) { ropeOf(P, rope, (x, s) => HW(az, x[1], s, false), r1, chain(line, 1, { bend: 0.06, drag: 0.07 })); return; }
     const fr = bang || (f > 0.5 && len < 0.14), n1 = ns || max(3, min(q === 1 ? (o.curl ? 14 : len > 0.2 ? 19 : 12) : q ? 7 : 4, round(len / (q === 1 ? (o.curl ? 0.007 : 0.0125) : q ? 0.024 : 0.05))));
-    card(resample(P, n1), (o.w / 2) * wk * wide * (0.8 + 0.4 * r2), (x, s) => HB(az, x[1], s, fr && x[1] > 1.59), { kind: kind ?? o.kinds[floor(r3 * 5.999)], light: (light ?? lerp(0.7, 1, sstep(0.05, 0.75, lay ?? hi))) * (o.curl ? 0.78 + 0.35 * r4 : 1), roll: (r4 - 0.5) * (o.blunt ? 0.16 : 0.55), tip, out: up ? () => norm([g.sd, 0.15, 0.25 * (r4 - 0.5)]) : undefined });
+    card(resample(P, n1), (o.w / 2) * wk * wide * (0.8 + 0.4 * r2), (x, s) => HW(az, x[1], s, fr && x[1] > 1.59), { chn: chain(line, wide > 0.6, { bend: up ? 0.16 : puff ? 0.14 : 0.05 }), kind: kind ?? o.kinds[floor(r3 * 5.999)], light: (light ?? lerp(0.7, 1, sstep(0.05, 0.75, lay ?? hi))) * (o.curl ? 0.78 + 0.35 * r4 : 1), roll: (r4 - 0.5) * (o.blunt ? 0.16 : 0.55), tip, out: up ? () => norm([g.sd, 0.15, 0.25 * (r4 - 0.5)]) : undefined });
   };
   // ---- a rope of hair along a line: twisted (1), plaited (2) or matted (3); the pattern on it is the
   // shader's (figure.js), here it gets thinner towards its end and is a little uneven
-  const ropeOf = (L, { t = 2, r = 0.0045, tip = 0.62, nc = 6, flat: fl = 1, seg = 0.016 }, w, ph) => {
+  const ropeOf = (L, { t = 2, r = 0.0045, tip = 0.62, nc = 6, flat: fl = 1, seg = 0.016 }, w, ph, chn = -1) => {
     let len = 0; for (let i = 1; i < L.length; i++) len += hypot(...sub(L[i], L[i - 1])); const ns = max(3, min(26, round(len / seg))), P = resample(L, ns), pf = h(++nC * 2.17 + 0.6);
-    M.tube(P.map((c, i) => { const s = i / ns, e = r * lerp(1, tip, s) * (t === 3 ? 0.86 + 0.28 * h(i * 1.7 + ph * 90) : 1) * (i === ns ? 0.55 : 1); return { c, rx: e, rz: e * fl, up: nrm(c), w: w(c, s), s }; }), nc, { up: [0, 0, 1], cap1: { uv: [0.88, 0.5] }, uv: () => [0.88, 0.5], hx: (j, s) => [lk, s * len, s, t * 2 + j], xo: (c, s) => ({ part: part(c[1]), lo: 1 + loose(len * s, pf), ao: lerp(0.66, 1, sstep(0, 0.12, s)) * (0.88 + 0.2 * ph) }) });
+    M.tube(P.map((c, i) => { const s = i / ns, e = r * lerp(1, tip, s) * (t === 3 ? 0.86 + 0.28 * h(i * 1.7 + ph * 90) : 1) * (i === ns ? 0.55 : 1); return { c, rx: e, rz: e * fl, up: nrm(c), w: w(c, s), s }; }), nc, { up: [0, 0, 1], cap1: { uv: [0.88, 0.5] }, uv: () => [0.88, 0.5], hx: (j, s) => [lk, s * len, s, t * 2 + j], gd: chn >= 0 ? (s) => [chn, s * len] : null, xo: (c, s) => ({ part: part(c[1]), lo: 1 + loose(len * s, pf), ao: lerp(0.66, 1, sstep(0, 0.12, s)) * (0.88 + 0.2 * ph) }) });
   };
 
   // ---- the scalp: short hair on the skin, sparser towards the hairline and where it is shaved
@@ -271,7 +290,7 @@ export function buildHair(style, sex, q, flat, dyed) {
   // half way up, cl.c at the crown), and no two beside each other are the same. cl.fr: the fringe, clump by
   // clump: [angle, length, to the side, how high it starts, how far it stands off]
   function layered() {
-    const C = CL, mid = q === 0.75, near = q === 1 || mid, some = (n) => max(1, round(n * (mid ? 0.78 : near ? 1 : q ? 0.56 : 0.3))), mess = (C.mess ?? 0.35) * (flat ? 0.6 : 1), UP = PI / 2;
+    const C = CL, swing = C.wave && C.waves > 70 && !flat, mid = q === 0.75, near = q === 1 || mid, some = (n) => max(1, round(n * (mid ? 0.78 : near ? 1 : q ? 0.56 : 0.3))), mess = (C.mess ?? 0.35) * (flat ? 0.6 : 1), UP = PI / 2;
     const LEN = (a, e) => { const lo = lowE(a), u = clamp01((e - lo) / (UP - lo)); return u < 0.5 ? lerp(C.e(a), C.m(a), sstep(0, 0.5, u)) : lerp(C.m(a), C.c, sstep(0.5, 1, u)); };
     const high = (a, e) => { const lo = lowE(a); return clamp01((e - lo) / (UP - lo)); };
     // under a hat it lies close to the skull until it comes out below the brim
@@ -280,7 +299,7 @@ export function buildHair(style, sex, q, flat, dyed) {
     const strand = (a, e, L, R) => {
       const D0 = dirOf(a, e), ds = near ? 0.006 : 0.01, N = max(4, round(L / ds)), long = sstep(0.2, 0.3, L), over = long && abs(a) > 0.85 && abs(a) < 2 ? (abs(a) < 1.55 && h(R.id * 5.3) < 0.62 ? 1.2 : 1.8) : abs(a), g = { sd: R.sd ?? (sin(a) * cos(e) * 0.09 > (o.part ?? 0) ? 1 : -1), f: 0, r: 0, bang: 0, out: 0 }, ct = cos(R.turn), st = sin(R.turn);
       const way = (D, k) => { const c = norm(R.fr === undefined ? comb(D, g) : tang([R.fr * k, -1, R.far ? 0.9 : 0.12], D)); return add(scl(c, ct), scl(cross(D, c), st)); };
-      let p = at(D0, 0.0008 + (o.part !== undefined && !flat ? vol * 0.6 * sstep(1.7, 1.722, C0[1] + D0[1] * 0.095) : 0)), l = 0; const P = [p], front = sstep(1.15, 0.5, abs(a)) * sstep(1.66, 1.7, p[1]) * sstep(-0.02, 0.04, p[2]); g.f = o.back || o.hold ? front : 0; const pile = R.pile + (o.pomp && !flat ? o.pomp * sstep(1.68, 1.715, p[1]) * sstep(-0.07, 0.05, p[2]) * (0.75 + 0.4 * h(R.id * 2.9)) : 0), dome = flat || o.back || o.hold || tied || q < 0.4 ? 0 : (C.dome ?? (o.part !== undefined || C.thick > 0.5 ? 0 : 0.005)) * (0.8 + 0.4 * h(R.id * 3.7)), roof = 0.0035 + pile * 1.3, lim = (C.wide ?? 1) * (0.92 + 0.14 * h(R.id * 4.3 + 1)), lie = sstep(-0.05, 0.05, p[2]), lift = o.back ? R.lift * lerp(0.35, 1.25, lie) : R.lift;
+      let p = at(D0, 0.0008 + (o.part !== undefined && !flat ? vol * 0.6 * sstep(1.7, 1.722, C0[1] + D0[1] * 0.095) : 0)), l = 0; const P = [p], front = sstep(1.15, 0.5, abs(a)) * sstep(1.66, 1.7, p[1]) * sstep(-0.02, 0.04, p[2]); g.f = o.back || o.hold ? front : 0; const pile = R.pile + (o.pomp && !flat ? o.pomp * sstep(1.68, 1.715, p[1]) * sstep(-0.07, 0.05, p[2]) * (0.75 + 0.4 * h(R.id * 2.9)) : 0), dome = flat || o.back || o.hold || tied || q < 0.4 ? 0 : (C.dome ?? (o.part !== undefined || C.thick > 0.5 ? 0 : 0.0025)) * (0.8 + 0.4 * h(R.id * 3.7)), roof = 0.0035 + pile * 1.3, lim = (C.wide ?? 1) * (0.92 + 0.14 * h(R.id * 4.3 + 1)), lie = sstep(-0.05, 0.05, p[2]), lift = o.back ? R.lift * lerp(0.35, 1.25, lie) : R.lift;
       let d = norm(add(scl(D0, min(0.9, lift)), scl(way(D0, 1), 1 - min(0.9, lift))));
       for (let i = 1; i <= N; i++) {
         const s = i / N, D = norm(sub(p, C0)), n = nrm(p), fall = sstep(1.705, 1.65, p[1]) * (o.hold ? 1 - o.hold * sstep(1.64, 1.67, p[1]) : 1) * (o.slick ? 1 - o.slick * sstep(-0.085, -0.035, p[2]) * sstep(1.6, 1.63, p[1]) : 1), b = norm(cross(n, d)); l += ds;
@@ -301,14 +320,16 @@ export function buildHair(style, sex, q, flat, dyed) {
         const q1 = hypot(...sub(x, p)); if (q1 > ds * 1.6) x = add(p, scl(sub(x, p), (ds * 1.6) / q1));
         d = norm(sub(x, p)); p = x; P.push(p);
       }
+      const line = phys ? P.slice() : null;
       if (C.curl) for (let i = 1, o0 = P[0]; i < P.length; i++) { const o1 = P[i], n = nrm(o1), b = norm(add(cross(n, sub(o1, o0)), [1e-6, 0, 1e-6])); o0 = o1; const k = C.curl * sstep(0, 0.35, i / P.length), w = i * ds * C.turns + R.ph; P[i] = add(o1, add(scl(b, k * cos(w)), scl(n, k * 0.6 * (1 + sin(w))))); }
-      if (C.wave && !flat) for (let i = 1; i < P.length; i++) { const x = P[i], n = nrm(x), T = norm(sub(x, P[i - 1])), k = C.wave * sstep(1.67, 1.56, x[1]), w = x[1] * C.waves + 1.6 * h(R.id * 0.37); P[i] = add(x, add(scl(norm(cross(n, T)), k * cos(w)), scl(n, k * 0.5 * (1 + sin(w))))); }
-      const O = resample(P, 24); O.over = over; O.low = P[P.length - 1][1]; return O;
+      if (C.wave && !flat) for (let i = 1; i < P.length; i++) { const x = P[i], n = nrm(x), T = norm(sub(x, P[i - 1])), k = C.wave * (C.waveT ? sstep(C.waveT[0], C.waveT[1], x[1]) * min(1, i * ds * 22) : sstep(1.67, 1.56, x[1])), w = (C.waveT ? x[1] - i * ds * 0.35 : x[1]) * C.waves + (C.waveR ?? 1.6) * h(R.id * 0.37); P[i] = add(x, add(scl(norm(cross(n, T)), k * cos(w)), scl(n, k * 0.5 * (1 + sin(w))))); }
+      const O = resample(P, 24); O.line = line; O.over = over; O.low = P[P.length - 1][1]; return O;
     };
     // a clump: k cards that start apart and end together; the inner ones lie deeper and are darker
     const clump = (a, e, L, R) => {
-      let G = strand(a, e, L > 1 ? 0.1 : L, R); if (L > 1) { let l = 0.1; for (let z = 0; z < 3; z++) { const q = G.low - L + 0.007; if (abs(q) < 0.0025) break; l = max(0.02, min(0.5, l + q * (z ? 0.9 : 1.04))); G = strand(a, e, l, R); } L = l; } const get = (t) => { const x = clamp01(t) * 24, i = min(23, floor(x)); return mix(G[i], G[i + 1], x - i); }, m = near ? min(mid ? (C.curl ? 14 : R.kind === 0 ? 7 : 10) : C.curl ? 20 : R.kind === 0 ? 11 : 16, max(mid ? 5 : 6, round(L / ((C.curl ? 0.008 : 0.0135) * (mid ? 1.35 : 1))))) : q ? (L > 0.2 ? 8 : 6) : L > 0.2 ? 5 : 4;
+      let G = strand(a, e, L > 1 ? 0.1 : L, R); if (L > 1) { let l = 0.1; for (let z = 0; z < 3; z++) { const q = G.low - L + 0.007; if (abs(q) < 0.0025) break; l = max(0.02, min(0.5, l + q * (z ? 0.9 : 1.04))); G = strand(a, e, l, R); } L = l; } const get = (t) => { const x = clamp01(t) * 24, i = min(23, floor(x)); return mix(G[i], G[i + 1], x - i); }, m = near ? min(mid ? (C.curl ? 15 : swing ? 13 : R.kind === 0 ? 7 : 10) : C.curl ? 26 : swing ? 22 : R.kind === 0 ? 11 : 16, max(mid ? 5 : 6, round(L / ((C.curl ? lerp(0.0062, 0.0085, sstep(0.1, 0.25, L)) : swing ? 0.0092 : 0.0135) * (mid ? 1.5 : 1))))) : q ? (L > 0.2 ? 8 : 6) : L > 0.2 ? 5 : 4;
       lock({ a, x: G[0][0], y: G[0][1], z: G[0][2], r: h(R.id * 1.1), q: h(R.id * 1.7), lay: R.lay, sd: R.sd ?? (G[0][0] > (o.part ?? 0) ? 1 : -1), tail: 0, bang: R.fr !== undefined ? 1 : 0 });
+      const chn = chain(G.line, R.k > 1 || R.own);
       for (let c = 0; c < R.k; c++) {
         const r1 = h(R.id * 3.1 + c * 7.7), r2 = h(R.id * 1.3 + c * 3.9), r3 = h(R.id * 2.3 + c * 5.3), u = R.k > 1 ? c / (R.k - 1) : 1, th = (c * 2.4 + r1 * 1.2), ro = R.r * (R.k > 1 ? 0.4 + 0.75 * r2 : 0), cut = R.k > 1 ? lerp(0.74, 1, c === R.k - 1 ? 1 : r3) : 1, P = [];
         for (let i = 0; i <= m; i++) {
@@ -317,7 +338,7 @@ export function buildHair(style, sex, q, flat, dyed) {
           x = press(push(x, 0.0011 + 0.0022 * u, G.over)); P.push(x);
         }
         const kd = R.kind ?? (!near ? [1, 0, 2, 1][floor(r2 * (q ? 4 : 2))] : u < 0.34 ? [0, 1][floor(r2 * 2)] : u < 0.75 ? [1, 2, 3][floor(r2 * 3)] : [2, 3, 3][floor(r2 * 3)]);
-        card(P, R.wd * (0.8 + 0.45 * r3) * (kd === 4 ? 0.8 : 1), (x, s) => HB(a, x[1], s * cut, R.fr !== undefined && x[1] > 1.59), { kind: kd, light: R.light * lerp(0.76, 1.06, u) * (0.93 + 0.14 * r1), roll: cos(th) * 0.45 + (r3 - 0.5) * 0.4, tip: R.tip ?? (near ? 0.5 : 0.7), root: near ? 0.58 : 0.75, rise: 0.22 });
+        card(P, R.wd * (0.8 + 0.45 * r3) * (kd === 4 ? 0.8 : 1), (x, s) => HW(a, x[1], s * cut, R.fr !== undefined && x[1] > 1.59), { chn, kind: kd, light: R.light * lerp(0.76, 1.06, u) * (0.93 + 0.14 * r1), roll: cos(th) * 0.45 + (r3 - 0.5) * 0.4, tip: R.tip ?? (near ? 0.5 : 0.7), root: near ? 0.58 : 0.75, rise: 0.22 });
       }
     };
     const calm = near ? 1 : q ? 0.55 : 0.25, loose = near ? 1 : q ? 0.62 : 0.4;
@@ -362,7 +383,7 @@ export function buildHair(style, sex, q, flat, dyed) {
       for (let k = 0; k <= 34; k++) { const t = k / 34, D = norm(add(add(scl(D0, (1 - t) ** 2), scl(Dm, 2.6 * t * (1 - t))), scl(D1, t * t))); L.push(at(norm(add(D, scl(norm(cross(D, [0, 0.3, 1])), zz * (abs(((t * 6) % 2) - 1) - 0.5)))), K.r * 0.45)); }
       lock({ a: u * 1.4, x: L[17][0], y: L[17][1], z: 0, r: h(i + 3), q: h(i * 1.7), lay: 1, sd: u > 0 ? 1 : -1, tail: 0, row: i });
       ropeOf(L, { ...K, tip: 0.95, seg: 0.013, nc: 7 }, () => [['head', 1]], h(i * 1.3));
-      if (o.len[4]) { const e = L[34], a = atan2(e[0], e[2]), P = [L[33], e]; let p = e, d = norm(sub(e, L[33])); const l = o.len[4] * (0.9 + 0.2 * h(i * 2.1)); for (let k = 0; k < round(l / 0.007); k++) { d = norm(add(d, [0, -0.35, -0.03])); p = push(add(p, scl(d, 0.007)), K.r * 0.9, a); P.push(p); } ropeOf(P, { ...K, r: K.r * 0.9, tip: 0.6 }, (x, s) => HB(a, x[1], s, false), h(i * 1.3)); }
+      if (o.len[4]) { const e = L[34], a = atan2(e[0], e[2]), P = [L[33], e]; let p = e, d = norm(sub(e, L[33])); const l = o.len[4] * (0.9 + 0.2 * h(i * 2.1)); for (let k = 0; k < round(l / 0.007); k++) { d = norm(add(d, [0, -0.35, -0.03])); p = push(add(p, scl(d, 0.007)), K.r * 0.9, a); P.push(p); } ropeOf(P, { ...K, r: K.r * 0.9, tip: 0.6 }, (x, s) => HW(a, x[1], s, false), h(i * 1.3), chain(P, 1, { bend: 0.05, drag: 0.06 })); }
     } }
     // hair that is all twists, plaits or locks: evenly parted
     else if (o.ropes && !tied) { const K = o.ropes, N = round(o.ropes.n * (q === 1 ? 1 : 0.6)); for (let i = 0; i < N; i++) { const y = lerp(-0.42, 0.995, (i + 0.5) / N), e = Math.asin(y), a = ((i * 2.399963) % TAU) - PI, yy = C0[1] + y * 0.095; if (yy < LINE(a) + 0.004 || (shave && yy < shaveAt(a)) || (o.len[2] > 0.16 && e < -0.05 && abs(a) > 0.9 && abs(a) < 1.95)) continue; grow(a, e, i * 1.73 + 11, { len: lens(a, e), rope: { ...K, r: K.r * (q === 1 ? 1 : 1.35) } }); } }
@@ -402,12 +423,12 @@ export function buildHair(style, sex, q, flat, dyed) {
   for (const [x, y, z, len] of o.tie || []) {
     const side = x < -0.01 ? 'hairL' : x > 0.01 ? 'hairR' : 'hairB', dir = norm([x * 1.1, 0.3, z * 1.3 - 0.02]), m = q === 1 ? 12 : q ? 7 : 4;
     const mid = (s, L) => { const e = 1 - Math.pow(1 - s, 2.4), c = add([x, y, z], add(scl(dir, 0.05 * e), [0, -L * Math.pow(s, 1.35), 0])); if (z < -0.08) c[2] = min(c[2], y - L * s < 1.45 ? -0.15 : c[2]); return c; };
-    const wt = (p, s) => { const f = sstep(0.02, 0.4, s) * 0.96, g = sstep(0.35, 0.9, s); return [['head', 1 - f], [side, f * (1 - g)], [side + '2', f * g]]; };
-    if (o.plait) { const P = []; for (let i = 0; i <= 20; i++) P.push(mid(i / 20, len)); lock({ a: atan2(x, z), x, y, z, r: 0.5, q: 0.5, lay: 1, sd: x > 0 ? 1 : -1, tail: 1 }); ropeOf(P, { t: 2, r: o.plait, tip: 0.5, nc: 9, seg: 0.012 }, wt, 0.6); const e = P[20]; for (let k = 0; k < 9; k++) { const an = (k / 9) * TAU, d = [cos(an), 0, sin(an)]; card([0, 1, 2, 3].map((i) => add(e, [d[0] * o.plait * (0.35 + 0.25 * i), 0.012 - 0.017 * i, d[2] * o.plait * (0.35 + 0.25 * i)])), 0.006, () => wt(e, 1), { kind: 2, out: () => d, root: 0.9 }); } }
+    const wt = phys ? () => HEAD : (p, s) => { const f = sstep(0.02, 0.4, s) * 0.96, g = sstep(0.35, 0.9, s); return [['head', 1 - f], [side, f * (1 - g)], [side + '2', f * g]]; };
+    if (o.plait) { const P = []; for (let i = 0; i <= 20; i++) P.push(mid(i / 20, len)); lock({ a: atan2(x, z), x, y, z, r: 0.5, q: 0.5, lay: 1, sd: x > 0 ? 1 : -1, tail: 1 }); const cp = chain(P, 1, { bend: 0.06, drag: 0.05 }); let lp = 0; for (let i = 1; i <= 20; i++) lp += hypot(...sub(P[i], P[i - 1])); ropeOf(P, { t: 2, r: o.plait, tip: 0.5, nc: 9, seg: 0.012 }, wt, 0.6, cp); const e = P[20]; for (let k = 0; k < 9; k++) { const an = (k / 9) * TAU, d = [cos(an), 0, sin(an)]; card([0, 1, 2, 3].map((i) => add(e, [d[0] * o.plait * (0.35 + 0.25 * i), 0.012 - 0.017 * i, d[2] * o.plait * (0.35 + 0.25 * i)])), 0.006, () => wt(e, 1), { kind: 2, out: () => d, root: 0.9, chn: cp, arc: lp }); } }
     else for (const [n, rad2, light, sc] of q === 1 ? [[16, 0.5, 0.62, 1.1], [26, 1, 1, 1]] : q === 0.75 ? [[8, 0.5, 0.66, 1.2], [18, 1, 1, 1.1]] : [[q ? 12 : 6, 1, 0.95, q ? 1.2 : 1]]) for (let k = 0; k < n; k++) {
       const an = ((k + 0.3 * h(k + 3)) / n) * TAU, r1 = h(k * 1.7 + 3 + n), r2 = h(k * 2.3 + n), g0 = floor(k * 7 / n), g1 = h(g0 * 3.7 + 2), L = len * (0.62 + 0.26 * g1 + 0.16 * r1), tw = (r2 - 0.5) * 0.7 + 0.25, ga = ((g0 + 0.5) / 7) * TAU + 0.5 * (g1 - 0.5), fat = (s) => (0.009 + (0.02 + 0.007 * r2) * sin(Math.pow(min(1, s * 1.02), 0.6) * PI * 0.8)) * rad2, wv = (o.wave || 0) * 1.6;
       const dirA = (s) => { const a = an + tw * s, k1 = 0.75 * sstep(0.1, 0.9, s); return norm([lerp(cos(a), cos(ga + 0.4 * s), k1), 0.06, lerp(sin(a), sin(ga + 0.4 * s), k1)]); }, P = []; for (let i = 0; i <= m; i++) { const s = i / m, sw = 0.011 * s * sin(s * (4 + 3 * g1) + g1 * TAU), b = [-sin(ga), 0, cos(ga)]; P.push(add(mid(s, L), add(scl(dirA(s), fat(s) * (1 + 0.5 * g1 * s) + wv * sin(s * 13 + an) * s), scl(b, sw)))); }
-      lock({ a: atan2(x, z) + (r1 - 0.5), x: x + cos(an) * 0.02, y, z, r: r1, q: r2, lay: rad2, sd: (x || cos(an)) > 0 ? 1 : -1, tail: 1, an }); card(P, 0.0098 * sc * wk * 0.9, wt, { kind: o.kinds[floor(r2 * 5.999)], light, root: 0.8, out: (p, s) => norm(dirA(s)), roll: (r1 - 0.5) * 0.5 });
+      lock({ a: atan2(x, z) + (r1 - 0.5), x: x + cos(an) * 0.02, y, z, r: r1, q: r2, lay: rad2, sd: (x || cos(an)) > 0 ? 1 : -1, tail: 1, an }); card(P, 0.0098 * sc * wk * 0.9, wt, { chn: chain(P, 1, { bend: 0.045 }), kind: o.kinds[floor(r2 * 5.999)], light, root: 0.8, out: (p, s) => norm(dirA(s)), roll: (r1 - 0.5) * 0.5 });
     }
     M.tube([0, 0.5, 1].map((i) => ({ c: add([x, y, z], scl(dir, 0.002 + 0.014 * i)), rx: 0.0125 + 0.002 * sin(i * PI), rz: 0.0125 + 0.002 * sin(i * PI), w: [['head', 1]] })), q ? 14 : 6, { up: [0, 1, 0], uv: () => [0.243, 0.992] });
   }
@@ -423,5 +444,26 @@ export function buildHair(style, sex, q, flat, dyed) {
     if (k > 0 && r > R) for (let n = 0; n < 3; n++) M.P[i + n] = C0[n] + D[n] * R;
   }
   const m = M.finish(sex); m.skinIdx = nSkin; if (keep) m.locks = LK;
+  if (LN.length) chains(m, M.GD, LN, q, flat, sex, R0);
   return { ...m, strands: 1, hide: 0, over: 0, lift: 0 };
+}
+// The lines of all clumps become the chains that are reckoned with (strands.js): those that lie together share
+// one, and what has none of its own goes with the nearest. Says for every point where it is beside its chain
+function chains(m, GD, LN, q, flat, sex, R) {
+  let longest = 0; const along = (P, K) => { const A = [0], O = []; for (let i = 1; i < P.length; i++) A.push(A[i - 1] + hypot(...sub(P[i], P[i - 1]))); const T = A[A.length - 1]; let k = 0; for (let i = 0; i < K; i++) { const d = (T * i) / (K - 1); while (k < P.length - 2 && A[k + 1] < d) k++; const g = A[k + 1] - A[k]; O.push(mix(P[k], P[k + 1], g > 1e-9 ? clamp01((d - A[k]) / g) : 0)); } return [O, T]; };
+  for (const l of LN) { let T = 0; for (let i = 1; i < l.P.length; i++) T += hypot(...sub(l.P[i], l.P[i - 1])); longest = max(longest, T); }
+  const K = q === 1 ? (longest > 0.2 ? 11 : 8) : 8, cap = q === 1 ? 190 : 56, M = K >> 1, d3 = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), far = (a, b) => d3(a.O[0], b.O[0]) * 1.2 + d3(a.O[M], b.O[M]) + d3(a.O[K - 1], b.O[K - 1]);
+  for (const l of LN) { const [O, T] = along(l.P, K); l.O = O; l.T = T; }
+  let own = LN.filter((l) => l.own && l.T > 0.012), G = []; if (!own.length) own = LN.slice();
+  for (let tol = q === 1 ? 0.008 : 0.02; ; tol *= 1.35) { G = []; for (const l of own) if (!G.some((g) => far(g, l) < tol)) { G.push(l); if (G.length > cap) break; } if (G.length <= cap) break; }
+  const n = G.length, P = new Float32Array(n * K * 3), one = new Uint8Array(n * K * 4), w1 = new Float32Array(n * K * 4), fix = new Uint8Array(n * K); G.forEach((g, i) => { g.i = i; g.O.forEach((p, j) => { P.set(p, (i * K + j) * 3); one[(i * K + j) * 4] = BI.head; w1[(i * K + j) * 4] = 1; fix[i * K + j] = flat && p[1] > 1.632 ? 1 : 0; }); }); fit(sex, P, one, w1);
+  for (const l of LN) if (l.i === undefined) { let b = 1e9; for (const g of G) { const d = far(g, l); if (d < b) { b = d; l.i = g.i; } } }
+  const A = new Float32Array(m.n * 4).fill(-1); for (const [v, [c, arc]] of GD) {
+    // (to the nearest place on the chain: what lies shifted along it would fold where the chain bends. At the
+    // skin it stays where it grows)
+    const l = LN[c], g = G[l.i], top = K - 1.001, t0 = min(top, max(0, (arc / g.T) * (K - 1))); let t = t0;
+    for (let n = 0; n < 4; n++) { const a = (g.i * K + floor(t)) * 3, f = t - floor(t); let e = 0, L = 0; for (let x = 0; x < 3; x++) { const s = P[a + 3 + x] - P[a + x]; e += (m.pos[v * 3 + x] - P[a + x] - s * f) * s; L += s * s; } t = min(top, t0 + 3, max(0, t0 - 3, t + max(-1, min(1, e / (L + 1e-9))))); } const near = clamp01((arc - 0.006) / 0.03); t = lerp(t0, t, near * near * (3 - 2 * near));
+    const j = floor(t), f = t - j, a = (g.i * K + j) * 3; for (let x = 0; x < 3; x++) { const b = P[a + x], c = P[a + 3 + x], d0 = j ? (c - P[a - 3 + x]) * 0.5 : c - b, d1 = j + 2 < K ? (P[a + 6 + x] - b) * 0.5 : c - b; A[v * 4 + x] = m.pos[v * 3 + x] - lerp(b, c, f * f * (3 - 2 * f)) - d0 * f * (1 - f) * (1 - f) + d1 * f * f * (1 - f); } A[v * 4 + 3] = g.i * 16 + t;
+  }
+  m.gd = A; m.chains = prepare({ n, K, P, fix, bend: new Float32Array(G.map((g) => g.bend)), drag: new Float32Array(G.map((g) => g.drag * (0.8 + 0.4 * h(g.i * 1.9)))), ph: new Float32Array(G.map((g) => g.O[K - 1][0] * 14 + g.O[K - 1][1] * 9 + g.O[K - 1][2] * 11 + 1.4 * h(g.i * 2.7))) }, R, sex);
 }

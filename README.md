@@ -15,7 +15,7 @@ round and turned towers, blocks round a court, cut and rounded street corners, u
 barn and shed roofs. The rooms inside follow the shape.
 
 The picture leans on the games of that time: nights in olive and brown with small yellow lamps, back alleys full of
-paint and litter, people with layered hair that moves in the wind and painted shade in their faces.
+paint and litter, people with layered or curly hair that moves by its own weight and painted shade in their faces.
 
 About 10,500 buildings can be walked into, on every floor: lifts, staircases and corridors
 lead to flats, offices, bars and studios upstairs. Shopping streets carry real names where
@@ -232,7 +232,8 @@ Project layout:
 - `src/world/interiors/`: the buildings you can enter: planning (`plan.js`), the theme catalogue (`themes.js`), room and door building (`build.js`), real names and where they may stand (`brands.js`, `names.js`, `place.js`), upper floors (`floors.js`, `cores.js`), furniture and goods (`furn.js`, `wares.js`, `dishes.js`, `parts.js`, `tradekit.js`, `workkit.js`), rooms by trade (`homes.js`, `retail.js`, `nightlife.js`, `dining.js`, `trades.js`, `works.js`) and the run-time manager (`manager.js`)
 - `src/gfx/`: textures and weathering, signs and ad artwork, materials, sky and time of day, weather, water, renderer, shadows (`shadows.js`), indirect light of the city (`citylight.js`), contact shading and exposure (`occlusion.js`), automatic resolution (`pace.js`)
 - `src/player/`: the character (`model.js` geometry, `skin.js` painted textures, `rig.js` head shape), procedural animation (`anim.js`, with the feet in `gait.js`, the backpack in `pack.js`, standing about in `idles.js` and the variants in `vary.js`), camera and input
-- `src/wear/`: bodies, faces, hair and clothes, and what keeps arms and hands outside the body (`clear.js`)
+- `src/wear/`: bodies, faces, hair and clothes, what keeps arms and hands outside the body (`clear.js`)
+  and the hair that moves from the root (`strands.js`)
 - `src/ui/`: HUD, map, menus, update checker
 - `src/audio/`: procedural soundscape and the venues' synthesized background music (`music.js`)
 - `macos/`: launcher and installer scripts; `Tokyo Nights.app` is the double-click launcher

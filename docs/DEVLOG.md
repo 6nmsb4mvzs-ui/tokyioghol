@@ -1,5 +1,32 @@
 # Tokyo Nights: development log
 
+## v0.58.0: hair with weight, hitboxes, curls, rounder skulls
+
+**Strands** (`src/wear/strands.js`, new)
+
+- The clumps of a cut are chains of points (up to 190 per head, 56 in the crowd). The first point sits in the skin. The next ones are moved by their weight,
+  their stiffness (strong at the root, less further out), the air and the movement of the head, and every piece keeps its length.
+- It is reckoned in the head's own space and only what differs from "upright, no wind" pulls: at rest hair lies exactly as it was cut.
+- Hitboxes: the head (how far skull, face and ears reach, on the six sides of a cube), neck, shoulders and chest (a table by height), and the clothes that are
+  worn round the neck (hood, collar, coat, scarf: measured from the pieces themselves). Hair that only just reaches a collar stays inside it.
+- Chains that hang side by side move together. What the eye sees is smoothed along the chain, the state itself is not (that added energy).
+- The animations jolt the head harder than a neck does. What is above 11 m/s2 goes into the hair as well, so that it is not thrown about.
+- The cards follow the chains in the shader (`FOLLOW`), also in the shadow.
+
+**Who has it**: the player, story people, and the ten nearest in the streets (`src/world/npc/render.js`: one float texture with a place for twelve heads; further
+than 4.5 m with half the steps). Everybody else keeps the wind shader.
+
+**Less hair** (`src/wear/hair.js`): less volume at the crown and the sides, lighter fringes.
+
+**Texture**: eight new cuts: `mopwave`, `mopcurl`, `wolfwave`, `shagwave`, `longwave`, `bobwave`, `curly`, `coils`. In the streets part of those with a straight
+cut get its wavy or curly version (`TEXTURE` in `look.js`), nine story people have one, and the salon has all of them.
+
+**Skulls** (`src/wear/head.js`): `cranium()` shapes the head above the ears: a round dome, a back of the head, men a little shorter and wider, and differences from
+person to person. The corners there are four times as fine close by. The hitbox is made from the same shape.
+
+**Checked**: at rest no chain moves (0.0 mm), after a run it comes back to where it was; no folded cards; all cuts and versions build without errors. Time: 0.6 to
+0.7 ms per frame for the player or a story person, 1.0 ms for ten people in the streets (on the build machine).
+
 ## v0.57.0: the outline of the hair
 
 The strands of 0.56.0 were better, the outline was not: every cut was widest at the ears and had a short fringe high on the forehead, so it still looked like

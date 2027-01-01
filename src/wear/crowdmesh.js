@@ -11,7 +11,9 @@ import { FACES } from './face.js';
 import { buildCut, buildHoodUp, CUTS } from './shapes.js';
 import { buildHair, underHair, HAIR } from './hair.js';
 import { outline } from './clear.js';
+import { clothBox } from './strands.js';
 
+const LAID = ['top', 'outer', 'neck'];
 const f32 = (a) => (a instanceof Float32Array ? a : new Float32Array(a));
 // under a raised hood: the fringe and what falls in front of the ears
 function underHood(m) {
@@ -47,10 +49,12 @@ export function crowdMesh(j) {
     uv: f32(a.uv), si: new Uint8Array(a.si).map((k) => CORE[k]), sw: f32(a.sw), aux, idx: n < 65536 ? new Uint16Array(idx) : new Uint32Array(idx),
     // how far it reaches round the body (clear.js)
     vol: j.kind === 'body' || j.kind === 'cut' ? (two ? [a, b] : [a]).map((m) => outline(m.pos, m.idx, m.si, m.sw)) : null,
+    // close by: the chains the hair moves by, and what the hair lies on (strands.js)
+    gd: q && j.kind === 'hair' && a.gd ? a.gd : null, chains: q && j.kind === 'hair' ? a.chains || null : null, cloth: q && j.kind === 'cut' && LAID.includes(CUTS[j.id].slot) && CUTS[j.id].kind !== 'jewel' ? [clothBox([a]), two ? clothBox([b]) : null] : null,
     hide: [a.hide | 0, b.hide | 0], over: [a.over | 0, b.over | 0], lift: [a.lift || 0, b.lift || 0], long: [!!a.tuck, !!b.tuck],
   };
 }
-export const meshBuffers = (m) => [m.pos.buffer, m.nor.buffer, m.pos2.buffer, m.nor2.buffer, m.uv.buffer, m.si.buffer, m.sw.buffer, m.aux.buffer, m.idx.buffer];
+export const meshBuffers = (m) => [...new Set([...Object.values(m), ...Object.values(m.chains || {}), ...(m.cloth || [])].filter(ArrayBuffer.isView).map((a) => a.buffer))];
 
 // ---------------------------------------------------------------- things carried and worn that
 // are not clothes from the pool. Their "texture place" is a colour: 0 and 1 the two colours of the

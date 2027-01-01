@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { LAYER_META } from './textures.js';
 import { skinLight, hairLight } from './skinlight.js';
 import { BLOW } from './air.js';
+import { FOLLOW } from '../wear/strands.js';
 import { GLSL_PARK, GLSL_PARK_HEAD } from './parkground.js';
 import { GLSL_SHOP, SHOP_KIND } from './shopglass.js';
 
@@ -939,7 +940,8 @@ export function makeDecalMaterial(atlas, interior = false) {
 //     0 cloth, 1 skin, 2 hair, 3 prop, 256 a face that moves), gloss (cloth) or the face's layer
 // a face that moves: colour 2 holds how far the lids are shut and the mouth is open; its second set
 //     of points is the way the lids go, its second normals the way the jaw goes
-export const CROWD = { uBones: { value: null }, uPics: { value: null } };
+//     hair close by: the first row of its chains in uStr (strands.js), -1 where it has none
+export const CROWD = { uBones: { value: null }, uPics: { value: null }, uStr: { value: null } };
 const CROWD_V = /* glsl */`
   uniform highp sampler2D uBones;
   attribute vec3 position2; attribute vec3 normal2; attribute vec4 aSi; attribute vec4 aSw; attribute vec4 aX;
@@ -959,6 +961,7 @@ const CROWD_MAIN = /* glsl */`
   vec3 cN = mix(normal, normal2, cW), cP = mix(position, position2, cW);
   if ((cB & 256) != 0) { cN = normal; cP = position + position2 * (mod(iB.y, 64.0) / 63.0) + normal2 * (floor(iB.y / 64.0) / 63.0); }
   if ((cB & 2) != 0) cP -= cN * mix(aX.z, aX.w, cW);
+  //HAIR
   cP = (cM * vec4(cP, 1.0)).xyz;
   // a part that is left out shrinks to a point, below the ground
   if (((int(iA.w + 0.5) >> cPart) & 1) != 0) { vec4 h = texelFetch(uBones, ivec2(1, cRow), 0); cP = vec3(texelFetch(uBones, ivec2(0, cRow), 0).w, h.w - 3.0, texelFetch(uBones, ivec2(2, cRow), 0).w); }
@@ -983,10 +986,10 @@ const CROWD_F = /* glsl */`
     if (vPl.y > 0.5) { float q = vPl.y - 1.0; u = (clamp(u, 0.006, 0.994) + vec2(mod(q, 2.0), floor(q * 0.5))) * 0.5; }
     return texture(uPics, vec3(u, vPl.x));
   }`;
-function crowdVertex(s, lit) {
-  s = s.replace('#include <common>', '#include <common>\n' + CROWD_V);
-  if (lit) return s.replace('#include <common>\n', '#include <common>\n uniform vec4 uAir;\n' + BLOW).replace('#include <beginnormal_vertex>', CROWD_MAIN + '\n vec3 objectNormal = mat3(cM) * cN;\n if (((cB >> 3) & 3) == 2 && (cB & 4) == 0) cP += hairBlow(max(0.0, mix(aX.z, aX.w, cW) - 1.0), normalize(objectNormal), uAir.xyz, uAir.w);').replace('#include <begin_vertex>', 'vec3 transformed = cP;');
-  return s.replace('#include <begin_vertex>', CROWD_MAIN + '\n vec3 transformed = cP;');
+function crowdVertex(s, lit, hair) {
+  const MAIN = hair ? CROWD_MAIN.replace('//HAIR', 'strFollow(iB.w, cP, cN);') : CROWD_MAIN; s = s.replace('#include <common>', '#include <common>\n' + CROWD_V + (hair ? FOLLOW : ''));
+  if (lit) return s.replace('#include <common>\n', '#include <common>\n uniform vec4 uAir;\n' + BLOW).replace('#include <beginnormal_vertex>', MAIN + '\n vec3 objectNormal = mat3(cM) * cN;\n if (((cB >> 3) & 3) == 2 && (cB & 4) == 0 && iB.w < -0.5) cP += hairBlow(max(0.0, mix(aX.z, aX.w, cW) - 1.0), normalize(objectNormal), uAir.xyz, uAir.w);').replace('#include <begin_vertex>', 'vec3 transformed = cP;');
+  return s.replace('#include <begin_vertex>', MAIN + '\n vec3 transformed = cP;');
 }
 // hair: the cards of hair have soft edges and a light of their own (skinlight.js)
 export function makeCrowdMaterial(hair = false) {
@@ -994,7 +997,7 @@ export function makeCrowdMaterial(hair = false) {
   m.onBeforeCompile = (s) => {
     for (const k in U) s.uniforms[k] = U[k];
     Object.assign(s.uniforms, CROWD);
-    s.vertexShader = crowdVertex(s.vertexShader, true)
+    s.vertexShader = crowdVertex(s.vertexShader, true, hair)
       .replace('#include <common>', `#include <common>\n uniform float uTime; varying vec3 vWPos; varying vec3 vWNrmI;\n${GLSL_PERC_V}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vWPos = transformed; vWNrmI = objectNormal;
@@ -1053,13 +1056,13 @@ export function makeCrowdMaterial(hair = false) {
   m.customProgramCacheKey = () => (hair ? 'crowdHair' : 'crowd');
   return m;
 }
-export function makeCrowdDepth() {
+export function makeCrowdDepth(hair = false) {
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   d.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, CROWD);
-    s.vertexShader = crowdVertex(s.vertexShader, false);
+    s.vertexShader = crowdVertex(s.vertexShader, false, hair);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + CROWD_F).replace('#include <map_fragment>', 'if (vPl.z != 1.0 && vPl.z < 2.5) { float cA = crowdPic().a; if ((vPl.z == 2.0 && vPl.x > -0.5 ? hairCut(cA) : cA) < 0.5) discard; }');
   };
-  d.customProgramCacheKey = () => 'crowdDepth';
+  d.customProgramCacheKey = () => (hair ? 'crowdHairDepth' : 'crowdDepth');
   return d;
 }

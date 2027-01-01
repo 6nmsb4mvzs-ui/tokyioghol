@@ -32,7 +32,7 @@ export class Mesher {
     ws.sort((a, b) => b[1] - a[1]); if (ws.length > 4) ws.length = 4;
     let sum = 0; for (const o of ws) sum += o[1];
     for (let k = 0; k < 4; k++) { this.SI.push(ws[k] ? ws[k][0] : 0); this.SW.push(ws[k] ? ws[k][1] / sum : 0); }
-    this.A.push((q.ao ?? 1) * this.ao); this.PT.push(q.part ?? this.part); this.LO.push(q.lo || 0); this.isl.push(isl); this.N0.push(q.n || null); if (q.hx) (this.HX || (this.HX = new Map())).set(i, q.hx);
+    this.A.push((q.ao ?? 1) * this.ao); this.PT.push(q.part ?? this.part); this.LO.push(q.lo || 0); this.isl.push(isl); this.N0.push(q.n || null); if (q.hx) (this.HX || (this.HX = new Map())).set(i, q.hx); if (q.gd) (this.GD || (this.GD = new Map())).set(i, q.gd);
     return i;
   }
   pos(i) { return [this.P[i * 3], this.P[i * 3 + 1], this.P[i * 3 + 2]]; }
@@ -63,7 +63,7 @@ export class Mesher {
     const U = typeof cap.uv === 'function' ? cap.uv : () => cap.uv, n = row.length - 1;
     let c = cap.p;
     if (!c) { c = [0, 0, 0]; for (let j = 0; j < n; j++) c = add(c, this.pos(row[j])); c = scl(c, 1 / n); }
-    const cp = (k) => ({ p: this.pos(k), uv: U(this.pos(k)), w: this.weights(k), ao: this.A[k] / this.ao, part: this.PT[k], lo: this.LO[k], hx: this.HX && this.HX.get(k) });
+    const cp = (k) => ({ p: this.pos(k), uv: U(this.pos(k)), w: this.weights(k), ao: this.A[k] / this.ao, part: this.PT[k], lo: this.LO[k], hx: this.HX && this.HX.get(k), gd: this.GD && this.GD.get(k) });
     const is = cap.smooth ? isl : ++this.nI;
     const cv = this.vert({ ...cp(row[0]), p: c, uv: U(c) }, is), rv = row.map((k) => this.vert(cp(k), is));
     let nr = [0, 0, 0]; for (let j = 0; j < n; j++) nr = add(nr, this.pos(near[j]));
@@ -86,7 +86,7 @@ export class Mesher {
     });
     return this.grid(rings.length - 1, nc, (i, j) => {
       const r = rings[i], F = fr[i], a = -Math.PI + (j / nc) * TAU, k = r.k ? r.k(a) : 1;
-      return { p: add(r.c, add(scl(F.u, Math.cos(a) * r.rz * k), scl(F.v, Math.sin(a) * r.rx * k))), uv: o.uv(j / nc, r.s ?? i / (rings.length - 1), i), w: r.w || o.w(r.c, i), ao: r.ao, ...(o.xo ? { ...o.xo(r.c, r.s), hx: o.hx(j / nc, r.s) } : null) };
+      return { p: add(r.c, add(scl(F.u, Math.cos(a) * r.rz * k), scl(F.v, Math.sin(a) * r.rx * k))), uv: o.uv(j / nc, r.s ?? i / (rings.length - 1), i), w: r.w || o.w(r.c, i), ao: r.ao, ...(o.xo ? { ...o.xo(r.c, r.s), hx: o.hx(j / nc, r.s), gd: o.gd && o.gd(r.s) } : null) };
     }, { refRow: (i) => mix(rings[i].c, rings[i + 1].c, 0.5), ...o });
   }
   box(c, h, uv, w, ax = [1, 0, 0], ay = [0, 1, 0]) {
@@ -131,7 +131,7 @@ export class Mesher {
           for (let x = 0; x < 3; x++) { A.P.push(P[k * 3 + x]); Nx.push(Nx[k * 3 + x]); }
           A.UV.push(this.UV[k * 2], this.UV[k * 2 + 1]);
           for (let x = 0; x < 4; x++) { A.SI.push(this.SI[k * 4 + x]); A.SW.push(this.SW[k * 4 + x]); }
-          this.A.push(this.A[k]); this.PT.push(pt); this.LO.push(this.LO[k]); if (this.HX && this.HX.has(k)) this.HX.set(j, this.HX.get(k));
+          this.A.push(this.A[k]); this.PT.push(pt); this.LO.push(this.LO[k]); if (this.HX && this.HX.has(k)) this.HX.set(j, this.HX.get(k)); if (this.GD && this.GD.has(k)) this.GD.set(j, this.GD.get(k));
         }
         idx[t + q] = j;
       }

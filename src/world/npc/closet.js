@@ -57,7 +57,7 @@ export class Closet {
       // only the room for the pictures is made here; they come in one by one (upload)
       t.mipmaps = Array.from({ length: Math.log2(S) + 1 }, () => ({})); t.source.dataReady = false; t.needsUpdate = true;
       this.tex = CROWD.uPics.value = t;
-      this.mat = makeCrowdMaterial(); this.hairMat = makeCrowdMaterial(true); this.dep = makeCrowdDepth(); this.hairDep = makeCrowdDepth();
+      this.mat = makeCrowdMaterial(); this.hairMat = makeCrowdMaterial(true); this.dep = makeCrowdDepth(); this.hairDep = makeCrowdDepth(true);
     }
     this.phone = this.mesh('prop', 'phone');
   }
@@ -152,10 +152,10 @@ export class Closet {
     e = { key, kind, id, flags, sex, m: null, count: 0, hide: [0, 0], over: [0, 0], lift: [0, 0], long: [false, false], ok: false };
     this.meshes.set(key, e);
     paint({ t: 'mesh', kind, id, flags, sex, q }, q ? 0 : 1).then((r) => {
-      Object.assign(e, { hide: r.hide, over: r.over, lift: r.lift, long: r.long, vol: r.vol, ok: true }); this.ver++;
+      Object.assign(e, { hide: r.hide, over: r.over, lift: r.lift, long: r.long, vol: r.vol, chains: r.chains, cloth: r.cloth, ok: true }); this.ver++;
       if (!this.gl) return;
       const g = new THREE.InstancedBufferGeometry(), A = (n, a, k, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, k, norm));
-      A('position', r.pos, 3); A('normal', r.nor, 3); A('position2', r.pos2, 3); A('normal2', r.nor2, 3); A('uv', r.uv, 2); A('aSi', r.si, 4); A('aSw', r.sw, 4); A('aX', r.aux, 4);
+      A('position', r.pos, 3); A('normal', r.nor, 3); A('position2', r.pos2, 3); A('normal2', r.nor2, 3); A('uv', r.uv, 2); A('aSi', r.si, 4); A('aSw', r.sw, 4); A('aX', r.aux, 4); if (r.gd) A('gd', r.gd, 4);
       g.setIndex(new THREE.BufferAttribute(r.idx, 1));
       for (const n of ['iA', 'iB']) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4).setUsage(THREE.DynamicDrawUsage));
       g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
@@ -199,7 +199,7 @@ export class Closet {
     const tier = (h) => CUTS[h.it.sh].tier || 0, over = Object.values(W).some((h) => tier(h) > 0), long = !!(W.top && W.top.mesh.long[s]);
     const B = s, add = (e, o) => D.push({ e, e2: null, layer: -1, cell: 0, mask: 0, a: 0, b: 0, bits: B, g: 0, far: 1, ...o });
     add(body, { layer: this.base[s] ? (L.ink && this.base[L.ink * 2 + s] ? L.ink * 2 : 0) + s : -1, mask: hide, a: L.tone, bits: B | 2 | 8, g: this.base[FACE0 + L.face] ? FACE0 + L.face : -1, face: 1 });
-    add(hair, { layer: this.base[HAIR_L] ? HAIR_L : -1, mask: W.hat ? HATS : 0, a: L.hc1, b: L.hc2, bits: B | 16 });
+    add(hair, { layer: this.base[HAIR_L] ? HAIR_L : -1, mask: W.hat ? HATS : 0, a: L.hc1, b: L.hc2, bits: B | 16, g: -1 });
     for (const k of SLOTS) {
       const h = W[k]; if (!h || !M[k].ok || (k === 'belt' && long)) continue;
       let mask = 0;
@@ -226,6 +226,12 @@ export class Closet {
       if (d.face && f.ok && this.base[FACE0 + L.face]) { L.dc.push({ ...d, e: f, mask: d.mask & ~HEADS, bits: (d.bits & ~2) | 256, own: 1 }); if (o.mask & HANDS) L.dc[L.dc.length - 1].mask |= HANDS; o.mask |= HEADS | HANDS; o.bits |= 512; }
     }
     return L.dc;
+  }
+  // what the hair of this look lies on: collar, hood, coat, scarf (strands.js), all in one
+  laid(L) {
+    const s = L.sex, W = L.wear, T = []; if (L.hood) return null;
+    for (const k of ['outer', W.outer ? '' : 'top', 'neck']) { const h = W[k], e = h && this.meshes.get(h.mesh.key + '|near'), c = e && e.ok && e.cloth && (e.cloth[s] || (CUTS[h.it.sh].sex !== 2 && e.cloth[0])); if (c) T.push(c); }
+    if (T.length < 2) return T[0] || null; const o = T[0].slice(); for (const t of T.slice(1)) for (let i = 0; i < o.length; i++) if (t[i] > o[i]) o[i] = t[i]; return o;
   }
   begin() { for (const e of this.list) e.count = 0; }
   put(e, row, layer, cell, mask, a, b, bits, g) {

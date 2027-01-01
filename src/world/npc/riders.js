@@ -259,7 +259,7 @@ export class Riders {
       const p = r.p; if (r.dead) continue; if (p.gone || p.ev !== this || p.id !== r.id) { this.free(r); r.dead = true; continue; }
       if (p.hit) { if (r.c) { p.hit = null; } else continue; } if (p.st !== 'act') p.st = 'act'; if (r.inT > 0) r.inT -= dt;
       if (p.heed > 0 && !r.c) { p.v = 0; continue; }
-      if (r.c) { this.aboard(r, dt); continue; }
+      if (r.p) r.p.L.aboard = !!r.c; if (r.c) { this.aboard(r, dt); continue; }
       if (r.on) { this.board(r, dt); if (r.dead || r.c) continue; }
       if (r.mode === 'walk') this.walk(r, dt, null);
       else if (r.mode === 'kerb') this.kerb(r, dt);

@@ -10,7 +10,8 @@ import { fingers } from '../wear/fingers.js';
 import { sstep, lerp } from '../wear/rig.js';
 import { softEdges, NO_EDGE } from '../gfx/citylight.js';
 import { skinLight, hairLight, HAIR_CUT } from '../gfx/skinlight.js';
-import { AIR, BLOW } from '../gfx/air.js';
+import { AIR } from '../gfx/air.js';
+import { FOLLOW, Strands, clothBox } from '../wear/strands.js';
 import { outline, merge, OUTLINE } from '../wear/clear.js';
 import { inkUV, inkUniform } from '../wear/inkmap.js';
 import { sew, sculpt, soften, dressed } from '../wear/sculpt.js';
@@ -53,6 +54,7 @@ export function geometry(m, mask = 0, only = -1, tuck = false, under = 0, nape =
   g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(m.si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(m.sw), 4));
   if (m.morph && !(mask & 1)) { g.morphAttributes.position = MORPHS.map((n) => new THREE.BufferAttribute(m.morph[n] || new Float32Array(m.n * 3), 3)); g.morphTargetsRelative = true; }
+  if (m.gd) g.setAttribute('gd', new THREE.BufferAttribute(m.gd, 4));
   g.setIndex(I); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2);
   return g;
 }
@@ -73,6 +75,7 @@ export function tex(data, S, srgb) {
   return t;
 }
 const GREY = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 68, 70, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })();
+const NONE = (() => { const t = new THREE.DataTexture(new Float32Array(16), 2, 2, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; })();
 const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
 // at night the picture glows faintly, and the street round it draws a soft edge: dark clothes stay readable
 const NIGHT_EDGE = `#ifdef USE_EMISSIVEMAP
@@ -174,10 +177,10 @@ export const hairUniforms = () => ({ uHair: { value: [new THREE.Vector3(), new T
 // soft: a second drawing over the first one with only the thin edges and tips, half see-through
 export function hairMaterial(soft, U, dyed) {
   const m = new THREE.MeshStandardMaterial({ map: GREY, vertexColors: true, side: THREE.DoubleSide, ...(soft ? { alphaTest: 0.03, transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: 0.5 }), roughness: 0.75, metalness: 0, emissive: 0xffffff, emissiveMap: GREY, emissiveIntensity: 0 }); if (!soft) softEdges(m); if (dyed) m.defines = { ...m.defines, DYED: 1 };
-  m.userData.air = { value: new THREE.Vector4() };
+  m.userData.str = { value: NONE }; m.userData.strO = { value: -1 };
   m.onBeforeCompile = (s) => {
-    s.uniforms.uAirIn = m.userData.air; Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform vec4 uAirIn;\n#ifdef DYED\n attribute vec4 dye; attribute float rope; varying vec4 vDye; varying vec3 vRest; varying float vRope;\n#endif\n' + BLOW).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef DYED\n vDye = dye; vRest = position; vRope = rope;\n#endif').replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_COLOR\n transformed += hairBlow(color.b, normalize(objectNormal), uAirIn.xyz, uAirIn.w);\n#endif');
+    s.uniforms.uStr = m.userData.str; s.uniforms.uStrO = m.userData.strO; Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uStrO;\n#ifdef DYED\n attribute vec4 dye; attribute float rope; varying vec4 vDye; varying vec3 vRest; varying float vRope;\n#endif\n' + FOLLOW).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vec3 strP = position; strFollow(uStrO, strP, objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed = strP;\n#ifdef DYED\n vDye = dye; vRest = position; vRope = rope;\n#endif');
     s.fragmentShader = hairLight(s.fragmentShader, '1.0').replace('#include <common>', '#include <common>\n' + HAIR_PARS).replace('#include <map_fragment>', HAIR_MAP)
       .replace('#include <color_fragment>', HAIR_CUT.replace('DEN', 'vColor.g') + '\n diffuseColor.a *= min(1.0, vColor.g * 3.5); diffuseColor.rgb *= vColor.r;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); { vec3 hv = normalize(vViewPosition); normal = normalize(normal + hv * max(0.0, 0.3 - dot(normal, hv))); } hairT = strandWay(normal, -vViewPosition, vMapUv);\n#ifdef DYED\n normal = normalize(normal + hairT * hTilt);\n#endif\n hairC = diffuseColor.rgb;')
@@ -185,6 +188,12 @@ export function hairMaterial(soft, U, dyed) {
   };
   m.customProgramCacheKey = () => (dyed ? 'hair2' : 'hair');
   return m;
+}
+// the shadow of hair goes with the hair
+function hairDepth(hair) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => { s.uniforms.uStr = hair.userData.str; s.uniforms.uStrO = hair.userData.strO; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uStrO;\n' + FOLLOW).replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec3 strN = vec3(0.0); strFollow(uStrO, transformed, strN); }'); };
+  m.customProgramCacheKey = () => 'hairDepth'; return m;
 }
 export class Figure {
   // o: { sex, q, face, skin (options of paintSkin), hair: [style, colour, colour of the lighter strands],
@@ -245,7 +254,7 @@ export class Figure {
   putHair() {
     const { sex } = this.o, q = this.q, up = this.hoodUp, flat = !!this.wear.hat || up, dyed = !!this.o.dyed; if (!this.hairM || this.hairFlat !== flat) { const K = this.hairs, k0 = this.o.hair[0] + (flat ? '|f' : ''); this.hairFlat = flat; useFace(this.o.face); useYoung(this.o.face.child); this.hairM = (K && K.get(k0)) || buildHair(this.o.hair[0], sex, q, flat, dyed && this.dyed); if (K) K.set(k0, this.hairM); useFace(null); useYoung(0); } this.hairM.cut = this.o.hair[0]; this.hairM.dye = this.o.dye;
     const g = geometry(up ? underHood(this.hairM) : this.hairM, this.wear.hat ? HATS : 0); if (dyed) { g.setAttribute('dye', new THREE.BufferAttribute(dyeOf(this.hairM, this.o.dye), 4)); g.setAttribute('rope', new THREE.BufferAttribute(ropeOf(this.hairM), 1)); }
-    const M = this.add(g, this.mats.hair, 'head'), skin = this.hairM.skinIdx || 0; M.userData.hair = true; if (!up && !this.wear.hat && skin && skin < g.index.count) { M.onBeforeShadow = () => g.setDrawRange(skin, Infinity); M.onAfterShadow = () => g.setDrawRange(0, Infinity); } else if (!up && !this.wear.hat && skin >= g.index.count) M.castShadow = false;
+    const M = this.add(g, this.mats.hair, 'head'), skin = this.hairM.skinIdx || 0; M.userData.hair = true; M.userData.dep = M.customDepthMaterial = this.hairDep || (this.hairDep = hairDepth(this.mats.hair)); this.swing.take(this.hairM.chains); if (!up && !this.wear.hat && skin && skin < g.index.count) { M.onBeforeShadow = () => g.setDrawRange(skin, Infinity); M.onAfterShadow = () => g.setDrawRange(0, Infinity); } else if (!up && !this.wear.hat && skin >= g.index.count) M.castShadow = false;
      if (q === 1) { const m = this.add(g, this.mats.soft, 'head'); m.castShadow = false; m.renderOrder = 1; m.userData.hair = true; }
   }
   job(j) { this.jobs++; return paint(j, 2).finally(() => { this.jobs--; }); }
@@ -281,7 +290,7 @@ export class Figure {
     for (const l of L) { hide |= l.m.hide; lift = Math.max(lift, l.m.lift); }
     this.lift = lift;
     const long = L.some((l) => l.slot === 'top' && l.m.tuck), over = L.some((l) => l.tier > 0), hooded = L.find((l) => (l.c.col === 'hood' || l.c.col === 'hoodfur') && (l.tier > 0 || !over)), up = !!(hooded && this.o.hood && !this.wear.hat);
-    this.hoodUp = up;
+    this.hoodUp = up; this.around = up ? null : clothBox(L.filter((l) => l.slot === 'top' || l.slot === 'outer' || (l.slot === 'neck' && l.c.kind !== 'jewel')).map((l) => l.m));
     // how wide the body is in all of it, for the arms that must not go through it (wear/clear.js)
     this.vol = merge([this.body, ...L.filter((l) => l.slot === 'top' || l.slot === 'outer' || l.slot === 'bottom' || l.slot === 'arms').map((l) => l.m)].map((m) => outline(m.pos, m.idx, m.si, m.sw))); this.vol[OUTLINE - 1] = up ? 0.026 : this.wear.hat ? 0.01 : 0;
     this.add(geometry(this.body, hide | bit('head') | bit('hand'), -1, !!(this.wear.top || this.wear.outer)), this.mats.skin, 'skin');
@@ -334,7 +343,7 @@ export class Figure {
   view(fp) {
     this.fp = fp;
     for (const m of this.near) m.material = fp ? HIDDEN : m.userData.own;
-    for (const m of this.meshes) if (m.userData.kind === 'head') { const w = m.material; if (!m.userData.own && fp) { m.userData.own = w; m.material = HIDDEN; m.customDepthMaterial = depthOf(w); } else if (m.userData.own && !fp) { m.material = m.userData.own; m.userData.own = null; } }
+    for (const m of this.meshes) if (m.userData.kind === 'head') { const w = m.material; if (!m.userData.own && fp) { m.userData.own = w; m.material = HIDDEN; m.customDepthMaterial = m.userData.dep; } else if (m.userData.own && !fp) { m.material = m.userData.own; m.userData.own = null; } }
   }
   // every finger joint after the pose has set the hands (wear/fingers.js); H: what single fingers do
   hands(t, H) { fingers(this.B, t, this.life.seed, H); }
@@ -345,7 +354,6 @@ export class Figure {
   }
 }
 const HIDDEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
-const depthOf = () => undefined;
 
 // ---------------------------------------------------------------- the life of a face
 // Eyes that wander and jump the way eyes do, lids that fall quickly and rise slowly, a mouth that
@@ -355,41 +363,24 @@ export const MOODS = {
   angry: { browIn: 1, squint: 0.45, sad: 0.2 }, fear: { wide: 0.8, browUp: 0.7, sad: 0.4, jaw: 0.08 }, tired: { blink: 0.3, sad: 0.2 }, high: { wide: 0.45, browUp: 0.35, smile: 0.25 }, numb: { blink: 0.38, jaw: 0.04 },
 };
 const ease = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => (v < a ? a : v > b ? b : v);
-// Hair that hangs: every bundle is a small weight on a springy line that the head pulls along. It
-// has its own inertia (it stays back when the head sets off and swings on when it stops), it falls,
-// and the air that goes past takes it along: the wind, and the wind of one's own running. It cannot
-// swing into the head or further out than hair does.
-// name, parent, length m, spring 1/s2, how fast it calms down 1/s, out at most, drag of the air 1/m
-const HANG = [['hairF', null, 0.05, 230, 13, 0.22, 0.1], ['hairL', null, 0.13, 92, 6.2, 0.42, 0.13], ['hairR', null, 0.13, 92, 6.2, 0.42, 0.13], ['hairB', null, 0.13, 82, 5.8, 0.5, 0.13], ['hairL2', 'hairL', 0.15, 62, 4.6, 0.62, 0.15], ['hairR2', 'hairR', 0.15, 62, 4.6, 0.62, 0.15], ['hairB2', 'hairB', 0.15, 56, 4.4, 0.7, 0.15]];
-const hv = new THREE.Vector3(), hw = new THREE.Vector3(), hq = new THREE.Quaternion(), hd = new THREE.Vector3(), hr = new THREE.Vector3(0, -1, 0), ha = new THREE.Vector3();
+// The hair of a figure: its strands (wear/strands.js) get the way the head and the chest go and the air,
+// and their places go into a picture that the shader reads
+const HM = new THREE.Matrix4(), CM = new THREE.Matrix4();
 export class Swing {
-  constructor(fig) { this.L = HANG.map(([n, p, l, k, c, m, w]) => ({ b: fig.B[n], up: p, l, k, c, m, w, x: new THREE.Vector3(), v: new THREE.Vector3(), a: new THREE.Vector3(), on: false, n })); this.fig = fig; this.air = new THREE.Vector3(); this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.on = false; this.t = Math.random() * 20; }
+  constructor(fig) { this.fig = fig; this.S = null; this.T = null; }
+  // the chains of the cut that is worn now
+  take(C) {
+    const { hair, soft } = this.fig.mats; if (this.T) this.T.dispose(); this.S = this.T = null; if (C) { this.S = new Strands(C); this.S.wear(this.fig.around); this.T = new THREE.DataTexture(this.S.out, C.K, C.n * 2, THREE.RGBAFormat, THREE.FloatType); this.T.needsUpdate = true; }
+    for (const m of [hair, soft]) { m.userData.str.value = this.T || NONE; m.userData.strO.value = this.T ? 0 : -1; }
+  }
   // out: how much of the wind outside reaches her (0 indoors, 1 in the street); own: how much of the
   // wind of her own way (0 behind the windows of a car or a train)
   update(dt, t, out = 1, own = 1) {
-    const n = Math.max(1, Math.min(4, Math.ceil(dt / 0.018))), h = Math.min(dt, 0.08) / n, H = this.fig.B.head; H.updateWorldMatrix(true, false);
-    // the way the head itself goes, and the air as she feels it
-    hv.setFromMatrixPosition(H.matrixWorld); const far = !this.on || this.pos.distanceToSquared(hv) > 1.2 || dt < 1e-5; if (far) { if (dt >= 1e-5 || !this.on) { this.vel.set(0, 0, 0); } } else { hw.copy(hv).sub(this.pos).multiplyScalar(1 / dt); this.vel.lerp(hw, 1 - Math.exp(-14 * dt)); } this.pos.copy(hv); this.on = true;
-    this.air.copy(AIR.v).multiplyScalar(out).addScaledVector(this.vel, -own); if (this.air.lengthSq() > 324) this.air.setLength(18); const A = this.air, s0 = A.length();
-    for (const s of this.L) {
-      // where it would hang if the head kept still: straight down, half as the head is held
-      const P = s.b.parent; P.updateWorldMatrix(false, false); hv.copy(s.b.position).applyMatrix4(P.matrixWorld); P.getWorldQuaternion(hq); const sc = P.getWorldScale(hw).x || 1; if (sc < 0.01) { s.on = false; continue; }
-      hd.copy(hr).applyQuaternion(hq); const g = s.n === 'hairF' ? 0.1 : 0.55; hd.x *= 1 - g; hd.z *= 1 - g; hd.y = hd.y * (1 - g) - g; hd.normalize(); const X = hv.x + hd.x * s.l, Y = hv.y + hd.y * s.l, Z = hv.z + hd.z * s.l;
-      if (!s.on || far || s.x.distanceToSquared(hv) > 0.25) { s.on = true; s.x.set(X, Y, Z); s.v.copy(this.vel); s.a.copy(hv); }
-      // (the push of the air grows with its speed, a little unsteady; the line calms down against the head, not the world)
-      const w = s.w * s0 * (1 + 0.28 * Math.sin(this.t * 6.1 + s.l * 40 + s.b.position.x * 30) + 0.16 * Math.sin(this.t * 13.7 + s.l * 90)); ha.copy(hv).sub(s.a).multiplyScalar(dt > 1e-5 ? 1 / dt : 0); if (ha.lengthSq() > 400) ha.copy(this.vel); s.a.copy(hv);
-      for (let i = 0; i < n; i++) { s.v.x += ((X - s.x.x) * s.k - (s.v.x - ha.x) * s.c + A.x * w) * h; s.v.y += ((Y - s.x.y) * s.k - (s.v.y - ha.y) * s.c + A.y * w) * h; s.v.z += ((Z - s.x.z) * s.k - (s.v.z - ha.z) * s.c + A.z * w) * h; s.x.addScaledVector(s.v, h); }
-      // back into the head's own directions, kept inside its limits
-      hd.copy(s.x).sub(hv).applyQuaternion(hq.invert()); const a0 = Math.atan2(-hd.z, -hd.y), b0 = Math.atan2(hd.x, -hd.y), dl = hd.length(); let a = a0, b = b0;
-      const side = s.n[4] === 'L' ? -1 : s.n[4] === 'R' ? 1 : 0; a = cl(a, s.n[4] === 'B' ? -s.m * 0.1 : -s.m, s.n[4] === 'F' ? s.m * 0.2 : s.m); b = side ? cl(b * side, -s.m * 0.1, s.m) * side : cl(b, -s.m, s.m);
-      // (it comes to rest against the neck or the cheek there instead of springing back from it)
-      if (Math.abs(a - a0) + Math.abs(b - b0) > 0.004) { s.x.set(Math.sin(b), -Math.cos(b) * Math.cos(a), -Math.cos(b) * Math.sin(a)).multiplyScalar(dl).applyQuaternion(hq.invert()).add(hv); s.v.lerp(ha, 0.6); }
-      s.b.rotation.set(a, 0, b); s.b.updateMatrix(); s.b.matrixWorld.multiplyMatrices(P.matrixWorld, s.b.matrix);
-    }
-    // the single locks (the shader moves them): the air in the figure's own directions
-    this.t += dt * (0.55 + 0.11 * Math.min(12, s0)); this.fig.g.getWorldQuaternion(hq).invert(); hd.copy(A).applyQuaternion(hq); for (const m of [this.fig.mats.hair, this.fig.mats.soft]) m.userData.air.value.set(hd.x, hd.y, hd.z, this.t);
+    if (!this.S) return; const { B, sk } = this.fig, at = (M, b) => { b.updateWorldMatrix(true, false); return M.multiplyMatrices(b.matrixWorld, sk.boneInverses[sk.bones.indexOf(b)]).elements; };
+    this.S.update(dt, at(HM, B.head), at(CM, B.chest), WIND.copy(AIR.v).multiplyScalar(out), own); this.T.needsUpdate = true;
   }
 }
+const WIND = new THREE.Vector3();
 // The shapes a mouth goes through while somebody talks: how far the jaw drops, how much the lips
 // are pushed forward, drawn wide, pressed together, and how far the upper one is lifted
 const SOUNDS = [[1, 0, 0.1, 0, 0.12], [0.62, 0, 0.42, 0, 0.2], [0.34, 0, 0.55, 0, 0.16], [0.66, 0.62, 0, 0, 0], [0.3, 0.9, 0, 0, 0], [0.22, 0.12, 0.2, 0.15, 0.34], [0, 0.1, 0, 1, 0], [0.42, 0.25, 0.12, 0, 0.1]], ODDS = [0.17, 0.33, 0.47, 0.58, 0.67, 0.79, 0.91, 1];

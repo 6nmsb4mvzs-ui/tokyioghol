@@ -10,6 +10,8 @@ import { ITEMS, CUTS } from '../../wear/index.js';
 import { HAIR } from '../../wear/hair.js';
 import { FACES } from '../../wear/face.js';
 import { NB, BI, gaitOf } from './pose.js';
+// hair is not straight on everybody: how many of those with a cut wear it wavy or curly, and how
+const TEXTURE = { mop: [0.66, 'mopwave', 'mopcurl'], wolf: [0.45, 'wolfwave'], shag: [0.6, 'shagwave'], curtain: [0.22, 'mopwave'], crop: [0.1, 'coils'], spiky: [0.25, 'mopcurl'], long: [0.4, 'longwave'], longpart: [0.22, 'waves', 'longwave'], bob: [0.4, 'bobwave'], layers: [0.45, 'curly'], waves: [0.3, 'curly'], pixie: [0.2, 'wolfwave'] };
 
 const hx = (s) => parseInt(s.replace('#', '').slice(-6), 16);
 function pick(r, list) {
@@ -249,7 +251,7 @@ export function makeLook(closet, r, style, o = {}) {
   if (bare && !TALL[shoes] && r() < st.legs) take('legs'); else if (!bare && low === 'capri' && r() < st.legs) take('legs', (c) => c === 'socks');
   if (wear.bottom && r() < st.belt && !CUTS[low].band) take('belt');
   // hair, and a hat only where the hair fits under one
-  let hair = pick(r, Object.entries(sex ? st.f : st.m));
+  let hair = pick(r, Object.entries(sex ? st.f : st.m)); { const t = TEXTURE[hair], k = r(); if (t && k < t[0]) hair = t[1 + Math.floor((k / t[0]) * (t.length - 1))]; }
   let helmet = false;
   if (st.helmet && r() < st.helmet) { helmet = true; if (!HAIR[hair].hat) hair = sex ? 'pony' : 'crop'; } else if (r() < st.hat * (HAIR[hair].hat ? 1 : 0)) take('hat');
   if (r() < st.glass) take('glasses');
@@ -311,7 +313,7 @@ export function makeLook(closet, r, style, o = {}) {
   const id = (k) => (wear[k] ? wear[k].it.id : '');
   return {
     sex, wear, face, ink: st.ink && age !== 'teen' && r() < st.ink ? 1 + (r() < 0.45) : 0, tone: toneOf(skin), hair, hc1: c1, hc2: c2, hood, props, dv: -1, ds: [], whole: false, lift: 0,
-    sc, S: Sx, legK, G, pace, style, pres: sex ? 'f' : 'm', age, umbrella, carry, heavy, longHair: !!sex && ['long', 'longpart', 'layers', 'waves', 'hime'].includes(hair) && !hood, bagR: !!strap,
+    sc, S: Sx, legK, G, pace, style, pres: sex ? 'f' : 'm', age, umbrella, carry, heavy, longHair: !!sex && ['long', 'longpart', 'layers', 'waves', 'hime', 'longwave', 'curly'].includes(hair) && !hood, bagR: !!strap,
     sig: [id('top'), id('bottom'), id('outer'), id('shoes'), id('hat'), hair, face, quant(c1)],
     hard: ['loafer', 'boot', 'boots', 'plat', 'knee', 'mary'].includes(shoes), voice: (sex ? 200 : 115) * (0.85 + r() * 0.3) * (age === 'older' ? 0.9 : age === 'teen' ? 1.12 : 1),
   };
