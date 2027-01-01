@@ -1,5 +1,16 @@
 # Tokyo Nights: development log
 
+## v0.58.1: calm hair
+
+- While walking, the strands of 0.58.0 trembled (the end of a strand changed direction 20 to 34 times a second), tufts on the crown jumped up with every step and
+  long hair stood off sideways. The eight linked points of a strand were fighting with the hitboxes, and what the hitboxes moved went back into the speed.
+- Now every strand has one soft, damped sway (`update` in `src/wear/strands.js`): the root hardly gives, the end the most, slower the longer the hair is. It is
+  reckoned exactly, so it is the same at any frame rate, and jolts of the animation are evened out before they reach the hair.
+- Head, neck, shoulders and clothes only say where hair cannot be. What they hold off is a place, never a push, it comes and goes softly, and the hair above leans
+  out with it, so it goes over the edge of a hood in a curve.
+- Hair that lies on chest and shoulders stays lying there when the head turns.
+- Walking, the ends of short hair now sway about 4 mm, those of long hair about 2 cm. The cost is about a third of what it was.
+
 ## v0.58.0: hair with weight, hitboxes, curls, rounder skulls
 
 **Strands** (`src/wear/strands.js`, new)

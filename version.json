@@ -1,13 +1,12 @@
 {
-  "version": "0.58.0",
-  "build": 69,
+  "version": "0.58.1",
+  "build": 70,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
   "released": "2027-01-01",
   "notes": [
-    "Hair moves from the root: weight, wind and every turn of the head, and it lies on shoulders, hoods and collars",
-    "Less hair: lighter cuts that lie closer to the head",
-    "Waves, curls and coils on people in the streets and in the story, and seven more cuts at the hair salon",
-    "Heads are rounder, with a real back of the head"
+    "Hair is much calmer: it stays on the head while walking, and only the ends sway a little",
+    "No more trembling strands or tufts that jump up with every step",
+    "Long hair rests on shoulders, chest and hoods"
   ]
 }

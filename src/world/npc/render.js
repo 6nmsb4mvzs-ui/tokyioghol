@@ -35,7 +35,7 @@ export class NPCRender {
     let s = L.hs; if (!s || s.L !== L) { s = this.fresh && this.slots.find((q) => !q.L); if (!s) return -1; L.hs = s; s.L = L; s.e = null; s.ver = -1; }
     s.seen = true; if (s.ver !== this.closet.ver) { s.ver = this.closet.ver; s.cl = this.closet.laid(L); s.now = (s.cl ? s.cl.reduce((a, b) => a + b, 1) : 0); }
     if (s.e !== e || s.key !== s.now) { if (!this.fresh) { s.ver = -1; if (s.e !== e) return -1; } else { this.fresh--; s.e = e; s.key = s.now; s.row = this.slots.indexOf(s) * HC * 2; s.S = new Strands(e.chains, this.hairs, s.row * HK * 4, HK * 4); s.S.wear(s.cl); } }
-    const w = inside ? 0 : 1, v = AIR.v; WIND.x = v.x * w; WIND.y = v.y * w; WIND.z = v.z * w; s.S.step = far ? 0.019 : 0.0095; s.S.update(dt, bone(M, BI.head, H), bone(M, BI.chest, C), WIND, L.aboard ? 0 : 1); this.hairy++; return s.row;
+    const w = inside ? 0 : 1, v = AIR.v; WIND.x = v.x * w; WIND.y = v.y * w; WIND.z = v.z * w; s.S.update(dt, bone(M, BI.head, H), bone(M, BI.chest, C), WIND, L.aboard ? 0 : 1); this.hairy++; return s.row;
   }
   // one person: their world bone matrices (NB x 12, rows of 3x4) and their look; far: leave the
   // small things off; shut: how far the eyes are closed, inside: lit by a room, phone: in the hand,
