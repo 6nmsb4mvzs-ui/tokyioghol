@@ -8,7 +8,7 @@
 // keeps to the samples that are clear, so nobody walks through a building or a parked car.
 //
 // Sides join round the corners of their block. Crossings join a side to the side of the block
-// across the road: zebras at the junctions that have them (held by the pedestrian signals, or
+// across the road: zebras where there are some (../zebras.js; held by the pedestrian signals, or
 // by the gaps in the traffic where there is no signal), informal crossings over the lanes and
 // alleys. The places people stop at are kept with each side: shop fronts, venue doors.
 //
@@ -17,6 +17,7 @@
 // end of side k is the start of side k + 1 (and t of side k + 1 is n of side k).
 import { signalState } from '../signals.js';
 import { blockAt } from '../cables.js';
+import { zebraAt } from '../zebras.js';
 import { L } from '../../gfx/textures.js';
 
 export const KEYS = ['n', 'e', 's', 'w'];
@@ -325,8 +326,7 @@ export class Nav {
       const cx = sd.ax + sd.tx * cs - sd.nx * e.w / 2 + sd.tx * (end ? 1 : -1) * wPerp / 2;
       const cz = sd.az + sd.tz * cs - sd.nz * e.w / 2 + sd.tz * (end ? 1 : -1) * wPerp / 2;
       const node = this.nodeNear(cx, cz, 2.5);
-      const big = node && e.kind !== 'alley' && (node.signal || (node.major && e.kind !== 'lane'));
-      if (big) {
+      if (node && e.kind !== 'alley' && zebraAt(this.city, node, end ? -sd.tx : sd.tx, end ? -sd.tz : sd.tz)) {
         const sN = (node.x - sd.ax) * sd.tx + (node.z - sd.az) * sd.tz;
         const along = sd.tx !== 0 ? node.wx : node.wz;
         const s = end ? sN - along / 2 - 3 : sN + along / 2 + 3;
@@ -389,10 +389,12 @@ export class Nav {
       road: e.kind, to: B, toK: k2, toS: s2, users: 0,
     };
   }
+  // do lights say when one may cross here? (beside a junction with lights too, where no zebra is)
+  lights(x) { return !!(x.node && x.node.signal) && (x.kind === 'zebra' || (x.end >= 0 && x.road === 'street')); }
   // may a person start over this crossing now? (signal or gap in the traffic)
   // returns 1 go, 0 wait
   crossOK(sd, x, timeNeeded) {
-    if (x.kind === 'zebra' && x.node && x.node.signal) {
+    if (this.lights(x)) {
       const st = signalState(x.node, this.g.signalTime ?? 0);
       const go = x.axis === 'x' ? st.pedX : st.pedZ;
       if (!go || st.flash) return 0;

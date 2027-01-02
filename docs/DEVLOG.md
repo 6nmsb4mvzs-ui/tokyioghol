@@ -1,5 +1,17 @@
 # Tokyo Nights: development log
 
+## v0.58.2: far fewer crosswalks
+
+- There were 3,983 zebras in the city, half of them less than 13 m from the next on the same avenue: every alley mouth on an avenue had two across it, and every
+  junction with lights had one on each arm. Now there are 582.
+- One plan says where they are (`src/world/zebras.js`): all round where two avenues meet and at the scramble; at the foot of every tram platform; in between at a
+  side street with lights, about every 120 m and only over one side of the junction; small streets have some every 150 m or more. Never at an alley, at the
+  end of a road, or in the few metres between two junctions.
+- Everything that belongs to a zebra reads the same plan: the stripes, the lights for people, the studded slabs, the beeping (`audio.js`) and the ways people take
+  (`npc/nav.js`). Traffic lights and stop lines for cars stay where they were.
+- At a junction with lights but no zebra people still cross the small street on the corner, when the lights let them.
+- Checked: every part of the city one could walk to before can still be reached on foot over a crossing but for six small blocks at the edge of the city.
+
 ## v0.58.1: calm hair
 
 - While walking, the strands of 0.58.0 trembled (the end of a strand changed direction 20 to 34 times a second), tufts on the crown jumped up with every step and

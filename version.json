@@ -1,12 +1,12 @@
 {
-  "version": "0.58.1",
-  "build": 70,
+  "version": "0.58.2",
+  "build": 71,
   "channel": "main",
   "repo": "6nmsb4mvzs-ui/tokyioghol",
-  "released": "2027-01-01",
+  "released": "2027-01-02",
   "notes": [
-    "Hair is much calmer: it stays on the head while walking, and only the ends sway a little",
-    "No more trembling strands or tufts that jump up with every step",
-    "Long hair rests on shoulders, chest and hoods"
+    "Far fewer crosswalks: only at big junctions, tram stops and about every 120 metres along the avenues",
+    "Lights for people, studded paving and the crossing signal sound only where there is a crosswalk",
+    "People in the streets use the crosswalks that are left"
   ]
 }

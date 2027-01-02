@@ -262,7 +262,7 @@ export class Audio {
     this.chirpT -= dt;
     if (this.chirpT <= 0) {
       let best = null, bd = 45;
-      for (const n of g.city.chunkAt(p.x, p.z).nodes) if (n.signal) { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < bd) { bd = d; best = n; } }
+      for (const n of g.city.chunkAt(p.x, p.z).nodes) if (n.signal && n.zeb) { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < bd) { bd = d; best = n; } }
       if (best) {
         const st = signalState(best, g.signalTime);
         const walk = st.pedX || st.pedZ;

@@ -17,6 +17,7 @@ import { Visibility, LAYER_REFLECT } from './visibility.js';
 import { BuildCtx, GlowBuilder, Frame, lin } from './kit.js';
 import { streetLamp, wire, vending, tree, bollard, trafficMirror, roadSignPole, guardrail, chochin, bench, phoneBooth, mailbox, busStop, plantPot, trashBins, trafficCone, bicycle } from './props.js';
 import { onCrossing } from './xings.js';
+import { hasZebra, zebraAt, zebras } from './zebras.js';
 import { buildSpecialStatic, shrub, flowerBed } from './specials.js';
 import { parkDetail } from './park/site.js';
 import { pocketPark } from './park/pocket.js';
@@ -141,7 +142,6 @@ export class World {
     this.queue = [];
     this.lights = [];       // active light candidates from near chunks
     this.signals = [];      // signal heads from near chunks
-    this.crossings = [];
     this.nearRadius = 230;
     this.group = new THREE.Group();
     // (nothing in here ever moves: the renderer need not look through it for moved parts)
@@ -158,7 +158,7 @@ export class World {
     if (city.transit) return;
     if (!city.footbridges) World.prototype.planFootbridges.call({ city, onBridgeXZ: World.prototype.onBridgeXZ });
     if (!city.metro) planMetro(city);
-    buildTransit(city);
+    buildTransit(city); zebras(city);
     const lbe = city.transit.lanesByEdge = new Map();
     for (const ln of city.transit.busLanes) { let a = lbe.get(ln.e.id); if (!a) lbe.set(ln.e.id, (a = [])); a.push(ln); }
     // no parking or roadworks against the kerbs the buses pull in to
@@ -532,22 +532,21 @@ export class World {
         }
       }
     }
-    // crosswalks and stop lines at the ends
+    // crosswalks (zebras.js says where) and stop lines at the ends
     for (const [n, dir, sEdge] of [[r.axis === 'x' ? (a.x < b.x ? a : b) : (a.z < b.z ? a : b), 1, s0], [r.axis === 'x' ? (a.x < b.x ? b : a) : (a.z < b.z ? b : a), -1, s1]]) {
       if (alley) continue;
-      const big = n.signal || (n.major && r.kind !== 'lane');
-      if (big) {
+      const zeb = hasZebra(this.city, n, e);
+      if (zeb || n.signal) {
         // zebra stripes run along the road direction
         const c0 = sEdge + dir * 1.0, c1 = sEdge + dir * 5.0;
         mk.mat(L.WHITE, 0, fl);
-        for (let o = -r.w / 2 + 0.5; o < r.w / 2 - 0.4; o += 0.9) stripe(Math.min(c0, c1), Math.max(c0, c1), o, o + 0.45, '#d2d2cc');
+        if (zeb) for (let o = -r.w / 2 + 0.5; o < r.w / 2 - 0.4; o += 0.9) stripe(Math.min(c0, c1), Math.max(c0, c1), o, o + 0.45, '#d2d2cc');
         // stop line on the approaching (left-hand traffic) half
         const sl = sEdge + dir * 6.5;
         // approaching vehicles drive toward the node (heading -dir along the axis), on the left
         const appr = r.axis === 'x' ? (dir === 1 ? 1 : -1) : (dir === 1 ? -1 : 1);
         const o0 = appr > 0 ? 0.2 : -r.w / 2 + 0.5, o1 = appr > 0 ? r.w / 2 - 0.5 : -0.2;   // (the tram stops at it too)
         stripe(Math.min(sl, sl + dir * 0.45), Math.max(sl, sl + dir * 0.45), o0, o1, '#d2d2cc');
-        this.crossings.push({ n, road: r, s: (c0 + c1) / 2, axis: r.axis });
       } else if (r.kind === 'lane' && n.roads.some((q) => q !== r && (q.kind === 'street' || q.kind === 'arterial' || q.axis !== r.axis))) {
         // 止まれ marking + stop line on the approaching half
         const sl = sEdge + dir * 1.5;
@@ -1746,10 +1745,12 @@ export class World {
           ctx.signals.push({ kind: 'car', x: hxw, y: 5.5 + (ctx.liftFn ? ctx.liftFn(hxw, 5.5, hzw) : 0), z: hzw, yaw, node: n, axis: alongX ? 'x' : 'z' });
         }
         // pedestrian head on the pole facing across the crosswalk
+        if (zebraAt(this.city, n, alongX ? Math.sign(ox) : 0, alongX ? 0 : Math.sign(oz))) {
         const pyaw = alongX ? (oz < 0 ? 0 : Math.PI) : (ox < 0 ? Math.PI / 2 : -Math.PI / 2);
         mb.at(x, 2.6, z, pyaw).mat(L.METAL).hex('#3a3e44').box(-0.2, 0, 0.1, 0.2, 0.8, 0.35);
         mb.reset();
         ctx.signals.push({ kind: 'ped', x, y: 2.6 + (ctx.liftFn ? ctx.liftFn(x, 2.6, z) : 0), z, yaw: pyaw, node: n, axis: alongX ? 'z' : 'x' });
+        }
         // one controller cabinet per junction, strapped to the pole on the pavement side
         if (i === (n.id % 4)) signalController(ctx, x, z, Math.atan2(Math.sign(ox), Math.sign(oz)));
         // street name plate
@@ -1759,13 +1760,14 @@ export class World {
         }
       });
       // tactile paving + extra lamps at big crossings
-      if (n.major) {
+      if (n.major && n.zeb) {
         for (const [ox, oz] of corners) {
           const x = n.x + ox * 1.05, z = n.z + oz * 1.05, sx = Math.sign(ox), sz = Math.sign(oz);
           if (this.city.waySD(x, z) < 1.3) continue;
           // two rows of studded slabs, one before each crossing
           const X0 = n.x + sx * (n.wx / 2 + 0.45), Z0 = n.z + sz * (n.wz / 2 + 0.45), strip = (a, b, c, d) => ctx.mb.flat(Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), 0.012, 0.6);
-          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff'); strip(X0, Z0, X0 + sx * 0.6, Z0 + sz * 2.4); strip(X0 + sx * 0.6, Z0, X0 + sx * 2.4, Z0 + sz * 0.6);
+          const over = [zebraAt(this.city, n, 0, sz), zebraAt(this.city, n, sx, 0)]; if (!over[0] && !over[1]) continue;
+          ctx.mb.reset().mat(L.TACTILE).hex('#ffffff'); if (over[0]) strip(X0, Z0, X0 + sx * 0.6, Z0 + sz * 2.4); if (over[1]) strip(over[0] ? X0 + sx * 0.6 : X0, Z0, X0 + sx * 2.4, Z0 + sz * 0.6);
         }
       }
     } else if (n.roads.length >= 2 && n.roads.every((r) => r.kind === 'lane' || r.kind === 'alley' || r.kind === 'street')) {

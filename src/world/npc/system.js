@@ -1433,7 +1433,8 @@ export class People {
     for (const x of sd.xs) {
       if (x.s < lo || x.s >= hi || this.time < p.noX || x.to === p.fromBlk) continue;
       const across = -((p.goal.x - p.x) * sd.nx + (p.goal.z - p.z) * sd.nz) / (Math.hypot(p.goal.x - p.x, p.goal.z - p.z) || 1);
-      let pr = across > 0.45 ? 0.8 : across > 0 ? 0.3 : 0.04;
+      // (zebras are far apart: who has to get over takes the one that comes)
+      const z = x.kind === 'zebra'; let pr = across > 0.45 ? (z ? 0.9 : 0.8) : across > 0 ? (z ? 0.5 : 0.3) : z ? 0.07 : 0.04;
       if (x.kind === 'free') pr *= x.road === 'alley' ? 0.9 : 0.6;
       if (x.end === -1) pr *= 0.5;
       if (p.grp && p.grp.kind === 'walk' && p.grp.members.length > 3) pr *= 0.7;
@@ -1649,7 +1650,7 @@ export class People {
       // a moment to react (everyone a little differently)
       p.xgo = 0.15 + rnd() * (x.kind === 'zebra' && x.node && x.node.signal ? 1.1 : 0.4);
       if (p.grp && p.grp.kind === 'walk' && p.gi === 0) for (const q of p.grp.members) if (q !== p && q.xg === x && q.st === 'xwait') q.xgo = p.xgo + 0.1 + rnd() * 0.4;
-    } else if (p.wait > (x.kind === 'free' ? 25 : 120)) {
+    } else if (p.wait > (x.kind === 'free' && !nav.lights(x) ? 25 : 120)) {
       // given up: on along the pavement
       this.endCross(p, false);
     }
@@ -1660,7 +1661,7 @@ export class People {
     p.onRoad = p.l < x.fromL + 0.1;
     // hurry when the green man is flashing, or a car is close
     let vT = p.vp * 1.08;
-    if (x.node && x.node.signal) {
+    if (nav.lights(x)) {
       const st = this.signalOf(x);
       if (st.flash || !(x.axis === 'x' ? st.pedX : st.pedZ)) vT = p.vp * 1.45;
     }
